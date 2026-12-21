@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>font-metrics-whole-pixels</title>
+<meta name="spec" content="css-inline-3 #ascent-descent; css-inline-3 #inline-height; css-values-4 #numeric-types">
+<meta name="assert" content="The ascent and descent of text whose font size makes them fractions of a pixel are whole pixels: at 12.5px Ahem's 10px and 2.5px are 10px and 3px, in the content area of an inline box, the leading around it, the baseline of a line, text-top and text-bottom, and a flex item's baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 12.5px/19px Ahem; width: 300px; }
+.i { display: inline-block; width: 10px; height: 4px; }
+.f { display: flex; align-items: baseline; }
+.f > div { width: 40px; }
+</style>
+<div id="l"><span id="ls"></span>X</div>
+<div id="b"><span id="b1" class="i"></span><span id="b2" class="i" style="vertical-align: text-top"></span><span id="b3" class="i" style="vertical-align: text-bottom"></span>X</div>
+<div id="f" class="f"><div id="f1">X</div><div id="f2" style="font: 20px/24px Ahem">X</div><div id="f3" style="height: 5px"></div></div>
+<div id="m" style="font: 20px/24px Ahem"><span id="ms" style="font: 12.5px/19px Ahem"></span>X</div>

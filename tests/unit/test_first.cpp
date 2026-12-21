@@ -1800,9 +1800,10 @@ TEST(InitialLetter, AFractionOfALineAndADeepSink) {
     const char * sheet;
     Rect letter, first, third;
   } cases[] = {
-      // Its under point on line 2, it stands half a line above the first: the lines move down 10px.
-      {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
-      {"#s{initial-letter:2.5}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      // Its under point on line 2, it stands half a line above the first: the lines move down 10px. Its ascent and
+      // descent are 46px and 11.5px, which is 12px.
+      {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 58), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      {"#s{initial-letter:2.5}", R(0, 0, 57.5, 58), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
       {"#s{initial-letter:2 3}", R(0, 0, 45, 45), R(45, 0, 120, 20), R(45, 40, 120, 20)},
       {"#s{initial-letter:1 3}", R(0, 0, 20, 20), R(20, 0, 120, 20), R(0, 40, 120, 20)},
       {"#s{initial-letter:2 3;display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20), R(0, 40, 120, 20)},

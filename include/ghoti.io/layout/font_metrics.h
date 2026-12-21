@@ -101,6 +101,9 @@ GLAY_API void glay_font_metrics_destroy(GLAY_FontMetrics * metrics);
  * @brief Set an environment's `font_metric`, `normal_line_height` and (where its `size` reaches the field)
  * `math_constants` to the object's callbacks, and its `user` to the object.
  *
+ * The ascent and the line height are of metrics on whole device pixels, as text laid out in the face has them, at the
+ * environment's `device_pixel_ratio` as it is now: set it before this call, and call again when it changes.
+ *
  * `user` is passed to every callback of the environment, so an environment whose `user` is already another's is
  * refused rather than taken over.
  *

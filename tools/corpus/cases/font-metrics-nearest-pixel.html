@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>font-metrics-nearest-pixel</title>
+<meta name="spec" content="css-inline-3 #ascent-descent; css-values-4 #numeric-types">
+<meta name="assert" content="An ascent and a descent are each at the nearest whole pixel, not at the next above: Ahem's 9.6px and 2.4px at 12px are 10px and 2px, and its 10.4px and 2.6px at 13px 10px and 3px. A line of normal height is their sum and the line gap's, and the lh unit that line's height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 12px/normal Ahem; width: 300px; }
+</style>
+<div id="a"><span id="as"></span>X</div>
+<div id="b" style="font-size: 13px"><span id="bs"></span>X</div>
+<div id="c" style="width: 20px; height: 2lh"></div>

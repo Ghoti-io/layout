@@ -1053,10 +1053,10 @@ TEST(TextFit, LinesAreLaidAgainAtTheirFactor) {
   EXPECT_EQ(l.at(p.el("#t")), R(0, 40, 100, 10));
   EXPECT_EQ(l.at(p.el("#u")), R(0, 70, 80, 20)); // the first line fills its room: 1 for both
   EXPECT_EQ(l.at(p.el("#v")), R(90, 90, 30, 30));
-  // per-line leaves the last line: "XXXXXX" (120px) grows to 160px, its line 20px * 4/3 = 1706.67/64 px, which
-  // layout-inline's grid takes up to 1707/64; "XX X" stays.
-  EXPECT_EQ(l.at(p.el("#e")).h, 1707 + px(20));
-  EXPECT_EQ(l.at(p.el("#w")), (Rect{px(60), px(120) + 1707, px(20), px(20)}));
+  // per-line leaves the last line: "XXXXXX" (120px) grows to 160px, at 26.67px with an ascent of 21.33px and a
+  // descent of 5.33px, 21px and 5px on whole pixels; "XX X" stays.
+  EXPECT_EQ(l.at(p.el("#e")).h, px(26 + 20));
+  EXPECT_EQ(l.at(p.el("#w")), R(60, 120 + 26, 20, 20));
 }
 
 // Justification comes after the fit: the factor is measured on the lines laid without it.
@@ -1892,17 +1892,18 @@ int main(int argc, char ** argv) {
 
 // `text-box-trim` on an inline box (CSS Inline 3, 6.1) trims its content area to its `text-box-edge` on the sides it
 // names: block-start is line-over but where the flow's lines face the other way (`vertical-lr`), and the line's height is
-// not changed. Lato at 31.25px: its content area is 37.5px, of which the descent is 6.66px and the cap height 22.39px.
+// not changed. Lato at 31.25px: its ascent of 30.84px and descent of 6.66px are 31px and 7px on whole
+// pixels, and its cap height is 22.39px.
 TEST(TextBoxTrim, AnInlineBoxTrimsItsContentArea) {
   const struct {
     const char * sheet;
     Rect box;
   } cases[] = {
-      {"", {0, 64, 1308, 2400}},
-      {"#s{text-box:trim-start cap alphabetic}", {0, 602, 1308, 1862}},
-      {"#s{text-box:trim-end cap alphabetic}", {0, 64, 1308, 1974}},
-      {"#s{text-box:trim-both ex alphabetic}", {0, 1022, 1308, 1016}},
-      {"#s{text-box:trim-both cap alphabetic;padding:2px 0;border-top:solid 1px}", {0, 410, 1308, 1756}},
+      {"", {0, 64, 1308, 2432}},
+      {"#s{text-box:trim-start cap alphabetic}", {0, 612, 1308, 1884}},
+      {"#s{text-box:trim-end cap alphabetic}", {0, 64, 1308, 1984}},
+      {"#s{text-box:trim-both ex alphabetic}", {0, 1032, 1308, 1016}},
+      {"#s{text-box:trim-both cap alphabetic;padding:2px 0;border-top:solid 1px}", {0, 420, 1308, 1756}},
   };
   for (const auto & k : cases) {
     Page p("<div id=a><span id=s>X</span>X</div>", std::string(kLato) + k.sheet);

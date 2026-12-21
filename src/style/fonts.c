@@ -30,6 +30,7 @@
 #include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/font/outline.h>
+#include <ghoti.io/layout-inline/layout.h>
 
 #include "fonts_internal.h"
 
@@ -199,6 +200,17 @@ oom:
   query_free(a, k);
   memset(k, 0, sizeof *k);
   return fail(error, GLAY_ERR_OOM, "Out of memory making a font query", NULL);
+}
+
+GLAY_FontLine glay__font_line(const GLAY_FontEntry * f, double size, double dpr) {
+  const double step = 1.0 / dpr;
+  return (GLAY_FontLine){glayinline_metric_on_grid(f->ascent * size, step), glayinline_metric_on_grid(f->descent * size, step),
+      glayinline_metric_on_grid(f->gap * size, step)};
+}
+
+double glay__leading_over(double rest, double dpr) {
+  const double step = 1.0 / dpr;
+  return glayinline_metric_on_grid((rest - step) / 2, step); /* the nearest, halves up, of half a step less */
 }
 
 void glay__fonts_copy(GLAY_Fonts * out, const GLAY_Fonts * fonts) {

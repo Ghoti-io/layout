@@ -46,6 +46,7 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
 struct GLAY_FontMetrics {
   const GLAY_Allocator * a;
   GLAY_FontCache cache;
+  double dpr; /* device pixels per CSS px, of the environment last filled */
   GLAY_Error failure; /* the first failure inside a callback; result GLAY_OK: none */
 };
 
@@ -139,9 +140,12 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
       ok = true;
       break;
     case GMARK_CSS_METRIC_ASCENT:
-      em = f->ascent;
-      ok = em >= 0.0;
-      break;
+      /* (On whole device pixels, as text in the face has it: glay__font_line().) */
+      if (!(f->ascent >= 0.0)) {
+        return false;
+      }
+      *px = glay__font_line(f, q->size_px, m->dpr).ascent;
+      return true;
     case GMARK_CSS_METRIC_CH:
       ok = advance_of(m, f, 0x30, vertical && q->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT, &em);
       break;
@@ -166,7 +170,8 @@ static bool normal_line_height(void * user, const GMARK_CSS_Font_Query * q, doub
   }
   /* CSS Values 4, `lh`: "converting normal to an absolute length by using only the metrics of the first available
      font", as inline layout's `normal` (design.md §12). */
-  *px = (f->ascent + f->descent + f->gap) * q->size_px;
+  const GLAY_FontLine l = glay__font_line(f, q->size_px, m->dpr);
+  *px = l.ascent + l.descent + l.gap;
   return true;
 }
 
@@ -217,6 +222,7 @@ GLAY_Result glay_font_metrics_create(const GLAY_Fonts * fonts, const GLAY_Alloca
     return fail(error, GLAY_ERR_OOM, "Out of memory making font metrics", NULL);
   }
   m->a = a;
+  m->dpr = 1.0;
   if ((r = glay__font_cache_init(&m->cache, fonts, a, error)) != GLAY_OK) {
     a->free_fn(a->ctx, m);
     return r;
@@ -246,6 +252,7 @@ GLAY_Result glay_font_metrics_environment(GLAY_FontMetrics * metrics, GMARK_CSS_
         "user");
   }
   env->user = metrics;
+  metrics->dpr = env->device_pixel_ratio > 0 && env->device_pixel_ratio <= 1e6 ? env->device_pixel_ratio : 1.0;
   env->font_metric = font_metric;
   env->normal_line_height = normal_line_height;
   if (env->size >= offsetof(GMARK_CSS_Environment, math_constants) + sizeof(env->math_constants)) {

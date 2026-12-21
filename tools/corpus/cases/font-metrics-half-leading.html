@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>font-metrics-half-leading</title>
+<meta name="spec" content="css-inline-3 #inline-height; css2 #leading; css-values-4 #numeric-types">
+<meta name="assert" content="Half of the leading left by an ascent and descent on whole pixels is over the text, on the whole pixel at or below it, also where the line height is smaller than the font: 12.5px Ahem (10px and 3px) in lines of 20px, 12px and 9px has 3px, -1px and -2px over it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 12.5px/20px Ahem; width: 300px; }
+#v { writing-mode: vertical-rl; width: 60px; height: 50px; line-height: normal; }
+</style>
+<div id="a"><span id="as"></span>X</div>
+<div id="b" style="line-height: 12px"><span id="bs"></span>X</div>
+<div id="c" style="line-height: 9px"><span id="cs"></span>X</div>
+<div id="d" style="line-height: 15px"><span id="ds"></span>X</div>
+<div id="v"><span id="vs"></span>X</div>

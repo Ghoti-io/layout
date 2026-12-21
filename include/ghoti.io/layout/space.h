@@ -265,8 +265,8 @@ typedef struct GLAY_Environment {
   const GLAY_ViewSource * view;  ///< What the caller knows of how the document is viewed; NULL for nothing (::GLAY_ViewSource). It outlives the layout call.
   /**
    * Device pixels per CSS px, which `image-resolution: snap` rounds to (CSS Images 4, 6.1: "rounded to the nearest
-   * value that would map one image pixel to an integer number of device pixels"). 0, or anything not finite and
-   * positive, for 1.
+   * value that would map one image pixel to an integer number of device pixels"), and on whole ones of which a font's
+   * ascent, descent and line gap and the half-leading over its text are. 0, or anything not finite and positive, for 1.
    */
   double device_pixel_ratio;
 } GLAY_Environment;

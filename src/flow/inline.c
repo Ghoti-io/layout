@@ -3505,7 +3505,8 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
            ruby annotations' margin boxes", which inter-annotation white space is not. */
         /* (The marks at half its size in its first face, emphasis_make(); beside a nested ruby's annotations, which
            layout-inline sets them outside of.) */
-        double e = (afe->ascent + afe->descent) * asize * (emphasis ? 1.5 : 1) + nested;
+        const GLAY_FontLine al = glay__font_line(afe, asize, env->dpr);
+        double e = (al.ascent + al.descent) * (emphasis ? 1.5 : 1) + nested;
         level_extent = e > level_extent ? e : level_extent;
       }
       if (out) {
@@ -3968,6 +3969,12 @@ static GLAY_Result mark_finish(Build * b, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* How far text of `size` px in the first face of `f` reaches over its alphabetic baseline (`over`) or under it. */
+static double line_side(const GLAY_FontEntry * f, double size, double dpr, bool over) {
+  const GLAY_FontLine l = glay__font_line(f, size, dpr);
+  return over ? l.ascent : l.descent;
+}
+
 /* The used line height, px (CSS 2 §10.8.1; `normal` is the first face's ascent, descent and line gap), saturated
    (design.md §2). */
 static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GLAY_FontEntry * f,
@@ -3980,7 +3987,8 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
   if (lh.kind == GLAYINLINE_LINE_HEIGHT_LENGTH) {
     return lh.value;
   }
-  return saturate_px((f->ascent + f->descent + f->gap) * size, clamped);
+  const GLAY_FontLine l = glay__font_line(f, size, env->dpr);
+  return saturate_px(l.ascent + l.descent + l.gap, clamped);
 }
 
 /* The style `box` is set in: in the first line's paragraph (b->first), its style on that line as box generation made it
@@ -4990,6 +4998,7 @@ static GLAY_Result text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
   out->faces = f->match.faces;
   out->face_count = f->match.count;
   out->face_variations = f->match.variations;
+  out->metrics_step = 1.0 / env->dpr; /* as glay__font_line() has them (design.md §12, "Font metrics on device pixels") */
   read_size(env, s, &out->size, clamped);
   read_line_height(env, s, out->size, &out->line_height, clamped);
   read_spacing(env, s, env->p.letter_spacing, out->size, &out->letter_spacing, clamped);
@@ -5648,8 +5657,9 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     }
     if (!piece) {
       y = tree_baseline(b, ei, v);
-      top = y - e->font->ascent * e->size * v->scale - e->block_before;
-      bottom = y + e->font->descent * e->size * v->scale + e->block_after;
+      const GLAY_FontLine fl = glay__font_line(e->font, e->size * v->scale, b->env->dpr);
+      top = y - fl.ascent - e->block_before;
+      bottom = y + fl.descent + e->block_after;
     }
   }
   if (e->stretch) {
@@ -6919,9 +6929,9 @@ static GLAY_Result leader_object(Build * b, size_t span, const GLAYINLINE_TextSt
     return fail(error, GLAY_ERR_INTERNAL, "A leader whose font matches no face was generated", "font-family");
   }
   lh = used_line_height(env, s, fe, size, clamped);
-  asc = fe->ascent * size;
-  desc = fe->descent * size;
-  half = (lh - (asc + desc)) / 2;
+  asc = glay__font_line(fe, size, env->dpr).ascent;
+  desc = glay__font_line(fe, size, env->dpr).descent;
+  half = glay__leading_over(lh - (asc + desc), env->dpr);
   sf = gmark_css_computed_flow(s);
   if ((r = baseline_height(env->a, ts, inline_writing_mode(b->flow), text_orientation_of(&sf), resolved_kind(dominant_of(env, s), &sf),
            &kh, error)) != GLAY_OK) {
@@ -6932,7 +6942,7 @@ static GLAY_Result leader_object(Build * b, size_t span, const GLAYINLINE_TextSt
   ob->alignment = ts->alignment;
   ob->baseline_shift = ts->baseline_shift;
   ob->baseline_shift_value = ts->baseline_shift_value;
-  object_extent(&b->info[span].own_shift, asc + half - kh, desc + half + kh, ob);
+  object_extent(&b->info[span].own_shift, asc + half - kh, lh - asc - half + kh, ob);
   return GLAY_OK;
 }
 
@@ -6966,9 +6976,9 @@ static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * 
   }
   read_size(b->env, s, &size, b->clamped);
   lh = used_line_height(b->env, s, f, size, b->clamped);
-  asc = f->ascent * size;
-  desc = f->descent * size;
-  half = (lh - (asc + desc)) / 2;
+  asc = glay__font_line(f, size, b->env->dpr).ascent;
+  desc = glay__font_line(f, size, b->env->dpr).descent;
+  half = glay__leading_over(lh - (asc + desc), b->env->dpr);
   {
     /* The object is aligned by its parent's dominant baseline (CSS Inline 3, 4.2.2), which layout-inline puts on the
        line's: the extent is measured from the marker's baseline of that kind, `kh` above its alphabetic one in its first
@@ -6985,7 +6995,7 @@ static GLAY_Result marker_object(Build * b, size_t span, GLAYINLINE_TextStyle * 
       return r;
     }
     ascent = asc + half - kh;
-    descent = desc + half + kh;
+    descent = lh - asc - half + kh;
     if (image > 0) {
       /* (The line box of the two is their union: an image on the alphabetic baseline reaches it from above, whatever
          a line height below the content area leaves of the text's.) */
@@ -7328,12 +7338,9 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
            error)) != GLAY_OK) {
     return r;
   }
-  if (over_at_block_start(&flow)) {
-    out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->ascent * root_size - kh;
-  }
-  else {
-    out->first_baseline = (first_pitch - (rf->ascent + rf->descent) * root_size) / 2 + rf->descent * root_size + kh;
-  }
+  const GLAY_FontLine rl = glay__font_line(rf, root_size, env->dpr);
+  const double root_over = glay__leading_over(first_pitch - (rl.ascent + rl.descent), env->dpr) + rl.ascent;
+  out->first_baseline = over_at_block_start(&flow) ? root_over - kh : first_pitch - root_over + kh;
   if (!(out->pitch > 0)) {
     out->pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
   }
@@ -7833,7 +7840,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     }
     content = under - over - e->block_before - e->block_after;
     ib.size = content > 0 ? content / (e->font->ascent + e->font->descent) : 0;
-    ib.baseline = over + drop + e->block_before + (start_over ? e->font->ascent : e->font->descent) * ib.size;
+    ib.baseline = over + drop + e->block_before + line_side(e->font, ib.size, b->env->dpr, start_over);
     ib.extent = (double)in.sink * pitch;
   }
   else if ((lr = glayinline_initial_letter_box_framed(&fr.frame, body, &letter, align, pitch, first_baseline, in.size, in.sink, &ib,
@@ -7841,7 +7848,8 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     return to_glay(lr, &ie, error);
   }
   for (int sizing = 0;; sizing++) {
-    bool trim_start = false, trim_end = false;
+    bool trim_start = false, trim_end = false, trial;
+    const double dpr = env->dpr;
     double over_part, under_part;
     const GLAYINLINE_BoxPiece * own = NULL;
     {
@@ -7860,8 +7868,8 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
       if (border_box) {
         alphabetic += start_over ? -lh : lh;
       }
-      L->ascent = start_over ? e->font->ascent * ib.size - lh : e->font->descent * ib.size + lh;
-      L->descent = start_over ? e->font->descent * ib.size + lh : e->font->ascent * ib.size - lh;
+      L->ascent = line_side(e->font, ib.size, b->env->dpr, start_over) + (start_over ? -lh : lh);
+      L->descent = line_side(e->font, ib.size, b->env->dpr, !start_over) + (start_over ? lh : -lh);
       L->size = ib.size;
       L->baseline = alphabetic;
     }
@@ -7872,8 +7880,15 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     }
     memset(&pl, 0, sizeof pl);
     pl.size = ib.size;
-    if ((r = paragraph_make(env, e->box, b->flow, b->content_inline, &zero, NULL, b->atoms ? b->atoms + L->atom_first : NULL,
-             L->atom_count, b->pass, b->first, &pl, NULL, b->a, L->para, clamped, error)) != GLAY_OK) {
+    read_trim(env, e->style, &trim_start, &trim_end);
+    /* Under `border-box` a trimmed letter is made first to find what its trimmed content area is of its font size, which
+       metrics on whole pixels would not say: that one has a grid too fine to matter. */
+    trial = border_box && !sizing && (trim_start || trim_end);
+    env->dpr = trial ? 1e6 : dpr;
+    r = paragraph_make(env, e->box, b->flow, b->content_inline, &zero, NULL, b->atoms ? b->atoms + L->atom_first : NULL,
+        L->atom_count, b->pass, b->first, &pl, NULL, b->a, L->para, clamped, error);
+    env->dpr = dpr;
+    if (r != GLAY_OK) {
       return r;
     }
     h = L->h = L->para->h;
@@ -7884,29 +7899,30 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
     h->laid_out = true;
     /* `text-box-trim` on the letter's box, an inline box, trims its content box "to match its content edge to the metric
        specified by 'text-box-edge'" (CSS Inline 3, `text-box-trim`): its own box in its paragraph has that content area. */
-    read_trim(env, e->style, &trim_start, &trim_end);
     for (size_t k = 0; (trim_start || trim_end) && !own && h->layout.line_count && k < h->layout.lines[0].box_count; k++) {
       if (L->para->b.ecount && h->layout.lines[0].boxes[k].box + 1 == L->para->b.elems[0].tree) {
         own = &h->layout.lines[0].boxes[k];
       }
     }
-    if (!own) {
-      break;
-    }
-    over_part = own->ascent;
-    under_part = own->descent;
-    if (border_box && !sizing && over_part + under_part > 0 && ib.size > 0) {
+    over_part = own ? own->ascent : 0;
+    under_part = own ? own->descent : 0;
+    if (trial) {
       /* Under `border-box` the box's edges are its alignment points (7.3): the trimmed content area spans from one to
          the other, so its font size is the one at which it does. */
-      double size = ib.size * (L->ascent + L->descent) / (over_part + under_part);
-      ib.baseline += (start_over ? e->font->ascent : e->font->descent) * (size - ib.size);
-      ib.size = size;
+      if (over_part + under_part > 0 && ib.size > 0) {
+        const double size = ib.size * (e->font->ascent + e->font->descent) * ib.size / (over_part + under_part);
+        ib.baseline += line_side(e->font, size, dpr, start_over) - line_side(e->font, ib.size, dpr, start_over);
+        ib.size = size;
+      }
       paragraph_free(b->a, L->para);
       b->a->free_fn(b->a->ctx, L->para);
       L->para = NULL;
       holder_release(L->h);
       L->h = NULL;
       continue;
+    }
+    if (!own) {
+      break;
     }
     if (border_box) {
       /* (Its content box keeps its block-start edge.) */
@@ -8354,8 +8370,8 @@ static GLAY_Result empty_base_object(Build * b, const GMARK_CSS_Computed_Style *
   }
   read_size(b->env, s, &size, clamped);
   memset(ob, 0, sizeof *ob);
-  ob->ascent = fe->ascent * size;
-  ob->descent = fe->descent * size;
+  ob->ascent = line_side(fe, size, b->env->dpr, true);
+  ob->descent = line_side(fe, size, b->env->dpr, false);
   ob->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   ob->break_transparent = true;
@@ -8401,7 +8417,7 @@ static GLAY_Result ann_style(Para * p, const GMARK_CSS_Computed_Style * s, GLAY_
     ts->size = b->letter_size; /* (in an initial letter, at its used size, as ruby_desc() sets the annotation) */
   }
   ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-  ts->line_height.value = (fe->ascent + fe->descent) * ts->size;
+  ts->line_height.value = line_side(fe, ts->size, b->env->dpr, true) + line_side(fe, ts->size, b->env->dpr, false);
   ts->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   ts->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   ts->baseline_shift_value = 0;
@@ -8627,7 +8643,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   }
   x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
   /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
-  x->style.line_height.value = a->white_space ? 0 : (fe->ascent + fe->descent) * size;
+  x->style.line_height.value = a->white_space ? 0 : line_side(fe, size, env->dpr, true) + line_side(fe, size, env->dpr, false);
   /* The annotation container's strut, on its track's baseline; the annotation's own vertical-align is its box's,
      which holds its text (ann_desc()). */
   x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;

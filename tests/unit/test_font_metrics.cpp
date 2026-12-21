@@ -223,6 +223,34 @@ TEST(FontMetrics, AhemAnswersEveryUnit) {
   EXPECT_EQ(boxes[p.el("#l")].w, px(60));
 }
 
+// The line height and the ascent are of metrics on whole device pixels at the environment's ratio, as text laid out in the
+// face has them (design.md §12, "Font metrics on device pixels"): 9.84px and 2.46px at 12.3px.
+TEST(FontMetrics, LineMetricsAreOnDevicePixels) {
+  Page p("<div id=t></div>", "#t{font:12.3px Ahem}", false, false, glay_test_fonts(true));
+  GMARK_CSS_Computed_Style * s = nullptr;
+  ASSERT_EQ(gmark_cssom_document_computed_style(p.doc, gmark_css_markup_handle(p.el("#t")), nullptr, 0, &s), GMARK_CSS_OK);
+  GMARK_CSS_Font_Query q{};
+  q.family = gmark_css_computed_root(s, gmark_css_registry_find_property(registry(), "font-family", 11));
+  q.size_px = 12.3;
+  q.weight = 400;
+  q.width_percent = 100;
+  struct Row { double ratio, ascent, lh; };
+  for (const Row & row : {Row{1, 10, 12}, Row{2, 10, 12.5}, Row{0, 10, 12}}) {
+    GLAY_FontMetrics * m = nullptr;
+    ASSERT_EQ(glay_font_metrics_create(glay_test_fonts(true), nullptr, &m, nullptr), GLAY_OK);
+    GMARK_CSS_Environment env = gmark_css_environment_default();
+    env.device_pixel_ratio = row.ratio;
+    ASSERT_EQ(glay_font_metrics_environment(m, &env, nullptr), GLAY_OK);
+    double got = 0;
+    ASSERT_TRUE(env.normal_line_height(env.user, &q, &got));
+    EXPECT_NEAR(got, row.lh, 1e-9) << row.ratio;
+    ASSERT_TRUE(env.font_metric(env.user, &q, GMARK_CSS_METRIC_ASCENT, &got));
+    EXPECT_NEAR(got, row.ascent, 1e-9) << row.ratio;
+    glay_font_metrics_destroy(m);
+  }
+  gmark_css_computed_free(s);
+}
+
 // The root forms are the root's font's (CSS Values 4: "Equal to the value of the ex unit on the root element").
 TEST(FontMetrics, AhemRootUnitsAreTheRootsFont) {
   Page p("<div id=t></div>", "html{font:10px Ahem} #t{font:20px Ahem;width:10rex;height:10rch}", false, false,

@@ -920,7 +920,8 @@ emphasis marks and horizontal `text-combine-upright`. The text is set at sizes
 where a font unit is a whole 1/64 px (Lato and VerticalText at 31.25px and
 25px, RobotoExtremo at 32px) in blocks of `max-content` width and a fixed
 line-height, so a case measures advances and lines, and not ascents and
-descents, which both browsers round to whole pixels and layout does not.
+descents, which `font-metrics-whole-pixels`, `font-metrics-half-leading` and
+`font-metrics-nearest-pixel` measure (§12, "Font metrics on device pixels").
 Firefox rounds each glyph's advance to 1/60 px, so 50 values differ from
 Chromium's exact sum by less than a tenth of a pixel; they are ruled for
 Chromium by CSS Values 4 §5 as the earlier precision rulings are, and five where
@@ -1775,12 +1776,35 @@ right-to-left paragraph is placed with the text before it, as both pinned
 browsers place it (`Tree.NestedInlineBoxesAreLaidOutAsBothBrowsersDo`, r5 and
 e15).
 
+**Font metrics on device pixels.** A font's ascent, descent and line gap are the
+metrics "for the given font at its given size" (CSS Inline 3, 3.2.1), and no
+text says to what precision: "the exact supported precision of numeric values,
+and how they are rounded to match that precision, is generally
+implementation-defined" (CSS Values 4, 5). Chromium 156 and 159 and Firefox 158
+and 162 have the ascent and the descent on whole device pixels at every font
+size, zoom and device pixel ratio, so layout does: each of the three at its
+nearest device pixel, halves up, of the size after zoom. That is Chromium's
+rule. Firefox's is the same for metrics given by an `@font-face` override or by
+a face that asks for its OS/2 metrics; for the others it takes the next whole
+pixel up, and it leaves the line gap exact. The leading of a line is shared out
+as Chromium shares it, the whole device pixels at or below half of it over the
+text and the rest under it, a negative one too, where Firefox halves it exactly.
+A central baseline synthesized from the two (CSS Inline 3, Appendix A) is at the
+whole pixel at or below the middle, as in Chromium. The x-height, the cap height
+and a BASE table's baselines are not rounded. layout-inline rounds
+(`GLAYINLINE_TextStyle::metrics_step`), and what layout measures itself goes
+through the same function (`glay__font_line()`): line heights of `normal`,
+markers, leaders, initial letters and ruby. The `lh` unit and the `cap` unit's
+fallback are answered from the same metrics, at the size before zoom, which is
+the only one a computed value has.
+
 **Line heights** (§10.8.1). Each line starts from the strut: a zero-width
 inline box in the container's first available font and line height, which
 layout-inline makes from the container's style. An inline box's content area
 is its font's ascent and descent at its size (§10.6.1), and its layout bounds
 add half of the leading (its used `line-height` less the content area) above
-and below, which layout-inline applies to its text. `line-height: normal` is
+and below ("Font metrics on device pixels", above, for its rounding), which
+layout-inline applies to its text. `line-height: normal` is
 the ascent, descent and line gap metrics (CSS Inline 3 §5.3). `vertical-align`
 is read as markup computes it, into `alignment-baseline` and `baseline-shift`,
 and both apply, the shift after the alignment (`vertical-align: text-top 5px`

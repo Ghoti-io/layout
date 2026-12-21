@@ -174,10 +174,11 @@ TEST(Lines, TextMakesLineFragmentsAndTheHeight) {
 }
 
 // A browser rounds the half-leading that centers the font in a line to whole device pixels: a 13px font in a 30px line has 8.5px
-// of it above the text at a ratio of 2 and 8px at 1, so Ahem's baseline (0.8em, 10.4px) stands 18.9px and 18.4px down the line.
+// of it above the text at a ratio of 2 and 8px at 1. Ahem's ascent and descent (0.8em and 0.2em, 10.4px and 2.6px) are on
+// whole device pixels too, 10px and 3px or 10.5px and 2.5px, so the baseline stands 18px and 19px down the line.
 TEST(Lines, TheHalfLeadingIsRoundedToDevicePixelsAtTheEnvironmentsRatio) {
   struct Row { double ratio; double baseline; };
-  for (const Row & row : {Row{1.0, 18.4}, Row{2.0, 18.9}, Row{4.0, 18.9}}) {
+  for (const Row & row : {Row{1.0, 18}, Row{2.0, 19}, Row{4.0, 19}}) {
     Page p("<div id=a>XXX</div>", "body{font:13px/30px Ahem}");
     Context cx(p);
     GLAY_Environment env = viewport();
@@ -189,6 +190,43 @@ TEST(Lines, TheHalfLeadingIsRoundedToDevicePixelsAtTheEnvironmentsRatio) {
     EXPECT_NEAR(glay_unit_to_px(bl.first), row.baseline, 0.02) << row.ratio;
     EXPECT_EQ(l.at(p.el("#a")).h, px(30)) << row.ratio;
   }
+}
+
+// A font's ascent, descent and line gap are each at the nearest whole device pixel (design.md §12, "Font metrics on device
+// pixels"), in a line of normal height, an inline box, a baseline and what is aligned by them.
+TEST(Lines, AscentAndDescentAreOnDevicePixelsAtTheEnvironmentsRatio) {
+  struct Row { double ratio, ascent, descent; };
+  for (const Row & row : {Row{1.0, 10, 3}, Row{2.0, 10, 2.5}, Row{1.25, 10.4, 2.4}}) { // Ahem at 12.5px: 10px and 2.5px
+    Page p("<div id=a><span id=s>X</span></div><div id=b>X<span id=t></span></div>"
+           "<div id=f><div id=g>X</div><div id=h></div></div>",
+        "body{font:12.5px/normal Ahem} #t{display:inline-block;width:5px;height:4px;vertical-align:text-bottom}"
+        "#f{display:flex;align-items:baseline} #h{width:5px;height:20px}");
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    env.device_pixel_ratio = row.ratio;
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+    const double line = row.ascent + row.descent;
+    EXPECT_NEAR(l.at(p.el("#a")).h / 64.0, line, 0.02) << row.ratio;
+    EXPECT_NEAR(l.at(p.el("#s")).h / 64.0, line, 0.02) << row.ratio;
+    EXPECT_NEAR(glay_unit_to_px(l.baselines[p.el("#a")].first), row.ascent, 0.02) << row.ratio;
+    EXPECT_NEAR((l.at(p.el("#t")).y - l.at(p.el("#b")).y) / 64.0, line - 4, 0.02) << row.ratio;
+    EXPECT_NEAR((l.at(p.el("#g")).y - l.at(p.el("#f")).y) / 64.0, 20 - row.ascent, 0.02) << row.ratio;
+  }
+}
+
+// Zoom multiplies the font size before its metrics go to whole pixels, and a line height below the font's leaves a negative
+// half over the text, the whole pixel at or below it.
+TEST(Lines, MetricsAreRoundedAfterZoomAndANegativeHalfLeadingDownward) {
+  Page p("<div id=a><span id=s>X</span></div><div id=b><span id=t>X</span></div>",
+      "body{font:12.5px/normal Ahem} #a{zoom:2} #b{line-height:12px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(25)); // 20px and 5px, not twice 10px and 3px
+  EXPECT_EQ(l.at(p.el("#b")).h, px(12));
+  EXPECT_EQ(l.at(p.el("#t")).y - l.at(p.el("#b")).y, px(-1));
+  EXPECT_EQ(l.at(p.el("#t")).h, px(13));
 }
 
 // The glyph data stays reachable from a line's fragment (for painting, through an internal accessor until step 5).

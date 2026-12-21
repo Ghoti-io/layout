@@ -68,6 +68,22 @@ typedef struct GLAY_FontCache {
   size_t cap, count;
 } GLAY_FontCache;
 
+/** The ascent, descent and line gap of an entry's first face at a size, px. */
+typedef struct GLAY_FontLine {
+  double ascent, descent, gap;
+} GLAY_FontLine;
+
+/**
+ * The line metrics of the first face of `f` at `size` px, on a display of `dpr` device pixels to the CSS pixel: each at
+ * its nearest whole device pixel, as text laid out in the face has them (GLAYINLINE_TextStyle::metrics_step, whose
+ * rounding this is; design.md §12, "Font metrics on device pixels").
+ */
+GLAY_FontLine glay__font_line(const GLAY_FontEntry * f, double size, double dpr);
+
+/** Of the leading `rest` px of a line (negative where the font is taller), the part over the text: the whole device
+ *  pixels at or below its half. What is under the text is the rest of it. */
+double glay__leading_over(double rest, double dpr);
+
 /** Copy `fonts`, whose `size` covers at least `provider`, into `out`: a shorter struct's later members are NULL. */
 void glay__fonts_copy(GLAY_Fonts * out, const GLAY_Fonts * fonts);
 
