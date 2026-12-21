@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-with-units-zoom-anchors</title>
+<meta name="spec" content="css-conditional-5 #container-lengths; css-viewport-1 #zoom-property; css-anchor-position-1 #determining; cssom-1 #resolved-values">
+<meta name="assert" content="Container query units and queries, zoom, anchor positioning against items, and the resolved values of items are those of any box, in a flex container.">
+<meta name="resolved" content="ra width height min-width min-height margin-left margin-top padding-left flex-basis flex-grow align-self display left top order">
+<meta name="resolved" content="rb width height min-width min-height margin-left margin-top padding-left flex-basis flex-grow align-self display left top order">
+<meta name="resolved" content="rc width height min-width min-height margin-left margin-top padding-left flex-basis flex-grow align-self display left top order">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;width:200px;margin-bottom:2px}
+.c{width:40px;height:10px}
+.t{position:absolute;width:10px;height:10px}
+@container (min-width:100px){.k{width:77px;height:7px !important}}
+</style>
+<div id=r class=f style="height:40px;position:relative"><div id=ra style="margin-left:auto;padding-left:10%"><div class=c></div></div><div id=rb style="position:relative;left:3px;flex:1;margin-top:auto"><div class=c></div></div><span id=rc style="order:2;align-self:center">x</span></div>
+<div id=qa class=f style="container-type:inline-size"><div id=qa1 style="width:50cqw;height:10cqi"><div class=c></div></div><div id=qa2 style="flex:0 0 25cqw"><div class=c></div></div></div>
+<div id=qb class=f style=""><div id=qb1 style="container-type:inline-size;width:80px"><div id=qb2 style="width:50cqw;height:25cqi"></div></div></div>
+<div id=qc class=f style="container-type:size;height:50px"><div id=qc1 style="width:10cqw;height:50cqh"><div class=c></div></div><div id=qc2 style="width:10cqmin;height:10cqmax"><div class=c></div></div></div>
+<div id=qd class=f style="container-type:inline-size;gap:10cqw;padding:0 5cqw;width:160px"><div id=qd1 style="margin-left:5cqw"><div class=c></div></div><div id=qd2 style="min-width:30cqw"><div class=c></div></div></div>
+<div id=qe class=f style=""><div id=qe1 style="container-type:inline-size;flex:1"><div id=qe2 class=k style="height:3px"></div></div><div id=qe3 style="flex:none;width:50px"><div class=c></div></div></div>
+<div id=za class=f style=""><div id=za1 style="zoom:2"><div class=c></div></div><div id=za2 style=""><div class=c></div></div></div>
+<div id=zb class=f style="zoom:2"><div id=zb1 style=""><div class=c></div></div><div id=zb2 style="flex:1"><div class=c></div></div></div>
+<div id=zc class=f style=""><div id=zc1 style="zoom:0.5;flex:1"><div class=c></div></div><div id=zc2 style="flex:1"><div class=c></div></div></div>
+<div id=ze class=f style=""><div id=ze1 style="zoom:2;width:50%"><div class=c></div></div><div id=ze2 style="zoom:2;flex-basis:30px"><div class=c></div></div></div>
+<div id=zg class=f style="zoom:2;gap:10px;justify-content:flex-end"><div id=zg1 style="margin-left:5px"><div class=c></div></div><div id=zg2 style="zoom:2"><div class=c></div></div></div>
+<div style="position:relative"><div id=na class=f style="justify-content:center"><div id=na1 style="anchor-name:--x"><div class=c></div></div><div id=na2 style=""><div class=c></div></div></div>
+<div id=t1 class=t style="position-anchor:--x;top:anchor(bottom);left:anchor(left)"></div><div id=t2 class=t style="position-anchor:--x;position-area:right bottom"></div><div id=t4 class=t style="width:anchor-size(--x width);top:0;left:0"></div></div>
+<div id=nb class=f style="position:relative;height:60px"><div id=nb1 style="anchor-name:--y"><div class=c></div></div><div id=u1 class=t style="position-anchor:--y;top:anchor(bottom);left:anchor(right)"></div><div id=u2 class=t style="position-anchor:--y;justify-self:anchor-center"></div><div id=u3 class=t style="position-anchor:--y;align-self:anchor-center"></div></div>
