@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-align-vertical</title>
+<meta name="spec" content="css-grid-2 #column-align; css-align-3 #baseline-rules; css-writing-modes-4 #logical-to-physical">
+<meta name="assert" content="self and baseline alignment of items in vertical grids, some of the opposite block direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+
+</style>
+<div id=g1 class=g style="writing-mode:vertical-rl;height:200px;grid-template-columns:100px 100px;align-items:baseline"><div id=g1i0 style="">X</div><div id=g1i1 style="font-size:30px">X</div></div>
+<div id=g2 class=g style="writing-mode:vertical-rl;height:200px;grid-template-columns:100px 100px;align-items:baseline"><div id=g2i0 style="">X</div><div id=g2i1 style="writing-mode:vertical-lr;font-size:30px">X</div></div>
+<div id=g3 class=g style="writing-mode:vertical-lr;height:100px;grid-template-columns:50px 50px;grid-template-rows:80px;align-items:last baseline"><div id=g3i0 style="">X</div><div id=g3i1 style="font-size:30px">X</div></div>
+<div id=g4 class=g style="writing-mode:vertical-rl;width:100px;height:100px;justify-content:right;align-content:center;grid-template-columns:30px"><div id=g4i0 style="align-self:self-start;writing-mode:vertical-lr">X</div><div id=g4i1 style="justify-self:right;align-self:start">X</div></div>
+<div id=g5 class=g style="writing-mode:sideways-lr;height:100px;grid-template-columns:50px;grid-template-rows:80px"><div id=g5i0 style="align-self:end;justify-self:center">XX</div></div>
