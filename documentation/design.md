@@ -5332,6 +5332,13 @@ in a scroll container, and the items' margin areas, without it.
 items in them (CSS Containment 2, `#containment-size`), found by a run of the
 grid without its items; the items are then laid out in tracks they do size.
 
+*Baselines across the columns.* Vertical items that share a column by
+`justify-self: baseline` stay aligned where they are wider than it, over its start
+edge if that is where their baselines put them, as both pinned browsers have it;
+the text does not say whether the safe fallback alignment is of the group. An item
+whose width depends on a column sized from its items takes no part and has its
+fallback alignment (`#row-align`), against both browsers.
+
 *Sticky items* stay in their grid area, their containing block. Both pinned
 browsers let them move through the container's content box, against the text, so
 the corpus rules those values against both.
