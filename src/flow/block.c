@@ -423,6 +423,8 @@ static GLAY_Result refusal_keep(const GLAY_Allocator * a, GLAY_LayoutRefusal ** 
   return GLAY_OK;
 }
 
+const char glay__diag_grid_clamped[] = "a grid larger than the furthest supported line";
+
 static GLAY_Result refusal_add(const GLAY_Allocator * a, BlockLocal * l, const GLAY_Box * box, const char * feature, const char * step,
     GLAY_Error * error) {
   return refusal_keep(a, &l->refusals, &l->refusal_count, &l->refusal_cap, box, feature, step, error);
@@ -4599,6 +4601,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     grid_input(data, step, l, false, &gin);
     gin.content_block = in.content_block;
     if ((r = glay__grid_run(&l->grid, step, &gin, asked, error)) != GLAY_OK || *asked) {
+      return r;
+    }
+    if (glay__grid_clamped(l->grid) && (r = refusal_add(l->allocator, l, l->box, glay__diag_grid_clamped, "", error)) != GLAY_OK) {
       return r;
     }
     if ((feature = glay__grid_refused(l->grid, &at_step)) &&

@@ -2754,6 +2754,10 @@ GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * g
   return GLAY_OK;
 }
 
+bool glay__grid_clamped(const GLAY_Grid * g) {
+  return !g->refused && g->extent.clamped;
+}
+
 GLAY_Unit glay__grid_end(const GLAY_Grid * g, int x) {
   return g->refused ? glay_unit_zero() : g->edge[x][2 * (size_t)g->extent.tracks[x] + 1];
 }

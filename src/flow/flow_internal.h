@@ -620,6 +620,9 @@ void glay__containment_read(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 GLAY_Result glay__contain_intrinsic(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool width,
     GLAY_Unit * out, bool * remembered, bool * clamped, GLAY_Error * error);
 
+/** The `feature` of an entry among a layout's refusals that is no refusal but the diagnostic ::GLAY_DIAG_GRID_CLAMPED.
+    Known by its address. */
+extern const char glay__diag_grid_clamped[];
 /** Whether the box has no contain-intrinsic size in that axis: size containment then sizes it "as if empty". */
 bool glay__contain_empty(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     bool width);

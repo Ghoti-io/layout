@@ -5358,9 +5358,10 @@ at a size they did not have.
 
 **The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),
 at Chromium's limit of 10,000,000 tracks each way from the explicit grid
-(Firefox clamps at 10,000); a diagnostic for a clamped grid is planned and not
-yet raised. The limits `max_grid_tracks` and
-`max_grid_cells` (§8) still apply to the clamped grid. Where the explicit grid
+(Firefox clamps at 10,000), and the layout result names the container of a clamped
+grid (::GLAY_DIAG_GRID_CLAMPED). The limits `max_grid_tracks` and
+`max_grid_cells` (§8) still apply to the clamped grid, so with their defaults such
+a layout fails by the limit first. Where the explicit grid
 has no tracks and every item lies before its one line, the implicit grid runs
 to that line, as the specification has it (and Firefox does); Chromium keeps
 only the tracks the items cover.

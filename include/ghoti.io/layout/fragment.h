@@ -402,7 +402,13 @@ typedef enum {
    * `embed` or `audio`, in a styled tree with no `replaced` callback. It is laid out as a replaced element with no
    * natural size and no ratio (CSS 2.1 §10.3.2 and §10.6.2: 300px by 150px where its style gives no size).
    */
-  GLAY_DIAG_MISSING_MEASURE
+  GLAY_DIAG_MISSING_MEASURE,
+  /**
+   * A grid container with an item placed further than 10,000,000 lines outside the explicit grid: the item's area is
+   * clamped there (CSS Grid 2, "Clamping Overlarge Grids"). It takes a GLAY_Limits::max_grid_tracks above that: a grid
+   * of more tracks than the limit allows is ::GLAY_ERR_LIMIT.
+   */
+  GLAY_DIAG_GRID_CLAMPED
 } GLAY_DiagnosticCode;
 
 /** @brief One diagnostic of a layout. */

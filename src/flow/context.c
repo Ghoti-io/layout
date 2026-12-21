@@ -7301,15 +7301,19 @@ static GLAY_Result media_refusals(GLAY_Context * c, uint32_t bits, GLAY_Error * 
   return GLAY_OK;
 }
 
-/* The diagnostics the box tree holds, each node once, given to the result; with `strict_diagnostics`, the layout
-   fails with the first. */
+/* The diagnostics the box tree holds and those its layout found, each node once for each code, given to the result; with
+   `strict_diagnostics`, the layout fails with the first. */
 static GLAY_Result diagnose(GLAY_Context * c, GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   GLAY_Diagnostic * list = NULL;
   size_t n = 0, found = 0, cap = 16;
-  GLAY_Node * seen = NULL;
+  GLAY_Node * seen = NULL; /* a table for each code */
   GLAY_Result r = GLAY_OK;
   for (size_t i = 0; i < c->refusal_count; i++) {
     found += c->refusals[i].feature == kMissingMeasure;
+  }
+  for (size_t i = 0; i < o->refusal_count; i++) {
+    found += o->refusals[i].feature == glay__diag_grid_clamped;
   }
   if (!found) {
     return GLAY_OK;
@@ -7318,30 +7322,36 @@ static GLAY_Result diagnose(GLAY_Context * c, GLAY_LayoutResult * res, GLAY_Erro
     cap *= 2;
   }
   list = (GLAY_Diagnostic *)c->a->malloc_fn(c->a->ctx, found * sizeof *list);
-  seen = (GLAY_Node *)c->a->calloc_fn(c->a->ctx, cap, sizeof *seen);
+  seen = (GLAY_Node *)c->a->calloc_fn(c->a->ctx, 2 * cap, sizeof *seen);
   if (!list || !seen) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory keeping a layout's diagnostics", NULL);
     goto done;
   }
-  for (size_t i = 0; i < c->refusal_count; i++) {
-    GLAY_Node node = c->refusals[i].node;
+  for (size_t i = 0; i < c->refusal_count + o->refusal_count; i++) {
+    const bool laid = i >= c->refusal_count;
+    const char * feature = laid ? o->refusals[i - c->refusal_count].feature : c->refusals[i].feature;
+    GLAY_Node node;
+    GLAY_Node * table = laid ? seen + cap : seen;
     size_t at;
-    if (c->refusals[i].feature != kMissingMeasure) {
+    if (feature != (laid ? glay__diag_grid_clamped : kMissingMeasure)) {
       continue;
     }
-    for (at = (size_t)(((uintptr_t)node >> 4) * 2654435761u) & (cap - 1); seen[at] && seen[at] != node;
+    node = laid ? glay_box_node(o->refusals[i - c->refusal_count].box) : c->refusals[i].node;
+    for (at = (size_t)(((uintptr_t)node >> 4) * 2654435761u) & (cap - 1); table[at] && table[at] != node;
         at = (at + 1) & (cap - 1)) {
     }
-    if (seen[at]) {
+    if (table[at]) {
       continue;
     }
-    seen[at] = node;
-    list[n].code = GLAY_DIAG_MISSING_MEASURE;
+    table[at] = node;
+    list[n].code = laid ? GLAY_DIAG_GRID_CLAMPED : GLAY_DIAG_MISSING_MEASURE;
     list[n].node = node;
     n++;
   }
   if (c->strict_diagnostics) {
-    r = fail(error, GLAY_ERR_INVALID, "A replaced element has no measurement", "replaced");
+    const bool clamped = list[0].code == GLAY_DIAG_GRID_CLAMPED;
+    r = fail(error, GLAY_ERR_INVALID, clamped ? "A grid is larger than the furthest supported line" : "A replaced element has no measurement",
+        clamped ? "grid" : "replaced");
     if (error) {
       error->node = list[0].node;
     }
@@ -7542,6 +7552,9 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
     for (size_t i = 0; i < o->refusal_count; i++) {
       GLAY_Refusal rf;
+      if (o->refusals[i].feature == glay__diag_grid_clamped) {
+        continue; /* diagnose() */
+      }
       if (c->strict) {
         GLAY_Result refused = fail_refused(error, glay_box_node(o->refusals[i].box), o->refusals[i].feature);
         glay_layout_result_unref(res);

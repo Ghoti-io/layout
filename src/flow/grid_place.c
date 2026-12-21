@@ -194,6 +194,7 @@ typedef struct Range {
   bool definite;
   int64_t start, end; /* definite */
   int64_t span;       /* else */
+  bool clamped;       /* it was cut at the limits of a grid */
 } Range;
 
 /* A bare `<custom-ident>`: the first line of the area edge's name, else `1 <custom-ident>`. */
@@ -217,7 +218,7 @@ static GLAY_GridLine read_ident(const GLAY_GridLines * lines, GLAY_GridLine g, c
 static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLine e) {
   const int64_t low = -GLAY_GRID_LINE_LIMIT, high = (int64_t)lines->explicit_tracks + GLAY_GRID_LINE_LIMIT;
   const int64_t most = high - low;
-  Range r = {false, 0, 0, 1};
+  Range r = {false, 0, 0, 1, false};
   s = read_ident(lines, s, "-start");
   e = read_ident(lines, e, "-end");
   if (s.kind == GLAY_GRID_LINE_SPAN && e.kind == GLAY_GRID_LINE_SPAN) {
@@ -256,6 +257,7 @@ static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLin
     r.start = s.kind == GLAY_GRID_LINE_SPAN ? span_line(lines, r.end, s.n, s.name, s.length, false) : r.end - 1;
   }
   /* #overlarge-grids: clamp the area to the limited grid. */
+  r.clamped = r.start < low || r.end > high;
   if (r.start >= high) {
     r.start = high - 1;
     r.end = high;
@@ -445,6 +447,7 @@ GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines line
   int64_t low[2] = {0, 0}, high[2], widest = count ? 1 : 0; /* a grid with no items has its explicit tracks alone */
   GLAY_Result r = GLAY_OK;
   memset(&g, 0, sizeof g);
+  extent->clamped = false;
   g.a = a;
   g.error = error;
   g.max_tracks = max_tracks;
@@ -468,6 +471,7 @@ GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines line
     for (int x = 0; x < 2; x++) {
       Range * g1 = &ranges[2 * i + (size_t)x];
       *g1 = resolve(&lines[x], items[i].start[x], items[i].end[x]);
+      extent->clamped = extent->clamped || g1->clamped;
       if (g1->definite) {
         low[x] = g1->start < low[x] ? g1->start : low[x];
         high[x] = g1->end > high[x] ? g1->end : high[x];

@@ -90,6 +90,7 @@ struct Placed {
   GLAY_Result result;
   std::vector<std::string> areas;
   uint32_t columns = 0, rows = 0, columns_before = 0, rows_before = 0;
+  bool clamped = false;
   std::string field;
 };
 
@@ -129,6 +130,7 @@ Placed place(uint32_t columns, uint32_t rows, const std::vector<Item> & items, c
     p.rows = extent.tracks[1];
     p.columns_before = extent.before[0];
     p.rows_before = extent.before[1];
+    p.clamped = extent.clamped;
   }
   glay__grid_names_free(a, &lines[0].names);
   return p;
@@ -228,6 +230,8 @@ TEST(GridPlacement, Limits) {
   EXPECT_EQ(p.columns, 20000001u);
   EXPECT_EQ(p.areas[0], "20000000 20000001 0 1");
   EXPECT_EQ(p.areas[1], "0 1 0 1"); // wholly before the limit: the first track, whatever its span
+  EXPECT_TRUE(p.clamped);
+  EXPECT_FALSE(place(1, 1, {{"50000", "auto", "1", "auto"}}).clamped);
   p = place(1, 1, {{"300", "auto", "300", "auto"}}, "row", {}, 1u << 16, 10000);
   EXPECT_EQ(p.result, GLAY_ERR_LIMIT);
   EXPECT_EQ(p.field, "max_grid_cells");

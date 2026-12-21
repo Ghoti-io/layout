@@ -107,6 +107,7 @@ typedef struct GLAY_GridArea {
 /** The implicit grid: its tracks per axis, and how many of them lie before the explicit grid. */
 typedef struct GLAY_GridExtent {
   uint32_t tracks[2], before[2];
+  bool clamped; ///< An item's area reached past ::GLAY_GRID_LINE_LIMIT and was cut there.
 } GLAY_GridExtent;
 
 /**
@@ -276,6 +277,8 @@ bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * prop
 /** The used tracks, for the container's fragment (`a` is its builder's allocator); `*out` NULL where the grid is refused. */
 GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * state, struct GLAY_FragmentTracks ** out,
     GLAY_Error * error);
+/** Whether an item's lines were past the furthest a grid reaches, and its area was clamped. */
+bool glay__grid_clamped(const GLAY_Grid * state);
 /** Where the last track of axis `x` ends in the content box. */
 GLAY_Unit glay__grid_end(const GLAY_Grid * state, int x);
 /** The item the container's first (or `last`) baseline is taken from (CSS Grid 2, 10.6), and with `*item_last` whether it

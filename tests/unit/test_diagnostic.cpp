@@ -23,6 +23,7 @@
 
 #include "../test_helpers.h"
 
+#include <cstdlib>
 #include <vector>
 
 namespace {
@@ -248,6 +249,48 @@ TEST(Diagnostics, TheyAreThoseOfTheTreeAsItIs) {
   out.lay(c);
   EXPECT_EQ(out.nodes, (std::vector<const void *>{img}));
   glay_context_destroy(c);
+}
+
+// A grid item past the furthest line has its area clamped there (CSS Grid 2, 6.4), which is said too, once for the grid.
+// Such a grid has ten million tracks and its layout takes 1.4 GB, so the test runs where it is asked for; what it rests on,
+// that placing says it clamped, is tested always (GridPlacement.Limits).
+TEST(Diagnostics, AClampedGridIsLaidOutAndSaid) {
+  if (!std::getenv("GLAY_TEST_LARGE")) {
+    GTEST_SKIP() << "needs 1.4 GB: set GLAY_TEST_LARGE=1";
+  }
+  Page p("<div id=g><i id=x></i><i></i></div>",
+      "#g{display:grid;grid-template-columns:1px;grid-auto-columns:0} #g i{grid-column:2000000000;grid-row:1}");
+  GLAY_Limits limits{}; // 0: the default
+  limits.max_grid_tracks = uint64_t{1} << 24;
+  for (bool strict : {false, true}) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.limits = &limits;
+    o.strict_diagnostics = strict;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    const GLAY_Result r = glay_context_layout(c, &env, &res, &e);
+    if (strict) {
+      EXPECT_EQ(r, GLAY_ERR_INVALID);
+      EXPECT_STREQ(e.field, "grid");
+      EXPECT_EQ(e.node, p.el("#g"));
+    }
+    else {
+      ASSERT_EQ(r, GLAY_OK) << (e.message ? e.message : "");
+      size_t n = 0;
+      const GLAY_Diagnostic * d = glay_layout_result_diagnostics(res, &n);
+      ASSERT_EQ(n, 1u);
+      EXPECT_EQ(d[0].code, GLAY_DIAG_GRID_CLAMPED);
+      EXPECT_EQ(d[0].node, p.el("#g"));
+    }
+    glay_layout_result_unref(res);
+    glay_context_destroy(c);
+  }
 }
 
 int main(int argc, char ** argv) {
