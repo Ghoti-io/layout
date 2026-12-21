@@ -1132,6 +1132,12 @@ GLAY_Result glay__replaced_through_ratio(const GLAY_FlowProps * props, const GLA
     sp.forced_inline.kind = GLAY_SIZE_DEFINITE;
     sp.forced_inline.value = given;
   }
+  if (!from_main) {
+    /* A main size through the ratio is the cross size's to give (CSS Flexbox 1, 4.5's transferred size suggestion and the
+       content size suggestion, the min-content size): the item's own main size, min and max are not read. */
+    sp.free_main = true;
+    sp.free_main_inline = main_inline;
+  }
   if ((r = sizer_init(props, box, &sp, &s, clamped, error)) != GLAY_OK) {
     return r;
   }

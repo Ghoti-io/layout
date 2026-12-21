@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-gap-percent-imposed</title>
+<meta name="spec" content="css-align-3 #gaps; css-flexbox-1 #definite-sizes">
+<meta name="assert" content="A percentage gap resolves against the container's content box where that is definite to its content, and is zero where it is not: a block size a flex container imposes on a column container that has no definite size of its own does not make it a basis, so the gap does not make the column wrap.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.wrap { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 4px; }
+.outer { display: flex; max-width: 100px; flex-wrap: wrap; flex-direction: column; align-items: flex-start; gap: 1%; }
+.inner { display: flex; width: 100px; background: #aca; }
+.inner::before { content: ""; height: 50px; }
+.h { height: 200px; }
+</style>
+<div class=wrap id=a><div class=outer id=a1><div class=inner id=a2></div><div class=inner id=a3></div></div></div>
+<div class=wrap id=b><div class="outer h" id=b1><div class=inner id=b2></div><div class=inner id=b3></div></div></div>
+<div class=wrap id=c style="height:300px"><div class=outer id=c1><div class=inner id=c2></div><div class=inner id=c3></div></div></div>
+<div class=wrap id=d style="height:300px"><div class=outer id=d1 style="flex:1"><div class=inner id=d2></div><div class=inner id=d3></div></div></div>

@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-column-fallback</title>
+<meta name="spec" content="css-align-3 #baseline-values; css-flexbox-1 #cross-alignment; css-flexbox-1 #algo-cross-line; css-flexbox-1 #align-content-property">
+<meta name="assert" content="A baseline value on an item of a column flex container, whose baselines are not in its cross axis, falls back to safe self-start (first) or safe self-end (last), which wrap-reverse does not swap; and a wrapping container's one line is sized by its items or stretched by align-content as for any other value.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/10px Ahem; }
+.f { display: flex; flex-direction: column; background: #ddd; margin-bottom: 4px; width: 200px; }
+.f > div { background: #aca; }
+</style>
+<div class=f id=a style="align-items:baseline"><div id=a1>xx</div><div id=a2>xxxxxxx</div></div>
+<div class=f id=b style="align-items:baseline;flex-wrap:wrap-reverse"><div id=b1>xx</div><div id=b2>xxxxxxx</div></div>
+<div class=f id=c style="align-items:flex-start;flex-wrap:wrap-reverse"><div id=c1>xx</div><div id=c2>xxxxxxx</div></div>
+<div class=f id=d style="align-items:last baseline;flex-wrap:wrap-reverse"><div id=d1>xx</div><div id=d2>xxxxxxx</div></div>
+<div class=f id=e style="align-items:baseline;flex-wrap:wrap"><div id=e1>xx</div><div id=e2>xxxxxxx</div></div>
+<div class=f id=g style="align-items:baseline;flex-wrap:wrap-reverse;align-content:flex-start"><div id=g1>xx</div><div id=g2>xxxxxxx</div></div>
+<div class=f id=h style="align-items:flex-start;flex-wrap:wrap-reverse;direction:rtl"><div id=h1>xx</div><div id=h2>xxxxxxx</div></div>
+<div class=f id=i style="align-items:baseline;flex-wrap:wrap-reverse;direction:rtl"><div id=i1>xx</div><div id=i2>xxxxxxx</div></div>
+<div class=f id=j style="align-items:baseline;flex-wrap:wrap-reverse"><div id=j1 style="align-self:center">xx</div><div id=j2>xxxxxxx</div></div>
+<div class=f id=k style="width:auto;display:inline-flex;align-items:baseline;flex-wrap:wrap-reverse"><div id=k1>xx</div><div id=k2>xxxxxxx</div></div>
+<div class=f id=m style="align-items:flex-start;flex-wrap:wrap-reverse;height:100px"><div id=m1>xx</div><div id=m2>xxxxxxx</div></div>
+<div class=f id=n style="align-items:flex-start;flex-wrap:wrap-reverse;align-content:stretch"><div id=n1>xx</div><div id=n2>xxxxxxx</div></div>
+<div class=f id=o style="align-items:flex-start;flex-wrap:wrap"><div id=o1>xx</div><div id=o2>xxxxxxx</div></div>
+<div class=f id=p style="align-items:flex-start;flex-wrap:wrap;align-content:center"><div id=p1>xx</div><div id=p2>xxxxxxx</div></div>
+<div class=f id=q style="align-items:flex-start;flex-wrap:wrap;align-content:flex-end"><div id=q1>xx</div><div id=q2>xxxxxxx</div></div>
+<div class=f id=r style="flex-direction:row;height:50px;flex-wrap:wrap;align-items:flex-start"><div id=r1>xx</div><div id=r2>xxxxxxx</div></div>
+<div class=f id=s style="flex-direction:row;height:50px;flex-wrap:wrap-reverse;align-items:flex-start"><div id=s1>xx</div><div id=s2>xxxxxxx</div></div>
+<div class=f id=t style="flex-direction:row;height:50px;flex-wrap:wrap-reverse;align-items:flex-start;writing-mode:vertical-lr"><div id=t1>xx</div><div id=t2>xxxxxxx</div></div>
+<div class=f id=u style="align-items:baseline;flex-wrap:wrap-reverse;align-content:stretch"><div id=u1>xx</div><div id=u2>xxxxxxx</div></div>
+<div class=f id=v style="align-items:baseline;flex-wrap:wrap;align-content:stretch"><div id=v1>xx</div><div id=v2>xxxxxxx</div></div>
+<div class=f id=w style="align-items:flex-start;flex-wrap:wrap;align-content:stretch"><div id=w1>xx</div><div id=w2 style="align-self:stretch">xxxxxxx</div></div>
+<div class=f id=x style="align-items:flex-start;flex-wrap:wrap;align-content:stretch;flex-direction:row;height:80px;width:200px"><div id=x1>xx</div><div id=x2 style="align-self:stretch">xxxxxxx</div></div>
+<div class=f id=y style="align-items:flex-start;flex-wrap:wrap;flex-direction:row;height:80px;width:200px"><div id=y1>xx</div><div id=y2 style="align-self:stretch">xxxxxxx</div></div>

@@ -279,7 +279,11 @@ static void item_cross_align(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   }
   it->stretch = a.kind == GLAY_AK_NORMAL || a.kind == GLAY_AK_STRETCH || a.kind == GLAY_AK_AUTO;
   it->cbase = 0;
-  if (!f->column && (a.kind == GLAY_AK_BASELINE || a.kind == GLAY_AK_LAST_BASELINE)) {
+  if (a.kind == GLAY_AK_BASELINE || a.kind == GLAY_AK_LAST_BASELINE) {
+    /* In a row the baseline is the item's block-axis one. In a column the cross axis is the item's inline axis, where a box has no
+       baseline: the items of a line share a group all the same (CSS Align 3, 9.1, "baseline-sharing group"), start-aligned
+       and flush with the line's cross-start edge (first) or cross-end edge (last), as both pinned browsers do
+       (flex-baseline-column-fallback). */
     it->cbase = a.kind == GLAY_AK_BASELINE ? 1 : 2;
   }
   it->calign = glay__align_where(&a, &axis, &safe);
@@ -575,6 +579,12 @@ static void item_base(const FlexItem * measured, const ItemSizes * s, FlexItem *
        of the two for a replaced element, the larger for the rest; capped by the specified size suggestion (a definite
        preferred main size) and by a definite max main size. */
     GLAY_Unit content = min_content;
+    if (it->replaced && it->ratio_main_valid && s->has_pref) {
+      /* The suggestion is the min-content size, which a specified main size does not give: with a ratio and a definite cross size
+         (its own or a stretch's, 9.8) that size is the cross size through the ratio, as it is for an automatic main size above. Only a
+         replaced item's: the web-platform-tests' flex-minimum-width-flex-items-013 and flexbox-min-width-auto-002a to c. */
+      content = glay_unit_max_of(glay_unit_sub(it->ratio_main_bb, it->pb_main, clamped), glay_unit_zero());
+    }
     if (it->has_ratio || glay_unit_cmp(it->cmain_lo, glay_unit_zero()) != 0 || it->has_cmain_hi) {
       if (it->has_cmain_hi) {
         content = glay_unit_min_of(content, glay_unit_max_of(glay_unit_sub(it->cmain_hi, it->pb_main, clamped), glay_unit_zero()));
@@ -1315,10 +1325,11 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
   {
     GLAY_Unit inl = glay_unit_zero(), blk = glay_unit_zero();
     GLAY_Result r;
+    /* A percentage gap in the block axis resolves against the box's own block size when that is definite to its content, which is
+       the percentage basis (a size its flex container imposes without making it definite is not a basis, CSS Flexbox 1, 9.8). */
     const GLAY_Unit * block_basis = in->percent_block->kind == GLAY_SIZE_DEFINITE ? &in->percent_block->value : NULL;
     if (style && ((r = glay__flex_gap(style, in->props->column_gap, &in->content_inline, &inl, in->clamped, error)) != GLAY_OK ||
-                     (r = glay__flex_gap(style, in->props->row_gap, in->content_block->kind == GLAY_SIZE_DEFINITE ? &in->content_block->value : block_basis,
-                          &blk, in->clamped, error)) != GLAY_OK)) {
+                     (r = glay__flex_gap(style, in->props->row_gap, block_basis, &blk, in->clamped, error)) != GLAY_OK)) {
       return r;
     }
     f->main_gap = f->column ? blk : inl;
@@ -1484,6 +1495,31 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
         in->absorb(in->user, glay_measure_result_deps(res));
         it->inl_min = glay_measure_result_min_content(res);
         it->inl_max = glay_measure_result_max_content(res);
+        {
+          /* A replaced item with a ratio and no natural size and an automatic inline size (an `svg` root with a `viewBox`, an image of
+             a ratio alone) has no content width to give: where its container's inline size is known it takes the space there is (the
+             constraint equation of CSS 2 §10.3.2, whose suggestion for it is the containing block's width); both pinned browsers
+             (flex-ratio-only-image-items, and the web-platform-tests' svg-root-as-flex-item pages for the `svg` root). */
+          const GLAY_BoxReplaced * rep = glay__box_replaced(it->box);
+          bool auto_inline = f->column ? !s.has_cross_pref : !s.has_pref;
+          if (rep && auto_inline && !in->inline_indefinite && !rep->content.has_natural_width && !rep->content.has_natural_height &&
+              rep->content.has_natural_ratio) {
+            GLAY_Unit lo = f->column ? it->pb_cross : it->pb_main;
+            it->inl_max = glay_unit_sub(in->content_inline, f->column ? glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped) : main_margins(f, it, in->clamped),
+                in->clamped);
+            if (!f->column) {
+              /* Its min and max cross sizes carried through the ratio hold that width (the transferred sizes of CSS Sizing 4, 5.4). */
+              if (it->has_cmain_hi) {
+                it->inl_max = glay_unit_min_of(it->inl_max, it->cmain_hi);
+              }
+              it->inl_max = glay_unit_max_of(it->inl_max, it->cmain_lo);
+            }
+            it->inl_max = glay_unit_max_of(it->inl_max, lo);
+            /* An `svg` root's automatic width is 100%, which a min-content size does not count (a compressible replaced element); an
+               image's min-content size is the same space. */
+            it->inl_min = rep->svg_root ? lo : it->inl_max;
+          }
+        }
         it->inl_measured = true;
         *in->clamped = *in->clamped || glay_measure_result_clamped(res);
         f->asked = ASK_NONE;
@@ -1584,6 +1620,14 @@ again:
         if (it->cbase) {
           item_baselines(f, in, it);
         }
+      }
+      else if (it->cbase) {
+        /* The baseline of a column's item in its cross axis, which is its inline axis, is its physical left (top) edge, for the first and
+           the last baseline alike: the members of a group are aligned there and the group, as wide as the widest of them, is flush
+           with the line's cross-start (first) or cross-end (last) edge (both pinned browsers, flex-baseline-column-fallback; the
+           right-to-left case shows it is the physical side and not the inline start). Measured from the logical start edge. */
+        int side = glay__flow_start_side(&in->flow, false);
+        it->bfirst = it->blast = (side == 1 || side == 3) ? it->cross : glay_unit_zero();
       }
       f->next++;
     }

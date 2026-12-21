@@ -1935,7 +1935,10 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
     }
   }
   if (*replaced) {
-    return take_replaced(c, style, &m, false, &out->rep, error);
+    if ((r = take_replaced(c, style, &m, false, &out->rep, error)) != GLAY_OK) {
+      return r;
+    }
+    out->rep.svg_root = pseudo == GLAY_PSEUDO_NONE && svg_root_element(c, n);
   }
   return GLAY_OK;
 }

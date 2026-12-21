@@ -906,6 +906,97 @@ TEST(Replaced, ARatioAloneInAShrinkToFitBox) {
   EXPECT_EQ(l.at(p.el("#i")).h, px(150));
 }
 
+// 6.4: a replaced flex item of a ratio and no natural size (an image of a viewBox alone) takes the space its container has,
+// in its main axis and its cross axis, and does not shrink below it: the values both pinned browsers give
+// (flex-ratio-only-image-items).
+TEST(Replaced, ARatioAloneAsAFlexItemTakesTheContainersSpace) {
+  RPage a("<div id=f style='display:flex;width:100px'><img id=i data-m='r2:1'></div>", kBase);
+  Context ca(a.p);
+  Laid la;
+  ASSERT_NO_FATAL_FAILURE(lay(la, ca));
+  EXPECT_EQ(la.at(a.el("#i")), R(0, 0, 100, 50));
+  RPage b("<div id=f style='display:flex;width:100px'><img id=i data-m='r2:1'><img id=j data-m='r2:1'></div>", kBase);
+  Context cb(b.p);
+  Laid lb;
+  ASSERT_NO_FATAL_FAILURE(lay(lb, cb));
+  EXPECT_EQ(lb.at(b.el("#i")).w, px(100)); // an image's min-content size is the space too, so neither shrinks
+  EXPECT_EQ(lb.at(b.el("#j")).x, px(100));
+  RPage d("<div id=f style='display:flex;width:200px'><img id=i data-m='r2:1' style='flex:1'><img id=j data-m='r2:1' style='flex:1'></div>", kBase);
+  Context cd(d.p);
+  Laid ld;
+  ASSERT_NO_FATAL_FAILURE(lay(ld, cd));
+  EXPECT_EQ(ld.at(d.el("#i")).w, px(200)); // flex: 1 has a zero basis, and the automatic minimum is the space
+  RPage e("<div id=f style='display:flex;width:150px'><img id=i data-m='r1:1' style='margin-right:50px;flex:1 0 auto'></div>", kBase);
+  Context ce(e.p);
+  Laid le;
+  ASSERT_NO_FATAL_FAILURE(lay(le, ce));
+  EXPECT_EQ(le.at(e.el("#i")), R(0, 0, 100, 100));
+  RPage c("<div id=f style='display:flex;flex-direction:column;align-items:center;width:400px'><img id=i data-m='r2:1'></div>", kBase);
+  Context cc(c.p);
+  Laid lc;
+  ASSERT_NO_FATAL_FAILURE(lay(lc, cc));
+  EXPECT_EQ(lc.at(c.el("#i")), R(0, 0, 400, 200));
+}
+
+// 6.4, CSS Flexbox 1, 4.5: a replaced item's content size suggestion is its min-content size, which a specified main size does not
+// give: with a definite cross size (a stretch's, or its own) it is that size through the ratio. flex-minimum-width-flex-items-013 and
+// flexbox-min-width-auto-002a, b: the 999px image of a 0px container shrinks to 100px (the stretched 50px through 2:1), and one
+// with a 30px minimum height to 30px.
+TEST(Replaced, TheContentSizeSuggestionIgnoresTheSpecifiedMainSize) {
+  RPage a("<div style='display:flex;width:0;height:50px'><img id=i data-m='w300 h150 r2:1' style='width:999px'></div>", kBase);
+  Context ca(a.p);
+  Laid la;
+  ASSERT_NO_FATAL_FAILURE(lay(la, ca));
+  EXPECT_EQ(la.at(a.el("#i")).w, px(100));
+  RPage b("<div style='display:flex;width:0'><img id=i data-m='w16 h16 r1:1' style='width:100px;min-height:30px'></div>", kBase);
+  Context cb(b.p);
+  Laid lb;
+  ASSERT_NO_FATAL_FAILURE(lay(lb, cb));
+  EXPECT_EQ(lb.at(b.el("#i")).w, px(30));
+  RPage c("<div style='display:flex;width:0'><img id=i data-m='w16 h16 r1:1' style='width:100px;height:30px'></div>", kBase);
+  Context cc(c.p);
+  Laid lc;
+  ASSERT_NO_FATAL_FAILURE(lay(lc, cc));
+  EXPECT_EQ(lc.at(c.el("#i")).w, px(30));
+}
+
+// 6.4, CSS Align 3, 8 and CSS Flexbox 1, 9.8: a percentage gap of a wrapping column container whose block size its own flex
+// container imposes without making it definite has no basis, so it is zero and does not make the second item wrap (the
+// web-platform-tests' gap-percentage-wrap); where the imposed size is definite (the container's main size is) it resolves.
+TEST(Flex, APercentageGapOfAnImposedBlockSizeIsZero) {
+  const std::string sheet = ".w{display:flex;flex-direction:column;align-items:flex-start} .o{display:flex;flex-flow:column wrap;align-items:flex-start;gap:1%}"
+                            ".i{width:100px;height:50px}";
+  RPage a("<div class=w><div class=o id=o><div class=i id=a></div><div class=i id=b></div></div></div>", kBase + sheet);
+  Context ca(a.p);
+  Laid la;
+  ASSERT_NO_FATAL_FAILURE(lay(la, ca));
+  EXPECT_EQ(la.at(a.el("#o")), R(0, 0, 100, 100));
+  EXPECT_EQ(la.at(a.el("#b")), R(0, 50, 100, 50));
+  RPage b("<div class=w style='height:300px'><div class=o id=o><div class=i id=a></div><div class=i id=b></div></div></div>", kBase + sheet);
+  Context cb(b.p);
+  Laid lb;
+  ASSERT_NO_FATAL_FAILURE(lay(lb, cb));
+  EXPECT_EQ(lb.at(b.el("#b")).x, px(101)); // a definite 100px, a 1px gap: the second item wraps (Chromium; the ruling in the corpus)
+}
+
+// 6.4, CSS Align 3, 9.1: a baseline value in a column container, whose items' baselines are not in its cross axis, still puts the
+// items of a line in a group: members at the group's left edge, and the group flush with the line's cross-start edge, which wrap-reverse
+// makes the right one (the web-platform-tests' align-baseline; flex-baseline-column-fallback).
+TEST(Flex, BaselineItemsOfAColumnShareAGroup) {
+  const std::string sheet = ".c{display:flex;flex-direction:column;width:200px;align-items:baseline}";
+  RPage a("<div class=c id=c><div id=a style='width:20px'></div><div id=b style='width:70px'></div></div>", kBase + sheet);
+  Context ca(a.p);
+  Laid la;
+  ASSERT_NO_FATAL_FAILURE(lay(la, ca));
+  EXPECT_EQ(la.at(a.el("#a")).x, px(0));
+  RPage b("<div class=c id=c style='flex-wrap:wrap-reverse'><div id=a style='width:20px;height:10px'></div><div id=b style='width:70px;height:10px'></div></div>", kBase + sheet);
+  Context cb(b.p);
+  Laid lb;
+  ASSERT_NO_FATAL_FAILURE(lay(lb, cb));
+  EXPECT_EQ(lb.at(b.el("#a")).x, px(130));
+  EXPECT_EQ(lb.at(b.el("#b")).x, px(130));
+}
+
 // A widget the caller draws has its own baseline.
 TEST(Replaced, AWidgetsBaseline) {
   RPage p("<div id=a>X<span id=w data-m='w40 h30 base10'></span>X</div>", kBase);
