@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-align-items-4</title>
+<meta name="spec" content="css-flexbox-1 #align-items-property; css-flexbox-1 #algo-cross-align; css-align-3 #positional-values; css-align-3 #overflow-values">
+<meta name="assert" content="align-items and align-self place a flex item in its line's cross axis: normal and stretch, flex-start and flex-end, start, end, self-start, self-end (the item's own edge, where its direction or writing mode differs from its container's), center, left and right, anchor-center (center on a box that is not positioned), safe and unsafe, the baseline values (which in a column fall back to the item's start or end), in wrap-reverse, with auto margins, and for anonymous items.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; height: 100px; margin-bottom: 5px; }
+.f > div { width: 40px; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { height: 30px; width: auto; }
+.v { writing-mode: vertical-rl; width: 100px; height: 300px; }
+.v > div { height: 40px; width: auto; }
+.vl { writing-mode: vertical-lr; width: 100px; height: 300px; }
+.vl > div { height: 40px; width: auto; }
+
+</style>
+<div style="overflow:clip">
+<div id=c20 class='c' style='align-items:baseline'><div id=c20a style='width:20px'></div><div id=c20b style='width:40px'></div><div id=c20c style='width:60px'></div></div>
+<div id=c21 class='c' style='align-items:last baseline'><div id=c21a style='width:20px'></div><div id=c21b style='width:40px'></div><div id=c21c style='width:60px'></div></div>
+<div id=c22 class='c' style='align-items:safe left'><div id=c22a style='width:20px'></div><div id=c22b style='width:40px'></div><div id=c22c style='width:60px'></div></div>
+<div id=c23 class='c' style='align-items:unsafe right'><div id=c23a style='width:20px'></div><div id=c23b style='width:40px'></div><div id=c23c style='width:60px'></div></div>
+<div id=d0 class='c' style='align-items:flex-start;direction:rtl'><div id=d0a style='width:20px'></div><div id=d0b style='width:40px'></div><div id=d0c style='width:60px'></div></div>
+<div id=e0 class='v' style='align-items:flex-start'><div id=e0a style='width:20px'></div><div id=e0b style='width:40px'></div><div id=e0c style='width:60px'></div></div>
+<div id=g0 class='vl' style='align-items:flex-start;direction:rtl'><div id=g0a style='width:20px'></div><div id=g0b style='width:40px'></div><div id=g0c style='width:60px'></div></div>
+<div id=d1 class='c' style='align-items:flex-end;direction:rtl'><div id=d1a style='width:20px'></div><div id=d1b style='width:40px'></div><div id=d1c style='width:60px'></div></div>
+<div id=e1 class='v' style='align-items:flex-end'><div id=e1a style='width:20px'></div><div id=e1b style='width:40px'></div><div id=e1c style='width:60px'></div></div>
+<div id=g1 class='vl' style='align-items:flex-end;direction:rtl'><div id=g1a style='width:20px'></div><div id=g1b style='width:40px'></div><div id=g1c style='width:60px'></div></div>
+<div id=d2 class='c' style='align-items:start;direction:rtl'><div id=d2a style='width:20px'></div><div id=d2b style='width:40px'></div><div id=d2c style='width:60px'></div></div>
+<div id=e2 class='v' style='align-items:start'><div id=e2a style='width:20px'></div><div id=e2b style='width:40px'></div><div id=e2c style='width:60px'></div></div>
+</div>

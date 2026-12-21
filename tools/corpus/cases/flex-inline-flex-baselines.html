@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-inline-flex-baselines</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines; css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="A flex container's first and last baselines come from its startmost and endmost line (after order and flex-direction): the items there that take part in baseline alignment, else the first (last) item with a baseline, else one synthesized from the startmost (endmost) item; a column's from its startmost and endmost items; an inline-flex container on a line is placed by them, first unless baseline-source says last.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 200px; margin-bottom: 5px; }
+.w { flex-wrap: wrap; }
+.r { flex-wrap: wrap-reverse; }
+.big { font-size: 40px; }
+.sm { font-size: 10px; }
+.i { display: inline-flex; vertical-align: baseline; border: 1px solid; }
+
+</style>
+<div style="overflow:clip">
+<meta name="baseline" content="d0a">
+<meta name="baseline" content="d0d">
+<meta name="baseline" content="d1a">
+<meta name="baseline" content="d1d">
+<meta name="baseline" content="d2a">
+<meta name="baseline" content="d2d">
+<meta name="baseline" content="d2e">
+<meta name="baseline" content="d3a">
+<meta name="baseline" content="d3d">
+<meta name="baseline" content="d3e">
+<meta name="baseline" content="d4a">
+<meta name="baseline" content="d4d">
+<div id=d0 style='width:600px'>A<span id=d0a class=i style='width:100px;vertical-align:baseline'><span id=d0b>X</span><span id=d0c class=big>X</span></span>B<span id=d0d class=i style='flex-wrap:wrap;width:50px;align-items:baseline'><span id=d0e style='width:30px' class=sm>X</span><span id=d0f style='width:30px'>X</span><span id=d0g style='width:30px' class=big>X</span></span>C</div>
+<div id=d1 style='width:600px'>A<span id=d1a class=i style='baseline-source:last;flex-wrap:wrap;width:50px'><span id=d1b style='width:30px'>X</span><span id=d1c style='width:30px' class=big>X</span></span>B<span id=d1d class=i style='baseline-source:first;flex-wrap:wrap;width:50px'><span style='width:30px'>X</span><span style='width:30px' class=big>X</span></span></div>
+<div id=d2 style='width:600px'>A<span id=d2a class=i style='flex-direction:column'><span id=d2b>X</span><span id=d2c class=big>X</span></span>B<span id=d2d class=i style='flex-direction:column-reverse'><span>X</span><span class=big>X</span></span>C<span id=d2e class=i></span>D</div>
+<div id=d3 style='width:600px;line-height:60px'>A<span id=d3a class=i style='align-items:flex-end'><span id=d3b class=sm>X</span><span id=d3c>XX</span></span>B<span id=d3d class=i style='vertical-align:middle;height:80px'><span>X</span></span>C<span id=d3e class=i style='vertical-align:top;align-items:baseline'><span class=big>X</span><span>X</span></span></div>
+<div id=d4 style='width:600px'>A<span id=d4a class=i style='align-items:last baseline;height:80px'><span id=d4b>X</span><span id=d4c class=big>X</span></span>B<span id=d4d class=i style='height:80px;align-items:baseline'><span>X</span><span class=big>X</span></span></div>
+</div>

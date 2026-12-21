@@ -4739,10 +4739,46 @@ independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
 of a flex property, a flex container's intrinsic size, `inline-flex`, an
-orthogonal item, `justify-content` and `align-*` other than start and stretch,
-`aspect-ratio`, replaced items, absolutely positioned children and a scroll
-container that is reversed are refused by name where the box is made, or where
-the size is asked.
+orthogonal item, `aspect-ratio`, replaced items, absolutely positioned children,
+a scroll container that is reversed and a `justify-content` that would overflow
+a scroll container are refused by name where the box is made, or where the size
+is asked. `justify-content`, `align-items` and `align-self` (with `safe` and
+`unsafe`, and `first baseline` and `last baseline`) and `align-content: baseline`
+on the container are built (see "Alignment" below).
+
+**Alignment.** `justify-content` packs the items of a line, in the main axis,
+after the auto margins have taken the free space: `start`, `end`, `center`,
+`flex-start`, `flex-end`, `left` and `right` (which are the start or end of the
+axis's physical sides, `start` where the axis is not horizontal) and the three
+distributing values `space-between`, `space-around` and `space-evenly`. With
+negative free space `space-between` falls back to `flex-start` and the other two
+to a safe `center`; `safe` makes any value fall back to the start edge and
+`unsafe` keeps it. A baseline value in a content property is `start` (`end` for
+last). The positions are floored to a unit in the axis's own direction, which is
+not the logical one in a reversed container: a reversed row's, and a
+`wrap-reverse` container's lines', centered and distributed offsets are rounded
+up in the logical coordinate, so that the position measured from the edge the
+items grow from is the floor.
+
+`align-items` and `align-self` place an item in its line's cross size the same
+way, with `normal` and `stretch` as `stretch` for an item with an automatic cross
+size and no auto cross margin. An item whose value is `baseline` or `last
+baseline` in a row takes part in a baseline-sharing group of the line: the group
+is flush with the cross-start edge (the cross-end edge, for last baselines), the
+line is as tall as the largest distance from a baseline to the cross-start edge
+plus the largest to the cross-end edge, and an item with an auto cross margin,
+and every item of a column, is left out and aligned as `safe self-start` (`safe
+self-end`). An item's baseline is its own first or last baseline, clamped to its
+border box where it is a scroll container (whose last baseline is its block-end
+margin edge), else one synthesized from its border box.
+
+A flex container's own baselines follow css-flexbox-1: in a row, those of the
+startmost (endmost) line, taken from the items that are aligned by baseline, else
+the first (last) item that has a baseline, else synthesized from the startmost
+(endmost) item; in a column those of the startmost (endmost) item.
+`baseline-source` chooses whether an item's first or last baseline is the one
+reported. A baseline-aligned item whose block direction is not its container's is
+refused, and so is `inline-flex`, which would put these baselines on a line.
 
 **Axes.** Everything in `flex.c` is kept in the container's logical axes: the
 main axis of a row is its inline axis and of a column its block axis, the

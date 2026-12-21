@@ -181,6 +181,10 @@ GLAY_Result glay__orthogonal_compressed(const GLAY_FlowProps * props, const GMAR
 /** One self-alignment or default-alignment value (CSS Box Alignment 3, 6 and 7), read in the containing block's block
     axis (`block`) or inline axis: `*automatic` for `auto`, `*stretch` for `stretch`, the position in the containing
     block's writing mode `cb_flow` for a box of writing mode `flow`. */
+/** The baseline a flex or grid item with none of its own gives, synthesized from its border box of block size `block_size`
+    (CSS Align 3, 9.1), from the block-start edge (block.c). */
+GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit block_size, bool * clamped);
+
 void glay__alignment_value(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
     bool block, GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic);
 

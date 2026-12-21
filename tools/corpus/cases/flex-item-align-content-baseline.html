@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-item-align-content-baseline</title>
+<meta name="spec" content="css-flexbox-1 #align-content-property; css-flexbox-1 #align-items-property; css-anchor-position-1 #anchor-center; css-align-3 #baseline-align-content; css-align-3 #baseline-values">
+<meta name="assert" content="align-content: baseline on a flex item is baseline content-alignment, which acts as added padding; both browsers parse it and lay the item out as without it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 200px; margin-bottom: 5px; align-items: flex-start; }
+.big { font-size: 40px; }
+.sm { font-size: 10px; }
+
+</style>
+<div style="overflow:clip">
+<div id=h0 class='f' style='height:80px;align-items:baseline'><div id=h0a class='' style='width:60px;height:50px;align-content:baseline'>X</div><div id=h0b class='big' style='width:60px;height:30px;align-content:baseline'>X</div><div id=h0c class='sm' style='width:60px;height:70px;align-content:baseline'>X</div></div>
+<div id=h1 class='f' style='height:80px;align-items:baseline'><div id=h1a class='' style='width:60px;height:50px;align-content:last baseline'>X</div><div id=h1b class='big' style='width:60px;height:30px;align-content:last baseline'>X</div><div id=h1c class='sm' style='width:60px;height:70px;align-content:last baseline'>X</div></div>
+</div>

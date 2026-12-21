@@ -34,6 +34,8 @@
 
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
+#include "align.h"
 
 #include <ghoti.io/layout/length.h>
 
@@ -72,7 +74,12 @@ typedef struct FlexItem {
   bool collapsed;             /* `visibility: collapse` (4.4) */
   GLAY_Unit strut;            /* the cross size of its line in the first round, once it is collapsed */
   GLAY_Unit cross_hyp;        /* a column item's cross size before any stretch */
-  bool align_flex_start;      /* aligned at the cross-start edge (flex-start): else, when it does not stretch, at the logical start */
+  GLAY_AlignWhere calign;     /* where it lies in its line's cross axis when it does not take the whole line, in flex terms */
+  bool csafe;                 /* and falls back to the logical start edge of the line where it overflows it */
+  uint8_t cbase;              /* 1: it is in its line's first-baseline group, 2: its last-baseline group, 0: neither */
+  GLAY_Unit bfirst, blast;    /* a row item's baselines from the block-start edge of its border box, once it is laid out */
+  bool scroll_block;          /* it is a scroll container in its block axis: its baselines are clamped, and its last is its end edge's */
+  GLAY_Unit within;           /* the logical cross offset of its margin box's logical-start edge within its line */
 } FlexItem;
 
 /* A flex line (9.3): `count` consecutive items from `first`. */
@@ -88,6 +95,8 @@ typedef enum FlexPhase { FLEX_SIZES, FLEX_MAIN, FLEX_LAYOUT, FLEX_STRETCH } Flex
 
 /* What the algorithm waits for. */
 typedef enum FlexAsk { ASK_NONE, ASK_INLINE_MEASURE, ASK_CONTENT_LAYOUT, ASK_LAYOUT } FlexAsk;
+
+static GLAY_Baselines item_own_baselines(const GLAY_Flex * f, const FlexItem * it);
 
 struct GLAY_Flex {
   FlexItem * items;
@@ -106,6 +115,10 @@ struct GLAY_Flex {
   GLAY_Unit main_gap, cross_gap;
   GLAY_Unit cross_inner; /* the container's inner cross size once known */
   bool round;        /* the second round, with the collapsed items struts (9.4, step 10) */
+  GMARK_CSS_Flow flow;    /* the container's */
+  GLAY_AlignKind jdist;   /* `justify-content`: the distributing value, or GLAY_AK_NORMAL */
+  GLAY_AlignWhere jwhere; /* where it packs the items otherwise, from the main-start edge */
+  bool jsafe;             /* and whether it falls back to the logical start edge where the items overflow */
   bool any_collapsed;
 };
 
@@ -135,25 +148,12 @@ size_t glay__flex_count(const GLAY_Flex * f) {
   return f ? f->count : 0;
 }
 
-bool glay__flex_baselines_flipped(const GLAY_Flex * f) {
-  return f && f->column && f->reverse;
-}
-
 void glay__flex_item(const GLAY_Flex * f, size_t index, GLAY_FlexPlaced * out) {
   const FlexItem * it = &f->items[index];
   bool clamped = false;
   const FlexLine * ln = &f->lines[it->line];
   GLAY_Unit start = glay_unit_add(it->pos, it->m[f->ms], &clamped), main, cross;
-  {
-    /* Within its line it is at the cross-start edge (flex-start) unless it stretches or has an auto margin: then the line
-       is its margin box's. In a wrap-reverse container that edge is the logical end. */
-    GLAY_Unit within = glay_unit_zero();
-    if (f->wrap_reverse && it->align_flex_start && !it->stretch) {
-      GLAY_Unit outer = glay_unit_add(it->cross, glay_unit_add(it->m[f->cl], it->m[f->cl + 1], &clamped), &clamped);
-      within = glay_unit_max_of(glay_unit_sub(ln->cross, outer, &clamped), glay_unit_zero());
-    }
-    cross = glay_unit_add(glay_unit_add(ln->cpos, within, &clamped), it->m[f->cl], &clamped);
-  }
+  cross = glay_unit_add(glay_unit_add(ln->cpos, it->within, &clamped), it->m[f->cl], &clamped);
   if (f->reverse) {
     /* Laid out from the main-start edge, which is the logical end edge. */
     main = glay_unit_sub(glay_unit_sub(f->inner, start, &clamped), glay_unit_add(it->target, it->pb_main, &clamped), &clamped);
@@ -163,6 +163,7 @@ void glay__flex_item(const GLAY_Flex * f, size_t index, GLAY_FlexPlaced * out) {
   }
   out->box = it->box;
   out->result = it->result;
+  out->baselines = item_own_baselines(f, it);
   out->inline_offset = f->column ? cross : main;
   out->block_offset = f->column ? main : cross;
   for (int i = 0; i < 4; i++) {
@@ -242,18 +243,31 @@ static bool main_is_inline(const GLAY_Flex * f) {
   return !f->column;
 }
 
-/* Whether a self-alignment value that is not `stretch` or `normal` puts the item at the cross-start edge (the only
-   other values built, context.c), so that it is not stretched. */
-static bool aligns_at_start(const GMARK_CSS_Value * align) {
-  return align && (glay__is_keyword(align, "flex-start") || glay__is_keyword(align, "flow-start") ||
-                      glay__is_keyword(align, "start") || glay__is_keyword(align, "self-start"));
-}
-
-/* Whether an item that does not stretch lies at the cross-start edge of its line, which is the edge of `flex-start`
-   (computed as `flow-start`) and of `normal`; `start` and `self-start` are the logical edge, the other one in a wrap-reverse
-   container. */
-static bool aligns_flex_start(const GMARK_CSS_Value * align) {
-  return !(align && (glay__is_keyword(align, "start") || glay__is_keyword(align, "self-start")));
+/* Resolve how item `it` is aligned in its line's cross axis: its `align-self`, `auto` being its container's `align-items` (an
+   anonymous item's is always that). `stretch` and `normal` stretch an item whose cross size is `auto` and which has no
+   `auto` cross margin (item_read() settles that); one that does not is at the cross-start edge. A baseline value puts a
+   row's item in a baseline group, and a column's, whose inline axis is not its main axis, at its fallback alignment. */
+static void item_cross_align(const GLAY_Flex * f, const GLAY_FlexInput * in, FlexItem * it, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Computed_Style * parent) {
+  const GLAY_FlowProps * props = in->props;
+  GLAY_FlexAlign a = {GLAY_AK_AUTO, GLAY_ALIGN_DEFAULT};
+  GLAY_AlignAxis axis = {f->wrap_reverse, 0, false};
+  bool safe;
+  if (style) {
+    a = glay__align_read(gmark_css_computed_root(style, props->align_self));
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    axis.self_flipped = glay__flow_start_side(&own, !f->column) != glay__flow_start_side(&in->flow, !f->column);
+  }
+  if (a.kind == GLAY_AK_AUTO) {
+    a = parent ? glay__align_read(gmark_css_computed_root(parent, props->align_items)) : (GLAY_FlexAlign){GLAY_AK_NORMAL, GLAY_ALIGN_DEFAULT};
+  }
+  it->stretch = a.kind == GLAY_AK_NORMAL || a.kind == GLAY_AK_STRETCH || a.kind == GLAY_AK_AUTO;
+  it->cbase = 0;
+  if (!f->column && (a.kind == GLAY_AK_BASELINE || a.kind == GLAY_AK_LAST_BASELINE)) {
+    it->cbase = a.kind == GLAY_AK_BASELINE ? 1 : 2;
+  }
+  it->calign = glay__align_where(&a, &axis, &safe);
+  it->csafe = safe;
 }
 
 /* Read item `it`'s edges and sizes. An anonymous item's style is its container's, none of whose box properties are
@@ -287,10 +301,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   it->basis_definite = false;
   if (glay_box_anonymous(it->box)) {
     /* An anonymous item is aligned as its container aligns its items. */
-    const GMARK_CSS_Computed_Style * parent = (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box));
-    const GMARK_CSS_Value * pa = parent ? glay__value_single(gmark_css_computed_root(parent, props->align_items)) : NULL;
-    it->stretch = !aligns_at_start(pa);
-    it->align_flex_start = aligns_flex_start(pa);
+    item_cross_align(f, in, it, NULL, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
     s->auto_min = true;
     s->needs_content = true;
     s->needs_fit = f->column && (!it->stretch || f->wrap);
@@ -300,6 +311,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     const GMARK_CSS_Value * vis = glay__value_single(gmark_css_computed_root(style, props->visibility));
     it->collapsed = vis && glay__is_keyword(vis, "collapse");
   }
+  it->scroll_block = scroll_overflow(props, style, &in->flow, false);
   it->grow = factor(style, props->flex_grow, 0);
   it->shrink = factor(style, props->flex_shrink, FACTOR_ONE);
   if ((r = glay__read_padding_border(props, style, &in->flow, in->content_inline, &padding, &border, in->clamped, error)) != GLAY_OK ||
@@ -358,20 +370,16 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   /* The cross axis: `stretch` (and `normal`, which behaves as it here) applies to an item whose cross size is `auto`
      and neither of whose cross margins is `auto` (8.3). */
   {
-    const GMARK_CSS_Computed_Style * parent =
-        (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box));
-    const GMARK_CSS_Value * align = glay__value_single(gmark_css_computed_root(style, props->align_self));
-    if (align && glay__is_keyword(align, "auto") && parent) {
-      align = glay__value_single(gmark_css_computed_root(parent, props->align_items));
-    }
-    it->stretch = !aligns_at_start(align);
-    it->align_flex_start = aligns_flex_start(align);
+    item_cross_align(f, in, it, style, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
   }
   if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, !main_is_inline(f), 0), &sv, error)) != GLAY_OK ||
       (r = length_of(&sv, cross_basis, bb, it->pb_cross, &s->cross_pref, &s->has_cross_pref, in->clamped, error)) != GLAY_OK) {
     return r;
   }
   it->stretch = it->stretch && sv.kind == GLAY_SV_AUTO && !it->m_auto[f->cs] && !it->m_auto[f->ce];
+  if (it->m_auto[f->cs] || it->m_auto[f->ce]) {
+    it->cbase = 0; /* an `auto` cross margin leaves align-self nothing to do (8.3) */
+  }
   {
     GLAY_Unit v;
     bool definite;
@@ -642,10 +650,19 @@ static void resolve(GLAY_Flex * f, const FlexLine * ln, GLAY_Unit inner, bool * 
 }
 
 
-/* Share the free space out to the main-axis `auto` margins (9.5), and find where each item's margin box begins. */
+/* floor(a / 2) of an integer that may be negative, or its ceiling where `up` (the position that is floored is the one measured
+   from the other edge: in a reversed axis the exact offset from the main-start edge is rounded up). */
+static int64_t half_floor(int64_t a, bool up) {
+  int64_t r = a >= 0 ? a / 2 : -((-a + 1) / 2);
+  return up && (a & 1) ? r + 1 : r;
+}
+
+/* Share the free space out to the main-axis `auto` margins (9.5), or else to `justify-content` (CSS Box Alignment 3, 4 and 5),
+   and find where each item's margin box begins, from the main-start edge. */
 static void place_main(GLAY_Flex * f, const FlexLine * ln, bool * clamped) {
   GLAY_Unit used = ln->gaps, free;
-  int64_t autos = 0, k = 0, space;
+  int64_t autos = 0, k = 0, space, lead = 0, n = 0, d = 0;
+  GLAY_AlignKind dist = f->jdist;
   for (size_t i = ln->first; i < ln->first + ln->count; i++) {
     const FlexItem * it = &f->items[i];
     if (is_out(f, it)) {
@@ -654,13 +671,41 @@ static void place_main(GLAY_Flex * f, const FlexLine * ln, bool * clamped) {
     used = glay_unit_add(used, glay_unit_add(it->target, it->pb_main, clamped), clamped);
     used = glay_unit_add(used, main_margins(f, it, clamped), clamped);
     autos += (it->m_auto[f->ms] ? 1 : 0) + (it->m_auto[f->me] ? 1 : 0);
+    n++;
   }
   free = glay_unit_sub(f->inner, used, clamped);
   space = glay_unit_to_raw(free);
   if (space <= 0) {
     autos = 0; /* overflowing boxes ignore their auto margins */
   }
-  used = glay_unit_zero();
+  if (!autos) {
+    /* `justify-content`: the auto margins took the free space, if there was any and they were there to take it. A
+       distributing value that has nothing to distribute falls back (8.4): `space-between` to flex-start, the other two to a
+       safe center; `safe` puts what overflows at the logical start edge, which is the main-end edge of a reversed one. */
+    GLAY_AlignWhere where = f->jwhere;
+    bool safe = f->jsafe;
+    if (dist != GLAY_AK_NORMAL && space < 0) {
+      where = dist == GLAY_AK_BETWEEN ? GLAY_AT_START : GLAY_AT_CENTER;
+      safe = dist != GLAY_AK_BETWEEN;
+      dist = GLAY_AK_NORMAL;
+    }
+    if (safe && space < 0) {
+      lead = f->reverse ? space : 0;
+    }
+    else if (where == GLAY_AT_END) {
+      lead = space;
+    }
+    else if (where == GLAY_AT_CENTER) {
+      lead = half_floor(space, f->reverse);
+    }
+    if (dist != GLAY_AK_NORMAL) {
+      lead = 0;
+    }
+  }
+  else {
+    dist = GLAY_AK_NORMAL;
+  }
+  used = glay_unit_from_raw(lead, clamped);
   for (size_t i = ln->first; i < ln->first + ln->count; i++) {
     FlexItem * it = &f->items[i];
     const int sides[2] = {f->ms, f->me};
@@ -673,17 +718,60 @@ static void place_main(GLAY_Flex * f, const FlexLine * ln, bool * clamped) {
         k++;
       }
     }
-    it->pos = used;
     if (is_out(f, it)) {
+      it->pos = used;
       continue;
     }
+    /* The exact position of a distributed item, floored: the free space shared out before it. */
+    it->pos = glay_unit_add(used, glay_unit_from_raw(dist != GLAY_AK_NORMAL ? glay__align_distribute(dist, space, n, d, f->reverse) : 0, clamped), clamped);
+    d++;
     used = glay_unit_add(used, glay_unit_add(it->target, it->pb_main, clamped), clamped);
     used = glay_unit_add(used, main_margins(f, it, clamped), clamped);
     used = glay_unit_add(used, f->main_gap, clamped);
   }
 }
 
-/* Share each item's free cross space out to its `auto` cross margins (9.6, step 13). */
+/* The distances from item `it`'s baseline (its first, or its last) to the edges of its margin box in the cross axis: `*ds` to the
+   cross-start edge and `*de` to the cross-end edge (flex terms: the logical end edge is the cross-start one in a wrap-reverse
+   container). A baseline is measured from the logical block-start edge of the border box. */
+static void base_dists(const GLAY_Flex * f, const FlexItem * it, bool last, GLAY_Unit * ds, GLAY_Unit * de, bool * clamped) {
+  GLAY_Unit outer = glay_unit_add(it->cross, glay_unit_add(it->m[f->cl], it->m[f->cl + 1], clamped), clamped);
+  GLAY_Unit from_start = glay_unit_add(it->m[f->cl], last ? it->blast : it->bfirst, clamped);
+  GLAY_Unit from_end = glay_unit_sub(outer, from_start, clamped);
+  *ds = f->wrap_reverse ? from_end : from_start;
+  *de = f->wrap_reverse ? from_start : from_end;
+}
+
+/* The baseline groups of one line: the largest distance from a baseline to the cross-start edge and to the cross-end edge, in
+   its first-baseline group and in its last-baseline group (a group with no item has none). Items that are out of the round are
+   left out. */
+typedef struct BaseGroups {
+  bool has[2];
+  GLAY_Unit ds[2], de[2];
+} BaseGroups;
+
+static BaseGroups line_groups(const GLAY_Flex * f, const FlexLine * ln, bool * clamped) {
+  BaseGroups g;
+  memset(&g, 0, sizeof g);
+  for (size_t i = ln->first; i < ln->first + ln->count; i++) {
+    const FlexItem * it = &f->items[i];
+    GLAY_Unit ds, de;
+    int k;
+    if (!it->cbase || is_out(f, it)) {
+      continue;
+    }
+    k = it->cbase - 1;
+    base_dists(f, it, k == 1, &ds, &de, clamped);
+    g.ds[k] = g.has[k] ? glay_unit_max_of(g.ds[k], ds) : ds;
+    g.de[k] = g.has[k] ? glay_unit_max_of(g.de[k], de) : de;
+    g.has[k] = true;
+  }
+  return g;
+}
+
+/* Share each item's free cross space out to its `auto` cross margins (9.6, step 13), then place the items in their lines per
+   `align-self` (9.4, step 12): a baseline group is flush with the cross-start edge of the line (first) or its cross-end edge
+   (last), and any other item is where its value puts it, `safe` falling back to the logical start edge. */
 static void place_cross(GLAY_Flex * f, bool * clamped) {
   for (size_t i = 0; i < f->count; i++) {
     FlexItem * it = &f->items[i];
@@ -705,6 +793,43 @@ static void place_cross(GLAY_Flex * f, bool * clamped) {
     }
     else {
       it->m[as ? f->cs : f->ce] = free;
+    }
+  }
+  for (size_t l = 0; l < f->line_count; l++) {
+    const FlexLine * ln = &f->lines[l];
+    BaseGroups g = line_groups(f, ln, clamped);
+    for (size_t i = ln->first; i < ln->first + ln->count; i++) {
+      FlexItem * it = &f->items[i];
+      GLAY_Unit outer = glay_unit_add(it->cross, glay_unit_add(it->m[f->cl], it->m[f->cl + 1], clamped), clamped), free, coff;
+      int64_t space;
+      if (is_out(f, it)) {
+        continue;
+      }
+      free = glay_unit_sub(ln->cross, outer, clamped);
+      space = glay_unit_to_raw(free);
+      coff = glay_unit_zero();
+      if (it->cbase) {
+        GLAY_Unit ds, de;
+        int k = it->cbase - 1;
+        base_dists(f, it, k == 1, &ds, &de, clamped);
+        coff = k == 0 ? glay_unit_sub(g.ds[0], ds, clamped)
+                      : glay_unit_sub(glay_unit_sub(ln->cross, glay_unit_sub(g.de[1], de, clamped), clamped), outer, clamped);
+      }
+      else if (it->m_auto[f->cs] || it->m_auto[f->ce]) {
+        coff = glay_unit_zero();
+      }
+      else if (it->csafe && space < 0) {
+        /* `safe`: what overflows lies at the start edge of the line, the logical one. */
+        it->within = glay_unit_zero();
+        continue;
+      }
+      else if (it->calign == GLAY_AT_END) {
+        coff = free;
+      }
+      else if (it->calign == GLAY_AT_CENTER) {
+        coff = glay_unit_from_raw(half_floor(space, f->wrap_reverse), clamped);
+      }
+      it->within = f->wrap_reverse ? glay_unit_sub(glay_unit_sub(ln->cross, coff, clamped), outer, clamped) : coff;
     }
   }
 }
@@ -855,11 +980,21 @@ static AlignContent read_align_content(const GLAY_Flex * f, const GLAY_FlexInput
   const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, in->props->align_content) : NULL;
   size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
   AlignContent out = AC_STRETCH;
+  bool last = false, baseline = false;
   *safe = false;
   for (size_t i = 0; i < n; i++) {
     const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
     if (glay__is_keyword(k, "safe")) {
       *safe = true;
+    }
+    else if (glay__is_keyword(k, "last")) {
+      last = true;
+    }
+    else if (glay__is_keyword(k, "last baseline")) {
+      baseline = last = true;
+    }
+    else if (glay__is_keyword(k, "baseline") || glay__is_keyword(k, "first")) {
+      baseline = true;
     }
     else if (glay__is_keyword(k, "flow-start") || glay__is_keyword(k, "flex-start")) {
       out = AC_FSTART;
@@ -885,6 +1020,12 @@ static AlignContent read_align_content(const GLAY_Flex * f, const GLAY_FlexInput
     else if (glay__is_keyword(k, "space-evenly")) {
       out = AC_EVENLY;
     }
+  }
+  if (baseline) {
+    /* The lines are not in a shared alignment context, so the fallback alignment is used (CSS Box Alignment 3, 6.1): `safe
+       start` for the first baseline, `safe end` for the last: the container's own edges. */
+    *safe = true;
+    out = last != f->wrap_reverse ? AC_FEND : AC_FSTART;
   }
   return out;
 }
@@ -987,6 +1128,7 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
     return flex_fail(error, GLAY_ERR_OOM, "Out of memory laying a flex container out", NULL);
   }
   *state = f;
+  f->flow = in->flow;
   f->column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
   f->reverse = dir && (glay__is_keyword(dir, "row-reverse") || glay__is_keyword(dir, "column-reverse"));
   /* The main axis is the inline axis of a row and the block axis of a column; the cross-start edge is the logical one. */
@@ -1000,6 +1142,18 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
     const GMARK_CSS_Value * w = style ? glay__value_single(gmark_css_computed_root(style, in->props->flex_wrap)) : NULL;
     f->wrap_reverse = w && glay__is_keyword(w, "wrap-reverse");
     f->wrap = f->wrap_reverse || (w && glay__is_keyword(w, "wrap"));
+  }
+  {
+    GLAY_FlexAlign ja = glay__align_read(style ? glay__value_single(gmark_css_computed_root(style, in->props->justify_content)) : NULL);
+    GLAY_AlignAxis ax = {f->reverse, 0, false};
+    if (!f->column) {
+      ax.left = in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
+    }
+    else if (gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL) {
+      ax.left = glay__flow_start_side(&in->flow, true) == 0 ? 1 : -1; /* the physical left side */
+    }
+    f->jwhere = glay__align_where(&ja, &ax, &f->jsafe);
+    f->jdist = ja.kind == GLAY_AK_BETWEEN || ja.kind == GLAY_AK_AROUND || ja.kind == GLAY_AK_EVENLY ? ja.kind : GLAY_AK_NORMAL;
   }
   f->cl = f->column ? 0 : 2;
   f->cs = f->cl;
@@ -1076,6 +1230,35 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
   f->space.flex_block = (uint8_t)mode;
   f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
   glay_step_layout(step, it->box, &f->space);
+}
+
+/* An item's own baselines, from its border box's block-start edge (`has_*` false where it has none): clamped into the border box
+   where it is a scroll container, which also has a last baseline, at its block-end margin edge (CSS Align 3, 9.1: "if the
+   position of a scroll container's first/last baseline is outside its border edge, that baseline's position is clamped to the
+   border edge", and the legacy last baseline of a block-axis scroll container). */
+static GLAY_Baselines item_own_baselines(const GLAY_Flex * f, const FlexItem * it) {
+  const GLAY_Fragment * fr = glay_layout_result_fragment(it->result);
+  GLAY_Baselines b = glay_fragment_baselines(fr);
+  bool clamped = false;
+  if (it->scroll_block) {
+    GLAY_Unit size = glay_fragment_size_in(fr, &f->flow).block_size;
+    if (b.has_first) {
+      b.first = glay_unit_min_of(glay_unit_max_of(b.first, glay_unit_zero()), size);
+    }
+    b.has_last = true;
+    b.last = glay_unit_add(size, it->m[f->cl + 1], &clamped);
+  }
+  return b;
+}
+
+/* The baselines of a row item that is laid out: its own, or where it has none one synthesized from the border box (CSS Align 3,
+   9.1). */
+static void item_baselines(const GLAY_Flex * f, const GLAY_FlexInput * in, FlexItem * it) {
+  GLAY_Baselines b = item_own_baselines(f, it);
+  GLAY_Unit size = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
+  GLAY_Unit synth = glay__synthesized_item_baseline(&in->flow, size, in->clamped);
+  it->bfirst = b.has_first ? b.first : synth;
+  it->blast = b.has_last ? b.last : synth;
 }
 
 static GLAY_Result item_answer(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInput * in, FlexItem * it,
@@ -1206,20 +1389,30 @@ again:
       }
       if (!f->column) {
         it->cross = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
+        if (it->cbase) {
+          item_baselines(f, in, it);
+        }
       }
       f->next++;
     }
     /* 9.4, steps 8 to 15: the lines' cross sizes, the container's, and where the lines lie. */
     for (size_t l = 0; l < f->line_count; l++) {
       FlexLine * ln = &f->lines[l];
+      BaseGroups g = line_groups(f, ln, in->clamped);
       ln->cross = glay_unit_zero();
       for (size_t i = ln->first; i < ln->first + ln->count; i++) {
         const FlexItem * it = &f->items[i];
-        if (is_out(f, it)) {
+        if (is_out(f, it) || it->cbase) {
           continue;
         }
         ln->cross = glay_unit_max_of(ln->cross,
             glay_unit_add(it->cross, glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped), in->clamped));
+      }
+      /* 9.4, step 8: the baseline items count as the most they hang above and below their baseline. */
+      for (int k = 0; k < 2; k++) {
+        if (g.has[k]) {
+          ln->cross = glay_unit_max_of(ln->cross, glay_unit_add(g.ds[k], g.de[k], in->clamped));
+        }
       }
     }
     if (f->any_collapsed && f->round) {
@@ -1344,4 +1537,49 @@ again:
   }
   place_cross(f, in->clamped);
   return GLAY_OK;
+}
+
+size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last) {
+  size_t first = 0, end;
+  *item_last = last;
+  if (!f || !f->count) {
+    return (size_t)-1;
+  }
+  if (f->column) {
+    /* The cross-axis baseline set: the startmost (endmost) item's, which a reversed column's last (first) is. */
+    return last != f->reverse ? f->count - 1 : 0;
+  }
+  {
+    /* Reordered with the direction taken into account (css-flexbox-1, flex-baselines): the first item of a reversed row is the
+       one at the main-end side, which is also where both browsers read it. */
+    /* The main-axis baseline set: the startmost (endmost) line's, the last line of a wrap-reverse container for the first
+       baseline (its cross-start edge is the logical end one). */
+    const FlexLine * ln = &f->lines[last != f->wrap_reverse ? f->line_count - 1 : 0];
+    first = ln->first;
+    end = ln->first + ln->count;
+    for (int pass = 0; pass < 3; pass++) {
+      for (size_t k = 0; k < ln->count; k++) {
+        size_t i = (last != f->reverse) ? end - 1 - k : first + k;
+        const FlexItem * it = &f->items[i];
+        /* Pass 0: the items that take part in baseline alignment of the wanted kind; pass 1: of the other; pass 2: the first
+           (last) item that has a baseline of its own. */
+        if (pass == 0 && it->cbase == (last ? 2 : 1)) {
+          *item_last = last;
+          return i;
+        }
+        if (pass == 1 && it->cbase == (last ? 1 : 2)) {
+          *item_last = !last;
+          return i;
+        }
+        if (pass == 2) {
+          GLAY_Baselines b = item_own_baselines(f, it);
+          if (last ? b.has_last : b.has_first) {
+            return i;
+          }
+        }
+      }
+    }
+    /* None has one: one is synthesized from the startmost (endmost) item of the line. */
+    return (last != f->reverse) ? end - 1 : first;
+  }
 }

@@ -60,6 +60,7 @@ typedef struct GLAY_FlexPlaced {
   GLAY_Unit inline_offset;          ///< Its border box's offset in the container's content box,
   GLAY_Unit block_offset;
   GLAY_Unit margin[4];              ///< its used margins: inline start, inline end, block start, block end.
+  GLAY_Baselines baselines;         ///< Its own baselines from its border box's block-start edge, as the container takes them.
 } GLAY_FlexPlaced;
 
 typedef struct GLAY_Flex GLAY_Flex;
@@ -69,8 +70,13 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
     GLAY_Error * error);
 
 size_t glay__flex_count(const GLAY_Flex * state);
-/** Whether the container's first baseline is its last item's, and its last baseline its first's (a reversed column). */
-bool glay__flex_baselines_flipped(const GLAY_Flex * state);
+/**
+ * The item a flex container's first (or `last`) baseline is taken from (CSS Flexbox 1, 8.5), by index in the order the items
+ * are given by glay__flex_item(), and with `*item_last` whether it is that item's last baseline: the items of the startmost
+ * (endmost) line that are baseline-aligned first, else those aligned the other way, else the first (last) that has a baseline
+ * of its own, else the first (last) item, whose baseline the caller synthesizes. `(size_t)-1` when there is no item.
+ */
+size_t glay__flex_baseline_item(const GLAY_Flex * state, bool last, bool * item_last);
 void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
 void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
 

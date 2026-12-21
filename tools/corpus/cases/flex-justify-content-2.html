@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-justify-content-2</title>
+<meta name="spec" content="css-flexbox-1 #justify-content-property; css-flexbox-1 #algo-main-align; css-align-3 #content-distribution; css-align-3 #overflow-values">
+<meta name="assert" content="justify-content packs and distributes a flex line's items along the main axis, in every direction and writing mode: the positional values (flex-start, flex-end, start, end, left, right and their reversed readings), center, the three distributing values, their fallbacks when the free space is negative or the line has one item, safe and unsafe, the baseline values (which fall back to start and end), and auto margins, which take the free space first.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { width: 50px; }
+.f > div:nth-child(1) { height: 10px; }
+.f > div:nth-child(2) { height: 20px; }
+.f > div:nth-child(3) { height: 30px; }
+.v { writing-mode: vertical-rl; width: auto; height: 300px; }
+.v > div { width: auto; height: 50px; }
+.vl { writing-mode: vertical-lr; width: auto; height: 300px; }
+.vl > div { width: auto; height: 50px; }
+.vc { writing-mode: vertical-rl; flex-direction: column; width: 300px; height: 100px; }
+.vc > div { width: 50px; height: auto; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { width: 20px; height: 50px; }
+
+</style>
+<div style="overflow:clip">
+<div id=s7 class='f' style='justify-content:space-between;direction:rtl;flex-direction:row-reverse'><div id=s7a></div><div id=s7b></div><div id=s7c></div></div>
+<div id=r8 class='f' style='justify-content:space-around;direction:rtl'><div id=r8a></div><div id=r8b></div><div id=r8c></div></div>
+<div id=s8 class='f' style='justify-content:space-around;direction:rtl;flex-direction:row-reverse'><div id=s8a></div><div id=s8b></div><div id=s8c></div></div>
+<div id=r9 class='f' style='justify-content:space-evenly;direction:rtl'><div id=r9a></div><div id=r9b></div><div id=r9c></div></div>
+<div id=s9 class='f' style='justify-content:space-evenly;direction:rtl;flex-direction:row-reverse'><div id=s9a></div><div id=s9b></div><div id=s9c></div></div>
+<div id=c0 class='c' style='justify-content:flex-start'><div id=c0a></div><div id=c0b></div><div id=c0c></div></div>
+<div id=d0 class='c' style='justify-content:flex-start;flex-direction:column-reverse'><div id=d0a></div><div id=d0b></div><div id=d0c></div></div>
+<div id=c1 class='c' style='justify-content:flex-end'><div id=c1a></div><div id=c1b></div><div id=c1c></div></div>
+<div id=d1 class='c' style='justify-content:flex-end;flex-direction:column-reverse'><div id=d1a></div><div id=d1b></div><div id=d1c></div></div>
+<div id=c2 class='c' style='justify-content:start'><div id=c2a></div><div id=c2b></div><div id=c2c></div></div>
+<div id=d2 class='c' style='justify-content:start;flex-direction:column-reverse'><div id=d2a></div><div id=d2b></div><div id=d2c></div></div>
+<div id=c3 class='c' style='justify-content:end'><div id=c3a></div><div id=c3b></div><div id=c3c></div></div>
+<div id=d3 class='c' style='justify-content:end;flex-direction:column-reverse'><div id=d3a></div><div id=d3b></div><div id=d3c></div></div>
+<div id=c4 class='c' style='justify-content:left'><div id=c4a></div><div id=c4b></div><div id=c4c></div></div>
+<div id=d4 class='c' style='justify-content:left;flex-direction:column-reverse'><div id=d4a></div><div id=d4b></div><div id=d4c></div></div>
+<div id=c5 class='c' style='justify-content:right'><div id=c5a></div><div id=c5b></div><div id=c5c></div></div>
+</div>

@@ -49,6 +49,7 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
+#include "align.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
 
@@ -2032,36 +2033,6 @@ static bool keyword_among(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Prop
 
 static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
 
-/* The self-alignment values a flex item is aligned by (stretched, or at the cross start). */
-static const char * const FLEX_ALIGN_BUILT[] = {"normal", "stretch", "flex-start", "flow-start", "start", "self-start", NULL};
-
-/* Whether `justify-content` packs the items of a container whose main axis is `main_inline` (the inline axis, else the
-   block axis) at the main-start edge, the only place they are packed so far: `normal`, `stretch` and `flex-start` do;
-   `start` does where the direction is not a reverse one; `left` does in a horizontal-tb row that is not reversed and
-   runs left to right. */
-static bool justify_packs_at_start(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id justify, GMARK_CSS_Flow flow,
-    bool main_inline, bool reverse) {
-  static const char * const always[] = {"normal", "flex-start", "flow-start", "stretch", NULL};
-  static const char * const start[] = {"start", NULL};
-  static const char * const left[] = {"left", NULL};
-  if (keyword_among(style, justify, always)) {
-    return true;
-  }
-  if (keyword_among(style, justify, start)) {
-    return !reverse;
-  }
-  /* `left` is the physical side: the main-start edge of a row only where the inline axis is the horizontal one and runs
-     from the left (ltr); in the other axes it behaves as `start`. */
-  if (keyword_among(style, justify, left)) {
-    if (reverse) {
-      return false;
-    }
-    return !main_inline || gmark_css_flow_axis(&flow, true) != GMARK_CSS_AXIS_HORIZONTAL ||
-        flow.direction == GMARK_CSS_DIRECTION_LTR;
-  }
-  return false;
-}
-
 /* Whether any keyword of a (possibly multi-keyword) computed `align-content` is one of `words`. */
 static bool align_content_has(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const char * const * words) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, property);
@@ -2082,31 +2053,13 @@ static bool align_content_has(const GMARK_CSS_Computed_Style * style, GMARK_CSS_
    (flex.c). */
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     const GMARK_CSS_Computed_Style * style, GLAY_FillQuirk fill, GLAY_Error * error) {
-  static const char * const column[] = {"column", "column-reverse", NULL};
-  static const char * const reverse[] = {"row-reverse", "column-reverse", NULL};
-  GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   GLAY_Result r = GLAY_OK;
   bool trim_start, trim_end;
-  if (!justify_packs_at_start(style, c->props.justify_content, flow, !keyword_among(style, c->props.flex_direction, column),
-          keyword_among(style, c->props.flex_direction, reverse)) &&
-      (r = refuse(c, n, pseudo, "justify-content on a flex container", "6", error)) != GLAY_OK) {
-    return r;
-  }
-  if (!keyword_among(style, c->props.align_items, FLEX_ALIGN_BUILT) &&
-      (r = refuse(c, n, pseudo, "align-items on a flex container", "6", error)) != GLAY_OK) {
-    return r;
-  }
   {
     static const char * const wraps[] = {"nowrap", "wrap", "wrap-reverse", NULL};
-    static const char * const baselines[] = {"baseline", "first", "last", NULL};
     if (!keyword_among(style, c->props.flex_wrap, wraps) &&
         (r = refuse(c, n, pseudo, "flex-wrap: balance on a flex container", "6", error)) != GLAY_OK) {
       return r;
-    }
-    if (keyword_among(style, c->props.align_content, baselines) || align_content_has(style, c->props.align_content, baselines)) {
-      if ((r = refuse(c, n, pseudo, "a baseline align-content on a flex container", "6", error)) != GLAY_OK) {
-        return r;
-      }
     }
   }
   glay__margin_trim(&c->props, style, &trim_start, &trim_end);
@@ -2128,7 +2081,6 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
     const GMARK_CSS_Flow * parent_flow, const Place * place, GLAY_Error * error) {
   static const char * const automatic[] = {"auto", NULL};
   static const char * const autos[] = {"auto", NULL};
-  static const char * const self_start[] = {"self-start", NULL};
   GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   GLAY_Ratio ratio;
   bool ratio_border = false;
@@ -2163,16 +2115,21 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
       }
     }
   }
-  if (!keyword_among(style, c->props.align_self, automatic) && !keyword_among(style, c->props.align_self, FLEX_ALIGN_BUILT) &&
-      place->container) {
-    return refuse(c, n, pseudo, "align-self on a flex item", "6", error);
-  }
-  if (place->container && parent_flow && (flow.writing_mode != parent_flow->writing_mode || flow.direction != parent_flow->direction)) {
-    /* `self-start` is the item's own start edge, which is the container's cross-start edge only where their flows agree. */
-    bool own = keyword_among(style, c->props.align_self, self_start);
-    bool inherited = keyword_among(style, c->props.align_self, automatic) && keyword_among(place->container, c->props.align_items, self_start);
-    if (own || inherited) {
-      r = refuse(c, n, pseudo, "align-self: self-start on a flex item whose direction is not its container's", "6", error);
+  if (place->container && parent_flow) {
+    /* A baseline is measured from the block-start edge of the item's border box, so an item whose block direction is not
+       its container's would be measured from the wrong side (the container's block axis is the cross axis of a row). */
+    static const char * const baseline[] = {"baseline", "first", "last", "last baseline", NULL};
+    bool own = keyword_among(style, c->props.align_self, baseline) || align_content_has(style, c->props.align_self, baseline);
+    bool inherited = keyword_among(style, c->props.align_self, automatic) &&
+        (keyword_among(place->container, c->props.align_items, baseline) || align_content_has(place->container, c->props.align_items, baseline));
+    if ((own || inherited) && glay__flow_start_side(&flow, true) != glay__flow_start_side(parent_flow, true)) {
+      return refuse(c, n, pseudo, "a baseline-aligned flex item whose block direction is not its container's", "6", error);
+    }
+    /* `align-content: baseline` on an item is baseline content-alignment: it acts as added padding inside the item, so that
+       items in a group have their content aligned. Browsers parse it and do nothing (CSS Align 3, 9.3 note), and the
+       padding is not built. */
+    if (keyword_among(style, c->props.align_content, baseline) || align_content_has(style, c->props.align_content, baseline)) {
+      r = refuse(c, n, pseudo, "align-content: baseline on a flex item", "6", error);
     }
   }
   return r;
@@ -2482,6 +2439,17 @@ placed:
       if (keyword_among(style, c->props.flex_wrap, reverse_wrap) &&
           (r = refuse(c, n, pseudo, "a scroll container with wrap-reverse", "6", error)) != GLAY_OK) {
         goto done;
+      }
+      /* The same for `justify-content` in the main axis: what centers or end-aligns items that overflow leaves the overflow
+         at the start edge, which the viewer must be able to scroll to (6.5). `safe` puts it at the start edge instead. */
+      {
+        GLAY_FlexAlign ja = glay__align_read(glay__value_single(gmark_css_computed_root(style, c->props.justify_content)));
+        if (ja.safety != GLAY_ALIGN_SAFE &&
+            (ja.kind == GLAY_AK_CENTER || ja.kind == GLAY_AK_FLOW_END || ja.kind == GLAY_AK_END || ja.kind == GLAY_AK_LEFT ||
+                ja.kind == GLAY_AK_RIGHT || ja.kind == GLAY_AK_LAST_BASELINE) &&
+            (r = refuse(c, n, pseudo, "a justify-content that overflows a flex scroll container", "6", error)) != GLAY_OK) {
+          goto done;
+        }
       }
       /* Centering or end-aligning lines that overflow a scroll container makes the overflow at the start scrollable
          (CSS Box Alignment 3, 4.4 "Content Distribution for Scroll Containers"), which is 6.5's. */

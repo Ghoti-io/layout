@@ -63,6 +63,13 @@ struct Laid {
     }
     return glay_unit_to_raw(it->second.first);
   }
+  int32_t last_baseline(const void * n) const {
+    auto it = baselines.find({n, GLAY_PSEUDO_NONE});
+    if (it == baselines.end() || !it->second.has_last) {
+      return -1;
+    }
+    return glay_unit_to_raw(it->second.last);
+  }
 };
 
 void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, Laid & out) {
@@ -513,27 +520,24 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      // 6.2 builds the wrap values; a baseline align-content, wrap-reverse in a scroll container and a centered overflow of
-      // lines in one are still refused (6.3, 6.5).
+      // 6.2 builds the wrap values; wrap-reverse in a scroll container, a centered overflow of lines in one and (6.3) a
+      // justify-content that overflows one are still refused (6.5).
       {".f{flex-wrap:balance}", "flex-wrap: balance"},
-      {".f{flex-wrap:wrap;align-content:baseline}", "a baseline align-content"},
-      {".f{flex-wrap:wrap;align-content:last baseline}", "a baseline align-content"},
       {".f{flex-wrap:wrap-reverse;overflow:auto}", "a scroll container with wrap-reverse"},
       {".f{flex-wrap:wrap;overflow:auto;align-content:center}", "an align-content that overflows"},
       {".f{flex-direction:row-reverse;overflow:hidden}", "reversed flex-direction"},
       {".f{flex-direction:column-reverse;overflow:auto}", "reversed flex-direction"},
-      {".f{justify-content:center}", "justify-content"},
-      {".f{justify-content:flex-end}", "justify-content"},
-      {".f{flex-direction:row-reverse;justify-content:start}", "justify-content"},
-      {".f{flex-direction:column-reverse;justify-content:left}", "justify-content"},
-      {".f{direction:rtl;justify-content:left}", "justify-content"},
-      {".f{align-items:center}", "align-items"},
+      {".f{overflow:auto;justify-content:center}", "a justify-content that overflows"},
+      {".f{overflow:hidden;justify-content:flex-end}", "a justify-content that overflows"},
+      {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
       {".f>div{writing-mode:vertical-rl}", "orthogonal"},
       {".f{writing-mode:vertical-rl}.f>div{writing-mode:horizontal-tb}", "orthogonal"},
-      {".f{align-items:self-start}.f>div{direction:rtl}", "self-start"},
-      {".f>div{align-self:self-start}.f>div{direction:rtl}", "self-start"},
+      // 6.3 builds the alignment values; a baseline measured from the wrong side is refused.
+      {".f{align-items:baseline;writing-mode:vertical-rl}.f>div{writing-mode:vertical-lr}", "baseline-aligned flex item"},
+      {".f>div{align-self:last baseline;writing-mode:vertical-rl}.f{writing-mode:vertical-lr}", "baseline-aligned flex item"},
       {".f>div{aspect-ratio:2}", "aspect-ratio"},
-      {".f>div{align-self:center}", "align-self"},
+      {".f>div{align-content:baseline}", "align-content: baseline on a flex item"},
+      {".f>div{align-content:last baseline}", "align-content: baseline on a flex item"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -719,4 +723,166 @@ TEST(Flex, QuirksPercentageWalkStopsAtFlexContainer) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// justify-content (CSS Box Alignment 3, 4 and 5; CSS Flexbox 1, 8.2): three 50px items in 300px leave 150px, which each value
+// packs or shares out; reversed directions put the main-start edge at the right and `start` at the left; a negative free space
+// makes the distributing values fall back (space-between to flex-start, the others to a safe center, which is the start edge)
+// and `safe` do the same for any value; an `auto` margin takes the free space first.
+TEST(Flex, JustifyContent) {
+  struct Case {
+    const char * sheet;
+    double a, b, c; // the x of the three items
+  };
+  const char * three = "<div class=f><div id=a></div><div id=b></div><div id=c></div></div>";
+  const std::string items = ".f>div{width:50px;height:10px;flex:none}";
+  Case cases[] = {
+      {".f{justify-content:normal}", 0, 50, 100},
+      {".f{justify-content:stretch}", 0, 50, 100},
+      {".f{justify-content:center}", 75, 125, 175},
+      {".f{justify-content:flex-end}", 150, 200, 250},
+      {".f{justify-content:end}", 150, 200, 250},
+      {".f{justify-content:left}", 0, 50, 100},
+      {".f{justify-content:right}", 150, 200, 250},
+      {".f{justify-content:space-between}", 0, 125, 250},
+      {".f{justify-content:space-around}", 25, 125, 225},
+      {".f{justify-content:space-evenly}", 37.5, 125, 212.5},
+      {".f{flex-direction:row-reverse}", 250, 200, 150},
+      {".f{flex-direction:row-reverse;justify-content:flex-end}", 100, 50, 0},
+      {".f{flex-direction:row-reverse;justify-content:start}", 100, 50, 0},
+      {".f{flex-direction:row-reverse;justify-content:end}", 250, 200, 150},
+      {".f{flex-direction:row-reverse;justify-content:center}", 175, 125, 75},
+      {".f{flex-direction:row-reverse;justify-content:space-between}", 250, 125, 0},
+      {".f{direction:rtl;justify-content:left}", 100, 50, 0},
+      {".f{direction:rtl;justify-content:start}", 250, 200, 150},
+      {".f{width:100px;justify-content:center}", -25, 25, 75},
+      {".f{width:100px;justify-content:safe center}", 0, 50, 100},
+      {".f{width:100px;justify-content:space-between}", 0, 50, 100},
+      {".f{width:100px;justify-content:space-around}", 0, 50, 100},
+      {".f{width:100px;justify-content:unsafe flex-end}", -50, 0, 50},
+      {".f{width:100px;justify-content:safe flex-end}", 0, 50, 100},
+      {".f{width:100px;flex-direction:row-reverse;justify-content:safe center}", 100, 50, 0},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(three, items + k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << k.sheet;
+    EXPECT_EQ(f.at("#a").x, px(k.a)) << k.sheet;
+    EXPECT_EQ(f.at("#b").x, px(k.b)) << k.sheet;
+    EXPECT_EQ(f.at("#c").x, px(k.c)) << k.sheet;
+  }
+  {
+    // An auto margin takes the free space, and justify-content has none left.
+    FlexPage f("<div class=f><div id=a></div><div id=b style='margin-left:auto'></div><div id=c></div></div>", items + ".f{justify-content:center}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").x, px(0));
+    EXPECT_EQ(f.at("#b").x, px(200));
+    EXPECT_EQ(f.at("#c").x, px(250));
+  }
+  {
+    // A column: the same, down the block axis; the gap is part of what is packed, and space-between leaves it between.
+    FlexPage f("<div class=f><div id=a></div><div id=b></div><div id=c></div></div>",
+        ".f{flex-direction:column;height:300px;width:100px;column-gap:0;row-gap:10px;justify-content:space-between}.f>div{height:50px;width:20px}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(0));
+    EXPECT_EQ(f.at("#b").y, px(125));
+    EXPECT_EQ(f.at("#c").y, px(250));
+  }
+  {
+    // 100px, items of 32px: 4px of free space, shared by space-around as 2/3, 2 and 10/3 px before the three items, exact
+    // positions floored (in sixty-fourths: 42, 128, 213), which the reversed row ceilings, since the position it floors is
+    // measured from the other edge.
+    FlexPage f("<div class=f><div id=a></div><div id=b></div><div id=c></div></div>",
+        ".f{width:100px;justify-content:space-around}.f>div{width:32px;height:10px;flex:none}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").x, 42);
+    EXPECT_EQ(f.at("#b").x, 2048 + 128);
+    EXPECT_EQ(f.at("#c").x, 4096 + 213);
+    FlexPage r("<div class=f><div id=a></div><div id=b></div><div id=c></div></div>",
+        ".f{width:100px;justify-content:space-around;flex-direction:row-reverse}.f>div{width:32px;height:10px;flex:none}");
+    ASSERT_NO_FATAL_FAILURE(r.lay_out());
+    EXPECT_EQ(r.at("#a").x, 6400 - 2048 - 43);
+    EXPECT_EQ(r.at("#c").x, 6400 - 2048 - 4096 - 214);
+  }
+}
+
+// align-items and align-self in the cross axis (CSS Box Alignment 3, 6.2; CSS Flexbox 1, 8.3): a 100px line holds a 20px item
+// that is placed by each value, `safe` and `unsafe` differ for an item that overflows the line, and wrap-reverse mirrors them.
+TEST(Flex, CrossAlignment) {
+  struct Case {
+    const char * sheet;
+    double y;
+  };
+  const char * body = "<div class=f><div id=a></div></div>";
+  const std::string items = ".f{height:100px}.f>div{width:50px;height:20px}";
+  Case cases[] = {
+      {".f{align-items:flex-start}", 0},    {".f{align-items:flex-end}", 80},     {".f{align-items:center}", 40},
+      {".f{align-items:end}", 80},          {".f>div{align-self:center}", 40},     {".f>div{align-self:self-end}", 80},
+      {".f{align-items:flex-end}.f>div{align-self:auto}", 80},
+      {".f{align-items:center}.f>div{align-self:flex-start}", 0},
+      {".f{flex-wrap:wrap-reverse;align-items:flex-start}", 80},
+      {".f{flex-wrap:wrap-reverse;align-items:flex-end}", 0},
+      {".f{align-items:baseline}", 0},
+      {".f{align-items:last baseline}", 80},
+      {".f{height:10px;align-items:center}", -5},
+      {".f{height:10px;align-items:safe center}", 0},
+      {".f{height:10px;align-items:unsafe flex-end}", -10},
+      {".f{height:10px;align-items:safe flex-end}", 0},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(body, items + k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << k.sheet;
+    EXPECT_EQ(f.at("#a").y, px(k.y)) << k.sheet;
+  }
+}
+
+// Baseline groups and a flex container's own baselines (CSS Flexbox 1, 9.4 step 8 and 8.5; CSS Box Alignment 3, 9). Ahem at
+// 20px: a text line's baseline is 16px below its top, and a box with no baseline has one synthesized at its bottom edge.
+TEST(Flex, BaselineGroups) {
+  const std::string two = ".f>div{width:50px;flex:none}";
+  {
+    // Items of different sizes share a first baseline: the group is flush with the cross-start edge, the line is as tall as
+    // the largest ascent plus the largest descent (32 + 8, the 40px glyphs').
+    FlexPage f("<div class=f style='align-items:baseline'><div id=a>X</div><div id=b style='font-size:40px'>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(16));
+    EXPECT_EQ(f.at("#b").y, px(0));
+    EXPECT_EQ(f.at(".f").h, px(40));
+    EXPECT_EQ(f.l.baseline(f.p.el("#a")) >= 0, true);
+  }
+  {
+    // last baseline: the group is flush with the cross-end edge instead.
+    FlexPage f("<div class=f style='align-items:last baseline'><div id=a>X</div><div id=b style='font-size:40px'>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(16));
+    EXPECT_EQ(f.at("#b").y, px(0));
+  }
+  {
+    // An item with no baseline has one synthesized from its border box; an auto margin leaves an item out of the group.
+    FlexPage f("<div class=f style='align-items:baseline'><div id=a>X</div><div id=b style='height:30px'></div>"
+               "<div id=c style='margin-top:auto;height:5px'></div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(14));
+    EXPECT_EQ(f.at("#b").y, px(0));
+  }
+  {
+    // The container's first baseline in a row is that of the items aligned by baseline; in a reversed row, the first item that
+    // has one is the one at the main-end side; a column's is its startmost item's.
+    FlexPage f("<div class=f style='align-items:baseline'><div id=a style='font-size:40px'>X</div><div id=b>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.l.baseline(f.p.el(".f")), px(32));
+    FlexPage r("<div class=f style='flex-direction:row-reverse;align-items:flex-start'><div id=a style='font-size:40px'>X</div><div id=b>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(r.lay_out());
+    EXPECT_EQ(r.l.baseline(r.p.el(".f")), px(16));
+    EXPECT_EQ(r.l.last_baseline(r.p.el(".f")), px(32));
+    FlexPage c("<div class=f style='flex-direction:column;height:200px'><div id=a>X</div><div id=b style='font-size:40px'>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(c.lay_out());
+    EXPECT_EQ(c.l.baseline(c.p.el(".f")), px(16));
+    EXPECT_EQ(c.l.last_baseline(c.p.el(".f")), px(20 + 32));
+  }
+  {
+    // A scroll container's first baseline is clamped into its border box.
+    FlexPage f("<div class=f style='align-items:baseline'><div id=a style='overflow:hidden;height:10px'>X</div><div id=b>X</div></div>", two);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").y, px(6));
+  }
 }

@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-align-items-2</title>
+<meta name="spec" content="css-flexbox-1 #align-items-property; css-flexbox-1 #algo-cross-align; css-align-3 #positional-values; css-align-3 #overflow-values">
+<meta name="assert" content="align-items and align-self place a flex item in its line's cross axis: normal and stretch, flex-start and flex-end, start, end, self-start, self-end (the item's own edge, where its direction or writing mode differs from its container's), center, left and right, anchor-center (center on a box that is not positioned), safe and unsafe, the baseline values (which in a column fall back to the item's start or end), in wrap-reverse, with auto margins, and for anonymous items.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; height: 100px; margin-bottom: 5px; }
+.f > div { width: 40px; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { height: 30px; width: auto; }
+.v { writing-mode: vertical-rl; width: 100px; height: 300px; }
+.v > div { height: 40px; width: auto; }
+.vl { writing-mode: vertical-lr; width: 100px; height: 300px; }
+.vl > div { height: 40px; width: auto; }
+
+</style>
+<div style="overflow:clip">
+<div id=a18 class='f' style='align-items:safe self-end'><div id=a18a style=';height:10px'></div><div id=a18b style=';height:20px'></div><div id=a18c style=';height:30px'></div></div>
+<div id=b18 class='f' style='align-items:safe self-end;flex-wrap:wrap-reverse'><div id=b18a style=';height:10px'></div><div id=b18b style=';height:20px'></div><div id=b18c style=';height:30px'></div></div>
+<div id=a19 class='f' style='align-items:unsafe self-start'><div id=a19a style=';height:10px'></div><div id=a19b style=';height:20px'></div><div id=a19c style=';height:30px'></div></div>
+<div id=b19 class='f' style='align-items:unsafe self-start;flex-wrap:wrap-reverse'><div id=b19a style=';height:10px'></div><div id=b19b style=';height:20px'></div><div id=b19c style=';height:30px'></div></div>
+<div id=a20 class='f' style='align-items:baseline'><div id=a20a style=';height:10px'></div><div id=a20b style=';height:20px'></div><div id=a20c style=';height:30px'></div></div>
+<div id=b20 class='f' style='align-items:baseline;flex-wrap:wrap-reverse'><div id=b20a style=';height:10px'></div><div id=b20b style=';height:20px'></div><div id=b20c style=';height:30px'></div></div>
+<div id=a21 class='f' style='align-items:last baseline'><div id=a21a style=';height:10px'></div><div id=a21b style=';height:20px'></div><div id=a21c style=';height:30px'></div></div>
+<div id=b21 class='f' style='align-items:last baseline;flex-wrap:wrap-reverse'><div id=b21a style=';height:10px'></div><div id=b21b style=';height:20px'></div><div id=b21c style=';height:30px'></div></div>
+<div id=a22 class='f' style='align-items:safe left'><div id=a22a style=';height:10px'></div><div id=a22b style=';height:20px'></div><div id=a22c style=';height:30px'></div></div>
+<div id=b22 class='f' style='align-items:safe left;flex-wrap:wrap-reverse'><div id=b22a style=';height:10px'></div><div id=b22b style=';height:20px'></div><div id=b22c style=';height:30px'></div></div>
+<div id=a23 class='f' style='align-items:unsafe right'><div id=a23a style=';height:10px'></div><div id=a23b style=';height:20px'></div><div id=a23c style=';height:30px'></div></div>
+<div id=b23 class='f' style='align-items:unsafe right;flex-wrap:wrap-reverse'><div id=b23a style=';height:10px'></div><div id=b23b style=';height:20px'></div><div id=b23c style=';height:30px'></div></div>
+<div id=c0 class='c' style='align-items:normal'><div id=c0a style='width:20px'></div><div id=c0b style='width:40px'></div><div id=c0c style='width:60px'></div></div>
+<div id=c1 class='c' style='align-items:stretch'><div id=c1a style='width:20px'></div><div id=c1b style='width:40px'></div><div id=c1c style='width:60px'></div></div>
+<div id=c2 class='c' style='align-items:flex-start'><div id=c2a style='width:20px'></div><div id=c2b style='width:40px'></div><div id=c2c style='width:60px'></div></div>
+<div id=c3 class='c' style='align-items:flex-end'><div id=c3a style='width:20px'></div><div id=c3b style='width:40px'></div><div id=c3c style='width:60px'></div></div>
+<div id=c4 class='c' style='align-items:start'><div id=c4a style='width:20px'></div><div id=c4b style='width:40px'></div><div id=c4c style='width:60px'></div></div>
+<div id=c5 class='c' style='align-items:end'><div id=c5a style='width:20px'></div><div id=c5b style='width:40px'></div><div id=c5c style='width:60px'></div></div>
+<div id=c6 class='c' style='align-items:self-start'><div id=c6a style='width:20px'></div><div id=c6b style='width:40px'></div><div id=c6c style='width:60px'></div></div>
+<div id=c7 class='c' style='align-items:self-end'><div id=c7a style='width:20px'></div><div id=c7b style='width:40px'></div><div id=c7c style='width:60px'></div></div>
+</div>

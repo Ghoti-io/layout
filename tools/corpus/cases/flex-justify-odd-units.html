@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-justify-odd-units</title>
+<meta name="spec" content="css-flexbox-1 #algo-main-align; css-align-3 #distribution-values">
+<meta name="assert" content="A free space that does not divide into the items and gaps leaves a position that is not a whole number of layout units, which each engine rounds in its own unit.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 100px; margin-bottom: 5px; }
+.f > div { width: 32px; height: 10px; }
+
+</style>
+<div style="overflow:clip">
+<div id=a0 class='f' style='justify-content:center'><div id=a0a></div><div id=a0b></div><div id=a0c></div></div>
+<div id=b0 class='f' style='justify-content:center;flex-direction:row-reverse'><div id=b0a></div><div id=b0b></div><div id=b0c></div></div>
+<div id=c0 class='f' style='justify-content:center;width:101px'><div id=c0a></div><div id=c0b></div><div id=c0c></div></div>
+<div id=d0 class='f' style='justify-content:center;width:103px;column-gap:1px'><div id=d0a></div><div id=d0b></div><div id=d0c></div></div>
+<div id=e0 class='f' style='justify-content:center;width:50.5px;flex-direction:row-reverse'><div id=e0a></div></div>
+<div id=a1 class='f' style='justify-content:space-between'><div id=a1a></div><div id=a1b></div><div id=a1c></div></div>
+<div id=b1 class='f' style='justify-content:space-between;flex-direction:row-reverse'><div id=b1a></div><div id=b1b></div><div id=b1c></div></div>
+<div id=c1 class='f' style='justify-content:space-between;width:101px'><div id=c1a></div><div id=c1b></div><div id=c1c></div></div>
+<div id=d1 class='f' style='justify-content:space-between;width:103px;column-gap:1px'><div id=d1a></div><div id=d1b></div><div id=d1c></div></div>
+<div id=e1 class='f' style='justify-content:space-between;width:50.5px;flex-direction:row-reverse'><div id=e1a></div></div>
+<div id=a2 class='f' style='justify-content:space-around'><div id=a2a></div><div id=a2b></div><div id=a2c></div></div>
+<div id=b2 class='f' style='justify-content:space-around;flex-direction:row-reverse'><div id=b2a></div><div id=b2b></div><div id=b2c></div></div>
+<div id=c2 class='f' style='justify-content:space-around;width:101px'><div id=c2a></div><div id=c2b></div><div id=c2c></div></div>
+<div id=d2 class='f' style='justify-content:space-around;width:103px;column-gap:1px'><div id=d2a></div><div id=d2b></div><div id=d2c></div></div>
+<div id=e2 class='f' style='justify-content:space-around;width:50.5px;flex-direction:row-reverse'><div id=e2a></div></div>
+<div id=a3 class='f' style='justify-content:space-evenly'><div id=a3a></div><div id=a3b></div><div id=a3c></div></div>
+<div id=b3 class='f' style='justify-content:space-evenly;flex-direction:row-reverse'><div id=b3a></div><div id=b3b></div><div id=b3c></div></div>
+<div id=c3 class='f' style='justify-content:space-evenly;width:101px'><div id=c3a></div><div id=c3b></div><div id=c3c></div></div>
+<div id=d3 class='f' style='justify-content:space-evenly;width:103px;column-gap:1px'><div id=d3a></div><div id=d3b></div><div id=d3c></div></div>
+<div id=e3 class='f' style='justify-content:space-evenly;width:50.5px;flex-direction:row-reverse'><div id=e3a></div></div>
+<div id=a4 class='f' style='justify-content:flex-end'><div id=a4a></div><div id=a4b></div><div id=a4c></div></div>
+<div id=b4 class='f' style='justify-content:flex-end;flex-direction:row-reverse'><div id=b4a></div><div id=b4b></div><div id=b4c></div></div>
+<div id=c4 class='f' style='justify-content:flex-end;width:101px'><div id=c4a></div><div id=c4b></div><div id=c4c></div></div>
+<div id=d4 class='f' style='justify-content:flex-end;width:103px;column-gap:1px'><div id=d4a></div><div id=d4b></div><div id=d4c></div></div>
+<div id=e4 class='f' style='justify-content:flex-end;width:50.5px;flex-direction:row-reverse'><div id=e4a></div></div>
+</div>

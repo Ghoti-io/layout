@@ -3933,7 +3933,7 @@ static void flex_absorb(void * user, const GLAY_Dependencies * deps) {
    `block_size` (CSS Align 3, 9.1: "synthesize the alphabetic baseline from the line-under line, and the central baseline
    by averaging the positions of the two edges"; both browsers take the central one where the dominant baseline is: in
    vertical-rl and vertical-lr under mixed and upright orientation, CSS Inline 3, 4.1), measured from the block-start edge. */
-static GLAY_Unit synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit block_size, bool * clamped) {
+GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit block_size, bool * clamped) {
   bool central = (flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
                  flow->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS;
   return central ? glay_unit_mul_div(block_size, 1, 2, GLAY_ROUND_ZERO, clamped) : block_size;
@@ -3946,7 +3946,8 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   GLAY_Result r;
   GLAY_Unit content_inline_start, content_start, end = glay_unit_zero();
   size_t count;
-  bool flipped;
+  size_t first_item, last_item;
+  bool first_last = false, last_last = false;
   memset(&in, 0, sizeof in);
   in.props = data->props;
   in.box = l->box;
@@ -3968,8 +3969,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   content_inline_start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   content_start = content_block_start(l);
   count = glay__flex_count(l->flex);
-  /* A reversed column's startmost item, in the block axis the baselines are read along, is its last. */
-  flipped = glay__flex_baselines_flipped(l->flex);
+  /* CSS Flexbox 1, 8.5: the items the container's baselines are taken from, and which of theirs. */
+  first_item = glay__flex_baseline_item(l->flex, false, &first_last);
+  last_item = glay__flex_baseline_item(l->flex, true, &last_last);
   for (size_t i = 0; i < count; i++) {
     GLAY_FlexPlaced it;
     const GLAY_Fragment * f;
@@ -3991,20 +3993,20 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     end = glay_unit_max_of(end,
         glay_unit_add(glay_unit_add(it.block_offset, fs.block_size, &l->clamped), it.margin[3], &l->clamped));
-    /* CSS Flexbox 1, 8.5, with every item aligned at the start: the container's first baseline is its first item's and
-       its last its last item's, synthesized from the border box where the item has none. */
     {
-      GLAY_Baselines cb = glay_fragment_baselines(f);
+      GLAY_Baselines cb = it.baselines;
       GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
-      if (i == (flipped ? count - 1 : 0)) {
+      if (i == first_item) {
+        bool has = first_last ? cb.has_last : cb.has_first;
         l->baselines.has_first = true;
-        l->baselines.first = glay_unit_add(at.block_offset, cb.has_first ? cb.first : synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
-        l->baseline_source.first = cs.first;
+        l->baselines.first = glay_unit_add(at.block_offset, has ? (first_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
+        l->baseline_source.first = first_last ? cs.last : cs.first;
       }
-      if (i == (flipped ? 0 : count - 1)) {
+      if (i == last_item) {
+        bool has = last_last ? cb.has_last : cb.has_first;
         l->baselines.has_last = true;
-        l->baselines.last = glay_unit_add(at.block_offset, cb.has_last ? cb.last : synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
-        l->baseline_source.last = cs.last;
+        l->baselines.last = glay_unit_add(at.block_offset, has ? (last_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
+        l->baseline_source.last = last_last ? cs.last : cs.first;
       }
     }
     inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),

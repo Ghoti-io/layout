@@ -34,6 +34,7 @@
 #include <ghoti.io/markup/css/css_registry.h>
 
 #include "flow_internal.h"
+#include "align.h"
 
 #include <string.h>
 
@@ -291,32 +292,16 @@ void glay__align_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
   }
 }
 
-/* The physical side (0 left, 1 right, 2 top, 3 bottom) where `flow`'s inline axis starts, or with `block` its block axis. */
-static int start_side(const GMARK_CSS_Flow * flow, bool block) {
-  bool rtl = flow->direction == GMARK_CSS_DIRECTION_RTL;
-  switch (flow->writing_mode) {
-  case GMARK_CSS_WRITING_MODE_VERTICAL_RL:
-  case GMARK_CSS_WRITING_MODE_SIDEWAYS_RL:
-    return block ? 1 : (rtl ? 3 : 2);
-  case GMARK_CSS_WRITING_MODE_VERTICAL_LR:
-    return block ? 0 : (rtl ? 3 : 2);
-  case GMARK_CSS_WRITING_MODE_SIDEWAYS_LR:
-    return block ? 0 : (rtl ? 2 : 3);
-  default:
-    return block ? 2 : (rtl ? 1 : 0);
-  }
-}
-
 /* One `justify-self` or `justify-items` keyword list, read into the position, safety and stretch it names. */
 void glay__alignment_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
     bool block, GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch, bool * automatic) {
   size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
   bool last = false, ltr = cb_flow->direction != GMARK_CSS_DIRECTION_RTL;
-  int cb_start = start_side(cb_flow, block);
+  int cb_start = glay__flow_start_side(cb_flow, block);
   bool parallel = gmark_css_flow_axis(flow, true) == gmark_css_flow_axis(cb_flow, true);
   /* The box's own start side along that axis of the containing block: its own of the same name, or for an orthogonal box
      the other. */
-  int own_start = start_side(flow, parallel ? block : !block);
+  int own_start = glay__flow_start_side(flow, parallel ? block : !block);
   for (size_t i = 0; i < n; i++) {
     const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
     if (glay__is_keyword(k, "auto")) {

@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-justify-content-7</title>
+<meta name="spec" content="css-flexbox-1 #justify-content-property; css-flexbox-1 #algo-main-align; css-align-3 #content-distribution; css-align-3 #overflow-values">
+<meta name="assert" content="justify-content packs and distributes a flex line's items along the main axis, in every direction and writing mode: the positional values (flex-start, flex-end, start, end, left, right and their reversed readings), center, the three distributing values, their fallbacks when the free space is negative or the line has one item, safe and unsafe, the baseline values (which fall back to start and end), and auto margins, which take the free space first.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { width: 50px; }
+.f > div:nth-child(1) { height: 10px; }
+.f > div:nth-child(2) { height: 20px; }
+.f > div:nth-child(3) { height: 30px; }
+.v { writing-mode: vertical-rl; width: auto; height: 300px; }
+.v > div { width: auto; height: 50px; }
+.vl { writing-mode: vertical-lr; width: auto; height: 300px; }
+.vl > div { width: auto; height: 50px; }
+.vc { writing-mode: vertical-rl; flex-direction: column; width: 300px; height: 100px; }
+.vc > div { width: 50px; height: auto; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { width: 20px; height: 50px; }
+
+</style>
+<div style="overflow:clip">
+<div id=m5 class=f style='justify-content:space-evenly'><div id=m5a style='margin-left:auto'></div><div id=m5b></div><div id=m5c></div></div>
+<div id=n5 class=f style='justify-content:space-evenly'><div id=n5a style='flex:1 1 0'></div><div id=n5b></div></div>
+<div id=q5 class=f style='justify-content:space-evenly;width:100px'><div id=q5a style='margin-left:auto'></div><div id=q5b></div><div id=q5c></div></div>
+<div id=z0 class=f style='justify-content:center;flex-wrap:wrap;width:120px'><div id=z0a></div><div id=z0b></div><div id=z0c></div></div>
+<div id=z1 class=f style='justify-content:space-between;flex-wrap:wrap-reverse;width:120px;height:80px'><div id=z1a></div><div id=z1b></div><div id=z1c></div></div>
+<div id=z2 class=f style='justify-content:space-around;flex-wrap:wrap;width:130px'><div id=z2a></div><div id=z2b></div><div id=z2c></div></div>
+</div>

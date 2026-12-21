@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-groups-2</title>
+<meta name="spec" content="css-flexbox-1 #baseline-participation; css-flexbox-1 #algo-cross-line; css-align-3 #baseline-values; css-align-3 #baseline-export; css-align-3 #baseline-rules">
+<meta name="assert" content="Flex items with align-self: baseline or last baseline in a row line share baselines: the group is flush with the cross-start (cross-end) edge, the line is as tall as the group needs, an item with no baseline has one synthesized from its border box, auto margins and a column leave the item out, and each line of a multi-line container has its own groups.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 400px; margin-bottom: 5px; align-items: baseline; }
+.f > div { margin: 0; }
+.w { flex-wrap: wrap; width: 130px; }
+.r { flex-wrap: wrap-reverse; width: 130px; }
+.c { flex-direction: column; width: 200px; }
+.v { writing-mode: vertical-rl; height: 300px; width: auto; }
+.vl { writing-mode: vertical-lr; height: 300px; width: auto; }
+.big { font-size: 40px; }
+.sm { font-size: 10px; }
+.p { padding-top: 10px; }
+.q { padding-bottom: 15px; }
+
+</style>
+<div style="overflow:clip">
+<div id=d2 class='c' style='align-items:baseline;direction:rtl'><div id=d2a class='' style=''>X</div><div id=d2b class='big' style=''>X</div><div id=d2c class='sm p' style=''>X</div></div>
+<div id=d3 class='c' style='align-items:last baseline;direction:rtl'><div id=d3a class='' style=''>X</div><div id=d3b class='big' style=''>X</div><div id=d3c class='sm p' style=''>X</div></div>
+<div id=e0 class='v' style=''><div id=e0a class='' style='width:auto'>X</div><div id=e0b class='big' style=''>X</div><div id=e0c class='sm' style=''>X</div></div>
+<div id=e1 class='vl' style=''><div id=e1a class='' style='width:auto'>X</div><div id=e1b class='big' style=''>X</div><div id=e1c class='sm' style=''>X</div></div>
+<div id=e2 class='v' style='align-items:last baseline'><div id=e2a class='' style='width:auto'>X</div><div id=e2b class='big' style=''>X</div><div id=e2c class='sm' style=''>X</div></div>
+<div id=e3 class='vl' style='align-items:last baseline'><div id=e3a class='' style='width:auto'>X</div><div id=e3b class='big' style=''>X</div><div id=e3c class='sm' style=''>X</div></div>
+<div id=e4 class='v' style='flex-wrap:wrap-reverse;height:100px'><div id=e4a class='' style='height:60px'>X</div><div id=e4b class='big' style='height:60px'>X</div><div id=e4c class='sm' style='height:60px'>X</div></div>
+<div id=e5 class='v' style=''><div id=e5a class='' style='writing-mode:horizontal-tb;height:auto'>X</div><div id=e5b class='big' style=''>X</div></div>
+<div id=f0 class=f><div id=f0a style='align-self:baseline;padding:3px 5px 7px 2px;border:1px solid;margin:4px 0 6px'>X</div><div id=f0b class=big style='margin-top:2px'>X</div></div>
+<div id=f1 class=f style='height:90px'><div id=f1a style='align-self:last baseline;padding:3px 5px 7px 2px;border:1px solid;margin:4px 0 6px'>X</div><div id=f1b class=big style='margin-bottom:2px;align-self:last baseline'>X</div></div>
+<div id=f2 class=f style='height:30px'><div id=f2a class=big>X</div><div id=f2b class=big>X</div></div>
+<div id=f3 class=f style='height:30px;max-height:20px;min-height:10px'><div id=f3a class=big>X</div></div>
+</div>

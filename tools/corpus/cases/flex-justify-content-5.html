@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-justify-content-5</title>
+<meta name="spec" content="css-flexbox-1 #justify-content-property; css-flexbox-1 #algo-main-align; css-align-3 #content-distribution; css-align-3 #overflow-values">
+<meta name="assert" content="justify-content packs and distributes a flex line's items along the main axis, in every direction and writing mode: the positional values (flex-start, flex-end, start, end, left, right and their reversed readings), center, the three distributing values, their fallbacks when the free space is negative or the line has one item, safe and unsafe, the baseline values (which fall back to start and end), and auto margins, which take the free space first.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; margin-bottom: 5px; }
+.f > div { width: 50px; }
+.f > div:nth-child(1) { height: 10px; }
+.f > div:nth-child(2) { height: 20px; }
+.f > div:nth-child(3) { height: 30px; }
+.v { writing-mode: vertical-rl; width: auto; height: 300px; }
+.v > div { width: auto; height: 50px; }
+.vl { writing-mode: vertical-lr; width: auto; height: 300px; }
+.vl > div { width: auto; height: 50px; }
+.vc { writing-mode: vertical-rl; flex-direction: column; width: 300px; height: 100px; }
+.vc > div { width: 50px; height: auto; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { width: 20px; height: 50px; }
+
+</style>
+<div style="overflow:clip">
+<div id=v5 class='v' style='justify-content:right'><div id=v5a></div><div id=v5b></div><div id=v5c></div></div>
+<div id=w5 class='vl' style='justify-content:right;direction:rtl'><div id=w5a></div><div id=w5b></div><div id=w5c></div></div>
+<div id=x5 class='vc' style='justify-content:right'><div id=x5a></div><div id=x5b></div><div id=x5c></div></div>
+<div id=v6 class='v' style='justify-content:center'><div id=v6a></div><div id=v6b></div><div id=v6c></div></div>
+<div id=w6 class='vl' style='justify-content:center;direction:rtl'><div id=w6a></div><div id=w6b></div><div id=w6c></div></div>
+<div id=x6 class='vc' style='justify-content:center'><div id=x6a></div><div id=x6b></div><div id=x6c></div></div>
+<div id=v7 class='v' style='justify-content:space-between'><div id=v7a></div><div id=v7b></div><div id=v7c></div></div>
+<div id=w7 class='vl' style='justify-content:space-between;direction:rtl'><div id=w7a></div><div id=w7b></div><div id=w7c></div></div>
+<div id=x7 class='vc' style='justify-content:space-between'><div id=x7a></div><div id=x7b></div><div id=x7c></div></div>
+<div id=v8 class='v' style='justify-content:space-around'><div id=v8a></div><div id=v8b></div><div id=v8c></div></div>
+<div id=w8 class='vl' style='justify-content:space-around;direction:rtl'><div id=w8a></div><div id=w8b></div><div id=w8c></div></div>
+<div id=x8 class='vc' style='justify-content:space-around'><div id=x8a></div><div id=x8b></div><div id=x8c></div></div>
+<div id=o0 class='f' style='justify-content:flex-start;width:100px'><div id=o0a></div><div id=o0b></div><div id=o0c></div></div>
+<div id=p0 class='f' style='justify-content:flex-start;width:100px;flex-direction:row-reverse'><div id=p0a></div><div id=p0b></div><div id=p0c></div></div>
+</div>

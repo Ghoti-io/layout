@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-groups</title>
+<meta name="spec" content="css-flexbox-1 #baseline-participation; css-flexbox-1 #algo-cross-line; css-align-3 #baseline-values; css-align-3 #baseline-export; css-align-3 #baseline-rules">
+<meta name="assert" content="Flex items with align-self: baseline or last baseline in a row line share baselines: the group is flush with the cross-start (cross-end) edge, the line is as tall as the group needs, an item with no baseline has one synthesized from its border box, auto margins and a column leave the item out, and each line of a multi-line container has its own groups.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 400px; margin-bottom: 5px; align-items: baseline; }
+.f > div { margin: 0; }
+.w { flex-wrap: wrap; width: 130px; }
+.r { flex-wrap: wrap-reverse; width: 130px; }
+.c { flex-direction: column; width: 200px; }
+.v { writing-mode: vertical-rl; height: 300px; width: auto; }
+.vl { writing-mode: vertical-lr; height: 300px; width: auto; }
+.big { font-size: 40px; }
+.sm { font-size: 10px; }
+.p { padding-top: 10px; }
+.q { padding-bottom: 15px; }
+
+</style>
+<div style="overflow:clip">
+<div id=a0 class='f' style=''><div id=a0a class='' style=''>X</div><div id=a0b class='big' style=''>X</div><div id=a0c class='sm p' style=''>X</div></div>
+<div id=a1 class='f' style='align-items:last baseline'><div id=a1a class='' style=''>X</div><div id=a1b class='big' style=''>X</div><div id=a1c class='sm p' style=''>X</div></div>
+<div id=a2 class='f' style='align-items:first baseline'><div id=a2a class='' style=''>X</div><div id=a2b class='big' style=''>X</div><div id=a2c class='sm p' style=''>X</div></div>
+<div id=a3 class='f' style='align-items:baseline;height:100px'><div id=a3a class='' style=''>X</div><div id=a3b class='big' style=''>X</div><div id=a3c class='sm p' style=''>X</div></div>
+<div id=a4 class='f' style='align-items:last baseline;height:100px'><div id=a4a class='' style=''>X</div><div id=a4b class='big' style=''>X</div><div id=a4c class='sm p' style=''>X</div></div>
+<div id=a5 class='f' style='align-items:baseline;height:100px;flex-wrap:wrap-reverse'><div id=a5a class='' style=''>X</div><div id=a5b class='big' style=''>X</div><div id=a5c class='sm p' style=''>X</div></div>
+<div id=a6 class='f' style='align-items:last baseline;height:100px;flex-wrap:wrap-reverse'><div id=a6a class='' style=''>X</div><div id=a6b class='big' style=''>X</div><div id=a6c class='sm p' style=''>X</div></div>
+<div id=a7 class='f' style='align-items:flex-start'><div id=a7a class='big' style='align-self:baseline'>X</div><div id=a7b class='sm' style='align-self:last baseline'>X</div><div id=a7c class='p' style='align-self:baseline'>X</div><div id=a7d class='' style='align-self:center'>X</div></div>
+<div id=a8 class='f' style='align-items:flex-start;height:100px'><div id=a8a class='big' style='align-self:baseline'>X</div><div id=a8b class='sm q' style='align-self:last baseline'>X</div><div id=a8c class='p' style='align-self:baseline'>X</div><div id=a8d class='q big' style='align-self:last baseline'>X</div><div id=a8e class='' style=''>X</div></div>
+<div id=a9 class='f' style=''><div id=a9a class='big' style=''>X</div><div id=a9b class='sm' style='align-self:flex-end'>X</div><div id=a9c class='' style='margin-top:auto'>X</div><div id=a9d class='p' style='align-self:stretch'>X</div></div>
+<div id=b0 class='f' style=''><div id=b0a class='' style='height:30px'></div><div id=b0b class='big' style=''>X</div><div id=b0c class='' style='height:50px;padding:5px'></div></div>
+<div id=b1 class='f' style='align-items:last baseline'><div id=b1a class='' style='height:30px'></div><div id=b1b class='big' style=''>X</div><div id=b1c class='' style='height:50px;padding:5px'></div></div>
+<div id=b2 class='f' style=''><div id=b2a class='' style=''>X<br>X<br>X</div><div id=b2b class='big' style=''>X</div><div id=b2c class='sm' style=''>XX<br>X</div></div>
+<div id=b3 class='f' style='align-items:last baseline'><div id=b3a class='' style=''>X<br>X<br>X</div><div id=b3b class='big' style=''>X</div><div id=b3c class='sm' style=''>XX<br>X</div></div>
+<div id=b5 class='f' style=''><div id=b5a class='' style='overflow:hidden;height:30px'>X<br>X</div><div id=b5b class='big' style='overflow:auto;height:30px'>X<br>X</div><div id=b5c class='' style='overflow:hidden;height:30px'></div></div>
+<div id=b6 class='f' style='align-items:last baseline'><div id=b6a class='' style='overflow:hidden;height:30px'>X<br>X</div><div id=b6b class='big' style='overflow:auto;height:30px'>X<br>X</div><div id=b6c class='' style='overflow:hidden;height:30px'></div></div>
+<div id=b7 class='f' style=''><div id=b7a class='' style='display:inline-block;height:30px'>X<br>X</div><div id=b7b class='big' style='baseline-source:last'>X<br>X</div><div id=b7c class='' style='baseline-source:first;display:flex;min-width:0;flex-wrap:wrap;width:50px'><span style="width:30px;height:10px"></span><span style="width:30px;height:20px"></span></div></div>
+<div id=b8 class='f' style=''><div id=b8a class='' style='contain:layout'>X</div><div id=b8b class='sm' style='contain:layout;'>X</div><div id=b8c class='big' style='contain:size;width:30px;height:30px'>X</div></div>
+<div id=c0 class='w' style=''><div id=c0a class='' style='width:50px'>X</div><div id=c0b class='big' style='width:50px'>X</div><div id=c0c class='sm p' style='width:50px'>X</div><div id=c0d class='big q' style='width:50px'>X</div><div id=c0e class='' style='width:50px'>X</div></div>
+<div id=c1 class='w' style='align-items:last baseline'><div id=c1a class='' style='width:50px'>X</div><div id=c1b class='big' style='width:50px'>X</div><div id=c1c class='sm p' style='width:50px'>X</div><div id=c1d class='big q' style='width:50px'>X</div><div id=c1e class='' style='width:50px'>X</div></div>
+<div id=c2 class='r' style=''><div id=c2a class='' style='width:50px'>X</div><div id=c2b class='big' style='width:50px'>X</div><div id=c2c class='sm p' style='width:50px'>X</div><div id=c2d class='big q' style='width:50px'>X</div><div id=c2e class='' style='width:50px'>X</div></div>
+<div id=c3 class='r' style='align-items:last baseline;height:200px;align-content:flex-start'><div id=c3a class='' style='width:50px'>X</div><div id=c3b class='big' style='width:50px'>X</div><div id=c3c class='sm p' style='width:50px'>X</div><div id=c3d class='big q' style='width:50px'>X</div><div id=c3e class='' style='width:50px'>X</div></div>
+<div id=c4 class='w' style='height:200px;align-content:center'><div id=c4a class='' style='width:50px'>X</div><div id=c4b class='big' style='width:50px'>X</div><div id=c4c class='sm p' style='width:50px'>X</div><div id=c4d class='big q' style='width:50px'>X</div><div id=c4e class='' style='width:50px'>X</div></div>
+<div id=c5 class='f' style='align-items:baseline;flex-direction:row-reverse'><div id=c5a class='' style=''>X</div><div id=c5b class='big' style=''>X</div><div id=c5c class='sm p' style=''>X</div></div>
+<div id=c6 class='f' style='align-items:baseline;direction:rtl'><div id=c6a class='' style=''>X</div><div id=c6b class='big' style=''>X</div><div id=c6c class='sm p' style=''>X</div></div>
+<div id=c7 class='f' style='align-items:baseline;gap:7px;justify-content:space-around'><div id=c7a class='' style=''>X</div><div id=c7b class='big' style=''>X</div><div id=c7c class='sm p' style=''>X</div></div>
+<div id=d0 class='c' style=''><div id=d0a class='' style=''>X</div><div id=d0b class='big' style=''>X</div><div id=d0c class='sm p' style=''>X</div></div>
+<div id=d1 class='c' style='align-items:last baseline'><div id=d1a class='' style=''>X</div><div id=d1b class='big' style=''>X</div><div id=d1c class='sm p' style=''>X</div></div>
+</div>

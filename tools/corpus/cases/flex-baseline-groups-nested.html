@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-groups-nested</title>
+<meta name="spec" content="css-flexbox-1 #baseline-participation; css-flexbox-1 #algo-cross-line; css-align-3 #baseline-values; css-align-3 #baseline-export; css-align-3 #baseline-rules">
+<meta name="assert" content="Flex items with align-self: baseline or last baseline in a row line share baselines: the group is flush with the cross-start (cross-end) edge, the line is as tall as the group needs, an item with no baseline has one synthesized from its border box, auto margins and a column leave the item out, and each line of a multi-line container has its own groups.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 400px; margin-bottom: 5px; align-items: baseline; }
+.f > div { margin: 0; }
+.w { flex-wrap: wrap; width: 130px; }
+.r { flex-wrap: wrap-reverse; width: 130px; }
+.c { flex-direction: column; width: 200px; }
+.v { writing-mode: vertical-rl; height: 300px; width: auto; }
+.vl { writing-mode: vertical-lr; height: 300px; width: auto; }
+.big { font-size: 40px; }
+.sm { font-size: 10px; }
+.p { padding-top: 10px; }
+.q { padding-bottom: 15px; }
+
+</style>
+<div style="overflow:clip">
+<div id=b4 class='f' style=''><div id=b4a class='' style='display:flex;min-width:0;width:40px;align-items:flex-end;height:60px'><span id=b4s style="display:block;height:10px"></span><span id=b4t style="display:block">XX</span></div><div id=b4b class='big' style=''>X</div></div>
+</div>

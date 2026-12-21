@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-align-items-7</title>
+<meta name="spec" content="css-flexbox-1 #align-items-property; css-flexbox-1 #algo-cross-align; css-align-3 #positional-values; css-align-3 #overflow-values">
+<meta name="assert" content="align-items and align-self place a flex item in its line's cross axis: normal and stretch, flex-start and flex-end, start, end, self-start, self-end (the item's own edge, where its direction or writing mode differs from its container's), center, left and right, anchor-center (center on a box that is not positioned), safe and unsafe, the baseline values (which in a column fall back to the item's start or end), in wrap-reverse, with auto margins, and for anonymous items.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.f { display: flex; width: 300px; height: 100px; margin-bottom: 5px; }
+.f > div { width: 40px; }
+.c { flex-direction: column; width: 100px; height: 300px; }
+.c > div { height: 30px; width: auto; }
+.v { writing-mode: vertical-rl; width: 100px; height: 300px; }
+.v > div { height: 40px; width: auto; }
+.vl { writing-mode: vertical-lr; width: 100px; height: 300px; }
+.vl > div { height: 40px; width: auto; }
+
+</style>
+<div style="overflow:clip">
+<div id=h6 class=f style='align-items:center;flex-wrap:wrap-reverse'><div id=h6a style='height:150px'></div><div id=h6b style='height:200px;align-self:safe center'></div><div id=h6c style='height:150px;align-self:safe flex-end'></div><div id=h6d style='height:130px;align-self:safe start'></div></div>
+<div id=h7 class=f style='align-items:center;height:auto'><div id=h7a style='height:150px'></div><div id=h7b style='height:20px'></div><div id=h7c style='height:50px;margin:5px 0 7px'></div></div>
+<div id=h8 class=f style='align-items:flex-end;height:auto;flex-wrap:wrap'><div id=h8a style='height:150px;width:200px'></div><div id=h8b style='height:20px;width:200px'></div><div id=h8c style='height:50px;margin:5px 0 7px'></div></div>
+<div id=h9 class=f style='align-items:center;height:101px'><div id=h9a style='height:20px'></div><div id=h9b style='height:21px;margin-top:1px'></div></div>
+<div id=i0 class=f style='align-items:center;height:7px'><div id=i0a>x</div><div id=i0b style='height:30px;max-height:10px;align-self:stretch'></div></div>
+<div id=i1 class=f style='align-items:flex-start'>anon<div id=i1a style='height:20px'></div>more</div>
+<div id=i2 class=f style='align-items:flex-end'>anon<div id=i2a style='height:20px'></div>more</div>
+<div id=i3 class=f style='align-items:center;flex-wrap:wrap-reverse'>anon<div id=i3a style='height:30px;align-self:center'></div>more</div>
+<div id=i4 class=f style='align-items:stretch'><div id=i4a style='max-height:50px'></div><div id=i4b style='min-height:20px;align-self:center'></div><div id=i4c style='align-self:normal'></div><div id=i4d style='align-self:flex-end;max-height:10px'></div></div>
+</div>
