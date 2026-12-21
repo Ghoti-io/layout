@@ -913,6 +913,8 @@ typedef struct GLAY_Oof {
 } GLAY_Oof;
 
 enum { GLAY_STATIC_NONE, GLAY_STATIC_LOW, GLAY_STATIC_HIGH, GLAY_STATIC_CENTER };
+/** Or'ed in: a `safe` alignment, which is `start` where the box overflows the static-position rectangle. */
+enum { GLAY_STATIC_SAFE = 4 };
 
 typedef struct GLAY_OofList {
   GLAY_Oof * items;

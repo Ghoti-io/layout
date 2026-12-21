@@ -2337,6 +2337,11 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
+  if (data->flex) {
+    /* `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
+       both pinned browsers. */
+    l->trim_start = l->trim_end = false;
+  }
   if ((r = read_containment(data, box, l, error)) != GLAY_OK) {
     return r;
   }
@@ -4158,11 +4163,6 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
       continue;
     }
     glay__flex_static_align(in, b, &main, &cross, &column, &safe);
-    if (safe) {
-      if ((r = refusal_add(l->allocator, l, b, "safe self-alignment of an absolutely positioned child of a flex container", "6", error)) != GLAY_OK) {
-        return r;
-      }
-    }
     memset(&e, 0, sizeof e);
     e.box = b;
     e.rect.offset.inline_offset = inline_start;
@@ -4179,6 +4179,9 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in,
       int a = gmark_css_flow_axis(&l->flow, !block) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1;
       bool start_low = glay__start_is_low(&l->flow, a);
       e.flex_static[a] = side == 0 ? GLAY_STATIC_CENTER : (side < 0) == start_low ? GLAY_STATIC_LOW : GLAY_STATIC_HIGH;
+      if (safe && block != column) {
+        e.flex_static[a] |= GLAY_STATIC_SAFE;
+      }
     }
     if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
       return r;

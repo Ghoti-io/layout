@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-safe-static-position</title>
+<meta name="spec" content="css-flexbox-1 #abspos-items">
+<meta name="spec" content="css-align-3 #overflow-values">
+<meta name="assert" content="A safe alignment of an absolutely positioned child of a flex container starts at the content edge where the child overflows the content box in the cross axis, and aligns as asked where it fits.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;position:relative;width:100px;height:40px;padding:3px 7px;border:2px solid;margin:0 0 20px 100px}
+.a{position:absolute;width:150px;height:60px}.s{position:absolute;width:20px;height:10px}
+</style>
+<div class=f><div class=a id=a1 style="align-self:safe center"></div></div>
+<div class=f><div class=a id=a2 style="align-self:safe flex-end"></div></div>
+<div class=f style="align-items:safe center"><div class=a id=a3></div></div>
+<div class=f><div class=s id=a4 style="align-self:safe center"></div></div>
+<div class=f><div class=s id=a5 style="align-self:safe end"></div></div>
+<div class=f style="flex-direction:column"><div class=a id=a7 style="align-self:safe center"></div></div>
+<div class=f style="flex-wrap:wrap-reverse"><div class=a id=a8 style="align-self:safe center"></div></div>
+<div class=f style="flex-direction:column;direction:rtl"><div class=a id=a9 style="align-self:safe flex-end"></div></div>

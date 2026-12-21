@@ -1108,11 +1108,17 @@ TEST(Flex, AbsolutelyPositionedChildrenSitAsASoleItemWould) {
   EXPECT_EQ(f.at("#d"), R(45, 66 + 28, 20, 10));
 }
 
-TEST(Flex, ASafeSelfAlignmentOfAnAbsolutelyPositionedChildIsRefused) {
-  FlexPage f("<div style='display:flex'><div style='position:absolute;align-self:safe center'>x</div></div>", "");
-  GLAY_Error e{};
-  EXPECT_EQ(f.run(&e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_NE(std::string(e.field ? e.field : "").find("safe self-alignment"), std::string::npos) << (e.field ? e.field : "");
+// CSS Flexbox 1, 4.1: the static-position rectangle is the content box in the cross axis, and `safe` (CSS Box
+// Alignment 3, 4.4) is `start` there when the box overflows it, `start` of the container's writing mode.
+TEST(Flex, ASafeAbsolutelyPositionedChildStartsAtTheContentEdgeWhenItOverflows) {
+  FlexPage f("<div class=f id=c><div class=a id=a style='align-self:safe center'></div></div>"
+             "<div class=f id=d style='flex-wrap:wrap-reverse'><div class=a id=b style='align-self:safe flex-end'></div></div>"
+             "<div class=f id=e style='align-items:safe center'><div class=a id=g style='height:10px'></div></div>",
+      ".f{position:relative;width:100px;height:40px;padding:3px 7px}.a{position:absolute;width:20px;height:60px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").y, f.at("#c").y + px(3));
+  EXPECT_EQ(f.at("#b").y, f.at("#d").y + px(3));
+  EXPECT_EQ(f.at("#g").y, f.at("#e").y + px(3 + 15));
 }
 
 // CSS Box Alignment 3, 4.4: content that is centered or end-aligned and overflows a scroll container lies before the start
@@ -1410,4 +1416,13 @@ TEST(Flex, AReversedScrollContainerReachesTowardTheStart) {
   EXPECT_EQ(w.h, 60);
   EXPECT_EQ(u.w, 100);
   EXPECT_EQ(u.h, 50);
+}
+
+// CSS Box 4: `margin-trim` applies to block containers and multi-column containers, so a flex container trims nothing.
+TEST(Flex, MarginTrimDoesNotApplyToAFlexContainer) {
+  FlexPage f("<div class=f id=c style='flex-direction:column;margin-trim:block'><div id=a></div></div>",
+      ".f>div{height:10px;margin:5px 0}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#c").h, px(20));
+  EXPECT_EQ(f.at("#a").y, px(5));
 }

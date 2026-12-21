@@ -304,6 +304,9 @@ typedef struct Geometry {
   Align align[2];          /* the actual position's */
   Side statically[2];      /* where both insets are `auto`: how the box sits on its static position */
   GLAY_Unit center[2];     /* and, for SIDE_CENTER, what it is centered on */
+  bool safe_static[2];     /* the static alignment is `safe`: */
+  GLAY_Unit static_low[2], static_size[2]; /* the static-position rectangle it then falls back to the start of */
+  bool static_start_low[2];                /* and the side that start is on */
   bool stretch[2];         /* an automatic size fills the inset-modified containing block */
 } Geometry;
 
@@ -685,8 +688,12 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     if (!g->set_low[a] && !g->set_high[a]) {
       /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
       if (e->flex_static[a] != GLAY_STATIC_NONE) {
-        g->statically[a] = e->flex_static[a] == GLAY_STATIC_CENTER ? SIDE_CENTER
-            : e->flex_static[a] == GLAY_STATIC_LOW ? SIDE_LOW : SIDE_HIGH;
+        int side = e->flex_static[a] & ~GLAY_STATIC_SAFE;
+        g->statically[a] = side == GLAY_STATIC_CENTER ? SIDE_CENTER : side == GLAY_STATIC_LOW ? SIDE_LOW : SIDE_HIGH;
+        g->safe_static[a] = e->flex_static[a] & GLAY_STATIC_SAFE;
+        g->static_low[a] = static_low;
+        g->static_size[a] = static_size;
+        g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       else {
         Align st = alignment(props, g, &e->static_flow, items, items_justify_only, a);
@@ -873,6 +880,13 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
     return g->set_low[a] ? low : at_high;
   }
   if (!g->set_low[a]) {
+    if (g->safe_static[a] && glay_unit_cmp(subject, g->static_size[a]) > 0) {
+      /* "safe": an alignment subject that overflows its alignment container is aligned as `start` (CSS Box Alignment 3,
+         4.4), by the writing mode of the flex container. */
+      return g->static_start_low[a]
+          ? g->static_low[a]
+          : glay_unit_sub(glay_unit_add(g->static_low[a], g->static_size[a], clamped), subject, clamped);
+    }
     if (g->statically[a] == SIDE_CENTER) {
       return glay_unit_sub(g->center[a], glay_unit_mul_div(subject, 1, 2, GLAY_ROUND_ZERO, clamped), clamped);
     }

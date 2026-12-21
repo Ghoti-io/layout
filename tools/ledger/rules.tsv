@@ -274,7 +274,7 @@ property	shape-rendering	paint	-	5b	HTML text takes fill and stroke (CSS Fill an
 property	fill	paint	-	5b	fill of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
 property	stroke	paint	-	5b	stroke of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it
 property	field-sizing	none	-	-	form-control intrinsic sizing is the caller's measurement of its replaced content
-property	margin-trim	layout	3,6	-	block containers (3), flex and grid (6)
+property	margin-trim	layout	3	-	block containers; it does not apply to flex or grid containers (CSS Box 4)
 property	scroll-axis-lock	none	-	-	scrolling behavior is the caller's
 
 # ---- drawing halves and paint steps without a rule of their own until now (2026-12-07) ----

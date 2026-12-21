@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-margin-trim</title>
+<meta name="spec" content="css-box-4 #margin-trim">
+<meta name="assert" content="margin-trim does not apply to a flex container: its items keep their margins in a row and in a column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f{display:flex;width:200px;margin-trim:block;margin-bottom:2px}
+.f>div{width:40px;height:10px;margin:5px 7px}
+</style>
+<div class=f id=a><div id=a1></div><div id=a2></div></div>
+<div class=f id=b style="flex-direction:column"><div id=b1></div><div id=b2></div></div>

@@ -335,8 +335,8 @@ def _plants():
         "a refused feature": (GOOD + '<div style="float: left">x</div>', "refused-layout", "float"),
         "grid lanes": (GOOD + "<style>div.g { display: grid-lanes }</style>", "grid-lanes-out-of-scope", ""),
         "a feature a later slice builds, which fails the layout by name": (
-            GOOD + '<div style="display: flex; margin-trim: block">x</div>', "refused-layout",
-            "margin-trim on a flex container"),
+            GOOD + '<div style="display: flex; flex-wrap: balance">x</div>', "refused-layout",
+            "flex-wrap: balance on a flex container"),
     }
 
 

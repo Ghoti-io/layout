@@ -4208,6 +4208,10 @@ ruled for Chromium), and both start-align `last baseline`, ruled against both.
 self-alignment as "Positioning" describes; flex, grid and multi-column boxes,
 where the others apply, are refused for their own steps.
 
+**Margin trimming** applies to block and multi-column containers only (CSS
+Box 4), so a flex or grid container trims nothing; both pinned browsers leave its
+items' margins.
+
 **Margin trimming** (step 3.9b; CSS Box 4, 4.1). `margin-trim` on a block
 container discards the block-start margin of its first in-flow block-level
 child and the block-end margin of its last, with every margin collapsed with
@@ -4746,9 +4750,8 @@ container whose content is laid out by `src/flow/flex.c`; its items are
 independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
-of a flex property and absolutely
-positioned children with a `safe` `align-self`
-are refused by name where the box is made. A scroll container that lays an axis
+of a flex property is
+refused by name where the box is made. A scroll container that lays an axis
 out in reverse (`row-reverse` and `column-reverse` the main axis, `wrap-reverse`
 the cross one) has its scroll origin at that axis's end (CSS Overflow 3, 2.3):
 its scrolling area reaches toward the start by what overflows there
@@ -4968,7 +4971,10 @@ as its sole-item fallback) and by its `align-self` in the cross axis, so
 container is its containing block and it has an inset, the containing block is
 the container's padding box, as for any box. `justify-content`'s safety is not
 applied, `safe` and the distributions' safe fallback included: both pinned
-browsers center an overflowing child. A `safe` `align-self` is refused by name.
+browsers center an overflowing child. A `safe` `align-self` of one that overflows the content box
+in the cross axis starts it at that box's start (Flexbox 4.1's static-position
+rectangle and CSS Box Alignment 4.4; Chromium uses the padding box's start,
+ruled).
 
 **`order` and painting.** Items are laid out in ascending `order`, ties in
 document order, and the paint list orders a flex container's items, and the

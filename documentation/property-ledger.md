@@ -502,7 +502,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `margin-left` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `margin-trim` | css-box | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  | block containers (3), flex and grid (6) |
+| `margin-trim` | css-box | layout | 3 | - | implemented (not-a-length, not-a-length) |  | block containers; it does not apply to flex or grid containers (CSS Box 4) |
 | `marker` | SVG | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `marker-end` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `marker-mid` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |

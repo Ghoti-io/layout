@@ -2067,17 +2067,12 @@ static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style *
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     const GMARK_CSS_Computed_Style * style, GLAY_FillQuirk fill, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
-  bool trim_start, trim_end;
   {
     static const char * const wraps[] = {"nowrap", "wrap", "wrap-reverse", NULL};
     if (!keyword_among(style, c->props.flex_wrap, wraps) &&
         (r = refuse(c, n, pseudo, "flex-wrap: balance on a flex container", "6", error)) != GLAY_OK) {
       return r;
     }
-  }
-  glay__margin_trim(&c->props, style, &trim_start, &trim_end);
-  if ((trim_start || trim_end) && (r = refuse(c, n, pseudo, "margin-trim on a flex container", "6", error)) != GLAY_OK) {
-    return r;
   }
   if (fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS &&
       (r = refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)) != GLAY_OK) {
