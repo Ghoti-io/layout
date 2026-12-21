@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-triage</title>
+<meta name="spec" content="css-grid-2 #auto-repeat; css-grid-2 #algo-content; css-align-3 #column-row-gap; css-sizing-4 #aspect-ratio-minimum">
+<meta name="assert" content="percentage parts of gaps, content minimums of containers with an aspect ratio, repetitions counted for a content size, and items measured against fixed rows.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; margin-bottom: 4px; }
+</style>
+<div id=e class=g style="width:100px;aspect-ratio:2;max-width:50px;align-content:center"><div id=e1 style="width:100px;height:100px"></div></div>
+<div id=f class=g style="display:inline-grid;grid-template-columns:90px 90px;grid-template-rows:90px 90px;gap:calc(20px + 5%)"><div></div><div id=f1></div><div></div><div id=f2></div></div>
+<div id=f3 class=g style="width:200px;grid-template-columns:90px 90px;gap:calc(20px + 5%)"><div style="height:90px"></div><div></div><div style="height:90px"></div><div id=f4></div></div>
+<div style="display:flex;width:100px;height:40px"><div style="width:50px;flex:none"></div><div id=j class=g style="width:200%;grid-template-columns:repeat(auto-fill,50px)"></div></div>
+<div style="display:flex;width:100px;height:40px"><div style="width:50px;flex:none"></div><div id=k class=g style="width:200px;grid-template-columns:repeat(auto-fill,50px)"></div></div>
+<div style="display:inline-block"><div id=o style="display:grid;max-width:200px;grid-template-columns:repeat(auto-fill,50px)"><div id=o1 style="height:10px"></div></div></div>
+<div style="width:400px"><div id=p class=g style="width:min-content;height:100px;grid-template-rows:50px"><div style="height:100%"><img id=p1 src=/images/png-40x20.png style="height:100%"></div></div></div>
+<div><div id=q style="display:inline-grid;height:100px;grid-template-rows:50px"><div style="height:100%"><img id=q1 src=/images/png-40x20.png style="height:100%"></div></div></div>
+<div><div id=r style="display:inline-grid;grid-template-rows:100px"><img id=r1 src="/images/png-40x20.png" style="align-self:stretch"></div></div>
+<div id=a class=g style="font-size:10px;width:100px;height:100px;grid-auto-columns:50px;align-items:baseline;align-content:space-evenly"><div id=a1 style="grid-row:1;grid-column:1">XX XXXX XX</div><div id=a2 style="grid-row:1;grid-column:2;font-size:20px">X</div><div id=a3 style="grid-row:2;grid-column:1">XX X</div></div>

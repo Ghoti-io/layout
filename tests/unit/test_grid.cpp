@@ -355,6 +355,47 @@ TEST(Grid, BaselineAlignment) {
   EXPECT_EQ(f.at("#g"), (Rect{0, 0, px(300), px(30)}));
 }
 
+// An orthogonal item's width comes from its content at the height its row gives (two lines in 60px), the column is
+// sized by it, and it is aligned by the container's axes; its baseline is synthesized, at its bottom.
+TEST(Grid, OrthogonalItems) {
+  const std::string v = "writing-mode:vertical-rl";
+  GridPage f("<div class=g style='grid-template-columns:auto 50px;grid-template-rows:60px;justify-content:start'>"
+             "<div id=a style='" + v + "'>XX XX</div><div id=b></div></div>"
+             "<div class=g style='grid-template-columns:100px;grid-template-rows:80px;place-items:center'>"
+             "<div id=c style='" + v + "'>XX XX</div></div>"
+             "<div style='display:flex;align-items:baseline'><div class=g style='grid-template-columns:100px;width:100px'>"
+             "<div style='" + v + "'>XX XX</div></div><div id=t>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a"), (Rect{0, 0, px(60), px(40)})); // (a vertical box's sizes are its own: height, then width)
+  EXPECT_EQ(f.at("#b"), (Rect{px(40), 0, px(50), px(60)}));
+  EXPECT_EQ(f.at("#c"), (Rect{px(30), px(60), px(80), px(40)}));
+  /* (the grid's baseline is its item's bottom, 100px down: the text beside it, whose own is at 16px, moves to 84) */
+  EXPECT_EQ(f.at("#t").y - f.at("#c").y, px(84 + 80));
+}
+
+// Percentages of a gutter are zero while a size is found, so calc()'s fixed part is in it; a size through a ratio holds
+// the content; a content size counts no repetitions from the box's own width; items are measured against fixed rows.
+TEST(Grid, ContentSizes) {
+  GridPage f("<div id=a class=g style='width:auto;display:inline-grid;grid-template-columns:90px 90px;gap:calc(20px + 5%)'>"
+             "<div></div><div></div></div>"
+             "<div><div id=b class=g style='width:100px;aspect-ratio:2;max-width:50px;align-content:center'>"
+             "<div id=c style='width:100px;height:100px'></div></div></div>"
+             "<div style='display:flex;width:100px'><div style='width:50px;flex:none'></div>"
+             "<div id=d class=g style='width:200px;grid-template-columns:repeat(auto-fill,50px)'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a").w, px(200));
+  EXPECT_EQ(f.at("#b").h, px(100));
+  EXPECT_EQ(f.at("#c").y, f.at("#b").y);
+  EXPECT_EQ(f.at("#d").w, px(50));
+  GridPage refused("<div style='display:inline-grid;aspect-ratio:1;min-height:60px;"
+                   "grid-template-columns:repeat(auto-fill,50px)'></div>");
+  ASSERT_EQ(refused.status, GLAY_OK);
+  ASSERT_FALSE(refused.cx.refused.features.empty());
+  EXPECT_EQ(refused.cx.refused.features[0], "an automatic repetition in a grid container with aspect-ratio (6)");
+}
+
 // What is not built is refused by name and places no item.
 TEST(Grid, Refusals) {
   const struct {
@@ -368,7 +409,6 @@ TEST(Grid, Refusals) {
       {"margin-trim:block", "", "margin-trim on a grid container"},
       {"", "aspect-ratio:1/1", "aspect-ratio on a grid item"},
       {"", "position:sticky", "a sticky grid item"},
-      {"", "writing-mode:vertical-rl", "an orthogonal grid item"},
       {"", "align-content:baseline", "align-content: baseline on a grid item"},
       {"", "min-height:max-content", "a grid item with a keyword min-height or max-height"},
       {"", "position:absolute", "an absolutely positioned child of a grid container"},

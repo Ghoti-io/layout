@@ -3908,6 +3908,7 @@ static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   in->min_block = l->min_block;
   in->has_max = l->has_max;
   in->max_block = l->max_block;
+  in->block_floor = !measuring && l->ratio_floor;
   in->scrollport = &l->scrollport;
   in->absorb = flex_absorb;
   in->user = l;

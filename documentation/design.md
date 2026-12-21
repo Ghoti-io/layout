@@ -5155,11 +5155,24 @@ alignment, as `#column-align` says (both pinned browsers align it where the
 container's height is definite). An item alone in its column's baseline group
 under `justify-self: baseline` has its fallback alignment.
 
+An orthogonal item (CSS Writing Modes 4, 7.3) is as tall as its content makes
+it at the height its rows give: its own inline size is found by a measure in its
+own flow, against its rows where they are fixed or sized and else against the
+initial containing block, and what it asks of the columns is read from a layout
+at that size. It takes part in baseline alignment with a synthesized baseline.
+Items are measured for the columns against their rows where every one of those
+has a fixed size, so percentages of the area resolve then (CSS Grid 2, 12.1).
+A percentage part of a gutter is zero while the size is found, a container whose
+height comes through `aspect-ratio` is never shorter than its tracks, and a
+content size counts automatic repetitions from `min-width` and `max-width` and
+not from the container's own `width`, which a content size does not read.
+
 A grid fieldset's anonymous content box is the grid container; the rendered
 legend is no item and takes no `justify-items`.
 
-Refused by name until what answers them is built: `subgrid`; orthogonal and
-sticky items and `aspect-ratio`; `justify-self: baseline` on items that share a
+Refused by name until what answers them is built: `subgrid`; sticky items and
+`aspect-ratio` on an item; an automatic repetition of columns in a container
+with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on items that share a
 column (their synthesized baselines align them, in the column's sizing too);
 `align-content: baseline` on an item; a keyword
 `min-height` or `max-height` on a stretched item; a scrolling or contained grid

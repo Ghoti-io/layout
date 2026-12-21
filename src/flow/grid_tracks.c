@@ -434,6 +434,7 @@ static GLAY_Result read_template(const GLAY_Allocator * a, GLAY_GridAxis * axis,
       const bool automatic = used == auto_at;
       const uint64_t times = automatic ? auto_reps : l->count->number > 1.0 ? (uint64_t)l->count->number : 1;
       used++;
+      axis->auto_repeat = axis->auto_repeat || automatic;
       if (automatic && glay__is_keyword(l->count, "auto-fit")) {
         axis->fit_from = at;
         axis->fit_to = at + (uint32_t)(times * l->tracks);

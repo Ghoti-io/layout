@@ -147,6 +147,7 @@ typedef struct GLAY_GridAxis {
   uint32_t automatic_count;
   uint32_t fit_from, fit_to;     ///< The tracks of a `repeat(auto-fit, ...)`, which collapse when empty.
   char * strings;                ///< The area line names' bytes.
+  bool auto_repeat;              ///< The track list holds `repeat(auto-fill, ...)` or `repeat(auto-fit, ...)`.
   bool subgrid;                  ///< The track list is `subgrid` (nothing else is read).
 } GLAY_GridAxis;
 
@@ -236,6 +237,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit min_block;
   bool has_max;
   GLAY_Unit max_block;
+  bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
   void (*absorb)(void * user, const GLAY_Dependencies * deps);
   void * user;
