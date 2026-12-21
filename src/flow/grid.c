@@ -786,6 +786,48 @@ static GLAY_Size fixed_rows(const GLAY_Grid * g, const GLAY_GridInput * in, size
   return out;
 }
 
+/* A container with a preferred aspect ratio whose width is being found: its block sizes are widths through the ratio,
+   which the automatic column repetitions fill (CSS Sizing 4, 5.1 and 5.3). */
+static GLAY_Result transfer_room(const GLAY_GridInput * in, const GMARK_CSS_Computed_Style * style, GLAY_GridRoom * room,
+    GLAY_Error * error) {
+  GLAY_Ratio ratio;
+  bool ratio_border = false;
+  GLAY_Edges padding, border;
+  GLAY_Result r;
+  if (!glay__aspect_ratio(in->props, style, &in->flow, &ratio, &ratio_border)) {
+    return GLAY_OK;
+  }
+  if ((r = glay__read_padding_border(in->props, style, &in->flow, glay_unit_zero(), &padding, &border, in->clamped, error)) !=
+      GLAY_OK) {
+    return r;
+  }
+  const GLAY_Unit pb_block = glay_unit_add(glay_unit_add(padding.block_start, padding.block_end, in->clamped),
+      glay_unit_add(border.block_start, border.block_end, in->clamped), in->clamped);
+  const bool has[3] = {in->content_block->kind == GLAY_SIZE_DEFINITE, in->has_max, glay_unit_to_raw(in->min_block) > 0};
+  const GLAY_Unit block[3] = {has[0] ? in->content_block->value : glay_unit_zero(), in->max_block, in->min_block};
+  GLAY_Unit width[3];
+  for (int i = 0; i < 3; i++) {
+    width[i] = glay_unit_mul_div(ratio_border ? glay_unit_add(block[i], pb_block, in->clamped) : block[i], ratio.w, ratio.h,
+        GLAY_ROUND_ZERO, in->clamped);
+    if (ratio_border) {
+      width[i] = glay_unit_max_of(glay_unit_sub(width[i], in->pb_inline, in->clamped), glay_unit_zero());
+    }
+  }
+  if (has[0]) {
+    room[0].has_size = true;
+    room[0].size = width[0];
+  }
+  if (has[1] && !room[0].has_max) {
+    room[0].has_max = true;
+    room[0].max = width[1];
+  }
+  if (has[2] && !room[0].has_min) {
+    room[0].has_min = true;
+    room[0].min = width[2];
+  }
+  return GLAY_OK;
+}
+
 /* Gather the items, place them and size the tracks. */
 static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -793,7 +835,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   const GLAY_FlowProps * p = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
   const double zoom = style ? gmark_css_computed_effective_zoom(style) : 1.0;
-  static const char * const automatic[] = {"auto"};
   GLAY_GridItemLines * lines = NULL;
   GLAY_GridAxis axis[2];
   GLAY_GridRoom room[2];
@@ -867,6 +908,9 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   room[1].max = in->max_block;
   room[1].has_min = glay_unit_to_raw(in->min_block) > 0;
   room[1].min = in->min_block;
+  if (in->inline_indefinite && (r = transfer_room(in, style, room, error)) != GLAY_OK) {
+    return r;
+  }
   /* A percentage gap counts against the size the repetitions fill. */
   for (int x = 0; x < 2; x++) {
     const GLAY_Unit * basis = room[x].has_size  ? &room[x].size
@@ -886,16 +930,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     if ((r = glay__grid_axes_read(a, templates, autos, computed(in->box, p->grid_template_areas), room, zoom,
              limits->max_grid_tracks, limits->max_grid_cells, axis, error)) != GLAY_OK) {
       goto done;
-    }
-  }
-  if (axis[0].auto_repeat && !is_one_of(in->box, p->aspect_ratio, automatic, 1)) {
-    /* A width through the ratio from a definite or minimum height would count the repetitions; only a length does. */
-    GLAY_SizeValue sv;
-    if ((r = glay__read_size(style, glay__axis_property(p, &in->flow, true, 0), &sv, error)) != GLAY_OK) {
-      goto done;
-    }
-    if (sv.kind != GLAY_SV_LENGTH) {
-      refuse_grid(g, "an automatic repetition in a grid container with aspect-ratio", "6");
     }
   }
   if (axis[0].subgrid || axis[1].subgrid) {

@@ -400,11 +400,15 @@ TEST(Grid, ContentSizes) {
   EXPECT_EQ(f.at("#b").h, px(100));
   EXPECT_EQ(f.at("#c").y, f.at("#b").y);
   EXPECT_EQ(f.at("#d").w, px(50));
-  GridPage refused("<div style='display:inline-grid;aspect-ratio:1;min-height:60px;"
-                   "grid-template-columns:repeat(auto-fill,50px)'></div>");
-  ASSERT_EQ(refused.status, GLAY_OK);
-  ASSERT_FALSE(refused.cx.refused.features.empty());
-  EXPECT_EQ(refused.cx.refused.features[0], "an automatic repetition in a grid container with aspect-ratio (6)");
+  // Block sizes reach the repetitions through the ratio.
+  GridPage square("<div id=a style='display:inline-grid;aspect-ratio:1;min-height:60px;"
+                  "grid-template-columns:repeat(auto-fill,50px)'></div><br><div id=c style='display:inline-grid;"
+                  "aspect-ratio:1;height:130px;grid-template-columns:repeat(auto-fill,50px)'></div>");
+  ASSERT_EQ(square.status, GLAY_OK);
+  EXPECT_TRUE(square.cx.refused.features.empty()) << square.cx.refused.features[0];
+  EXPECT_EQ(square.at("#a").w, px(100));
+  EXPECT_EQ(square.at("#a").h, px(100));
+  EXPECT_EQ(square.at("#c").w, px(130));
 }
 
 // Only an explicit `stretch` stretches a box with a preferred aspect ratio (`normal` fills the width where its height is

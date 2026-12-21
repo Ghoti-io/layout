@@ -5191,8 +5191,7 @@ legend is no item and takes no `justify-items`.
 Refused by name until what answers them is built: `subgrid`; an orthogonal item
 with a percentage or `stretch` size, or one in rows that are not fixed where the
 container's height is definite; sticky items; an orthogonal item
-with `aspect-ratio`; an automatic repetition of columns in a container
-with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on an orthogonal item that
+with `aspect-ratio`; `justify-self: baseline` on an orthogonal item that
 shares a column (it has baselines of its own along that axis);
 `align-content: baseline` on items that share a
 row (it pads their content to a common baseline, CSS Box Alignment 3, 9.3);
