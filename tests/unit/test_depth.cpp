@@ -220,6 +220,15 @@ TEST(Depth, NestedRowFlexContainers) {
   lay_chain("#a{display:flex;align-items:baseline}", {"#a"}, 0);
 }
 
+TEST(Depth, NestedGridContainers) {
+  lay_chain("#a{display:grid}", {"#a"}, 0);
+}
+
+// Each a grid's absolutely positioned child, in an area of it.
+TEST(Depth, NestedAbsolutelyPositionedGridContainers) {
+  lay_chain("#a{display:grid;position:absolute;grid-area:1/1}", {"#a"}, 0);
+}
+
 TEST(Depth, NestedInlineBoxes) {
   lay_chain("#a{display:inline}", {"#a"}, 20);
 }
@@ -260,7 +269,7 @@ static double chain_seconds(const std::string & sheet, size_t depth) {
 TEST(Depth, LayoutTimeGrowsAsTheDepthDoes) {
   for (const char * sheet : {"#a{display:block}", "#a{display:inline}", "#a{display:inline;position:relative;left:1px}",
            "#a{display:inline;position:sticky;left:0}",
-           "#a{display:flex;flex-direction:column}", "#a{display:flex}"}) {
+           "#a{display:flex;flex-direction:column}", "#a{display:flex}", "#a{display:grid}"}) {
     double shallow = chain_seconds(sheet, kDepth / 12);
     EXPECT_LT(chain_seconds(sheet, kDepth / 12 * 8), 16 * shallow) << sheet << ": " << shallow << " s at the shallow end";
   }

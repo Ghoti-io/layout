@@ -27,6 +27,10 @@
 
 #include "../test_helpers.h"
 
+extern "C" {
+#include "../../src/core/fragment_internal.h"
+}
+
 #include <map>
 #include <random>
 #include <string>
@@ -53,11 +57,16 @@ const char * const kSheet =
     ".fx{display:flex} .fc{display:flex;flex-direction:column;height:90px} .fw{display:flex;flex-wrap:wrap-reverse;width:70px}"
     ".fb{display:flex;align-items:last baseline;height:50%} .fs{display:flex;flex-direction:column-reverse;overflow:auto;height:25px}"
     ".g{flex:1 1 30%;order:-1} .h{align-self:center;margin:auto} .i{aspect-ratio:2;height:40%} .mx{width:max-content}"
-    ".pl{padding-left:10%} .vc{visibility:collapse} .fn{display:flex;flex-wrap:wrap balance;flex-line-count:3;width:90px}";
+    ".pl{padding-left:10%} .vc{visibility:collapse} .fn{display:flex;flex-wrap:wrap balance;flex-line-count:3;width:90px}"
+    ".gd{display:grid;grid-template-columns:auto 1fr;gap:1px} .gc{display:grid;grid-auto-flow:column dense;"
+    "grid-template-rows:20px minmax(0,1fr);height:70px} .gs{display:grid;contain:size;grid-auto-rows:30px;overflow:auto}"
+    ".gf{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr))} .ig{display:inline-grid}"
+    ".j{grid-column:2/span 2;grid-row:2;align-self:baseline} .k{grid-column:-1;order:1;justify-self:end}";
 
 const char * const kClasses[] = {"", "cq", "cqs", "w1", "w2", "w3", "w4", "w5", "cq w1", "cq w2", "cq w4", "cq w5",
     "cqs w3", "lc", "ov", "oh", "ct", "cl", "cs", "cv", "tf", "tr", "p3", "z", "op", "n", "rb", "vr", "ib", "fx", "fc",
-    "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq", "fn", "fc fn"};
+    "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq", "fn", "fc fn",
+    "gd", "gc", "gs", "gf", "ig", "gd cq", "gd w2", "gd mx", "gd lc", "gc vr", "j", "k", "j pl"};
 
 const char * const kTexts[] = {"X", "XX XXXX XX", "XXXXXXXXXXXXXXXXXXXX", " ", "XX XX XX XX XX XX XX XX XX"};
 
@@ -123,6 +132,11 @@ std::vector<double> flatten(GLAY_Context * c, const GLAY_Environment & env, cons
     const GLAY_FragmentTransform * t = glay_fragment_transform(f);
     for (int i = 0; t && i < 16; i++) {
       out.push_back(t->m[i]);
+    }
+    if (const GLAY_FragmentTracks * tracks = glay__fragment_tracks(f)) {
+      for (uint32_t i = 0; i < tracks->count[0] + tracks->count[1]; i++) {
+        out.push_back(glay_unit_to_px(tracks->size[i]));
+      }
     }
     out.push_back((double)glay_fragment_child_count(f));
     for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
@@ -242,11 +256,15 @@ const char * const kPlacedSheet =
     ".at{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);width:5px;height:5px}"
     ".pa{position:absolute;position-anchor:--a;position-area:bottom right;width:10px;height:20px;"
     "position-try-fallbacks:flip-block,flip-inline} .low{height:580px} .tall{height:90px} .w1{width:100px}"
-    ".ib{display:inline-block} .vr{writing-mode:vertical-rl;height:60px}";
+    ".ib{display:inline-block} .vr{writing-mode:vertical-rl;height:60px}"
+    ".gr{display:grid;position:relative;grid-template-columns:40px 1fr;grid-auto-rows:minmax(12px,auto);gap:2px}"
+    ".ga{position:absolute;grid-area:1/2/2/3;inset:1px} .gt{position:absolute;grid-column:-1;justify-self:end}"
+    ".gk{position:sticky;top:0;grid-row:3;align-self:start}";
 
 const char * const kPlaced[] = {"", "rel", "abs", "ins", "pct", "fix", "stk", "z1", "zn", "op", "tf", "iso", "scr",
     "lay", "n", "an", "at", "pa", "low", "tall", "w1", "ib", "vr", "rel z1", "abs op", "stk z1", "an low", "an tall",
-    "scr rel", "an rel"};
+    "scr rel", "an rel",
+    "gr", "gr scr", "gr abs", "gr lay", "ga", "gt", "gk", "gk z1"};
 
 // What a caller keeps between layouts: where its scroll container is and the offsets layout said to remember.
 struct Kept {
