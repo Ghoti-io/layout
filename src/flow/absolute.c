@@ -822,7 +822,7 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
       (r = glay__box_read_size(box, g->style, glay__axis_property(props, &g->flow, false, 0), &own[1], error)) != GLAY_OK) {
     return r;
   }
-  if (glay__aspect_ratio(props, g->style, &ratio, &ratio_border)) {
+  if (glay__aspect_ratio(props, g->style, &g->flow, &ratio, &ratio_border)) {
     /* CSS Sizing 4, 5.1 and CSS Positioned Layout 3, 4: with a preferred aspect ratio, `normal` stretches one axis only,
        and the ratio gives the other; an explicit `stretch` is as written. */
     bool auto_inline = own[0].kind == GLAY_SV_AUTO;

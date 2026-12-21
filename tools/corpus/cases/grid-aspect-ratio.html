@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-aspect-ratio</title>
+<meta name="spec" content="css-grid-2 #grid-item-sizing; css-grid-2 #min-size-auto; css-sizing-4 #aspect-ratio">
+<meta name="assert" content="an item with a preferred aspect ratio is stretched in an axis only by an explicit stretch or, inline, by normal where its block size is not definite; the ratio follows the box's flow and carries minimum and maximum sizes across.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; width: 300px; grid-template-columns: 100px; grid-template-rows: 80px; margin-bottom: 2px }
+.r { aspect-ratio: 2/1 }
+</style>
+<div id=a class=g><div id=a0 class=r></div></div>
+<div id=b class=g><div id=b0 class=r style="align-self:stretch"></div></div>
+<div id=c class=g><div id=c0 class=r style="justify-self:stretch;height:30px"></div></div>
+<div id=d class=g><div id=d0 class=r style="place-self:stretch"></div></div>
+<div id=e class=g><div id=e0 class=r style="place-self:start">XX XX</div></div>
+<div id=f class=g><div id=f0 class=r style="height:30px"></div></div>
+<div id=h class=g style="grid-template-rows:auto"><div id=h0 class=r style="aspect-ratio:10/1">XXXXXXXXXX XXXXXXXXXX XXXXXXXXXX</div></div>
+<div id=j class=g style="grid-template-columns:auto auto;grid-template-rows:auto;justify-content:start"><div id=j0 class=r style="height:40px"></div><div id=j1>X</div></div>
+<div id=n class=g><div id=n0 class=r style="height:30px;aspect-ratio:1">XXXXXXXXXXXX</div></div>
+<div id=o class=g><div id=o0 class=r style="max-height:20px"></div></div>
+<div id=o2 class=g><div id=o20 class=r style="min-height:70px"></div></div>
+<div id=s class=g style="grid-template-rows:auto 30px;grid-template-columns:auto auto;justify-content:start"><div id=s0 class=r style="min-height:40px"></div><div id=s1>XXX</div></div>
+<div id=t class=g style="grid-template-columns:min-content;grid-template-rows:auto"><div id=t0 class=r style="max-height:20px">XXXXXXXXXX</div></div>
+<div id=u class=g style="grid-template-rows:40px"><div id=u0 class=r style="align-self:stretch;margin:3px">X</div></div>
+<div id=v class=g style="writing-mode:vertical-rl;width:200px;height:100px;grid-template-columns:80px;grid-template-rows:100px"><div id=v0 class=r></div></div>
+<div id=w style="writing-mode:vertical-rl;width:200px;height:80px"><div id=w0 class=r></div></div>
+<div id=x style="width:100px"><div id=x0 class=r style="height:min-content">XX XX</div></div>

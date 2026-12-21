@@ -1413,7 +1413,7 @@ static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GLAY_Box *
   GLAY_Unit block, inl;
   GLAY_Result r;
   *has = false;
-  if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
+  if (!glay__aspect_ratio(props, style, flow, &ratio, &ratio_border)) {
     return GLAY_OK;
   }
   if ((r = read_axis_sizes(props, box, style, flow, false, sv, error)) != GLAY_OK) {
@@ -1478,7 +1478,7 @@ static GLAY_Result contain_inline(const GLAY_FlowProps * props, const GLAY_Box *
   Axis x;
   GLAY_Unit target, inl;
   GLAY_Result r;
-  if (!glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
+  if (!glay__aspect_ratio(props, style, flow, &ratio, &ratio_border)) {
     return GLAY_OK; /* no ratio: `contain` is stretch-fit sizing */
   }
   if ((r = read_axis_sizes(props, box, style, flow, false, sv, error)) != GLAY_OK) {
@@ -1573,7 +1573,8 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
 
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error) {
+    bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
+    GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -1612,8 +1613,12 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   if (x.needed) {
     return report_needed(needs, error);
   }
-  if (!lim[0].has && (r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, x.pb, block_pb(&padding, &border, clamped),
-                          &has_ratio, &ratio_inline, clamped, error)) != GLAY_OK) {
+  if (through) {
+    has_ratio = !lim[0].has && through->kind == GLAY_SIZE_DEFINITE;
+    ratio_inline = through->value;
+  }
+  else if (!lim[0].has && (r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, x.pb,
+                               block_pb(&padding, &border, clamped), &has_ratio, &ratio_inline, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&

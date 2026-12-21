@@ -3696,3 +3696,5 @@ grid-triage	r	width	12800	split, follow Chromium: css-grid-2 #algo-content: a re
 grid-triage	a1	y	chromium	split, follow Chromium: css-align-3 #distribution-values: a third of the free space is not a whole number of units, and Chromium's are 1/64 px
 grid-triage	a2	y	chromium	split, follow Chromium: css-align-3 #distribution-values: a third of the free space is not a whole number of units, and Chromium's are 1/64 px
 grid-triage	a3	y	chromium	split, follow Chromium: css-align-3 #distribution-values: a third of the free space is not a whole number of units, and Chromium's are 1/64 px
+grid-aspect-ratio	b0	width	chromium	css-grid-2 §grid-item-sizing: a `stretch` align-self makes the block size definite, and `normal` justify-self sizes a box with a preferred aspect ratio as a block is sized, its width from that height; Firefox fills the column
+grid-aspect-ratio	u0	width	chromium	css-grid-2 §grid-item-sizing: a `stretch` align-self makes the block size definite, and `normal` justify-self sizes a box with a preferred aspect ratio as a block is sized, its width from that height; Firefox fills the column

@@ -367,11 +367,11 @@ typedef struct GLAY_InlineUsed {
  * ratio comes from a definite block size through it (CSS Sizing 4, 5.1). `block_avail` is the block size the containing
  * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1). With
  * `fit_auto` an automatic inline size is `fit-content` (CSS Box Alignment 3, 6.1: the automatic size of a block-level box
- * whose justify-self is not normal).
- */
+ * whose justify-self is not normal). `through` (NULL: the ratio's own rule) overrides what a preferred aspect ratio gives
+ * an automatic inline size: indefinite for no ratio, else that border-box size. */
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
+    bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
@@ -801,8 +801,9 @@ bool glay__appearance_devolves(const GLAY_FlowProps * props, const GMARK_CSS_Com
 GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
 
 /** The preferred aspect ratio `aspect-ratio` gives a non-replaced box (CSS Sizing 4, 5.1): false for none (`auto`, or a
-    degenerate ratio). `*border_box` says the ratio is of the border box (a `<ratio>` alone under `box-sizing: border-box`). */
-bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Ratio * ratio,
+    degenerate ratio), `ratio->w` along the inline axis of `flow` and `ratio->h` along its block axis. `*border_box` says the ratio is of the border box (a `<ratio>` alone under `box-sizing: border-box`). */
+bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_Ratio * ratio,
     bool * border_box);
 
 /* ---- generated content (counters.c) ---- */

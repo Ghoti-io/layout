@@ -396,6 +396,28 @@ TEST(Grid, ContentSizes) {
   EXPECT_EQ(refused.cx.refused.features[0], "an automatic repetition in a grid container with aspect-ratio (6)");
 }
 
+// Only an explicit `stretch` stretches a box with a preferred aspect ratio (`normal` fills the width where its height is
+// not definite); the ratio follows the box's flow and carries `min-height` and `max-height` to the width.
+TEST(Grid, AspectRatioItems) {
+  const std::string open = "<div class=g style='grid-template-columns:100px;grid-template-rows:80px'>";
+  const std::string r = "aspect-ratio:2/1;";
+  GridPage f(open + "<div id=a style='" + r + "'></div></div>" + open + "<div id=b style='" + r +
+             "align-self:stretch'></div></div>" + open + "<div id=c style='" + r + "height:30px'></div></div>" + open +
+             "<div id=d style='" + r + "max-height:20px'></div></div>" + open + "<div id=e style='" + r +
+             "min-height:70px'></div></div>" + open + "<div id=f style='" + r +
+             "justify-self:stretch;height:30px'></div></div>" + open + "<div id=g style='aspect-ratio:1;height:30px'>" +
+             "XXXXXX</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a"), (Rect{0, 0, px(100), px(50)}));
+  EXPECT_EQ(f.at("#b"), (Rect{0, px(80), px(160), px(80)}));
+  EXPECT_EQ(f.at("#c"), (Rect{0, px(160), px(60), px(30)}));
+  EXPECT_EQ(f.at("#d"), (Rect{0, px(240), px(40), px(20)}));
+  EXPECT_EQ(f.at("#e"), (Rect{0, px(320), px(140), px(70)}));
+  EXPECT_EQ(f.at("#f"), (Rect{0, px(400), px(100), px(30)}));
+  EXPECT_EQ(f.at("#g"), (Rect{0, px(480), px(120), px(30)}));
+}
+
 // What is not built is refused by name and places no item.
 TEST(Grid, Refusals) {
   const struct {
@@ -407,7 +429,7 @@ TEST(Grid, Refusals) {
       {"overflow:hidden", "", "a scrolling grid container"},
       {"contain:size", "", "containment of a grid container"},
       {"margin-trim:block", "", "margin-trim on a grid container"},
-      {"", "aspect-ratio:1/1", "aspect-ratio on a grid item"},
+      {"", "writing-mode:vertical-rl;aspect-ratio:2/1", "an orthogonal grid item with aspect-ratio"},
       {"", "position:sticky", "a sticky grid item"},
       {"", "writing-mode:vertical-rl;height:50%", "an orthogonal grid item with a percentage size"},
       {"height:100px;grid-auto-rows:auto", "writing-mode:vertical-rl",

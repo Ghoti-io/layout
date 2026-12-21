@@ -910,7 +910,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13). */
   fit = fit || l->on_legend;
   if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit,
-           l->child_sized ? &l->child_sizes : NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
+           l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -2538,13 +2538,13 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     definite = true;
     v = space->fixed_block.value;
   }
-  if ((!definite || size.kind == GLAY_SV_CONTAIN) && !data->anonymous && !measuring && !glay__size_is_intrinsic(size.kind)) {
+  if ((!definite || size.kind == GLAY_SV_CONTAIN) && !data->anonymous && !measuring) {
     /* CSS Sizing 4, 5.2: with a preferred aspect ratio and an automatic block size, the block axis is ratio-dependent: its
        size is the used inline size through the ratio (of the content box, or of the border box for a `<ratio>` alone
-       under border-box sizing), and definite, since the inline size is. */
+       under border-box sizing), and definite, since the inline size is. A content keyword is an automatic block size. */
     GLAY_Ratio ratio;
     bool ratio_border = false;
-    if (glay__aspect_ratio(props, style, &ratio, &ratio_border)) {
+    if (glay__aspect_ratio(props, style, &l->flow, &ratio, &ratio_border)) {
       GLAY_Unit inl = ratio_border ? l->inline_size : l->content_inline, through;
       bool fitted = definite; /* `contain` with a definite room: its stretch-fit size, in `v` */
       through = glay_unit_mul_div(inl, ratio.h, ratio.w, GLAY_ROUND_ZERO, &l->clamped);
@@ -4982,7 +4982,7 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
       return r;
     }
   }
-  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, fit, have, &used, &needs,
+  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, fit, have, NULL, &used, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }

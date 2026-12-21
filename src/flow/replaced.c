@@ -167,12 +167,18 @@ static void read_aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   }
 }
 
-bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Ratio * ratio,
-    bool * border_box) {
+bool glay__aspect_ratio(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_Ratio * ratio, bool * border_box) {
   bool has_auto, has_ratio;
   read_aspect_ratio(props, style, &has_auto, &has_ratio, ratio);
   /* A non-replaced box has no natural ratio: `auto` alone gives none, and `auto && <ratio>` the ratio, of the content box. */
   *border_box = has_ratio && !has_auto && glay__border_box(props, style);
+  /* The property is a width over a height; the callers work along the flow's axes. */
+  if (has_ratio && gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_VERTICAL) {
+    const int32_t w = ratio->w;
+    ratio->w = ratio->h;
+    ratio->h = w;
+  }
   return has_ratio;
 }
 

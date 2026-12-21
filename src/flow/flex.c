@@ -555,7 +555,7 @@ static GLAY_Result item_ratio(const GLAY_Flex * f, const GLAY_FlexInput * in, Fl
     it->cross_def_bb = glay_unit_max_of(glay_unit_max_of(v, it->cmin), it->pb_cross);
   }
   if (!it->replaced) {
-    it->has_ratio = glay__aspect_ratio(in->props, style, &it->ratio, &it->ratio_border);
+    it->has_ratio = glay__aspect_ratio(in->props, style, &in->flow, &it->ratio, &it->ratio_border);
     if (it->has_ratio && it->cross_def) {
       it->ratio_main_bb = ratio_main(f, it, it->cross_def_bb, clamped);
       it->ratio_main_valid = true;

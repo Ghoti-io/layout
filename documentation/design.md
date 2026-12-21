@@ -3321,7 +3321,9 @@ used inline size through the ratio, definite, so that a child's percentage
 resolves against it and its margins do not collapse through it. Its automatic
 minimum is its content's block size, capped by its max (§5.3), unless its
 `min-height` is not `auto` or it is a scroll container (`overflow: clip` makes
-none, and keeps the floor). An
+none, and keeps the floor). A
+content keyword is an automatic block size here, and in a vertical writing mode
+the ratio is taken along the box's own axes. An
 automatic inline size with a definite block size (a length, or a percentage
 of a definite containing block) is that through the ratio, for the used size,
 shrink-to-fit sizing and the intrinsic contributions alike (§5.1). `contain`
@@ -5155,6 +5157,15 @@ alignment, as `#column-align` says (both pinned browsers align it where the
 container's height is definite). An item alone in its column's baseline group
 under `justify-self: baseline` has its fallback alignment.
 
+An item with a preferred aspect ratio is stretched in the block axis only by an
+explicit `stretch`, and its width is then what that height gives through the
+ratio; so is the width of one with a definite `height`. Such a width is never
+below the content's where `min-width` is `auto`. `normal` otherwise fills the
+area's width and the ratio gives the height; `min-height` and `max-height`
+carry through the ratio to the width. An explicit `justify-self: stretch` fills
+the area whatever the ratio. Items are not stretched by `normal` for their
+contributions either, as the text says (Chromium does, Firefox does not).
+
 An orthogonal item (CSS Writing Modes 4, 7.3) is as tall as its content makes
 it at the height its rows give: its own inline size is found by a measure in its
 own flow, against its rows where they are fixed or sized and else against the
@@ -5172,8 +5183,8 @@ legend is no item and takes no `justify-items`.
 
 Refused by name until what answers them is built: `subgrid`; an orthogonal item
 with a percentage or `stretch` size, or one in rows that are not fixed where the
-container's height is definite; sticky items and
-`aspect-ratio` on an item; an automatic repetition of columns in a container
+container's height is definite; sticky items; an orthogonal item
+with `aspect-ratio`; an automatic repetition of columns in a container
 with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on items that share a
 column (their synthesized baselines align them, in the column's sizing too);
 `align-content: baseline` on an item; a keyword
