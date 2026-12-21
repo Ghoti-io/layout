@@ -592,14 +592,12 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
   }
   const GLAY_BoxReplaced * rep = glay__box_replaced(it->box);
   if (rep) {
-    /* CSS Grid 2, #grid-item-sizing: `normal` stretches a replaced item only in an axis in which it has neither a
-       natural size nor an aspect ratio; otherwise it is sized as a block-level box. */
+    /* `normal` sizes a replaced item as a block-level box. CSS Grid 2, #grid-item-sizing, makes it `stretch` in an axis
+       in which the item has neither a natural size nor an aspect ratio; browsers do not, and an <svg> with no size keeps
+       its default 300 by 150 (documentation/design.md, "Grid: what is built"). */
     it->replaced = true;
     for (int x = 0; x < 2; x++) {
-      const bool natural = x ? rep->content.has_natural_height : rep->content.has_natural_width;
-      if (it->self[x].kind == GLAY_AK_NORMAL && (natural || rep->content.has_natural_ratio)) {
-        it->stretch[x] = false;
-      }
+      it->stretch[x] = it->stretch[x] && it->self[x].kind != GLAY_AK_NORMAL;
     }
   }
   GMARK_CSS_Flow own = gmark_css_computed_flow(style);
@@ -1963,8 +1961,15 @@ static GLAY_Result size_rows(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
   place_rows(g, in);
   g->block_extent = glay_unit_from_raw(
       glay__grid_tracks_total(g->tracks[1], g->extent.tracks[1], glay_unit_to_raw(g->gap[1])), in->clamped);
-  if (!definite && g->percent[1]) {
-    /* 7.2.1: percentages are `auto` while the container's size is found, then of that size. */
+  bool flexible = false;
+  for (uint32_t t = 0; !definite && t < g->extent.tracks[1] && !flexible; t++) {
+    flexible = !g->tracks[1][t].collapsed && g->tracks[1][t].max_kind == GLAY_BREADTH_FLEX;
+  }
+  if (!definite && (g->percent[1] || flexible)) {
+    /* 7.2.1: percentages are `auto` while the container's size is found, then of that size. Flexible rows are sized
+       again against it too, which 12.7 does not say: factors that sum to less than one then take that part of a height
+       that was already only that part of the content's. Browsers do, and a web-platform-tests page holds them to it
+       (documentation/design.md, "Grid: what is built"). */
     GLAY_Unit height = g->block_extent;
     height = in->has_max ? glay_unit_min_of(height, in->max_block) : height;
     height = glay_unit_max_of(height, in->min_block);

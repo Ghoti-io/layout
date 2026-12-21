@@ -5210,20 +5210,27 @@ that row in grid order with a baseline (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
-**Two places the text is not followed**, both in how items that span several
-tracks size them (CSS Grid 2, 12.5), because no browser does what it says and
-pages are written against what browsers do:
+**Two places the text is not followed**, because every browser does otherwise
+and tests hold them to it:
 
-* Under a max-content constraint the text also raises the bases of `auto`-minimum
-  tracks by the items' limited max-content contributions. That is not done: they
-  are raised by the limited min-content contributions, as for a single-track item
-  since the working group's resolution on csswg-drafts issue 3565, and as
-  Chromium and Firefox do for spanning items too.
-* Space left when the affected tracks reach their limits goes, by the text
-  (12.5.1, step 2.3, added by csswg-drafts issue 3648), into the spanned tracks
-  that are not affected before it goes beyond any limit, and since only
-  affected tracks are raised, what goes there is lost to the item. That step is
-  left out: no browser implements it, and the affected tracks take the space.
+* Flexible rows of an automatic height are sized as CSS Grid 2, 12.7 says, which
+  gives the height, and then once more with that height as the available space.
+  The rows differ only where their factors sum to less than one:
+  `minmax(0, 0.4fr)` twice around a 100px item gives a height of 80px and rows
+  of 32px, where the text leaves them at 40px.
+* `normal` never stretches a replaced item. The text (`#grid-item-sizing`) has it
+  stretch one in an axis where it has no natural size and no ratio, so that an
+  `<svg>` with no dimensions would fill its area; it keeps its default 300px by
+  150px.
+
+In how items that span several tracks size them (12.5) the text is followed where
+browsers have not caught up: under a max-content constraint `auto` minimums are
+raised by limited max-content contributions, and space left when the affected
+tracks reach their limits goes into the other spanned tracks before it goes beyond
+any limit (12.5.1, step 2.3, added by csswg-drafts issue 3648). As the text has
+it, only the affected tracks are then raised, so that space is not given to the
+others: the current web-platform-tests page `grid-gutters-and-flex-content-001`
+expects it to be, in one of its two grids of content-sized tracks.
 
 Where a growable row lies in a grid held by `max-height`, the text shrinks the
 row and both browsers overflow; there the text is followed.
@@ -5235,8 +5242,7 @@ gutter, and only `normal` and `stretch` stretch `auto` tracks. `justify-self`,
 margins take positive free space first, and on an item that overflows are zero,
 its self-alignment then applying. An item that is not stretched is sized to its
 content (`fit-content`), and is measured for that wherever it lies. A replaced
-item is sized as a block-level box unless stretched; `normal` stretches it only
-in an axis where it has neither a natural size nor a ratio.
+item is sized as a block-level box unless explicitly stretched.
 
 Baseline alignment is per row: items aligned on their first baseline share their
 first row's, those on their last their last row's, and what aligning adds to an

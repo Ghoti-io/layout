@@ -586,19 +586,18 @@ TEST(GridSizing, LimitsAndBeyond) {
   EXPECT_EQ(size_tracks(capped, {word}, GLAY_GRID_SIZE_AVAILABLE, 0), (Sizes{30, 30}));
 }
 
-// 12.7: flex factors summing to less than one leave space; a track whose base is larger than its share is taken out.
-// Where browsers and CSS Grid 2 part, the browsers are followed (documentation/design.md, "Grid: what is built").
-TEST(GridSizing, SpanningItemsAsBrowsersSizeThem) {
-  // Under a max-content constraint the text raises auto minimums by limited max-content contributions, here to 30 and 80.
+// Where browsers and CSS Grid 2's track sizing part for spanning items, the text is followed.
+TEST(GridSizing, SpanningItemsFollowTheText) {
+  // Under a max-content constraint auto minimums are raised by limited max-content contributions: 60 more, equally.
   const std::vector<GLAY_GridTrack> autos(2, auto_track());
-  EXPECT_EQ(size_tracks(autos, {asks(1, 1, 20, 80), asks(0, 2, 20, 80)}, GLAY_GRID_SIZE_MAX_CONTENT), (Sizes{0, 80}));
-  // The text spends the space past the affected track's limit on the track that is not affected, which keeps none of
-  // it, so the item would not be held: {10, 10}.
+  EXPECT_EQ(size_tracks(autos, {asks(1, 1, 20, 80), asks(0, 2, 20, 80)}, GLAY_GRID_SIZE_MAX_CONTENT), (Sizes{30, 80}));
+  // Space past the affected track's limit goes to the track that is not affected, which keeps none of it.
   const std::vector<GLAY_GridTrack> mixed = {
       sized(GLAY_BREADTH_MIN_CONTENT, GLAY_BREADTH_MIN_CONTENT), sized(GLAY_BREADTH_LENGTH, GLAY_BREADTH_LENGTH, 10, 100)};
-  EXPECT_EQ(size_tracks(mixed, {asks(0, 1, 10, 10), asks(0, 2, 50, 50)}, GLAY_GRID_SIZE_MIN_CONTENT), (Sizes{40, 10}));
+  EXPECT_EQ(size_tracks(mixed, {asks(0, 1, 10, 10), asks(0, 2, 50, 50)}, GLAY_GRID_SIZE_MIN_CONTENT), (Sizes{10, 10}));
 }
 
+// 12.7: flex factors summing to less than one leave space; a track whose base is larger than its share is taken out.
 TEST(GridSizing, FlexibleTracks) {
   const uint8_t a = GLAY_BREADTH_AUTO, f = GLAY_BREADTH_FLEX;
   EXPECT_EQ(size_tracks({sized(a, f, 0, 0, 0.25), sized(a, f, 0, 0, 0.25)}, {}, GLAY_GRID_SIZE_AVAILABLE, 400),
@@ -653,6 +652,19 @@ TEST(Grid, PercentagesOfAnIndefiniteSize) {
   EXPECT_EQ(f.at("#g").h, px(80));
   EXPECT_EQ(f.at("#a").h, px(40));
   EXPECT_EQ(f.at("#b"), (Rect{0, px(40), px(100), px(60)}));
+}
+
+// Flexible rows of an automatic height are sized again against the height they gave, as browsers do.
+TEST(Grid, FlexibleRowsOfAnIndefiniteSize) {
+  GridPage f("<div id=g class=g style='grid-template-columns:100px;grid-template-rows:repeat(2,minmax(0,.4fr))'>"
+             "<div id=a style='grid-row:2;height:100px'></div></div>"
+             "<div id=h class=g style='grid-template-columns:100px;grid-template-rows:minmax(0,.5fr) minmax(10px,auto);"
+             "min-height:100px;align-content:start'><div style='height:60px'></div><div id=b style='height:30px'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#g").h, px(80));
+  EXPECT_EQ(f.at("#a").y, px(32));
+  EXPECT_EQ(f.at("#h").h, px(100));
+  EXPECT_EQ(f.at("#b").y, px(80 + 35));
 }
 
 // E2: nested grids cost in proportion to their depth, not twice as much a level.

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-replaced-no-size</title>
+<meta name="spec" content="css-grid-2 #grid-item-sizing; css-images-3 #default-object-size">
+<meta name="assert" content="normal self-alignment does not stretch a replaced grid item that has no natural size or ratio, as browsers have it; stretch does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; margin-bottom: 4px; }
+img { display: block; }
+</style>
+<div id=g0 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g0i0 src=/images/svg-none.svg style=""></div>
+<div id=g1 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g1i0 src=/images/svg-none.svg style="justify-self:stretch"></div>
+<div id=g2 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g2i0 src=/images/svg-none.svg style="align-self:stretch"></div>
+<div id=g3 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g3i0 src=/images/svg-none.svg style="place-self:stretch"></div>
+<div id=g4 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g4i0 src=/images/svg-none.svg style="justify-self:center"></div>
+<div id=g5 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g5i0 src=/images/svg-none.svg style="margin:auto"></div>
+<div id=g6 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g6i0 src=/images/svg-none.svg style="width:100px"></div>
+<div id=g7 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g7i0 src=/images/svg-none.svg style="height:100px"></div>
+<div id=g9 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g9i0 src=/images/svg-w40.svg style=""></div>
+<div id=g10 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g10i0 src=/images/svg-w40.svg style="justify-self:stretch"></div>
+<div id=g11 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g11i0 src=/images/svg-w40.svg style="align-self:stretch"></div>
+<div id=g12 class=g style="display:grid;vertical-align:top;width:350px;height:250px"><img id=g12i0 src=/images/svg-w40.svg style="place-self:stretch"></div>
+<div id=h0 class=g style="width:400px;grid-template-columns:100px auto"><img id=h0i0 src=/images/svg-none.svg style=""><img id=h0i1 src=/images/svg-none.svg style="align-self:stretch"></div>
+<div id=h1 class=g style="width:400px;grid-template-columns:100px 100px;grid-template-rows:auto"><img id=h1i0 src=/images/svg-none.svg style="justify-self:stretch"><img id=h1i1 src=/images/svg-w40.svg style=""></div>
+<div id=h3 class=g style="width:400px;grid-template-columns:minmax(auto,50px) 1fr;grid-template-rows:70px"><img id=h3i0 src=/images/svg-none.svg style=""><img id=h3i1 src=/images/svg-w40.svg style=""></div>
