@@ -1387,10 +1387,19 @@ mode calls yet.
   themselves by block position is not enough: where long and short floats
   alternate, every subtree has one that reaches a position and a wider one that
   does not, and each question reads the whole list.
+- *Placement* (`float.c`) keeps the nine rules of §9.5.1 and the one `clear`
+  adds. By rule 5 no float starts above an earlier one, so what is beside a
+  float's top is all that is ever beside it, and its block size does not matter
+  to where it goes. The heights a search passes over are above every later
+  float, so n floats cost O(n log n) in all.
 - A float takes up the positions from its outer top to its outer bottom, the
   bottom not included. One whose margin box has no block size, or a negative
   one, takes up none and constrains later floats by its top and `clear` by its
   bottom alone.
+- `left` and `right` are the line-left and line-right sides of the containing
+  block (CSS Writing Modes 4). A float's `auto` width is shrink-to-fit
+  (§10.3.5) in the whole containing block: the floats beside it move it and do
+  not narrow it.
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`
