@@ -61,6 +61,9 @@ typedef struct GridItem {
   bool has_ratio;              /* a non-replaced box with a preferred aspect ratio, which `normal` does not stretch in */
   GLAY_Ratio ratio;            /* the block axis (CSS Grid 2, #grid-item-sizing) */
   bool ratio_border;
+  bool limit_content;          /* a `min-height` or `max-height` is a content keyword, so it is laid out for */
+  bool content_known;          /* its content's block size, */
+  GLAY_Unit content_block;     /* border box */
   int64_t base_start, base_end; /* its baseline's distance to its margin box's start and end edges, */
   int64_t shim;                /* and what aligning it adds to what it asks of the rows */
   GLAY_GridContribution ask[2]; /* what it asks of the axis's tracks */
@@ -545,6 +548,14 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
   }
   /* The content's size is the floor under a width the ratio gives. */
   it->fit = it->fit || it->has_ratio;
+  for (int which = 1; which < 3; which++) {
+    GLAY_SizeValue sv;
+    GLAY_Result r = glay__box_read_size(it->box, style, glay__axis_property(p, &in->flow, false, which), &sv, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    it->limit_content = it->limit_content || (!sv.calc && glay__size_is_intrinsic(sv.kind) && !it->ortho && !it->replaced);
+  }
   for (int which = 0; which < 3 && it->baseline; which++) {
     GLAY_SizeValue sv;
     GLAY_Unit v;
@@ -945,18 +956,27 @@ done:
   return r;
 }
 
-/* The inset `limit` of a stretched item: a `min-height` or `max-height` as a border-box size. */
-static GLAY_Result block_limit(const GLAY_GridInput * in, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
-    int which, GLAY_Unit area, GLAY_Unit pb, GLAY_Unit * out, bool * has, GLAY_Grid * g, GLAY_Error * error) {
+/* A `min-height` or `max-height` in an area `area` high as a border-box size, `*has` false where it limits nothing. A
+   content keyword is the content's height (CSS Sizing 3, 3.2, the block-axis content sizes), known once the item has
+   been laid out for its rows; `stretch` is what a stretched item has already. */
+static GLAY_Result block_limit(const GLAY_GridInput * in, const GridItem * it, int which, GLAY_Unit area, GLAY_Unit pb,
+    GLAY_Unit * out, bool * has, GLAY_Grid * g, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
   GLAY_SizeValue sv;
   GLAY_LengthKind kind;
   GLAY_Result r;
   *has = false;
-  if ((r = glay__box_read_size(box, style, glay__axis_property(in->props, &in->flow, false, which), &sv, error)) !=
+  if ((r = glay__box_read_size(it->box, style, glay__axis_property(in->props, &in->flow, false, which), &sv, error)) !=
       GLAY_OK) {
     return r;
   }
-  if (sv.kind == GLAY_SV_AUTO || sv.kind == GLAY_SV_NONE) {
+  if (sv.kind == GLAY_SV_AUTO || sv.kind == GLAY_SV_NONE || (sv.kind == GLAY_SV_STRETCH && !sv.calc)) {
+    return GLAY_OK;
+  }
+  if (!sv.calc && glay__size_is_intrinsic(sv.kind) && sv.kind != GLAY_SV_FIT_CONTENT_FN && sv.kind != GLAY_SV_STRETCH_FN &&
+      sv.kind != GLAY_SV_CONTAIN && !it->ortho && !it->has_ratio && !it->replaced) {
+    *has = it->content_known;
+    *out = it->content_block;
     return GLAY_OK;
   }
   if (sv.kind != GLAY_SV_LENGTH || sv.calc) {
@@ -1064,8 +1084,8 @@ static GLAY_Result width_through(GLAY_Grid * g, const GLAY_GridInput * in, GridI
       return r;
     }
     v = glay__border_box(in->props, style) ? glay_unit_max_of(v, box.pb_block) : glay_unit_add(v, box.pb_block, in->clamped);
-    if ((r = block_limit(in, it->box, style, 1, area, box.pb_block, &limit_min, &has_min, g, error)) != GLAY_OK ||
-        (r = block_limit(in, it->box, style, 2, area, box.pb_block, &limit_max, &has_max, g, error)) != GLAY_OK ||
+    if ((r = block_limit(in, it, 1, area, box.pb_block, &limit_min, &has_min, g, error)) != GLAY_OK ||
+        (r = block_limit(in, it, 2, area, box.pb_block, &limit_max, &has_max, g, error)) != GLAY_OK ||
         g->refused) {
       return r;
     }
@@ -1268,12 +1288,11 @@ static GLAY_Unit align_item(const GLAY_Grid * g, const GLAY_GridInput * in, Grid
 /* The block size an item with an automatic height stretches to in an area `area` high (CSS Grid 2, 6.2). */
 static GLAY_Result stretched(GLAY_Grid * g, const GLAY_GridInput * in, const GridItem * it, const ItemBox * box,
     GLAY_Unit area, GLAY_Unit * out, GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
   GLAY_Unit min, max, v;
   bool has_min, has_max;
   GLAY_Result r;
-  if ((r = block_limit(in, it->box, style, 1, area, box->pb_block, &min, &has_min, g, error)) != GLAY_OK ||
-      (r = block_limit(in, it->box, style, 2, area, box->pb_block, &max, &has_max, g, error)) != GLAY_OK) {
+  if ((r = block_limit(in, it, 1, area, box->pb_block, &min, &has_min, g, error)) != GLAY_OK ||
+      (r = block_limit(in, it, 2, area, box->pb_block, &max, &has_max, g, error)) != GLAY_OK) {
     return r;
   }
   v = glay_unit_sub(glay_unit_sub(area, it->margin[2], in->clamped), it->margin[3], in->clamped);
@@ -1725,6 +1744,8 @@ static GLAY_Result row_contribution(GLAY_Grid * g, const GLAY_GridInput * in, co
   }
   const GLAY_Unit margins = glay_unit_add(it->margin[2], it->margin[3], in->clamped);
   const int64_t outer = glay_unit_to_raw(glay_unit_add(size, margins, in->clamped));
+  it->content_block = size;
+  it->content_known = true;
   if (it->baseline) {
     base_distances(in, it, glay_layout_result_fragment(res));
   }
@@ -1897,7 +1918,7 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
     /* Columns: an item whose own width is fitted to its content is measured wherever it lies. */
     while (g->next < g->count && !g->items[g->next].want[x] && !(g->phase == GRID_RECHECK && refits(&g->items[g->next])) &&
            !(g->phase == GRID_COLUMNS && !in->inline_indefinite && g->items[g->next].fit) &&
-           !(x && g->items[g->next].baseline)) {
+           !(x && (g->items[g->next].baseline || g->items[g->next].limit_content))) {
       g->next++;
     }
     if (g->next < g->count) {

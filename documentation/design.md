@@ -5157,6 +5157,10 @@ alignment, as `#column-align` says (both pinned browsers align it where the
 container's height is definite). An item alone in its column's baseline group
 under `justify-self: baseline` has its fallback alignment.
 
+A content keyword as a stretched item's `min-height` or `max-height` is its
+content's height, for which it is laid out in the rows' sizing even where every
+row is fixed (Firefox reads it as the initial value).
+
 An item with a preferred aspect ratio is stretched in the block axis only by an
 explicit `stretch`, and its width is then what that height gives through the
 ratio; so is the width of one with a definite `height`. Such a width is never
@@ -5187,8 +5191,10 @@ container's height is definite; sticky items; an orthogonal item
 with `aspect-ratio`; an automatic repetition of columns in a container
 with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on items that share a
 column (their synthesized baselines align them, in the column's sizing too);
-`align-content: baseline` on an item; a keyword
-`min-height` or `max-height` on a stretched item; a scrolling or contained grid
+`align-content: baseline` on an item;
+`fit-content()` or `calc-size()` as the `min-height` or `max-height` of a
+stretched item, or a content keyword there on a replaced, orthogonal or
+ratio-sized one; a scrolling or contained grid
 container and `margin-trim`; an absolutely positioned child and grid placement
 of an absolutely positioned box; a grid pseudo-element.
 

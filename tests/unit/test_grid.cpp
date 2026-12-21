@@ -418,6 +418,17 @@ TEST(Grid, AspectRatioItems) {
   EXPECT_EQ(f.at("#g"), (Rect{0, px(480), px(120), px(30)}));
 }
 
+// A content keyword holds a stretched item to its content's height, in fixed rows too.
+TEST(Grid, KeywordLimitsOfStretchedItems) {
+  GridPage f("<div class=g style='grid-template-columns:100px;grid-template-rows:80px'><div id=a style='max-height:"
+             "max-content'>X</div></div><div class=g style='grid-template-columns:100px;grid-template-rows:30px'>"
+             "<div id=b style='min-height:min-content'>X<br>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a").h, px(20));
+  EXPECT_EQ(f.at("#b").h, px(40));
+}
+
 // What is not built is refused by name and places no item.
 TEST(Grid, Refusals) {
   const struct {
@@ -435,7 +446,7 @@ TEST(Grid, Refusals) {
       {"height:100px;grid-auto-rows:auto", "writing-mode:vertical-rl",
           "an orthogonal grid item in rows that are not fixed, under a definite height"},
       {"", "align-content:baseline", "align-content: baseline on a grid item"},
-      {"", "min-height:max-content", "a grid item with a keyword min-height or max-height"},
+      {"", "max-height:fit-content(5px)", "a grid item with a keyword min-height or max-height"},
       {"", "position:absolute", "an absolutely positioned child of a grid container"},
   };
   for (const auto & c : cases) {

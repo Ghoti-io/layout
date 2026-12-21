@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-keyword-limits</title>
+<meta name="spec" content="css-sizing-3 #sizing-values; css-grid-2 #grid-item-sizing">
+<meta name="assert" content="a content keyword as a stretched item's min-height or max-height holds it to its content's height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; width: 300px; grid-template-columns: 100px 100px; grid-template-rows: 80px; margin-bottom: 2px }
+</style>
+<div id=a class=g><div id=a0 style="min-height:max-content">XX</div></div>
+<div id=b class=g><div id=b0 style="min-height:min-content">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div>
+<div id=c class=g><div id=c0 style="max-height:max-content">XX</div></div>
+<div id=e class=g><div id=e0 style="max-height:min-content;padding:2px;margin:3px">XX</div></div>
+<div id=f class=g style="grid-template-rows:auto"><div id=f0 style="max-height:fit-content">X</div><div id=f1 style="height:50px"></div></div>
