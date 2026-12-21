@@ -316,6 +316,33 @@ TEST(Grid, OverlargeGrids) {
   EXPECT_EQ(f.field, "max_grid_tracks");
 }
 
+// Self-alignment and auto margins place a box in its area; an `auto` column stretches only where the tracks are not
+// otherwise aligned.
+TEST(Grid, AlignmentInAreasAndOfTracks) {
+  GridPage f("<div class=g style='grid-template-columns:100px 100px;grid-auto-rows:40px'>"
+             "<div id=a style='justify-self:center;align-self:end;width:20px;height:10px'></div>"
+             "<div id=b style='margin:auto;width:20px;height:10px'></div>"
+             "<div id=c style='justify-self:start'>XX</div></div>"
+             "<div class=g style='justify-content:space-between;grid-template-columns:40px auto'>"
+             "<div id=d></div><div id=e>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a"), (Rect{px(40), px(30), px(20), px(10)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(140), px(15), px(20), px(10)}));
+  EXPECT_EQ(f.at("#c"), (Rect{0, px(40), px(40), px(40)}));
+  EXPECT_EQ(f.at("#e"), (Rect{px(280), px(80), px(20), px(20)}));
+}
+
+// Items aligned on their first baselines are shifted to share it, and the row holds the shifted boxes.
+TEST(Grid, BaselineAlignment) {
+  GridPage f("<div id=g class=g style='grid-template-columns:100px 100px;align-items:baseline'>"
+             "<div id=a>X</div><div id=b style='font-size:30px'>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a"), (Rect{0, px(8), px(100), px(20)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(100), 0, px(100), px(30)}));
+  EXPECT_EQ(f.at("#g"), (Rect{0, 0, px(300), px(30)}));
+}
+
 // What is not built is refused by name and places no item.
 TEST(Grid, Refusals) {
   const struct {
@@ -324,17 +351,13 @@ TEST(Grid, Refusals) {
     const char * feature;
   } cases[] = {
       {"grid-template-columns:subgrid;grid-auto-rows:10px", "", "grid-template: subgrid"},
-      {"justify-content:center", "", "justify-content or align-content on a grid container"},
-      {"align-items:center", "", "justify-items or align-items on a grid container"},
       {"overflow:hidden", "", "a scrolling grid container"},
       {"contain:size", "", "containment of a grid container"},
       {"margin-trim:block", "", "margin-trim on a grid container"},
-      {"", "margin:auto", "an auto margin on a grid item"},
-      {"", "justify-self:center", "justify-self or align-self on a grid item"},
       {"", "aspect-ratio:1/1", "aspect-ratio on a grid item"},
       {"", "position:sticky", "a sticky grid item"},
       {"", "writing-mode:vertical-rl", "an orthogonal grid item"},
-      {"", "width:min-content", "a grid item sized by an intrinsic size keyword"},
+      {"", "align-content:baseline", "align-content: baseline on a grid item"},
       {"", "min-height:max-content", "a grid item with a keyword min-height or max-height"},
       {"", "position:absolute", "an absolutely positioned child of a grid container"},
   };
@@ -345,12 +368,11 @@ TEST(Grid, Refusals) {
     ASSERT_FALSE(f.cx.refused.features.empty()) << c.grid << c.item;
     EXPECT_EQ(f.cx.refused.features[0], std::string(c.feature) + " (6)") << c.grid << c.item;
   }
-  // A grid fieldset, inline-grid, and grid placement of a box the grid positions.
+  // A grid fieldset, and grid placement of a box the grid positions.
   const struct {
     const char * body;
     const char * feature;
   } others[] = {{"<fieldset style='display:grid'></fieldset>", "a grid fieldset (6)"},
-      {"<div style='display:inline-grid'></div>", "display: inline-grid (6)"},
       {"<div class=g style='position:relative;grid-template-columns:10px;grid-auto-rows:10px'><div>"
        "<div style='position:absolute;grid-column:1'></div></div></div>",
           "grid placement of an absolutely positioned box (6)"}};

@@ -1069,6 +1069,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->viewport_mode.ctx = &c->viewport_data;
   c->inl.atomic_data.viewport = &c->viewport_data;
   c->inl.atomic_flex_data.viewport = &c->viewport_data;
+  c->inl.atomic_grid_data.viewport = &c->viewport_data;
   c->anon_data.props = &c->props;
   c->anon_data.inl = &c->inl;
   c->anon_data.anonymous = true;
@@ -2491,7 +2492,9 @@ placed:
   if (out->atomic) {
     out->inline_level = true;
     out->flex = display.flex;
-    out->mode = display.flex ? &c->inl.atomic_flex_mode : &c->inl.atomic_mode;
+    out->mode = display.grid   ? &c->inl.atomic_grid_mode
+                : display.flex ? &c->inl.atomic_flex_mode
+                               : &c->inl.atomic_mode;
     out->style = style;
     out->version = version;
     return GLAY_OK;
@@ -6626,7 +6629,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   /* Inline content is generated again whole: an inline box, a box in an anonymous block, and a block container with
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
-  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode || glay_box_mode(box) == &c->inl.atomic_flex_mode ||
+  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode || glay_box_mode(box) == &c->inl.atomic_flex_mode || glay_box_mode(box) == &c->inl.atomic_grid_mode ||
       (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box)) {
     /* A replaced element too: its style decides what its content is (`content`, `appearance`). */
     *rebuild = true;

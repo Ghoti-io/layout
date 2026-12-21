@@ -360,7 +360,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     else if (positioned) {
       b->unit = UNIT_CONTAINER;
     }
-    else if (b->item || ((mode == &env->inl->atomic_mode || mode == &env->inl->atomic_flex_mode) && !b->replaced)) {
+    else if (b->item || ((mode == &env->inl->atomic_mode || mode == &env->inl->atomic_flex_mode || mode == &env->inl->atomic_grid_mode) && !b->replaced)) {
       b->unit = UNIT_ATOMIC;
     }
   }
@@ -871,7 +871,7 @@ static bool box_entries(Make * m, size_t i) {
   size_t host = above != NONE ? m->boxes[above].owner : b->owner;
   bool in_line = parent->line;
   /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
-  if (b->unit != UNIT_NONE && (!in_line || glay_box_mode(b->box) == &m->env->inl->atomic_mode || glay_box_mode(b->box) == &m->env->inl->atomic_flex_mode)) {
+  if (b->unit != UNIT_NONE && (!in_line || glay_box_mode(b->box) == &m->env->inl->atomic_mode || glay_box_mode(b->box) == &m->env->inl->atomic_flex_mode || glay_box_mode(b->box) == &m->env->inl->atomic_grid_mode)) {
     if (b->styled && !own_entry(m, self, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, i, self, i)) {
       return false;
     }
