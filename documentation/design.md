@@ -4738,8 +4738,7 @@ is painted.
 ## 14. Flex and grid
 
 This section holds the decisions flex and grid are built to. **Grid is built in
-part** (see "Grid: what is built" below); `inline-grid` is refused by
-name a `display: flex` container with in-flow
+part** (see "Grid: what is built" below). Flex is built for a `display: flex` container with in-flow
 children, in one line or several (`flex-wrap`, `flex-flow`, `align-content`,
 `row-gap` and `column-gap`, `order`, `wrap-before` and `wrap-after`, collapsed
 items; see "Several lines" below), in every `flex-direction`, writing mode and direction, with
@@ -4780,7 +4779,7 @@ axis's and the block size a flex container imposes on it the inline axis's.
 **Fieldsets** (HTML, "The fieldset and legend elements"). A fieldset
 establishes a formatting context, an inline block when its display is
 inline-level, and `display: flex` or `inline-flex` makes its anonymous content
-box the flex container; a grid fieldset is refused by name like any grid. Its
+box the flex container; a grid fieldset's content box is the grid container. Its
 rendered legend (the first `legend` child box that is neither floated nor
 absolutely positioned) is laid out first, shrunk to fit unless it has a width,
 and takes its inline position as a block does. The block-start border is widened
@@ -5095,7 +5094,7 @@ block-level boxes of its own yet), `-webkit-box` on a pseudo-element, as `flex`
 on one, and preserved white space at the start of an anonymous item (where the
 browsers differ).
 
-**Grid: what is built.** A `display: grid` box defines and places its grid:
+**Grid: what is built.** A `display: grid` or `inline-grid` box defines and places its grid:
 `grid-template-columns`, `-rows` and `-areas` with line names, `repeat()` with a
 count, `auto-fill` or `auto-fit`, the implicit line names of areas, every form of
 the placement properties, `grid-auto-flow` and `grid-auto-rows` and `-columns`,
@@ -5114,16 +5113,37 @@ measured reads a percentage `min-width` or `max-width` where the containing
 block's size is known. The container's min-content and max-content widths are
 its columns under each constraint.
 
-The baselines of a grid are those of CSS Grid 2, `#grid-baselines` (both pinned browsers synthesize the
+The baselines of a grid are those of CSS Grid 2, `#grid-baselines`: a
+baseline-aligned item of the first row gives the first, else the first item of
+that row in grid order with a baseline (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
-Refused by name until what answers them is built: `subgrid`;
-the box alignment properties on the container or an item; auto margins on an
-item; replaced, orthogonal and sticky items and `aspect-ratio`; keyword sizes of
-an item; a scrolling or contained grid container and `margin-trim`; an
-absolutely positioned child and grid placement of an absolutely positioned box;
-a grid fieldset and a grid pseudo-element.
+**Items in their areas.** `justify-content` and `align-content` place the
+tracks in the content box, a distributing value's share truncated to a unit per
+gutter, and only `normal` and `stretch` stretch `auto` tracks. `justify-self`,
+`align-self` and the container's `*-items` place each item in its area; `auto`
+margins take positive free space first, and on an item that overflows are zero,
+its self-alignment then applying. An item that is not stretched is sized to its
+content (`fit-content`), and is measured for that wherever it lies. A replaced
+item is sized as a block-level box unless stretched; `normal` stretches it only
+in an axis where it has neither a natural size nor a ratio.
+
+Baseline alignment is per row: items aligned on their first baseline share their
+first row's, those on their last their last row's, and what aligning adds to an
+item is part of what it asks of the rows. An item whose block size is a
+percentage of a row sized from its items takes no part and has its fallback
+alignment, as `#column-align` says (both pinned browsers align it where the
+container's height is definite). `justify-self: baseline` has its fallback.
+
+A grid fieldset's anonymous content box is the grid container; the rendered
+legend is no item and takes no `justify-items`.
+
+Refused by name until what answers them is built: `subgrid`; orthogonal and
+sticky items and `aspect-ratio`; `align-content: baseline` on an item; a keyword
+`min-height` or `max-height` on a stretched item; a scrolling or contained grid
+container and `margin-trim`; an absolutely positioned child and grid placement
+of an absolutely positioned box; a grid pseudo-element.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell

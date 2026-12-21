@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-replaced-percent</title>
+<meta name="spec" content="css-grid-2 #min-size-auto; css-sizing-3 #percentage-sizing">
+<meta name="assert" content="replaced grid items with percentage sizes and maximums.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+img { display: block; }
+</style>
+<div id=g1 class=g style="width:90px;grid-template-columns:repeat(3,1fr)"><img id=g1i0 src=/images/png-40x20.png style="width:100%"><img id=g1i1 src=/images/png-40x20.png style="width:100%"><img id=g1i2 src=/images/png-40x20.png style="width:100%"></div>
+<div id=g2 class=g style="width:90px;grid-template-columns:repeat(3,1fr)"><img id=g2i0 src=/images/png-40x20.png style="max-width:100%;height:auto"><img id=g2i1 src=/images/png-40x20.png style="max-width:100%;height:auto"><img id=g2i2 src=/images/png-40x20.png style="max-width:100%;height:auto"></div>
+<div id=g3 class=g style="width:90px;grid-template-columns:auto auto"><img id=g3i0 src=/images/png-40x20.png style="max-width:100%"><img id=g3i1 src=/images/png-40x20.png style="max-width:100%"></div>
+<div id=g4 class=g style="width:200px"><img id=g4i0 src=/images/png-40x20.png style="height:50%"><img id=g4i1 src=/images/png-40x20.png style=""></div>
+<div id=g5 class=g style="width:200px"><img id=g5i0 src=/images/png-40x20.png style="max-height:100%"></div>
+<div id=g6 class=g style="width:max-content"><img id=g6i0 src=/images/png-40x20.png style="width:100%"><img id=g6i1 src=/images/png-40x20.png style=""></div>
+<div id=g7 class=g style="width:200px;grid-template-columns:auto 20px;grid-template-rows:60px"><img id=g7i0 src=/images/png-40x20.png style="height:100%"><img id=g7i1 src=/images/png-40x20.png style=""></div>
+<div id=g8 class=g style="width:30px;grid-template-columns:minmax(auto,1fr)"><img id=g8i0 src=/images/png-40x20.png style=""></div>
+<div id=g9 class=g style="width:30px;grid-template-columns:1fr"><img id=g9i0 src=/images/png-40x20.png style="min-width:0;width:100%"></div>
+<div id=g10 class=g style="width:200px;grid-template-rows:30px;grid-template-columns:auto auto"><img id=g10i0 src=/images/png-40x20.png style="max-height:100%"><img id=g10i1 src=/images/png-40x20.png style="max-height:100%"></div>
