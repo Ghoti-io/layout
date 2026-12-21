@@ -56,6 +56,8 @@ struct GLAY_Box {
   bool block_dependent;       /* it or a box below it reads a percentage or a stretch of its block size (box_internal.h) */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
+  GLAY_LayoutResult ** older; /* the results before it, most recently used first, `older_count` of them; NULL: none */
+  uint16_t older_count, older_cap;
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
@@ -102,6 +104,18 @@ struct GLAY_BoxTree {
   uint64_t mutations;  /* glay__box_epoch() */
 };
 
+/* Drop every layout result `box` keeps. */
+static void cache_clear_layouts(const GLAY_BoxTree * tree, GLAY_Box * box) {
+  glay_layout_result_unref(box->cached);
+  box->cached = NULL;
+  for (size_t i = 0; i < box->older_count; i++) {
+    glay_layout_result_unref(box->older[i]);
+  }
+  tree->allocator->free_fn(tree->allocator->ctx, box->older);
+  box->older = NULL;
+  box->older_count = box->older_cap = 0;
+}
+
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);
 }
@@ -145,7 +159,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
   while (c) {
     Chunk * next = c->next;
     for (size_t i = 0; i < c->used; i++) {
-      glay_layout_result_unref(c->boxes[i].cached);
+      cache_clear_layouts(tree, &c->boxes[i]);
       for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
         glay_measure_result_unref(c->boxes[i].measured[k]);
       }
@@ -365,13 +379,65 @@ GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box) {
   return box->tree->caching ? box->cached : NULL;
 }
 
+GLAY_LayoutResult * glay__box_cached_admitting(const GLAY_Box * box, const GLAY_ConstraintSpace * space) {
+  GLAY_Box * b = (GLAY_Box *)(uintptr_t)box; /* the cache is the tree's, not the mode's view of the box */
+  if (!b->tree->caching || !b->cached) {
+    return NULL;
+  }
+  if (glay_layout_result_admits(b->cached, space)) {
+    return b->cached;
+  }
+  for (size_t i = 0; i < b->older_count; i++) {
+    GLAY_LayoutResult * hit = b->older[i];
+    if (glay_layout_result_admits(hit, space)) {
+      /* It becomes the box's last result, which the last one then follows. */
+      memmove(b->older + 1, b->older, i * sizeof *b->older);
+      b->older[0] = b->cached;
+      b->cached = hit;
+      return hit;
+    }
+  }
+  return NULL;
+}
+
+/* Keep the result `box` had behind its new one. Where the list cannot grow the oldest goes (or, with none yet, the result
+   itself): the box is then laid out again when that space is asked, as it would be with no list at all. */
+static void cache_demote(GLAY_Box * b) {
+  const GLAY_Allocator * a = b->tree->allocator;
+  if (b->older_count == b->older_cap && b->older_cap < GLAY_LAYOUT_OLDER) {
+    size_t cap = b->older_cap ? (size_t)b->older_cap * 2 : 1;
+    cap = cap > GLAY_LAYOUT_OLDER ? GLAY_LAYOUT_OLDER : cap;
+    GLAY_LayoutResult ** grown = (GLAY_LayoutResult **)a->malloc_fn(a->ctx, cap * sizeof *grown);
+    if (grown) {
+      if (b->older_count) {
+        memcpy(grown, b->older, b->older_count * sizeof *grown);
+      }
+      a->free_fn(a->ctx, b->older);
+      b->older = grown;
+      b->older_cap = (uint16_t)cap;
+    }
+  }
+  if (!b->older_cap) {
+    glay_layout_result_unref(b->cached);
+    return;
+  }
+  if (b->older_count == b->older_cap) {
+    glay_layout_result_unref(b->older[--b->older_count]);
+  }
+  memmove(b->older + 1, b->older, b->older_count * sizeof *b->older);
+  b->older[0] = b->cached;
+  b->older_count++;
+}
+
 void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result) {
   GLAY_Box * b = (GLAY_Box *)(uintptr_t)box; /* the cache is the tree's, not the mode's view of the box */
   if (!b->tree->caching) {
     return;
   }
   glay_layout_result_ref(result);
-  glay_layout_result_unref(b->cached);
+  if (b->cached) {
+    cache_demote(b);
+  }
   b->cached = result;
 }
 
@@ -404,8 +470,7 @@ void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result) 
 
 void glay__box_cache_drop_up(GLAY_Box * box) {
   for (GLAY_Box * b = box; b; b = b->parent) {
-    glay_layout_result_unref(b->cached);
-    b->cached = NULL;
+    cache_clear_layouts(b->tree, b);
     for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
       glay_measure_result_unref(b->measured[k]);
       b->measured[k] = NULL;
@@ -414,8 +479,7 @@ void glay__box_cache_drop_up(GLAY_Box * box) {
 }
 
 static void cache_drop(GLAY_Box * b) {
-  glay_layout_result_unref(b->cached);
-  b->cached = NULL;
+  cache_clear_layouts(b->tree, b);
   for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
     glay_measure_result_unref(b->measured[k]);
     b->measured[k] = NULL;
@@ -582,8 +646,7 @@ GLAY_Result glay__box_set_anchored(const GLAY_Box * laid, const void * data, siz
   box->anchored = copy;
   box->anchored_size = size;
   /* What the box answered was for other sizes. */
-  glay_layout_result_unref(box->cached);
-  box->cached = NULL;
+  cache_clear_layouts(box->tree, box);
   for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
     glay_measure_result_unref(box->measured[k]);
     box->measured[k] = NULL;
@@ -699,8 +762,7 @@ void glay__box_set_option_style(const GLAY_Box * of, void * style, GLAY_StyleRel
   }
   box->option_style = style;
   box->option_release = release;
-  glay_layout_result_unref(box->cached);
-  box->cached = NULL;
+  cache_clear_layouts(box->tree, box);
   for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
     glay_measure_result_unref(box->measured[k]);
     box->measured[k] = NULL;

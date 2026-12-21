@@ -4574,9 +4574,14 @@ effect looks like: the painter reads that from the item's box's style. The list
 names the context's boxes, so it lasts as long as they do, until the next
 layout or change. A list of more fragments than `max_fragments` is refused.
 
-**The result cache.** Each box keeps its last layout result. A request to lay
-out a box is answered from that result when its dependency report admits the
-new space (§4), and every result a mode computes is kept. The caller reports
+**The result cache.** Each box keeps its last layout result and up to 63 of the
+ones before it, the most recently used first. A request to lay out a box is
+answered from one of them when its dependency report admits the new space (§4),
+and every result a mode computes is kept. A flex container lays an item out
+again at each size its stretch or flexing gives, so a nest of containers asks a
+box at as many sizes as it has containers round it; keeping them holds such a
+nest to the square of its depth in layouts, where keeping one made it two to the
+depth. The caller reports
 changes through `glay_context_changed()`, which checks every change before it
 applies any. A style change drops the cached results of the element and of its
 ancestors, and keeps the box in place when the element still makes a block box
@@ -4875,8 +4880,10 @@ these containers is built.
 
 **Measures are cached and the work is bounded.** Both modes ask one child
 several times. Each answer is cached on the key of §4, and nesting must not make
-the work grow exponentially: a test counts the measures and layouts over 30
-levels of mixed flex and grid containers and holds them linear in the depth.
+the work grow exponentially: tests count the layouts of nests of flex
+containers, linear in the depth where a stretch gives each item the size it has,
+and no more than quadratic where every level lays its item out again (§12, the
+result cache). A nest of grids is to be held the same way when it is built.
 
 **Exact arithmetic, and who gets the odd unit.** Free space, flexible lengths,
 `fr` sizes and the increases for spanning items are computed in layout units

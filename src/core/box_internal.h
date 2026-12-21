@@ -22,7 +22,7 @@
  * @file
  *
  * What the box tree keeps for the run and the layout context, and no caller sees: each box's last
- * layout result and its last measure results (design.md §4), and the counts a context reports.
+ * layout results and its last measure results (design.md §4), and the counts a context reports.
  *
  * A tree caches only when the context that owns it says so. The run answers a layout request from a
  * box's cached result when that result admits the request's space, and stores every layout a mode
@@ -54,10 +54,16 @@ typedef struct GLAY_BoxCounts {
 
 /* How many measure results a box keeps. */
 #define GLAY_MEASURE_SLOTS 2
+/* How many layout results a box keeps besides its last one. A container lays an item out again at each size its stretch or
+   its flexing gives, and a nest of such containers asks a box at as many sizes as it has containers round it. */
+#define GLAY_LAYOUT_OLDER 63
 
 void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching);
 /* The box's cached layout result, or NULL (always NULL when the tree does not cache). Borrowed. */
 GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box);
+/* A layout result of the box's that admits `space`, the last one or an older one, which then becomes the last; NULL for none
+   (and when the tree does not cache). Borrowed. */
+GLAY_LayoutResult * glay__box_cached_admitting(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) as the box's cached result, when the tree caches. */
 void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
 /* A measure result of the box's that admits `space`, or NULL (always NULL when the tree does not cache). Borrowed. */

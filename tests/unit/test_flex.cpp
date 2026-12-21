@@ -1102,6 +1102,28 @@ uint64_t nest_layouts(int depth, bool column) {
   return glay_context_stats(f.cx.c).layouts;
 }
 
+// The shapes in which a stretch or an imposed size is not the size the item already has, so that the second layout is made at
+// every level: a sibling taller than the nest at every level of a row, the same in a column whose items grow, and a
+// percentage below the nest (every ancestor's layout reads it).
+enum class NestShape { TallerSibling, GrowingColumn, PercentBelow };
+
+uint64_t adversarial_nest_layouts(int depth, NestShape shape) {
+  std::string body = shape == NestShape::PercentBelow ? "<div style='height:50%'></div>" : "XX";
+  for (int i = 0; i < depth; i++) {
+    std::string size = std::to_string(30 * (i + 2));
+    if (shape == NestShape::GrowingColumn) {
+      body = "<div style='display:flex;flex-direction:column;flex:1;height:" + size + "px'><div style='flex:none;height:10px'></div>" +
+             "<div style='display:flex;flex-direction:column;flex:1'>" + body + "</div></div>";
+    }
+    else {
+      body = "<div style='display:flex'><div style='height:" + size + "px'></div>" + body + "</div>";
+    }
+  }
+  FlexPage f(body, "");
+  f.lay_out();
+  return glay_context_stats(f.cx.c).layouts;
+}
+
 } // namespace
 
 // 6.4, E2: a nest of flex containers costs layouts in proportion to its depth. Each container laid its items out twice, the
@@ -1114,6 +1136,15 @@ TEST(Flex, NestedContainersAreLinearInTheirDepth) {
     uint64_t a = nest_layouts(6, column), b = nest_layouts(12, column), c = nest_layouts(18, column);
     EXPECT_EQ(c - b, b - a) << (column ? "column" : "row") << ": " << a << " " << b << " " << c;
     EXPECT_LE(c, 4 * 18u + 8) << (column ? "column" : "row");
+  }
+}
+
+// Where the second layout is made at every level, each box keeps the results it was asked before, so a nest costs no more
+// than the square of its depth: without that it is two to the depth.
+TEST(Flex, NestedContainersAreNotExponentialWhenEveryLevelIsLaidOutTwice) {
+  for (NestShape shape : {NestShape::TallerSibling, NestShape::GrowingColumn, NestShape::PercentBelow}) {
+    uint64_t c = adversarial_nest_layouts(10, shape);
+    EXPECT_LE(c, 4 * 10u * 10u) << static_cast<int>(shape) << ": " << c;
   }
 }
 

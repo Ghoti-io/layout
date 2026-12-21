@@ -274,10 +274,10 @@ again:
     w->pending = true;
     w->pending_op = s.ask_op;
     if (s.ask_op == GLAY_OP_LAYOUT) {
-      /* The child's cached result is the answer when it admits the space (design.md §4): the mode is
+      /* A cached result of the child's is the answer when it admits the space (design.md §4): the mode is
          stepped again with it, and no frame is pushed. */
-      GLAY_LayoutResult * hit = glay__box_cached(s.ask_box);
-      if (hit && glay_layout_result_admits(hit, s.ask_space)) {
+      GLAY_LayoutResult * hit = glay__box_cached_admitting(s.ask_box, s.ask_space);
+      if (hit) {
         glay__box_tree_counts(glay__box_tree(s.ask_box))->hits++;
         frame->answer = glay_layout_result_ref(hit);
         goto again;
