@@ -40,6 +40,7 @@
 
 #include <ghoti.io/layout/macros.h>
 
+#include "align.h"
 #include "flex.h"
 
 #ifdef __cplusplus
@@ -208,6 +209,7 @@ typedef struct GLAY_GridSpace {
   int64_t min, max;   ///< Its min and max sizes, read where the space is indefinite.
   bool has_max;
   int64_t gap;
+  bool no_stretch; ///< The content-distribution property is neither `normal` nor `stretch`: `auto` tracks keep their size (12.8).
 } GLAY_GridSpace;
 
 /** CSS Grid 2, 12.3 to 12.7: set every track's `base`. ::GLAY_ERR_LIMIT when the items' spans, each distinct area counted

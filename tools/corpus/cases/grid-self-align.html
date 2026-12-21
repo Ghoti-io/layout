@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-self-align</title>
+<meta name="spec" content="css-grid-2 #row-align; css-grid-2 #column-align; css-align-3 #justify-self-property">
+<meta name="assert" content="justify-self and align-self on grid items, the -items defaults, and overflow.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+
+</style>
+<div id=g1 class=g style="width:305px;grid-template-columns:61px 61px 61px 61px 61px;grid-template-rows:33px"><div id=g1i0 style="justify-self:start;align-self:start">XX</div><div id=g1i1 style="justify-self:center;align-self:center">XX X</div><div id=g1i2 style="justify-self:end;align-self:end">X</div><div id=g1i3 style="justify-self:stretch">X</div><div id=g1i4 style="">X</div></div>
+<div id=g2 class=g style="width:305px;grid-template-columns:61px 61px 61px;justify-items:center;align-items:end;grid-auto-rows:35px"><div id=g2i0 style="">X</div><div id=g2i1 style="justify-self:start;align-self:start">X</div><div id=g2i2 style="justify-self:auto">XXX</div></div>
+<div id=g3 class=g style="width:200px;grid-template-columns:30px 30px 30px 30px;grid-template-rows:15px"><div id=g3i0 style="justify-self:center;align-self:center;width:45px;height:22px"></div><div id=g3i1 style="justify-self:unsafe end;width:45px;height:22px;align-self:unsafe center"></div><div id=g3i2 style="justify-self:safe center;align-self:safe end;width:45px;height:22px"></div><div id=g3i3 style="justify-self:end;align-self:end;width:45px;height:22px"></div></div>
+<div id=g4 class=g style="width:200px;grid-template-columns:100px 100px;direction:rtl;justify-items:left"><div id=g4i0 style="">XX</div><div id=g4i1 style="justify-self:right">XX</div><div id=g4i2 style="justify-self:start">XX</div><div id=g4i3 style="justify-self:self-start;direction:ltr">XX</div><div id=g4i4 style="justify-self:flex-end">X</div><div id=g4i5 style="justify-self:self-end">X</div></div>
+<div id=g5 class=g style="width:200px;grid-template-columns:100px 100px;grid-auto-rows:40px;writing-mode:vertical-rl;height:200px"><div id=g5i0 style="justify-self:center;align-self:center">XX</div><div id=g5i1 style="align-self:end;justify-self:end">X</div></div>
+<div id=g6 class=g style="width:200px;grid-template-columns:100px 100px;grid-template-rows:30px"><div id=g6i0 style="justify-self:start;min-width:40px;padding:0 3px">X</div><div id=g6i1 style="justify-self:start;max-width:15px">XXXX XX</div></div>
+<div id=g7 class=g style="width:100px;grid-template-columns:100px"><div id=g7i0 style="justify-self:center;width:min-content">XX XXX</div></div>
+<div id=g8 class=g style="width:100px;grid-template-columns:100px"><div id=g8i0 style="width:max-content">XX XXX</div></div>
+<div id=g9 class=g style="width:100px;grid-template-columns:100px"><div id=g9i0 style="width:fit-content;justify-self:end">XX XXX</div></div>
+<div id=g10 class=g style="width:100px;grid-template-columns:40px;justify-items:center">anon X</div>
+<div id=g11 class=g style="width:100px;grid-template-columns:40px"><div id=g11i0 style="justify-self:center;height:50%">X</div></div>
+<div id=g12 class=g style="width:100px;grid-template-columns:100px;grid-template-rows:60px"><div id=g12i0 style="align-self:center"><div id=c style='height:50%'></div>X</div></div>
+<div id=g13 class=g style="grid-template-columns:auto auto;width:200px;justify-items:start"><div id=g13i0 style="">XXX</div><div id=g13i1 style="">X</div></div>
+<div id=g14 class=g style="width:200px;grid-template-columns:100px"><div id=g14i0 style="justify-self:center;width:50%">X</div></div>

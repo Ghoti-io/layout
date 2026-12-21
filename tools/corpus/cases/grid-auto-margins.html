@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-auto-margins</title>
+<meta name="spec" content="css-grid-2 #auto-margins">
+<meta name="assert" content="auto margins of grid items take the free space, and are zero where the item overflows.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+
+</style>
+<div id=g1 class=g style="width:300px;grid-template-columns:101px 101px 98px;grid-auto-rows:41px"><div id=g1i0 style="margin:auto">XX</div><div id=g1i1 style="margin-left:auto">X</div><div id=g1i2 style="margin-right:auto;justify-self:end">XX X</div></div>
+<div id=g2 class=g style="width:300px;grid-template-columns:101px 101px 98px;grid-auto-rows:40px"><div id=g2i0 style="margin-top:auto">X</div><div id=g2i1 style="margin-bottom:auto;align-self:end">X</div><div id=g2i2 style="margin:auto 5px;align-self:end">X</div></div>
+<div id=g3 class=g style="width:100px;grid-template-columns:30px 30px;grid-template-rows:10px"><div id=g3i0 style="margin:auto;width:41px;height:17px"></div><div id=g3i1 style="margin:auto;width:41px;height:17px;justify-self:center;align-self:center"></div></div>
+<div id=g4 class=g style="width:300px;grid-template-columns:auto auto"><div id=g4i0 style="margin:0 auto">XXXX</div><div id=g4i1 style="">XX</div></div>
+<div id=g5 class=g style="width:300px"><div id=g5i0 style="margin:auto;padding:2px">XX XX</div></div>

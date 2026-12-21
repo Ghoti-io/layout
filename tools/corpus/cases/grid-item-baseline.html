@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-baseline</title>
+<meta name="spec" content="css-grid-2 #row-align; css-grid-2 #column-align; css-grid-2 #algo-baseline-shims; css-grid-2 #grid-baselines; css-align-3 #baseline-align-self">
+<meta name="assert" content="baseline-aligned grid items share a row's baseline, take part in its size and give the container its baselines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; margin-bottom: 2px; }
+.w { font: 10px/1 Ahem; margin-bottom: 2px; }
+</style>
+<div id=g1 class=g style="width:300px;grid-template-columns:repeat(3,100px);align-items:baseline"><div id=g1i0 style="">X</div><div id=g1i1 style="font-size:30px">X</div><div id=g1i2 style="font-size:20px;padding-top:4px">X<br>X</div></div>
+<div id=g2 class=g style="width:300px;grid-template-columns:repeat(3,100px);align-items:last baseline"><div id=g2i0 style="">X</div><div id=g2i1 style="font-size:30px">X</div><div id=g2i2 style="font-size:20px;padding-bottom:4px">X<br>X</div></div>
+<div id=g3 class=g style="width:300px;grid-template-columns:repeat(3,100px);grid-template-rows:80px"><div id=g3i0 style="align-self:baseline;margin-top:3px">X</div><div id=g3i1 style="align-self:baseline;font-size:30px">X</div><div id=g3i2 style="align-self:last baseline;font-size:20px">X</div></div>
+<div id=g4 class=g style="width:300px;grid-template-columns:repeat(3,100px)"><div id=g4i0 style="align-self:baseline">X<br>X<br>X</div><div id=g4i1 style="align-self:baseline;font-size:30px">X</div><div id=g4i2 style="">X</div></div>
+<div id=g5 class=g style="width:300px;grid-template-columns:repeat(3,100px);align-items:baseline"><div id=g5i0 style="height:5px"></div><div id=g5i1 style="">X</div><div id=g5i2 style="margin-top:auto;font-size:30px">X</div></div>
+<div id=g6 class=g style="width:300px;grid-template-columns:repeat(3,100px);grid-template-rows:auto auto;align-items:baseline"><div id=g6i0 style="grid-row:span 2">X</div><div id=g6i1 style="font-size:30px">X</div><div id=g6i2 style="">X</div><div id=g6i3 style="font-size:20px">X</div><div id=g6i4 style="">X</div></div>
+<div id=g7 class=g style="width:300px;grid-template-columns:repeat(2,100px);height:100px;align-items:baseline"><div id=g7i0 style="height:50%">X</div><div id=g7i1 style="font-size:30px">X</div></div>
+<div id=g8 class=g style="width:200px;grid-template-columns:100px 100px;justify-items:baseline"><div id=g8i0 style="">X</div><div id=g8i1 style="justify-self:last baseline">X</div></div>
+<div class=w>XX <div id=w1 style="display:inline-block;vertical-align:baseline"><div id=w1g class=g style="grid-template-columns:50px 50px"><div id=w1i0 style="">X</div><div id=w1i1 style="align-self:baseline;font-size:30px">X</div></div></div> X</div>
+<div class=w>XX <div id=w2 style="display:inline-block;vertical-align:baseline"><div id=w2g class=g style="grid-template-columns:50px 50px;align-items:last baseline"><div id=w2i0 style="">X<br>X</div><div id=w2i1 style="font-size:30px">X</div></div></div> X</div>
+<div class=w>XX <div id=w3 style="display:inline-block;vertical-align:baseline"><div id=w3g class=g style="grid-template-columns:50px 50px;height:60px"><div id=w3i0 style="align-self:center">X</div><div id=w3i1 style="align-self:end;font-size:20px">X</div></div></div> X</div>

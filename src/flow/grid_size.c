@@ -507,7 +507,7 @@ static void expand_flexible(Sizer * s, const GLAY_GridSpace * space, const Entry
 static void stretch_auto(Sizer * s, const GLAY_GridSpace * space) {
   const int64_t available = s->constraint == GLAY_GRID_SIZE_AVAILABLE ? space->available : space->min;
   uint32_t k = 0, at = 0;
-  if (s->constraint == GLAY_GRID_SIZE_MIN_CONTENT && !space->min) {
+  if (space->no_stretch || (s->constraint == GLAY_GRID_SIZE_MIN_CONTENT && !space->min)) {
     return;
   }
   const int64_t rest = available - glay__grid_tracks_total(s->t, s->n, s->gap);
