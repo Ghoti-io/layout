@@ -860,14 +860,40 @@ TEST(ShapeOutside, VeryLongPathsAreBounded) {
       ASSERT_EQ(s.result, GLAY_OK);
       size_t worst = 0, total = 0;
       int asked = 0;
+      int exhausted = 0;
+      double loosest = 0;
       for (double y = 0; y < 100; y += 0.25) {
         GLAY_ShapeRoom r = s.ask(y, y + 1 + (asked % 5) * 5);
-        ASSERT_TRUE(r.any || d == &rings) << y;
+        double to = y + 1 + (asked % 5) * 5;
+        if (d != &rings) {
+          ASSERT_TRUE(r.any) << y;
+        }
+        else {
+          // Every ring goes the long way round between the same two points, so the largest holds the others. Its radius
+          // is 39.996, and its center, 39.9929 from the middle of the chord along the chord's normal, is at (50.006645,
+          // 49.539993). The chord cuts off 0.0032 px of it at the right. Out of steps or not, there is no more room than
+          // beside that ring.
+          const double cx = 50.006645, cy = 49.539993, reach = 39.996 + std::atof(margin);
+          double off = std::max(0.0, std::max(y - cy, cy - std::min(to, 100.0)));
+          if (off < reach - 0.01) {
+            double half = std::sqrt(reach * reach - off * off);
+            double left = std::max(0.0, cx - half), right = std::max(0.0, 100 - cx - half);
+            ASSERT_TRUE(r.any) << y;
+            ASSERT_LE(glay_unit_to_px(r.line_left), left + 1e-4) << y;
+            ASSERT_LE(glay_unit_to_px(r.line_right), right + 0.0033) << y;
+            loosest = std::max(loosest, std::max(left - glay_unit_to_px(r.line_left), right - glay_unit_to_px(r.line_right)));
+          }
+          exhausted += r.steps >= 4096;
+        }
         worst = std::max(worst, r.steps);
         total += r.steps;
         asked++;
       }
       auto done = std::chrono::steady_clock::now();
+      if (d == &rings) {
+        EXPECT_GT(exhausted, 100); // the population: bands that take the bounded work
+        std::printf("  %d of %d bands took 4096 steps or more; at most %.4f px less room than there is\n", exhausted, asked, loosest);
+      }
       // At most the bounded work for each side, and once more for each side's clip.
       EXPECT_LE(worst, 4u * 4096u);
       std::printf("  %zu bytes, margin %s: %zu pieces built in %.2f ms; a band %.2f us, %.0f steps, at most %zu\n", d->size(), margin,

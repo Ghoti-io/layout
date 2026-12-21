@@ -80,8 +80,9 @@ void glay__shape_free(GLAY_ShapeContour * contour);
 
 /** The room a float area leaves inside the margin box over a band of block positions. */
 typedef struct GLAY_ShapeRoom {
-  bool
-      any; ///< The float area reaches the band. When not, content is not held by the float there, and each room is the margin box's inline size.
+  /** The float area reaches the band. When not, the float holds no content there, and each room is the margin box's
+      inline size. */
+  bool any;
   GLAY_Unit line_left; ///< From the margin box's line-left edge to the float area: what content before a right float gains.
   GLAY_Unit line_right; ///< From the float area to the margin box's line-right edge: what content after a left float gains.
   size_t steps;         ///< The work the answer took (a bounded number: see shape_outside.c).
