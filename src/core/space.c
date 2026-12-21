@@ -132,7 +132,7 @@ void glay_space_init(GLAY_ConstraintSpace * space) {
 static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
-  "scrollport", "text_group", "flex_block",
+  "scrollport", "text_group", "flex_block", "baseline_shim",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -193,7 +193,12 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     fail(error, GLAY_ERR_INVALID, "A text group's alignment is unknown or its space negative", "text_group");
     return GLAY_ERR_INVALID;
   }
-  if (space->flex_block > GLAY_FLEX_BLOCK_CONTENT) {
+  if (glay_unit_cmp(space->baseline_shim.start, glay_unit_zero()) < 0 ||
+      glay_unit_cmp(space->baseline_shim.end, glay_unit_zero()) < 0) {
+    fail(error, GLAY_ERR_INVALID, "A baseline shim is negative", "baseline_shim");
+    return GLAY_ERR_INVALID;
+  }
+  if (space->flex_block > GLAY_FLEX_BLOCK_STRETCH) {
     fail(error, GLAY_ERR_INVALID, "A flex block mode is unknown", "flex_block");
     return GLAY_ERR_INVALID;
   }
@@ -384,6 +389,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_FLEX_BLOCK:
         if (key->flex_block != space->flex_block) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_BASELINE_SHIM:
+        if (glay_unit_cmp(key->baseline_shim.start, space->baseline_shim.start) != 0 ||
+            glay_unit_cmp(key->baseline_shim.end, space->baseline_shim.end) != 0) {
           return false;
         }
         break;

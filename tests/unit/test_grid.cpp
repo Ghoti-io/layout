@@ -350,11 +350,17 @@ TEST(Grid, BaselineAlignmentInColumns) {
   EXPECT_EQ(f.at("#n").x, px(70));
   EXPECT_EQ(f.at("#c").x, px(57));
   EXPECT_EQ(f.at("#d").x, px(57));
-  GridPage turned("<div class=g style='grid-template-columns:100px;justify-items:baseline'><div style='writing-mode:"
-                  "vertical-rl;height:20px'>X</div><div>X</div></div>");
+  // A vertical item has baselines of its own there: one whose block start is on the right is flush with the column's
+  // end, and shares its group with no horizontal item.
+  GridPage turned("<div class=g style='grid-template-columns:100px;grid-auto-rows:20px;justify-items:baseline'>"
+                  "<div id=a style='writing-mode:vertical-rl'>X</div><div id=b style='writing-mode:vertical-rl;"
+                  "font-size:40px'>X</div><div id=c>X</div><div id=d style='writing-mode:vertical-lr'>X</div></div>");
   ASSERT_EQ(turned.status, GLAY_OK);
-  ASSERT_FALSE(turned.cx.refused.features.empty());
-  EXPECT_EQ(turned.cx.refused.features[0], "justify-self: baseline on an orthogonal grid item that shares a column (6)");
+  EXPECT_TRUE(turned.cx.refused.features.empty()) << turned.cx.refused.features[0];
+  EXPECT_EQ(turned.at("#a").x, px(70));
+  EXPECT_EQ(turned.at("#b").x, px(60));
+  EXPECT_EQ(turned.at("#c").x, px(10));
+  EXPECT_EQ(turned.at("#d").x, 0);
 }
 
 TEST(Grid, BaselineAlignment) {
@@ -456,6 +462,66 @@ TEST(Grid, KeywordLimitsOfStretchedItems) {
 }
 
 // What is not built is refused by name and places no item.
+// What an orthogonal item asks of rows that are not fixed is its own min-content and max-content sizes; a percentage is
+// automatic there and then of its area.
+TEST(Grid, OrthogonalItemsInUnfixedRows) {
+  const std::string v = "writing-mode:vertical-rl";
+  GridPage f("<div id=g class=g style='justify-content:start;grid-template-columns:auto'><div id=a style='" + v +
+             "'>XX XX X</div></div>"
+             "<div id=h class=g style='height:80px;justify-content:start;grid-template-columns:auto'><div id=b style='" + v +
+             "'>XX XX X</div></div>"
+             "<div class=g style='grid-template-columns:100px;grid-template-rows:80px'><div id=c style='" + v +
+             ";height:50%'>XX XX X</div></div>"
+             "<div class=g style='grid-template-columns:200px;grid-template-rows:80px;place-items:start'><div id=d style='" + v +
+             ";aspect-ratio:2;height:30px'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#g").h, px(140)); // (its seven letters in one line)
+  EXPECT_EQ(f.at("#a"), (Rect{0, 0, px(140), px(20)}));
+  EXPECT_EQ(f.at("#b"), (Rect{0, px(140), px(80), px(40)}));
+  EXPECT_EQ(f.at("#c").w, px(40));
+  EXPECT_EQ(f.at("#d"), (Rect{0, px(300), px(30), px(60)}));
+}
+
+// min-height and max-height that only the item's own layout can read hold what stretching gives it.
+TEST(Grid, ContentLimitsOfAStretchedItem) {
+  GridPage f("<div class=g style='grid-template-columns:50px 50px 50px 50px;grid-template-rows:100px'>"
+             "<div id=a style='max-height:fit-content(5px)'>X<br>X</div>"
+             "<div id=b style='max-height:calc-size(max-content, size * .5)'>X<br>X</div>"
+             "<div id=c style='min-height:calc-size(max-content, size * 3)'>X<br>X</div>"
+             "<div id=d style='aspect-ratio:1;align-self:stretch;max-height:calc-size(max-content, size * .5)'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a").h, px(40));
+  EXPECT_EQ(f.at("#b").h, px(20));
+  EXPECT_EQ(f.at("#c").h, px(120));
+  EXPECT_EQ(f.at("#d").h, px(50));
+}
+
+// align-content: baseline pads an item's content to the baseline its row shares, and the row holds what that adds.
+TEST(Grid, ContentBaselineAlignment) {
+  GridPage f("<div id=g class=g style='grid-template-columns:100px 100px'>"
+             "<div style='align-content:baseline;font-size:40px'><div id=a>X</div></div>"
+             "<div id=i style='align-content:baseline'><div id=b>X</div><div>X</div></div></div>"
+             "<div id=h class=g style='grid-template-columns:100px 100px;align-items:end'>"
+             "<div style='align-content:last baseline;font-size:40px'><div id=c>X</div></div>"
+             "<div id=j style='align-content:last baseline'><div id=d>X</div></div></div>"
+             "<div class=g style='grid-template-columns:100px 100px;align-items:start'>"
+             "<div style='align-self:baseline;font-size:40px'>X</div>"
+             "<div id=k style='align-content:baseline;margin-bottom:auto'><div id=e>X</div></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#g").h, px(56));
+  EXPECT_EQ(f.at("#a").y, 0);
+  EXPECT_EQ(f.at("#b").y, px(16)); // (baselines at 32px and 16px)
+  EXPECT_EQ(f.at("#i").h, px(56));
+  EXPECT_EQ(f.at("#c").y, px(56));
+  EXPECT_EQ(f.at("#d").y, px(72)); // (4px of padding under it: what is below the baselines is 8px and 4px)
+  EXPECT_EQ(f.at("#j"), (Rect{px(100), px(72), px(100), px(24)}));
+  EXPECT_EQ(f.at("#k").y, px(96));
+  EXPECT_EQ(f.at("#e").y, px(112));
+}
+
 TEST(Grid, Refusals) {
   const struct {
     const char * grid;
@@ -466,12 +532,7 @@ TEST(Grid, Refusals) {
       {"overflow:hidden", "", "a scrolling grid container"},
       {"contain:size", "", "containment of a grid container"},
       {"margin-trim:block", "", "margin-trim on a grid container"},
-      {"", "writing-mode:vertical-rl;aspect-ratio:2/1", "an orthogonal grid item with aspect-ratio"},
       {"", "position:sticky", "a sticky grid item"},
-      {"", "writing-mode:vertical-rl;height:50%", "an orthogonal grid item with a percentage size"},
-      {"height:100px;grid-auto-rows:auto", "writing-mode:vertical-rl",
-          "an orthogonal grid item in rows that are not fixed, under a definite height"},
-      {"", "max-height:fit-content(5px)", "a grid item with a keyword min-height or max-height"},
       {"", "position:absolute", "an absolutely positioned child of a grid container"},
   };
   for (const auto & c : cases) {
@@ -481,17 +542,18 @@ TEST(Grid, Refusals) {
     ASSERT_FALSE(f.cx.refused.features.empty()) << c.grid << c.item;
     EXPECT_EQ(f.cx.refused.features[0], std::string(c.feature) + " (6)") << c.grid << c.item;
   }
-  // Two items of a row whose content would share a baseline; one alone has its fallback alignment.
-  GridPage shared("<div class=g style='grid-template-columns:50px 50px'><div style='align-content:baseline'>X</div>"
-                  "<div style='align-content:baseline'>X</div></div>");
-  ASSERT_EQ(shared.status, GLAY_OK);
-  ASSERT_FALSE(shared.cx.refused.features.empty());
-  EXPECT_EQ(shared.cx.refused.features[0], "align-content: baseline on grid items that share a row (6)");
+  // An item alone in its content baseline group has its fallback alignment.
   GridPage alone("<div class=g style='grid-template-columns:50px 50px;grid-template-rows:60px'><div style='align-content:"
                  "last baseline'><div id=a style='height:20px'></div></div><div></div></div>");
   ASSERT_EQ(alone.status, GLAY_OK);
   EXPECT_TRUE(alone.cx.refused.features.empty()) << alone.cx.refused.features[0];
   EXPECT_EQ(alone.at("#a").y, px(40));
+  // Vertical items align their content along the column they share.
+  GridPage turned("<div class=g style='grid-template-columns:100px'><div style='writing-mode:vertical-rl;align-content:"
+                  "baseline'>X</div><div style='writing-mode:vertical-rl;align-content:baseline'>X</div></div>");
+  ASSERT_EQ(turned.status, GLAY_OK);
+  ASSERT_FALSE(turned.cx.refused.features.empty());
+  EXPECT_EQ(turned.cx.refused.features[0], "align-content: baseline on orthogonal grid items that share a column (6)");
   // Grid placement of a box the grid positions.
   const struct {
     const char * body;

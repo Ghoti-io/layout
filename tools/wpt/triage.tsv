@@ -6,6 +6,7 @@
 #   caller-replaced  the element is a replaced one (an image whose source is not one of the harness's images, a canvas,
 #                    an svg root, an object or embed, a form control) whose intrinsic size the caller supplies, and the harness
 #                    (tools/corpus/answers.c) supplies those of its own images only
+#   browsers-against-text  both pinned browsers do what the page expects and the pinned text says otherwise, which layout follows
 css/css-flexbox/flex-aspect-ratio-img-column-017.html	caller-replaced	an img whose source is a data URL
 css/css-flexbox/flex-base-size-ignores-min-max-width-003.html	caller-replaced	input and textarea form controls
 css/css-flexbox/flex-item-compressible-001.html	caller-replaced	input form controls
@@ -22,3 +23,8 @@ css/css-flexbox/alignment/flex-align-baseline-002.html	default-font	as flex-alig
 css/css-flexbox/alignment/flex-align-baseline-003.html	default-font	as flex-align-baseline-001
 css/css-flexbox/alignment/flex-align-baseline-004.html	default-font	as flex-align-baseline-001
 css/css-flexbox/alignment/multiline-align-self.html	wpt-wrong	a baseline group of a column in a right-to-left vertical container is flush with the cross-start edge (css-align-3, the fallback safe self-start; Firefox); the page has Chromium's, at the other edge
+css/css-grid/grid-model/grid-gutters-and-flex-content-001.html	browsers-against-text	css-grid-2 12.5.1, step 2.3: space the affected tracks have no room for goes into the other spanned tracks (the page has since been changed for one of its two grids)
+css/css-grid/layout-algorithm/grid-intrinsic-width-minmax-tracks-001.html	browsers-against-text	css-grid-2 12.5, step 2: under a max-content constraint an auto minimum is raised by the limited max-content contribution (the page has since been changed to that)
+css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html	browsers-against-text	css-grid-2 12.5.1, step 2.3: the 5 px the second track has no room for goes to the first, below its limit, so the second stays at its limit of 140 px
+css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-002.html	wpt-wrong	a max-content row holds the text of a vertical item in one line (css-grid-2 12.5; Firefox), and free space is shared out from there; the page has Chromium's rows, sized to the item's min-content height
+css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-003.html	browsers-against-text	css-grid-2 10.6: an item whose percentage height depends on a row sized from its items takes no part in baseline alignment

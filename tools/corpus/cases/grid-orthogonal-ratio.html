@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-orthogonal-ratio</title>
+<meta name="spec" content="css-grid-2 #grid-item-sizing; css-sizing-4 #aspect-ratio-automatic; css-writing-modes-4 #orthogonal-flows">
+<meta name="assert" content="an orthogonal grid item with a preferred aspect ratio takes its own block size from its inline one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; }
+.v { writing-mode: vertical-rl; }
+.l { writing-mode: vertical-lr; }
+.box { position: absolute; width: 310px; height: 220px; }
+</style>
+<div class=box style="left:0px;top:0px"><div id=a0 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a0i0 class=v style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:315px;top:0px"><div id=a1 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;place-items:start"><div id=a1i0 class=v style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:630px;top:0px"><div id=a2 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a2i0 class=v style="aspect-ratio:2;justify-self:stretch">XX XX X</div></div></div>
+<div class=box style="left:945px;top:0px"><div id=a3 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a3i0 class=v style="aspect-ratio:2;align-self:stretch">XX XX X</div></div></div>
+<div class=box style="left:0px;top:220px"><div id=a4 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a4i0 class=v style="aspect-ratio:2;place-self:stretch">XX XX X</div></div></div>
+<div class=box style="left:315px;top:220px"><div id=a5 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a5i0 class=v style="aspect-ratio:2;width:60px">XX XX X</div></div></div>
+<div class=box style="left:630px;top:220px"><div id=a6 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a6i0 class=v style="aspect-ratio:2;height:30px">XX XX X</div></div></div>
+<div class=box style="left:945px;top:220px"><div id=a7 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a7i0 class=v style="aspect-ratio:2;max-width:60px">XX XX X</div></div></div>
+<div class=box style="left:0px;top:440px"><div id=a8 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a8i0 class=v style="aspect-ratio:2;max-height:30px">XX XX X</div></div></div>
+<div class=box style="left:315px;top:440px"><div id=a9 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a9i0 class=v style="aspect-ratio:2;min-width:190px">XX XX X</div></div></div>
+<div class=box style="left:630px;top:440px"><div id=a10 class=g style="width:300px;grid-template-columns:auto;justify-content:start;grid-template-rows:80px"><div id=a10i0 class=v style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:945px;top:440px"><div id=a11 class=g style="width:300px;grid-template-columns:auto;justify-content:start;grid-template-rows:80px"><div id=a11i0 class=v style="aspect-ratio:2;width:60px">XX XX X</div></div></div>
+<div class=box style="left:0px;top:660px"><div id=a12 class=g style="width:300px;grid-template-columns:auto;justify-content:start;grid-template-rows:80px"><div id=a12i0 class=v style="aspect-ratio:2;height:30px">XX XX X</div></div></div>
+<div class=box style="left:315px;top:660px"><div id=a13 class=g style="width:300px;grid-template-columns:auto;justify-content:start;grid-template-rows:80px;place-items:center"><div id=a13i0 class=v style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:630px;top:660px"><div id=a14 class=g style="width:300px;grid-template-columns:auto;justify-content:start"><div id=a14i0 class=v style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:945px;top:660px"><div id=a15 class=g style="width:300px;grid-template-columns:auto;justify-content:start"><div id=a15i0 class=v style="aspect-ratio:2;width:60px">XX XX X</div></div></div>
+<div class=box style="left:0px;top:880px"><div id=a16 class=g style="width:300px;grid-template-columns:auto;justify-content:start"><div id=a16i0 class=v style="aspect-ratio:2;height:30px">XX XX X</div></div></div>
+<div class=box style="left:315px;top:880px"><div id=a17 class=g style="width:300px;grid-template-columns:auto;grid-template-rows:auto"><div id=a17i0 class=v style="aspect-ratio:2;height:30px;padding:5px;box-sizing:border-box">XX XX X</div></div></div>
+<div class=box style="left:630px;top:880px"><div id=a18 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px"><div id=a18i0 class=l style="aspect-ratio:2;">XX XX X</div></div></div>
+<div class=box style="left:945px;top:880px"><div id=a19 class=g style="width:300px;grid-template-columns:100px 100px;grid-template-rows:auto"><div id=a19i0 class=v style="aspect-ratio:2;">XX XX X</div><div id=a19i1 style="height:70px">X</div></div></div>
+<div class=box style="left:0px;top:1100px"><div id=a20 class=g style="width:300px;grid-template-columns:100px;grid-template-rows:80px"><div id=a20i0 class=v style="aspect-ratio:1/4;padding:3px">XX XX X</div></div></div>
+<div class=box style="left:315px;top:1100px"><div id=b0 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b0i0 class=v style="aspect-ratio:2;">X</div></div></div>
+<div class=box style="left:630px;top:1100px"><div id=b1 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;place-items:start"><div id=b1i0 class=v style="aspect-ratio:2;">X</div></div></div>
+<div class=box style="left:945px;top:1100px"><div id=b2 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b2i0 class=v style="aspect-ratio:2;align-self:stretch">X</div></div></div>
+<div class=box style="left:0px;top:1320px"><div id=b3 class=g style="width:300px;grid-template-columns:200px;"><div id=b3i0 class=v style="aspect-ratio:2;justify-self:stretch">XX XX X</div></div></div>
+<div class=box style="left:315px;top:1320px"><div id=b4 class=g style="width:300px;grid-template-columns:200px;"><div id=b4i0 class=v style="aspect-ratio:2;width:60px">XX XX X</div></div></div>
+<div class=box style="left:630px;top:1320px"><div id=b5 class=g style="width:300px;grid-template-columns:200px;"><div id=b5i0 class=v style="aspect-ratio:2;max-width:60px">XX XX X</div></div></div>
+<div class=box style="left:945px;top:1320px"><div id=b6 class=g style="width:300px;grid-template-columns:200px;"><div id=b6i0 class=v style="aspect-ratio:2;min-width:290px">XX XX X</div></div></div>
+<div class=box style="left:0px;top:1540px"><div id=b7 class=g style="width:300px;grid-template-columns:200px;"><div id=b7i0 class=v style="aspect-ratio:2;width:50%">XX XX X</div></div></div>
+<div class=box style="left:315px;top:1540px"><div id=b8 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b8i0 class=v style="aspect-ratio:2;width:50%">X</div></div></div>
+<div class=box style="left:630px;top:1540px"><div id=b9 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b9i0 class=v style="aspect-ratio:2;min-height:min-content;max-height:max-content">X</div></div></div>
+<div class=box style="left:945px;top:1540px"><div id=b10 class=g style="width:300px;grid-template-columns:auto;justify-content:start"><div id=b10i0 class=v style="aspect-ratio:2;">XX XX X</div><div id=b10i1 style="">X</div></div></div>
+<div class=box style="left:0px;top:1760px"><div id=b11 class=g style="width:300px;grid-template-columns:auto;justify-content:start;height:80px"><div id=b11i0 class=v style="aspect-ratio:2;">XX XX X</div><div id=b11i1 style="">X</div></div></div>
+<div class=box style="left:315px;top:1760px"><div id=b12 class=g style="width:300px;grid-template-columns:auto;justify-content:start;height:80px"><div id=b12i0 class=v style="aspect-ratio:2;width:60px">XX XX X</div><div id=b12i1 style="">X</div></div></div>
+<div class=box style="left:630px;top:1760px"><div id=b13 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b13i0 class=v style="aspect-ratio:2;justify-self:stretch;max-height:50px">X</div></div></div>
+<div class=box style="left:945px;top:1760px"><div id=b14 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b14i0 class=v style="aspect-ratio:2;overflow:hidden;width:60px">XX XX X</div></div></div>
+<div class=box style="left:0px;top:1980px"><div id=b15 class=g style="width:300px;grid-template-columns:200px;grid-template-rows:80px;"><div id=b15i0 class=v style="aspect-ratio:2;max-width:60px;min-height:50px">X</div></div></div>

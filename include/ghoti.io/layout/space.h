@@ -315,8 +315,18 @@ typedef struct GLAY_TextGroup {
 typedef enum GLAY_FlexBlock {
   GLAY_FLEX_BLOCK_NONE = 0,   ///< A definite `fixed_block` is the used block size, and definite to the box's content.
   GLAY_FLEX_BLOCK_INDEFINITE, ///< A definite `fixed_block` is the used block size, but the box's content sees it as indefinite.
-  GLAY_FLEX_BLOCK_CONTENT     ///< No `fixed_block`: the box's content block size, as if its `height`, `min-height` and `max-height` were initial.
+  GLAY_FLEX_BLOCK_CONTENT,    ///< No `fixed_block`: the box's content block size, as if its `height`, `min-height` and `max-height` were initial.
+  GLAY_FLEX_BLOCK_STRETCH     ///< No `fixed_block`: an automatic `height` is `stretch`, filling `available_block`, held by the box's own `min-height` and `max-height`.
 } GLAY_FlexBlock;
+
+/**
+ * @brief What baseline content-alignment (CSS Box Alignment 3, 9.3) adds to a box's block padding, for its content to
+ * share a baseline with that of other items of its grid row.
+ */
+typedef struct GLAY_BaselineShim {
+  GLAY_Unit start; ///< At the box's own block start (first baselines).
+  GLAY_Unit end;   ///< At its own block end (last baselines).
+} GLAY_BaselineShim;
 
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
@@ -337,6 +347,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Scrollport scrollport;        ///< The nearest scroll container above the box, for an orthogonal flow's fallback (zeroed: none).
   GLAY_TextGroup text_group;         ///< The group alignment in force in the box's block formatting context (zeroed: none).
   uint8_t flex_block;                ///< A ::GLAY_FlexBlock: what the box's flex container asks of its block size (zeroed: nothing).
+  GLAY_BaselineShim baseline_shim;   ///< Block padding the box's grid container adds to its own (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -369,6 +380,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_SCROLLPORT,           ///< Compared for equality: each size's kind, and its value where definite.
   GLAY_FIELD_TEXT_GROUP,           ///< Compared for equality, every member.
   GLAY_FIELD_FLEX_BLOCK,           ///< Compared for equality.
+  GLAY_FIELD_BASELINE_SHIM,        ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

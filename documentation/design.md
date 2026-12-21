@@ -1544,7 +1544,8 @@ a style version that moves is never missed.
 The block mode's dependency report names what it read: the fixed inline size,
 both percentage bases exactly, the available block size exactly when a fill or
 a quirks-mode height read it, and the flow; a flex item's also the fixed block
-size and the `flex_block` mode its container asks for (§14). The initial
+size, the `flex_block` mode its container asks for (§14) and its
+`baseline_shim`. The initial
 containing block's reads the environment.
 
 **Inline formatting contexts** (step 3.3a; CSS 2 §9.2.1.1, §9.2.2.1, §9.4.2,
@@ -5253,11 +5254,28 @@ container's height is definite). Items that share a column under `justify-self: 
 align synthesized baselines, and the column is sized to hold the shifts: the
 line-left edge in a horizontal container, the center in a vertical one, and
 under sideways text the edge at the inline end (in `sideways-lr` Firefox takes
-the other edge). One alone in its column's group has its fallback alignment.
+the other edge). A vertical item has baselines of its own along that axis and
+is aligned by them, in the group of the side its own block start is on. One
+alone in its column's group has its fallback alignment.
 
-A content keyword as a stretched item's `min-height` or `max-height` is its
-content's height, for which it is laid out in the rows' sizing even where every
-row is fixed (Firefox reads it as the initial value).
+`align-content: baseline` on items that share a row (CSS Box Alignment 3, 9.3)
+aligns their content, with that of items aligned themselves: what an item's
+baseline lacks is found from the rows' first layouts and added to its block
+padding through the constraint space (`baseline_shim`), and the items it moves
+are laid out once more before the rows are sized. An item takes part where its
+self-alignment leaves the edge it aligns from at its area's; one with
+`align-self: baseline` is moved whole instead. Firefox does this; Chromium
+parses the value and does nothing.
+
+A stretched item whose `min-height` or `max-height` is a content keyword,
+`fit-content()` or a `calc-size()` is laid out with the area as its available
+block size and the `flex_block` mode `STRETCH` of the constraint space: its
+automatic height is then `stretch`, and its own layout, which alone knows its
+content's height, holds that to the limits. A content keyword is the content's
+height (Firefox reads it as the initial value), and so is `fit-content()`,
+whose two bounds are both that in the block axis (neither browser implements
+it). With a preferred aspect ratio a content keyword is what the ratio gives
+from the other axis where that is definite, never below the content.
 
 An item with a preferred aspect ratio is stretched in the block axis only by an
 explicit `stretch`, and its width is then what that height gives through the
@@ -5272,7 +5290,12 @@ An orthogonal item (CSS Writing Modes 4, 7.3) is as tall as its content makes
 it at the height its rows give: its own inline size is found by a measure in its
 own flow, against its rows where they are fixed or sized and else against the
 initial containing block, and what it asks of the columns is read from a layout
-at that size. It takes part in baseline alignment with a synthesized baseline.
+at that size. Of rows that are not fixed it asks its own min-content and
+max-content sizes, for which a percentage or `stretch` size is automatic; that
+size is of the area once the rows are known. Its preferred aspect ratio gives
+its width from its height. Aligned along a row by its baseline it has a
+synthesized one. Measuring a grid with such an item runs the rows too, under
+each constraint in turn, since its width depends on them.
 Items are measured for the columns against their rows where every one of those
 has a fixed size, so percentages of the area resolve then (CSS Grid 2, 12.1).
 A percentage part of a gutter is zero while the size is found, a container whose
@@ -5283,18 +5306,11 @@ not from the container's own `width`, which a content size does not read.
 A grid fieldset's anonymous content box is the grid container; the rendered
 legend is no item and takes no `justify-items`.
 
-Refused by name until what answers them is built: `subgrid`; an orthogonal item
-with a percentage or `stretch` size, or one in rows that are not fixed where the
-container's height is definite; sticky items; an orthogonal item
-with `aspect-ratio`; `justify-self: baseline` on an orthogonal item that
-shares a column (it has baselines of its own along that axis);
-`align-content: baseline` on items that share a
-row (it pads their content to a common baseline, CSS Box Alignment 3, 9.3);
-`fit-content()` or `calc-size()` as the `min-height` or `max-height` of a
-stretched item, or a content keyword there on a replaced, orthogonal or
-ratio-sized one; a scrolling or contained grid
-container and `margin-trim`; an absolutely positioned child and grid placement
-of an absolutely positioned box; a grid pseudo-element.
+Refused by name until what answers them is built: `subgrid`; sticky items;
+`align-content: baseline` on vertical items that share a column of a horizontal
+grid, or the reverse; a scrolling or contained grid container and `margin-trim`;
+an absolutely positioned child and grid placement of an absolutely positioned
+box; a grid pseudo-element.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell
@@ -5306,8 +5322,8 @@ search where the last one for the same span ended. On an x86-64 desktop,
 Track sizing counts items that lie in the same tracks once, and fails by the
 limit where the spans of the distinct areas of an axis, summed, pass a quarter
 of the cell limit (some two or three seconds of sizing on such a desktop). Its
-passes ask each item at most two measures and two layouts before the grid's
-own layout of it, which the result cache holds to a count linear in the depth
+passes ask each item at most two measures and two layouts (one more of an item
+whose content is moved to a baseline) before the grid's own layout of it, which the result cache holds to a count linear in the depth
 of a nest of grids, and at most quadratic where every level lays its items out
 at a size they did not have.
 

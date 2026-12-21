@@ -1613,6 +1613,26 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   if (x.needed) {
     return report_needed(needs, error);
   }
+  if (glay__size_is_intrinsic(sv[1].kind) || glay__size_is_intrinsic(sv[2].kind)) {
+    /* The width a definite block size gives through a preferred aspect ratio is the box's content width, as its min and
+       max read it (both pinned browsers). */
+    GLAY_Unit wide = through ? through->value : glay_unit_zero();
+    bool has = through && through->kind == GLAY_SIZE_DEFINITE;
+    if (!has && (r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, x.pb, block_pb(&padding, &border, clamped),
+                     &has, &wide, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (has) {
+      const GLAY_Intrinsic carried = {wide, wide};
+      const Limit preferred = lim[0];
+      x.sizes = &carried;
+      if ((r = limits(&x, sv, lim, error)) != GLAY_OK) {
+        return r;
+      }
+      lim[0] = preferred;
+      x.sizes = sizes;
+    }
+  }
   if (through) {
     has_ratio = !lim[0].has && through->kind == GLAY_SIZE_DEFINITE;
     ratio_inline = through->value;
@@ -1824,11 +1844,19 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
     const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error) {
+  return glay__edged_contribution(props, style, cb_flow, basis, basis, block_basis, letter_block, sizes, out, needs, clamped,
+      error);
+}
+
+GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
+    const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
+    GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
   GLAY_Unit zero = glay_unit_zero(), v[2], ratio_inline = glay_unit_zero();
-  const GLAY_Unit * pbasis = basis_of(basis);
+  const GLAY_Unit * pbasis = basis_of(edge_basis);
   bool has_ratio = false, compress;
   Axis x;
   GLAY_Result r;

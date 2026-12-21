@@ -1028,6 +1028,22 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
       return r;
     }
   }
+  for (int a = 0; a < 2; a++) {
+    /* So does an intrinsic keyword as a min or max: the size the axis has with `auto` is through the ratio there. */
+    Ax * x = &s->ax[a];
+    if (!s->has_ratio || !s->ax[1 - a].has_pref || glay__size_is_intrinsic(s->ax[1 - a].sv[0].kind)) {
+      continue;
+    }
+    for (int which = 1; which < 3; which++) {
+      if (glay__size_is_intrinsic(x->sv[which].kind)) {
+        GLAY_Unit v = intrinsic_in(s, a, &s->ax[1 - a].pref);
+        if ((r = calc_axis(s, x, &x->sv[which], &v, error)) != GLAY_OK) {
+          return r;
+        }
+        *(which == 1 ? &x->min : &x->max) = v;
+      }
+    }
+  }
   if (space->letter_block.kind == GLAY_SIZE_DEFINITE) {
     /* An atomic initial letter (CSS Inline 3, Sizing the Initial Letter Box): "if the box has an automatic block size
        (height: auto), then its block size is determined as for an inline initial letter with border-box alignment, and

@@ -136,6 +136,13 @@ typedef struct GLAY_SizeValue {
 GLAY_Result glay__calc_size(const GLAY_SizeValue * sv, GLAY_Unit size, const GLAY_Unit * percent_basis, GLAY_Unit * out,
     bool * clamped, GLAY_Error * error);
 
+/** A content-box size `*out` put through `sv`'s calc-size(), and a block-axis sizing value as a content-box size (block.c,
+    which says what `*definite` and `*content` are). */
+GLAY_Result glay__calc_content(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+GLAY_Result glay__block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error);
+
 /** Read a sizing property of `style`. ::GLAY_ERR_INTERNAL when markup has no value for it, or one layout does not know. */
 GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_SizeValue * out,
     GLAY_Error * error);
@@ -390,6 +397,13 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
     const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
+
+/** glay__inline_contribution() for a box whose margin and padding percentages are of another size than its inline sizes':
+    `edge_basis`, where an orthogonal box's containing block has its inline size and its block size is not known. */
+GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
+    const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
+    GLAY_Error * error);
 
 /**
  * An inline initial letter's border-box size in one axis of `flow` (CSS Inline 3, Sizing the Initial Letter Box): "if

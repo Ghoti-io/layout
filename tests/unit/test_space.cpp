@@ -236,6 +236,8 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->margin_strut.negative = U(1); }, "margin_strut"},
     {[](GLAY_ConstraintSpace * p) { p->text_group.align = GLAY_TEXT_GROUP_CENTER + 1; }, "text_group"},
     {[](GLAY_ConstraintSpace * p) { p->text_group.space = U(-1); }, "text_group"},
+    {[](GLAY_ConstraintSpace * p) { p->baseline_shim.start = U(-1); }, "baseline_shim"},
+    {[](GLAY_ConstraintSpace * p) { p->baseline_shim.end = U(-1); }, "baseline_shim"},
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer.kind = (GLAY_FragmentationKind)4; }, "fragmentainer"},
     {[](GLAY_ConstraintSpace * p) {
        p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
@@ -259,9 +261,9 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   s.available_block.kind = GLAY_SIZE_MAX_CONTENT;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   EXPECT_EQ(glay_space_check(nullptr, nullptr), GLAY_ERR_INVALID);
-  s.flex_block = GLAY_FLEX_BLOCK_CONTENT;
+  s.flex_block = GLAY_FLEX_BLOCK_STRETCH;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
-  s.flex_block = GLAY_FLEX_BLOCK_CONTENT + 1;
+  s.flex_block = GLAY_FLEX_BLOCK_STRETCH + 1;
   e = GLAY_Error{};
   EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "flex_block");
@@ -274,6 +276,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SCROLLPORT), "scrollport");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_TEXT_GROUP), "text_group");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_FLEX_BLOCK), "flex_block");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_BASELINE_SHIM), "baseline_shim");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -406,6 +409,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_TEXT_GROUP, [](GLAY_ConstraintSpace * p, void *) { p->text_group.space = U(1); }, nullptr},
     {GLAY_FIELD_FLEX_BLOCK, [](GLAY_ConstraintSpace * p, void *) { p->flex_block = GLAY_FLEX_BLOCK_INDEFINITE; }, nullptr},
     {GLAY_FIELD_FLEX_BLOCK, [](GLAY_ConstraintSpace * p, void *) { p->flex_block = GLAY_FLEX_BLOCK_CONTENT; }, nullptr},
+    {GLAY_FIELD_BASELINE_SHIM, [](GLAY_ConstraintSpace * p, void *) { p->baseline_shim.start = U(1); }, nullptr},
+    {GLAY_FIELD_BASELINE_SHIM, [](GLAY_ConstraintSpace * p, void *) { p->baseline_shim.end = U(1); }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };
