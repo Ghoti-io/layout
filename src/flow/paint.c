@@ -438,6 +438,9 @@ static bool link_items(Make * m, size_t c, bool * any) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(ch);
     const GMARK_CSS_Value * v = style && !glay_box_anonymous(ch) ? glay__value_single(gmark_css_computed_root(style, m->env->props->order)) : NULL;
     int64_t o = v && (v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER) ? (int64_t)v->number : 0;
+    if (glay__box_out_of_flow(ch) != GLAY_IN_FLOW) {
+      o = 0; /* an absolutely positioned child is painted as `order: 0` among the items (CSS Flexbox 1, 4.1) */
+    }
     if (i == NONE) {
       m->a->free_fn(m->a->ctx, list);
       return true; /* a child with no number of its own: left in tree order */

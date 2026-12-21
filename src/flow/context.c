@@ -2812,6 +2812,8 @@ static GLAY_Result inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, G
   return GLAY_OK;
 }
 
+static GLAY_Box * block_target(GLAY_Context * c, size_t fi);
+
 /* Where an out-of-flow box of frame `fi` goes: where its static position is found (CSS 2 §10.6.4), in the inline box it
    is in, or in the anonymous block box open now, or in the block container's box. It opens and closes no anonymous block
    box and breaks no inline box. */
@@ -2824,6 +2826,11 @@ static GLAY_Result oof_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY
     return inline_target(c, fi, out, error);
   }
   const Frame * bf = &c->frames[c->frames[fi].block];
+  if (bf->flex) {
+    /* A child of a flex container ends the child text sequence before it, positioned or not (CSS Flexbox 1, 4). */
+    *out = block_target(c, fi);
+    return GLAY_OK;
+  }
   *out = bf->anon ? bf->anon : bf->box;
   return GLAY_OK;
 }

@@ -1426,3 +1426,29 @@ TEST(Flex, MarginTrimDoesNotApplyToAFlexContainer) {
   EXPECT_EQ(f.at("#c").h, px(20));
   EXPECT_EQ(f.at("#a").y, px(5));
 }
+
+// CSS Flexbox 1, 4: an absolutely positioned child ends the child text sequence before it.
+TEST(Flex, AnAbsolutelyPositionedChildEndsATextSequence) {
+  FlexPage f("<div class=f id=c style='flex-direction:column'>XX <span style='position:absolute'></span>XX</div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#c").h, px(40));
+}
+
+// CSS Flexbox 1, 4.1: an absolutely positioned child is painted as `order: 0` among the flex items.
+TEST(Flex, AnAbsolutelyPositionedChildsOrderDoesNotOrderItsPainting) {
+  FlexPage f("<div class=f style='height:20px'><div id=a style='order:10'></div><div id=b style='order:5'></div></div>",
+      ".f>div{position:absolute;width:10px;height:10px;top:0;background:red}#b{background:lime}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  GLAY_PaintList * list = nullptr;
+  ASSERT_EQ(glay_context_paint_list(f.cx.c, f.l.result, &list, nullptr), GLAY_OK);
+  std::vector<const void *> painted;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_Box * b = glay_paint_list_item(list, i)->box;
+    if (b && (glay_box_node(b) == f.p.el("#a") || glay_box_node(b) == f.p.el("#b"))) {
+      painted.push_back(glay_box_node(b));
+    }
+  }
+  glay_paint_list_destroy(list);
+  ASSERT_FALSE(painted.empty());
+  EXPECT_EQ(painted.back(), f.p.el("#b"));
+}

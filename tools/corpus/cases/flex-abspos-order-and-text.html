@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-abspos-order-and-text</title>
+<meta name="spec" content="css-flexbox-1 #abspos-items">
+<meta name="assert" content="An absolutely positioned child of a flex container paints as order 0 whatever its order, and ends the text sequence before it.">
+<meta name="hit" content="5 5">
+<meta name="hit" content="5 15">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.o{display:flex;height:20px}.o>div{position:absolute;width:10px;height:10px}
+</style>
+<div class=o><div id=h style="order:10;top:0"></div><div id=l style="order:5;top:0"></div></div>
+<div class=o><div id=m style="order:-1;top:20px"></div><div id=n style="order:-2;top:20px"></div></div>
+<div class=t style="display:flex;flex-direction:column;width:200px">Two <span style="position:absolute"></span>lines</div>
+<div id=after style="width:10px;height:10px"></div>
