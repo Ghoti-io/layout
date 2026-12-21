@@ -49,7 +49,7 @@ struct Face {
   GFNT_Face * face = nullptr;
   explicit Face(const std::string & path) {
     if (gfnt_blob_create_file(path.c_str(), nullptr, nullptr, &blob, nullptr) != GFNT_OK || !load()) {
-      ADD_FAILURE() << path << " cannot be loaded: run tests/data/math-fonts/fetch.sh";
+      ADD_FAILURE() << path << " cannot be loaded: run tools/math-fonts/fetch.sh";
     }
   }
   explicit Face(std::vector<uint8_t> file) : bytes(std::move(file)) {

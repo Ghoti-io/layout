@@ -20,7 +20,7 @@
 
 // What MathML Core takes from a font (src/math/font.c). The values are worked by hand from the fonts' own numbers, which
 // fontTools prints: at 1,000 px a font of 1,000 units to the em has one unit to the pixel. The fonts are STIX Two Math and
-// the web-platform-tests' math fonts, each of which has one large value (tests/data/math-fonts/FONTS), and fonts made here.
+// the web-platform-tests' math fonts, each of which has one large value (tools/math-fonts/FONTS), and fonts made here.
 
 extern "C" {
 #include "../../src/math/font_internal.h"

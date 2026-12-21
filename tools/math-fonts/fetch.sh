@@ -29,7 +29,7 @@
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../../.." && pwd)
+root=$(cd "$here/../.." && pwd)
 dest="$root/third_party/fonts/math"
 commit=$(cat "$root/tools/fonts/WPT_COMMIT")
 
