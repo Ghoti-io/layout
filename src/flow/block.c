@@ -4582,13 +4582,14 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
         bool has = first_last ? cb.has_last : cb.has_first;
         l->baselines.has_first = true;
         l->baselines.first = glay_unit_add(at.block_offset, has ? (first_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
-        l->baseline_source.first = first_last ? cs.last : cs.first;
+        /* (a synthesized baseline is of no text, whatever the item holds along its other axis) */
+        l->baseline_source.first = !has ? NULL : first_last ? cs.last : cs.first;
       }
       if (i == last_item) {
         bool has = last_last ? cb.has_last : cb.has_first;
         l->baselines.has_last = true;
         l->baselines.last = glay_unit_add(at.block_offset, has ? (last_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
-        l->baseline_source.last = last_last ? cs.last : cs.first;
+        l->baseline_source.last = !has ? NULL : last_last ? cs.last : cs.first;
       }
     }
     inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), it.margin[1], &l->clamped),

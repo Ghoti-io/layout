@@ -385,6 +385,17 @@ TEST(Grid, OrthogonalItems) {
   EXPECT_EQ(f.at("#t").y - f.at("#c").y, px(84 + 80));
 }
 
+// An inline grid or flex box whose first item is orthogonal has a synthesized baseline, at the item's bottom, and it is
+// aligned as one of no text: the line is as tall as its ascent and the strut's descent.
+TEST(Grid, SynthesizedBaselineOfAnAtomicContainer) {
+  for (const char * d : {"inline-grid;grid-template-rows:60px", "inline-flex"}) {
+    GridPage f("<div id=a>X<div style='display:" + std::string(d) +
+               ";height:60px'><div style='writing-mode:vertical-rl'>XX XX</div></div></div>");
+    ASSERT_EQ(f.status, GLAY_OK) << d;
+    EXPECT_EQ(f.at("#a").h, px(64)) << d;
+  }
+}
+
 // Percentages of a gutter are zero while a size is found, so calc()'s fixed part is in it; a size through a ratio holds
 // the content; a content size counts no repetitions from the box's own width; items are measured against fixed rows.
 TEST(Grid, ContentSizes) {
