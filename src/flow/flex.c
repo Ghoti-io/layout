@@ -272,7 +272,7 @@ static uint64_t factor(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Propert
    (CSS Flexbox 1, 4.5: "for main-axis scroll containers the automatic minimum size is zero"); `clip` and `visible` are
    non-scrollable (CSS Overflow 3, "non-scrollable overflow value"). `main_inline` says the main axis is the container's
    inline axis, which `flow` (the container's) maps to a physical axis. */
-static bool scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+bool glay__scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     bool main_inline) {
   GMARK_CSS_Property_Id id = gmark_css_flow_axis(flow, main_inline) == GMARK_CSS_AXIS_HORIZONTAL ? props->overflow_x : props->overflow_y;
   const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, id));
@@ -671,7 +671,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     it->collapsed = vis && glay__is_keyword(vis, "collapse") &&
                     !glay__legacy_box(props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
   }
-  it->scroll_block = scroll_overflow(props, style, &in->flow, false) && !glay__box_fieldset(it->box); /* (its content box scrolls) */
+  it->scroll_block = glay__scroll_overflow(props, style, &in->flow, false) && !glay__box_fieldset(it->box); /* (its content box scrolls) */
   const bool legacy = glay__legacy_box(props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
   /* A legacy box's items grow and shrink by `-webkit-box-flex` alone; `flex-grow` and `flex-shrink` have no effect. */
   it->grow = factor(style, legacy ? props->box_flex : props->flex_grow, 0);
@@ -762,7 +762,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
      axis is the item's content height, which is not held to its specified or max size (it is the automatic size, CSS Sizing 3). */
   /* A legacy box's items have no automatic minimum (both pinned browsers, webkit-box-item-shrink). */
   s->auto_min = !legacy && (sv.kind == GLAY_SV_AUTO || rd.unresolved_stretch) &&
-                !scroll_overflow(props, style, &in->flow, main_is_inline(f));
+                !glay__scroll_overflow(props, style, &in->flow, main_is_inline(f));
   if (fits) {
     legacy_fit(f, in, it, s);
   }

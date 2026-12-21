@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-placement-names</title>
+<meta name="spec" content="css-grid-2 #line-placement; css-grid-2 #implicit-named-lines">
+<meta name="assert" content="named lines, spans to names and missing names resolve against the explicit and implicit lines.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=a class=g style='grid-template-rows: repeat(2,20px); grid-template-columns: [c] 20px [b a] 30px [c] 40px [a] 50px [c]; grid-auto-columns: 10px; grid-auto-rows: 20px'><div id=a0 style='grid-column:a;grid-row:1'></div><div id=a1 style='grid-column:c 2 / span a;grid-row:2'></div><div id=a2 style='grid-column: span c / c -1;grid-row:3'></div><div id=a3 style='grid-column: a 3 / auto;grid-row:4'></div><div id=a4 style='grid-column: auto / -3 c;grid-row:5'></div><div id=a5 style='grid-column: span zz / 2;grid-row:6'></div><div id=a6 style='grid-column: 2 / span zz;grid-row:7'></div><div id=a7 style='grid-column: -4 a / span 1;grid-row:8'></div></div>
+<div id=b class=g style='grid-template-rows: repeat(2, [r] 20px [s]); grid-template-columns: repeat(3, [x] 30px); grid-auto-rows:20px; grid-auto-columns: 25px'><div id=b0 style='grid-column:x 2;grid-row:r 2'></div><div id=b1 style='grid-column: span x 2 / 4; grid-row: s'></div><div id=b2 style='grid-column: span 2; grid-row: nothing'></div></div>
+

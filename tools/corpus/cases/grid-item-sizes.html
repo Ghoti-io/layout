@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-sizes</title>
+<meta name="spec" content="css-grid-2 #grid-item-sizing; css-grid-2 #item-margins">
+<meta name="assert" content="an item of automatic size fills its area less its margins, held by its min and max; a sized one sits at the start.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+.g { grid-template-columns: 100px 100px; grid-template-rows: 50px 50px; gap: 4px 8px; padding: 3px; border: 1px solid }
+</style>
+<div id=a class=g style=''><div id=a0 style='margin: 1px 2px 3px 4px'></div><div id=a1 style='width: 30px; height: 10px'></div><div id=a2 style='min-height: 70px; max-width: 60px'></div><div id=a3 style='max-height: 20px; min-width: 150px; padding: 2px; border: 3px solid'></div></div>
+<div id=b class=g style='direction: rtl'><div id=b0 style='width: 30px'></div><div id=b1 style=''></div><div id=b2 style='margin-left: 10%; margin-top: 10%; width: 50%; height: 50%'></div><div id=b3 style='box-sizing: border-box; padding: 5px; min-height: 80px'></div></div>
+<div id=c class=g style='writing-mode: vertical-rl; width: auto; height: 300px'><div id=c0 style=''></div><div id=c1 style='height: 30px'></div><div id=c2 style='margin-left: 6px'></div></div>
+<div id=d class=g style=''><div id=d0 style='position: relative; left: 10%; top: 50%'></div><div id=d1 style='height: 100%'></div><div id=d2 style='width: 200%'></div></div>
+

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-repeat-fill</title>
+<meta name="spec" content="css-grid-2 #auto-repeat; css-grid-2 #collapsed-track">
+<meta name="assert" content="auto-fill and auto-fit count against the width, a max-width and a min-width, with gaps, and auto-fit collapses empty tracks.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+.g { grid-auto-rows: 10px; column-gap: 10px; row-gap: 2px }
+</style>
+<div id=a class=g style='grid-template-columns: repeat(auto-fill, 90px)'><div id=a0 style=''></div><div id=a1 style='grid-column: -2'></div><div id=a2 style=''></div></div>
+<div id=b class=g style='grid-template-columns: repeat(auto-fit, 90px)'><div id=b0 style=''></div><div id=b1 style='grid-column: 3'></div><div id=b2 style=''></div></div>
+<div id=c class=g style='grid-template-columns: 30px repeat(auto-fill, [s] 50px 70px) 20px'><div id=c0 style='grid-column: s 2'></div><div id=c1 style='grid-column: -2'></div></div>
+<div id=d class=g style='width: auto; max-width: 250px; grid-template-columns: repeat(auto-fill, 100px)'><div id=d0 style=''></div><div id=d1 style=''></div><div id=d2 style=''></div></div>
+<div id=e class=g style='width: max-content; min-width: 250px; grid-template-columns: repeat(auto-fill, 100px)'><div id=e0 style=''></div><div id=e1 style=''></div><div id=e2 style=''></div></div>
+<div id=f class=g style='width: max-content; max-width: 350px; grid-template-columns: repeat(auto-fill, 100px)'><div id=f0 style=''></div><div id=f1 style=''></div><div id=f2 style=''></div></div>
+<div id=h class=g style='height: 100px; grid-template-rows: repeat(auto-fit, 30px); grid-template-columns: 30px'><div id=h0 style=''></div><div id=h1 style='grid-row: 3'></div></div>
+<div id=i class=g style='max-height: 75px; grid-template-rows: repeat(auto-fill, 30px); grid-template-columns: 30px'><div id=i0 style='grid-row: -2'></div></div>
+<div id=j class=g style='min-height: 75px; grid-template-rows: repeat(auto-fill, 30px); grid-template-columns: 30px'><div id=j0 style='grid-row: -2'></div></div>
+<div id=k class=g style='width: max-content; grid-template-columns: repeat(auto-fill, 100px)'><div id=k0 style=''></div><div id=k1 style=''></div></div>
+<div id=l class=g style='grid-template-columns: repeat(auto-fit, 100px)'><div id=l0 style='grid-column: span 2 / -1'></div><div id=l1 style=''></div></div>
+

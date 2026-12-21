@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-baseline</title>
+<meta name="spec" content="css-grid-2 #grid-baselines; css-align-3 #baseline-export">
+<meta name="assert" content="the baseline of a grid container comes from the items of its first or last row that holds any.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=rv2><div id=v2 style='display:inline-block'><div style='display:grid;grid-template-columns:repeat(2,40px);grid-auto-rows:30px'><div style='padding-top:7px'>X</div><div></div></div></div>X</div>
+<div id=rv3><div id=v3 style='display:inline-block'><div style='display:grid;grid-template-columns:repeat(2,40px);grid-auto-rows:30px'><div></div><div></div><div style='padding-top:7px'>X</div></div></div>X</div>
+<div id=rv5><div id=v5 style='display:inline-block'><div style='display:grid;grid-template-columns:repeat(2,40px);grid-auto-rows:30px'><div></div><div style='padding-top:7px'>X</div><div style='padding-top:7px'>X</div></div></div>X</div>
+<div id=rv6><div id=v6 style='display:inline-block'><div style='display:grid;grid-template-columns:repeat(1,40px);grid-auto-rows:30px'><div></div><div style='padding-top:7px'>X</div></div></div>X</div>
+<div id=rva><div id=va style='display:inline-block'><div style='display:grid;grid-template-columns:repeat(1,40px);grid-auto-rows:30px'><div></div><div></div><div style='padding-top:7px'>X</div></div></div>X</div>
+<div style='display:flex;align-items:last baseline'><div style='display:grid;grid-template-columns:40px 40px;grid-auto-rows:30px' id=fb><div></div><div style='padding-top:7px'>X</div><div></div><div></div></div><div id=big2 style='font-size:40px'>X</div></div>

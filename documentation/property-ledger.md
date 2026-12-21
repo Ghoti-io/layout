@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 257 |
+| implemented | 267 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -424,22 +424,22 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `glyph-orientation-vertical` | css-writing-modes | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `grid` | css-grid | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `grid-area` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `grid-auto-columns` | css-grid | layout | 6 | - | refused | yes |  |
-| `grid-auto-flow` | css-grid | layout | 6 | - | refused |  |  |
-| `grid-auto-rows` | css-grid | layout | 6 | - | refused | yes |  |
+| `grid-auto-columns` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
+| `grid-auto-flow` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
+| `grid-auto-rows` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
 | `grid-column` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `grid-column-end` | css-grid | layout | 6 | - | refused |  |  |
+| `grid-column-end` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-column-gap` | css-gaps | layout | 6,7 | - | refused | yes | alias of `column-gap`. gaps of flex, grid (6) and multi-column (7) |
-| `grid-column-start` | css-grid | layout | 6 | - | refused |  |  |
+| `grid-column-start` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-gap` | css-gaps | shorthand | - | - |  | yes | alias of `gap`. an alias of a shorthand markup expands |
 | `grid-row` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
-| `grid-row-end` | css-grid | layout | 6 | - | refused |  |  |
+| `grid-row-end` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-row-gap` | css-gaps | layout | 6,7 | - | refused | yes | alias of `row-gap`. gaps of flex, grid (6) and multi-column (7) |
-| `grid-row-start` | css-grid | layout | 6 | - | refused |  |  |
+| `grid-row-start` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-template` | css-grid | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `grid-template-areas` | css-grid | layout | 6 | - | refused |  |  |
-| `grid-template-columns` | css-grid | layout | 6 | - | refused | yes |  |
-| `grid-template-rows` | css-grid | layout | 6 | - | refused | yes |  |
+| `grid-template-areas` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
+| `grid-template-columns` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
+| `grid-template-rows` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
 | `hanging-punctuation` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout-inline hangs it (1b, built); layout passes its block container's value (3) |
 | `height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `hyphenate-character` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |

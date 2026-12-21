@@ -76,6 +76,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id position;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, wrap_before, wrap_after;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
+  GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
+      grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
@@ -250,7 +252,8 @@ typedef enum GLAY_RubyRole {
 
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
-  bool flex; ///< A ::GLAY_DISPLAY_FLOW_ROOT box whose inside is a flex formatting context (flex.c).
+  bool flex; ///< A ::GLAY_DISPLAY_FLOW_ROOT box whose inside is a flex or grid formatting context: its children are items.
+  bool grid; ///< And that context is a grid one (grid.c).
   GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 5).
@@ -513,8 +516,9 @@ typedef struct GLAY_BlockModeData {
       margin, border, padding, size, aspect ratio or transform of its own. */
   bool embedded;
   const GLAY_ViewportData * viewport; ///< Whose overflow went to the viewport (that box's own is laid out as `visible`).
-  /** A flex container's mode: the box is a block box's, its content laid out by flex.c. */
+  /** A flex or grid container's mode: the box is a block box's, whose children are items, laid out by flex.c or, */
   bool flex;
+  bool grid; ///< with `flex` set too, by grid.c.
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {
@@ -968,6 +972,7 @@ typedef struct GLAY_OofSolve {
   const GLAY_Environment * environment;
   bool absolute, fixed;    ///< Which boxes it is the containing block of.
   bool scrolls;            ///< What passes the containing block's end sides can be scrolled to.
+  bool grid_cb;            ///< The holder is a grid container, whose grid areas placement properties name (CSS Grid 2, 9).
   bool viewport;           ///< It is the initial containing block, whose fixed boxes are fixed to the viewport.
   void * user;
   GLAY_OofRefuseFn refuse;

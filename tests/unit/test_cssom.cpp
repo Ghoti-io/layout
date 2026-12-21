@@ -217,7 +217,7 @@ TEST(Cssom, AnElementWithNoBoxHasTheComputedValue) {
 }
 
 TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
-  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:grid}", false, false);
+  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:table}", false, false);
   d.lay();
   EXPECT_EQ(d.read("#g", "width"), kUnsupported);
   EXPECT_EQ(d.read("#a", "width"), kUnsupported);
@@ -225,16 +225,28 @@ TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
 }
 
 TEST(Cssom, ARefusedPropertyLeavesTheOthersReadable) {
-  Doc d("<div id=g></div>", "#g{display:grid;color:rgb(1,2,3);min-width:5px}", false, false);
+  Doc d("<div id=g></div>", "#g{display:table;color:rgb(1,2,3);min-width:5px}", false, false);
   d.lay();
-  // Layout's refusals are of used values, one property each: the grid's tracks and, the box not being built, its
-  // sizes and margins. A shorthand holding one is refused with it.
-  for (const char * name : {"grid-template-rows", "grid-template-columns", "width", "margin-left", "margin"}) {
+  // Layout's refusals are of used values, one property each: the box not being built, its sizes and margins. A
+  // shorthand holding one is refused with it.
+  for (const char * name : {"width", "margin-left", "margin"}) {
     EXPECT_EQ(d.read("#g", name), kUnsupported) << name;
   }
-  EXPECT_EQ(d.read("#g", "display"), "grid");
+  EXPECT_EQ(d.read("#g", "display"), "table");
   EXPECT_EQ(d.read("#g", "color"), "rgb(1, 2, 3)");
   EXPECT_EQ(d.read("#g", "min-width"), "5px");
+}
+
+// A grid container's tracks resolve to its used track sizes, which are not reported yet: they are refused, not
+// answered with the computed list. Its box is read as any other's, and on a box that is no grid the list is computed.
+TEST(Cssom, AGridContainersTracksAreUnsupported) {
+  Doc d("<div id=g></div><div id=b></div>",
+      "#g{display:grid;grid-template-columns:repeat(2,10px)} #b{grid-template-columns:10px}", false, false);
+  d.lay();
+  EXPECT_EQ(d.read("#g", "grid-template-columns"), kUnsupported);
+  EXPECT_EQ(d.read("#g", "grid-template-rows"), kUnsupported);
+  EXPECT_EQ(d.read("#g", "width"), "1280px");
+  EXPECT_EQ(d.read("#b", "grid-template-columns"), "10px");
 }
 
 TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {

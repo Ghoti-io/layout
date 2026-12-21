@@ -89,6 +89,16 @@ font-variation-settings	not-a-length	not-a-length
 font-weight	not-a-length	not-a-length
 font-width	not-a-length	not-a-length
 frame-sizing	not-a-length	not-a-length
+grid-auto-columns	saturate	zero
+grid-auto-flow	not-a-length	not-a-length
+grid-auto-rows	saturate	zero
+grid-column-end	not-a-length	not-a-length
+grid-column-start	not-a-length	not-a-length
+grid-row-end	not-a-length	not-a-length
+grid-row-start	not-a-length	not-a-length
+grid-template-areas	not-a-length	not-a-length
+grid-template-columns	saturate	zero
+grid-template-rows	saturate	zero
 hanging-punctuation	not-a-length	not-a-length
 height	saturate	zero
 hyphenate-character	not-a-length	not-a-length

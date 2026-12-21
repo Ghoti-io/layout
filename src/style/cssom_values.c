@@ -553,8 +553,14 @@ GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const
   else if (what.code == CODE_TRANSFORM) {
     st = transform_value(s, e, style, applies, &t);
   }
-  else if (e && style && what.code != CODE_GRID) {
-    /* A grid container's tracks are a later step's: it is refused, and has no entry's answer. */
+  else if (e && style && what.code == CODE_GRID) {
+    /* A grid container's tracks resolve to its used track sizes, which are not reported yet; on any other box the
+       computed value is the resolved one. */
+    if (glay__is_keyword(computed(style, s->props.display), "grid")) {
+      st = GMARK_CSS_E_UNSUPPORTED;
+    }
+  }
+  else if (e && style) {
     st = box_value(s, e, what, applies, &t);
   }
   gmark_css_computed_free(made);

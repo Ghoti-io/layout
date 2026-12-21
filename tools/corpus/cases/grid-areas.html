@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-areas</title>
+<meta name="spec" content="css-grid-2 #grid-template-areas-property; css-grid-2 #implicit-named-areas">
+<meta name="assert" content="named areas make the explicit grid and its -start and -end lines; lines named that way make an area.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div id=a class=g style='grid-template-areas: "h h h" "n m ." "f f f"; grid-template-rows: 20px 30px; grid-template-columns: 50px 60px; grid-auto-rows: 15px; grid-auto-columns: 70px'><div id=a0 style='grid-area:f'></div><div id=a1 style='grid-area:m'></div><div id=a2 style='grid-area:h'></div><div id=a3 style='grid-area:n'></div><div id=a4 style='grid-column: m-start / -1; grid-row: h-end'></div><div id=a5 style='grid-area: f / n / f / m'></div></div>
+<div id=b class=g style='grid-template-columns: [q-start] 40px [q-end] 40px; grid-template-rows: [x q-start] 25px 25px [q-end]'><div id=b0 style='grid-area:q'></div><div id=b1 style='grid-column:q; grid-row: 2'></div></div>
+

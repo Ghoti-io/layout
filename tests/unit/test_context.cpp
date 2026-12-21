@@ -1389,7 +1389,6 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
   } cases[] = {
       {"display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
       {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
-      {"display:grid", "display: grid (6)"},
       {"display:inline-grid", "display: inline-grid (6)"},
       {"display:table", "display: table (7)"},
       {"display:inline-table", "display: inline-table (7)"},

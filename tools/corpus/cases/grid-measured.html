@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-measured</title>
+<meta name="spec" content="css-grid-2 #auto-repeat; css-sizing-3 #cyclic-percentage-contribution">
+<meta name="assert" content="auto repetitions of a grid measured for its contribution, where a percentage max-width is none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+
+</style>
+<div style='width:600px'><div style='display:inline-block'><div id=a style='display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;max-width:50%'><div id=a0 style='grid-column:-2'></div></div></div></div><div style='width:600px'><div style='display:flex'><div><div id=b style='display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;max-width:50%'><div id=b0 style='grid-column:-2'></div></div></div></div></div><div style='width:600px'><div style='display:inline-block'><div id=c style='display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;min-width:50%'><div id=c0 style='grid-column:-2'></div></div></div></div><div style='display:inline-block'><div id=e style='display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;max-width:300px'><div id=e0 style='grid-column:-2'></div></div></div><div style='width:600px'><div style='display:inline-block'><div id=f style='display:grid;grid-template-columns:repeat(auto-fill,100px);grid-auto-rows:10px;width:100%'><div id=f0 style='grid-column:-2'></div></div></div></div>

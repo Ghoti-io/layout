@@ -4695,7 +4695,7 @@ margin is solved, and where the box is wider than its containing block the end
 one is the negative remainder, as in Chromium (Firefox answers 0).
 
 A grid container's `grid-template-rows` and `grid-template-columns` are
-`GMARK_CSS_E_UNSUPPORTED` until grid layout is built, and so is every used
+`GMARK_CSS_E_UNSUPPORTED` until the used track sizes are reported, and so is every used
 value of an element layout did not build: one the reporting form refused or
 under one, and one in contents a box skips (`content-visibility`, a closed
 `details`). CSSOM's resolved values are of elements "being rendered", which
@@ -4737,9 +4737,9 @@ is painted.
 
 ## 14. Flex and grid
 
-This section holds the decisions flex and grid are built to. **Grid is not
-built yet:** `grid` and `inline-grid` are refused by
-name (§9). **Flex is built in part:** a `display: flex` container with in-flow
+This section holds the decisions flex and grid are built to. **Grid is built in
+part** (see "Grid: what is built" below); `inline-grid` is refused by
+name a `display: flex` container with in-flow
 children, in one line or several (`flex-wrap`, `flex-flow`, `align-content`,
 `row-gap` and `column-gap`, `order`, `wrap-before` and `wrap-after`, collapsed
 items; see "Several lines" below), in every `flex-direction`, writing mode and direction, with
@@ -5095,9 +5095,39 @@ block-level boxes of its own yet), `-webkit-box` on a pseudo-element, as `flex`
 on one, and preserved white space at the start of an anonymous item (where the
 browsers differ).
 
+**Grid: what is built.** A `display: grid` box defines and places its grid:
+`grid-template-columns`, `-rows` and `-areas` with line names, `repeat()` with a
+count, `auto-fill` or `auto-fit`, the implicit line names of areas, every form of
+the placement properties, `grid-auto-flow` and `grid-auto-rows` and `-columns`,
+`order`, and gaps. Placement is data over data (`src/flow/grid_place.c`): it
+reads line names and each item's lines and writes each item's tracks. Tracks of
+a fixed length are sized; an item is laid out in its area, its width as a block's
+there and, with an automatic height, stretched to it; the container's baselines
+are those of CSS Grid 2, `#grid-baselines` (both pinned browsers synthesize the
+first baseline from the first item even where a later item of its row has one;
+the text is followed).
+
+Refused by name until what answers them is built: a track sized by its content, a
+flex factor, a percentage or a growing `minmax()`; a percentage gap; `subgrid`;
+the box alignment properties on the container or an item; auto margins on an
+item; replaced, orthogonal and sticky items and `aspect-ratio`; keyword sizes of
+an item; a scrolling or contained grid container and `margin-trim`; an
+absolutely positioned child and grid placement of an absolutely positioned box;
+a grid fieldset and a grid pseudo-element; and `repeat(auto-fill)` with a
+percentage `min-width` or `max-width` where the grid is not a stretched block,
+whose size a measure of it could not read.
+
+Placement allocates one bit a cell of the implicit grid and is held to
+`max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell
+limit, past which the layout fails by the limit. Dense packing resumes each
+search where the last one for the same span ended. On an x86-64 desktop,
+60,000 items are placed in under 10 ms where their spans are alike, and
+16,000 items of mixed spans densely packed in about 110 ms.
+
 **The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),
-at Chromium's limit of 10,000,000 tracks each way from the explicit grid, with a
-diagnostic (Firefox clamps at 10,000). The limits `max_grid_tracks` and
+at Chromium's limit of 10,000,000 tracks each way from the explicit grid
+(Firefox clamps at 10,000); a diagnostic for a clamped grid is planned and not
+yet raised. The limits `max_grid_tracks` and
 `max_grid_cells` (§8) still apply to the clamped grid. Where the explicit grid
 has no tracks and every item lies before its one line, the implicit grid runs
 to that line, as the specification has it (and Firefox does); Chromium keeps

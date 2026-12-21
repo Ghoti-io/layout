@@ -633,6 +633,20 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
       return r;
     }
   }
+  if (s->grid_cb) {
+    const GMARK_CSS_Property_Id lines[4] = {
+        props->grid_row_start, props->grid_row_end, props->grid_column_start, props->grid_column_end};
+    const GMARK_CSS_Computed_Style * own = (const GMARK_CSS_Computed_Style *)glay_box_style(e->box);
+    for (int i = 0; own && i < 4; i++) {
+      const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(own, lines[i]));
+      if (v && !glay__is_keyword(v, "auto")) {
+        if ((r = s->refuse(s->user, e->box, "grid placement of an absolutely positioned box", "6", error)) != GLAY_OK) {
+          return r;
+        }
+        break;
+      }
+    }
+  }
   for (const GLAY_Box * p = glay_box_parent(e->box); p; p = glay_box_parent(p)) {
     if (!glay_box_anonymous(p)) {
       items = (const GMARK_CSS_Computed_Style *)glay_box_style(p);

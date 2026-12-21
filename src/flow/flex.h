@@ -73,6 +73,10 @@ typedef struct GLAY_Flex GLAY_Flex;
 GLAY_Result glay__flex_gap(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis,
     GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 
+/** Whether a box of `style` is a scroll container in the axis `main_inline` names of `flow`. */
+bool glay__scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    bool main_inline);
+
 /** Run the algorithm on from where `*state` (NULL at first) is: `*waiting` when an item was asked for, else it is done. */
 GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, bool * waiting,
     GLAY_Error * error);

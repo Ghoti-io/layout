@@ -1,0 +1,219 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * CSS Grid Layout 2: grid definition (7), placement (8) and the layout of a grid whose used tracks all have a fixed
+ * size (design.md section 14). Three parts:
+ *
+ * * grid_tracks.c turns the computed track lists, `grid-template-areas` and the `grid-auto-*` lists of one axis into a
+ *   GLAY_GridAxis: the explicit tracks and their sizing functions, the line names, the areas' line names.
+ * * grid_place.c resolves line-based placement and runs the auto-placement algorithm over data only (no styles).
+ * * grid.c is the container's algorithm: it places the items, sizes the tracks, and lays each item out in its area.
+ *
+ * Tracks and lines are in the container's logical axes: axis 0 is the columns (inline), axis 1 the rows (block).
+ * A line number is relative to the first explicit line, 0.
+ */
+
+#ifndef GHOTI_IO_GLAY_GRID_H
+#define GHOTI_IO_GLAY_GRID_H
+
+#include <ghoti.io/layout/macros.h>
+
+#include "flex.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** The furthest a line may lie outside the explicit grid: the implicit grid is clamped here (CSS Grid 2, #overlarge-grids;
+    Chromium's limit). The track and cell limits still apply to what is left. */
+#define GLAY_GRID_LINE_LIMIT ((int64_t)10000000)
+
+/* ---- line names ---- */
+
+/** One name on one line. The bytes are not NUL-terminated and belong to whoever added them. */
+typedef struct GLAY_GridName {
+  const char * name;
+  uint32_t length;
+  int32_t line;
+} GLAY_GridName;
+
+/** The named lines of one axis: after glay__grid_names_sort(), by name and then line, each pair once. */
+typedef struct GLAY_GridNames {
+  GLAY_GridName * at;
+  size_t count, capacity;
+} GLAY_GridNames;
+
+/** Add `name` on `line`; ::GLAY_ERR_LIMIT past `limit` entries. */
+GLAY_Result glay__grid_names_add(const GLAY_Allocator * a, GLAY_GridNames * names, const char * name, size_t length,
+    int32_t line, uint64_t limit, GLAY_Error * error);
+void glay__grid_names_sort(GLAY_GridNames * names);
+void glay__grid_names_free(const GLAY_Allocator * a, GLAY_GridNames * names);
+
+/** The lines of one axis's explicit grid: `explicit_tracks` tracks, lines 0 to `explicit_tracks`, some named. */
+typedef struct GLAY_GridLines {
+  uint32_t explicit_tracks;
+  GLAY_GridNames names;
+} GLAY_GridLines;
+
+/* ---- placement ---- */
+
+typedef enum {
+  GLAY_GRID_LINE_AUTO = 0, ///< `auto`.
+  GLAY_GRID_LINE_NUMBER,   ///< `<integer> <custom-ident>?`: `n` (not 0), and `name` (NULL: none).
+  GLAY_GRID_LINE_SPAN,     ///< `span`: `n` at least 1, and `name` (NULL: none).
+  GLAY_GRID_LINE_IDENT     ///< `<custom-ident>` alone.
+} GLAY_GridLineKind;
+
+typedef struct GLAY_GridLine {
+  uint8_t kind;
+  int64_t n;
+  const char * name;
+  uint32_t length;
+} GLAY_GridLine;
+
+/** An item's four placement properties: `start[axis]` and `end[axis]`, axis 0 the columns. */
+typedef struct GLAY_GridItemLines {
+  GLAY_GridLine start[2], end[2];
+} GLAY_GridItemLines;
+
+/** A grid area in tracks of the implicit grid, per axis: [start, end). */
+typedef struct GLAY_GridArea {
+  int32_t start[2], end[2];
+} GLAY_GridArea;
+
+/** The implicit grid: its tracks per axis, and how many of them lie before the explicit grid. */
+typedef struct GLAY_GridExtent {
+  uint32_t tracks[2], before[2];
+} GLAY_GridExtent;
+
+/**
+ * Place `count` items, given in order-modified document order (CSS Grid 2, 8.3 to 8.5), into `areas` and `*extent`.
+ * `column_flow` is `grid-auto-flow: column`, `dense` its `dense`. ::GLAY_ERR_LIMIT when an axis needs more than
+ * `max_tracks` tracks, or the grid more than `max_cells` cells, or placing needs more work than a multiple of
+ * `max_cells`.
+ */
+GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines lines[2], const GLAY_GridItemLines * items,
+    size_t count, bool column_flow, bool dense, uint64_t max_tracks, uint64_t max_cells, GLAY_GridArea * areas,
+    GLAY_GridExtent * extent, GLAY_Error * error);
+
+/* ---- tracks ---- */
+
+typedef enum {
+  GLAY_BREADTH_LENGTH = 0,  ///< A `<length-percentage>` (`value`).
+  GLAY_BREADTH_AUTO,
+  GLAY_BREADTH_MIN_CONTENT,
+  GLAY_BREADTH_MAX_CONTENT,
+  GLAY_BREADTH_FLEX         ///< `<flex>`: `value` is the dimension.
+} GLAY_BreadthKind;
+
+/** A track sizing function (CSS Grid 2, 7.2): minimum and maximum, or `fit-content(max)`. */
+typedef struct GLAY_GridSizing {
+  uint8_t min_kind, max_kind;
+  bool fit_content;
+  const GMARK_CSS_Value * min, * max;
+} GLAY_GridSizing;
+
+/** One axis of the explicit grid. */
+typedef struct GLAY_GridAxis {
+  GLAY_GridLines lines;
+  GLAY_GridSizing * sizing;      ///< Every sizing function the axis reads,
+  size_t sizing_count, sizing_capacity;
+  uint32_t * track;              ///< `template_tracks` indices into `sizing`: the tracks of the track list, repeat() expanded.
+  uint32_t template_tracks;
+  uint32_t * automatic;          ///< The `grid-auto-*` list, indices into `sizing`.
+  uint32_t automatic_count;
+  uint32_t fit_from, fit_to;     ///< The tracks of a `repeat(auto-fit, ...)`, which collapse when empty.
+  char * strings;                ///< The area line names' bytes.
+  bool subgrid;                  ///< The track list is `subgrid` (nothing else is read).
+} GLAY_GridAxis;
+
+/** What counting an auto repetition reads of the container in one axis (CSS Grid 2, 7.2.3.2): its content box's definite
+    size, or else maximum, or else minimum; and the gap. */
+typedef struct GLAY_GridRoom {
+  bool has_size, has_max, has_min;
+  GLAY_Unit size, max, min, gap;
+} GLAY_GridRoom;
+
+/** A named area, its tracks [start, end) per axis. */
+typedef struct GLAY_GridNamedArea {
+  const char * name;
+  uint32_t length;
+  uint32_t start[2], end[2];
+} GLAY_GridNamedArea;
+
+/** Read the two axes: `template_value[axis]` and `auto_value[axis]` the computed `grid-template-*` and `grid-auto-*`,
+    `areas_value` the computed `grid-template-areas`, any of them NULL for its initial value. */
+GLAY_Result glay__grid_axes_read(const GLAY_Allocator * a, const GMARK_CSS_Value * const template_value[2],
+    const GMARK_CSS_Value * const auto_value[2], const GMARK_CSS_Value * areas_value, const GLAY_GridRoom room[2],
+    double zoom, uint64_t max_tracks, uint64_t max_cells, GLAY_GridAxis axis[2], GLAY_Error * error);
+void glay__grid_axis_free(const GLAY_Allocator * a, GLAY_GridAxis * axis);
+
+/** The sizing function of track `index` of the explicit grid (negative, or past it, for an implicit one). */
+const GLAY_GridSizing * glay__grid_sizing(const GLAY_GridAxis * axis, int64_t index);
+
+/* ---- the container ---- */
+
+/** What the container's box gives the algorithm, all in its content box. */
+typedef struct GLAY_GridInput {
+  const GLAY_FlowProps * props;
+  const GLAY_Box * box;
+  GMARK_CSS_Flow flow;
+  GLAY_Unit content_inline;        ///< The content inline size (zero while it is being found, `inline_indefinite`).
+  bool inline_indefinite;
+  const GLAY_Size * content_block; ///< The content block size where it is definite or imposed, or indefinite.
+  GLAY_Unit pb_inline; ///< The inline border and padding, which a `box-sizing: border-box` width includes.
+  GLAY_Unit min_block;
+  bool has_max;
+  GLAY_Unit max_block;
+  const GLAY_Scrollport * scrollport;
+  void (*absorb)(void * user, const GLAY_Dependencies * deps);
+  void * user;
+  bool * clamped;
+} GLAY_GridInput;
+
+typedef struct GLAY_Grid GLAY_Grid;
+
+/** Run the algorithm on from where `*state` (NULL at first) is: `*waiting` when an item was asked for, else it is done. */
+GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_GridInput * in, bool * waiting,
+    GLAY_Error * error);
+/** The feature the run refused, and with `*step` the step that builds it, or NULL: a refused grid places no item. */
+const char * glay__grid_refused(const GLAY_Grid * state, const char ** step);
+size_t glay__grid_count(const GLAY_Grid * state);
+void glay__grid_item(const GLAY_Grid * state, size_t index, GLAY_FlexPlaced * out);
+/** The size of item `index`'s grid area, which its percentage insets are of. */
+void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_Unit * inline_size, GLAY_Unit * block_size);
+/** The item the container's first (or `last`) baseline is taken from (CSS Grid 2, 10.6), and with `*item_last` whether it
+    is that item's last baseline; `(size_t)-1` when there is no item. */
+size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);
+/** The block size of the rows and their gaps. */
+GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
+/** The columns and their gaps: the container's min-content and max-content inline size, where its tracks are fixed (zero
+    where the grid is refused, which its layout reports). */
+GLAY_Result glay__grid_measure(GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Unit * size, GLAY_Error * error);
+void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * state);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_GRID_H

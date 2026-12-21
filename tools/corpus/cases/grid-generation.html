@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-generation</title>
+<meta name="spec" content="css-grid-2 #grid-items; css-display-3 #box-generation">
+<meta name="assert" content="text runs make anonymous items, display contents is transparent, ::before is an item and a grid may hold a grid.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.g { display: grid; width: 400px; margin-bottom: 4px; }
+.g { grid-template-columns: 60px 60px 60px; grid-auto-rows: 25px } #b::before { content: "p"; display: block } .in { display: grid; grid-template-columns: 20px 20px; grid-auto-rows: 10px }
+</style>
+<div id=a class=g>one<div id=a0></div>   <div style='display:contents'><div id=a1 style='float:left'></div>two<span id=a2></span></div></div><div id=b class=g><div id=b0></div><div id=b1 class=in style='grid-column: 3'><div id=b2></div><div id=b3 style='grid-column: 2; grid-row: 2'></div></div></div>

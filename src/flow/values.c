@@ -137,6 +137,16 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"flex-wrap", &p->flex_wrap},
       {"flex-line-count", &p->flex_line_count},
       {"order", &p->order},
+      {"grid-template-rows", &p->grid_template_rows},
+      {"grid-template-columns", &p->grid_template_columns},
+      {"grid-template-areas", &p->grid_template_areas},
+      {"grid-auto-rows", &p->grid_auto_rows},
+      {"grid-auto-columns", &p->grid_auto_columns},
+      {"grid-auto-flow", &p->grid_auto_flow},
+      {"grid-row-start", &p->grid_row_start},
+      {"grid-row-end", &p->grid_row_end},
+      {"grid-column-start", &p->grid_column_start},
+      {"grid-column-end", &p->grid_column_end},
       {"-webkit-box-orient", &p->box_orient},
       {"-webkit-box-direction", &p->box_direction},
       {"-webkit-box-pack", &p->box_pack},
@@ -651,7 +661,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   } later[] = {
       {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out"},
       {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out"},
-      {"grid", "display: grid", "6"},
       {"inline-grid", "display: inline-grid", "6"},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
@@ -675,6 +684,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->feature = NULL;
   out->step = NULL;
   out->flex = false;
+  out->grid = false;
   out->list_item = false;
   out->run_in = false;
   out->ruby = glay__ruby_role_of(props, style);
@@ -721,6 +731,12 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     /* `block flex`: a block-level flex container, which establishes a flex formatting context (CSS Flexbox 1, 3). */
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
     out->flex = true;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "grid")) {
+    /* `block grid`: a block-level grid container (CSS Grid 2, 5). */
+    out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    out->flex = out->grid = true;
     return GLAY_OK;
   }
   if (glay__is_keyword(v, "inline-flex")) {

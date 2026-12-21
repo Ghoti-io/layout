@@ -347,6 +347,9 @@ struct GLAY_Context {
   /* The flex containers' modes, as the block ones: a block box whose content is laid out by flex.c. */
   GLAY_BlockModeData flex_data[3][3];
   GLAY_Mode flex_modes[3][3];
+  /* And the grid containers', whose content grid.c lays out. */
+  GLAY_BlockModeData grid_data[3][3];
+  GLAY_Mode grid_modes[3][3];
   GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */
@@ -1046,6 +1049,11 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->flex_modes[f][i] = c->block_modes[f][i];
       c->flex_modes[f][i].name = "flex";
       c->flex_modes[f][i].ctx = &c->flex_data[f][i];
+      c->grid_data[f][i] = c->flex_data[f][i];
+      c->grid_data[f][i].grid = true;
+      c->grid_modes[f][i] = c->flex_modes[f][i];
+      c->grid_modes[f][i].name = "grid";
+      c->grid_modes[f][i].ctx = &c->grid_data[f][i];
     }
   }
   c->embedded_data = c->block_data[0][2];
@@ -2177,7 +2185,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
     display.kind = GLAY_DISPLAY_FLOW_ROOT;
-    display.flex = false;
+    display.flex = display.grid = false;
     display.list_item = false;
     display.run_in = false;
   }
@@ -2223,6 +2231,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   out->fieldset = fieldset;
   out->legend = legend;
+  if (fieldset && display.grid) {
+    r = refuse(c, n, pseudo, "a grid fieldset", "6", error);
+    goto done;
+  }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
@@ -2271,10 +2283,11 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (display.flex && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT) {
     /* Its text would be its items: a pseudo-element's box holds its text runs directly. */
-    if ((r = refuse(c, n, pseudo, "display: flex on a pseudo-element", "6", error)) != GLAY_OK) {
+    if ((r = refuse(c, n, pseudo, display.grid ? "display: grid on a pseudo-element" : "display: flex on a pseudo-element", "6",
+             error)) != GLAY_OK) {
       goto done;
     }
-    display.flex = false;
+    display.flex = display.grid = false;
   }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
     /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
@@ -2494,6 +2507,7 @@ placed:
   /* An absolutely positioned box establishes an independent formatting context (CSS Display 3, 2.1). */
   out->flex = display.flex;
   out->mode = embedded_root ? &c->embedded_mode
+              : display.grid ? &c->grid_modes[fill][is_root ? 2 : 1]
               : display.flex ? &c->flex_modes[fill][is_root ? 2 : 1]
                              : &c->block_modes[fill][is_root ? 2
                                    : (independent || out->oof || display.kind == GLAY_DISPLAY_FLOW_ROOT ||
