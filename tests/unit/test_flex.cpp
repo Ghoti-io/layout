@@ -662,6 +662,15 @@ TEST(Flex, OrthogonalItemsInAColumnAndInAnIntrinsicContainer) {
   EXPECT_EQ(g.at("#b").w, px(20));
 }
 
+// A row's main size is definite (its inline size), so an orthogonal item flexed to it gives its content's percentages a
+// basis, whatever the container's block size is.
+TEST(Flex, AnOrthogonalItemsFlexedMainSizeIsDefinite) {
+  FlexPage f("<div><div class=f style='writing-mode:vertical-rl;width:auto;height:100px'><div style='writing-mode:"
+             "horizontal-tb;flex-grow:1'><div id=s style='height:100%'></div></div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#s").h, px(100));
+}
+
 // Baseline alignment in a row: an orthogonal item has no baseline along the cross axis and one is synthesized from the
 // bottom of its border box, which the horizontal item's text is aligned to.
 TEST(Flex, OrthogonalItemsTakeASynthesizedBaseline) {

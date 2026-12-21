@@ -1868,7 +1868,7 @@ again:
                   glay_unit_cmp(it->cross, it->blk_at) == 0 && !glay__box_block_dependent(it->box);
           if (!reuse) {
             item_layout(f, step, in, it, it->cross, &block,
-                it->basis_definite || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
+                it->basis_definite || !f->column || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
           }
         }
         else {
@@ -2054,7 +2054,7 @@ again:
         GLAY_Unit block = glay_unit_add(it->target, it->pb_main, in->clamped);
         it->cross = v;
         item_layout(f, step, in, it, v, &block,
-            it->basis_definite || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
+            it->basis_definite || !f->column || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
         *waiting = true;
         return GLAY_OK;
       }
