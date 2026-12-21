@@ -334,16 +334,27 @@ TEST(Grid, AlignmentInAreasAndOfTracks) {
 }
 
 // Items aligned on their first baselines are shifted to share it, and the row holds the shifted boxes.
-// Items that share a column under `justify-self: baseline` are aligned by synthesized baselines, which is refused;
-// one alone in its group has its fallback.
-TEST(Grid, BaselineAlignmentInColumnsIsRefused) {
-  const std::string open = "<div class=g style='grid-template-columns:100px;justify-items:baseline'>";
-  GridPage shared(open + "<div>X</div><div>XX</div></div>");
-  ASSERT_EQ(shared.status, GLAY_OK);
-  EXPECT_FALSE(shared.cx.refused.features.empty());
-  GridPage alone(open + "<div>X</div><div style='justify-self:last baseline'>XX</div></div>");
-  ASSERT_EQ(alone.status, GLAY_OK);
-  EXPECT_TRUE(alone.cx.refused.features.empty());
+// Items that share a column under `justify-self: baseline` align their line-left edges, and an `auto` column holds what
+// that shifts; a last baseline group sits flush with the column's end.
+TEST(Grid, BaselineAlignmentInColumns) {
+  GridPage f("<div class=g style='grid-template-columns:auto 50px;justify-content:start;justify-items:baseline'>"
+             "<div id=a style='margin-left:30px;width:20px;height:10px'></div><div id=n></div>"
+             "<div id=b style='width:40px;height:10px'></div><div></div></div>"
+             "<div class=g style='grid-template-columns:100px;justify-items:last baseline'>"
+             "<div id=c style='margin-left:5px;width:20px;height:10px'></div>"
+             "<div id=d style='width:40px;margin-right:3px;height:10px'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#a").x, px(30));
+  EXPECT_EQ(f.at("#b").x, px(30));
+  EXPECT_EQ(f.at("#n").x, px(70));
+  EXPECT_EQ(f.at("#c").x, px(57));
+  EXPECT_EQ(f.at("#d").x, px(57));
+  GridPage turned("<div class=g style='grid-template-columns:100px;justify-items:baseline'><div style='writing-mode:"
+                  "vertical-rl;height:20px'>X</div><div>X</div></div>");
+  ASSERT_EQ(turned.status, GLAY_OK);
+  ASSERT_FALSE(turned.cx.refused.features.empty());
+  EXPECT_EQ(turned.cx.refused.features[0], "justify-self: baseline on an orthogonal grid item that shares a column (6)");
 }
 
 TEST(Grid, BaselineAlignment) {

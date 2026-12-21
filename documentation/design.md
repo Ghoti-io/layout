@@ -5154,8 +5154,11 @@ first row's, those on their last their last row's, and what aligning adds to an
 item is part of what it asks of the rows. An item whose block size is a
 percentage of a row sized from its items takes no part and has its fallback
 alignment, as `#column-align` says (both pinned browsers align it where the
-container's height is definite). An item alone in its column's baseline group
-under `justify-self: baseline` has its fallback alignment.
+container's height is definite). Items that share a column under `justify-self: baseline`
+align synthesized baselines, and the column is sized to hold the shifts: the
+line-left edge in a horizontal container, the center in a vertical one, and
+under sideways text the edge at the inline end (in `sideways-lr` Firefox takes
+the other edge). One alone in its column's group has its fallback alignment.
 
 A content keyword as a stretched item's `min-height` or `max-height` is its
 content's height, for which it is laid out in the rows' sizing even where every
@@ -5189,8 +5192,8 @@ Refused by name until what answers them is built: `subgrid`; an orthogonal item
 with a percentage or `stretch` size, or one in rows that are not fixed where the
 container's height is definite; sticky items; an orthogonal item
 with `aspect-ratio`; an automatic repetition of columns in a container
-with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on items that share a
-column (their synthesized baselines align them, in the column's sizing too);
+with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on an orthogonal item that
+shares a column (it has baselines of its own along that axis);
 `align-content: baseline` on an item;
 `fit-content()` or `calc-size()` as the `min-height` or `max-height` of a
 stretched item, or a content keyword there on a replaced, orthogonal or
