@@ -2619,7 +2619,7 @@ flex-sizing-keywords-row	r14	width	chromium	css-sizing-4 §sizing-values: `stret
 flex-sizing-keywords-row	r14	height	chromium	css-sizing-4 §sizing-values: `stretch` fits the margin box into the container's inner size where that is definite; Chromium 156 does, Firefox 158 does not support it unprefixed and lays the item out with `auto`
 flex-sizing-keywords-row	r21	width	chromium	css-sizing-4 §sizing-values: `stretch` fits the margin box into the container's inner size where that is definite; Chromium 156 does, Firefox 158 does not support it unprefixed and lays the item out with `auto`
 flex-sizing-keywords-column	(viewport)	scrollHeight	chromium	follows h7 height: the viewport's scrolling area holds the last box, whose offset follows from the rulings above it
-replaced-ratio-only-shrink-to-fit	g	width	firefox	css-sizing-3 §cyclic-percentage-contribution: a cyclic percentage width is treated as auto in the max-content contribution, and a ratio alone with an auto width contributes nothing (the case's a); Chromium gives the container the available width instead
-replaced-ratio-only-shrink-to-fit	g	height	firefox	follows g width: the image is half of the box
-replaced-ratio-only-shrink-to-fit	g1	width	firefox	follows g width: 50% of the box
-replaced-ratio-only-shrink-to-fit	g1	height	firefox	follows g width: the ratio's height of that width
+replaced-ratio-only-shrink-to-fit	g	width	chromium	css-sizing-3 §cyclic-percentage-contribution leaves what a ratio alone contributes through a cyclic percentage open; Chromium takes the available width, which web-platform-tests css-flexbox/svg-no-natural-size-grandchild expects, and Firefox gives nothing
+replaced-ratio-only-shrink-to-fit	g	height	chromium	follows g width: the image is half of the box
+replaced-ratio-only-shrink-to-fit	g1	width	chromium	follows g width: 50% of the box
+replaced-ratio-only-shrink-to-fit	g1	height	chromium	follows g width: the ratio's height of that width

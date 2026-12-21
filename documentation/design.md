@@ -3295,8 +3295,10 @@ size where nothing is, 300px by 150px (CSS Images 3 §4.3; the HTML Standard
 gives no other). A ratio with no natural size takes, as CSS 2 §10.3.2
 suggests, the stretch-fit inline size of a containing block whose size does
 not depend on it; where it does (the box's own intrinsic contribution), the
-width is undefined there and the box contributes nothing, held to its min and
-max, as both pinned browsers have it. With a ratio and both sizes
+width is undefined there and a box whose width and height are `auto`
+contributes nothing, held to its min and max, as both pinned browsers have it
+(one with a percentage in either contributes from the default object size, as
+Chromium does). With a ratio and both sizes
 `auto`, §10.4's constraint table resolves the min and max sizes; otherwise
 each axis is clamped by its own. A block-level replaced element's inline
 margins are §10.3.4's, the equation of §10.3.3 with its used width. The

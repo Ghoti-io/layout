@@ -805,7 +805,7 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
   /* Both `auto`: the natural size, what the ratio makes of one natural side, or for a ratio alone the containing block's
      inline size by the constraint equation of a block-level box (CSS 2 §10.3.2, its suggestion for the case it leaves
      undefined: "if the containing block's width does not itself depend on the replaced element's width"), the other side
-     through the ratio. Where that size does depend on it (an intrinsic contribution) a ratio alone contributes nothing,
+     through the ratio. Where that size does depend on it (an intrinsic contribution) a ratio alone, with both sizes `auto`, contributes nothing,
      then held to its min and max, as both pinned browsers have it (the corpus's replaced-ratio-only-shrink-to-fit); in
      any other place with no definite size the ratio is contained in the default object size (CSS Images 3, 4.3). */
   if (n->has_w && n->has_h) {
@@ -833,7 +833,8 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
       w = through(s, 0, h);
     }
   }
-  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h) {
+  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h && X->sv[0].kind == GLAY_SV_AUTO &&
+           Y->sv[0].kind == GLAY_SV_AUTO) {
     w = h = glay_unit_zero();
   }
   else {
