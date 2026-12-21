@@ -77,8 +77,9 @@ sudo make install
 ```
 
 `make test` reads pinned third-party data from `third_party/`, which
-`tools/fonts/fetch.sh` (the test fonts) and `tools/cldr/fetch.sh` (the CLDR
-quotation marks the generated table is checked against) put there; each
+`tools/fonts/fetch.sh` (the test fonts), `tools/cldr/fetch.sh` (the CLDR
+quotation marks the generated table is checked against) and
+`tools/math/fetch.sh` (MathML Core's operator tables, the same) put there; each
 checks what it fetches against the SHA-256 it pins.
 
 Pass `PREFIX=` to every `make` command to build against, and install into, a

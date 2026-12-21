@@ -784,7 +784,29 @@ archive (both checked against the archive's SHA-256) or from an extracted
 copy, and checked against the content digest pinned there.
 `tools/cldr/gen_quotes.py` generates `src/flow/quotes_cldr.c` from it, and
 `make check-cldr` fails when that file is not what the generator writes, or
-when the data is missing, naming the fetch. The answers program's font table
+when the data is missing, naming the fetch.
+
+`tools/math/fetch.sh` puts MathML Core and its tables in
+`third_party/mathml/`, at the commit `tools/math/SOURCES` pins, with the web
+platform tests' operator dictionary. `tools/math/gen_operators.py` generates
+the operator dictionary (`src/math/dict_table.c`) from the normative tables,
+and only when the text's compact tables, its human-readable list and the web
+platform tests agree on every entry but those listed in the generator;
+`make check-math-operators` runs it, and proves that it sees a defect planted
+in each. The normative text decides the two that are listed. `/` has no
+spacing, which the text settled after the web platform tests' file was made;
+that file still has 4/18 em. `||` between operands, with no `form` attribute,
+takes its postfix entry's zero spacing, because the algorithm gives its infix
+form no category and forces a default only for `|` and U+223C; the
+human-readable list, which is informative, has 5/18 em. The table of combining
+equivalences, informative too and with no other reading in the text, gives
+U+20EF COMBINING RIGHT ARROW BELOW as a mark placed above, against Unicode's
+combining class, and is kept as it stands. The algorithm also keeps the
+two-character operators at U+0320 to U+0331, and refuses those characters
+only on their own: one of them before U+0338 or U+20D2 finds the entry of a
+two-character operator, as the text's steps say.
+
+The answers program's font table
 answers a query with the pinned families it names, in the query's order, so a
 character the first lacks falls back to the next as in a browser, and a query
 naming none of them has no face: a case whose text would fall back to another

@@ -1,0 +1,16 @@
+# What tools/math/fetch.sh puts in third_party/mathml/. Tab-separated: the
+# file's SHA-256, its name there, and the GitHub repository, commit and path it
+# comes from.
+#
+# MathML Core is its Editor's Draft: the text the algorithms of src/math/ are
+# written from, and the tables it includes. tools/math/gen_operators.py reads
+# the operator tables; unicode-assembly.html is the fallback for a font with no
+# MATH table. The last file is the web platform tests' operator dictionary, at
+# the commit of tools/wpt/COMMIT.
+77e00e17bed41ee4e5fb7a0fa3ff76ae62f5bd0ea4c20fbc9e7ca16f36dce1e4	spec.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	spec.html
+3184e6e60cccc669d855eaa6b0ed0e2af207d8c05d13d0d9a171f187ac7ddcab	operator-dictionary-compact.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	tables/operator-dictionary-compact.html
+7a7d9280c28ff17e97e767464fb11ffebc4025590c23dc43db5fa687fdec840b	operator-dictionary.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	tables/operator-dictionary.html
+37f645ab617541e83db279140ad733ca022279624094afc946508e40654815a6	inline-axis-operators.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	tables/inline-axis-operators.html
+6560994083064dd40a5a77886ffc2d232e3d2fa00675407db681b37381a056fe	unicode-assembly.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	tables/unicode-assembly.html
+803a3c061e737f17b264cfd3be4b99f64f13e621922d1c9a1bed4eb8ebd134da	combining-operators.html	w3c/mathml-core	41fc7bb115190397debcdfe00512759cf9c354b2	tables/combining-operators.html
+ec331ebfcd13db2286572ef0a60a0059104b3c3cfb092cb581c4cdfeac090340	wpt-operator-dictionary.json	web-platform-tests/wpt	569958747e678ad0f7b5e8452c7ae3097e714bbe	mathml/support/operator-dictionary.json
