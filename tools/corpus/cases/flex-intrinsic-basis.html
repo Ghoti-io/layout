@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-intrinsic-basis</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-main-sizes; css-flexbox-1 #intrinsic-item-contributions; css-flexbox-1 #min-size-auto">
+<meta name="assert" content="A row flex container's intrinsic main size is its non-collapsed items' contributions summed, each capped by its flex base size where it cannot grow, floored by it where it cannot shrink, and held to its min and max main size (the automatic minimum included); a flex-basis, a percentage one (cyclic: content) included.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.i { display: inline-flex; vertical-align: top; border: 1px solid; margin: 0 3px; }
+.i > span { display: block; }
+</style>
+<div style="overflow:clip;width:1500px">
+<div><span id=a class=i><span id=a1 style="flex:0 0 50px">XX XX</span></span></div>
+<div><span id=b class=i><span id=b1 style="flex:1 1 50px">XX XX</span></span></div>
+<div><span id=c class=i><span id=c1 style="flex:0 1 50px;width:200px">XX XX</span></span></div>
+<div><span id=d class=i><span id=d1 style="flex:1 0 150px">XX XX</span></span></div>
+<div><span id=e class=i><span id=e1 style="flex:0 1 content;width:30px">XX XX</span></span></div>
+<div><span id=f class=i><span id=f1 style="flex:0 1 50%">XX XX</span></span></div>
+<div><span id=g class=i><span id=g1 style="flex:1 1 auto;max-width:60px">XX XX</span></span></div>
+<div><span id=h class=i style="column-gap:9px"><span id=h1>XX</span><span id=h2 style="visibility:collapse">XXXX</span><span id=h3>X</span></span></div>
+<div><span id=j class=i><span id=j1 style="flex:0 0 10px;width:100px">XX XX</span></span></div>
+<div><span id=k class=i><span id=k1 style="flex:0 0 10px;min-width:0">XX XX</span></span></div>
+<div><span id=l class=i><span id=l1 style="flex:0 0 120px;max-width:70px">XX XX</span><span id=l2 style="flex:2 1 20px;min-width:35px">XXXXXXX</span></span></div>
+<div><span id=m class=i style="flex-direction:column"><span id=m1 style="flex:0 0 10px;width:90px">X</span><span id=m2 style="width:30px">XX</span></span></div>
+<div><span id=n class=i style="flex-wrap:wrap"><span id=n1 style="flex:0 0 70px">XX XX</span><span id=n2 style="flex:1 1 30px">XX XX</span></span></div>
+<div><span id=o class=i><span id=o1 style="flex:0.5 1 20px">XXXXX</span><span id=o2 style="flex:0 0 30px">X</span></span></div>
+</div>

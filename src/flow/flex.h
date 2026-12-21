@@ -41,7 +41,8 @@ typedef struct GLAY_FlexInput {
   const GLAY_FlowProps * props;
   const GLAY_Box * box;
   GMARK_CSS_Flow flow;
-  GLAY_Unit content_inline;           ///< The container's content inline size.
+  GLAY_Unit content_inline;           ///< The container's content inline size (zero while it is being found, `inline_indefinite`).
+  bool inline_indefinite;             ///< It is being found (an intrinsic size): a percentage of it is cyclic, and resolves against nothing.
   const GLAY_Size * percent_block;    ///< What the items' block-axis percentages resolve against: the container's block size where that is definite.
   const GLAY_Size * content_block;    ///< The container's content block size where it is known (definite, or imposed on it), or indefinite.
   GLAY_Unit min_block;                ///< Its min block size (content box),
@@ -50,6 +51,7 @@ typedef struct GLAY_FlexInput {
   const GLAY_Scrollport * scrollport; ///< The nearest scroll container, for the items' spaces.
   void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
   void * user;
+  bool sizes_only;                    ///< Stop once the lines' cross sizes are known (the intrinsic cross size, 9.9.2): no item is stretched or placed.
   bool * clamped;
 } GLAY_FlexInput;
 
@@ -73,6 +75,19 @@ GLAY_Result glay__flex_gap(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pro
 /** Run the algorithm on from where `*state` (NULL at first) is: `*waiting` when an item was asked for, else it is done. */
 GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, bool * waiting,
     GLAY_Error * error);
+
+/**
+ * A row item's min-content and max-content contributions to its container's intrinsic main size (CSS Flexbox 1, 9.9.1):
+ * `outer`, its contributions as a block-level box (margins included, `auto` margins and cyclic percentages as zero), capped
+ * by its flex base size where it cannot grow, floored by it where it cannot shrink, and held to its min and max main size,
+ * the automatic minimum among them. `sizes` are the item's own min-content and max-content sizes, border box. `in` is
+ * the container's, with `inline_indefinite` set.
+ */
+GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * item, const GLAY_Intrinsic * outer,
+    const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, GLAY_Error * error);
+
+/** The sum of the lines' cross sizes and the gaps between them, once the run is done (or stopped by `sizes_only`). */
+GLAY_Unit glay__flex_lines_total(const GLAY_Flex * state);
 
 size_t glay__flex_count(const GLAY_Flex * state);
 /**

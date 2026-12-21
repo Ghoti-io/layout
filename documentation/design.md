@@ -4738,8 +4738,7 @@ container whose content is laid out by `src/flow/flex.c`; its items are
 independent block boxes. Anonymous items, `::before` and `::after`,
 `display: contents` and the properties that do not apply (`float`, `clear`,
 `vertical-align`, `::first-line`, margin collapsing) are built. Every other value
-of a flex property, a `flex-basis` other than `auto` in a flex container's
-intrinsic size, an orthogonal item, `aspect-ratio`, replaced items, absolutely
+of a flex property, an orthogonal item, absolutely
 positioned children,
 a scroll container that is reversed and a `justify-content` that would overflow
 a scroll container are refused by name where the box is made, or where the size
@@ -4795,8 +4794,19 @@ An `inline-flex` container is an atomic inline: it sits on a line like an
 `inline-block`, with its first baseline (unless `baseline-source` says last)
 as the baseline of the line. Its intrinsic size is the sum of its items'
 contributions in a row (the largest min-content where it wraps) and the largest in
-a column, with the gaps; the flex-basis of an item is not in it yet unless
-`auto`.
+a column, with the gaps (CSS Flexbox 1, 9.9's second, web-compatible way). An
+item's contribution is capped by its flex base size where it cannot grow, floored
+by it where it cannot shrink, and then clamped by its min and max main sizes, and a
+collapsed item adds neither its size nor a gap. A content flex basis is sized under
+the constraint being asked, so a min-content width reads the item's min-content. The
+max-content cross size of a column container that wraps is the sum of the line cross
+sizes found with the largest max-content contribution as its width. A replaced item
+and one with `aspect-ratio` take their main size through the ratio from a definite
+cross size (their own, or the stretched one of a single line of definite size), and
+their automatic minimum is the content-based one of CSS Flexbox 1, 4.5: the smaller of
+the content size suggestion and the transferred size suggestion for a replaced
+item, the larger for the rest, capped by a definite main size and max. An
+automatic cross size follows the used main size through the ratio (9.4 step 7).
 
 The static position of an absolutely positioned box takes its `auto` `justify-self`
 and `align-self` from its parent's `justify-items` and `align-items`: a flex

@@ -1026,6 +1026,30 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
       x->pref = floor0(glay_unit_sub(space->letter_block.value, x->pb, clamped));
     }
   }
+  if (space->free_main) {
+    Ax * x = &s->ax[space->free_main_inline ? s->inline_axis : 1 - s->inline_axis];
+    x->has_pref = false; /* the container reads the main size property itself (the flex basis); the item's content sizes are its own */
+    x->min = glay_unit_zero();
+    x->has_max = false;
+  }
+  if (space->ignore_block) {
+    /* Its container asks for its content's block size: the block axis's own sizes are as if initial (CSS Flexbox 1, 9.2). */
+    Ax * x = &s->ax[1 - s->inline_axis];
+    x->has_pref = false;
+    x->min = glay_unit_zero();
+    x->has_max = false;
+  }
+  for (int i = 0; i < 2; i++) {
+    /* The sizes a flex container imposes are the axes' preferred sizes, held to nothing further. */
+    const GLAY_Size * f = i == 0 ? &space->forced_inline : &space->forced_block;
+    Ax * x = &s->ax[i == 0 ? s->inline_axis : 1 - s->inline_axis];
+    if (f->kind == GLAY_SIZE_DEFINITE) {
+      x->has_pref = true;
+      x->pref = floor0(glay_unit_sub(f->value, x->pb, clamped));
+      x->min = glay_unit_zero();
+      x->has_max = false;
+    }
+  }
   for (int a = 0; a < 2; a++) {
     /* An intrinsic keyword whose axis is ratio-dependent: through the other axis's definite preferred size. */
     Ax * x = &s->ax[a];
@@ -1088,10 +1112,40 @@ GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * b
   return GLAY_OK;
 }
 
+GLAY_Result glay__replaced_through_ratio(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_inline, const GLAY_Size * percent_block, bool main_inline, bool from_main, GLAY_Unit given,
+    bool * has_ratio, GLAY_Unit * other, bool * clamped, GLAY_Error * error) {
+  GLAY_ReplacedSpace sp;
+  Sizer s;
+  GLAY_Unit cw, ch;
+  GLAY_Result r;
+  memset(&sp, 0, sizeof sp);
+  sp.cb_flow = *cb_flow;
+  sp.percent_inline = *percent_inline;
+  sp.percent_block = *percent_block;
+  /* The axis `given` is for: the block axis where the main axis is the inline one and `given` is the cross size, or the other way. */
+  if (main_inline != from_main) {
+    sp.forced_block.kind = GLAY_SIZE_DEFINITE;
+    sp.forced_block.value = given;
+  }
+  else {
+    sp.forced_inline.kind = GLAY_SIZE_DEFINITE;
+    sp.forced_inline.value = given;
+  }
+  if ((r = sizer_init(props, box, &sp, &s, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  *has_ratio = s.has_ratio;
+  solve_sizes(&s, &cw, &ch);
+  /* The size in the axis not given: the containing block's inline axis for a row's main (and a column's cross). */
+  *other = (main_inline != from_main) == (s.inline_axis == 0) ? glay_unit_add(cw, s.ax[0].pb, clamped) : glay_unit_add(ch, s.ax[1].pb, clamped);
+  return GLAY_OK;
+}
+
 /* The min-content and max-content contributions, with or without the inline margins. */
-static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, const GLAY_Size * letter_block, bool margins, GLAY_Intrinsic * out, bool * clamped,
-    GLAY_Error * error) {
+static GLAY_Result contributions_with(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_block, const GLAY_Size * letter_block, bool margins, const GLAY_ReplacedSpace * flags,
+    GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
   GLAY_ReplacedSpace sp;
   for (int c = 1; c <= 2; c++) {
     Sizer s;
@@ -1103,6 +1157,11 @@ static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * 
     sp.available_inline.kind = c == 1 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
     sp.available_block = *percent_block;
     sp.contribution = c;
+    if (flags) {
+      sp.ignore_block = flags->ignore_block;
+      sp.free_main = flags->free_main;
+      sp.free_main_inline = flags->free_main_inline;
+    }
     if (letter_block) {
       sp.letter_block = *letter_block;
     }
@@ -1122,6 +1181,12 @@ static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * 
     }
   }
   return GLAY_OK;
+}
+
+static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_block, const GLAY_Size * letter_block, bool margins, GLAY_Intrinsic * out, bool * clamped,
+    GLAY_Error * error) {
+  return contributions_with(props, box, cb_flow, percent_block, letter_block, margins, NULL, out, clamped, error);
 }
 
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
@@ -1165,6 +1230,24 @@ static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * b
         zoomed(rep->content.baseline, gmark_css_computed_effective_zoom(style_of(box)), clamped), clamped);
   }
   return GLAY_OK;
+}
+
+/* What a flex item's sizing reads of its container (GLAY_ReplacedSpace::free_main, ::ignore_block); false for any other box. */
+static bool flex_space(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ConstraintSpace * space, GLAY_ReplacedSpace * sp) {
+  const GLAY_Box * parent = glay_box_parent(box);
+  const GMARK_CSS_Computed_Style * ps;
+  const GMARK_CSS_Value * dir;
+  bool column;
+  if (glay__box_out_of_flow(box) != GLAY_IN_FLOW || !parent || !glay__box_flex_container(parent)) {
+    return false;
+  }
+  ps = style_of(parent);
+  dir = ps ? glay__value_single(gmark_css_computed_root(ps, props->flex_direction)) : NULL;
+  column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+  sp->free_main = true;
+  sp->free_main_inline = !column;
+  sp->ignore_block = space->flex_block == GLAY_FLEX_BLOCK_CONTENT;
+  return true;
 }
 
 static GLAY_ReplacedSpace space_from(const GLAY_ConstraintSpace * space) {
@@ -1279,11 +1362,13 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
        margins. */
     GLAY_Intrinsic c;
     GLAY_MeasureResult * out = NULL;
-    if ((r = contributions(props, box, &space->flow, &space->percent_block, &sp.letter_block, false, &c, &clamped, error)) !=
-        GLAY_OK) {
+    flex_space(props, box, space, &sp);
+    if ((r = contributions_with(props, box, &space->flow, &space->percent_block, &sp.letter_block, false, &sp, &c, &clamped,
+             error)) != GLAY_OK) {
       return r;
     }
     glay_deps_init(&deps);
+    glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
     glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
     glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
@@ -1300,6 +1385,13 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE) {
     return fail(error, GLAY_ERR_INTERNAL, "A replaced box was laid out without its used inline size", "fixed_inline");
+  }
+  if (flex_space(props, box, space, &sp)) {
+    /* A flex item: its container imposes the inline size, and the block size where it has one, which the ratio carries to
+       the axis it does not (CSS Flexbox 1, 9.4, step 7: an item with a ratio and an automatic cross size takes it from
+       its main size). */
+    sp.forced_inline = space->fixed_inline;
+    sp.forced_block = space->fixed_block;
   }
   {
     const GMARK_CSS_Computed_Style * style = style_of(box);

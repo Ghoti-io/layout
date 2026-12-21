@@ -532,7 +532,6 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
       {".f{overflow:auto;justify-content:right}", "a justify-content that overflows"},
       {".f>div{writing-mode:vertical-rl}", "orthogonal"},
       {".f{writing-mode:vertical-rl}.f>div{writing-mode:horizontal-tb}", "orthogonal"},
-      {".f>div{aspect-ratio:2}", "aspect-ratio"},
       {".f{display:grid-lanes}", "grid-lanes"},
   };
   for (const Case & k : cases) {
@@ -966,4 +965,36 @@ TEST(Flex, StaticPositionTakesOnlyTheItemsThatApply) {
   ASSERT_NO_FATAL_FAILURE(f.lay_out());
   EXPECT_EQ(f.at("#a").x, px(25));
   EXPECT_EQ(f.at("#a").y, px(0));
+}
+
+// 6.4: a flex item with a preferred aspect ratio takes its main size from its definite cross size (CSS Flexbox 1, 9.2
+// step B; stretch counts), an automatic cross size follows the used main size (9.4 step 7), and an inline-flex
+// container's width is that same size (9.9). Each value is the one both pinned browsers give.
+TEST(Flex, AspectRatioItems) {
+  FlexPage a("<div class=f id=c style='width:200px;height:50px'><div id=a style='aspect-ratio:2/1'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(a.lay_out());
+  EXPECT_EQ(a.at("#a"), R(0, 0, 100, 50));
+  FlexPage b("<div class=f id=c style='width:200px;height:50px;align-items:flex-start'><div id=a style='aspect-ratio:2/1;flex:1'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(b.lay_out());
+  EXPECT_EQ(b.at("#a"), R(0, 0, 200, 100));
+  FlexPage c("<div id=c style='display:inline-flex;height:100px'><div id=a style='aspect-ratio:1/1'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(c.lay_out());
+  EXPECT_EQ(c.at("#c").w, px(100));
+}
+
+// 6.4: a column container that wraps is as wide, at max-content, as the sum of its lines' cross sizes (CSS Flexbox 1,
+// 9.9.1): here the 90px and 10px items fill the first 100px line and the 100px one makes the second.
+TEST(Flex, ColumnWrapIntrinsicCrossSize) {
+  FlexPage a("<div id=c style='display:inline-flex;flex-flow:column wrap;height:100px'>"
+             "<div style='height:90px;width:50px'></div><div style='height:100px;width:50px;order:2'></div>"
+             "<div style='height:10px;width:50px;order:1'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(a.lay_out());
+  EXPECT_EQ(a.at("#c").w, px(100));
+}
+
+// 6.4: a base-size cap: a row's contribution of a non-growing item is capped by its flex base size (9.9.1).
+TEST(Flex, ContributionCappedByBasis) {
+  FlexPage a("<div id=c style='display:inline-flex'><div style='flex:0 1 20px;width:80px;height:10px'></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(a.lay_out());
+  EXPECT_EQ(a.at("#c").w, px(20));
 }

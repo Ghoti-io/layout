@@ -2082,8 +2082,6 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
     const GMARK_CSS_Flow * parent_flow, GLAY_Error * error) {
   static const char * const autos[] = {"auto", NULL};
   GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-  GLAY_Ratio ratio;
-  bool ratio_border = false;
   GLAY_Result r = GLAY_OK;
   if (parent_flow && gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(parent_flow, true) &&
       (r = refuse(c, n, pseudo, "an orthogonal flex item", "6", error)) != GLAY_OK) {
@@ -2091,10 +2089,6 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   }
   if (glay__position(&c->props, style) == GLAY_POSITION_STATIC && !keyword_among(style, c->props.z_index, autos) &&
       (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
-    return r;
-  }
-  if (glay__aspect_ratio(&c->props, style, &ratio, &ratio_border) &&
-      (r = refuse(c, n, pseudo, "aspect-ratio on a flex item", "6", error)) != GLAY_OK) {
     return r;
   }
   {
@@ -2292,10 +2286,6 @@ placed:
     if (replaced) {
       if (display.kind == GLAY_DISPLAY_CONTENTS) {
         /* CSS Display 3, Appendix B: `contents` computes to `none` on a replaced element. */
-        goto done;
-      }
-      if (place && place->item) {
-        r = refuse(c, n, pseudo, "a replaced flex item", "6", error);
         goto done;
       }
       return replaced_element(c, n, pseudo, style, version, &display, place, out, error);

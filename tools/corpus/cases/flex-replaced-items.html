@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-replaced-items</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-flexbox-1 #algo-main-item; css-flexbox-1 #algo-cross-item; css-sizing-4 #aspect-ratio">
+<meta name="assert" content="A replaced flex item: its flex base size is its size under the cross size it has when that is definite (its own or a stretch's), its automatic minimum is the smaller of its content size suggestion and its transferred size suggestion capped by a specified size, its min and max main sizes are the container's to apply, and its cross size follows its main size through its ratio where it is automatic.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f { display: flex; background: #ddd; margin-bottom: 4px; }
+.col { flex-direction: column; }
+img { display: block; }
+</style>
+<div class=f id=a style="width:100px"><img id=a1 src=/images/png-40x20.png style="flex:none"><img id=a2 src=/images/png-30x30.png style="flex:none"></div>
+<div class=f id=b style="width:50px"><img id=b1 src=/images/png-40x20.png><img id=b2 src=/images/png-30x30.png></div>
+<div class=f id=c style="width:35px"><img id=c1 src=/images/png-40x20.png style="min-width:0"><img id=c2 src=/images/png-30x30.png style="min-width:0"></div>
+<div class=f id=d style="width:200px;height:50px"><img id=d1 src=/images/png-40x20.png><img id=d2 src=/images/png-30x30.png style="align-self:flex-start"></div>
+<div class=f id=e style="width:300px;height:50px"><img id=e1 src=/images/png-40x20.png style="flex:1"><img id=e2 src=/images/png-10x10.png style="flex:1;align-self:center"></div>
+<div class="f col" id=g style="width:100px;height:200px"><img id=g1 src=/images/png-40x20.png><img id=g2 src=/images/png-30x30.png style="align-self:flex-start"></div>
+<div class="f col" id=h style="width:100px;height:30px"><img id=h1 src=/images/png-40x20.png style="align-self:flex-start"><img id=h2 src=/images/png-30x30.png style="align-self:flex-start"></div>
+<div class="f col" id=i style="width:100px;height:300px"><img id=i1 src=/images/png-40x20.png style="flex:1;align-self:flex-start"><img id=i2 src=/images/png-30x30.png style="flex:1;align-self:flex-start"></div>
+<div class=f id=j style="width:200px"><img id=j1 src=/images/png-40x20.png style="width:100px"><img id=j2 src=/images/png-30x30.png style="height:20px"></div>
+<div class=f id=k style="width:30px"><img id=k1 src=/images/png-40x20.png style="width:100px"><img id=k2 src=/images/png-30x30.png style="max-width:10px"></div>
+<div class=f id=l style="width:30px;height:60px"><img id=l1 src=/images/svg-ratio.svg><img id=l2 src=/images/svg-w40.svg></div>
+<div class=f id=m style="width:30px;height:60px"><img id=m1 src=/images/png-40x20.png style="min-height:50px"><img id=m2 src=/images/png-30x30.png style="max-height:10px"></div>

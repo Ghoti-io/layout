@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-aspect-ratio-items</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-flexbox-1 #algo-main-item; css-flexbox-1 #algo-cross-item; css-sizing-4 #aspect-ratio">
+<meta name="assert" content="A flex item with aspect-ratio and no replaced content: its flex base size is its definite cross size through the ratio where its flex basis is content, its automatic minimum is the larger of its content size suggestion and its transferred size suggestion capped by a specified size, and its cross size follows its main size through the ratio where that is automatic and the item does not stretch.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.f { display: flex; background: #ddd; margin-bottom: 4px; }
+.col { flex-direction: column; }
+.f > div { background: #8a8; }
+</style>
+<div class=f id=a style="width:200px;height:50px"><div id=a1 style="aspect-ratio:2/1"></div></div>
+<div class=f id=b style="width:200px;height:50px"><div id=b1 style="aspect-ratio:2/1;flex:1"></div></div>
+<div class=f id=c style="width:200px;height:50px;align-items:flex-start"><div id=c1 style="aspect-ratio:2/1;height:30px"></div></div>
+<div class=f id=d style="width:200px;height:50px"><div id=d1 style="aspect-ratio:1/2;flex:0 0 40px"></div></div>
+<div class=f id=e style="width:30px;height:50px"><div id=e1 style="aspect-ratio:2/1;height:40px"></div><div id=e2 style="aspect-ratio:1/1;height:10px;min-width:5px"></div></div>
+<div class=f id=g style="width:30px;height:50px"><div id=g1 style="aspect-ratio:2/1;height:40px;width:20px"></div></div>
+<div class="f col" id=h style="width:100px;height:200px"><div id=h1 style="aspect-ratio:2/1"></div></div>
+<div class="f col" id=i style="width:100px;height:200px;align-items:flex-start"><div id=i1 style="aspect-ratio:2/1;width:60px"></div></div>
+<div class="f col" id=j style="width:100px;height:40px;align-items:flex-start"><div id=j1 style="aspect-ratio:2/1;width:60px;flex:0 1 auto"></div></div>
+<div class="f col" id=k style="width:100px;height:300px;align-items:flex-start"><div id=k1 style="aspect-ratio:2/1;flex:1"></div></div>
+<div class=f id=l style="width:200px;height:50px"><div id=l1 style="aspect-ratio:2/1;border:5px solid;padding:3px"></div></div>
+<div class=f id=m style="width:200px;height:50px"><div id=m1 style="aspect-ratio:2/1;border:5px solid;padding:3px;box-sizing:border-box"></div></div>
+<div class=f id=n style="width:200px;height:50px"><div id=n1 style="aspect-ratio:2/1;max-height:30px"></div></div>
+<div class=f id=o style="width:200px;height:50px;align-items:flex-start"><div id=o1 style="aspect-ratio:2/1;flex:1 1 auto"></div><div id=o2 style="aspect-ratio:1/1;flex:1 1 auto;height:20px"></div></div>

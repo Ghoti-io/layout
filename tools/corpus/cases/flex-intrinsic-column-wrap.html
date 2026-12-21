@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-intrinsic-column-wrap</title>
+<meta name="spec" content="css-flexbox-1 #intrinsic-cross-sizes; css-flexbox-1 #intrinsic-main-sizes-multiline">
+<meta name="assert" content="The max-content cross size of a column flex container that wraps is the sum of its lines' cross sizes with the largest max-content contribution as each item's room, the lines made in order-modified document order and at the container's height; its min-content is the largest min-content contribution, and a single-line column's sizes are the largest contribution.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c { display: inline-flex; flex-flow: column wrap; vertical-align: top; background: #ddd; }
+.c > span { display: block; flex: none; min-height: 0; width: 50px; }
+</style>
+<div><span id=a class=c style="height:100px"><span id=a1 style="height:90px;order:0"></span><span id=a2 style="height:100px;order:2"></span><span id=a3 style="height:10px;order:1"></span></span></div>
+<div><span id=b class=c style="height:100px;row-gap:5px"><span id=b1 style="height:40px"></span><span id=b2 style="height:40px;width:70px"></span><span id=b3 style="height:40px"></span></span></div>
+<div><span id=c class=c style="height:100px;column-gap:7px"><span id=c1 style="height:60px"></span><span id=c2 style="height:60px;width:20px"></span><span id=c3 style="height:60px"></span></span></div>
+<div><span id=d class=c><span id=d1 style="height:60px"></span><span id=d2 style="height:60px;width:80px"></span></span></div>
+<div><span id=e class=c style="height:100px;max-height:70px"><span id=e1 style="height:30px"></span><span id=e2 style="height:30px"></span><span id=e3 style="height:30px"></span></span></div>
+<div><span id=f class=c style="height:100px;flex-flow:column nowrap"><span id=f1 style="height:60px;width:30px"></span><span id=f2 style="height:60px;width:80px"></span></span></div>
+<div><span id=g class=c style="height:100px;width:min-content"><span id=g1 style="height:60px;width:30px"></span><span id=g2 style="height:60px;width:80px"></span></span></div>
+<div><span id=h class=c style="height:100px;width:max-content"><span id=h1 style="height:60px;width:30px"></span><span id=h2 style="height:60px;width:80px"></span><span id=h3 style="height:60px;width:10px"></span></span></div>

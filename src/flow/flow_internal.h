@@ -738,6 +738,17 @@ typedef struct GLAY_ReplacedSpace {
   /** An atomic initial letter's automatic block size, its border box's (inline.c, glay__inline_letter_block()): its
       block size where its computed one is automatic. Indefinite for any other box. */
   GLAY_Size letter_block;
+  /** A flex item's sizes its container imposes (CSS Flexbox 1, 9.7, 9.4): the flexed main size and the cross size, border box,
+      in the containing block's inline and block axes; indefinite for none. Each is the axis's preferred size, and the
+      axis's min and max hold nothing more (the container held it to them). */
+  GLAY_Size forced_inline, forced_block;
+  /** A flex item asked for its content's block size (CSS Flexbox 1, 9.2): its `height`, `min-height` and `max-height` are as if
+      initial. */
+  bool ignore_block;
+  /** A flex item's min and max sizes in its main axis (`free_main_inline`: the containing block's inline axis, else its block
+      axis) are the container's to apply, after the flex base size and the automatic minimum (CSS Flexbox 1, 9.2, 9.7): its
+      own sizes do not carry them. */
+  bool free_main, free_main_inline;
 } GLAY_ReplacedSpace;
 
 /**
@@ -749,6 +760,16 @@ typedef struct GLAY_ReplacedSpace {
  */
 GLAY_Result glay__replaced_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space,
     GLAY_LogicalSize * border, bool * clamped, GLAY_Error * error);
+
+/**
+ * A replaced flex item's border-box size in one axis when its size in the other is `given` (border box): its main size from its
+ * cross size (`from_main` false; CSS Flexbox 1, 4.5, the transferred size suggestion; 9.2) or its cross size from its main
+ * size (`from_main`; 9.4, step 7). `*has_ratio` says it has a preferred aspect ratio to carry the size across. `main_inline`
+ * says the main axis is the containing block's inline axis (a row).
+ */
+GLAY_Result glay__replaced_through_ratio(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
+    const GLAY_Size * percent_inline, const GLAY_Size * percent_block, bool main_inline, bool from_main, GLAY_Unit given,
+    bool * has_ratio, GLAY_Unit * other, bool * clamped, GLAY_Error * error);
 
 /** A replaced box's min-content and max-content contributions to its containing block's inline size, its inline margins
     included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis and

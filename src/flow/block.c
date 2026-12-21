@@ -200,6 +200,10 @@ typedef struct BlockLocal {
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
   bool flex_sum;           /* measuring a flex container whose main axis is its inline axis: contributions are summed (9.9) */
   bool flex_wrap;          /* and it wraps: its min-content is its largest min-content contribution */
+  bool flex_trial;         /* and it is a column that wraps: its max-content is the sum of its lines' cross sizes, found by running the algorithm (9.9.2) */
+  bool flex_measure;       /* measuring a flex container: its items' contributions are adjusted by their flexibility (9.9.1) */
+  GLAY_FlexInput flex_in;  /* what the adjustment reads of the container */
+  GLAY_Size flex_indef;    /* an indefinite size, for the percentages of the items */
   size_t flex_items;       /* the items summed so far */
   GLAY_Unit flex_gap;      /* the gap between them */
   bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
@@ -576,6 +580,10 @@ static GLAY_Result orthogonal_available(BlockLocal * l, const GLAY_ConstraintSpa
 static void ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline) {
   glay__measure_space(&l->flow, cb_inline, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
       &l->child_space);
+  if (l->flex_measure && !l->flex_sum) {
+    /* A column's items' inline sizes are cross sizes: their main-axis (block) sizes do not reach them through a ratio (flex.c). */
+    l->child_space.flex_block = GLAY_FLEX_BLOCK_CONTENT;
+  }
   *glay_step_state(step) = 2;
   glay_step_measure(step, l->child, &l->child_space);
 }
@@ -3385,6 +3393,22 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
 
 /* ---- the measure (design.md §12, step 3.5) ---- */
 
+/* Whether a flex item takes no part in its container's intrinsic main size: it is collapsed (CSS Flexbox 1, 9.9). */
+static bool flex_item_collapsed(const BlockLocal * l, const GLAY_Box * b) {
+  const GMARK_CSS_Computed_Style * st = glay_box_anonymous(b) ? NULL : style_of(b);
+  const GMARK_CSS_Value * vis = st ? glay__value_single(gmark_css_computed_root(st, l->flex_in.props->visibility)) : NULL;
+  return vis && glay__is_keyword(vis, "collapse");
+}
+
+/* The next child the measure takes into account: in flow, and for a row flex container not collapsed. */
+static const GLAY_Box * measured_child(const BlockLocal * l, const GLAY_Box * b) {
+  b = in_flow(b);
+  while (l->flex_sum && b && flex_item_collapsed(l, b)) {
+    b = in_flow(glay_box_next_sibling(b));
+  }
+  return b;
+}
+
 /* Take a child's contributions into the box's. */
 static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
   if (l->flex_sum) {
@@ -3398,6 +3422,19 @@ static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
   }
   l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
   l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
+}
+
+/* Take a flex item's contributions in: those of a row's item are adjusted by its flexibility (CSS Flexbox 1, 9.9.1). `sizes` are
+   the item's own min-content and max-content sizes, where they were measured. */
+static GLAY_Result flex_contribute(BlockLocal * l, GLAY_Intrinsic c, const GLAY_Intrinsic * sizes, GLAY_Error * error) {
+  if (l->flex_sum) {
+    GLAY_Result r = glay__flex_contribution(&l->flex_in, l->child, &c, sizes, &c, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  contribute(l, c);
+  return GLAY_OK;
 }
 
 /* Find the current child's contributions, asking for what they need: its measure, or, for an orthogonal child, its
@@ -3422,16 +3459,14 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
       *asked = true;
       return GLAY_OK;
     }
-    contribute(l, l->child_sizes);
-    return GLAY_OK;
+    return flex_contribute(l, l->child_sizes, &l->child_sizes, error);
   }
   if (glay__box_replaced(l->child)) {
     if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, NULL, &c, &l->clamped, error)) !=
         GLAY_OK) {
       return r;
     }
-    contribute(l, c);
-    return GLAY_OK;
+    return flex_contribute(l, c, NULL, error);
   }
   {
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
@@ -3457,13 +3492,13 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if (needs) {
+  if (needs || (l->flex_sum && !l->child_sized)) {
+    /* (a row's flex item always needs its own sizes: its flex base size and automatic minimum read them) */
     ask_measure(step, l, &indefinite);
     *asked = true;
     return GLAY_OK;
   }
-  contribute(l, c);
-  return GLAY_OK;
+  return flex_contribute(l, c, l->child_sized ? &l->child_sizes : NULL, error);
 }
 
 /* An orthogonal child's min-content contribution `c`, its block size with its margins `margins`, compressed where its
@@ -3700,6 +3735,38 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   return glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
 }
 
+static void flex_absorb(void * user, const GLAY_Dependencies * deps);
+
+/* CSS Flexbox 1, 9.9.2: the max-content cross size of a column flex container that wraps is the sum of the cross sizes of its
+   lines, found by running the algorithm with the largest of its items' max-content cross contributions as the container's
+   cross size (the available space of each item), the lines going no further than the main size the container's own
+   block size and min and max allow. Run to the lines' cross sizes, no item is stretched or placed. `*asked` when an item
+   was asked for. */
+static GLAY_Result flex_cross_trial(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+    GLAY_Error * error) {
+  GLAY_FlexInput in = l->flex_in;
+  GLAY_Result r;
+  in.content_inline = glay_unit_max_of(l->acc.max_content, glay_unit_zero());
+  in.inline_indefinite = false;
+  in.percent_block = &l->child_percent_block;
+  in.content_block = &l->content_block;
+  in.min_block = l->min_block;
+  in.has_max = l->has_max;
+  in.max_block = l->max_block;
+  in.scrollport = &l->scrollport;
+  in.absorb = flex_absorb;
+  in.user = l;
+  in.sizes_only = true;
+  (void)data;
+  *glay_step_state(step) = 20;
+  if ((r = glay__flex_run(&l->flex, step, &in, asked, error)) != GLAY_OK || *asked) {
+    return r;
+  }
+  l->acc.max_content = glay_unit_max_of(l->acc.max_content, glay__flex_lines_total(l->flex));
+  l->flex_trial = false;
+  return GLAY_OK;
+}
+
 /* The measure operation (design.md §5): the box's min-content and max-content sizes in its own inline axis, border box,
    for a containing block whose flow is the space's (CSS Sizing 3, intrinsic sizes). An inline formatting context asks
    layout-inline; a block container takes the largest of its children's contributions. */
@@ -3725,8 +3792,9 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       l->child = NULL;
     }
     else if (data->flex) {
-      /* CSS Flexbox 1, 9.9, for the containers 6.3 needs (an `inline-flex` on a line): the items' contributions summed in a
-         row and the largest in a column. An item's flex-basis, and the flexing the full algorithm does, are 6.4's. */
+      /* CSS Flexbox 1, 9.9 (the web-compatible algorithm both pinned browsers implement): a row's items' contributions
+         summed, each adjusted by the item's flexibility (flex_contribute()), the collapsed ones left out; a column's
+         largest. */
       const GMARK_CSS_Computed_Style * fs = style_of(glay_step_box(step));
       const GMARK_CSS_Value * dir = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_direction)) : NULL;
       const GMARK_CSS_Value * wrap = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_wrap)) : NULL;
@@ -3737,14 +3805,20 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
                NULL, &l->flex_gap, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
-      l->child = in_flow(glay_box_first_child(glay_step_box(step)));
-      for (const GLAY_Box * it = l->child; it; it = in_flow(glay_box_next_sibling(it))) {
+      l->flex_measure = true;
+      l->flex_trial = column && l->flex_wrap;
+      l->flex_indef.kind = GLAY_SIZE_INDEFINITE;
+      l->flex_in.props = data->props;
+      l->flex_in.box = glay_step_box(step);
+      l->flex_in.flow = l->flow;
+      l->flex_in.content_inline = glay_unit_zero();
+      l->flex_in.inline_indefinite = true;
+      l->flex_in.percent_block = &l->flex_indef;
+      l->flex_in.content_block = &l->content_block; /* definite where the container's own height is: a stretched item's size is too (9.8) */
+      l->flex_in.clamped = &l->clamped;
+      l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
+      for (const GLAY_Box * it = l->child; it; it = measured_child(l, glay_box_next_sibling(it))) {
         const GMARK_CSS_Computed_Style * is = glay_box_anonymous(it) ? NULL : style_of(it);
-        const GMARK_CSS_Value * basis = is ? glay__value_single(gmark_css_computed_root(is, data->props->flex_basis)) : NULL;
-        if (basis && !glay__is_keyword(basis, "auto")) {
-          return fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds",
-              "a flex-basis in the intrinsic size of a flex container (step 6.4)");
-        }
         if (is) {
           GMARK_CSS_Flow cf = gmark_css_computed_flow(is);
           if (gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true)) {
@@ -3753,6 +3827,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
           }
         }
       }
+      l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
@@ -3764,6 +3839,9 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     else {
       l->child = in_flow(glay_box_first_child(glay_step_box(step)));
     }
+  }
+  else if (*state == 20) {
+    /* A flex item of the container's trial run answered (flex_cross_trial()). */
   }
   else if (*state == 8) {
     /* Its own layout at one of its intrinsic sizes: whether the `auto` scrollbar shows there. */
@@ -3861,7 +3939,7 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     l->child_sized = false;
-    l->child = in_flow(glay_box_next_sibling(l->child));
+    l->child = measured_child(l, glay_box_next_sibling(l->child));
   }
   if (l->ifc) {
     /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. With percentages in
@@ -3907,7 +3985,13 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     l->child_sized = false;
-    l->child = in_flow(glay_box_next_sibling(l->child));
+    l->child = measured_child(l, glay_box_next_sibling(l->child));
+  }
+  if (l->flex_trial) {
+    bool asked;
+    if ((r = flex_cross_trial(data, step, l, &asked, error)) != GLAY_OK || asked) {
+      return r;
+    }
   }
 scrollbar:
   {
