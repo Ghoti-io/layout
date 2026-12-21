@@ -52,14 +52,14 @@ struct Face {
       ADD_FAILURE() << path << " cannot be loaded: run tools/math-fonts/fetch.sh";
     }
   }
-  explicit Face(std::vector<uint8_t> file) : bytes(std::move(file)) {
+  explicit Face(std::vector<uint8_t> file, const GLAY_Allocator * a = nullptr) : bytes(std::move(file)) {
     GFNT_Error e{};
-    if (gfnt_blob_create_memory(bytes.data(), bytes.size(), GFNT_BLOB_BORROWED, nullptr, nullptr, &blob, nullptr) != GFNT_OK || !load(&e)) {
+    if (gfnt_blob_create_memory(bytes.data(), bytes.size(), GFNT_BLOB_BORROWED, nullptr, nullptr, &blob, nullptr) != GFNT_OK || !load(&e, a)) {
       ADD_FAILURE() << "A made font cannot be loaded: " << (e.message ? e.message : "?");
     }
   }
-  bool load(GFNT_Error * e = nullptr) {
-    return gfnt_face_load(blob, 0, nullptr, nullptr, &face, e) == GFNT_OK;
+  bool load(GFNT_Error * e = nullptr, const GLAY_Allocator * a = nullptr) {
+    return gfnt_face_load(blob, 0, nullptr, a, &face, e) == GFNT_OK;
   }
   ~Face() {
     gfnt_face_free(face);
@@ -127,6 +127,9 @@ struct Font {
   int overlap = 0;                // minConnectorOverlap
   std::vector<Construction> constructions;
   size_t cut = 0;                 // when not 0: MATH ends after this many bytes
+  std::map<uint32_t, uint32_t> rtlm; // a GSUB with this feature: a glyph and its variant
+  std::string rtlm_script = "math";  // the one script it is under
+  size_t rtlm_cut = 0;               // when not 0: GSUB ends after this many bytes
   bool os2 = false, post = false;
   int x_height = 0, subscript = 0, superscript = 0, underline = 0;
 
@@ -255,6 +258,45 @@ struct Font {
     return t;
   }
 
+  Bytes gsub_table() const {
+    Bytes t;
+    const auto tag = [&](const std::string & s) {
+      for (char c : s) {
+        t.u8(static_cast<uint8_t>(c));
+      }
+    };
+    std::vector<uint32_t> ids;
+    t.u32(0x00010000);
+    t.u16(10); // ScriptList
+    t.u16(30); // FeatureList
+    t.u16(44); // LookupList
+    t.u16(1);  // 10: one script, whose default language system has feature 0 and requires none
+    tag(rtlm_script);
+    for (int v : {8, 4, 0, 0, 0xFFFF, 1, 0}) {
+      t.u16(v);
+    }
+    t.u16(1); // 30: one feature, of lookup 0
+    tag("rtlm");
+    for (int v : {8, 0, 1, 0}) {
+      t.u16(v);
+    }
+    // 44: one lookup, a single substitution (type 1) of one subtable, format 2: a coverage and a glyph for each entry.
+    for (int v : {1, 4, 1, 0, 1, 8, 2}) {
+      t.u16(v);
+    }
+    t.u16(static_cast<int64_t>(6 + 2 * rtlm.size()));
+    t.u16(static_cast<int64_t>(rtlm.size()));
+    for (const auto & [from, to] : rtlm) {
+      ids.push_back(from);
+      t.u16(to);
+    }
+    t.add(coverage(ids));
+    if (rtlm_cut) {
+      t.b.resize(rtlm_cut);
+    }
+    return t;
+  }
+
   std::vector<uint8_t> file() const {
     std::map<std::string, Bytes> tables;
     const int64_t n = static_cast<int64_t>(glyphs.size());
@@ -356,6 +398,9 @@ struct Font {
     }
     if (math) {
       tables["MATH"] = math_table();
+    }
+    if (!rtlm.empty()) {
+      tables["GSUB"] = gsub_table();
     }
     Bytes out;
     size_t at = 12 + 16 * tables.size();

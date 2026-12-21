@@ -167,9 +167,11 @@ GLAY_Result glay__math_glyph_read(const GLAY_MathFont * font, uint32_t glyph, bo
  * "The algorithm to get a glyph corresponding to a character c given a directionality dir". `*found` false: the text's
  * "exit with failure" (the first available font does not map `c`; no other face is asked).
  *
- * `rtl` true is ::GLAY_ERR_UNSUPPORTED naming `direction`: the text asks for the glyph's OpenType `rtlm` variant first,
- * and the font library has no lookup for that yet. It is refused for every character, since only that lookup can say that
- * a glyph has no such variant.
+ * With `rtl`, the glyph is the font's `rtlm` variant of `c`'s glyph, for any character; without one, the glyph of the mirrored
+ * character if `c` is Bidi_Mirrored; and `c`'s own if it is not. A Bidi_Mirrored character that no character mirrors (a sum,
+ * an integral, the radical sign) is then a failure, as is one whose mirror the font does not map. The feature is looked for
+ * under the script `math`, or the default ones standing in for it, and one that cannot be read is no variant.
+ * ::GLAY_ERR_OOM, with `*glyph` 0.
  */
 GLAY_Result glay__math_glyph_for_char(const GLAY_MathFont * font, uint32_t c, bool rtl, bool * found, uint32_t * glyph,
     GLAY_Error * error);

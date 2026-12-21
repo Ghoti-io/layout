@@ -396,16 +396,91 @@ TEST(MathFont, AGlyphWithNoInkOrNoPlaceInTheFont) {
   EXPECT_EQ(id, 0u);
 }
 
-TEST(MathFont, RightToLeftIsRefusedByName) {
-  GLAY_MathFont f = at(pinned("STIXTwoMath-Regular.otf"), 10);
-  GLAY_Error e;
-  bool found = true;
+// The glyph of `c`, or 0 for a failure.
+static uint32_t glyph_of(const GFNT_Face * face, uint32_t c, bool rtl) {
+  GLAY_MathFont f = at(face, 1000);
+  bool found = false;
   uint32_t id = 7;
-  EXPECT_EQ(glay__math_glyph_for_char(&f, '(', true, &found, &id, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "direction");
-  EXPECT_NE(std::string(e.message).find("rtlm"), std::string::npos);
-  EXPECT_FALSE(found);
-  EXPECT_EQ(id, 0u);
+  EXPECT_EQ(glay__math_glyph_for_char(&f, c, rtl, &found, &id, nullptr), GLAY_OK);
+  EXPECT_EQ(found, id != 0);
+  return id;
+}
+
+TEST(MathFont, RightToLeftTakesTheMirroredCharacter) {
+  // Bidi_Mirrored: the parentheses, each other's image; "<", whose image ">" the font lacks; the sum and the radical sign,
+  // which no character mirrors. Not Bidi_Mirrored: "+" and the arrow, which stay as they are.
+  Font f;
+  const uint32_t left = f.add(400, 0, 800, '('), right = f.add(400, 0, 800, ')'), plus = f.add(500, 0, 500, '+'),
+                 arrow = f.add(900, 0, 400, 0x2192);
+  f.add(500, 0, 500, '<');
+  f.add(900, 0, 900, 0x2211);
+  f.add(900, 0, 900, 0x221A);
+  const Face face(f.file());
+  EXPECT_EQ(glyph_of(face.face, '(', false), left);
+  EXPECT_EQ(glyph_of(face.face, '(', true), right);
+  EXPECT_EQ(glyph_of(face.face, ')', true), left);
+  EXPECT_EQ(glyph_of(face.face, '+', true), plus);
+  EXPECT_EQ(glyph_of(face.face, 0x2192, true), arrow);
+  EXPECT_EQ(glyph_of(face.face, '<', true), 0u);
+  EXPECT_EQ(glyph_of(face.face, 0x2211, true), 0u);
+  EXPECT_EQ(glyph_of(face.face, 0x221A, true), 0u);
+  EXPECT_EQ(glyph_of(face.face, '>', true), 0u); // not mapped, though its image is
+}
+
+TEST(MathFont, RightToLeftTakesTheFontsVariantFirst) {
+  Font f;
+  const uint32_t left = f.add(400, 0, 800, '('), right = f.add(400, 0, 800, ')'), plus = f.add(500, 0, 500, '+'),
+                 radical = f.add(900, 0, 900, 0x221A), left_rtlm = f.add(410, 0, 800), plus_rtlm = f.add(510, 0, 500),
+                 radical_rtlm = f.add(910, 0, 900);
+  f.rtlm = {{left, left_rtlm}, {plus, plus_rtlm}, {radical, radical_rtlm}};
+  // Under `math`, and under the scripts that stand in for one the font does not list.
+  for (const char * script : {"math", "DFLT", "latn"}) {
+    f.rtlm_script = script;
+    const Face face(f.file());
+    EXPECT_EQ(glyph_of(face.face, '(', true), left_rtlm) << script; // and not `right`
+    EXPECT_EQ(glyph_of(face.face, '+', true), plus_rtlm) << script; // not Bidi_Mirrored
+    EXPECT_EQ(glyph_of(face.face, 0x221A, true), radical_rtlm) << script;
+    EXPECT_EQ(glyph_of(face.face, ')', true), left) << script;      // no variant: the mirrored character
+    EXPECT_EQ(glyph_of(face.face, '(', false), left) << script;
+    EXPECT_EQ(glyph_of(face.face, 0x221A, false), radical) << script;
+  }
+  // A GSUB cut short in its lookup list has no variant to give.
+  f.rtlm_cut = 46;
+  const Face cut(f.file());
+  EXPECT_EQ(glyph_of(cut.face, '(', true), right);
+  EXPECT_EQ(glyph_of(cut.face, 0x221A, true), 0u);
+}
+
+TEST(MathFont, AFailedAllocationOfAVariantIsSaid) {
+  Font font;
+  const uint32_t left = font.add(400, 0, 800, '('), variant = font.add(400, 0, 800);
+  font.add(400, 0, 800, ')'); // what a failure taken for "no variant" would give
+  font.rtlm = {{left, variant}};
+  Counting counting; // the face's allocator, which is what the lookup asks
+  const Face face(font.file(), &counting.a);
+  GLAY_MathFont f = at(face.face, 1000);
+  size_t failures = 0;
+  const size_t live = counting.live;
+  for (size_t n = 1;; n++) {
+    GLAY_Error e;
+    bool found = true;
+    uint32_t id = 7;
+    counting.requests = 0;
+    counting.fail_at = n;
+    const GLAY_Result r = glay__math_glyph_for_char(&f, '(', true, &found, &id, &e);
+    counting.fail_at = 0;
+    EXPECT_EQ(counting.live, live) << n;
+    if (r == GLAY_OK) {
+      EXPECT_EQ(id, variant);
+      break;
+    }
+    EXPECT_EQ(r, GLAY_ERR_OOM) << n;
+    EXPECT_EQ(e.result, GLAY_ERR_OOM);
+    EXPECT_FALSE(found);
+    EXPECT_EQ(id, 0u);
+    failures++;
+  }
+  EXPECT_GE(failures, 1u);
 }
 
 TEST(MathFont, AFailedAllocationIsSaid) {

@@ -32,6 +32,7 @@
 #include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/math.h>
 #include <ghoti.io/font/metrics.h>
+#include <ghoti.io/unicode/bidi.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -309,16 +310,40 @@ static GLAY_Result read_font_assembly(const GLAY_MathFont * font, GLAY_MathConst
   return GLAY_OK;
 }
 
+/* Turn `*c` into the character whose own glyph `glyph` is: itself, its mirror image where the glyph was found right to left, or
+   0 for a variant that is neither's. */
+static GLAY_Result assembled_character(const GLAY_MathFont * font, uint32_t * c, uint32_t glyph, GLAY_Error * error) {
+  const uint32_t candidates[2] = {*c, *c ? guni_bidi_mirror(*c) : 0};
+  *c = 0;
+  for (size_t i = 0; i < 2 && candidates[i]; i++) {
+    bool found = false;
+    uint32_t own = 0;
+    GLAY_Result r = glay__math_glyph_for_char(font, candidates[i], false, &found, &own, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (found && own == glyph) {
+      *c = candidates[i];
+      break;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* The assembly the text lists for the character, of the first available font's own glyphs: no variants, no overlap, and
    "all the glyph IDs and metrics ... deduced from Unicode code points". */
 static GLAY_Result read_unicode_assembly(const GLAY_MathFont * font, uint32_t c, GLAY_MathConstruction * out, bool * clamped,
     GLAY_Error * error) {
   const GLAY_Allocator * a = font->a;
-  const UnicodeAssembly * u = c ? unicode_assembly(c, out->axis) : NULL;
+  const UnicodeAssembly * u;
   uint32_t characters[5];
   size_t count = 0;
   bool valid = true, grows = false;
-  GLAY_Result r;
+  GLAY_Result r = assembled_character(font, &c, out->base.glyph, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  u = c ? unicode_assembly(c, out->axis) : NULL;
   if (!u) {
     return GLAY_OK;
   }

@@ -387,6 +387,71 @@ TEST(MathStretch, TheUnicodeAssembliesOfAFontWithoutVariants) {
   EXPECT_FALSE(r.c.exists);
 }
 
+// The construction of `c` set right to left.
+static void read_rtl(const GFNT_Face * face, uint32_t c, GLAY_MathConstruction * out) {
+  GLAY_MathFont f;
+  bool found = false, clamped = false;
+  uint32_t glyph = 0;
+  ASSERT_EQ(glay__math_font_init(&f, face, nullptr, 1000, glay_allocator_default(), nullptr), GLAY_OK);
+  ASSERT_EQ(glay__math_glyph_for_char(&f, c, true, &found, &glyph, nullptr), GLAY_OK);
+  ASSERT_TRUE(found);
+  ASSERT_EQ(glay__math_construction_read(&f, glyph, c, GLAY_MATH_AXIS_BLOCK, 100, out, &clamped, nullptr), GLAY_OK);
+}
+
+TEST(MathStretch, ARightToLeftVariantIsStretchedByItsOwnTable) {
+  // The radical sign has a size of 2000 that is 700 wide, and its rtlm variant one that is 750 wide with an assembly:
+  // (0, 100, 1000), (100, 100, 500)*, o_min 0. T = 3000: r = ceil(2000 / 500) = 4; no excess to overlap by.
+  Font f;
+  f.math = f.variants = true;
+  const uint32_t radical = f.add(600, 0, 1000, 0x221A), size = f.add(700, 0, 2000), mirrored = f.add(650, 0, 1000),
+                 mirrored_size = f.add(750, 0, 2000), foot = f.add(740, 0, 1000), stem = f.add(740, 0, 500);
+  f.constructions = {{true, radical, {{size, 2000}}, {}, 0},
+      {true, mirrored, {{mirrored_size, 2000}}, {{0, 100, 1000, false, foot}, {100, 100, 500, true, stem}}, 0}};
+  f.rtlm = {{radical, mirrored}};
+  const Face face(f.file());
+  GLAY_MathConstruction c = {};
+  GLAY_MathStretched s;
+  bool clamped = false;
+  read_rtl(face.face, 0x221A, &c);
+  ASSERT_TRUE(c.exists);
+  EXPECT_EQ(raw(c.preferred_inline_size), px(750));
+  ASSERT_EQ(glay__math_stretch(&c, U(1500), &s, &clamped, nullptr), GLAY_OK);
+  EXPECT_EQ(s.glyph, mirrored_size);
+  EXPECT_EQ(raw(s.width), px(750));
+  ASSERT_EQ(glay__math_stretch(&c, U(3000), &s, &clamped, nullptr), GLAY_OK);
+  EXPECT_EQ(s.repeat, 4u);
+  EXPECT_EQ(raw(s.ascent), px(3000));
+  EXPECT_EQ(raw(s.width), px(740));
+  glay__math_construction_free(&c);
+}
+
+TEST(MathStretch, AMirroredCharacterHasItsOwnUnicodeAssembly) {
+  // "(" set right to left is drawn as ")", so it grows by the row of U+0029: U+23A0, U+239F repeated, U+239E.
+  Font f;
+  f.add(400, 0, 800, '(');
+  for (uint32_t c : {0x239Du, 0x239Cu, 0x239Bu}) {
+    f.add(500, 0, 600, c);
+  }
+  const uint32_t right = f.add(400, 0, 800, ')'), bottom = f.add(510, 0, 600, 0x23A0), stem = f.add(510, 0, 600, 0x239F),
+                 top = f.add(510, 0, 600, 0x239E), odd = f.add(410, 0, 800);
+  const Face face(f.file());
+  GLAY_MathConstruction c = {};
+  read_rtl(face.face, '(', &c);
+  EXPECT_EQ(c.base.glyph, right);
+  ASSERT_EQ(c.part_count, 3u);
+  EXPECT_EQ(c.parts[0].glyph, bottom);
+  EXPECT_EQ(c.parts[1].glyph, stem);
+  EXPECT_EQ(c.parts[2].glyph, top);
+  glay__math_construction_free(&c);
+  // A variant that is neither character's glyph has no listed parts that face its way.
+  f.rtlm = {{1, odd}};
+  const Face with(f.file());
+  read_rtl(with.face, '(', &c);
+  EXPECT_EQ(c.base.glyph, odd);
+  EXPECT_FALSE(c.exists);
+  glay__math_construction_free(&c);
+}
+
 TEST(MathStretch, AUnicodeAssemblyNeedsItsCharactersAndAnExtenderWithInk) {
   Font f;
   f.add(400, 0, 800, '(');

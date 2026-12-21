@@ -142,7 +142,9 @@ typedef struct GLAY_MathWalk {
 
 /**
  * Read what the font can do with `glyph` along `axis`. `c` is the character `glyph` was found for, by which the Unicode
- * assemblies are listed (0: none); they are used only in a font without a `MathVariants` table.
+ * assemblies are listed (0: none); they are used only in a font without a `MathVariants` table. It is the document's
+ * character, also where `glyph` was found right to left: a glyph that is the mirrored character's takes that one's assembly,
+ * and an `rtlm` variant that is neither character's has none, since the listed parts would face the other way.
  *
  * `max_glyphs` bounds the glyphs of an assembly, and so its parts: an assembly of more parts is not used. It bounds the
  * memory kept for parts; the variants are at most 65,535, by the format.

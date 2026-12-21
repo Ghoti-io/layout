@@ -33,6 +33,9 @@
 #include <ghoti.io/font/math.h>
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/font/outline.h>
+#include <ghoti.io/font/shape.h>
+#include <ghoti.io/unicode/bidi.h>
+#include <ghoti.io/unicode/char.h>
 
 #include "../style/fonts_internal.h"
 
@@ -330,22 +333,47 @@ GLAY_Result glay__math_glyph_read(const GLAY_MathFont * font, uint32_t glyph, bo
   return r;
 }
 
-GLAY_Result glay__math_glyph_for_char(const GLAY_MathFont * font, uint32_t c, bool rtl, bool * found, uint32_t * glyph,
-    GLAY_Error * error) {
-  GFNT_Result got;
-  *found = false;
-  *glyph = 0;
-  if (rtl) {
-    return fail(error, GLAY_ERR_UNSUPPORTED,
-        "The mirrored glyph of a right-to-left math operator is not built: it needs the font library's rtlm lookup", "direction");
-  }
-  got = gfnt_face_glyph_for_codepoint(font->face, c, glyph, NULL);
+/* The glyph the face maps `c` to, or 0. */
+static GLAY_Result mapped_glyph(const GLAY_MathFont * font, uint32_t c, uint32_t * glyph, GLAY_Error * error) {
+  GFNT_Result got = gfnt_face_glyph_for_codepoint(font->face, c, glyph, NULL);
   if (got == GFNT_ERR_OOM) {
     return fail(error, GLAY_ERR_OOM, "Out of memory mapping a character to its glyph", NULL);
   }
   if (got != GFNT_OK) {
     *glyph = 0;
   }
-  *found = *glyph != 0;
   return GLAY_OK;
+}
+
+GLAY_Result glay__math_glyph_for_char(const GLAY_MathFont * font, uint32_t c, bool rtl, bool * found, uint32_t * glyph,
+    GLAY_Error * error) {
+  GLAY_Result r;
+  *found = false;
+  *glyph = 0;
+  r = mapped_glyph(font, c, glyph, error);
+  if (r == GLAY_OK && *glyph && rtl) {
+    bool present = false;
+    uint32_t variant = 0;
+    /* "If there exists an OpenType rtlm variant of g in the first available font, then return it". */
+    GFNT_Result got = gfnt_face_rtlm_variant(font->face, *glyph, GFNT_TAG('m', 'a', 't', 'h'), 0, font->variation, &present,
+        &variant, NULL);
+    if (got == GFNT_ERR_OOM) {
+      *glyph = 0;
+      return fail(error, GLAY_ERR_OOM, "Out of memory reading a glyph's rtlm variant", NULL);
+    }
+    if (got == GFNT_OK && present) {
+      *glyph = variant;
+    }
+    else if (guni_has_property(c, GUNI_PROP_BIDI_MIRRORED)) {
+      /* "If c has a corresponding mirrored codepoint, c', then return the glyph corresponding to c' ... Otherwise, exit with
+         failure": a sum or an integral is mirrored, and no character is its mirror image. */
+      const uint32_t mirrored = guni_bidi_mirror(c);
+      *glyph = 0;
+      if (mirrored != c) {
+        r = mapped_glyph(font, mirrored, glyph, error);
+      }
+    }
+  }
+  *found = r == GLAY_OK && *glyph != 0;
+  return r;
 }
