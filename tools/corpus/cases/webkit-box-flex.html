@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-flex</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="Items grow and shrink by -webkit-box-flex alone, from flex-basis, with no automatic minimum.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;"><div id="a0" style="-webkit-box-flex:1;width:10px"></div><div id="a1" style="-webkit-box-flex:3;width:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;"><div id="b0" style="-webkit-box-flex:0.25;width:10px"></div><div id="b1" style="-webkit-box-flex:0.25;width:10px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;"><div id="c0" style="width:80px;flex-shrink:1"></div><div id="c1" style="width:80px;flex:5 5 auto"></div></div>
+<div id="e" style="display:-webkit-box;width:100px;height:40px;"><div id="e0" style="-webkit-box-flex:1;width:80px"></div><div id="e1" style="-webkit-box-flex:3;width:80px"></div></div>
+<div id="g" style="display:-webkit-box;width:100px;height:40px;width:30px"><div id="g0" style="-webkit-box-flex:1">XXXXXXXX</div><div id="g1" style="-webkit-box-flex:1">XXXXXXXX</div></div>
+<div id="k" style="display:-webkit-box;width:100px;height:40px;"><div id="k0" style="-webkit-box-flex:1;width:10px;flex-basis:30px"></div><div id="k1" style="-webkit-box-flex:1;width:10px;flex-grow:7"></div></div>
+<div id="j" style="display:-webkit-box;width:100px;height:40px;"><div id="j0" style="-webkit-box-flex:1;width:10px;max-width:20px"></div><div id="j1" style="-webkit-box-flex:1;width:10px"></div><div id="j2" style="-webkit-box-flex:1;width:10px;min-width:60px"></div></div>
+<div id="m" style="display:-webkit-box;width:100px;height:40px;width:30px"><div id="m0" style="min-width:auto;-webkit-box-flex:1">XXXXXXXX</div></div>

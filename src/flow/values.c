@@ -137,6 +137,12 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"flex-wrap", &p->flex_wrap},
       {"flex-line-count", &p->flex_line_count},
       {"order", &p->order},
+      {"-webkit-box-orient", &p->box_orient},
+      {"-webkit-box-direction", &p->box_direction},
+      {"-webkit-box-pack", &p->box_pack},
+      {"-webkit-box-align", &p->box_align},
+      {"-webkit-box-flex", &p->box_flex},
+      {"-webkit-box-ordinal-group", &p->box_ordinal_group},
       {"wrap-before", &p->wrap_before},
       {"wrap-after", &p->wrap_after},
       {"row-gap", &p->row_gap},
@@ -616,6 +622,26 @@ bool glay__size_is_stretch(GLAY_SizeValueKind kind) {
 
 /* The computed `display` is markup's shortest spelling (css_compute_algo.c), so one keyword names every
    pair this step builds: `block`, `flow-root`, `none`, `contents`. Every other value is named and given to its step. */
+bool glay__legacy_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->display) : NULL;
+  return v && (glay__is_keyword(v, "-webkit-box") || glay__is_keyword(v, "-webkit-inline-box"));
+}
+
+void glay__flex_direction(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * column, bool * reverse) {
+  const bool legacy = glay__legacy_box(props, style);
+  const GMARK_CSS_Value * dir =
+      style ? glay__value_single(gmark_css_computed_root(style, legacy ? props->box_orient : props->flex_direction)) : NULL;
+  if (legacy) {
+    const GMARK_CSS_Value * way = glay__value_single(gmark_css_computed_root(style, props->box_direction));
+    /* `horizontal` and `vertical` are the box's own inline and block axes, whatever its writing mode (Chromium). */
+    *column = dir && glay__is_keyword(dir, "vertical");
+    *reverse = way && glay__is_keyword(way, "reverse");
+    return;
+  }
+  *column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+  *reverse = dir && (glay__is_keyword(dir, "row-reverse") || glay__is_keyword(dir, "column-reverse"));
+}
+
 GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_DisplayRead * out,
     GLAY_Error * error) {
   static const struct {
@@ -629,8 +655,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"inline-grid", "display: inline-grid", "6"},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
-      {"-webkit-box", "display: -webkit-box", "6"},
-      {"-webkit-inline-box", "display: -webkit-inline-box", "6"},
       {"table", "display: table", "7"},
       {"inline-table", "display: inline-table", "7"},
       {"table-row-group", "display: table-row-group", "7"},
@@ -680,6 +704,17 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   if (glay__is_keyword(v, "flow-root")) {
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "-webkit-box")) {
+    /* The legacy box (Compatibility Standard): a flex container that reads its own properties (glay__legacy_box()). */
+    out->kind = GLAY_DISPLAY_FLOW_ROOT;
+    out->flex = true;
+    return GLAY_OK;
+  }
+  if (glay__is_keyword(v, "-webkit-inline-box")) {
+    out->kind = GLAY_DISPLAY_INLINE_BLOCK;
+    out->flex = true;
     return GLAY_OK;
   }
   if (glay__is_keyword(v, "flex")) {

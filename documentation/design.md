@@ -4738,7 +4738,7 @@ is painted.
 ## 14. Flex and grid
 
 This section holds the decisions flex and grid are built to. **Grid is not
-built yet:** `grid`, `inline-grid` and the `-webkit-box` displays are refused by
+built yet:** `grid` and `inline-grid` are refused by
 name (§9). **Flex is built in part:** a `display: flex` container with in-flow
 children, in one line or several (`flex-wrap`, `flex-flow`, `align-content`,
 `row-gap` and `column-gap`, `order`, `wrap-before` and `wrap-after`, collapsed
@@ -5064,17 +5064,36 @@ layout and absolute positioning read, and code they share moves into it.
 gap rectangles and their junctions, and the paint list gains a gap command.
 Multi-column containers will use the same record.
 
-**`-webkit-box` is the flex mode with a mapped input**: `-webkit-box-orient`,
-`-webkit-box-direction`, `-webkit-box-pack`, `-webkit-box-align`,
-`-webkit-box-flex` and `-webkit-box-ordinal-group`, by the Compatibility
-Standard and, where it is silent, by the browsers, which agree on this:
-`flex-grow`, `order`, `align-self`, `flex-direction`, `flex-wrap`,
-`align-items` and `justify-content` have no effect; `gap` has; items do not
-shrink unless `-webkit-box-flex` is set; floats are items and do not float;
-auto margins and `direction: rtl` work as in flex; and inline-level children
-are not blockified, each run of them forming one anonymous item. The legacy
-line clamp (`-webkit-line-clamp` with a vertical box) computes to `flow-root`
-and is block layout's.
+**`-webkit-box` is the flex mode with a mapped input** (built). A box of
+`display: -webkit-box` or `-webkit-inline-box` is a flex container that reads
+`-webkit-box-orient`, `-direction`, `-pack` and `-align`, and its items
+`-webkit-box-flex` and `-webkit-box-ordinal-group` (initial 1), by the
+Compatibility Standard's mapping and, where it is silent, by the browsers:
+
+* `flex-grow`, `flex-shrink`, `order`, `align-self`, `align-items`,
+  `justify-content`, `flex-direction`, `flex-wrap` and `align-content` have no
+  effect; `gap` has, and so has `flex-basis` (Chromium).
+* An item grows and shrinks by `-webkit-box-flex`, so it does not shrink unless
+  that is set, and has no automatic minimum size. Free space is shared as CSS
+  Flexbox 1, 9.7 does (Chromium).
+* A row item whose `width` and `flex-basis` are `auto` has its shrink-to-fit
+  width in the box as its base size, not its max-content one (both browsers).
+* `horizontal` and `vertical` are the box's inline and block axes, in every
+  writing mode (Chromium; Firefox takes them physically).
+* `visibility: collapse` collapses no item (Chromium).
+* Inline-level children are not blockified. Each run of them, an inline box with
+  everything in it, is one anonymous item, which an absolutely positioned child
+  does not end; that child's static position is the container's, by `-pack` and
+  `-align`, as in flex (Chromium).
+* A fieldset of such a display lays its content out as a block container (HTML,
+  15.3.13, and both browsers).
+
+The legacy line clamp (`-webkit-line-clamp` with a vertical box) computes to
+`flow-root` and is block layout's. Refused by name, at this step: a block-level
+box inside an inline box of a legacy box's run (the anonymous item holds no
+block-level boxes of its own yet), `-webkit-box` on a pseudo-element, as `flex`
+on one, and preserved white space at the start of an anonymous item (where the
+browsers differ).
 
 **The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),
 at Chromium's limit of 10,000,000 tracks each way from the explicit grid, with a

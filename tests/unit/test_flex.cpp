@@ -712,39 +712,6 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
   }
 }
 
-// A flex property whose layout is a later slice's (flex-wrap, order, gap, and the rest of the css-flexbox and css-gaps
-// properties) is refused by name where its value is not the initial one, never read as the initial one: the property
-// ledger refuses it, step 6. Each is a flex container or a flex item here; the initial value of each is laid out.
-TEST(Flex, UnbuiltPropertiesAreRefusedNotReadAsInitial) {
-  struct Case {
-    const char * sheet;
-    const char * property; // what the refusal names
-  } cases[] = {
-      // 6.7: the legacy box's longhands, which are the legacy box's and have no effect on a flex container, but a
-      // value that would have one on a -webkit-box is not read as the initial one either.
-      {".f>div{-webkit-box-flex:1}", "-webkit-box-flex"},
-      {".f{-webkit-box-pack:center}", "-webkit-box-pack"},
-      {".f{-webkit-box-align:center}", "-webkit-box-align"},
-      {".f>div{-webkit-box-ordinal-group:2}", "-webkit-box-ordinal-group"},
-      // The prefixed names are aliases of the same properties.
-  };
-  for (const Case & k : cases) {
-    Page p("<div class=f><div>X</div><div>Y</div></div>", kBase + k.sheet);
-    Context cx(p);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    GLAY_Result r = glay_context_layout(cx.c, &env, &res, &e);
-    glay_layout_result_unref(res);
-    EXPECT_EQ(r, GLAY_ERR_UNSUPPORTED) << k.sheet;
-    if (!e.field) {
-      ADD_FAILURE() << k.sheet << ": no refusal named";
-      continue;
-    }
-    EXPECT_STREQ(e.field, k.property) << k.sheet;
-  }
-}
-
 // The initial values, and the properties CSS says do not apply to a single-line flex container or its items, are
 // laid out as the initial ones (so the refusals above refuse nothing that is built).
 TEST(Flex, InitialAndInapplicablePropertiesAreLaidOut) {
@@ -753,6 +720,9 @@ TEST(Flex, InitialAndInapplicablePropertiesAreLaidOut) {
       "",
       ".f{flex-wrap:nowrap;gap:normal;row-gap:normal;column-gap:normal;flex-flow:row nowrap;flex-line-count:auto}",
       ".f>div{order:0}",
+      // The legacy box's properties have no effect on a box that is not one.
+      ".f>div{-webkit-box-flex:1;-webkit-box-ordinal-group:2}",
+      ".f{-webkit-box-pack:center;-webkit-box-align:center;-webkit-box-orient:vertical;-webkit-box-direction:reverse}",
       // "This property has no effect on a single-line flex container" (css-flexbox-1 8.4).
       ".f{height:100px;align-content:center}",
       ".f{height:100px;align-content:flex-end}",
@@ -1601,4 +1571,80 @@ TEST(Flex, AnAbsolutelyPositionedChildsOrderDoesNotOrderItsPainting) {
   glay_paint_list_destroy(list);
   ASSERT_FALSE(painted.empty());
   EXPECT_EQ(painted.back(), f.p.el("#b"));
+}
+
+namespace {
+
+const std::string kLegacy = ".w{display:-webkit-box;width:100px;height:40px}";
+
+std::vector<const void *> painted(FlexPage & f) {
+  std::vector<const void *> out;
+  GLAY_PaintList * list = nullptr;
+  EXPECT_EQ(glay_context_paint_list(f.cx.c, f.l.result, &list, nullptr), GLAY_OK);
+  for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+    const GLAY_Box * b = glay_paint_list_item(list, i)->box;
+    if (b && !glay_box_anonymous(b) && (glay_box_node(b) == f.p.el("#a") || glay_box_node(b) == f.p.el("#b"))) {
+      out.push_back(glay_box_node(b));
+    }
+  }
+  glay_paint_list_destroy(list);
+  return out;
+}
+
+} // namespace
+
+// Compatibility Standard: a legacy box is a flex container whose items grow and shrink by -webkit-box-flex alone and
+// have no automatic minimum; flex-grow has no effect.
+TEST(Flex, ALegacyBoxSizesItsItemsByBoxFlex) {
+  FlexPage f("<div class=w><div id=a style='-webkit-box-flex:1;width:10px'></div>"
+             "<div id=b style='flex-grow:5;width:30px'></div></div>"
+             "<div class=w style='width:30px'><div id=c style='-webkit-box-flex:1'>XXXX</div></div>"
+             "<div class=w style='width:60px'><div id=d>XX XX</div><div id=e>XXXXXX</div></div>",
+      kLegacy + ".w{font-size:10px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(0, 0, 70, 40));
+  EXPECT_EQ(f.at("#b"), R(70, 0, 30, 40));
+  EXPECT_EQ(f.at("#c").w, px(30));
+  // A row item's automatic width is its shrink-to-fit width in the box, not its max-content one.
+  EXPECT_EQ(f.at("#d").w, px(50));
+  EXPECT_EQ(f.at("#e").x, px(50));
+}
+
+// -webkit-box-ordinal-group orders, -webkit-box-pack and -webkit-box-align align; order, align-self and
+// justify-content have no effect.
+TEST(Flex, ALegacyBoxOrdersAndAlignsByItsOwnProperties) {
+  FlexPage f("<div class=w style='-webkit-box-pack:end;-webkit-box-align:end;justify-content:center'>"
+             "<div id=a style='-webkit-box-ordinal-group:2'></div><div id=b style='order:-1;align-self:flex-start'></div></div>",
+      kLegacy + ".w>div{width:10px;height:10px;background:red}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#b"), R(80, 30, 10, 10));
+  EXPECT_EQ(f.at("#a"), R(90, 30, 10, 10));
+  std::vector<const void *> order = painted(f);
+  ASSERT_FALSE(order.empty());
+  EXPECT_EQ(order.front(), f.p.el("#b"));
+  EXPECT_EQ(order.back(), f.p.el("#a"));
+}
+
+// Inline-level children are not blockified: a run of them is one anonymous item, which an absolutely positioned child
+// does not end (as Chromium).
+TEST(Flex, ALegacyBoxMakesOneItemOfARunOfInlineChildren) {
+  FlexPage f("<div class=w>XX<div style='position:absolute'></div><span>XX</span><div id=a></div></div>"
+             "<div class=w style='-webkit-box-orient:vertical'><span id=s>XX</span> <span id=t>XX</span></div>",
+      kLegacy + ".w{font:10px/10px Ahem}#a{width:10px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a"), R(40, 0, 10, 40));
+  EXPECT_EQ(f.at("#t").y, f.at("#s").y);
+}
+
+// A block-level box inside an inline box of a legacy box's run is not built.
+TEST(Flex, ABlockInsideAnInlineInALegacyBoxIsRefused) {
+  Page p("<div class=w><span>X<div></div></span></div>", kLegacy);
+  Context cx(p);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
+  glay_layout_result_unref(res);
+  ASSERT_NE(e.field, nullptr);
+  EXPECT_STREQ(e.field, "a block-level box inside an inline box in a -webkit-box");
 }

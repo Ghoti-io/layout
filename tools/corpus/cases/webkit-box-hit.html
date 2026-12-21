@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-hit</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="Items overlap in ordinal-group order, and z-index applies to a static item.">
+<meta name="hit" content="15 5">
+<meta name="hit" content="15 45">
+<meta name="hit" content="35 85">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;"><div id="a1" style="-webkit-box-ordinal-group:2;width:30px;height:20px"></div><div id="a2" style="width:30px;height:20px;margin-right:-20px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;"><div id="b1" style="width:30px;height:20px;z-index:1"></div><div id="b2" style="width:30px;height:20px;margin-left:-20px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;"><div id="c1" style="width:30px;height:20px"></div>XXX<div id="c2" style="width:30px;height:20px;margin-left:-40px"></div></div>

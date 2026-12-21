@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-anonymous</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="Inline-level children are not blockified: each run of them, an inline box with what it holds too, is one anonymous item.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}.p::before{content:"a"}.p::after{content:"bb"}.f::first-line{font-size:20px}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;"><span id="a1" style="">AA</span><div id="a2" style="width:10px"></div>B <div id="a3" style="display:inline-block;width:10px;height:10px"></div> C<div id="a4" style="width:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;"><div id="b1" style="display:inline-flex;width:10px;height:5px"></div><div id="b2" style="width:10px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;">AA<div id="c1" style="position:absolute;width:5px;height:5px"></div>BB<div id="c2" style="width:10px"></div></div>
+<div id="e" style="display:-webkit-box;width:100px;height:40px;"><div id="e1" style="display:contents"><div id="e2" style="width:10px"></div>XX</div>YY<div id="e3" style="width:10px"></div></div>
+<div id="h" style="display:-webkit-box;width:100px;height:40px;">AB<br>CD<div id="h1" style="width:10px"></div></div>
+<div id="j" style="display:-webkit-box;width:100px;height:40px;white-space:pre"><div id="j1" style="width:10px"></div> <div id="j2" style="width:10px"></div></div>
+<div id="k" style="display:-webkit-box;width:100px;height:40px;-webkit-box-pack:justify">AA<div id="k1" style="width:10px"></div>BB</div>
+<div id="l" style="display:-webkit-box;width:100px;height:40px;-webkit-box-align:end"><span id="l1" style="">AA</span><div id="l2" style="width:10px;height:20px"></div></div>
+<div id="m" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;"><img id="m1" src="/images/png-10x10.png" style="width:10px;height:10px"><div id="m2" style="width:10px"></div></div>
+<div id="p" class="p" style="display:-webkit-box;width:100px;height:40px;"><div id="p1" style="width:10px"></div></div>
+<div id="q" class="f" style="display:-webkit-box;width:100px;height:40px;">XX<div id="q1" style="width:10px"></div></div>

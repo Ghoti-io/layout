@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-fieldset</title>
+<meta name="spec" content="compat #css-keyword-mappings; html #the-fieldset-and-legend-elements">
+<meta name="assert" content="The content of a fieldset of display -webkit-box is laid out as a block container's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<fieldset id="s" style="display:-webkit-box;width:100px;height:40px;margin:0;padding:0;border:0;-webkit-box-pack:center"><legend id="l" style="padding:0">XX</legend><div id="i0" style="width:10px"></div><div id="i1" style="-webkit-box-flex:0;width:10px"></div></fieldset>
+<fieldset id="t" style="display:-webkit-box;margin:0;padding:0;border:2px solid;-webkit-box-orient:vertical"><div id="t0" style="height:10px"></div><div id="t1" style="height:5px"></div></fieldset>

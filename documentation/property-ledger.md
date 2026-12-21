@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 252 |
+| implemented | 257 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -52,12 +52,12 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-border-radius` | compat | shorthand | - | - |  | yes | alias of `border-radius`. an alias of a shorthand markup expands |
 | `-webkit-border-top-left-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-top-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
 | `-webkit-border-top-right-radius` | compat | layout | 3,7 | 5 | refused | yes | alias of `border-top-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's |
-| `-webkit-box-align` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
-| `-webkit-box-direction` | not in the pin; as Chromium 156 and Firefox 158 take it (supplement) | layout | 6 | - | refused |  | -webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex |
-| `-webkit-box-flex` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
-| `-webkit-box-ordinal-group` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
+| `-webkit-box-align` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
+| `-webkit-box-direction` | not in the pin; as Chromium 156 and Firefox 158 take it (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | -webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex |
+| `-webkit-box-flex` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
+| `-webkit-box-ordinal-group` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-orient` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  | also read for line clamp at step 3: a vertical legacy box that clamps applies continue: -webkit-legacy (markup's gmark_css_computed_is_vertical_webkit_box()) |
-| `-webkit-box-pack` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | refused |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
+| `-webkit-box-pack` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-shadow` | compat | shorthand | - | - |  | yes | alias of `box-shadow`. an alias of a shorthand markup expands |
 | `-webkit-box-sizing` | compat | layout | 3 | - | refused |  | alias of `box-sizing`. |
 | `-webkit-filter` | compat | layout | 4 | 5b | refused |  | alias of `filter`. a containing block and a stacking context; drawing is layout-paint's |

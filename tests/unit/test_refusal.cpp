@@ -121,8 +121,8 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
   std::vector<std::string> r = refused("-webkit-flex-wrap: wrap");
   EXPECT_TRUE(r.empty());
   EXPECT_TRUE(refused("-webkit-order: 2").empty());
-  // A legacy box longhand is a property of its own, not an alias, so it is refused by its own name.
-  EXPECT_EQ(refused("-webkit-box-flex: 2"), std::vector<std::string>({"-webkit-box-flex"}));
+  // The legacy box longhands are built (6.7).
+  EXPECT_TRUE(refused("-webkit-box-flex: 2").empty());
   r = refused("flex-flow: column wrap");
   EXPECT_FALSE(has(r, "flex-flow"));
   EXPECT_FALSE(has(r, "flex-wrap"));

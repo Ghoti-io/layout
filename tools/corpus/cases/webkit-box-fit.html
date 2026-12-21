@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-fit</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="A row item with automatic width is as wide as its shrink-to-fit width in the box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;width:60px"><div id="a0" style="">XXXX XXXX</div><div id="a1" style="">XXXXXXXXXXXX</div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;width:60px"><div id="b0" style="-webkit-box-flex:1">XXXX XXXX</div><div id="b1" style="-webkit-box-flex:1">XX</div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;width:60px"><div id="c0" style="padding:0 5px;margin:0 3px">XXXX XXXX</div><div id="c1" style="width:10px"></div></div>
+<div id="e" style="display:-webkit-box;width:100px;height:40px;width:60px"><div id="e0" style="flex-basis:content">XXXX XXXX</div><div id="e1" style="flex-basis:max-content">XXXX XXXX</div><div id="e2" style="flex-basis:auto">XXXX XXXX</div></div>
+<div id="f" style="display:-webkit-box;width:100px;height:40px;width:60px">XXXX XXXX<div id="f1" style="width:10px"></div></div>
+<div id="g" style="display:-webkit-box;width:100px;height:40px;width:max-content"><div id="g0" style="width:10px;margin:0 2px"></div><div id="g1" style="">XX XX</div></div>
+<div id="h" style="display:-webkit-box;width:100px;height:40px;width:min-content"><div id="h0" style="width:10px;margin:0 2px"></div><div id="h1" style="">XX XX</div></div>
+<div id="i" style="display:-webkit-box;width:100px;height:40px;width:min-content"><div id="i0" style="-webkit-box-flex:1">X</div><div id="i1" style="-webkit-box-flex:1">XXXXX</div></div>
+<div id="w" style="width:60px;height:20px"><div id="k" style="display:-webkit-box;float:none"><div id="k0" style="">XXXX XXXX</div><div id="k1" style="">XX</div></div></div>

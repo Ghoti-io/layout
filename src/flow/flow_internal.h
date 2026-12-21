@@ -75,6 +75,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, wrap_before, wrap_after;
+  GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
@@ -256,6 +257,14 @@ typedef struct GLAY_DisplayRead {
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
   const char * step;    ///< For ::GLAY_DISPLAY_REFUSED: static.
 } GLAY_DisplayRead;
+
+/** Whether the style's box is a legacy `-webkit-box` or `-webkit-inline-box` (Compatibility Standard): a flex container
+    whose direction, packing, alignment and items' flexibility and order are the `-webkit-box-*` properties'. A vertical
+    one that clamps its lines computes to `flow-root` (markup) and is none. */
+bool glay__legacy_box(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The main axis a flex container of `style` has: whether it is the block axis, and whether it is reversed. */
+void glay__flex_direction(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * column, bool * reverse);
 
 GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_DisplayRead * out,
     GLAY_Error * error);

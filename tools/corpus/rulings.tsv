@@ -3644,3 +3644,32 @@ flex-line-count-wrap	b	height	7040	against both: css-flexbox-2 #flex-line-count-
 flex-line-count-wrap	b1	height	3200	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
 flex-line-count-wrap	b2	y	3840	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
 flex-line-count-wrap	b2	height	3200	against both: css-flexbox-2 #flex-line-count-property: "This [available space] adjustment is the only effect 'flex-line-count' has on non-'balance' flexboxes", so a wrapping container takes it too; Chromium 156 applies it only where it balances and Firefox 158 has no such property
+webkit-box-anonymous	c1	y	chromium	compat #css-keyword-mappings is silent; Chromium 156: an absolutely positioned child of a legacy box takes the flex static position
+webkit-box-fit	e0	width	chromium	compat is silent; Chromium 156: `content` and `max-content` flex bases are the max-content size, `auto` the fitted one
+webkit-box-fit	e1	x	chromium	compat is silent; Chromium 156: `content` and `max-content` flex bases are the max-content size, `auto` the fitted one
+webkit-box-fit	e1	width	chromium	compat is silent; Chromium 156: `content` and `max-content` flex bases are the max-content size, `auto` the fitted one
+webkit-box-fit	e2	x	chromium	compat is silent; Chromium 156: `content` and `max-content` flex bases are the max-content size, `auto` the fitted one
+webkit-box-flex	k0	width	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	k1	x	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	k1	width	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	j0	width	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	j1	x	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	j1	width	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	j2	x	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-flex	j2	width	chromium	compat is silent; Chromium 156: flex-basis applies in a legacy box and free space is shared as CSS Flexbox 1, 9.7 does
+webkit-box-modes	a1	x	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-modes	a1	y	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-modes	b1	x	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-modes	b1	y	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-modes	f1	x	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-modes	f1	y	chromium	compat maps -webkit-box-orient to flex-direction, which is logical; Chromium 156 (Firefox 158 takes horizontal and vertical physically)
+webkit-box-order	h0	width	chromium	compat is silent; Chromium 156: visibility: collapse does not collapse an item of a legacy box
+webkit-box-order	h1	x	chromium	compat is silent; Chromium 156: visibility: collapse does not collapse an item of a legacy box
+webkit-box-static	a1	x	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	a1	y	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	b1	x	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	b1	y	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	c1	x	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	e1	x	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	e1	y	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align
+webkit-box-static	f2	x	chromium	compat is silent; Chromium 156: the flex static position by -webkit-box-pack and -webkit-box-align

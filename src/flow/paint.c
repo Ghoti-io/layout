@@ -433,19 +433,23 @@ static bool link_items(Make * m, size_t c, bool * any) {
     glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
     return false;
   }
+  /* A legacy box orders its items by `-webkit-box-ordinal-group` (initial 1) in place of `order`. */
+  const bool legacy = glay__legacy_box(m->env->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
   for (const GLAY_Box * ch = glay_box_first_child(box); ch; ch = glay_box_next_sibling(ch)) {
     size_t i = ptrs_get(&m->box_map, ch);
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(ch);
-    const GMARK_CSS_Value * v = style && !glay_box_anonymous(ch) ? glay__value_single(gmark_css_computed_root(style, m->env->props->order)) : NULL;
-    int64_t o = v && (v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER) ? (int64_t)v->number : 0;
+    const GMARK_CSS_Value * v = style && !glay_box_anonymous(ch)
+        ? glay__value_single(gmark_css_computed_root(style, legacy ? m->env->props->box_ordinal_group : m->env->props->order))
+        : NULL;
+    int64_t o = v && (v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER) ? (int64_t)v->number : (legacy ? 1 : 0);
     if (glay__box_out_of_flow(ch) != GLAY_IN_FLOW) {
-      o = 0; /* an absolutely positioned child is painted as `order: 0` among the items (CSS Flexbox 1, 4.1) */
+      o = legacy ? 1 : 0; /* an absolutely positioned child is painted as `order: 0` among the items (CSS Flexbox 1, 4.1) */
     }
     if (i == NONE) {
       m->a->free_fn(m->a->ctx, list);
       return true; /* a child with no number of its own: left in tree order */
     }
-    *any = *any || o != 0;
+    *any = *any || o != (legacy ? 1 : 0);
     list[k++] = (ItemOrder){o, i};
   }
   qsort(list, n, sizeof *list, by_item_order);

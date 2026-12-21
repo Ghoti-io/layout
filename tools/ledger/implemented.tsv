@@ -3,7 +3,12 @@
 # A property is listed when layout reads it. A value, or a use of it, that a later step builds is refused by name
 # where it is met (box generation refuses `display: flex` for step 6, `width: calc-size()` for step 3.9), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
+-webkit-box-align	not-a-length	not-a-length
+-webkit-box-direction	not-a-length	not-a-length
+-webkit-box-flex	not-a-length	not-a-length
+-webkit-box-ordinal-group	not-a-length	not-a-length
 -webkit-box-orient	not-a-length	not-a-length
+-webkit-box-pack	not-a-length	not-a-length
 align-content	not-a-length	not-a-length
 align-items	not-a-length	not-a-length
 align-self	not-a-length	not-a-length

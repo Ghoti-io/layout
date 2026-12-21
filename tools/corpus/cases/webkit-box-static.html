@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-static</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="An absolutely positioned child takes its static position by -webkit-box-pack and -webkit-box-align.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;-webkit-box-pack:center;-webkit-box-align:center;position:relative"><div id="a1" style="position:absolute;width:10px;height:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;-webkit-box-pack:end;-webkit-box-align:end;position:relative"><div id="b1" style="position:absolute;width:10px;height:10px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;-webkit-box-pack:justify;-webkit-box-direction:reverse;position:relative"><div id="c1" style="position:absolute;width:10px;height:10px"></div></div>
+<div id="e" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;-webkit-box-pack:center;-webkit-box-align:end;position:relative"><div id="e1" style="position:absolute;width:10px;height:10px"></div></div>
+<div id="f" style="display:-webkit-box;width:100px;height:40px;position:relative"><div id="f1" style="width:10px"></div><div id="f2" style="position:absolute;width:10px;height:10px;align-self:center"></div><div id="f3" style="width:10px"></div></div>

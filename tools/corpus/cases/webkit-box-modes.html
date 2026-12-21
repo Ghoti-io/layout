@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-modes</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="horizontal and vertical are the inline and block axes of the box in every writing mode and direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;writing-mode:vertical-rl;height:60px;width:40px"><div id="a0" style="width:10px;height:20px"></div><div id="a1" style="width:20px;height:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;writing-mode:vertical-rl;height:60px;width:40px;-webkit-box-orient:vertical"><div id="b0" style="width:10px;height:20px"></div><div id="b1" style="width:20px;height:10px"></div></div>
+<div id="f" style="display:-webkit-box;width:100px;height:40px;writing-mode:vertical-lr;height:60px;width:40px;-webkit-box-orient:inline-axis"><div id="f0" style="width:10px;height:20px"></div><div id="f1" style="width:20px;height:10px"></div></div>
+<div id="g" style="display:-webkit-box;width:100px;height:40px;direction:rtl"><div id="g0" style="width:10px"></div><div id="g1" style="width:20px"></div></div>
+<div id="h" style="display:-webkit-box;width:100px;height:40px;direction:rtl;-webkit-box-direction:reverse"><div id="h0" style="width:10px"></div><div id="h1" style="width:20px"></div></div>
+<div id="i" style="display:-webkit-box;width:100px;height:40px;direction:rtl;-webkit-box-orient:block-axis;-webkit-box-align:start"><div id="i0" style="width:10px;height:5px"></div><div id="i1" style="width:20px;height:5px"></div></div>
+<div id="j" style="display:-webkit-box;width:100px;height:40px;direction:rtl;-webkit-box-pack:end"><div id="j0" style="width:10px"></div><div id="j1" style="width:20px"></div></div>

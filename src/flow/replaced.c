@@ -1249,14 +1249,12 @@ static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * b
 static bool flex_space(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ConstraintSpace * space, GLAY_ReplacedSpace * sp) {
   const GLAY_Box * parent = glay_box_parent(box);
   const GMARK_CSS_Computed_Style * ps;
-  const GMARK_CSS_Value * dir;
-  bool column;
+  bool column, reverse;
   if (glay__box_out_of_flow(box) != GLAY_IN_FLOW || glay__box_legend(box) || !parent || !glay__box_flex_container(parent)) {
     return false;
   }
   ps = style_of(parent);
-  dir = ps ? glay__value_single(gmark_css_computed_root(ps, props->flex_direction)) : NULL;
-  column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+  glay__flex_direction(props, ps, &column, &reverse);
   sp->free_main = true;
   sp->free_main_inline = !column;
   sp->ignore_block = space->flex_block == GLAY_FLEX_BLOCK_CONTENT;

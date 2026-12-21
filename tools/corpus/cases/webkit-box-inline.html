@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-inline</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="An inline legacy box is an atomic inline whose baseline is its first item's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+x<span id="a" style="display:-webkit-inline-box"><div id="a0" style="width:10px">X</div><div id="a1" style="width:10px;font-size:20px">X</div></span><span id="a9" style="">x</span><br>
+x<span id="b" style="display:-webkit-inline-box"><div id="b0" style="width:10px;font-size:20px">X</div><div id="b1" style="width:10px">X</div></span><span id="b9" style="">x</span><br>
+x<span id="c" style="display:-webkit-inline-box;-webkit-box-orient:vertical"><div id="c0" style="width:10px;height:20px"></div><div id="c1" style="width:10px">X</div></span><span id="c9" style="">x</span><br>
+x<span id="g" style="display:-webkit-inline-box;height:20px"></span><span id="g9" style="">x</span><br>

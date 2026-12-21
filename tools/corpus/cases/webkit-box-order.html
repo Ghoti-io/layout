@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-order</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="Items are ordered by -webkit-box-ordinal-group; order, flex-wrap, flex-direction and the alignment properties have no effect; gap has.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;"><div id="a0" style="-webkit-box-ordinal-group:3;width:10px"></div><div id="a1" style="width:10px"></div><div id="a2" style="-webkit-box-ordinal-group:2;width:10px"></div><div id="a3" style="order:-5;width:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;-webkit-box-direction:reverse"><div id="b0" style="-webkit-box-ordinal-group:2;width:10px"></div><div id="b1" style="width:10px"></div><div id="b2" style="width:20px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;width:40px">AB<div id="c1" style="-webkit-box-ordinal-group:2;width:10px"></div><div id="c2" style="width:10px"></div></div>
+<div id="e" style="display:-webkit-box;width:100px;height:40px;gap:5px"><div id="e0" style="width:10px"></div><div id="e1" style="width:10px"></div><div id="e2" style="width:10px"></div></div>
+<div id="g" style="display:-webkit-box;width:100px;height:40px;flex-direction:column;flex-wrap:wrap;justify-content:center;align-items:center;place-content:end"><div id="g0" style="width:10px;height:10px;align-self:end"></div><div id="g1" style="width:80px"></div><div id="g2" style="width:80px"></div></div>
+<div id="h" style="display:-webkit-box;width:100px;height:40px;height:auto"><div id="h0" style="width:10px;visibility:collapse;height:30px"></div><div id="h1" style="width:10px;height:10px"></div></div>

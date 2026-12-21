@@ -460,9 +460,11 @@ TEST(Incremental, EqualsScratchOverPositionedBoxesAnchorsAndWhatACallerRemembers
 TEST(Incremental, AChangeThatReachesDescendants) {
   struct {
     const char * body, * selector;
-  } const cases[] = {{"<div id=a><div>XX</div></div>", "#a"}, {"", "html"}, {"<div>XX</div>", "html"}};
+  } const cases[] = {{"<div id=a><div>XX</div></div>", "#a"}, {"", "html"}, {"<div>XX</div>", "html"},
+      {"<div id=a><span>XX</span> <span>X</span><div>Y</div></div>", "#a"}};
   for (const auto & k : cases) {
-    for (const char * display : {"display:block ruby", "display:ruby", "display:flow-root", "display:list-item", "zoom:2"}) {
+    for (const char * display : {"display:block ruby", "display:ruby", "display:flow-root", "display:list-item", "zoom:2",
+             "display:-webkit-box", "display:-webkit-inline-box;-webkit-box-orient:vertical"}) {
       g_measure.clear();
       Page live(k.body, "body{font:10px/10px Ahem}"), shadow(k.body, "body{font:10px/10px Ahem}");
       Context cx(live);
@@ -480,6 +482,33 @@ TEST(Incremental, AChangeThatReachesDescendants) {
       Context fresh(shadow);
       EXPECT_EQ(flatten(cx.c, env, none), flatten(fresh.c, env, none)) << k.body << " " << k.selector << " " << display;
     }
+  }
+}
+
+// A restyle of a legacy box or of one of its items, block-level or in an anonymous run, lays out as from scratch.
+TEST(Incremental, ALegacyBoxAndItsItemsRestyled) {
+  const char * body = "<div id=a class=w><div id=b>XX</div><span id=c>X</span> <span>XXX</span><div id=d>X</div></div>";
+  const char * sheet = "body{font:10px/10px Ahem}.w{display:-webkit-box;width:200px;height:40px}";
+  const char * const edits[][2] = {{"#b", "-webkit-box-flex:1"}, {"#d", "-webkit-box-ordinal-group:2;-webkit-box-flex:2"},
+      {"#a", "-webkit-box-orient:vertical"}, {"#a", "-webkit-box-pack:end;-webkit-box-align:center"},
+      {"#a", "-webkit-box-direction:reverse"}, {"#c", "display:block"}, {"#c", "position:absolute"}, {"#a", "display:flex"},
+      {"#a", "display:block"}};
+  for (const auto & k : edits) {
+    g_measure.clear();
+    Page live(body, sheet), shadow(body, sheet);
+    Context cx(live);
+    GLAY_Environment env = viewport(800, 600, 1);
+    std::map<const void *, int> none;
+    flatten(cx.c, env, none);
+    for (Page * p : {&live, &shadow}) {
+      ASSERT_EQ(gmark_tree_element_set_attribute(p->el(k[0]), nullptr, nullptr, "style", k[1], std::strlen(k[1])),
+          GMARK_TREE_OK);
+      p->sync();
+    }
+    GLAY_Change change = {live.el(k[0]), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    Context fresh(shadow);
+    EXPECT_EQ(flatten(cx.c, env, none), flatten(fresh.c, env, none)) << k[0] << " " << k[1];
   }
 }
 

@@ -1343,8 +1343,8 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:flex}", nullptr},
       {"<div id=a></div>", "#a{display:grid-lanes}", "display: grid-lanes (grid lanes are not implemented)"},
       {"<div id=a></div>", "#a{display:inline-grid-lanes}", "display: inline-grid-lanes (grid lanes are not implemented)"},
-      {"<div id=a></div>", "#a{display:-webkit-box}", "display: -webkit-box"},
-      {"<div id=a></div>", "#a{display:-webkit-inline-box}", "display: -webkit-inline-box"},
+      {"<div id=a></div>", "#a{display:-webkit-box}", nullptr},
+      {"<div id=a></div>", "#a{display:-webkit-inline-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-flex}", nullptr}, // markup computes it to flex
       {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
       {"<span id=a>X</span>", "#a{display:math}", nullptr}, // off MathML markup computes it to inline (CSS Display 3, 2.6)

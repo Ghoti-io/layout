@@ -317,6 +317,7 @@ typedef struct Place {
   bool ruby; /* it would be in a ruby box (CSS Ruby 1, 2.1), at any depth inside its block container */
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
   bool item;       /* it would be a flex item: the box it goes into is a flex container */
+  bool legacy;     /* ... a legacy `-webkit-box`, which makes items of block-level boxes alone */
 } Place;
 
 /* One question box generation asked the view source (GLAY_Context::asked). */
@@ -2119,7 +2120,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   const GMARK_CSS_Value * content = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead display;
-  Place out_of_ruby, legend_place_in;
+  Place out_of_ruby, legend_place_in, legacy_place;
   bool fieldset = false, legend = false;
   bool independent = false, scroll = false, embedded_root = false;
   GLAY_Result r;
@@ -2188,7 +2189,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (fieldset) {
     const GMARK_CSS_Value * d = gmark_css_computed_root(style, c->props.display);
     if (display.kind == GLAY_DISPLAY_REFUSED && !display_has(d, "grid") && !display_has(d, "inline-grid") &&
-        !display_has(d, "-webkit-box") && !display_has(d, "-webkit-inline-box") && !display_has(d, "grid-lanes") &&
+        !display_has(d, "grid-lanes") &&
         !display_has(d, "inline-grid-lanes")) {
       display.kind = display_has(d, "inline") || display_has(d, "inline-table") ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_FLOW_ROOT;
     }
@@ -2198,6 +2199,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     else if (display.kind == GLAY_DISPLAY_BLOCK) {
       display.kind = GLAY_DISPLAY_FLOW_ROOT;
     }
+    /* The content box is a flex container for `flex` and `inline-flex`, not for the legacy box, whose children it lays
+       out as a block container does (HTML 15.3.13, and both pinned browsers). */
+    display.flex = display.flex && !glay__legacy_box(&c->props, style);
     display.list_item = false;
     display.run_in = false;
   }
@@ -2222,6 +2226,20 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
+  }
+  if (place && place->legacy && display.kind != GLAY_DISPLAY_CONTENTS && !out->oof && !out->top) {
+    /* A legacy box does not blockify its children (Compatibility Standard as both pinned browsers have it): a run of
+       inline-level ones is one anonymous item, which `item` false puts there. */
+    const bool inline_level = display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK;
+    if (place->item && inline_level) {
+      legacy_place = *place;
+      legacy_place.item = false;
+      place = &legacy_place;
+    }
+    else if (!place->item && !inline_level && place->parent) {
+      r = refuse(c, n, pseudo, "a block-level box inside an inline box in a -webkit-box", "6", error);
+      goto done;
+    }
   }
   if (!embedded_root && (pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BACKDROP)) {
     /* CSS Positioned Layout 4, "Top Layer Styling": an element rendered in the top layer, and its ::backdrop, are boxes
@@ -2518,6 +2536,7 @@ typedef struct Frame {
   bool split;                            /* inline: a block-level box has broken it */
   /* a block frame's */
   bool flex;           /* its box is a flex container, whose children are its items */
+  bool legacy;         /* ... a legacy `-webkit-box`, whose inline-level content goes into anonymous items */
   bool dropped_space;  /* white space that does not collapse was dropped where an anonymous flex item might begin */
   bool mixed;          /* it has block-level children: its inline content goes into anonymous block boxes */
   GLAY_Box * anon;     /* the anonymous block box open now, or NULL */
@@ -2886,7 +2905,8 @@ static GLAY_Result oof_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY
   const Frame * bf = &c->frames[c->frames[fi].block];
   if (bf->flex) {
     /* A child of a flex container ends the child text sequence before it, positioned or not (CSS Flexbox 1, 4). */
-    *out = block_target(c, fi);
+    /* In a legacy box it ends none (Chromium): the run goes on round it. */
+    *out = bf->legacy ? bf->box : block_target(c, fi);
     return GLAY_OK;
   }
   *out = bf->anon ? bf->anon : bf->box;
@@ -2939,7 +2959,9 @@ static Place place_of(const GLAY_Context * c, size_t fi) {
   p.shifted = f->shifted;
   p.ruby = f->ruby;
   p.annotation = f->annotation;
-  p.item = c->frames[f->block].flex;
+  p.legacy = c->frames[f->block].legacy;
+  /* In a legacy box an inline box's content is in the anonymous item its run makes, and no items. */
+  p.item = c->frames[f->block].flex && !(p.legacy && f->inline_in);
   return p;
 }
 
@@ -5522,6 +5544,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       }
       fr.box = b;
       fr.style = made.style;
+      fr.legacy = fr.flex && glay__legacy_box(&c->props, made.style);
       fr.list_item = made.list_item;
       fr.skips = made.skips;
       fr.style_contain = made.style_contain;
@@ -5588,7 +5611,7 @@ fail:
 /* prescan() of the root, for the boxes that are its own children. */
 static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style,
     bool * mixed, GLAY_Error * error) {
-  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false};
+  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false, false};
   bool was = c->quiet;
   GLAY_Result r;
   c->quiet = true;
@@ -5618,6 +5641,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   {
     Kids kids = frame_kids(&fr);
     fr.flex = fr.mixed = root_made->flex;
+    fr.legacy = fr.flex && glay__legacy_box(&c->props, fr.style);
     if ((!fr.skips && !fr.flex && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
         (!fr.skips && !fr.mixed && (!c->embedded || scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
@@ -6729,7 +6753,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
     for (int i = 0; i < (details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false};
       if ((r = element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
@@ -6741,7 +6765,7 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
        other boxes (CSS Overflow 5). */
     for (int i = -1; i < 5 && !had; i++) {
       Made pm;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false};
       GMARK_CSS_Flow own = gmark_css_computed_flow(made.style);
       if (i >= 0 && !scrolls_here(c, n, made.style)) {
         break;

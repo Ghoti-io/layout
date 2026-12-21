@@ -2308,10 +2308,10 @@ static GLAY_Result scrollport_begin(const GLAY_BlockModeData * data, GLAY_ModeSt
 
 /* Whether a flex container of `style` is a row that wraps. */
 static bool wrapping_row(const GLAY_BlockModeData * data, const GMARK_CSS_Computed_Style * style) {
-  const GMARK_CSS_Value * dir = style ? glay__value_single(gmark_css_computed_root(style, data->props->flex_direction)) : NULL;
   const GMARK_CSS_Value * wrap = style ? glay__value_single(gmark_css_computed_root(style, data->props->flex_wrap)) : NULL;
-  return wrap && !glay__is_keyword(wrap, "nowrap") &&
-         !(dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse")));
+  bool column, reverse;
+  glay__flex_direction(data->props, style, &column, &reverse);
+  return wrap && !glay__is_keyword(wrap, "nowrap") && !column && !glay__legacy_box(data->props, style);
 }
 
 /* What layout and a measure both read of the box: its flow, padding and border, and its block axis. A measure (`measuring`)
@@ -3981,11 +3981,11 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
          summed, each adjusted by the item's flexibility (flex_contribute()), the collapsed ones left out; a column's
          largest. */
       const GMARK_CSS_Computed_Style * fs = style_of(glay_step_box(step));
-      const GMARK_CSS_Value * dir = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_direction)) : NULL;
       const GMARK_CSS_Value * wrap = fs ? glay__value_single(gmark_css_computed_root(fs, data->props->flex_wrap)) : NULL;
-      bool column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
+      bool column, reverse;
+      glay__flex_direction(data->props, fs, &column, &reverse);
       l->flex_sum = !column;
-      l->flex_wrap = wrap && !glay__is_keyword(wrap, "nowrap");
+      l->flex_wrap = wrap && !glay__is_keyword(wrap, "nowrap") && !glay__legacy_box(data->props, fs);
       if (l->flex_sum && (r = glay__flex_gap(fs, glay_flow_inline_is_horizontal(&l->flow) ? data->props->column_gap : data->props->row_gap,
                NULL, &l->flex_gap, &l->clamped, error)) != GLAY_OK) {
         return r;

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>webkit-box-vertical</title>
+<meta name="spec" content="compat #css-keyword-mappings; compat #css-property-mappings">
+<meta name="assert" content="A vertical box is a column: it stretches, flexes by -webkit-box-flex and packs along the block axis.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<div id="a" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;height:auto"><div id="a0" style="height:10px"></div><div id="a1" style="-webkit-box-flex:1;height:10px"></div></div>
+<div id="b" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;"><div id="b0" style="height:10px"></div><div id="b1" style="-webkit-box-flex:1;height:10px"></div></div>
+<div id="c" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;height:30px"><div id="c0" style="-webkit-box-flex:1">X<br>X<br>X</div><div id="c1" style="-webkit-box-flex:1">X<br>X<br>X</div></div>
+<div id="f" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;height:auto;min-height:60px"><div id="f0" style="-webkit-box-flex:1;height:10px"></div></div>
+<div id="g" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;height:auto;max-height:30px"><div id="g0" style="-webkit-box-flex:1;height:30px"></div><div id="g1" style="-webkit-box-flex:1;height:30px"></div></div>
+<div id="i" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;"><div id="i0" style="-webkit-box-flex:1"><div id="i1" style="height:50%">X</div></div></div>
+<div id="j" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;height:auto;-webkit-box-align:start"><div id="j0" style="">X</div><div id="j1" style="">XXX</div></div>
+<div id="k" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;-webkit-box-align:center"><div id="k0" style="width:200px;height:5px"></div><div id="k1" style="margin-left:auto;width:10px;height:5px"></div><div id="k2" style="height:5px">XX</div></div>
+<div id="n" style="display:-webkit-box;width:100px;height:40px;-webkit-box-orient:vertical;-webkit-box-pack:center;-webkit-box-direction:reverse;margin-top:20px"><div id="n0" style="height:5px"></div><div id="n1" style="height:10px"></div></div>

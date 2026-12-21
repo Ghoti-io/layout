@@ -284,6 +284,8 @@ typedef struct ItemSizes {
   GLAY_Unit basis, pref, min, max, cross_pref;
   bool has_basis, has_pref, has_min, has_max, has_cross_pref;
   bool auto_min;      /* min size: auto, of a box that is not a scroll container */
+  bool fit;           /* a legacy row's item whose content base is fitted (legacy_fit()), */
+  GLAY_Unit fit_room; /* into this room, content box */
   bool needs_content; /* its content's main size is read: a content basis, or an automatic minimum */
   bool needs_fit;     /* a column item whose inline size is its fit-content size */
   bool border_box;    /* `box-sizing: border-box` */
@@ -481,6 +483,16 @@ static void item_cross_align(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
        block axis is the cross axis. */
     it->flipped = f->column == it->ortho && glay__flow_start_side(&own, true) != glay__flow_start_side(&in->flow, !f->column);
   }
+  if (glay__legacy_box(props, parent)) {
+    /* A legacy box aligns every item by its `-webkit-box-align`; `align-self` has no effect. */
+    const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(parent, props->box_align));
+    a.kind = v && glay__is_keyword(v, "start")      ? GLAY_AK_FLOW_START
+             : v && glay__is_keyword(v, "end")      ? GLAY_AK_FLOW_END
+             : v && glay__is_keyword(v, "center")   ? GLAY_AK_CENTER
+             : v && glay__is_keyword(v, "baseline") ? GLAY_AK_BASELINE
+                                                    : GLAY_AK_STRETCH;
+    a.safety = GLAY_ALIGN_DEFAULT;
+  }
   if (a.kind == GLAY_AK_AUTO) {
     a = parent ? glay__align_read(gmark_css_computed_root(parent, props->align_items)) : (GLAY_FlexAlign){GLAY_AK_NORMAL, GLAY_ALIGN_DEFAULT};
   }
@@ -592,6 +604,18 @@ static GLAY_Result item_ratio(const GLAY_Flex * f, const GLAY_FlexInput * in, Fl
 
 /* Read item `it`'s edges and sizes. An anonymous item's style is its container's, none of whose box properties are
    its own: it takes the initial values. */
+/* A legacy box's row fits the content size of an item whose `width` and `flex-basis` are `auto` into the container's
+   inline size less the item's margins, as a block's shrink-to-fit width is (both pinned browsers for `width`; `content`
+   and `max-content` bases are the max-content size, as Chromium). Under a container being measured there is no room to fit. */
+static void legacy_fit(const GLAY_Flex * f, const GLAY_FlexInput * in, const FlexItem * it, ItemSizes * s) {
+  if (f->column || it->ortho || in->inline_indefinite) {
+    return;
+  }
+  s->fit = true;
+  s->fit_room = glay_unit_sub(glay_unit_sub(glay_unit_sub(in->content_inline, it->m[0], in->clamped), it->m[1], in->clamped),
+      it->pb_main, in->clamped);
+}
+
 static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, FlexItem * it, ItemSizes * s, GLAY_Error * error) {
   const GLAY_FlowProps * props = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
@@ -631,17 +655,28 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     /* An anonymous item is aligned as its container aligns its items. */
     item_cross_align(f, in, it, NULL, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
     s->auto_min = true;
+    if (glay__legacy_box(props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)))) {
+      /* A legacy box's anonymous item: `-webkit-box-flex` 0, no automatic minimum, a row's base fitted. */
+      it->shrink = 0;
+      s->auto_min = false;
+      legacy_fit(f, in, it, s);
+    }
     s->needs_content = true;
     s->needs_fit = iblk(f, it) && (!it->stretch || f->wrap || !cross_definite(f, in));
     return GLAY_OK;
   }
   {
     const GMARK_CSS_Value * vis = glay__value_single(gmark_css_computed_root(style, props->visibility));
-    it->collapsed = vis && glay__is_keyword(vis, "collapse");
+    /* (a legacy box's items do not collapse, as Chromium) */
+    it->collapsed = vis && glay__is_keyword(vis, "collapse") &&
+                    !glay__legacy_box(props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
   }
   it->scroll_block = scroll_overflow(props, style, &in->flow, false) && !glay__box_fieldset(it->box); /* (its content box scrolls) */
-  it->grow = factor(style, props->flex_grow, 0);
-  it->shrink = factor(style, props->flex_shrink, FACTOR_ONE);
+  const bool legacy = glay__legacy_box(props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(it->box)));
+  /* A legacy box's items grow and shrink by `-webkit-box-flex` alone; `flex-grow` and `flex-shrink` have no effect. */
+  it->grow = factor(style, legacy ? props->box_flex : props->flex_grow, 0);
+  it->shrink = legacy ? it->grow : factor(style, props->flex_shrink, FACTOR_ONE);
+  bool fits = false; /* `flex-basis: auto`, whose content size a legacy row fits */
   /* (in the trial run of 9.9.2 the percentages of the size being found are cyclic: zero) */
   GLAY_Unit edge_basis = in->sizes_only ? glay_unit_zero() : in->content_inline;
   if ((r = glay__read_padding_border(props, style, &in->flow, edge_basis, &padding, &border, in->clamped, error)) != GLAY_OK ||
@@ -710,6 +745,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
       }
       else {
         /* `auto` is the main size property's value (7.2.1). */
+        fits = legacy && !s->has_pref && !s->calc_pref;
         s->has_basis = s->has_pref;
         s->basis = s->pref;
       }
@@ -724,7 +760,12 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   s->has_min = rd.has;
   /* An automatic minimum (4.5) is `auto`'s, and that of a `stretch` with nothing to fit into; an intrinsic keyword of the block
      axis is the item's content height, which is not held to its specified or max size (it is the automatic size, CSS Sizing 3). */
-  s->auto_min = (sv.kind == GLAY_SV_AUTO || rd.unresolved_stretch) && !scroll_overflow(props, style, &in->flow, main_is_inline(f));
+  /* A legacy box's items have no automatic minimum (both pinned browsers, webkit-box-item-shrink). */
+  s->auto_min = !legacy && (sv.kind == GLAY_SV_AUTO || rd.unresolved_stretch) &&
+                !scroll_overflow(props, style, &in->flow, main_is_inline(f));
+  if (fits) {
+    legacy_fit(f, in, it, s);
+  }
   if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 2), &sv, error)) != GLAY_OK ||
       (r = size_read(f, in, it, s, &sv, 2, true, main_basis, it->pb_main, &rd, error)) != GLAY_OK) {
     return r;
@@ -824,6 +865,9 @@ static GLAY_Result item_base(const FlexItem * measured, const ItemSizes * s, Fle
   it->base = s->has_basis ? s->basis
              : it->ratio_main_valid ? glay_unit_max_of(glay_unit_sub(it->ratio_main_bb, it->pb_main, clamped), glay_unit_zero())
                                     : max_content;
+  if (!s->has_basis && !it->ratio_main_valid && s->fit) {
+    it->base = glay_unit_max_of(min_content, glay_unit_min_of(max_content, s->fit_room));
+  }
   if (!s->has_basis && s->calc_pref && !it->ratio_main_valid &&
       (r = calc_of(s, &s->calc_pref_sv, it->base, it->pb_main, &it->base, clamped, error)) != GLAY_OK) {
     return r;
@@ -1645,10 +1689,9 @@ uint64_t glay__flex_balanced_minimum(const GMARK_CSS_Computed_Style * style, con
 
 static void flex_axes(GLAY_Flex * f, const GLAY_FlexInput * in) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
-  const GMARK_CSS_Value * dir = style ? glay__value_single(gmark_css_computed_root(style, in->props->flex_direction)) : NULL;
+  const bool legacy = glay__legacy_box(in->props, style);
   f->flow = in->flow;
-  f->column = dir && (glay__is_keyword(dir, "column") || glay__is_keyword(dir, "column-reverse"));
-  f->reverse = dir && (glay__is_keyword(dir, "row-reverse") || glay__is_keyword(dir, "column-reverse"));
+  glay__flex_direction(in->props, style, &f->column, &f->reverse);
   /* The main axis is the inline axis of a row and the block axis of a column; the cross-start edge is the logical one. */
   f->ms = f->column ? 2 : 0;
   f->me = f->ms + 1;
@@ -1657,7 +1700,8 @@ static void flex_axes(GLAY_Flex * f, const GLAY_FlexInput * in) {
     f->me = f->ms - 1;
   }
   {
-    const GMARK_CSS_Value * w = style ? glay__value_single(gmark_css_computed_root(style, in->props->flex_wrap)) : NULL;
+    /* A legacy box has one line: `flex-wrap` has no effect on it. */
+    const GMARK_CSS_Value * w = style && !legacy ? glay__value_single(gmark_css_computed_root(style, in->props->flex_wrap)) : NULL;
     size_t words = w && w->kind == GMARK_CSS_VAL_LIST ? w->child_count : (w ? 1 : 0);
     f->wrap_reverse = f->wrap = f->balance = false;
     for (size_t i = 0; i < words; i++) {
@@ -1683,6 +1727,16 @@ static void flex_axes(GLAY_Flex * f, const GLAY_FlexInput * in) {
    them (`jdist`). */
 static void flex_justify(GLAY_Flex * f, const GLAY_FlexInput * in) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
+  if (glay__legacy_box(in->props, style)) {
+    /* `-webkit-box-pack`, in flex terms: `start` and `end` follow the direction; `justify` is `space-between`. */
+    const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, in->props->box_pack));
+    f->jwhere = v && glay__is_keyword(v, "end")      ? GLAY_AT_END
+                : v && glay__is_keyword(v, "center") ? GLAY_AT_CENTER
+                                                     : GLAY_AT_START;
+    f->jdist = v && glay__is_keyword(v, "justify") ? GLAY_AK_BETWEEN : GLAY_AK_NORMAL;
+    f->jsafe = false;
+    return;
+  }
   GLAY_FlexAlign ja = glay__align_read(style ? glay__value_single(gmark_css_computed_root(style, in->props->justify_content)) : NULL);
   GLAY_AlignAxis ax = {f->reverse, 0, false};
   if (!f->column) {
@@ -1762,10 +1816,13 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
     FlexItem * it = &f->items[n];
     it->box = b;
     it->doc = n++;
-    /* `order`: an anonymous item's style is its container's, whose `order` is not its own (it is 0). */
+    /* `order`: an anonymous item's style is its container's, whose `order` is not its own (it is 0). A legacy box orders
+       by `-webkit-box-ordinal-group`, whose initial value, an anonymous item's too, is 1. */
+    const bool legacy = glay__legacy_box(in->props, style);
+    it->order = legacy ? 1 : 0;
     if (!glay_box_anonymous(b)) {
-      const GMARK_CSS_Value * o =
-          glay__value_single(gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(b), in->props->order));
+      const GMARK_CSS_Value * o = glay__value_single(gmark_css_computed_root(
+          (const GMARK_CSS_Computed_Style *)glay_box_style(b), legacy ? in->props->box_ordinal_group : in->props->order));
       const GMARK_CSS_Computed_Style * bs = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
       if (o && (o->kind == GMARK_CSS_VAL_INTEGER || o->kind == GMARK_CSS_VAL_NUMBER)) {
         it->order = (int64_t)o->number;
