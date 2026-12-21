@@ -53,6 +53,7 @@ struct GLAY_Box {
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
   bool atomic_letter;         /* an atomic initial letter (box_internal.h) */
+  bool block_dependent;       /* it or a box below it reads a percentage or a stretch of its block size (box_internal.h) */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
@@ -760,4 +761,16 @@ GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree) {
 
 GLAY_BoxTree * glay__box_tree(const GLAY_Box * box) {
   return box->tree;
+}
+
+void glay__box_mark_block_dependent(GLAY_Box * box) {
+  /* Up the chain to the first box that is marked: every box is marked once, so marking a whole tree is linear. A mark is
+     never taken back (a restyle that removes the percentage leaves it), which is the safe side. */
+  for (GLAY_Box * b = box; b && !b->block_dependent; b = b->parent) {
+    b->block_dependent = true;
+  }
+}
+
+bool glay__box_block_dependent(const GLAY_Box * box) {
+  return box->block_dependent;
 }

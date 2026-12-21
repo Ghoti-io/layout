@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-sizing-keywords-row</title>
+<meta name="spec" content="css-flexbox-1 #flex-base-size; css-sizing-3 #sizing-values; css-sizing-4 #stretch-fit-sizing; css-sizing-4 #calc-size">
+<meta name="assert" content="The intrinsic keywords, stretch and calc-size() as the width, flex-basis, min-width and max-width of a row flex item: min-content and max-content are its measured sizes, fit-content fits its margin box into the container, stretch fills it, and a keyword main size is the flex base size and the used size as a length is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem} .r{display:flex;width:300px;margin-bottom:2px;background:#eee} .r>div{background:#9c9;border:1px solid} .c{display:flex;flex-direction:column;width:200px;height:120px;margin-bottom:2px}.c>div{border:1px solid}</style>
+<!-- row main-axis keywords; item text XX XXXX XX: min 40 max 100 -->
+<div class=r><div id=r1 style="width:min-content">XX XXXX XX</div></div>
+<div class=r><div id=r2 style="width:max-content">XX XXXX XX</div></div>
+<div class=r><div id=r3 style="width:fit-content">XX XXXX XX</div></div>
+<div class=r><div id=r4 style="width:stretch">XX XXXX XX</div></div>
+<div class=r><div id=r6 style="width:calc-size(min-content, size + 10px)">XX XXXX XX</div></div>
+<div class=r><div id=r7 style="flex:0 0 min-content">XX XXXX XX</div></div>
+<div class=r><div id=r8 style="flex:0 0 max-content">XX XXXX XX</div></div>
+<div class=r><div id=r9 style="flex:0 0 fit-content">XX XXXX XX</div></div>
+<div class=r><div id=r10 style="flex:0 0 stretch">XX XXXX XX</div></div>
+<div class=r><div id=r11 style="min-width:min-content;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=r><div id=r12 style="min-width:max-content;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=r><div id=r13 style="min-width:fit-content;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=r><div id=r14 style="min-width:stretch;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=r><div id=r15 style="max-width:min-content;flex:1 1 auto">XX XXXX XX</div></div>
+<div class=r><div id=r16 style="max-width:max-content;flex:1 1 auto">XX XXXX XX</div></div>
+<div class=r><div id=r17 style="max-width:fit-content;flex:1 1 auto">XX XXXX XX</div></div>
+<div class=r><div id=r18 style="max-width:stretch;flex:1 1 auto">XX XXXX XX</div></div>
+<div class=r><div id=r19 style="min-width:min-content;max-width:50px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=r><div id=r20 style="width:50%;margin-left:20px">XX XXXX XX</div></div>
+<div class=r><div id=r21 style="width:stretch;margin:0 10px">XX XXXX XX</div></div>
+<div class=r><div id=r22 style="width:fit-content;margin:0 10px;flex:0 1 auto">XX XXXX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div>
+<div class=r><div id=r23 style="flex-basis:fit-content;flex-shrink:0;margin:0 10px">XX XXXX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div></div>

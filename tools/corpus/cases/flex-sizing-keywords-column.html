@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-sizing-keywords-column</title>
+<meta name="spec" content="css-flexbox-1 #flex-base-size; css-flexbox-1 #min-size-auto; css-sizing-3 #sizing-values; css-sizing-4 #calc-size">
+<meta name="assert" content="The same keywords on a column flex item (its block axis is the main axis) and a row item (its block axis is the cross axis): in a block axis min-content, max-content and fit-content are the content height, as the automatic size and not the automatic minimum size, so a min-height of them is not held to the item's specified or max height; stretch fills a definite container only; calc-size() of them is applied to that height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/1 Ahem} .c{display:flex;flex-direction:column;width:200px;height:120px;margin-bottom:2px;background:#eee}.c>div{border:1px solid;background:#9c9}</style>
+<div class=c><div id=c1 style="min-height:min-content;height:30px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c><div id=c2 style="min-height:min-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c><div id=c3 style="min-height:max-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c><div id=c4 style="min-height:fit-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c><div id=c5 style="min-height:stretch;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c><div id=c6 style="height:min-content">XX XXXX XX</div></div>
+<div class=c><div id=c7 style="height:max-content;flex:0 1 auto">XX XXXX XX</div></div>
+<div class=c><div id=c8 style="height:fit-content">XX XXXX XX</div></div>
+<div class=c><div id=c9 style="height:stretch">XX XXXX XX</div></div>
+<div class=c><div id=c10 style="flex:0 0 min-content">XX XXXX XX</div></div>
+<div class=c><div id=c11 style="flex:0 0 stretch">XX XXXX XX</div></div>
+<div class=c><div id=c12 style="max-height:min-content;flex:1 1 100px">XX XXXX XX</div></div>
+<div class=c><div id=c13 style="max-height:stretch;flex:0 0 200px">XX XXXX XX</div></div>
+<div class=c><div id=c14 style="height:calc-size(min-content, size + 10px)">XX XXXX XX</div></div>
+<div class=c><div id=c15 style="height:calc-size(auto, size + 10px)">XX XXXX XX</div></div>
+<div class=c><div id=c16 style="width:min-content">XX XXXX XX</div></div>
+<div class=c><div id=c17 style="width:max-content">XX XXXX XX</div></div>
+<div class=c><div id=c18 style="width:fit-content">XX XXXX XX</div></div>
+<div class=c><div id=c19 style="width:stretch">XX XXXX XX</div></div>
+<div class=c><div id=c20 style="min-width:max-content;width:20px">XX XXXX XX</div></div>
+<div class=c><div id=c21 style="max-width:min-content">XX XXXX XX</div></div>
+<div class=c><div id=c22 style="max-width:max-content;width:300px">XX XXXX XX</div></div>
+<div class=c><div id=c23 style="width:fit-content;margin:0 10px">XX XXXX XX</div></div>
+<div class=c><div id=c24 style="width:stretch;margin:0 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d1 style="min-height:min-content;height:30px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d2 style="min-height:min-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d3 style="min-height:max-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d4 style="min-height:fit-content;max-height:10px;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d5 style="min-height:stretch;flex:0 1 10px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d6 style="height:min-content">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d7 style="height:max-content;flex:0 1 auto">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d8 style="height:fit-content">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d9 style="height:stretch">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d10 style="flex:0 0 min-content">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d11 style="flex:0 0 stretch">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d12 style="max-height:min-content;flex:1 1 100px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d13 style="max-height:stretch;flex:0 0 200px">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d14 style="height:calc-size(min-content, size + 10px)">XX XXXX XX</div></div>
+<div class=c style="height:auto"><div id=d15 style="height:calc-size(auto, size + 10px)">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h1 style="height:min-content;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h2 style="height:max-content;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h3 style="height:fit-content;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h4 style="height:stretch;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h5 style="min-height:min-content;height:5px;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h6 style="min-height:stretch;width:42px;border:1px solid">XX XXXX XX</div></div>
+<div style="display:flex;width:300px;height:80px;margin-bottom:2px;background:#eee"><div id=h7 style="max-height:min-content;width:42px;border:1px solid">XX XXXX XX</div></div>

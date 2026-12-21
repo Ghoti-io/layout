@@ -93,6 +93,14 @@ typedef struct GLAY_AncestorMemo {
 
 GLAY_AncestorMemo * glay__box_memo(const GLAY_Box * box);
 
+/** Mark `box`, and so every box it is below, as one that reads the size of its own block axis through a percentage or a
+    stretch (its own `height: 50%`, a child's `min-height: 100%`, a `stretch`): what a layout of it at an imposed block
+    size can differ in from one at its content's, besides its own size. Marking is cumulative; see glay__box_block_dependent(). */
+void glay__box_mark_block_dependent(GLAY_Box * box);
+/** Whether `box` or one below it was marked. A box that was not lays out the same at its content's block size whether that size
+    is imposed or not, so a flex container need not lay it out again where a stretch gives it the size it already has. */
+bool glay__box_block_dependent(const GLAY_Box * box);
+
 /** A key no earlier walk of `box`'s tree had. */
 uint64_t glay__box_new_pass(const GLAY_Box * box);
 

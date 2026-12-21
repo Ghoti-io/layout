@@ -2094,24 +2094,6 @@ static GLAY_Result flex_item_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
       (r = refuse(c, n, pseudo, "z-index on a flex item", "6", error)) != GLAY_OK) {
     return r;
   }
-  {
-    const GMARK_CSS_Value * basis = glay__value_single(gmark_css_computed_root(style, c->props.flex_basis));
-    const GMARK_CSS_Property_Id ids[7] = {c->props.width, c->props.min_width, c->props.max_width, c->props.min_height,
-        c->props.max_height, c->props.height, c->props.flex_basis};
-    int count = basis && glay__is_keyword(basis, "content") ? 6 : 7;
-    for (int i = 0; i < count; i++) {
-      GLAY_SizeValue sv;
-      bool built;
-      if ((r = glay__read_size(style, ids[i], &sv, error)) != GLAY_OK) {
-        return r;
-      }
-      built = !sv.calc && (sv.kind == GLAY_SV_AUTO || sv.kind == GLAY_SV_NONE || sv.kind == GLAY_SV_LENGTH ||
-                              (ids[i] == c->props.height && glay__size_is_intrinsic(sv.kind)));
-      if (!built && (r = refuse(c, n, pseudo, "a sizing keyword or calc-size() on a flex item", "6", error)) != GLAY_OK) {
-        return r;
-      }
-    }
-  }
   /* `align-content: baseline` on an item is baseline content-alignment, for which a flex item has no shared alignment context:
      it is aligned by the fallback alignment (`safe start`, `safe end` for `last baseline`; CSS Box Alignment 3, 9.2), which a
      block container's `align-content` does (values.c). A baseline-aligned item whose block direction is the opposite of its
@@ -2714,6 +2696,37 @@ static GLAY_Result push(GLAY_Context * c, size_t count, const Frame * frame, GLA
   return GLAY_OK;
 }
 
+/* Whether `style` reads the size of its own block axis, or its parent's, in a way a definite size changes the answer to
+   (glay__box_block_dependent()): a percentage or a calculation of one, or a stretch, in a size, a gap, a flex basis or an inset.
+   Anything it cannot read is taken to. */
+static bool style_block_dependent(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Property_Id ids[] = {c->props.width, c->props.height, c->props.min_width, c->props.min_height, c->props.max_width,
+      c->props.max_height, c->props.flex_basis, c->props.row_gap, c->props.column_gap, c->props.inset[0], c->props.inset[1],
+      c->props.inset[2], c->props.inset[3]};
+  for (size_t i = 0; i < sizeof ids / sizeof ids[0]; i++) {
+    GLAY_SizeValue sv;
+    GLAY_Unit v;
+    GLAY_LengthKind kind;
+    bool clamped = false;
+    const GMARK_CSS_Value * raw = glay__value_single(gmark_css_computed_root(style, ids[i]));
+    if (!raw || glay__is_keyword(raw, "auto") || glay__is_keyword(raw, "none") || glay__is_keyword(raw, "content") ||
+        glay__is_keyword(raw, "normal")) {
+      continue;
+    }
+    if (glay__read_size(style, ids[i], &sv, NULL) != GLAY_OK) {
+      return true;
+    }
+    if (sv.calc || glay__size_is_stretch(sv.kind)) {
+      return true;
+    }
+    if (sv.kind == GLAY_SV_LENGTH &&
+        (glay_length_resolve(sv.value, NULL, sv.zoom, &v, &kind, &clamped, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY_Pseudo pseudo, const Made * made,
     GLAY_Box ** out, GLAY_Error * error) {
   GLAY_BoxInit init;
@@ -2728,6 +2741,9 @@ static GLAY_Result append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, GLAY
   if ((r = glay_box_tree_append(c->boxes, parent, &init, out, error)) != GLAY_OK) {
     gmark_css_computed_free(made->style);
     return r;
+  }
+  if (style_block_dependent(c, made->style)) {
+    glay__box_mark_block_dependent(*out);
   }
   glay__box_set_skip(*out, &made->skip);
   glay__box_set_out_of_flow(*out, made->oof);
@@ -6769,6 +6785,9 @@ static GLAY_Result restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLAY_E
   }
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(old));
   glay__box_set_style(box, made.style, made.version);
+  if (style_block_dependent(c, made.style)) {
+    glay__box_mark_block_dependent(box);
+  }
   glay__box_cache_drop_up(box);
   return GLAY_OK;
 }

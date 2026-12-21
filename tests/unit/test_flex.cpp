@@ -1011,3 +1011,114 @@ TEST(Flex, ContributionCappedByBasis) {
   ASSERT_NO_FATAL_FAILURE(a.lay_out());
   EXPECT_EQ(a.at("#c").w, px(20));
 }
+
+// 6.4: the sizing keywords and calc-size() on flex items. In the inline axis (a row item's main size, a column item's cross
+// size) min-content and max-content are the item's measured sizes, fit-content fits its margin box into the container, and
+// `stretch` fills it (CSS Sizing 3 and 4). The text is "XX XXXX XX" in Ahem at 20px: 80px at its narrowest, 200px in all.
+TEST(Flex, InlineSizingKeywords) {
+  struct Case {
+    const char * style;
+    int width;
+  };
+  Case cases[] = {
+      {"width:min-content", 80}, {"width:max-content", 200}, {"width:fit-content", 200}, {"width:stretch", 300},
+      {"width:calc-size(min-content, size + 10px)", 90}, {"flex:0 0 min-content", 80}, {"flex:0 0 max-content", 200},
+      {"flex:0 0 stretch", 300}, {"min-width:max-content;flex:0 1 10px", 200}, {"min-width:stretch;flex:0 1 10px", 300},
+      {"max-width:min-content;flex:1 1 auto", 80}, {"max-width:fit-content;flex:1 1 auto", 200},
+      {"width:stretch;margin:0 10px", 280}, {"width:fit-content;margin:0 10px;flex:0 1 auto;width:fit-content", 200},
+      // min-width wins over max-width.
+      {"min-width:min-content;max-width:50px;flex:0 1 10px", 80},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(std::string("<div class=f><div id=a style='") + k.style + "'>XX XXXX XX</div></div>", "");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").w, px(k.width)) << k.style;
+  }
+  // A column item's cross size is its inline size.
+  struct Col {
+    const char * style;
+    int width;
+  };
+  Col cols[] = {{"width:min-content", 80}, {"width:max-content", 200}, {"width:fit-content", 200}, {"width:stretch", 300},
+      {"width:stretch;margin:0 10px", 280}, {"min-width:max-content;width:20px", 200}, {"max-width:min-content", 80}};
+  for (const Col & k : cols) {
+    FlexPage f(std::string("<div class=f style='flex-direction:column'><div id=a style='") + k.style + "'>XX XXXX XX</div></div>", "");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").w, px(k.width)) << k.style;
+  }
+}
+
+// 6.4: in a block axis min-content, max-content and fit-content are the automatic size, the content height, and a min size of
+// one is that height and is not held to the item's own height or max height (CSS Sizing 3; flex-item-min-block-size-intrinsic-
+// max-block-size): `min-height: min-content` on a column item does not make its automatic minimum size apply.
+TEST(Flex, BlockSizingKeywords) {
+  struct Case {
+    const char * style;
+    int height;
+  };
+  // The item is 60px of content in a column of 300px by 120px.
+  Case cases[] = {
+      {"min-height:min-content;max-height:10px;flex:0 1 10px", 60}, {"min-height:max-content;height:30px;flex:0 1 10px", 60},
+      {"height:min-content", 60}, {"flex:0 0 min-content", 60}, {"height:stretch", 120}, {"flex:0 0 stretch", 120},
+      {"min-height:stretch;flex:0 1 10px", 120}, {"max-height:min-content;flex:1 1 100px", 60},
+      {"max-height:stretch;flex:0 0 200px", 120}, {"height:calc-size(min-content, size + 10px)", 70},
+      {"height:calc-size(auto, size * 2)", 120},
+  };
+  for (const Case & k : cases) {
+    FlexPage f(std::string("<div class=f style='flex-direction:column;height:120px'><div id=a style='") + k.style +
+               "'><div style='height:60px'></div></div></div>", "");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a").h, px(k.height)) << k.style;
+  }
+  // A row item's height is its cross size: a keyword is its content height, and is not stretched.
+  FlexPage r("<div class=f style='height:100px'><div id=a style='height:min-content'><div style='height:60px'></div></div>"
+             "<div id=b style='max-height:min-content'><div style='height:60px'></div></div><div id=c></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(r.lay_out());
+  EXPECT_EQ(r.at("#a").h, px(60));
+  EXPECT_EQ(r.at("#b").h, px(60)); // stretched to 100px, held to the content height
+  EXPECT_EQ(r.at("#c").h, px(100));
+  // `min-height: min-content` on a column item acts as its automatic size (flex-minimum-height-flex-items-023): the item
+  // cannot shrink below its content.
+  FlexPage m("<div class=f style='flex-direction:column;height:0;width:100px'><div id=a style='min-height:min-content;height:100px'>"
+             "<div style='height:50px'></div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(m.lay_out());
+  EXPECT_EQ(m.at("#a").h, px(50));
+}
+
+namespace {
+
+// `depth` flex containers inside one another, `column` or not, the innermost holding a line of text, and how many layouts a
+// context's run computed.
+uint64_t nest_layouts(int depth, bool column) {
+  std::string body = "XX";
+  for (int i = 0; i < depth; i++) {
+    body = std::string("<div style='display:flex;") + (column ? "flex-direction:column" : "") + "'>" + body + "</div>";
+  }
+  FlexPage f(body, "");
+  f.lay_out();
+  return glay_context_stats(f.cx.c).layouts;
+}
+
+} // namespace
+
+// 6.4, E2: a nest of flex containers costs layouts in proportion to its depth. Each container laid its items out twice, the
+// second time at the size the stretch gives (or the size it imposes on a column item), so a nest took twice the layouts at each
+// level; one that stretches an item to the size it has, where nothing below reads it through a percentage, keeps the layout it
+// has. The layouts of 6, 12 and 18 levels are on a line (equal steps), which neither an exponential nor a quadratic count is;
+// the depths are small so that the exponential count it fails on ends.
+TEST(Flex, NestedContainersAreLinearInTheirDepth) {
+  for (bool column : {false, true}) {
+    uint64_t a = nest_layouts(6, column), b = nest_layouts(12, column), c = nest_layouts(18, column);
+    EXPECT_EQ(c - b, b - a) << (column ? "column" : "row") << ": " << a << " " << b << " " << c;
+    EXPECT_LE(c, 4 * 18u + 8) << (column ? "column" : "row");
+  }
+}
+
+// ... and a percentage below an item makes the second layout a different one, so it is made: the item's height is the
+// stretch's, and its child's percentage is of it (CSS Flexbox 1, 9.8).
+TEST(Flex, StretchedItemWithAPercentageBelowIsLaidOutAgain) {
+  FlexPage f("<div class=f style='height:100px'><div id=a><div id=b style='height:50%'></div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").h, px(100));
+  EXPECT_EQ(f.at("#b").h, px(50));
+}
