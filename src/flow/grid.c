@@ -532,16 +532,27 @@ static void check_item(GLAY_Grid * g, const GLAY_GridInput * in, const GLAY_Box 
   if (glay_box_anonymous(box) || !style) {
     return;
   }
-  {
-    const GLAY_AlignKind content = glay__align_read(gmark_css_computed_root(style, p->align_content)).kind;
-    if (content == GLAY_AK_BASELINE || content == GLAY_AK_LAST_BASELINE) {
-      /* It shares a baseline with its row's items, which a block's own content alignment does not. */
-      refuse_grid(g, "align-content: baseline on a grid item", "6");
-    }
-  }
   if (glay__position(p, style) == GLAY_POSITION_STICKY) {
     refuse_grid(g, "a sticky grid item", "6");
   }
+}
+
+/* An item whose content takes part in baseline alignment with its row's (CSS Box Alignment 3, 9.3): one with `align-content:
+   baseline` whose self-alignment keeps the edge it aligns from at its area's. 0 for none, 1 first, 2 last. */
+static int content_baseline(const GLAY_GridInput * in, const GridItem * it) {
+  if (glay_box_anonymous(it->box) || it->replaced || it->ortho) {
+    return 0;
+  }
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+  const GLAY_AlignKind content = glay__align_read(gmark_css_computed_root(style, in->props->align_content)).kind;
+  const bool last = content == GLAY_AK_LAST_BASELINE;
+  if (!last && content != GLAY_AK_BASELINE) {
+    return 0;
+  }
+  const GLAY_AlignKind self = it->self[1].kind;
+  const bool edge = self == GLAY_AK_NORMAL || self == GLAY_AK_STRETCH || self == GLAY_AK_AUTO ||
+                    self == (last ? GLAY_AK_END : GLAY_AK_START) || self == (last ? GLAY_AK_LAST_BASELINE : GLAY_AK_BASELINE);
+  return edge && !it->auto_margin[2] && !it->auto_margin[3] ? 1 + last : 0;
 }
 
 /* The container's content alignment, and what `left` and `right` name in each axis. */
@@ -954,6 +965,22 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
              limits->max_grid_cells, g->areas, &g->extent, error)) != GLAY_OK) {
       goto done;
     }
+  }
+  if (!g->refused && g->extent.tracks[1]) {
+    /* Content of items that share a row's group is shifted to share a baseline, which is not built; one alone in its
+       group has the fallback alignment, which its own layout gives it. */
+    uint32_t * sharing = (uint32_t *)a->calloc_fn(a->ctx, (size_t)g->extent.tracks[1] * 2, sizeof *sharing);
+    if (!sharing) {
+      r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
+      goto done;
+    }
+    for (size_t i = 0; i < g->count; i++) {
+      const int group = content_baseline(in, &g->items[i]);
+      if (group && sharing[2 * (group == 2 ? g->areas[i].end[1] - 1 : g->areas[i].start[1]) + group - 1]++) {
+        refuse_grid(g, "align-content: baseline on grid items that share a row", "6");
+      }
+    }
+    a->free_fn(a->ctx, sharing);
   }
   if (!g->refused && g->extent.tracks[0]) {
     /* Baseline self-alignment in the inline axis: items that share a column's group are aligned by synthesized

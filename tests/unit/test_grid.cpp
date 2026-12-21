@@ -456,7 +456,6 @@ TEST(Grid, Refusals) {
       {"", "writing-mode:vertical-rl;height:50%", "an orthogonal grid item with a percentage size"},
       {"height:100px;grid-auto-rows:auto", "writing-mode:vertical-rl",
           "an orthogonal grid item in rows that are not fixed, under a definite height"},
-      {"", "align-content:baseline", "align-content: baseline on a grid item"},
       {"", "max-height:fit-content(5px)", "a grid item with a keyword min-height or max-height"},
       {"", "position:absolute", "an absolutely positioned child of a grid container"},
   };
@@ -467,6 +466,17 @@ TEST(Grid, Refusals) {
     ASSERT_FALSE(f.cx.refused.features.empty()) << c.grid << c.item;
     EXPECT_EQ(f.cx.refused.features[0], std::string(c.feature) + " (6)") << c.grid << c.item;
   }
+  // Two items of a row whose content would share a baseline; one alone has its fallback alignment.
+  GridPage shared("<div class=g style='grid-template-columns:50px 50px'><div style='align-content:baseline'>X</div>"
+                  "<div style='align-content:baseline'>X</div></div>");
+  ASSERT_EQ(shared.status, GLAY_OK);
+  ASSERT_FALSE(shared.cx.refused.features.empty());
+  EXPECT_EQ(shared.cx.refused.features[0], "align-content: baseline on grid items that share a row (6)");
+  GridPage alone("<div class=g style='grid-template-columns:50px 50px;grid-template-rows:60px'><div style='align-content:"
+                 "last baseline'><div id=a style='height:20px'></div></div><div></div></div>");
+  ASSERT_EQ(alone.status, GLAY_OK);
+  EXPECT_TRUE(alone.cx.refused.features.empty()) << alone.cx.refused.features[0];
+  EXPECT_EQ(alone.at("#a").y, px(40));
   // Grid placement of a box the grid positions.
   const struct {
     const char * body;

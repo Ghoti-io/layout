@@ -5194,7 +5194,8 @@ container's height is definite; sticky items; an orthogonal item
 with `aspect-ratio`; an automatic repetition of columns in a container
 with `aspect-ratio` whose `width` is not a length; `justify-self: baseline` on an orthogonal item that
 shares a column (it has baselines of its own along that axis);
-`align-content: baseline` on an item;
+`align-content: baseline` on items that share a
+row (it pads their content to a common baseline, CSS Box Alignment 3, 9.3);
 `fit-content()` or `calc-size()` as the `min-height` or `max-height` of a
 stretched item, or a content keyword there on a replaced, orthogonal or
 ratio-sized one; a scrolling or contained grid
