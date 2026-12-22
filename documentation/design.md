@@ -3324,7 +3324,8 @@ A size need not be a whole number of lines. A letter whose size is less than its
 sink is put by its over point on the first line's instead of by its under point
 on line `sink` (Block-axis Positioning; the block-start side's point, as
 layout-inline reads it in `vertical-lr`, whose line-over side faces the block
-end), its content box's over edge for an atomic one.
+end), its content box's over edge for an atomic one. Its content box is as tall as its sink ("sized to fit ... the
+specified sink"), so that the lines it sinks into are all beside it, as in Chromium.
 
 `initial-letter-wrap: grid` grows the exclusion to a multiple of "(''1ic'' +
 'letter-spacing') as computed on the containing block", `1ic` being U+6C34's

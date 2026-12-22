@@ -1813,7 +1813,8 @@ TEST(InitialLetter, WrapOnTheCharacterGrid) {
 }
 
 // A size need not be a whole number of lines; `drop` sinks its floor; and a letter sunk further than it is tall is put
-// by its over point on the first line's (CSS Inline 3, Block-axis Positioning), atomic or not. Each letter is beside
+// by its over point on the first line's (CSS Inline 3, Block-axis Positioning), atomic or not, and has the room of its sink (Sizing
+// the Initial Letter Box). Each letter is beside
 // the lines its margin box reaches.
 TEST(InitialLetter, AFractionOfALineAndADeepSink) {
   const struct {
@@ -1824,8 +1825,8 @@ TEST(InitialLetter, AFractionOfALineAndADeepSink) {
       // 46px above its baseline and 11.5px below.
       {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
       {"#s{initial-letter:2.5}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
-      {"#s{initial-letter:2 3}", R(0, 0, 45, 45), R(45, 0, 120, 20), R(45, 40, 120, 20)},
-      {"#s{initial-letter:1 3}", R(0, 0, 20, 20), R(20, 0, 120, 20), R(0, 40, 120, 20)},
+      {"#s{initial-letter:2 3}", R(0, 0, 45, 56), R(45, 0, 120, 20), R(45, 40, 120, 20)},
+      {"#s{initial-letter:1 3}", R(0, 0, 20, 56), R(20, 0, 120, 20), R(20, 40, 120, 20)},
       {"#s{initial-letter:2 3;display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20), R(0, 40, 120, 20)},
       {"#s{initial-letter:2.5 2;display:inline-block}", R(0, 0, 20, 46), R(20, 10, 120, 20), R(0, 50, 120, 20)},
       // Its content box's over edge is the alignment point: 3px of padding above it move the lines down.
@@ -2612,7 +2613,7 @@ TEST(InitialLetter, ItsLastLineStaysWholeInAColumn) {
 }
 
 // css-inline-3 gives a size and a sink no upper bound. A letter of 1001 lines of 20px is set so its cap height reaches the
-// last line's baseline; one sunk 1001 lines is placed as one of 2 lines sunk 3 is. One longer than a length can be is
+// last line's baseline; one of 2 lines sunk 1001 has the room of its sink, as one sunk 3 has. One longer than a length can be is
 // saturated, and the result says so (glay_layout_result_clamped()); its other side is still exact. Past INT32_MAX lines
 // the layout fails with GLAY_ERR_LIMIT.
 TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
@@ -2625,8 +2626,8 @@ TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
   const double most = glay_unit_to_px(glay_unit_max());
   const Case cases[] = {
       {"1001", "", R(0, 0, 50040, 25020), false},
-      {"2 1001", "", R(0, 0, 90, 45), false},
-      {"2 3", "", R(0, 0, 90, 45), false},
+      {"2 1001", "", R(0, 0, 90, 20016), false},
+      {"2 3", "", R(0, 0, 90, 56), false},
       {"1001", "display:inline-block;", R(0, 0, 40, 20016), false},
       {"1001", "initial-letter-align:border-box alphabetic;", R(0, 0, 40032, 20016), false},
       {"1000000", "display:inline-block;", R(0, 0, 40, 19999996), false},

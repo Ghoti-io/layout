@@ -1070,7 +1070,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
        alignment point). The glyph outlines of all the glyphs it contains" (Sizing the Initial Letter Box), and so not its
        content area, whose ascent stands over the capitals of most faces. A side `text-box-trim` trimmed is where that put it. */
     double over = 0, under = 0, up, down, ink_up = 0, ink_down = 0;
-    if ((r = letter_points(body, align, &fr, in.size, &over, &under, error)) != GLAY_OK) {
+    /* A letter sunk further than its size has the room of its sink: from the first line's point to the last's that it sinks to. */
+    if ((r = letter_points(body, align, &fr, in.size < (double)in.sink ? (double)in.sink : in.size, &over, &under, error)) != GLAY_OK) {
       return r;
     }
     if (in.size >= (double)in.sink) {
