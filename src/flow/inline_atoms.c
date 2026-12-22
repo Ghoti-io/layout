@@ -323,6 +323,17 @@ GLAYINLINE_WrapBreak glay__inline_wrap_break(const GMARK_CSS_Computed_Style * s,
                                              : GLAYINLINE_WRAP_BREAK_AUTO;
 }
 
+/* Whether the paragraph is a table cell's whose `width` is `auto`, in which an `img` has no soft wrap opportunity before or after
+   it as the min-content width is measured (Quirks Mode Standard, 3.8, GLAY_BoxHtml::img). A box in a cell is a block container
+   of its own, and the property is `width` in a vertical table too, as in Firefox. */
+static bool automatic_cell(const Build * b) {
+  GLAY_SizeValue width;
+  return !b->letter_size && glay__box_table(b->root_box)->part == GLAY_TABLE_BOX_CELL &&
+         (glay_box_anonymous(b->root_box) ||
+             (glay__read_size((const GMARK_CSS_Computed_Style *)glay_box_style(b->root_box), b->env->flow->width, &width, NULL) == GLAY_OK &&
+                 width.kind == GLAY_SV_AUTO && !width.calc));
+}
+
 GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, const GMARK_CSS_Computed_Style * ps, double psize,
     bool * own_shift, GLAYINLINE_TextStyle * ts, GLAYINLINE_InlineObject * ob, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(at->box);
@@ -357,6 +368,10 @@ GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, cons
   ob->break_before = true; /* CSS Text 3, 5.1: a soft wrap opportunity before and after an atomic inline */
   ob->break_after = true;
   ob->break_transparent = false;
+  if (b->pass == 1 && glay__box_html(at->box)->img && automatic_cell(b)) {
+    ob->break_before = ob->break_after = false;
+    ob->break_glue = true;
+  }
   /* (An anonymous replaced element's style is its pseudo-element's, whose own box's `wrap-before` and `wrap-after` are.) */
   if (!glay__inline_atom_unstyled(at->box)) {
     ob->wrap_before = glay__inline_wrap_break(s, b->env->t.wrap_before);

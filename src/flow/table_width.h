@@ -111,6 +111,7 @@ typedef struct GLAY_TableCellWidth {
   GLAY_Unit min_content, max_content; ///< Of the content box.
   GLAY_Unit offsets; ///< Its padding and borders, start and end together.
   bool only_min; ///< Its `width` or `max-width` is `min-content`: its max-content width counts as its min-content one.
+  bool nowrap;   ///< Its `width`, a length, is the least its min-content width can be (Quirks Mode Standard, 3.9).
 } GLAY_TableCellWidth;
 
 /** A column box, or a column group box that holds none (which is `own`, with an `auto` group). */

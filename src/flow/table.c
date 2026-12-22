@@ -102,6 +102,7 @@ typedef struct GridLocal {
   bool in_group;
   GLAY_OofSolve solve;                /* the positioned boxes of the part being finished, which contains them, */
   bool solving;                       /* being laid out */
+  bool quirks;                        /* the document is in quirks mode */
 } GridLocal;
 
 static void part_free(const GLAY_Allocator * a, Part * p) {
@@ -150,6 +151,14 @@ static void grid_release(const GLAY_Mode * mode, void * local) {
   }
 }
 
+/* The collapsing table quirk (Quirks Mode Standard, 3.10): a table without rows, row groups or cells is 0 high, whatever its
+   sizes, and has no border. The text makes an exception of one with a caption or a column box and drops the borders at its
+   sides too; neither pinned browser does either. (Chromium keeps the others as well.) */
+static bool collapses(const GridLocal * l) {
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  return l->quirks && !b->row_count && !b->group_count && !b->cell_count;
+}
+
 static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
   const GLAY_Box * box = glay_step_box(step);
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -167,6 +176,9 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
     return r;
   }
   glay__table_take_edges(&l->columns, &l->padding, &l->border);
+  if (collapses(l)) {
+    l->border.block_start = l->border.block_end = glay_unit_zero();
+  }
   l->edges = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   l->orthogonal = gmark_css_flow_axis(flow, true) != gmark_css_flow_axis(&space->flow, true);
@@ -205,6 +217,14 @@ GMARK_CSS_Flow glay__table_cell_flow(const GLAY_Box * cell, const GMARK_CSS_Flow
 static bool across(const GridLocal * l, const GLAY_Box * cell) {
   const GMARK_CSS_Flow flow = glay__table_cell_flow(cell, &l->columns.flow);
   return gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(&l->columns.flow, true);
+}
+
+/* Whether the lengths a cell has in the table's block axis are of its border box. In quirks mode those of a `height` are,
+   whatever `box-sizing` says (Quirks Mode Standard, 3.13), and so are those of the `width` of a cell that lies along a vertical
+   table, in both pinned browsers. */
+static bool cell_border_box(const GLAY_FlowProps * props, const GridLocal * l, const GLAY_Box * cell) {
+  return glay__border_box(props, glay__block_style_of(cell)) ||
+         (l->quirks && (!across(l, cell) || gmark_css_flow_axis(&l->columns.flow, false) == GMARK_CSS_AXIS_VERTICAL));
 }
 
 /* The room a cell's inline size fits into where it lies across the table's: no row has a height yet, so it is the
@@ -248,7 +268,7 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_CellBorders borders = glay__table_cell_borders(&l->columns, l->cell);
   if ((r = across_room(l, glay_step_space(step), &room, error)) != GLAY_OK ||
       (r = glay__fit_cell_inline_size(props, &borders, glay__block_style_of(cell), &flow, &indefinite, &indefinite, &indefinite,
-           &indefinite, room, sizes, &length, &needs, &l->clamped, error)) != GLAY_OK) {
+           &indefinite, room, sizes, cell_border_box(props, l, cell), &length, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -287,6 +307,9 @@ static GLAY_Result measure_next(const GLAY_FlowProps * props, GLAY_ModeStep * st
 static void cell_contents(GridLocal * l, GLAY_Unit min, GLAY_Unit max) {
   GLAY_TableCellWidth * c = &l->columns.cells[l->cell++];
   c->min_content = glay_unit_max_of(glay_unit_sub(min, c->offsets, &l->clamped), glay_unit_zero());
+  if (c->nowrap && c->size.kind == GLAY_TABLE_SIZE_LENGTH) {
+    c->min_content = glay_unit_max_of(c->min_content, c->size.width);
+  }
   c->max_content = glay_unit_max_of(glay_unit_sub(max, c->offsets, &l->clamped), c->min_content);
 }
 
@@ -372,7 +395,7 @@ static GLAY_Result read_height(const GLAY_FlowProps * props, GridLocal * l, cons
   const GLAY_Result r = glay__table_read_value(glay__block_style_of(box), glay__axis_property(props, &l->columns.flow, false, 0),
       out, &l->clamped, error);
   if (r == GLAY_OK && glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) {
-    out->length = glay__border_box(props, glay__block_style_of(box)) ? glay_unit_max_of(out->length, edges)
+    out->length = cell_border_box(props, l, box) ? glay_unit_max_of(out->length, edges)
                                                                      : glay_unit_add(out->length, edges, &l->clamped);
   }
   return r;
@@ -428,7 +451,7 @@ static GLAY_Result read_heights(const GLAY_FlowProps * props, GridLocal * l, GLA
       GLAY_Unit * length = &l->lengths[i];
       GLAY_Unit without, unused;
       if ((r = cell_edges(props, l, i, glay_unit_zero(), &without, &unused, error)) == GLAY_OK) {
-        *length = c->specified.kind == GLAY_TABLE_SIZE_LENGTH && glay__border_box(props, glay__block_style_of(b->cells[i]))
+        *length = c->specified.kind == GLAY_TABLE_SIZE_LENGTH && cell_border_box(props, l, b->cells[i])
             ? glay_unit_max_of(*length, edges)
             : glay_unit_add(*length, glay_unit_sub(edges, without, &l->clamped), &l->clamped);
       }
@@ -596,6 +619,7 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   GLAY_Size rooms[3] = {*available, *available, *available};
   const GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
   const GLAY_Unit * basis = percent->kind == GLAY_SIZE_DEFINITE ? &percent->value : NULL;
+  const GLAY_Unit * limit_basis = basis;
   const GLAY_Unit edges = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
       glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
   GLAY_Unit v[3], margins = glay_unit_zero();
@@ -605,6 +629,11 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   GLAY_Result r;
   *out = natural;
   if (glay_box_anonymous(box)) {
+    return GLAY_OK;
+  }
+  if (collapses(l)) {
+    *out = glay_unit_zero();
+    l->specified = (GLAY_Size){GLAY_SIZE_DEFINITE, *out};
     return GLAY_OK;
   }
   if (is_item(box) && space->flex_block != GLAY_FLEX_BLOCK_STRETCH) {
@@ -641,9 +670,19 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
       l->reads_available = true;
     }
   }
+  if (l->quirks && !glay__block_needs_basis(&sv[0]) && !glay__box_abspos(glay_box_parent(box))) {
+    /* As block.c has it for any box: `min-height` and `max-height` are of the containing block, whatever a percentage height
+       would be of by the quirk, but where the `height` is such a percentage. */
+    bool filled = false;
+    if ((r = glay__block_in_filled(glay_box_parent(box), &filled, error)) != GLAY_OK) {
+      return r;
+    }
+    limit_basis = available->kind == GLAY_SIZE_DEFINITE && !filled ? &available->value : NULL;
+    l->reads_available = true;
+  }
   for (int i = 0; i < 3; i++) {
     bool content = false; /* a content keyword: the rows' height, which is the least anyway */
-    if ((r = glay__block_axis(&sv[i], basis, rooms[i].kind == GLAY_SIZE_DEFINITE ? &rooms[i].value : NULL, margins, bb, edges,
+    if ((r = glay__block_axis(&sv[i], i ? limit_basis : basis, rooms[i].kind == GLAY_SIZE_DEFINITE ? &rooms[i].value : NULL, margins, bb, edges,
              &v[i], &is[i], i ? &content : NULL, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1463,6 +1502,7 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
     }
     l->allocator = a;
+    l->quirks = data->quirks;
     *local = l;
     r = grid_begin(props, step, l, error);
     break;

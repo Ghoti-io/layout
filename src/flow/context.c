@@ -4307,6 +4307,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         memset(&bh, 0, sizeof bh);
         bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
         bh.middle_on_baseline = made.html.middle_on_baseline;
+        bh.img = c->mode == GLAY_DOCUMENT_QUIRKS && np == GLAY_PSEUDO_NONE && html_named(c, n, "img");
         if (made.inline_level) {
           GLAY_Box * parent = NULL;
           /* An atomic inline before any letter: a pending ::first-letter has none (CSS Pseudo 4, 3.1). */
@@ -4513,6 +4514,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
         bh.vertical_marquee = made.html.vertical_marquee;
         bh.button = np == GLAY_PSEUDO_NONE && html_named(c, n, "button");
+        if (c->mode == GLAY_DOCUMENT_QUIRKS && np == GLAY_PSEUDO_NONE) {
+          bh.nowrap = made.html.nowrap;
+          bh.table = html_named(c, n, "table");
+        }
         glay__box_set_html(b, &bh);
       }
       if (made.part) {
@@ -4661,7 +4666,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
       return r;
     }
     if (tabular && c->frames[1].cell &&
-        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T6",
+        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T9",
              error)) != GLAY_OK) {
       return r; /* they are the viewport's, and have no place among the parts of a table */
     }

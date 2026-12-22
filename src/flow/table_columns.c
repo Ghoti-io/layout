@@ -47,6 +47,7 @@
 
 #include <ghoti.io/layout/length.h>
 
+#include "../core/box_internal.h"
 #include "table_internal.h"
 
 #include <string.h>
@@ -181,6 +182,7 @@ static GLAY_Result read_cell(const GLAY_FlowProps * props, const GLAY_Box * box,
   out->offsets = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
       glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
   out->border_box = glay__border_box(props, style_of(box));
+  out->nowrap = glay__box_html(box)->nowrap;
   for (int i = 0; i < 3; i += 2) {
     GLAY_SizeValue sv;
     if ((r = glay__read_size(style_of(box), glay__axis_property(props, flow, true, i), &sv, error)) != GLAY_OK) {

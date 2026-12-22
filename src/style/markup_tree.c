@@ -1000,6 +1000,7 @@ static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRe
         : attribute_is(n, "type", "image")                                                ? GLAY_HTML_INPUT_IMAGE_BUTTON
                                                                                           : GLAY_HTML_INPUT_OTHER;
   }
+  out->nowrap = name && gmark_tree_element_get_attribute(n, NULL, "nowrap", NULL);
   out->frameset_border_width = -1;
   if (name && (strcmp(name, "frameset") == 0 || strcmp(name, "frame") == 0)) {
     frame_attributes(n, name[5] != 0, out);

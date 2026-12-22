@@ -62,7 +62,7 @@ struct Laid {
   std::string said;
   std::map<const void *, Rect> rects;
   std::vector<std::string> refused; // by the layout
-  explicit Laid(const Page & page) : context(page, false) {
+  explicit Laid(const Page & page, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS) : context(page, false, mode) {
     again();
   }
   void again() {
@@ -142,9 +142,11 @@ inline void by_id(GMARK_Tree_Node * node, std::map<std::string, const void *> & 
 }
 
 // Lay `tables` out, a hundred to a page, and compare. A browser's layout unit is not ours, and it rounds each share down to
-// its own (1/64 and 1/60 of a pixel; Firefox a column to 1/8): a quarter of a pixel is let pass.
+// its own (1/64 and 1/60 of a pixel; Firefox a column to 1/8): a quarter of a pixel is let pass. A sheet that begins with
+// `/*quirks*/` is of documents in quirks mode.
 inline size_t compare(const std::vector<Table> & tables, const std::string & sheet, bool vertical, size_t report = 12) {
   size_t bad = 0;
+  const bool quirks = sheet.rfind("/*quirks*/", 0) == 0;
   for (size_t from = 0; from < tables.size(); from += 100) {
     const size_t to = std::min(tables.size(), from + 100);
     std::string body;
@@ -152,8 +154,8 @@ inline size_t compare(const std::vector<Table> & tables, const std::string & she
       const std::string n = "t" + std::to_string(i);
       body += "<div class='t" + std::string(vertical ? " v" : "") + "' id=" + n + ">" + with_id(tables[i].html, n + "-") + "</div>";
     }
-    Page page(body, sheet);
-    Laid laid(page);
+    Page page(body, sheet, quirks);
+    Laid laid(page, quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS);
     EXPECT_EQ(laid.result, GLAY_OK) << laid.said;
     if (laid.result != GLAY_OK) {
       return tables.size();

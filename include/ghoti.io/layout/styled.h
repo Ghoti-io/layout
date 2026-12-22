@@ -183,6 +183,9 @@ typedef struct GLAY_HtmlRendering {
       as in browsers, and a negative one 1, as in Chromium. */
   int32_t frameset_border_width;
   GLAY_HtmlInput input; ///< Which `display` values other than a block's and an inline-block's the element takes.
+  /** The element has a `nowrap` attribute. Read in quirks mode, of a table cell: its `width`, if a length other than 0, is
+      then the least its min-content width can be (Quirks Mode Standard, 3.9). */
+  bool nowrap;
 } GLAY_HtmlRendering;
 
 /**

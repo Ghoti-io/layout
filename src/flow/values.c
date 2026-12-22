@@ -1901,7 +1901,7 @@ static GLAY_Result fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box 
     const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
-    const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    const GLAY_Intrinsic * sizes, bool stretch_auto, bool within, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
@@ -1940,7 +1940,7 @@ static GLAY_Result fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box 
   x.margins = glay_unit_add(ms.value, me.value, clamped);
   x.joined = joined_inline(flow, ms.value, me.value, joined, clamped);
   block_room = glay__stretch_room(block_avail, flow, false, bs.value, be.value, joined, clamped);
-  x.border_box = glay__border_box(props, style);
+  x.border_box = within || glay__border_box(props, style);
   x.sizes = sizes;
   x.clamped = clamped;
   if ((r = ratio_transfer(props, box, style, flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), letter_block,
@@ -2000,15 +2000,15 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error) {
   return fit_inline_size(props, box, NULL, style, flow, cb_inline, basis, block_basis, block_avail, joined, letter_block,
-      letter_inline, available, sizes, stretch_auto, border_box, needs, clamped, error);
+      letter_inline, available, sizes, stretch_auto, false, border_box, needs, clamped, error);
 }
 
 GLAY_Result glay__fit_cell_inline_size(const GLAY_FlowProps * props, const GLAY_CellBorders * borders,
     const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis,
     const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes,
-    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+    bool within, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
   return fit_inline_size(props, NULL, borders, style, flow, cb_inline, basis, block_basis, block_avail, 0, NULL, NULL, available,
-      sizes, false, border_box, needs, clamped, error);
+      sizes, false, within, border_box, needs, clamped, error);
 }
 
 GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,

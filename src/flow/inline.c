@@ -2643,9 +2643,10 @@ static GLAY_Result deco_add(const GLAY_Allocator * a, Holder * h, size_t * total
   return GLAY_OK;
 }
 
-/* Whether no box round `k` decorates what is in it (CSS Text Decoration 4, 2.1). */
+/* Whether no box round `k` decorates what is in it (CSS Text Decoration 4, 2.1; for a `table` in quirks mode the Quirks Mode
+   Standard, 3.11, as in Firefox and not in Chromium). */
 static bool decorations_end(const GLAY_InlineEnv * env, const GLAY_Box * k) {
-  return glay__inline_atomic(env, k) || glay__box_out_of_flow(k);
+  return glay__inline_atomic(env, k) || glay__box_out_of_flow(k) || (glay__box_html(k)->table && !glay_box_anonymous(k));
 }
 
 /* The nearest of `box` and the boxes round it that decorates what is in it; NULL for none. Each box the walk passes keeps
@@ -2705,7 +2706,8 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
           return r;
         }
       }
-      if (!glay_box_anonymous(k) && !glay__inline_text(b->env, k) && glay__inline_decorates(b->env, ks)) {
+      /* (A table's grid has the style of its wrapper, which its captions are in too.) */
+      if (!glay_box_anonymous(k) && glay__box_table(k)->part != GLAY_TABLE_BOX_GRID && !glay__inline_text(b->env, k) && glay__inline_decorates(b->env, ks)) {
         GLAY_Result r;
         d.box = k;
         d.style = ks;

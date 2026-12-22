@@ -140,7 +140,7 @@ GLAY_Result glay__block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis,
 }
 
 /* Whether a sizing value is a length-percentage with a percentage in it. */
-static bool needs_basis(const GLAY_SizeValue * sv) {
+bool glay__block_needs_basis(const GLAY_SizeValue * sv) {
   GLAY_Unit out;
   GLAY_LengthKind kind;
   bool clamped = false;
@@ -504,7 +504,7 @@ static bool cross_block(const GLAY_BlockModeData * data, const GLAY_Box * box, c
 
 /* Whether the containing block of `box` is an html or body element that fills the viewport (Quirks Mode Standard §3.6, §3.7):
    its height is offered as room, which `stretch` reads, and stays `auto` to a percentage (CSS 2 §10.5). */
-static GLAY_Result in_filled(const GLAY_Box * box, bool * out, GLAY_Error * error) {
+GLAY_Result glay__block_in_filled(const GLAY_Box * box, bool * out, GLAY_Error * error) {
   const GLAY_Box * p = glay_box_parent(box);
   const GLAY_Mode * m;
   const GLAY_BlockModeData * d;
@@ -558,6 +558,17 @@ static GLAY_Result cell_bases(BlockLocal * l, const GLAY_ConstraintSpace * space
     l->cell_scroller = space->percent_block;
   }
   return r;
+}
+
+/* Whether the quirk's walk from a box in `box`, of an automatic height, ends at the containing block of `box`: in a table cell, of
+   whose height only its children's percentages are ("a UA-defined value", Quirks Mode Standard, 3.5; both pinned browsers), and
+   at a table's wrapper, for its captions. */
+static bool ends_walk(const GLAY_Box * box) {
+  const GLAY_Box * p = glay_box_parent(box);
+  while (p && glay_box_anonymous(p) && glay__box_table(p)->part == GLAY_TABLE_BOX_NONE) {
+    p = glay_box_parent(p);
+  }
+  return p && (glay__box_table(p)->part == GLAY_TABLE_BOX_CELL || glay__box_table(box)->part == GLAY_TABLE_BOX_CAPTION);
 }
 
 GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
@@ -698,8 +709,10 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->cell_length = space->cell_length;
   }
   if (data->anonymous || data->embedded ||
-      (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_CONTENT)) {
-    /* A flex item asked for its content's block size (CSS Flexbox 1, 9.2: its own sizes and its min and max are
+      (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_CONTENT) ||
+      (l->cell && !measuring && l->orthogonal && space->fixed_inline.kind != GLAY_SIZE_DEFINITE)) {
+    /* So does a cell across its table's inline axis that is asked how wide its content is (table.c, try_across()): its table
+       reads its sizes along that axis itself. A flex item asked for its content's block size (CSS Flexbox 1, 9.2: its own sizes and its min and max are
        ignored in the flex base size) lays its content out as an automatic block size. */
     size.kind = GLAY_SV_AUTO;
     min.kind = GLAY_SV_AUTO;
@@ -749,9 +762,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     const GLAY_Size * pblock = l->orthogonal ? &space->percent_inline : &space->percent_block;
     const GLAY_Size * ablock = l->orthogonal ? &space->available_inline : &space->available_block;
     basis = pblock->kind == GLAY_SIZE_DEFINITE ? &pblock->value : NULL;
-    if (data->quirks && !needs_basis(&size) && !out_of_flow) {
+    if (data->quirks && !glay__block_needs_basis(&size) && !out_of_flow) {
       bool filled = false;
-      if ((r = in_filled(glay_step_box(step), &filled, error)) != GLAY_OK) {
+      if ((r = glay__block_in_filled(glay_step_box(step), &filled, error)) != GLAY_OK) {
         return r;
       }
       basis = ablock->kind == GLAY_SIZE_DEFINITE && !filled ? &ablock->value : NULL;
@@ -939,7 +952,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->child_percent_block = l->content_block;
     l->child_available_block = l->content_block;
     if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal && !out_of_flow &&
-        !data->flex) {
+        !data->flex && !ends_walk(box)) {
       /* Quirks Mode Standard §3.5: a percentage height's containing block skips an ancestor block container whose
          computed height is auto, up to the initial containing block; this box's own basis is where that walk has
          got to. Both pinned browsers resolve `height` so. The walk stops at an element that "is a not a block

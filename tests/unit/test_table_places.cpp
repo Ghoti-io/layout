@@ -57,6 +57,26 @@ TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet
 // Tables as grid items, in fixed and automatic tracks, aligned, collapsed and across the grid's writing mode.
 TEST(TablePlaces, GridItems) { compare_file("tests/data/tables/grid.txt", kSheet, false, 590); }
 
+// Tables in documents in quirks mode (the sheets begin with `/*quirks*/`).
+TEST(TablePlaces, Quirks) { compare_file("tests/data/tables/quirks.txt", kSheet, false, 345); }
+
+// The same `nowrap` cell is as wide as its content in any other document, and takes its width when it gets the attribute.
+TEST(TablePlaces, NowrapComesAndGoes) {
+  for (bool quirks : {true, false}) {
+    Page page("<div style='width:10px'><table><tr><td id=a style='width:50px'>XX XXX</table></div>",
+        "body{font:10px/10px Ahem}table{border-spacing:0;font:inherit}td{padding:0;white-space:normal!important}", quirks);
+    Laid laid(page, quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS);
+    GMARK_Tree_Node * a = page.el("#a");
+    EXPECT_EQ(laid.rects[a].w, 30 * 64);
+    ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "nowrap", "", 0), GMARK_TREE_OK);
+    page.sync();
+    GLAY_Change change{a, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(laid.context.c, &change, 1, nullptr), GLAY_OK);
+    laid.again();
+    EXPECT_EQ(laid.rects[a].w, (quirks ? 50 : 30) * 64);
+  }
+}
+
 // A root element that is a table is as wide as its content and is placed in the viewport as a block is: how far `o`, at the start of the
 // initial containing block, lies from the content is what the browsers answer (Chromium alone, where a root is aligned or floats).
 TEST(TablePlaces, Root) {

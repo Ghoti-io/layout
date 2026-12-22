@@ -187,20 +187,9 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
   glay_deps_merge(into, &read);
 }
 
-/* What is not laid out yet of a table. */
-static GLAY_Result refuse(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
-  return !data->quirks ? GLAY_OK
-      : glay__block_refusal_add(glay_step_allocator(step), (BlockLocal *)*glay_step_local(step), glay_step_box(step), "a table in quirks mode", "7.T6", error);
-}
-
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  const bool layout = glay_step_op(step) == GLAY_OP_LAYOUT;
-  GLAY_Result r;
-  if (!layout && glay_step_op(step) != GLAY_OP_MEASURE) {
+  if (glay_step_op(step) != GLAY_OP_LAYOUT && glay_step_op(step) != GLAY_OP_MEASURE) {
     return glay__monolith_resume(step, error);
-  }
-  if (layout && *glay_step_local(step) && (r = refuse((const GLAY_BlockModeData *)mode->ctx, step, error)) != GLAY_OK) {
-    return r;
   }
   return glay__block_step(mode, step, error);
 }

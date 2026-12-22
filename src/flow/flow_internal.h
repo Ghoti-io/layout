@@ -147,6 +147,13 @@ typedef struct GLAY_SizeValue {
 GLAY_Result glay__calc_size(const GLAY_SizeValue * sv, GLAY_Unit size, const GLAY_Unit * percent_basis, GLAY_Unit * out,
     bool * clamped, GLAY_Error * error);
 
+/** Whether a sizing value is a length-percentage with a percentage in it. */
+bool glay__block_needs_basis(const GLAY_SizeValue * sv);
+
+/** Whether the containing block of `box` is an html or body element that fills the viewport by its quirk, whose height is
+    offered as room and stays `auto` to a percentage (block.c). */
+GLAY_Result glay__block_in_filled(const GLAY_Box * box, bool * out, GLAY_Error * error);
+
 /** A content-box size `*out` put through `sv`'s calc-size(), and a block-axis sizing value as a content-box size (block.c,
     which says what `*definite` and `*content` are). */
 GLAY_Result glay__calc_content(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
@@ -884,11 +891,12 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error);
 
-/** The same for a table's cell, whose borders are `borders` in the collapsed model (GLAY_ConstraintSpace::cell_borders). */
+/** The same for a table's cell, whose borders are `borders` in the collapsed model (GLAY_ConstraintSpace::cell_borders), and whose
+    sizes are its border box's where `within` says so, whatever its `box-sizing`. */
 GLAY_Result glay__fit_cell_inline_size(const GLAY_FlowProps * props, const GLAY_CellBorders * borders,
     const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis,
     const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes,
-    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+    bool within, GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
 
 /** Put a cell's collapsed borders `borders`, where it has any, in the place of `border`, which is of `flow`. */
 void glay__take_cell_borders(const GLAY_CellBorders * borders, const GMARK_CSS_Flow * flow, GLAY_Edges * border);

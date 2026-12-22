@@ -502,7 +502,7 @@ by hand, in the same way.
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
-| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
+| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | The tables of MathML Core; the rest of its layout is built | 8.12 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
@@ -6502,9 +6502,31 @@ cells need. Along the grid's rows it finds its own size in the area (`GLAY_FLEX_
 as its captions are outside of what its sizes say, and what it asks of the rows holds them.
 It is aligned by the size it was laid out at, which collapsed tracks make smaller.
 
-**Refused by name:** a table in quirks mode, and the scroll buttons or marker group of
-a root element that is a table (7.T6). The page is laid out all the same, with the table
-where it can be.
+**In quirks mode** (Quirks Mode Standard, 3.5 and 3.8 to 3.13; not in limited-quirks mode):
+
+- An `img` in a cell whose `width` is `auto` has no soft wrap opportunity before or after it
+  while the cell's min-content width is measured, and only then (layout-inline's
+  `break_glue`). An inline-block before it keeps its own; what follows it has none, as in
+  Chromium. The property is `width` in a vertical table too (the text and Firefox).
+- A cell with a `nowrap` attribute and a `width` that is a length is never narrower than that
+  width, its padding added (both browsers; the text compares it with the outer size). Any
+  box that is a cell takes it, not only a `td` or `th` (both browsers).
+- A table without rows, row groups or cells is 0 high whatever its sizes, a caption or a
+  column box in it or not (both browsers, against the text for those two), and its borders
+  above and below are gone (the text and Firefox). Those at its sides stay (both browsers),
+  and so does its padding (the text and Chromium).
+- A cell's `height` is its border box's whatever `box-sizing` says (the text and both
+  browsers). So is the `width` of a cell that lies along a vertical table (both browsers).
+  Percentages in the cell are of the length it was given (both browsers).
+- The walk of the percentage height quirk ends in a cell: only a child of the cell resolves
+  its percentage against it (both browsers; the text leaves it to them).
+- No decoration propagates into a `table` element, whatever its display is (the text and
+  Firefox).
+
+That a `table` takes its color from the body is the user-agent style's, which is markup's.
+
+**Refused by name:** the scroll buttons or marker group of a root element that is a table
+(7.T9). The page is laid out all the same.
 
 ### Collapsed borders
 

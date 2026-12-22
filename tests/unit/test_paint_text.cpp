@@ -612,6 +612,27 @@ TEST(PaintText, APaintOnlyFirstLineKeepsTheLineStyles) {
   EXPECT_EQ(r.style, glay_box_style(r.box));
 }
 
+// In quirks mode the decorations around a `table`, whatever box it makes, stop at it; those of its own and of its parts do not.
+TEST(PaintText, NoDecorationGoesIntoATableInQuirksMode) {
+  for (bool quirks : {true, false}) {
+    for (const auto & [html, in] : std::initializer_list<std::pair<const char *, uint32_t>>{{"<table><tr><td>AA</table>", 0},
+             {"<table><caption>AA</caption></table>", 0}, {"<table style='display:block'><tr><td>AA</table>", 0},
+             {"<table style='text-decoration:overline'><tr><td>AA</table>", 1}, {"<table><tr style='text-decoration:overline'><td>AA</table>", 1},
+             {"<div style='display:table'><div style='display:table-cell'>AA</div></div>", 2}, {"<div>AA</div>", 2}}) {
+      Page p(std::string("<div style='text-decoration:underline'>") + html + "</div>", kBase, quirks);
+      Context cx(p, true, quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS);
+      Laid d;
+      ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+      auto items = d.texts();
+      ASSERT_EQ(items.size(), 1u) << html;
+      GLAY_TextRun run;
+      ASSERT_TRUE(glay_text_run(items[0]->fragment, 0, &run));
+      const bool own = std::string(html).find("overline") != std::string::npos;
+      EXPECT_EQ(run.decoration_count, in == 2 ? 1u : quirks ? in : 1u + own) << html;
+    }
+  }
+}
+
 // A decoration is a box on the run, with the style that decorates, and the geometry is layout-inline's, clipped to the line.
 TEST(PaintText, DecorationsNameTheBoxesAndTheirStyles) {
   Page p("<p id=p>AA <span id=u>BB</span> CC</p>",
