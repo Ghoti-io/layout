@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-tab</title>
+<meta name="spec" content="css-pseudo-4 3.1; css-text-3 #tab-size-property; css-inline-3 7.5">
+<meta name="assert" content="A preserved tab before the first letter in its text is in the first-letter text, as a preserved space is, and so in the initial letter: its lines are as far in as the tab and the letter are long. The tab's stops are the block container's, whatever size the letter is set at, and tab-size on the letter itself changes nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 400px; white-space: pre; tab-size: 4; margin-bottom: 10px; }
+#a::first-letter, #d::first-letter { initial-letter: 2; }
+#b::first-letter { initial-letter: 2; tab-size: 1; }
+#c::first-letter { font-size: 40px; }
+#e::first-letter { color: green; tab-size: 1; }
+</style>
+<div id="a">&#9;X<span id="a1">XX</span>
+<span id="a2">XX</span>
+<span id="a3">XX</span></div>
+<div id="b">&#9;X<span id="b1">XX</span>
+<span id="b2">XX</span></div>
+<div id="c">&#9;X<span id="c1">XX</span>
+<span id="c2">XX</span></div>
+<div id="d">  X<span id="d1">XX</span>
+<span id="d2">XX</span></div>
+<div id="e">&#9;X<span id="e1">XX</span>
+<span id="e2">XX</span></div>

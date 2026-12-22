@@ -490,6 +490,7 @@ typedef struct Build {
   /* An inline initial letter's own paragraph (glay__inline_initial_make()) when above zero: the font size every box and run in it is
      set at, the letter's used one (CSS Inline 3, 7.2); its first Elem is the letter, whose edges are its fragment's. */
   double letter_size;
+  const GLAYINLINE_TextStyle * tabs; /* that letter's block container's strut (ParaLetter::tabs); NULL in any other */
   /* In that paragraph made to be broken into the letter's lines (letter_lines()): the letter's own inline-axis margin,
      border and padding are its first box's, as any inline box's are. */
   bool letter_edges;
@@ -668,6 +669,7 @@ typedef struct ParaLetter {
   bool edges;
   double room;
   const GMARK_CSS_Computed_Style * block; /* with `edges`: the block container's style, whose alignment its lines take */
+  const GLAYINLINE_TextStyle * tabs; /* with `size`: the block container's strut, whose spaces the stops of its tabs are counted in */
 } ParaLetter;
 
 /** A paragraph's float once it has a place: its margin box in the block formatting context, and the floats before it. */
@@ -1469,6 +1471,7 @@ void glay__inline_empty_base_object(GLAYINLINE_InlineObject * ob);
 GLAY_InlineColumn * glay__inline_column_find(const GLAY_InlineColumns * columns, const GLAY_Box * box);
 
 /** The text rules of style `s` in paragraph `p`: `auto` hyphenation is manual where no span has patterns. */
+const GLAYINLINE_TextStyle * glay__inline_tab_strut(const Para * p);
 void glay__inline_rules_of(const Para * p, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextRules * out);
 
 /** The text of spans [sf, se): where there are none (`<ruby><b></b></ruby>`, an empty `display: contents` element),

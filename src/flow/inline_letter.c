@@ -399,14 +399,15 @@ static GLAY_Result letter_points(const GLAYINLINE_TextStyle * body, GLAYINLINE_I
   return GLAY_OK;
 }
 
-/* Whether a space or a no-break space is at byte `at` of `text`. */
+/* Whether a character of Unicode General Category Zs (a space, a no-break space, an em space) is at byte `at` of `text`. */
 static bool space_at(const char * text, size_t length, size_t at) {
-  return at < length &&
-         (text[at] == ' ' || (at + 1 < length && (unsigned char)text[at] == 0xC2 && (unsigned char)text[at + 1] == 0xA0));
+  uint32_t cp = 0;
+  return at < length && guni_utf8_decode(text + at, length - at, &cp, NULL) &&
+         (guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR));
 }
 
 /* Whether the first typographic character unit after span `span` of `b` (an initial letter's) belongs to Unicode
-   General Category Zs: a space or a no-break space (`initial-letter-wrap: first`). */
+   General Category Zs (`initial-letter-wrap: first`). */
 static bool letter_followed_by_space(const Build * b, size_t span) {
   return space_at(b->text, b->length, b->info[span].end);
 }
@@ -596,7 +597,7 @@ double glay__inline_align_offset(GLAYINLINE_Align align, GLAYINLINE_AlignLast la
 }
 
 /* What of run `run`, the outermost at one end (`high`: the far one) of a line of an initial letter held by `h`, is outside the
-   letter's outlines there, `gap` being from them to the end of its advance: all of it, but for a space or a no-break space
+   letter's outlines there, `gap` being from them to the end of its advance: all of it, but for a space or a preserved tab
    kept there, which is content and not a bearing, and only has its letter spacing after it. 0 for an atomic inline. */
 static double run_bearing(const Holder * h, const GLAYINLINE_LineRun * run, bool high, double gap) {
   size_t at;
@@ -604,7 +605,7 @@ static double run_bearing(const Holder * h, const GLAYINLINE_LineRun * run, bool
     return 0;
   }
   at = run->glyphs[high ? run->glyph_count - 1 : 0].cluster;
-  if (space_at(h->text, h->text_length, at)) {
+  if (space_at(h->text, h->text_length, at) || (at < h->text_length && h->text[at] == '\t')) {
     return high == !(run->level & 1) ? h->spans[run->span].style.letter_spacing : 0;
   }
   return gap;
@@ -778,6 +779,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   }
   memset(&pl, 0, sizeof pl);
   pl.size = L->size;
+  pl.tabs = &p->h->strut;
   pl.edges = L->auto_inline;
   pl.block = (const GMARK_CSS_Computed_Style *)glay_box_style(b->root_box);
   memset(&ie, 0, sizeof ie);
@@ -1020,6 +1022,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     }
     memset(&pl, 0, sizeof pl);
     pl.size = ib.size;
+    pl.tabs = body;
     glay__inline_read_trim(env, e->style, &trim_start, &trim_end);
     /* Under `border-box` a trimmed letter is made first to find what its trimmed content area is of its font size, which
        metrics on whole pixels would not say: that one has a grid too fine to matter. */

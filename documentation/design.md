@@ -3181,9 +3181,10 @@ white space is §3.1's pattern over typographic character
 units (grapheme clusters, each classed by its first code point):
 (Zs|P)* (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, Zs without U+3000 and,
 after the letter, without the word separators; white space that collapses is a
-space there, and a preserved tab or segment break is not. The text's own pattern
+space there, and a preserved segment break or, after punctuation, a preserved tab
+is not. The text's own pattern
 takes spaces before the letter only after punctuation. A departure: a space
-before any (a no-break space, an em space, a preserved space) is taken in too, as
+before any (a no-break space, an em space, a preserved space or tab) is taken in too, as
 both pinned browsers do and csswg-drafts 9413 says the intent is; what collapses
 away at the line's start stays before it (`first-letter-punctuation-classes`,
 `first-letter-leading-space`). An ideographic space with no punctuation is before
@@ -3285,7 +3286,10 @@ layout-inline's ink box against its runs' positions, negative where the outlines
 reach past the pen), on each line of a letter of several, and its outlines start
 where its content box does: at the line's start where it has no edges, which is
 what Inline Kerning asks, and inside its padding where it has some, as in
-Chromium.
+Chromium. A space or a preserved tab at the letter's start is content and no
+bearing: it keeps its advance (Chromium keeps the tab's and drops the space's).
+The stops of the tab are the block container's, in its own font size, and
+`tab-size` on a `::first-letter` has no effect, as in both pinned browsers.
 An `initial-letter-wrap` length moves the first line's start by it; its
 percentages are "relative to logical width of (last fragment of) initial
 letter" (§7.5), the letter's border box, which is known once its paragraph is

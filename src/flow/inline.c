@@ -3112,8 +3112,8 @@ static void contents_own(Para * p) {
     }
     c->own = c->known && (c->ws.collapse != w.collapse || c->ws.no_wrap != w.no_wrap);
     if (c->style) {
-      glay__text_rules(&env->t, c->style, &p->h->strut, &mine);
-      glay__text_rules(&env->t, outer, &p->h->strut, &theirs);
+      glay__text_rules(&env->t, c->style, glay__inline_tab_strut(p), &mine);
+      glay__text_rules(&env->t, outer, glay__inline_tab_strut(p), &theirs);
       c->own = c->own || !glay__text_rules_equal(&mine, &theirs);
     }
     c->own = c->own || (env->line_quirks && up == SIZE_MAX && c->owner == SIZE_MAX);
@@ -3549,7 +3549,8 @@ static GLAY_Result hyphenators_make(Para * p, const GMARK_CSS_Computed_Style * l
 /* What layout-inline takes per inline box and CSS sets per element (CSS Text 4: `line-break`, `word-break`,
    `overflow-wrap`, `hyphens`, `hyphenate-limit-chars`, `tab-size`, `hanging-punctuation`, `text-justify`): each box's
    own where it is other than what the box it is in has, the root's being `ls`'s (the paragraph's). An anonymous ruby
-   box has its parent's. */
+   box has its parent's. A ::first-letter's `tab-size` is that of the box it is in: CSS Pseudo 4, 3.4 lists "any typesetting
+   properties that apply to inline elements", and neither pinned browser applies that one. */
 static GLAY_Result text_rules_make(Para * p, const GMARK_CSS_Computed_Style * ls, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -3562,6 +3563,7 @@ static GLAY_Result text_rules_make(Para * p, const GMARK_CSS_Computed_Style * ls
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's inline boxes' text rules", NULL);
   }
   glay__inline_rules_of(p, ls, &root);
+  root.tab_width = p->po.tab_width;
   for (size_t k = 0; k < h->box_count; k++) {
     GLAYINLINE_InlineBox * x = &h->boxes[k];
     const GLAYINLINE_TextRules * up = x->parent ? in[x->parent - 1] : &root;
@@ -3573,6 +3575,10 @@ static GLAY_Result text_rules_make(Para * p, const GMARK_CSS_Computed_Style * ls
       continue;
     }
     glay__inline_rules_of(p, s, &own);
+    if (b->tree_contents[k] == SIZE_MAX && b->tree_elem[k] != SIZE_MAX &&
+        glay__pseudo_first_letter(glay_box_pseudo(b->elems[b->tree_elem[k]].box))) {
+      own.tab_width = up->tab_width;
+    }
     if (!glay__text_rules_equal(&own, up)) {
       GLAYINLINE_TextRules * kept = (GLAYINLINE_TextRules *)glay__text_store_alloc(&h->store, sizeof *kept);
       if (!kept) {
@@ -3716,6 +3722,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   p->b.atom_count = atom_count;
   p->b.pass = pass;
   p->b.letter_size = letter_size;
+  p->b.tabs = letter_size > 0 ? pl->tabs : NULL;
   p->b.letter_edges = pl && pl->edges;
   p->b.letter_room = pl && letter_size == 0 ? pl->room : INFINITY;
   p->b.indent_basis = indent_basis;
@@ -4049,7 +4056,13 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory making a paragraph's hyphenation zone", NULL);
       goto done;
     }
-    glay__text_paragraph(&env->t, cs, ls, &h->strut, zone, &p->po);
+    glay__text_paragraph(&env->t, cs, ls, glay__inline_tab_strut(p), zone, &p->po);
+    if (glay__pseudo_first_letter(glay_box_pseudo(box)) && glay_box_parent(box)) {
+      /* `tab-size` has no effect on a ::first-letter, as in both pinned browsers (text_rules_make()). */
+      GLAYINLINE_TextRules outer;
+      glay__text_rules(&env->t, set_in(&p->b, glay_box_parent(box)), glay__inline_tab_strut(p), &outer);
+      p->po.tab_width = outer.tab_width;
+    }
   }
   /* A `display: contents` element's box (boxes_make()) generates nothing: the style of the box it is in, whose metrics
      what is in it is aligned against, unshifted on that box's baseline, with no control of its own. */

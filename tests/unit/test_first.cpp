@@ -756,18 +756,20 @@ TEST(FirstLetter, TheSpecsPunctuationAndSpaces) {
     EXPECT_TRUE(cx.refused.features.empty()) << body << ": " << cx.refused.features[0];
     EXPECT_EQ(letter_texts(l), k.text ? std::vector<std::string>{k.text} : std::vector<std::string>{}) << body;
   }
-  // A preserved tab is no space of the pattern.
+  // A preserved tab is no space of the pattern, after punctuation.
   Page p("<div id=a>(\tX</div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{color:red}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(letter_texts(l).empty());
-  // Nor is one before the letter.
-  Page q("<div id=a> \t X</div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{color:red}");
-  Context cq(q);
-  Laid lq;
-  ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
-  EXPECT_EQ(letter_texts(lq), std::vector<std::string>{" X"});
+  // Before any, it is taken in as a preserved space is, by both pinned browsers.
+  for (const char * before : {"\t", " \t ", "\t\t", "\t("}) {
+    Page q((std::string("<div id=a>") + before + "XY</div>").c_str(), std::string(kBase) + "#a{white-space:pre} #a::first-letter{color:red}");
+    Context cq(q);
+    Laid lq;
+    ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
+    EXPECT_EQ(letter_texts(lq), std::vector<std::string>{std::string(before) + "X"});
+  }
 }
 
 // The content language's typographic character unit (CSS Pseudo 4, 3.1): Dutch "ij".
@@ -1472,6 +1474,50 @@ TEST(InitialLetter, WhiteSpaceAfterASunkenLetter) {
   for (const auto & k : cases) {
     Page p((std::string("<div id=a>") + k.body + "</div>").c_str(),
         std::string(kBase) + "div{width:300px} div::first-letter{initial-letter:2} #s{display:inline-block;width:5px;height:5px}" + k.style);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")).x, px(k.x)) << k.body << " " << k.style;
+  }
+}
+
+// White space in the letter's text, before the letter, is content and not a side bearing of the outlines its box is sized to: a
+// space of any width, at the letter's size, and a preserved tab, to the block container's stops. After the letter any of General
+// Category Zs leaves an `initial-letter-wrap` length without effect.
+TEST(InitialLetter, WhiteSpaceInTheLettersTextIsContent) {
+  const struct {
+    const char * body, * style;
+    double x;
+  } cases[] = {{"X", "", 45}, {" X", "", 90}, {"&nbsp;X", "", 90}, {"&emsp;X", "", 90}, {"&#9;X", "", 125}, {" &#9;X", "", 125},
+      {"&#9;&#9;X", "", 205}, {"&#9;X", "#a{tab-size:30px}", 75}, {"&#9;X", "#a{letter-spacing:5px}", 145},
+      {"&#9;X", "#a::first-letter{font-size:50px;letter-spacing:3px}", 125},
+      {"X&emsp;", "#a::first-letter{initial-letter-wrap:10px}", 65}, {"X", "#a::first-letter{initial-letter-wrap:10px}", 55}};
+  for (const auto & k : cases) {
+    Page p((std::string("<div id=a>") + k.body + "<i id=s></i></div>").c_str(),
+        std::string(kBase) + "div{width:300px;white-space:pre;tab-size:4} div::first-letter{initial-letter:2} "
+                             "#s{display:inline-block;width:5px;height:5px}" + k.style);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")).x, px(k.x)) << k.body << " " << k.style;
+  }
+}
+
+// `tab-size` on a ::first-letter has no effect, inline, floated or an initial letter (both pinned browsers): its tab is the
+// block container's, and an inline box's around it is that box's.
+TEST(FirstLetter, TabSizeIsTheParents) {
+  const struct {
+    const char * body, * style;
+    double x;
+  } cases[] = {{"&#9;X", "", 100}, {"&#9;X", "#a::first-letter{tab-size:1}", 100}, {"&#9;X", "#a::first-letter{tab-size:30px}", 100},
+      {"&#9;X", "#a::first-letter{tab-size:1;float:left}", 100}, {"&#9;X", "#a::first-letter{tab-size:1;initial-letter:2}", 125},
+      {"<b>&#9;X</b>", "b{tab-size:2} #a::first-letter{tab-size:1}", 60}, {"&#9;X", "#a::first-line{color:red} #a::first-letter{tab-size:1}", 100}};
+  for (const auto & k : cases) {
+    Page p((std::string("<div id=a>") + k.body + "<i id=s></i></div>").c_str(),
+        std::string(kBase) + "div{width:300px;white-space:pre;tab-size:4} div::first-letter{color:red} "
+                             "#s{display:inline-block;width:5px;height:5px}" + k.style);
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));

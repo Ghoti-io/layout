@@ -2825,8 +2825,14 @@ static GLAY_Lang ann_lang(const Build * b, const RubyAnn * a, size_t i) {
   return glay__inline_lang(b->env, i ? a->boxes[i - 1].box : a->box ? a->box : a->container ? a->container : b->root_box);
 }
 
+/* The style whose space the stops of a preserved tab are counted in: the block container's (CSS Text 4, #tab-size-property: "the
+   advance width of the space character ... of the nearest block container ancestor"), which an initial letter is not. */
+const GLAYINLINE_TextStyle * glay__inline_tab_strut(const Para * p) {
+  return p->b.tabs ? p->b.tabs : &p->h->strut;
+}
+
 void glay__inline_rules_of(const Para * p, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextRules * out) {
-  glay__text_rules(&p->b.env->t, s, &p->h->strut, out);
+  glay__text_rules(&p->b.env->t, s, glay__inline_tab_strut(p), out);
   if (out->hyphens == GLAYINLINE_HYPHENS_AUTO && !p->po.hyphenator.points) {
     out->hyphens = GLAYINLINE_HYPHENS_MANUAL;
   }

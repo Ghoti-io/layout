@@ -148,10 +148,10 @@ typedef enum FirstText {
 /* The first-letter text of `s` in `style`: (Zs|P)* (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, over typographic
    character units, Zs without U+3000 and, after the letter, without the word separators. The pattern's own spaces before
    the letter follow punctuation; those before any are taken in as both pinned browsers take them (csswg-drafts 9413),
-   but for the white space that collapses away at the line's start. `punct`: punctuation before `s` waits for its
+   preserved tabs too, but for the white space that collapses away at the line's start. `punct`: punctuation before `s` waits for its
    letter; else what is before the first-letter text, which begins at `*start`, is passed over. White space that
-   collapses is a space there; a preserved tab or segment break is not, and a break before the letter ends the first
-   line without one.
+   collapses is a space there; a preserved tab after punctuation or a preserved segment break is not, and a break before the
+   letter ends the first line without one.
    `dutch`: the content language is Dutch, whose initial "ij" is one letter (CSS Pseudo 4, 3.1). */
 static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const char * s, size_t len,
     bool punct, bool dutch, size_t * start, size_t * end) {
@@ -170,7 +170,7 @@ static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style *
       return FIRST_NONE;
     }
     /* The text begins again after what is no space of it, and after collapsible space that nothing of it is before. */
-    if (cp == 0x3000 || (control && !collapses) || (collapses && *start == at)) {
+    if (cp == 0x3000 || (control && cp != '\t' && !collapses) || (collapses && *start == at)) {
       *start = next;
     }
     at = next;
