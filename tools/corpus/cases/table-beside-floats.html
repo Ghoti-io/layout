@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-beside-floats</title>
+<meta name="spec" content="css2 9.5; css2 17.4">
+<meta name="assert" content="A table stands beside the floats that leave the width it needs, its captions counted, and goes below them otherwise.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+table { border-spacing: 0; }
+td, caption { padding: 0; }
+.w { width: 200px; height: 90px; margin: 0 0 5px; }
+.f { width: 60px; height: 30px; }
+.l { float: left; } .r { float: right; clear: right; }
+</style>
+<div class="w" id="w1"><div class="f l"></div><table id="t1"><tr><td id="a1">XX XXX XX<td>XXXX XX</table></div>
+<div class="w" id="w2"><div class="f l"></div><table id="t2" style="width: 150px"><tr><td id="a2">XX XXX<td>XXXX</table></div>
+<div class="w" id="w3"><div class="f l"></div><table id="t3" style="width: 100%"><tr><td id="a3">XX XXX<td>XXXX</table></div>
+<div class="w" id="w4"><div class="f l"></div><table id="t4"><caption id="c4" style="min-width: 150px">XX</caption><tr><td id="a4">XX<td>XXXX</table></div>
+<div class="w" id="w5"><div class="f r"></div><div class="f r" style="width: 120px"></div><table id="t5" style="margin: 0 auto"><tr><td id="a5">XX XXX<td>XXXX</table></div>
+<div class="w" id="w6" style="direction: rtl"><div class="f l"></div><div class="f r"></div><table id="t6"><tr><td id="a6">XX XXX<td>XXXX</table></div>
+<div class="w" id="w7"><div class="f l"></div><table id="t7" style="border-collapse: collapse; border: 6px solid"><tr><td id="a7">XX XXX<td>XXXXXXX</table></div>
+<div class="w" id="w8"><div class="f l"></div><table id="t8"><col><col style="visibility: collapse"><tr><td id="a8">XX XXX<td>XXXXXXX</table></div>
+<div class="w" id="w9"><div class="f l"></div><table id="t9" style="margin: 8px 5px 0 -20px; max-width: 90px"><tr><td id="a9">XX XXX XX<td>XX XX</table></div>

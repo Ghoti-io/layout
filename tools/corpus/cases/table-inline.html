@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-inline</title>
+<meta name="spec" content="css2 9.2.2; css2 10.3.9; css2 17.4; css-inline-3 4.2">
+<meta name="assert" content="An inline table is sized to its content, and stands on the baseline of its first row.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.w { width: 300px; margin: 0 0 4px; }
+table { border-spacing: 0; box-sizing: content-box; }
+td { padding: 0; vertical-align: top; }
+i { display: block; width: 20px; height: 20px; }
+</style>
+<!-- plain -->
+<div class=w><div id=n1 style='width:200px'>XX <table id=n2 style='display:inline-table;'><tr id=n3><td id=n4>XX XXX<td id=n5>X</table> <u id=n6 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- plain | cap -->
+<div class=w><div id=n7 style='width:200px'>XX <table id=n8 style='display:inline-table;'><caption id=n9>XXXX XX</caption><tr id=n10><td id=n11>XX XXX<td id=n12>X</table> <u id=n13 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- width:100px | cap -->
+<div class=w><div id=n14 style='width:200px'>XX <table id=n15 style='display:inline-table;width:100px'><caption id=n16>XXXX XX</caption><tr id=n17><td id=n18>XX XXX<td id=n19>X</table> <u id=n20 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- width:50% | cap -->
+<div class=w><div id=n21 style='width:200px'>XX <table id=n22 style='display:inline-table;width:50%'><caption id=n23>XXXX XX</caption><tr id=n24><td id=n25>XX XXX<td id=n26>X</table> <u id=n27 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- width:10px | cap -->
+<div class=w><div id=n28 style='width:200px'>XX <table id=n29 style='display:inline-table;width:10px'><caption id=n30>XXXX XX</caption><tr id=n31><td id=n32>XX XXX<td id=n33>X</table> <u id=n34 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- max-width:40px | cap -->
+<div class=w><div id=n35 style='width:200px'>XX <table id=n36 style='display:inline-table;max-width:40px'><caption id=n37>XXXX XX</caption><tr id=n38><td id=n39>XX XXX<td id=n40>X</table> <u id=n41 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- height:50px -->
+<div class=w><div id=n42 style='width:200px'>XX <table id=n43 style='display:inline-table;height:50px'><tr id=n44><td id=n45>XX XXX<td id=n46>X</table> <u id=n47 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- height:50% | cap -->
+<div class=w><div id=n48 style='width:200px'>XX <table id=n49 style='display:inline-table;height:50%'><caption id=n50>XXXX XX</caption><tr id=n51><td id=n52>XX XXX<td id=n53>X</table> <u id=n54 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- border-spacing:4px;border:3px solid;padding:2px -->
+<div class=w><div id=n55 style='width:200px'>XX <table id=n56 style='display:inline-table;border-spacing:4px;border:3px solid;padding:2px'><tr id=n57><td id=n58>XX XXX<td id=n59>X</table> <u id=n60 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- border-collapse:collapse;border:6px solid | cap -->
+<div class=w><div id=n61 style='width:200px'>XX <table id=n62 style='display:inline-table;border-collapse:collapse;border:6px solid'><caption id=n63>XXXX XX</caption><tr id=n64><td id=n65>XX XXX<td id=n66>X</table> <u id=n67 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- margin:5px 7px 9px 11px | cap -->
+<div class=w><div id=n68 style='width:200px'>XX <table id=n69 style='display:inline-table;margin:5px 7px 9px 11px'><caption id=n70>XXXX XX</caption><tr id=n71><td id=n72>XX XXX<td id=n73>X</table> <u id=n74 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- margin:auto | cap -->
+<div class=w><div id=n75 style='width:200px'>XX <table id=n76 style='display:inline-table;margin:auto'><caption id=n77>XXXX XX</caption><tr id=n78><td id=n79>XX XXX<td id=n80>X</table> <u id=n81 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- box-sizing:border-box;width:100px;border:5px solid | cap -->
+<div class=w><div id=n82 style='width:200px'>XX <table id=n83 style='display:inline-table;box-sizing:border-box;width:100px;border:5px solid'><caption id=n84>XXXX XX</caption><tr id=n85><td id=n86>XX XXX<td id=n87>X</table> <u id=n88 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- aspect-ratio:2 | cap -->
+<div class=w><div id=n89 style='width:200px'>XX <table id=n90 style='display:inline-table;aspect-ratio:2'><caption id=n91>XXXX XX</caption><tr id=n92><td id=n93>XX XXX<td id=n94>X</table> <u id=n95 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- vertical-align:top -->
+<div class=w><div id=n96 style='width:200px'>XX <table id=n97 style='display:inline-table;vertical-align:top'><tr id=n98><td id=n99>XX XXX<td id=n100>X</table> <u id=n101 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- vertical-align:middle -->
+<div class=w><div id=n102 style='width:200px'>XX <table id=n103 style='display:inline-table;vertical-align:middle'><tr id=n104><td id=n105>XX XXX<td id=n106>X</table> <u id=n107 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- vertical-align:5px -->
+<div class=w><div id=n108 style='width:200px'>XX <table id=n109 style='display:inline-table;vertical-align:5px'><tr id=n110><td id=n111>XX XXX<td id=n112>X</table> <u id=n113 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- vertical-align:bottom -->
+<div class=w><div id=n114 style='width:200px'>XX <table id=n115 style='display:inline-table;vertical-align:bottom'><tr id=n116><td id=n117>XX XXX<td id=n118>X</table> <u id=n119 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>
+<!-- baseline-source:last -->
+<div class=w><div id=n120 style='width:200px'>XX <table id=n121 style='display:inline-table;baseline-source:last'><tr id=n122><td id=n123>XX XXX<td id=n124>X</table> <u id=n125 style='display:inline-block;width:5px;height:5px'></u> XX</div></div>

@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-inline-parts</title>
+<meta name="spec" content="css2 17.2.1; css2 9.2.2; css-inline-3 4.2">
+<meta name="assert" content="Anonymous inline tables around parts of tables, and the baselines of inline tables.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.w { width: 300px; margin: 0 0 4px; }
+table { border-spacing: 0; box-sizing: content-box; }
+td { padding: 0; vertical-align: top; }
+i { display: block; width: 20px; height: 20px; }
+</style>
+<!-- span parts -->
+<div class=w><div id=n1>XX<span id=n2 style='padding:0 3px'><span id=n3 style='display:table-cell'>XX</span></span>XX</div></div>
+<!-- span row margin -->
+<div class=w><div id=n4>XX<span id=n5 style='margin:0 9px;padding:0 3px;width:90px'>X<span style='display:table-row'><span id=n6 style='display:table-cell'>XX</span></span>X</span>XX</div></div>
+<!-- two rows -->
+<div class=w><div id=n7>XX<span style='display:inline-table' id=n8><span style='display:table-row'><span id=n9 style='display:table-cell'>XX</span></span><span style='display:table-row'><span id=n10 style='display:table-cell'>XXX</span></span></span>XX</div></div>
+<!-- tall first row -->
+<div class=w><div id=n11>XX<table id=n12 style='display:inline-table'><tr style='height:30px'><td id=n13 style='vertical-align:bottom'>X<td id=n14 style='vertical-align:baseline'>X<tr><td>X<td>X</table>XX</div></div>
+<!-- empty table -->
+<div class=w><div id=n15>XX<table id=n16 style='display:inline-table;width:20px;height:20px'></table>XX</div></div>
+<!-- empty cap -->
+<div class=w><div id=n17>XX<table id=n18 style='display:inline-table;width:20px;height:20px'><caption id=n19>XXXX XX</caption></table>XX</div></div>
+<!-- cap bottom -->
+<div class=w><div id=n20>XX<table id=n21 style='display:inline-table;caption-side:bottom'><caption id=n22>XXXX XX</caption><tr id=n23><td id=n24>XX XXX<td id=n25>X</table>XX</div></div>
+<!-- in inline-block -->
+<div class=w><div id=n26>X<span id=n27 style='display:inline-block'><table id=n28 style=''><tr id=n29><td id=n30>XX XXX<td id=n31>X</table></span>X</div></div>
+<!-- in inline-block two -->
+<div class=w><div id=n32>X<span id=n33 style='display:inline-block'><table id=n34 style=''><caption id=n35>XXXX XX</caption><tr id=n36><td id=n37>XX XXX<td id=n38>X</table><table id=n39 style=''><tr id=n40><td id=n41>XX XXX<td id=n42>X</table></span>X</div></div>
+<!-- wraps -->
+<div class=w><div id=n43 style='width:60px'>XX <table id=n44 style='display:inline-table;width:50px'><tr id=n45><td id=n46>XX XXX<td id=n47>X</table> XX</div></div>
+<!-- shrink -->
+<div class=w><div id=n48 style='float:left'>XX <table id=n49 style='display:inline-table;width:50%'><caption id=n50>XXXX XX</caption><tr id=n51><td id=n52>XX XXX<td id=n53>X</table> XX</div></div>
+<!-- relative -->
+<div class=w><div id=n54>XX<table id=n55 style='display:inline-table;position:relative;left:5px;top:3px'><caption id=n56>XXXX XX</caption><tr id=n57><td id=n58>XX XXX<td id=n59>X</table>XX</div></div>

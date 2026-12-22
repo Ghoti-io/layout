@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-float</title>
+<meta name="spec" content="css2 9.5; css2 10.3.5; css2 17.4">
+<meta name="assert" content="A table that floats is as wide as its content and its captions need, with its margins around the captions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.w { width: 300px; margin: 0 0 4px; }
+table { border-spacing: 0; box-sizing: content-box; }
+td { padding: 0; vertical-align: top; }
+i { display: block; width: 20px; height: 20px; }
+</style>
+<!-- plain -->
+<div class=w><div id=n1 style='width:200px;height:90px'><table id=n2 style='float:left;'><tr id=n3><td id=n4>XX XXX<td id=n5>X</table><p id=n6 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- plain | cap -->
+<div class=w><div id=n7 style='width:200px;height:90px'><table id=n8 style='float:left;'><caption id=n9>XXXX XX</caption><tr id=n10><td id=n11>XX XXX<td id=n12>X</table><p id=n13 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- width:100px | cap -->
+<div class=w><div id=n14 style='width:200px;height:90px'><table id=n15 style='float:left;width:100px'><caption id=n16>XXXX XX</caption><tr id=n17><td id=n18>XX XXX<td id=n19>X</table><p id=n20 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- width:50% | cap -->
+<div class=w><div id=n21 style='width:200px;height:90px'><table id=n22 style='float:left;width:50%'><caption id=n23>XXXX XX</caption><tr id=n24><td id=n25>XX XXX<td id=n26>X</table><p id=n27 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- width:10px | cap -->
+<div class=w><div id=n28 style='width:200px;height:90px'><table id=n29 style='float:left;width:10px'><caption id=n30>XXXX XX</caption><tr id=n31><td id=n32>XX XXX<td id=n33>X</table><p id=n34 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- min-width:120px -->
+<div class=w><div id=n35 style='width:200px;height:90px'><table id=n36 style='float:left;min-width:120px'><tr id=n37><td id=n38>XX XXX<td id=n39>X</table><p id=n40 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- max-width:40px | cap -->
+<div class=w><div id=n41 style='width:200px;height:90px'><table id=n42 style='float:left;max-width:40px'><caption id=n43>XXXX XX</caption><tr id=n44><td id=n45>XX XXX<td id=n46>X</table><p id=n47 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- height:50px -->
+<div class=w><div id=n48 style='width:200px;height:90px'><table id=n49 style='float:left;height:50px'><tr id=n50><td id=n51>XX XXX<td id=n52>X</table><p id=n53 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- height:50% | cap -->
+<div class=w><div id=n54 style='width:200px;height:90px'><table id=n55 style='float:left;height:50%'><caption id=n56>XXXX XX</caption><tr id=n57><td id=n58>XX XXX<td id=n59>X</table><p id=n60 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- border-spacing:4px;border:3px solid;padding:2px -->
+<div class=w><div id=n61 style='width:200px;height:90px'><table id=n62 style='float:left;border-spacing:4px;border:3px solid;padding:2px'><tr id=n63><td id=n64>XX XXX<td id=n65>X</table><p id=n66 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- border-collapse:collapse;border:6px solid | cap -->
+<div class=w><div id=n67 style='width:200px;height:90px'><table id=n68 style='float:left;border-collapse:collapse;border:6px solid'><caption id=n69>XXXX XX</caption><tr id=n70><td id=n71>XX XXX<td id=n72>X</table><p id=n73 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- margin:5px 7px 9px 11px | cap -->
+<div class=w><div id=n74 style='width:200px;height:90px'><table id=n75 style='float:left;margin:5px 7px 9px 11px'><caption id=n76>XXXX XX</caption><tr id=n77><td id=n78>XX XXX<td id=n79>X</table><p id=n80 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- margin:auto | cap -->
+<div class=w><div id=n81 style='width:200px;height:90px'><table id=n82 style='float:left;margin:auto'><caption id=n83>XXXX XX</caption><tr id=n84><td id=n85>XX XXX<td id=n86>X</table><p id=n87 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- box-sizing:border-box;width:100px;border:5px solid | cap -->
+<div class=w><div id=n88 style='width:200px;height:90px'><table id=n89 style='float:left;box-sizing:border-box;width:100px;border:5px solid'><caption id=n90>XXXX XX</caption><tr id=n91><td id=n92>XX XXX<td id=n93>X</table><p id=n94 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- width:calc(50% + 10px) | cap -->
+<div class=w><div id=n95 style='width:200px;height:90px'><table id=n96 style='float:left;width:calc(50% + 10px)'><caption id=n97>XXXX XX</caption><tr id=n98><td id=n99>XX XXX<td id=n100>X</table><p id=n101 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- aspect-ratio:2 | cap -->
+<div class=w><div id=n102 style='width:200px;height:90px'><table id=n103 style='float:left;aspect-ratio:2'><caption id=n104>XXXX XX</caption><tr id=n105><td id=n106>XX XXX<td id=n107>X</table><p id=n108 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- table-layout:fixed;width:90px | cap -->
+<div class=w><div id=n109 style='width:200px;height:90px'><table id=n110 style='float:left;table-layout:fixed;width:90px'><caption id=n111>XXXX XX</caption><tr id=n112><td id=n113>XX XXX<td id=n114>X</table><p id=n115 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>
+<!-- float:right;margin:3px 5px | cap -->
+<div class=w><div id=n116 style='width:200px;height:90px'><table id=n117 style='float:left;float:right;margin:3px 5px'><caption id=n118>XXXX XX</caption><tr id=n119><td id=n120>XX XXX<td id=n121>X</table><p id=n122 style='margin:0'>XX XX XX XX XX XX XX</p></div></div>

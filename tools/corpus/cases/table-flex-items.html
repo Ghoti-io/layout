@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-flex-items</title>
+<meta name="spec" content="css-flexbox-1 4; css-flexbox-1 4.5; css-tables-3 3.2">
+<meta name="assert" content="A table as a flex item is never narrower than its cells need, its captions count as its border and padding do, and collapsed rows make it lower.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+table { border-spacing: 0; }
+td, caption { padding: 0; }
+.w { display: flex; width: 200px; margin: 0 0 5px; }
+.c { flex-direction: column; }
+.v { width: 40px; height: 40px; }
+</style>
+<div class="w" id="w1"><table id="t1"><caption id="c1">XX</caption><tr><td id="a1">XX XXX<td>XXXX</table><div class="v" id="v1"></div></div>
+<div class="w" id="w2"><table id="t2" style="flex: 1; min-width: 0"><tr><td id="a2">XXXXX<td>XXXX</table><div class="v" id="v2" style="flex: 1"></div></div>
+<div class="w" id="w3" style="width: 60px"><table id="t3" style="flex: 0 5 10px"><tr><td id="a3">XX XXX<td>XXXX</table><div class="v" id="v3"></div></div>
+<div class="w" id="w4" style="align-items: center"><table id="t4" style="margin: 0 auto"><tr><td id="a4">XX<td>X</table><div class="v" id="v4"></div></div>
+<div class="w c" id="w5"><table id="t5"><caption id="c5">XX</caption><tr><td id="a5">XX XXX<td>XXXX</table><div class="v" id="v5"></div></div>
+<div class="w c" id="w6" style="height: 120px"><table id="t6" style="flex: 1"><caption id="c6">XX</caption><tr><td id="a6">XX XXX<td>XXXX</table><div class="v" id="v6"></div></div>
+<div class="w" id="w7" style="height: 60px"><table id="t7"><caption id="c7">XX</caption><tr><td id="a7">XX<td>X<tr style="visibility: collapse"><td>X<td>X</table><div class="v" id="v7"></div></div>
+<div class="w" id="w8" style="display: inline-flex; width: auto"><table id="t8" style="border-collapse: collapse; border: 6px solid"><tr><td id="a8">XX<td>X</table><div class="v" id="v8"></div></div>
+<div class="w" id="w9"><table id="t9" style="writing-mode: vertical-rl"><caption id="c9">XX</caption><tr><td id="a9">XX<td>X</table><div class="v" id="v9"></div></div>
+<div class="w c" id="w10"><div id="t10" style="writing-mode: vertical-rl; height: 25%"></div><div class="v" id="v10"></div></div>

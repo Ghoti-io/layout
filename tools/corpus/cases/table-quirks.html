@@ -1,0 +1,24 @@
+<meta charset="utf-8">
+<title>table-quirks</title>
+<meta name="spec" content="quirks #the-table-cell-width-calculation-quirk; quirks #the-table-cell-nowrap-minimum-width-calculation-quirk; quirks #the-collapsing-table-quirk; quirks #the-table-cell-height-box-sizing-quirk; quirks #the-percentage-height-calculation-quirk">
+<meta name="assert" content="In quirks mode images in a cell do not wrap in its min-content width, a nowrap cell is as wide as its width, a table without rows has no height, a cell's height is its border box's, and percentage heights go through no cell.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+table { border-spacing: 0; font: inherit; }
+td, caption { padding: 0; }
+.w { width: 10px; padding: 0 0 5px; }
+img { width: 20px; height: 10px; }
+td { white-space: normal !important; }
+</style>
+<div class="w"><table id="t1"><tr><td id="a1"><img id="i1" src="/images/png-40x20.png"><img id="j1" src="/images/png-40x20.png"></table></div>
+<div class="w"><table id="t2"><tr><td id="a2" style="width: 5px"><img id="i2" src="/images/png-40x20.png"><img id="j2" src="/images/png-40x20.png"></table></div>
+<div class="w"><table id="t3"><tr><td id="a3">XX<img id="i3" src="/images/png-40x20.png"><img id="j3" src="/images/png-40x20.png"> XX</table></div>
+<div class="w"><table id="t4"><tr><td id="a4" nowrap style="width: 50px">XX XX<td>X</table></div>
+<div class="w"><table id="t5"><tr><td id="a5" style="width: 50px">XX XX<td>X</table></div>
+<div class="w" id="w6"><table id="t6" style="height: 30px; min-height: 20px; width: 40px"></table></div>
+<div class="w" id="w7"><table id="t7" style="height: 30px"><caption id="c7">XX</caption></table></div>
+<div class="w"><table id="t8"><tr><td id="a8" style="height: 40px; padding: 5px">X</table></div>
+<div class="w"><table id="t9"><tr><td id="a9" style="height: 40px"><div id="b9"><div id="d9" style="height: 50%">X</div></div></table></div>
+<div class="w"><table id="t10"><tr><td id="a10" style="height: 40px"><div id="b10" style="height: 50%">X</div></table></div>

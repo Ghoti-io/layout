@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-grid-items</title>
+<meta name="spec" content="css-grid-2 6.2; css-grid-2 6.6; css-tables-3 3.2">
+<meta name="assert" content="A table as a grid item is as wide as its area or as its cells need, and what it asks of the rows and columns holds its captions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+table { border-spacing: 0; }
+td, caption { padding: 0; }
+.w { display: grid; width: 200px; margin: 0 0 5px; }
+.v { min-width: 20px; height: 40px; }
+</style>
+<div class="w" id="w1"><table id="t1"><caption id="c1">XX</caption><tr><td id="a1">XX XX<td>XX XX</table><div class="v" id="v1"></div></div>
+<div class="w" id="w2" style="grid-template-columns: auto auto"><table id="t2"><caption id="c2">XX</caption><tr><td id="a2">XX<td>XX</table><div class="v" id="v2"></div></div>
+<div class="w" id="w3" style="grid-template-columns: 30px 1fr"><table id="t3"><tr><td id="a3">XXX<td>XX</table><div class="v" id="v3"></div></div>
+<div class="w" id="w4" style="grid-template: 80px / 1fr 1fr"><table id="t4"><caption id="c4">XX</caption><tr><td id="a4">XX<td>XX</table><div class="v" id="v4"></div></div>
+<div class="w" id="w5" style="grid-template: 80px / 1fr 1fr; place-items: center"><table id="t5"><caption id="c5">XX</caption><tr><td id="a5">XX<td>XX</table><div class="v" id="v5"></div></div>
+<div class="w" id="w6"><table id="t6" style="height: 50px; border: 3px solid"><caption id="c6">XX</caption><tr><td id="a6">XX<td>XX</table><div class="v" id="v6"></div></div>
+<div class="w" id="w7" style="display: inline-grid; width: auto"><table id="t7" style="border-collapse: collapse; border: 6px solid"><tr><td id="a7">XX<td>XX</table><div class="v" id="v7"></div></div>
+<div class="w" id="w8" style="grid-template-columns: min-content 1fr"><table id="t8"><tr><td id="a8">XX XXX<td>XX</table><div class="v" id="v8"></div></div>
