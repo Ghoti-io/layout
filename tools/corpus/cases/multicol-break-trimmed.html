@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Trimmed lines at a break</title>
+<meta name="spec" content="css-inline-3 #text-box-trim">
+<meta name="assert" content="The lines at each break are trimmed where box-decoration-break is clone">
+<meta name="fragments" content="p1 a0 a1 a2 a3 a4 p2 b0 b1 b2 b3 b4 p3 q3 c0 c1 c2 c3 c4 p4 d0 d1 d2 d3 d4 p5 q5 e0 e1 e2 r5 f0 f1 f2 p6 q6 g0 g1 g2 r6 h0 h1 h2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+.b { line-height: 38px; orphans: 1; widows: 1; text-box: trim-both text; }
+.c { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+</style>
+<div class="t"><div class="b" id="p1"><span id="a0">aa</span><br><span id="a1">aa</span><br><span id="a2">aa</span><br><span id="a3">aa</span><br><span id="a4">aa</span></div></div>
+<div class="t"><div class="b c" id="p2"><span id="b0">aa</span><br><span id="b1">aa</span><br><span id="b2">aa</span><br><span id="b3">aa</span><br><span id="b4">aa</span></div></div>
+<div class="t"><div class="b c" id="p3"><div id="q3"><span id="c0">aa</span><br><span id="c1">aa</span><br><span id="c2">aa</span><br><span id="c3">aa</span><br><span id="c4">aa</span></div></div></div>
+<div class="t"><div class="b c" id="p4" style="border:0 solid;border-width:5px 0"><span id="d0">aa</span><br><span id="d1">aa</span><br><span id="d2">aa</span><br><span id="d3">aa</span><br><span id="d4">aa</span></div></div>
+<div class="t"><div class="b c" id="p5" style="line-height:30px"><div id="q5"><span id="e0">aa</span><br><span id="e1">aa</span><br><span id="e2">aa</span></div><div id="r5"><span id="f0">aa</span><br><span id="f1">aa</span><br><span id="f2">aa</span></div></div></div>
+<div class="t"><div class="b" id="p6" style="line-height:30px"><div id="q6"><span id="g0">aa</span><br><span id="g1">aa</span><br><span id="g2">aa</span></div><div id="r6"><span id="h0">aa</span><br><span id="h1">aa</span><br><span id="h2">aa</span></div></div></div>

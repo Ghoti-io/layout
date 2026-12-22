@@ -6857,7 +6857,7 @@ afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
 block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
-until it is built (§9): floats and positioned boxes, fieldsets, flex and grid
+until it is built (§9): floats and positioned boxes, flex and grid
 containers, and of tables what is named below. No entry of the library makes a fragmentainer yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
@@ -6928,7 +6928,46 @@ column. On a page it would be lost, so there it is sliced, which 4.4 allows and 
 pinned browsers do: the fragment is whole on each page it reaches, as much higher as was
 shown before, and what follows goes on under its last slice. Margins that end with that
 slice are dropped. A scroll container is such a box in a column and breaks as any block
-does on a page, as in both browsers; one that shows scrollbars there is refused by name.
+does on a page, as in both browsers. Its scrollbar at the block end is an end edge there,
+as Chromium has it (Firefox prints no scrollbars). Which of its `auto` scrollbars show is
+found by laying it out whole first, since what overflows on a later page takes room on the
+first; the token keeps the answer.
+
+**Edges in every fragment.** By `box-decoration-break: clone` each fragment has the start and
+the end edges (`glay__fragment_edges()`), and the content's fragmentainer is what is between
+them (`glay__fragmentainer_within()`). They are no progress: a `height` is of the content, and
+of a `border-box` one the edges are taken off once, which is the text's reading and Firefox's;
+Chromium takes them off in each fragment. Where what no break divides needs the room of
+the end edges, they are cut (CSS Fragmentation 4, 4.4). Next the text would cut the start
+edges, which neither browser does, and neither is it done here.
+
+**Aligned content.** `align-content` moves content that begins and ends in one fragment, in
+the part of the box that is there, and does not move content that is divided. CSS Box
+Alignment 3 does not speak of it; that is Chromium's way, and Firefox moves neither.
+
+**Sizes of the content's.** `height: min-content` and its like are `auto` in a box that
+breaks, in both browsers. In a calculation they are refused by name.
+
+**Fieldsets.** The rendered legend is among the start edges. No break divides it, and
+there is one between it and the content only where nothing else is possible. One that is
+taller than a column overflows it, and on a page it is sliced.
+
+**Clamped boxes.** A clamp point is one for the whole box, whatever breaks before it. No
+browser does this, so it is by the text of CSS Overflow 4 alone. The token carries how many
+lines were counted, or that the point was passed, after which nothing is shown and no
+break is taken. An automatic point is found by what is left of the box's height. One that is
+where the break is, is found before it, by how high what follows the break is, so that the
+last line shown can have the ellipsis; after a forced break nothing is known of what
+follows, and that line gets none. `widows` counts only lines before the clamp point.
+
+**Trimmed lines.** `text-box-trim` trims the first line of the box and the last, and by
+`box-decoration-break: clone` also the lines on both sides of a break in its lines (CSS
+Inline 3, 6.1), as both browsers do. A line that fits only when it is trimmed stays.
+Where the break is between two blocks, the first line after it is trimmed so, and the last
+line before it is not: Chromium's way, where the text has both.
+
+**A shape inside.** `shape-inside` is of the whole box, as large as it is where nothing breaks
+it, and each fragment has the part of it that begins where the ones before it end.
 
 **Lines** (`inline_break.c`). The token of a box that holds lines says where in
 the paragraph's text they go on: a byte, how many lines came before, how many of
@@ -6948,7 +6987,9 @@ lines would have no room together in a fragmentainer of the same size: it could
 only make the fragments before the last one shorter.
 So three lines of which two are asked for on either side are not divided, as the
 text says, where Chromium leaves two and one. The lines beside an initial letter
-stay with the first (CSS Inline 3, 7.9.2). Then the lines that stay are laid once
+stay with the first (CSS Inline 3, 7.9.2), and so does the letter, which is monolithic:
+one that is lower than its lines moves the box if it can (Chromium leaves it), and
+otherwise overflows, or is sliced on a page. Then the lines that stay are laid once
 more, to end there: what is after the break must place nothing, and the last line
 may be another one, for `hyphenate-limit-last`.
 
@@ -6961,7 +7002,11 @@ left is laid, and the token says from where. A fragment of the same width follow
 those lines; in one of another width the lines that are left are chosen anew,
 from their first.
 
-*Refused by name:* `text-fit` in lines that break, floats and positioned boxes.
+*Lines fitted to the box.* `text-fit: consistent` has one factor for all the lines of
+the box. The first fragment finds it on the whole text and the token keeps it. A line's
+factor by `per-line` is its own. Lines are fitted before a break is chosen, because it changes their heights.
+
+*Refused by name:* floats and positioned boxes.
 Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
 say (§18): until then every page break ends a page and no spread.
 

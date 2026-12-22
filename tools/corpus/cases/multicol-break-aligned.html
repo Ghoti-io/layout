@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Content aligned in a box that breaks</title>
+<meta name="spec" content="css-align-3 #align-justify-content; css-break-3 #breaking-boxes">
+<meta name="assert" content="Content in one column is aligned in the part of the box there; content that breaks is not moved; a size of the content is auto">
+<meta name="fragments" content="p1 a1 p2 a2 p3 a3 b3 p4 a4 b4 p5 a5 b5">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="p1" style="height:150px;align-content:center"><div id="a1" class="m" style="height:40px"></div></div></div>
+<div class="t"><div id="p2" style="height:150px;align-content:end"><div id="a2" class="m" style="height:40px"></div></div></div>
+<div class="t"><div id="p3" style="height:260px;align-content:center"><div id="a3" class="m" style="height:60px"></div><div id="b3" class="m" style="height:60px"></div></div></div>
+<div class="t"><div id="p4" style="height:min-content"><div id="a4" class="m" style="height:60px"></div><div id="b4" class="m" style="height:60px"></div></div></div>
+<div class="t"><div id="p5" style="min-height:max-content"><div id="a5" class="m" style="height:60px"></div><div id="b5" class="m" style="height:60px"></div></div></div>

@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Boxes with borders in every column</title>
+<meta name="spec" content="css-break-4 #break-decoration #varying-size-boxes">
+<meta name="assert" content="Each fragment has the borders at both ends; a height of the border box has them once, and what is not divided cuts the ones at the end">
+<meta name="fragments" content="p1 a1 b1 c1 p2 q2 a2 b2 p3 p4 p5 a5 b5 p6 a6 b6 p7 l0 l1 l2 l3 l4 l5 p8 a8 b8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+.c { box-decoration-break: clone; -webkit-box-decoration-break: clone; border: 0 solid; border-width: 10px 0; }
+</style>
+<div class="t"><div class="c" id="p1"><div id="a1" class="m" style="height:60px"></div><div id="b1" class="m" style="height:60px"></div><div id="c1" class="m" style="height:60px"></div></div></div>
+<div class="t"><div class="c" id="p2"><div class="c" id="q2"><div id="a2" class="m" style="height:50px"></div><div id="b2" class="m" style="height:50px"></div></div></div></div>
+<div class="t"><div class="c" id="p3" style="height:200px"></div></div>
+<div class="t"><div class="c" id="p4" style="height:200px;box-sizing:border-box"></div></div>
+<div class="t"><div class="c" id="p5"><div id="a5" class="m" style="height:100px"></div><div id="b5" class="m" style="height:10px"></div></div></div>
+<div class="t"><div class="c" id="p6" style="border-width:60px 0"><div id="a6" class="m" style="height:30px"></div><div id="b6" class="m" style="height:30px"></div></div></div>
+<div class="t"><div class="c" id="p7" style="orphans:1;widows:1"><span id="l0">aa</span><br><span id="l1">aa</span><br><span id="l2">aa</span><br><span id="l3">aa</span><br><span id="l4">aa</span><br><span id="l5">aa</span></div></div>
+<div class="t"><div class="c" id="p8"><div id="a8" class="m" style="height:20px"></div><div id="b8" class="m" style="height:20px;break-before:column"></div></div></div>

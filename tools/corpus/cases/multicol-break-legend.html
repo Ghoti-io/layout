@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fieldsets that break</title>
+<meta name="spec" content="css-break-3 #possible-breaks #breaking-boxes">
+<meta name="assert" content="The legend is whole, and stays with the start of the content">
+<meta name="fragments" content="p1 g1 a1 b1 z2 p2 g2 a2 b2 p3 g3 a3 p4 g4 a4 p5 a5 b5 p6 a6">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+fieldset { margin: 0; min-width: 0; border: 10px solid; padding: 0; }
+legend { padding: 0; width: 20px; }
+</style>
+<div class="t"><fieldset id="p1"><legend id="g1" style="height:30px"></legend><div id="a1" class="m" style="height:60px"></div><div id="b1" class="m" style="height:60px"></div></fieldset></div>
+<div class="t"><div id="z2" class="m" style="height:60px"></div><fieldset id="p2"><legend id="g2" style="height:30px"></legend><div id="a2" class="m" style="height:60px"></div><div id="b2" class="m" style="height:60px"></div></fieldset></div>
+<div class="t"><fieldset id="p3"><legend id="g3" style="height:120px"></legend><div id="a3" class="m" style="height:60px"></div></fieldset></div>
+<div class="t"><fieldset id="p4" style="height:250px"><legend id="g4" style="height:30px"></legend><div id="a4" class="m" style="height:60px"></div></fieldset></div>
+<div class="t"><fieldset id="p5"><div id="a5" class="m" style="height:60px"></div><div id="b5" class="m" style="height:60px"></div></fieldset></div>
+<div class="t"><fieldset id="p6" style="min-height:150px"><div id="a6" class="m" style="height:10px"></div></fieldset></div>

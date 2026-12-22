@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An initial letter with no room</title>
+<meta name="spec" content="css-inline-3 #initial-letter-breaking">
+<meta name="assert" content="The letter is not divided, and its box goes with it, also where its lines are fewer than it is high">
+<meta name="fragments" content="z1 p1 b1 z2 p2 b2 z3 p3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+.i::first-letter { initial-letter: 3; }
+</style>
+<div class="t"><div id="z1" class="m" style="height:50px"></div><div class="i" id="p1">x</div><div id="b1" class="m" style="height:10px"></div></div>
+<div class="t"><div id="z2" class="m" style="height:30px"></div><div class="i" id="p2">x</div><div id="b2" class="m" style="height:10px"></div></div>
+<div class="t"><div id="z3" class="m" style="height:60px"></div><div class="i" id="p3">x<br>x<br>x<br>x</div></div>
