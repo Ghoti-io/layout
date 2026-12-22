@@ -139,6 +139,7 @@ typedef struct GLAY_Outline {
   double cur_x, cur_y, sub_x, sub_y;
   double ctl_x, ctl_y;     ///< The previous segment's last control point, for a smooth curve.
   int ctl;                 ///< Which: 0 none, 1 a cubic's, 2 a quadratic's.
+  bool unreadable;         ///< The value was no shape (glay__outline_basic_shape()): there is no segment, and the property does as `none` does.
   bool * clamped;
   const char * field;      ///< The property an error names.
 } GLAY_Outline;
@@ -189,7 +190,8 @@ void glay__outline_default_center(const GLAY_OutlineFrame * at, double * x, doub
 /** The four distances from (x, y) to the reference box's sides, and to its corners. */
 void glay__outline_side_distances(const GLAY_OutlineRect * rb, double x, double y, double side[4], double corner[4]);
 
-/** Add the outline of the computed basic shape `fn` (any of them; not ray()). */
+/** Add the outline of the computed basic shape `fn` (any of them; not ray()). A value that is none, whatever its tree, leaves the
+    outline empty and sets GLAY_Outline::unreadable: it is not an error. */
 GLAY_Result glay__outline_basic_shape(
     GLAY_Outline * p, const GLAY_OutlineFrame * at, const GMARK_CSS_Value * fn, GLAY_Error * error);
 

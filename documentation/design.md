@@ -4351,7 +4351,10 @@ every number multiplied by the box's zoom (CSS Viewport 1: zoom applies to
 reference box and `by` points from the current point, a control point under
 `to` in the reference box and under `by` from the command's start, or as its
 `from start`, `from end` or `from origin` says, an `arc` with one radius
-resolved against the reference box's direction-agnostic size. A shape whose
+resolved against the reference box's direction-agnostic size. A value that
+is no shape, which no grammar allows but a caller's own style can hold (an
+`ellipse()` with one radius, a `polygon()` with none of its vertices), does as
+`none` does, here and for `shape-outside`: no style ends a layout. A shape whose
 `at` is omitted takes the offset starting position when `offset-position`
 gives one, else its own default. A `<coord-box>` alone is `inset(0 round X)`
 on that box, X the `border-radius` of the element establishing the containing

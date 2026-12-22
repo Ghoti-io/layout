@@ -51,7 +51,7 @@ typedef enum GLAY_ShapeKind {
   GLAY_SHAPE_IMAGE     ///< An `<image>`: glay__shape_create_image() builds it from its alpha.
 } GLAY_ShapeKind;
 
-/** What `shape-outside` names: ::GLAY_SHAPE_NONE too for an `ellipse()` of one length, which has no meaning. */
+/** What `shape-outside` names. */
 GLAY_ShapeKind glay__shape_kind(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** A box's used sizes, physical (sides by ::GMARK_CSS_Side), and what its shape is asked in. */

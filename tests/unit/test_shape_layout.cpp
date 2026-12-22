@@ -177,9 +177,9 @@ TEST(ShapeLayout, ALineIsBesideTheAreaAndNotTheBox) {
   // The furthest of a slope is at the line's far edge, of a circle inside the line.
   EXPECT_EQ(Where(Float("shape-outside:polygon(0 0,100px 100px,0 100px)")), (P{20, 0}));
   EXPECT_EQ(Where(Float("shape-outside:circle(10px at 50px 10px)")), (P{60, 0}));
-  // `ellipse()` of one length means nothing: the margin box.
+  // `ellipse()` of one radius means nothing: the margin box.
   EXPECT_EQ(Where(Float("shape-outside:ellipse(10px at 0 0)")), (P{100, 0}));
-  EXPECT_EQ(Where(Float("shape-outside:ellipse(closest-side at 20px 20px)")), (P{40, 0}));
+  EXPECT_EQ(Where(Float("shape-outside:ellipse(closest-side closest-side at 20px 20px)")), (P{40, 0}));
   EXPECT_EQ(Where(Float("float:right;shape-outside:inset(0 0 0 60px)", "<div style='direction:rtl'><i id=t></i></div>")), (P{40, 0})); // (from the line's start, the right)
 }
 

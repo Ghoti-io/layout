@@ -362,6 +362,7 @@ struct GLAY_ShapeContour {
   GLAY_Unit width;     /* the margin box's inline size */
   double w, h;         /* and its inline and block sizes in px, neither less than 0 */
   double margin;
+  bool none;           /* its value was no shape (GLAY_Outline::unreadable): there is no contour */
   bool sharp;          /* a polygon: a line of no height has beside it only the sides it crosses, not those that end there */
   Map to_line;         /* from the margin box's physical coordinates */
   GLAY_OutlineRect inner;
@@ -1460,22 +1461,6 @@ GLAY_ShapeKind glay__shape_kind(const GLAY_ShapeProps * props, const GMARK_CSS_C
   if (!read_shape(v, &fn, &box)) {
     return GLAY_SHAPE_IMAGE;
   }
-  if (fn && glay__outline_is_function(fn, "ellipse")) {
-    /* One length for the two radii: the grammar of `<radial-size>` (CSS Images 4) has it, and no text says what it means for an
-       ellipse. The pinned browsers do not take the declaration, so the float has its margin box. */
-    const GMARK_CSS_Value * a, * radius = NULL;
-    GLAY_OutlineAtoms atoms;
-    int radii = 0;
-    glay__outline_atoms_start(&atoms, fn->children, fn->child_count);
-    while ((a = glay__outline_atoms_next(&atoms)) && !glay__outline_is_word(a, "at")) {
-      radius = a;
-      radii++;
-    }
-    if (radii == 1 && !glay__outline_is_word(radius, "closest-side") && !glay__outline_is_word(radius, "farthest-side") &&
-        !glay__outline_is_word(radius, "closest-corner") && !glay__outline_is_word(radius, "farthest-corner")) {
-      return GLAY_SHAPE_NONE;
-    }
-  }
   return GLAY_SHAPE_GEOMETRY;
 }
 
@@ -1605,7 +1590,7 @@ static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, co
     at.field = "shape-outside";
     s->sharp = glay__outline_is_function(fn, "polygon");
     glay__outline_init(&path, s->a, clamped, "shape-outside");
-    if ((r = glay__outline_basic_shape(&path, &at, fn, error)) == GLAY_OK) {
+    if ((r = glay__outline_basic_shape(&path, &at, fn, error)) == GLAY_OK && !(s->none = path.unreadable)) {
       r = add_outline(s, &path, error);
     }
     glay__outline_free(&path);
@@ -1732,7 +1717,7 @@ static GLAY_ShapeContour * shape_new(const GLAY_Allocator * a, GLAY_Error * erro
 }
 
 static GLAY_Result shape_done(GLAY_ShapeContour * s, GLAY_Result r, GLAY_ShapeContour ** out) {
-  if (r != GLAY_OK) {
+  if (r != GLAY_OK || s->none) {
     glay__shape_unref(s);
     return r;
   }

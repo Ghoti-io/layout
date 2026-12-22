@@ -682,9 +682,9 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
       }
       r = glay__outline_basic_shape(&p, &own, shape, error);
     }
-    if (r != GLAY_OK) {
+    if (r != GLAY_OK || p.unreadable) {
       glay__outline_free(&p);
-      return r;
+      return r; /* an unreadable shape is no offset path: the box is not moved */
     }
     /* 2.5: a path() or shape() is a closed loop when its last command closes; every other basic shape is one, and its
        path ends in a close. */

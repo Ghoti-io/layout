@@ -1273,7 +1273,7 @@ static GLAY_Result shape_shape(
   return r;
 }
 
-GLAY_Result glay__outline_basic_shape(
+static GLAY_Result read_shape(
     GLAY_Outline * p, const GLAY_OutlineFrame * at, const GMARK_CSS_Value * fn, GLAY_Error * error) {
   if (glay__outline_is_function(fn, "path")) {
     return path_shape(p, at, fn, error);
@@ -1291,4 +1291,27 @@ GLAY_Result glay__outline_basic_shape(
     return polygon_shape(p, at, fn, error);
   }
   return fail(error, GLAY_ERR_INTERNAL, "markup computed a basic shape layout does not know", at->field);
+}
+
+/* What the functions above call ::GLAY_ERR_INTERNAL is a value that has no meaning here: a function, a count of radii or a command
+   that the properties' grammars do not allow. The value is the caller's style, and no style ends a layout, so it is no shape. */
+GLAY_Result glay__outline_basic_shape(
+    GLAY_Outline * p, const GLAY_OutlineFrame * at, const GMARK_CSS_Value * fn, GLAY_Error * error) {
+  GLAY_Error found;
+  GLAY_Result r;
+  memset(&found, 0, sizeof found);
+  r = read_shape(p, at, fn, &found);
+  if (r == GLAY_ERR_INTERNAL) {
+    const GLAY_Allocator * a = p->a;
+    bool * clamped = p->clamped;
+    const char * field = p->field;
+    glay__outline_free(p);
+    glay__outline_init(p, a, clamped, field);
+    p->unreadable = true;
+    return GLAY_OK;
+  }
+  if (r != GLAY_OK && error) {
+    *error = found;
+  }
+  return r;
 }
