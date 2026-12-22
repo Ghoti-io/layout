@@ -195,13 +195,6 @@ bool glay__grid_reads_content_inline(const GLAY_Grid * g) {
   return g->reads_content_inline;
 }
 
-static void refuse_grid(GLAY_Grid * g, const char * feature, const char * step) {
-  if (!g->refused) {
-    g->refused = feature;
-    g->step = step;
-  }
-}
-
 static const GMARK_CSS_Value * computed(const GLAY_Box * box, GMARK_CSS_Property_Id id) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   return style ? gmark_css_computed_root(style, id) : NULL;
@@ -244,7 +237,7 @@ static bool read_line(const GMARK_CSS_Value * v, GLAY_GridLine * out, int depth)
     out->length = (uint32_t)v->text.length;
     return true;
   }
-  return false; /* a calculation */
+  return false; /* nothing css-grid-2 has: a calculation of an integer is an integer once computed */
 }
 
 static void line_done(GLAY_GridLine * l) {
@@ -253,7 +246,7 @@ static void line_done(GLAY_GridLine * l) {
   }
 }
 
-/* A box's four placement properties; false where one is a calculation. */
+/* A box's four placement properties; false where one is no value of theirs. */
 static bool read_lines(const GLAY_FlowProps * p, const GLAY_Box * box, GLAY_GridItemLines * out) {
   const GMARK_CSS_Property_Id ids[2][2] = {
       {p->grid_column_start, p->grid_column_end}, {p->grid_row_start, p->grid_row_end}};
@@ -1790,7 +1783,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       continue; /* "always auto-placed" */
     }
     if (!read_lines(p, b, &lines[i])) {
-      refuse_grid(g, "a grid line given by a calculation", "6");
+      r = grid_fail(error, GLAY_ERR_INTERNAL, "markup computed a grid line layout does not know", "grid-row-start");
+      goto done;
     }
     for (int x = 0; x < 2; x++) {
       if ((r = subgrid_span(in, a, &g->items[i], x, &lines[i], error)) != GLAY_OK) {

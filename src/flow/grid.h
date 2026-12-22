@@ -290,7 +290,7 @@ void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_LogicalRec
 bool glay__grid_reads_content_inline(const GLAY_Grid * state);
 /** The containing block of the absolutely positioned `box` (CSS Grid 2, #abspos-items): `*cb`, the grid container's padding
     box, is narrowed to the lines its placement properties name. `content` is the content box's origin in the same
-    coordinates. False when a line is a calculation, which names none. */
+    coordinates. False when a line is no value of the property's. */
 bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * props, const GLAY_Box * box,
     GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped);
 /** The used tracks, for the container's fragment (`a` is its builder's allocator); `*out` NULL where the grid is refused. */

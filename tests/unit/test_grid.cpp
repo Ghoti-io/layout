@@ -1375,6 +1375,19 @@ TEST(Subgrid, WithoutMemory) {
   EXPECT_GT(ooms, 200);
 }
 
+// A calculation of an integer is an integer in a computed value, one of a length's sign or of a container unit too, so none
+// reaches a line, a span or a repeat() count.
+TEST(Grid, CalculatedLinesSpansAndCounts) {
+  GridPage f("<div class=g style='position:relative;grid-template-columns:repeat(calc(1 + sign(1em)),10px) repeat(calc(1 + 1),20px)'>"
+             "<div id=a style='grid-column:calc(1 + sign(1em)) / span calc(4 / 2)'>X</div>"
+             "<div id=b style='position:absolute;inset:0;grid-column:calc(2 + sign(1cqw)) / calc(-1 * 1)'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").x, px(10));
+  EXPECT_EQ(f.at("#a").w, px(30));
+  EXPECT_EQ(f.at("#b").x, px(20));
+  EXPECT_EQ(f.at("#b").w, px(40));
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -532,9 +532,9 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   height = horizontal ? s->holder.block_size : s->holder.inline_size;
   GLAY_LogicalRect own = e->inline_cb ? e->cb : s->cb;
   const bool in_grid = s->grid && !e->inline_cb;
-  if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &own, s->clamped) &&
-      (r = s->refuse(s->user, e->box, "a grid line given by a calculation", "6", error)) != GLAY_OK) {
-    return r;
+  if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &own, s->clamped)) {
+    glay__error_set(error, GLAY_ERR_INTERNAL, "markup computed a grid line layout does not know", "grid-row-start");
+    return GLAY_ERR_INTERNAL;
   }
   if ((r = physical(&s->flow, width, height, &own, &cb, s->clamped, error)) != GLAY_OK ||
       (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {

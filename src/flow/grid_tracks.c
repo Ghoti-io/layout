@@ -358,7 +358,7 @@ static GLAY_Result read_template(const GLAY_Allocator * a, GLAY_GridAxis * axis,
       total += times * (uint64_t)l->tracks; /* both at most the input's size or the track limit */
     }
     else {
-      r = tracks_fail(error, GLAY_ERR_UNSUPPORTED, "A repeat() count given by a calculation", "grid");
+      r = tracks_fail(error, GLAY_ERR_INTERNAL, "markup computed a repeat() count layout does not know", "grid");
       goto done;
     }
     if (total > max_tracks) {
@@ -582,7 +582,7 @@ GLAY_Result glay__grid_line_names(const GLAY_Allocator * a, const GMARK_CSS_Valu
           times = pass && lines > named ? (lines - named) / blocks : 0;
         }
         else {
-          r = tracks_fail(error, GLAY_ERR_UNSUPPORTED, "A repeat() count given by a calculation", "grid");
+          r = tracks_fail(error, GLAY_ERR_INTERNAL, "markup computed a repeat() count layout does not know", "grid");
         }
         for (uint64_t k = 0; r == GLAY_OK && pass && k < times * blocks && at < lines; k++) {
           at += emit_block(a, inner.at[1 + (size_t)(k % blocks)], emit, user, &r, error);
