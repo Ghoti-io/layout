@@ -3350,14 +3350,13 @@ absolutely positioned box's is of its containing block's padding box, and an inl
 box's of the block it is in. A painter that needs the content box of a box
 (`background-clip: content-box`, a replaced element's `object-fit` box) cannot work
 that out from the fragment's rectangle, so `glay_fragment_padding()` gives what layout
-used, physical in the order top, right, bottom, left, unscaled by the zoom, read from the
+used, physical in the order top, right, bottom, left, the element's zoom in it, read from the
 box's own fragment. It is the record the CSSOM's used `padding` is read from (design.md,
 13), made callable; a line's fragment, which is no box's, and a fragment of a mode that
-records none say false and leave the output alone. Flex, grid and table layout are
-later steps of the build order and record their items' and cells' when they are built;
-until then a page that uses them is refused whole. `tests/unit/test_paint_box.cpp`
+records none say false and leave the output alone. Flex and grid containers and their
+items record theirs; a table's cells will when tables are laid out (7.T3). `tests/unit/test_paint_box.cpp`
 checks the arithmetic against the specification's (blocks, inline boxes, absolutely
-positioned boxes, a replaced element, lengths, zero, the writing modes), and plants the
+positioned boxes, a replaced element, flex and grid, lengths, zero, the writing modes, zoom), and plants the
 sides rotated, a percentage kept as a length, and the box's own width in place of its
 containing block's, each seen to fail the check the clean accessor passes.
 

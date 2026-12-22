@@ -192,7 +192,7 @@ typedef struct GLAY_PaintItem {
   bool has_margin;
   /**
    * The margins the box was laid out with, a percentage or `auto` one solved, physical: top, right, bottom, left, in the
-   * order of GMARK_CSS_Side and unscaled, as the padding of glay_fragment_padding() is.
+   * order of GMARK_CSS_Side, with the element's effective zoom in them, as in the padding of glay_fragment_padding().
    */
   GLAY_Unit margin[4];
 } GLAY_PaintItem;

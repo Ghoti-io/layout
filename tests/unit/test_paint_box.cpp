@@ -106,8 +106,7 @@ TEST(PaintBox, PercentagePaddingOfABlockIsOfItsContainingBlock) {
 }
 
 // The same of an inline box (its containing block is the block it is in, 400px), of an absolutely positioned box (the
-// padding box of its containing block: 300px plus its padding), and of a replaced element. Flex, grid and table layout
-// are a later step of the build order: a page that uses them is refused, so there are no items or cells to read yet.
+// padding box of its containing block: 300px plus its padding), and of a replaced element.
 TEST(PaintBox, PercentagePaddingOfAnInlineBoxAnAbsoluteBoxAndAReplacedElement) {
   Page p("<div id=c><span id=s>x</span><div id=a>x</div></div><div id=r style='width:400px'><img id=i width=10 height=10></div>",
       std::string(kBase) + "#c{width:300px;padding:0 50px;position:relative}#s{" + kPadding +
@@ -121,8 +120,40 @@ TEST(PaintBox, PercentagePaddingOfAnInlineBoxAnAbsoluteBoxAndAReplacedElement) {
   EXPECT_NE(said(d, p, "#a", Plant::OWN_WIDTH), said(d, p, "#a", Plant::NONE));
 }
 
+// A flex or grid container's, and an item's: of the container's content box, and of the item's grid area.
+TEST(PaintBox, PercentagePaddingOfFlexAndGrid) {
+  Page p("<div id=c><div id=f><div id=i>x</div></div><div id=g><div id=j>x</div></div></div>",
+      std::string(kBase) + "#c{width:400px}#f{display:flex;" + kPadding + "}#g{display:grid;grid-template-columns:200px;" +
+          kPadding + "}#i,#j{" + kPadding + "}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  EXPECT_EQ(said(d, p, "#f", Plant::NONE), (std::vector<double>{40, 20, 10, 20}));
+  EXPECT_EQ(said(d, p, "#g", Plant::NONE), (std::vector<double>{40, 20, 10, 20}));
+  EXPECT_EQ(said(d, p, "#i", Plant::NONE), (std::vector<double>{36, 18, 9, 20}));
+  EXPECT_EQ(said(d, p, "#j", Plant::NONE), (std::vector<double>{20, 10, 5, 20}));
+}
+
+// The element's zoom is in the padding and the margins, as it is in the fragment's size: a painter multiplies none of them.
+TEST(PaintBox, TheZoomIsInThePaddingAndTheMargins) {
+  Page p("<div id=b>x</div><img id=i width=10 height=10><p><span id=s>x</span></p>",
+      std::string(kBase) + "#b,#i,#s{zoom:2;padding:3px 4px 5px 6px;margin:1px 2px 3px 4px}#b{width:50px;height:10px}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  for (const char * id : {"#b", "#i", "#s"}) {
+    EXPECT_EQ(said(d, p, id, Plant::NONE), (std::vector<double>{6, 8, 10, 12})) << id;
+  }
+  const GLAY_PaintItem * it = d.decorations(p, "#b");
+  ASSERT_NE(it, nullptr);
+  EXPECT_EQ(glay_unit_to_px(it->rect.width), 100 + 8 + 12);
+  ASSERT_TRUE(it->has_margin);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_TOP]), 2);
+  EXPECT_EQ(glay_unit_to_px(it->margin[GMARK_CSS_SIDE_LEFT]), 8);
+}
+
 // A padding that is a length is the length, and no padding is zero; the writing mode turns the physical sides, not the
-// order, and the zoom is the painter's (the lengths are unscaled).
+// order.
 TEST(PaintBox, LengthsZeroAndWritingModes) {
   Page p("<div id=a style='padding:3px 4px 5px 6px'>x</div><div id=z>x</div>"
          "<div id=v style='writing-mode:vertical-rl;padding-inline-start:7px;padding-block-end:9px'>x</div>",

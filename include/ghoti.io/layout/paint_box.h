@@ -28,10 +28,10 @@
  * replaced element's picture (`object-fit`) are what read it.
  *
  * Read from the fragment of a ::GLAY_PAINT_DECORATIONS item (::GLAY_PaintItem::fragment), without a copy; valid as long as the
- * fragment (the layout result) is. The lengths are unscaled, as in paint_text.h: the element's effective zoom multiplies
- * them. They are physical, in the order of GMARK_CSS_Side (top, right, bottom, left), and are what the box was laid
- * out with. Block containers, inline boxes and replaced elements record theirs; flex, grid and table layout are a later
- * step of the build order, so no item or cell of theirs is laid out yet to ask.
+ * fragment (the layout result) is. The lengths are used ones, as the fragment's rectangle is: the element's effective zoom
+ * is in them already, and a painter does not multiply them by it again (paint_text.h's are computed lengths, which it
+ * does). They are physical, in the order of GMARK_CSS_Side (top, right, bottom, left), and are what the box was laid
+ * out with. Block containers, flex and grid containers and their items, inline boxes and replaced elements record theirs.
  */
 
 #ifndef GHOTI_IO_GLAY_PAINT_BOX_H
