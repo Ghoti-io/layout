@@ -26,6 +26,10 @@
 
 #include "../cssom_doc.h"
 
+extern "C" { // the flow headers are only ever read as C elsewhere
+#include "../../src/flow/table_internal.h"
+}
+
 #include <set>
 #include <string>
 #include <vector>
@@ -60,6 +64,7 @@ const Case kCases[] = {
     {"inline-size", kBox, "#a{inline-size:@;height:10px}", GEOMETRY},
     {"flex-basis", kFlex, "#f{display:flex}#a{flex-basis:@;flex-shrink:0;height:10px}", GEOMETRY},
     {"column-gap", kFlex2, "#f{display:flex;width:100px}#a,#b{width:10px;height:10px}#f{column-gap:@}", GEOMETRY},
+    {"border-spacing", "<table id=a><col></table><div id=c></div>", "#a{border-spacing:@}", GEOMETRY},
     {"row-gap", kFlex2, "#f{display:flex;flex-wrap:wrap;width:100px}#a,#b{width:100px;height:10px}#f{row-gap:@}", GEOMETRY},
     {"grid-template-columns", kFlex, "#f{display:grid;grid-template-columns:@;grid-template-rows:10px}", GEOMETRY},
     {"grid-template-rows", kFlex, "#f{display:grid;grid-template-columns:10px;grid-template-rows:@}", GEOMETRY},
@@ -240,6 +245,7 @@ Outcome lay(const Case & k, const char * value) {
   // 125px text: layout-inline's grid holds the range's end at that size (design.md §12).
   Page p(k.body, "body{font:125px/1 Ahem}" + sheet);
   Context cx(p, false);
+  glay__context_make_tables(cx.c, true);
   GLAY_Environment env = viewport();
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e{};
