@@ -781,6 +781,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   }
   s->pref = rd.value;
   s->has_pref = rd.has;
+  s->basis_kw = sv.kind != GLAY_SV_LENGTH; /* (of `flex-basis: auto`) */
   {
     const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, props->flex_basis));
     if (!v) {
@@ -2616,7 +2617,7 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
   GLAY_Flex f;
   FlexItem it, measured;
   ItemSizes s;
-  GLAY_Unit margins, lo[2], base;
+  GLAY_Unit margins, lo[2];
   GLAY_Intrinsic own;
   bool content_basis;
   GLAY_Result r;
@@ -2660,29 +2661,25 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
     return r;
   }
   /* CSS Flexbox 1, 9.9.1: a contribution is capped by the flex base size where the item cannot grow, floored by it where
-     it cannot shrink, and then held to the item's min and max main size. */
+     it cannot shrink, and then held to the item's min and max main size. Three things the text says here neither pinned browser
+     does, and layout follows them (csswg-drafts issues 14652 and 8884): a preferred size counts even where the content is larger,
+     as in CSS Sizing 3; a flex base size that comes of the content (`content`, a keyword, a cyclic percentage) neither caps nor
+     floors; and none does for the min-content contribution in a row that wraps. */
   lo[0] = outer->min_content;
   lo[1] = outer->max_content;
-  /* A basis that is a keyword is sized as `content` is: under the constraint asked (both pinned browsers, flex-sizing-keywords-more). */
   content_basis = !s.has_basis || s.basis_kw;
   for (int i = 0; i < 2; i++) {
+    const bool flexed = !content_basis && (i == 1 || !in->wraps);
     GLAY_Unit c = glay_unit_sub(glay_unit_sub(lo[i], margins, clamped), it.pb_main, clamped);
     if (it.ratio_main_valid && !s.has_pref) {
       /* An automatic main size with a preferred aspect ratio and a definite cross size is that size through the ratio. */
       c = glay_unit_max_of(glay_unit_sub(it.ratio_main_bb, it.pb_main, clamped), glay_unit_zero());
     }
-    /* A content basis sized under a min-content or max-content constraint (9.2, C) is the item's size under it. */
-    base = content_basis ? glay_unit_max_of(glay_unit_sub(i == 0 ? sizes->min_content : sizes->max_content, it.pb_main, clamped),
-                               glay_unit_zero())
-                         : it.base;
-    if (content_basis && !it.replaced) {
-      base = content_held(&it, base, clamped);
+    if (flexed && !it.grow) {
+      c = glay_unit_min_of(c, it.base);
     }
-    if (!it.grow) {
-      c = glay_unit_min_of(c, base);
-    }
-    if (!it.shrink) {
-      c = glay_unit_max_of(c, base);
+    if (flexed && !it.shrink) {
+      c = glay_unit_max_of(c, it.base);
     }
     if (it.has_max) {
       c = glay_unit_min_of(c, it.max);
@@ -2691,7 +2688,7 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
     lo[i] = glay_unit_add(glay_unit_add(c, it.pb_main, clamped), margins, clamped);
   }
   out->min_content = lo[0];
-  out->max_content = glay_unit_max_of(lo[1], lo[0]);
+  out->max_content = in->wraps ? lo[1] : glay_unit_max_of(lo[1], lo[0]);
   return GLAY_OK;
 }
 

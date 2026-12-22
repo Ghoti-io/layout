@@ -5615,8 +5615,11 @@ contributions in a row (the largest min-content where it wraps) and the largest 
 a column, with the gaps (CSS Flexbox 1, 9.9's second, web-compatible way). An
 item's contribution is capped by its flex base size where it cannot grow, floored
 by it where it cannot shrink, and then clamped by its min and max main sizes, and a
-collapsed item adds neither its size nor a gap. A content flex basis is sized under
-the constraint being asked, so a min-content width reads the item's min-content. The
+collapsed item adds neither its size nor a gap. Three things differ from the text, as
+both browsers do them and as csswg-drafts issues 14652 and 8884 ask: an item with a
+preferred size gives that, though its content be larger; a flex base size that comes
+of the content (`content`, a keyword, a percentage of the width being found) neither
+caps nor floors; and none does for the min-content width of a row that wraps. The
 max-content cross size of a column container that wraps is the sum of the line cross
 sizes found with the largest max-content contribution as its width. A replaced item
 and one with `aspect-ratio` take their main size through the ratio from a definite

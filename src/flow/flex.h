@@ -53,6 +53,7 @@ typedef struct GLAY_FlexInput {
   GLAY_Unit ortho_room;               ///< Where an item is orthogonal: the room its inline size fits into, in the container's block axis (CSS Writing Modes 4, 7.3.1).
   void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
   void * user;
+  bool wraps;                         ///< It is a row that wraps, for glay__flex_contribution().
   bool sizes_only;                    ///< Stop once the lines' cross sizes are known (the intrinsic cross size, 9.9.2): no item is stretched or placed.
   bool * clamped;
 } GLAY_FlexInput;
@@ -92,7 +93,8 @@ typedef struct GLAY_FlexTable {
  * A row item's min-content and max-content contributions to its container's intrinsic main size (CSS Flexbox 1, 9.9.1):
  * `outer`, its contributions as a block-level box (margins included, `auto` margins and cyclic percentages as zero), capped
  * by its flex base size where it cannot grow, floored by it where it cannot shrink, and held to its min and max main size,
- * the automatic minimum among them. `sizes` are the item's own min-content and max-content sizes, border box. `in` is
+ * the automatic minimum among them. The min-content one in a row that wraps leaves the flex base size out, so it
+ * can be the larger of the two. `sizes` are the item's own min-content and max-content sizes, border box. `in` is
  * the container's, with `inline_indefinite` set. `table`: what counts as border and padding of an item that is a table, NULL for another.
  */
 GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * item, const GLAY_Intrinsic * outer,

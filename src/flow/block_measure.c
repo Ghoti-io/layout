@@ -818,6 +818,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
       l->flex_in.flow = l->flow;
       l->flex_in.content_inline = glay_unit_zero();
       l->flex_in.inline_indefinite = true;
+      l->flex_in.wraps = l->flex_sum && l->flex_wrap;
       /* A definite height of the container's is a basis while the contributions are found (9.8). */
       l->flex_in.percent_block = l->content_block.kind == GLAY_SIZE_DEFINITE ? &l->content_block : &l->flex_indef;
       l->flex_in.content_block = &l->content_block; /* definite where the container's own height is: a stretched item's size is too (9.8) */
@@ -1025,6 +1026,10 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (r2 != GLAY_OK) {
       return r2;
     }
+  }
+  else if (l->flex_in.wraps && !l->on_legend) {
+    /* The largest min-content contribution of a row that wraps can be more than what its items' flexibility leaves of their sum. */
+    l->acc.max_content = glay_unit_max_of(l->acc.max_content, l->acc.min_content);
   }
   /* A subgrid's items size its parent's tracks whatever contains its own size, as in browsers. */
   const GLAY_Subgrid * parent = glay_step_space(step)->subgrid;
