@@ -3,7 +3,8 @@
 #   file     its name in third_party/fonts/math/, where fetch.sh puts it
 #   sha256   its SHA-256
 #   source   where it comes from: `wpt:PATH`, PATH in web-platform-tests/wpt at the commit in tools/fonts/WPT_COMMIT,
-#            or `https:URL`, a file of a repository at a commit
+#            or `https:URL`, a file of a repository at a commit;
+#            or `tar:URL!PATH`, the file PATH of a release's gzipped tar archive
 #   license  its license, as its source states it
 STIXTwoMath-Regular.otf	3a5f3f26f40d5698b3c62dd085d48d6663696a3f80825aab8b553d5097518e8c	https://raw.githubusercontent.com/stipub/stixfonts/744a22a4dd626cd14d75728aef34fc8ad7c85db0/fonts/static_otf/STIXTwoMath-Regular.otf	SIL Open Font License 1.1 (OFL.txt of the same commit: The STIX Fonts Project Authors)
 stretchy.woff	02462f896bceecaf2d4f96e9cda795c81aee4452cdf993d0566d29ab79245fb3	wpt:fonts/math/stretchy.woff	3-Clause BSD (wpt LICENSE.md)
@@ -66,3 +67,5 @@ underover-accentbaseheight4000-overbarextraascender3000.woff	ee4966ea05a93e3188d
 underover-accentbaseheight4000-overbarverticalgap11000.woff	5b1f26309bd4f7665beaec12d91c2504675a51db8e9809133cb12cfbd4e4df6c	wpt:fonts/math/underover-accentbaseheight4000-overbarverticalgap11000.woff	3-Clause BSD (wpt LICENSE.md)
 underover-accentbaseheight4000-underbarextradescender5000.woff	e467e4163d79f97724285e4f6116783ecb578932c4d9896e8cd855513dfbb46a	wpt:fonts/math/underover-accentbaseheight4000-underbarextradescender5000.woff	3-Clause BSD (wpt LICENSE.md)
 underover-accentbaseheight4000-underbarverticalgap7000.woff	94139f3b70ff7050421d8c73d8882638c94aad7e0383539df0bab238484b8f8b	wpt:fonts/math/underover-accentbaseheight4000-underbarverticalgap7000.woff	3-Clause BSD (wpt LICENSE.md)
+LiberationSerif-Regular.ttf	058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74	tar:https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz!liberation-fonts-ttf-2.1.5/LiberationSerif-Regular.ttf	SIL Open Font License 1.1 (LICENSE of the same archive: Google and Red Hat, Inc.)
+LiberationMono-Regular.ttf	f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1	tar:https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz!liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf	SIL Open Font License 1.1 (LICENSE of the same archive: Google and Red Hat, Inc.)

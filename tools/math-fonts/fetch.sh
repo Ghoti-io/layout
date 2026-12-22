@@ -21,7 +21,8 @@
 # Put the math fonts the tests of src/math/ read into third_party/fonts/math/:
 # every file FONTS (beside this script) names, checked against the SHA-256 it
 # pins there. A `wpt:PATH` file is fetched from web-platform-tests/wpt at the
-# commit in tools/fonts/WPT_COMMIT, an `https:` one from its address.
+# commit in tools/fonts/WPT_COMMIT, an `https:` one from its address, and
+# a `tar:URL!PATH` one is the file PATH of the archive at URL.
 # third_party/ is excluded by .gitignore. A file that does not hash as pinned
 # is removed and the script fails, naming it; one already there that does is
 # kept, so this needs no network once it has run.
@@ -47,13 +48,17 @@ grep -v '^#' "$here/FONTS" | grep -v '^$' | while IFS='	' read -r name want sour
 	case "$source" in
 	wpt:*) url="https://raw.githubusercontent.com/web-platform-tests/wpt/$commit/${source#wpt:}" ;;
 	https:*) url="$source" ;;
+	tar:*) url=${source#tar:}; url=${url%!*} ;;
 	*)
-		printf '%s: the source %s is neither wpt: nor https:\n' "$name" "$source" >&2
+		printf '%s: the source %s is none of wpt:, https: and tar:\n' "$name" "$source" >&2
 		exit 1
 		;;
 	esac
 	printf 'fetch   %s\n' "$name"
-	curl -fsSL -o "$file.partial" "$url"
+	case "$source" in
+	tar:*) curl -fsSL "$url" | tar -xzO -f - "${source##*!}" >"$file.partial" ;;
+	*) curl -fsSL -o "$file.partial" "$url" ;;
+	esac
 	got=$(hash_of "$file.partial")
 	if [ "$got" != "$want" ]; then
 		rm -f "$file.partial"

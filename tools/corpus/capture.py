@@ -26,6 +26,9 @@ Usage:
                              measure the captured documents again, in both browsers: fails on any value that differs
   capture.py check [--out DIR]
                              the self-test, and whether the files under --out agree with each other. No browser
+  capture.py score [--out DIR] [--update] ANSWERS FONTS FONTS_DIR IMAGES
+                             lay every captured document out with the program ANSWERS (answers.c) and compare it with
+                             both browsers: fails unless each stands as expected.tsv says
   capture.py selftest        the self-test only
 
 DIR of --wpt is a checkout of web-platform-tests at the commit in tools/wpt/COMMIT. The browser image must be the one PINS
@@ -45,6 +48,12 @@ document is loaded alone and measured again. It is kept only if
 Every other page is dropped, and index.tsv gives its reason, so that none is lost in silence. --out (default
 tools/corpus/captured) then holds <name>.html for each kept page, index.tsv, and <engine>.jsonl: a header, and for each
 document its SHA-256 and its rectangles as integers, in 1/64 px for Chromium and 1/60 px for Firefox.
+
+expected.tsv says how layout stands to each document: its name, a state, and why. The states are `equal` (to both
+browsers), `chromium` or `firefox` (to that one alone), `neither`, and `refused` (its reason is the refusal, word for
+word). All but `equal` need a reason. --update writes the states found, keeps the reason of a document whose state is what it
+was, and leaves `?` for the others, which fails until someone writes why. A browser is compared at each element's
+border box, in its own units.
 """
 
 import argparse
@@ -62,6 +71,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 CONTAINER = os.environ.get("GHOTI_CONTAINER_ENGINE", "docker")
 MAX_ELEMENTS = 600
+# What each browser of the image sets text in when it has no font of the name, which most of these pages leave it to.
+UNNAMED = {"chromium": "LiberationSerif-Regular.ttf", "firefox": "LiberationMono-Regular.ttf"}
 FAR = 1 << 14  # px; beyond it Firefox's float32 values no longer tell its units apart
 NOTICE = "<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, %s: 3-Clause BSD (wpt LICENSE.md). -->"
 
@@ -132,7 +143,7 @@ def pinned_fonts():
                 fields = line.rstrip("\n").split("\t")
                 if line.startswith("#") or len(fields) < 4:
                     continue
-                source = next(f for f in fields if re.match(r"(wpt|repo|https):", f))
+                source = next(f for f in fields if re.match(r"(wpt|repo|https|tar):", f))
                 if source.startswith("wpt:"):
                     out["/" + source[4:]] = next(f for f in fields if re.fullmatch(r"[0-9a-f]{64}", f))
     return out
@@ -332,6 +343,85 @@ def verify(wpt, out, pins):
         raise CaptureError("%d documents are not laid out as recorded:\n  %s" % (len(wrong), "\n  ".join(wrong[:20])))
 
 
+def stand(answer, found, name):
+    """(state, reason or None) of one document's answer against both browsers' rectangles of it."""
+    if "refused" in answer:
+        return "refused", answer["refused"]
+    equal = {}
+    for engine in corpus.ENGINES:
+        got = [list(b) for b in answer[engine]["boxes"]]
+        want = found[engine][name]
+        if [b[0] for b in got] != [b[0] for b in want]:
+            raise CaptureError("%s: layout answered other elements than the browsers" % name)
+        match = (lambda a, b: a == b) if engine == "chromium" else corpus.is_firefox
+        equal[engine] = all(match(v, w) for g, b in zip(got, want) for v, w in zip(g[1:], b[1:]))
+    if all(equal.values()):
+        return "equal", None
+    return next((e for e in sorted(equal) if equal[e]), "neither"), None
+
+
+def read_expected(path):
+    """{name: (state, reason)} of expected.tsv."""
+    out = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("#"):
+                continue
+            row = line.rstrip("\n").split("\t")
+            if len(row) != 3 or row[1] not in ("equal", "chromium", "firefox", "neither", "refused") or row[0] in out:
+                raise CaptureError("expected.tsv: not a name, a state and a reason, once each: %r" % row)
+            if (row[1] == "equal") != (row[2] == "-") or row[2] == "?":
+                raise CaptureError("expected.tsv: %s is `%s` and gives %s" % (row[0], row[1], "no reason" if row[2] in "-?" else "a reason"))
+            out[row[0]] = (row[1], row[2])
+    return out
+
+
+def compare_states(stands, expected):
+    """What differs between the states found and those expected, in words."""
+    out = ["%s: expected.tsv does not have it" % n for n in sorted(set(stands) - set(expected))]
+    out += ["%s: expected.tsv has it, and no such document is captured" % n for n in sorted(set(expected) - set(stands))]
+    for name in sorted(set(stands) & set(expected)):
+        state, reason = stands[name]
+        if state != expected[name][0] or (state == "refused" and reason != expected[name][1]):
+            out.append("%s: is %s%s, where expected.tsv says %s%s" % (name, state, " (%s)" % reason if reason else "", expected[name][0],
+                                                                    " (%s)" % expected[name][1] if expected[name][0] == "refused" else ""))
+    return out
+
+
+def score(out, pins, program, fonts, fonts_dir, images, update):
+    found = read_captured(out, pins)
+    path = os.path.join(out, "expected.tsv")
+    rows = {}
+    with tempfile.TemporaryDirectory(prefix="capture-score.") as work:
+        for engine in sorted(corpus.ENGINES):
+            answers, table = os.path.join(work, "answers.jsonl"), os.path.join(work, "FONTS")
+            with open(fonts, encoding="utf-8") as given, open(table, "w", encoding="utf-8") as handle:
+                handle.write(given.read() + "math/%s\t*\t-\n" % UNNAMED[engine])
+            corpus.answer(os.path.abspath(program), table, fonts_dir, images, answers, [], root=HERE, folder=os.path.abspath(out), engine=engine)
+            with open(answers, encoding="utf-8") as handle:
+                for row in (json.loads(line) for line in handle if not line.startswith("#")):
+                    rows.setdefault(row["case"], {}).update(row)
+    stands = {name: stand(row, found, name) for name, row in rows.items()}
+    if sorted(stands) != sorted(found["chromium"]):
+        raise CaptureError("layout did not answer every document once")
+    if update:
+        old = {}
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                old = {r[0]: r[1:] for r in (line.rstrip("\n").split("\t") for line in handle if not line.startswith("#"))}
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("# How layout stands to each captured document (capture.py score): name, state, why.\n")
+            for name in sorted(stands):
+                state, reason = stands[name]
+                kept = old.get(name, ["", "?"])
+                handle.write("%s\t%s\t%s\n" % (name, state, "-" if state == "equal" else reason or (kept[1] if kept[0] == state else "?")))
+    wrong = compare_states(stands, read_expected(path))
+    if wrong:
+        raise CaptureError("%d documents do not stand as expected.tsv says:\n  %s" % (len(wrong), "\n  ".join(wrong)))
+    tally = {s: sum(1 for v in stands.values() if v[0] == s) for s in ("equal", "chromium", "firefox", "neither", "refused")}
+    print("capture: %d documents laid out: %s" % (len(stands), ", ".join("%d %s" % (n, s) for s, n in tally.items())))
+
+
 def selftest():
     """Plant each defect in a sound answer, and expect its own message."""
     def answer(**changes):
@@ -396,6 +486,31 @@ def selftest():
             "is not an integer": lambda: files(chromium=[["c1", 1.5, 0, 0, 0]]),
             "browsers' elements differ": lambda: files(firefox=found["firefox"][:1]),
         })
+        boxes = {e: {"x": [["a", 64, 0, 64, 0] if e == "chromium" else ["a", 60, 0, 60, 0]]} for e in corpus.ENGINES}
+        layout = lambda c, f: {"chromium": {"boxes": [["a", c, 0, 64, 0]]}, "firefox": {"boxes": [["a", f, 0, 64, 0]]}}
+        for state, given in (("equal", layout(64, 64)), ("chromium", layout(64, 65)), ("firefox", layout(65, 64)), ("neither", layout(65, 65)),
+                            ("refused", {"refused": "mo (8.8)"})):
+            if stand(given, boxes, "x")[0] != state:
+                raise CaptureError("self-test: a document that is %s was found to be %s" % (state, stand(given, boxes, "x")[0]))
+
+        def states(line, now=("equal", None)):
+            with open(os.path.join(out, "expected.tsv"), "w", encoding="utf-8") as handle:
+                handle.write(line)
+            wrong = compare_states({"x": now}, read_expected(os.path.join(out, "expected.tsv")))
+            if wrong:
+                raise CaptureError(wrong[0])
+
+        states("x\tequal\t-\n")
+        states("x\trefused\tmo (8.8)\n", ("refused", "mo (8.8)"))
+        plants.update({
+            "layout answered other elements": lambda: stand({e: {"boxes": []} for e in corpus.ENGINES}, boxes, "x"),
+            "gives no reason": lambda: states("x\tneither\t?\n", ("neither", None)),
+            "not a name, a state": lambda: states("x\tgood\t-\n"),
+            "is neither, where expected.tsv says equal": lambda: states("x\tequal\t-\n", ("neither", None)),
+            "says refused (mo (8.8))": lambda: states("x\trefused\tmo (8.8)\n", ("refused", "mfrac (8.9)")),
+            "does not have it": lambda: states(""),
+            "no such document": lambda: states("x\tequal\t-\ny\tequal\t-\n"),
+        })
         for message, plant in plants.items():
             try:
                 plant()
@@ -409,10 +524,11 @@ def selftest():
 
 def main():
     parser = argparse.ArgumentParser(description="Capture web-platform-tests pages as documents without scripts.")
-    parser.add_argument("command", choices=("record", "verify", "check", "selftest"))
+    parser.add_argument("command", choices=("record", "verify", "check", "score", "selftest"))
     parser.add_argument("--wpt", help="a checkout of web-platform-tests at tools/wpt/COMMIT")
     parser.add_argument("--out", default=os.path.join(HERE, "captured"))
     parser.add_argument("--under", action="append", help="a directory of the checkout (default: mathml)")
+    parser.add_argument("--update", action="store_true", help="write the states `score` finds")
     parser.add_argument("pages", nargs="*")
     args = parser.parse_args()
     if args.command in ("record", "verify") and not args.wpt:
@@ -427,6 +543,11 @@ def main():
         if args.command == "check":
             found = read_captured(out, pins)
             print("capture: %d documents, %d rectangles a browser" % (len(found["chromium"]), sum(map(len, found["chromium"].values()))))
+            return 0
+        if args.command == "score":
+            if len(args.pages) != 4:
+                parser.error("score needs ANSWERS FONTS FONTS_DIR IMAGES")
+            score(out, pins, *args.pages, args.update)
             return 0
         wpt = os.path.abspath(args.wpt)
         check_checkout(wpt)

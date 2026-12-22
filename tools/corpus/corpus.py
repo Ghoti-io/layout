@@ -811,14 +811,14 @@ def merge(outputs, names):
     return "".join(line + "\n" for line in [header] + [lines[name] for name in names])
 
 
-def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE):
-    """Runs `program` over the chosen cases in as many processes as there are processors, each over a directory of links
+def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE, folder="cases", engine=None):
+    """Runs `program` over the chosen cases of `folder`, for `engine` or for both, in as many processes as there are processors, each over a directory of links
     to its share of them."""
-    cases = os.path.join(root, "cases")
+    cases = os.path.join(root, folder)
     names = select([f[:-5] for f in os.listdir(cases) if f.endswith(".html")], patterns)
     if not names:
         raise CorpusError("no case")
-    bars = ["%s=%d,%d" % (e, v[0], v[1]) for e, v in sorted(scrollbars(root).items())]
+    bars = ["%s=%d,%d" % (e, v[0], v[1]) for e, v in sorted(scrollbars(root).items()) if engine in (None, e)]
     jobs = min(os.cpu_count() or 4, len(names))
     with tempfile.TemporaryDirectory(prefix="corpus-shards.") as work:
         def run(n):
