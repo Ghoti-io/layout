@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-box-trim-line-clamp</title>
+<meta name="spec" content="css-inline-3 #text-box-trim; css-overflow-4 #line-clamp-containers">
+<meta name="assert" content="text-box-trim: trim-end trims the last line before a clamp point, with the clamp's own value, in a block of its own and with max-lines: auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; width: 200px; }
+.e { text-box: trim-end text; }
+.c { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 2; }
+hr { margin: 0; border: 0; height: 5px; }
+</style>
+<div class="e c" id=a>X<br>X<br>X</div><hr>
+<div class="e c" id=b><div id=b1>X</div><div id=b2>X<br>X</div><div id=b3>X</div></div><hr>
+<div class=c id=c><div id=c1>X</div><div class=e id=c2>X<br>X</div><div id=c3>X</div></div><hr>
+<div class="e c" id=d>X<br>X</div>

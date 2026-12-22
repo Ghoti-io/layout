@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-box-trim-scrollable</title>
+<meta name="spec" content="css-inline-3 #text-box-trim; css-overflow-3 #scrollable">
+<meta name="assert" content="What text-box-trim takes off a line is no part of the scrollable overflow of its scroll container.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; width: 200px; }
+.o { overflow: hidden; }
+hr { margin: 0; border: 0; height: 5px; }
+</style>
+<div class=o id=a style="text-box: trim-end text">X<br>X</div><hr>
+<div class=o id=b style="text-box: trim-both text">X</div><hr>
+<div class=o id=c><div id=c1 style="text-box: trim-both text">X</div></div><hr>
+<div class=o id=d style="text-box: trim-both cap alphabetic">X</div>

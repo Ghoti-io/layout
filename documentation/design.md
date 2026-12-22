@@ -3582,7 +3582,12 @@ line box is trimmed at its over side when its container, or a box up the
 first-line chain with no block-start border or padding below it, has
 `trim-start` or `trim-both`; its last line box at its under side likewise
 with the last-line chain and `trim-end`. The chains pass through a flow root
-as the first formatted line does: "Like ::first-line, this property does not
+as the first formatted line does, and through an inline box into a block that comes
+first or last in it (what is left of the inline box there makes no line box,
+unless it has an inline-axis edge), where a `::first-line` does not follow in
+either pinned browser. A clamp point (CSS Overflow 4) ends every last-line chain
+up to the line-clamp container: the last line before it is the last line, since
+what is suppressed "does not affect layout". The text: "Like ::first-line, this property does not
 apply to, or propagate through, flex, grid, or table formatting contexts". The
 edges are the container's
 `text-box-edge`, and the amounts `glayinline_text_box_trim()`'s, against the
@@ -4675,7 +4680,7 @@ visually suppressed boxes"), and Firefox 162 counts that margin; Chromium 159
 does not (`#t` of `line-clamp-webkit-blocks`). The next box's block-start margin
 is suppressed with it. When it is between two lines it ends at
 the bottom of the line before, and a box the clamp point is inside ends there
-too, with no `text-box-trim` at its end: the edge it trims is suppressed.
+too, less what `text-box-trim` takes off that line.
 
 *Floats.* A float in a line-clamp container shortens the lines beside it as
 any float does, but the container does not grow to hold it ("They do not

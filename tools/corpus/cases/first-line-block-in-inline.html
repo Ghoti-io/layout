@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-block-in-inline</title>
+<meta name="spec" content="css-pseudo-4 #first-formatted-line; css2 9.4.2">
+<meta name="assert" content="The first formatted line of a block container is in the block inside an inline box that comes first in it, where nothing is before that block.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; width: 200px; }
+.f::first-line { font-size: 30px; } p { margin: 0; }
+</style>
+<div class=f id=f1><span> <p id=p1><i id=i1>X</i><br><i id=i2>X</i></p> </span> X</div>
+<div class=f id=f2><span style="padding-left:5px"><p id=p2><i id=i3>X</i></p></span></div>
+<div class=f id=f3><div id=z></div><div id=p3><i id=i4>X</i></div></div>
