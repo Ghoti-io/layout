@@ -312,16 +312,17 @@ TEST(MathRoot, RadicalDegreeBottomRaisePercent) {
   GLAY_MathConstants c = indexed();
   GLAY_MathRadical r = with_index(c, degree);
   EXPECT_PX(r.index.rise, 5);
-  EXPECT_PX(r.box.ascent, 16); // over -10 + 13 + 6
+  EXPECT_PX(r.box.ascent, 16); // over -10 + 13 + 6 + 2
   EXPECT_PX(r.box.descent, 10); // over 10 - 13 + 6
   EXPECT_PX(r.surd.rise, -7);
   EXPECT_PX(r.overbar.rise, 13);
   c.radical_degree_bottom_raise_percent = 20000;
   r = with_index(c, degree);
   EXPECT_PX(r.index.rise, 44); // -10 + 52 + 2
-  // "-the line-descent of B + RadicalDegreeBottomRaisePercent x the block size of B + the line-ascent of the index's".
-  EXPECT_PX(r.box.ascent, 48);
-  EXPECT_PX(r.box.ink_ascent, 48);
+  // "-the line-descent of B + RadicalDegreeBottomRaisePercent x the block size of B + the line-ascent of the index's", and
+  // its line-descent, by which its baseline is above its bottom: the content ends where the index does, 6 above 44.
+  EXPECT_PX(r.box.ascent, 50);
+  EXPECT_PX(r.box.ink_ascent, 50);
   EXPECT_PX(r.box.descent, 10);
   EXPECT_PX(r.box.ink_descent, 10);
 }
@@ -332,7 +333,7 @@ TEST(MathRoot, TheDescentIsTheTexts) {
   const GLAY_MathRadical r = with_index(indexed(), box(8, 30, 2, 30, 2));
   EXPECT_PX(r.box.descent, 27);
   EXPECT_PX(r.box.ink_descent, 27);
-  EXPECT_PX(r.box.ascent, 33); // -10 + 13 + 30
+  EXPECT_PX(r.box.ascent, 35); // -10 + 13 + 30 + 2
 }
 
 TEST(MathRoot, TheRaiseIsRoundedOnceToTheNearest) {

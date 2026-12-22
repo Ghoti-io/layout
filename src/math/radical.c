@@ -103,9 +103,11 @@ void glay__math_root(const GLAY_MathConstants * c, const GLAY_MathRadical * root
       c->radical_degree_bottom_raise_percent, GLAY_MATH_FRACTION, GLAY_ROUND_NEAREST, clamped));
   GLAY_MathRadical r = *root;
   r.box.inline_size = glay__math_root_inline_size(c, index->inline_size, root->box.inline_size, clamped);
-  /* As the text has them: the line-ascent leaves out the index's line-descent, which its place below has, and the
-     line-descent adds the index's line-ascent. */
-  r.box.ascent = r.box.ink_ascent = glay_unit_from_raw(larger(-descent + raised + raw(index->ascent), ascent), clamped);
+  /* The text's line-ascent leaves out the index's line-descent, which its place below has: the index would be drawn above
+     the content. Chromium 159 and Firefox 162 both hold it, and so it is added. The line-descent is as the text has it, with
+     the index's line-ascent, though it is more than the index needs: Chromium 159 adds the index's too, Firefox 162 does not. */
+  r.box.ascent = r.box.ink_ascent =
+      glay_unit_from_raw(larger(-descent + raised + raw(index->descent) + raw(index->ascent), ascent), clamped);
   r.box.descent = r.box.ink_descent = glay_unit_from_raw(larger(descent - raised + raw(index->ascent), descent), clamped);
   r.index.inline_offset = glay_unit_from_raw(kern_before(c), clamped);
   /* "shifted away from the line-under edge", which is B's, whose block size the distance is a part of. */
