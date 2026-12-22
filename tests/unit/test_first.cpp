@@ -376,8 +376,6 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{color:red} #b::first-line{color:blue}",
           "::first-line on the first line of another block's ::first-line (the styled tree has no style_with_parents to "
           "nest them) (-)"},
-      {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{color:red} #b::first-letter{color:blue}",
-          "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them) (-)"},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
           "an atomic inline under a ::first-line that changes what its content inherits (the styled tree has no "
           "style_with_parents to make its content's style there) (-)"},
@@ -887,22 +885,19 @@ TEST(FirstLetter, InsideAnInlineBoxItInheritsFromIt) {
   EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 44, 20));
 }
 
-// CSS Pseudo 4, 3.2: the ::first-letters of #a and #b share #b's first letter and nest in that order, #b's made from
-// #a's: one box in the other, the text in the inner, which takes #a's size and adds its own padding.
-TEST(FirstLetter, NestedOutermostFirst) {
+// CSS Pseudo 4, 3.2 nests the ::first-letters of #a and #b around #b's first letter. Both pinned browsers have #b's alone.
+TEST(FirstLetter, TheInnermostOfTwoIsAlone) {
   Page p("<div id=a><div id=b>XX <span id=s>XX</span></div></div>",
       std::string(kBase) + "#a{width:400px} #a::first-letter{font-size:40px} #b::first-letter{padding:0 5px}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
-  EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"", "X"}));
-  ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
+  EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"X"}));
+  EXPECT_EQ(l.letters[p.el("#a")].size(), 0u);
   ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
-  EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 50, 40));
-  EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 0, 50, 40));
-  // 50px of letter, 20px of X, a 20px space: the span at 90px on the 40px line, its baseline at 32px.
-  EXPECT_EQ(l.at(p.el("#s")), R(90, 16, 40, 20));
+  EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 0, 30, 20));
+  EXPECT_EQ(l.at(p.el("#s")), R(70, 0, 40, 20));
 }
 
 // The first letter of a flow root's first line is its parent's too (CSS Pseudo 4, 3.2's note: only a block container that
@@ -1133,10 +1128,10 @@ TEST(FirstLetter, Refusals) {
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
       {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // PunctuationBeforeALetterInAnotherBox
       {"<div id=a>X<b>.Y</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // the letter alone (PunctuationInAnotherBoxStaysOut)
-      // Two nest (FirstLetter.NestedOutermostFirst); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
+      // The inner of two is alone (FirstLetter.TheInnermostOfTwoIsAlone); past an empty block there is none (FirstLetter.NoneAfterAnEmptyBlock).
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{font-size:30px} #b::first-letter{font-size:10px}", nullptr},
       {"<div id=a><div id=b></div>XX</div>", "#a::first-letter{font-size:30px}", nullptr},
-      // The outer of two is the initial letter, its letter in the inner (InitialLetter.ItsContentHoldsBoxes).
+      // An initial letter on the outer of two is none.
       {"<div id=a><div id=b>XX</div></div>", "#a::first-letter{initial-letter:2} #b::first-letter{color:red}", nullptr},
       // It inherits from the box it is in (FirstLetter.InsideAnInlineBoxItInheritsFromIt).
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}", nullptr},
@@ -1514,13 +1509,11 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
   {
     // A box of another computed font-size is set at the letter's used size too, as the same box with the letter's: CSS
     // Inline 3 calculates one "font size used for sizing the initial letter contents" (ISSUE 4988 asks about descendants).
-    // Its em lengths are its computed font-size's: 1em of padding is 30px. In a nested ::first-letter alike.
+    // Its em lengths are its computed font-size's: 1em of padding is 30px.
     Page p("<div id=a><span id=l>X<b id=b>X</b></span> <span id=s>XX</span> XX XX</div>"
-           "<div id=c><span id=m>X<b id=d>X</b></span> <span id=t>XX</span> XX XX</div>"
-           "<div id=e><div id=f>XX <span id=u>XX</span></div></div>",
+           "<div id=c><span id=m>X<b id=d>X</b></span> <span id=t>XX</span> XX XX</div>",
         std::string(kBase) +
-            "#a,#c,#e{width:300px} #l,#m{initial-letter:2} #b{font-size:30px} #d{font-size:30px;padding-left:1em} "
-            "#e::first-letter{initial-letter:2} #f::first-letter{font-size:7px}");
+            "#a,#c{width:300px} #l,#m{initial-letter:2} #b{font-size:30px} #d{font-size:30px;padding-left:1em}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
@@ -1528,12 +1521,10 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
     EXPECT_EQ(l.at(p.el("#b")), R(45, 0, 45, 45));
     EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
-    const int32_t c = l.at(p.el("#c")).y, e = l.at(p.el("#e")).y;
+    const int32_t c = l.at(p.el("#c")).y;
     EXPECT_EQ(l.at(p.el("#m")), R(0, c / 64.0, 120, 45));
     EXPECT_EQ(l.at(p.el("#d")), R(45, c / 64.0, 75, 45));
     EXPECT_EQ(l.at(p.el("#t")), R(140, c / 64.0, 40, 20));
-    EXPECT_EQ(l.at(p.el("#f")), R(0, e / 64.0, 300, 45));
-    EXPECT_EQ(l.at(p.el("#u")), R(85, e / 64.0, 40, 20));
   }
   {
     Page p("<div id=a><span id=l>X<b id=b>X</b>X</span> <span id=s>XX</span></div>",
@@ -1546,22 +1537,6 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 148, 49));
     EXPECT_EQ(l.at(p.el("#b")), R(48, 2, 55, 49));
     EXPECT_EQ(l.at(p.el("#s")), R(168, 4, 40, 20));
-  }
-  {
-    // Nested ::first-letters (CSS Pseudo 4, 3.2): #a's is the initial letter, holding #b's, which holds the text and adds
-    // 5px of padding on each side at the letter's size.
-    Page p("<div id=a><div id=b>XX <span id=s>XX</span></div></div>",
-        std::string(kBase) + "#a{width:300px} #a::first-letter{initial-letter:2} #b::first-letter{padding:0 5px}");
-    Context cx(p);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
-    EXPECT_EQ(letter_texts(l), (std::vector<std::string>{"", "X"}));
-    ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
-    ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
-    EXPECT_EQ(l.letters[p.el("#a")][0], R(0, 0, 55, 45));
-    EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 0, 55, 45));
-    EXPECT_EQ(l.at(p.el("#s")), R(95, 0, 40, 20));
   }
 }
 

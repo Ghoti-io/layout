@@ -51,9 +51,6 @@ void glay__gen_fl_cancel(GLAY_Context * c) {
   c->fl_origin = NULL;
   c->fl_moved = false;
   c->fl_punct = NULL;
-  while (c->fl_nest_count) {
-    gmark_css_computed_free(c->fl_nest[--c->fl_nest_count].style);
-  }
 }
 
 GLAY_Result glay__gen_fl_suspend(GLAY_Context * c, FlState ** out, GLAY_Error * error) {
@@ -72,17 +69,12 @@ GLAY_Result glay__gen_fl_suspend(GLAY_Context * c, FlState ** out, GLAY_Error * 
   s->pseudo = c->fl_pseudo;
   s->frame = c->fl_frame;
   s->moved = c->fl_moved;
-  s->nest = c->fl_nest;
-  s->nest_count = c->fl_nest_count;
-  s->nest_cap = c->fl_nest_cap;
   s->punct = c->fl_punct;
   s->punct_skip = c->fl_punct_skip;
   s->punct_place = c->fl_punct_place;
   c->fl_style = NULL;
   c->fl_origin = NULL;
   c->fl_moved = false;
-  c->fl_nest = NULL;
-  c->fl_nest_count = c->fl_nest_cap = 0;
   c->fl_punct = NULL;
   *out = s;
   return GLAY_OK;
@@ -93,7 +85,6 @@ void glay__gen_fl_resume(GLAY_Context * c, FlState * s) {
     return;
   }
   glay__gen_fl_cancel(c);
-  c->a->free_fn(c->a->ctx, c->fl_nest);
   c->fl_style = s->style;
   c->fl_origin = s->origin;
   c->fl_version = s->version;
@@ -101,9 +92,6 @@ void glay__gen_fl_resume(GLAY_Context * c, FlState * s) {
   c->fl_pseudo = s->pseudo;
   c->fl_frame = s->frame;
   c->fl_moved = s->moved;
-  c->fl_nest = s->nest;
-  c->fl_nest_count = s->nest_count;
-  c->fl_nest_cap = s->nest_cap;
   c->fl_punct = s->punct;
   c->fl_punct_skip = s->punct_skip;
   c->fl_punct_place = s->punct_place;
@@ -277,27 +265,16 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
   if ((r = glay__inline_check_initial_letter(&c->inl, c->fl_style, glay__gen_inline_refuse, &ir, error)) != GLAY_OK) {
     return r;
   }
-  if (c->fl_nest_count && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS)) {
-    glay__gen_fl_cancel(c);
-    return glay__gen_refuse(c, node, c->fl_pseudo,
-        "::first-letter inside another block's ::first-letter (the styled tree has no style_with_parents to nest them)", "-",
-        error);
-  }
   *ok = true;
   return GLAY_OK;
 }
 
 /* The pending ::first-letter's box, ready (letter_ready()), holding the `k` bytes of `text`, as the last child of `parent`
-   (`*out`), with the ::first-letters of the blocks inside its element nested in it, each made from the one around it
-   (CSS Pseudo 4, 3.2; markup's recipe: `parent` the one around it and no first-line parent) and checked as the outermost
-   is. Only the innermost can be the initial letter, the others having `initial-letter: normal`. The pending
-   ::first-letter is then done. */
-static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place * place, const char * text, size_t k,
+   (`*out`). The pending ::first-letter is then done. */
+static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const char * text, size_t k,
     GLAY_Box ** out, GLAY_Error * error) {
   GLAY_Box * box = NULL;
-  InlineRefusal ir;
   Made made;
-  bool ok = false;
   GLAY_Result r;
   memset(&made, 0, sizeof made);
   made.makes_box = true;
@@ -310,42 +287,6 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     return r;
   }
   *out = box;
-  ir.c = c;
-  for (size_t j = 0; j < c->fl_nest_count; j++) {
-    GMARK_CSS_Computed_Style * in = NULL;
-    GLAY_Node nn = c->fl_nest[j].node;
-    GLAY_Pseudo np = c->fl_nest[j].pseudo;
-    GLAY_Box * inner = NULL;
-    if ((r = glay__gen_parented_style(c, nn, np, (const GMARK_CSS_Computed_Style *)glay_box_style(box), NULL, &in, error)) !=
-        GLAY_OK) {
-      glay__gen_fl_cancel(c);
-      return r;
-    }
-    ir.node = nn;
-    ir.pseudo = np;
-    if ((r = glay__gen_inline_element(c, nn, np, in, NULL, place, &ok, error)) != GLAY_OK ||
-        (ok && !glay__is_keyword(gmark_css_computed_root(in, c->inl.p.float_), "none") &&
-            (r = glay__gen_refuse(c, nn, np, "::first-letter: float", "7.F5", error)) != GLAY_OK) ||
-        (ok && (r = glay__inline_check_initial_letter(&c->inl, in, glay__gen_inline_refuse, &ir, error)) != GLAY_OK)) {
-      gmark_css_computed_free(in);
-      glay__gen_fl_cancel(c);
-      return r;
-    }
-    if (!ok) {
-      gmark_css_computed_free(in);
-      break; /* refused: the letter goes in the boxes made so far */
-    }
-    memset(&made, 0, sizeof made);
-    made.makes_box = true;
-    made.mode = &c->inl.inline_mode;
-    made.style = in;
-    made.version = c->fl_nest[j].version;
-    if ((r = glay__gen_append(c, box, nn, np, &made, &inner, error)) != GLAY_OK) {
-      glay__gen_fl_cancel(c);
-      return r;
-    }
-    box = inner;
-  }
   glay__gen_fl_cancel(c);
   if ((r = glay__box_set_text(box, text, k, error)) != GLAY_OK) {
     return r;
@@ -383,7 +324,7 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   memcpy(buf, t + skip, n0 - skip);
   r = letter_ready(c, (const GMARK_CSS_Computed_Style *)glay_box_style(run), &place, &ok, error);
   if (r == GLAY_OK && ok && (r = glay__box_set_text(run, t, skip, error)) == GLAY_OK &&
-      (r = letter_build(c, glay_box_parent(run), &place, buf, n0 - skip, &box, error)) == GLAY_OK) {
+      (r = letter_build(c, glay_box_parent(run), buf, n0 - skip, &box, error)) == GLAY_OK) {
     glay__box_move_after(box, run);
     /* It is where it was in its node's data (nothing for generated content's). */
     if (glay_box_text_source(run, &node, &from)) {
@@ -497,7 +438,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     /* The box, then the rest, after the run, which keeps the white space before the letter (its own text, `s`, read
        to the end before it is cut). */
     parent = glay_box_parent(run);
-    if ((r = letter_build(c, parent, &place, s + skip, k, &box, error)) != GLAY_OK) {
+    if ((r = letter_build(c, parent, s + skip, k, &box, error)) != GLAY_OK) {
       return r;
     }
     glay__box_move_after(box, run);
@@ -519,7 +460,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     glay__gen_fl_cancel(c);
     return r;
   }
-  if ((r = letter_build(c, parent, &place, s + skip, k, &box, error)) != GLAY_OK) {
+  if ((r = letter_build(c, parent, s + skip, k, &box, error)) != GLAY_OK) {
     return r;
   }
   return skip + k < len ? glay__gen_text_append(c, fi, n, style, s + skip + k, len - skip - k, version, error) : GLAY_OK;

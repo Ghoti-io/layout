@@ -3136,9 +3136,8 @@ of the `::first-letter`'s style, node its element and pseudo
 the text was in, and the rest of the text node is a text run after it. It is
 checked as an inline box is. Where blocks nested on the first formatted line
 each have a `::first-letter`, §3.2 nests them "in the same order as their
-originating elements": a box of each, one in the other, the text in the
-innermost, each made from the one around it (markup's recipe: no first-line
-parent past the outermost).
+originating elements". Both pinned browsers make the innermost's alone, from
+the box it is in, and `layout` does the same (`first-letter-innermost`).
 
 Preserved white space before the letter in a text node of its own is text before
 it on its line, and the letter after it is the first-letter text: §3.2 asks that
@@ -3181,7 +3180,7 @@ counter's starting value from that walk (`box_builds` counts both).
 
 Refused: `float` on it (7.F5); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
-inherit from the box it is in), or nested `::first-letter`s (`-`).
+inherit from the box it is in, `-`).
 
 *`initial-letter`* (CSS Inline 3 §7) on a `::first-letter` makes it an initial
 letter, laid out in layout-inline's terms. Its size and baseline are
@@ -3375,10 +3374,9 @@ property out of an outside marker's style (CSS Inline 3 makes it apply to no
 other marker), which stays an ordinary one. Both pinned browsers ignore it on
 a marker, and the corpus rules against both (initial-letter-marker-inside).
 
-An initial letter's content may hold inline boxes: an inline box in it, or the
-`::first-letter`s nested in an outer one (CSS Pseudo 4 §3.2), the outermost
-whose ancestors there have `initial-letter: normal` being the letter
-(Applicability). Its own paragraph is then made as any other is
+An initial letter's content may hold inline boxes, the outermost whose
+ancestors there have `initial-letter: normal` being the letter (Applicability).
+Its own paragraph is then made as any other is
 (`glay__inline_paragraph_make()`), rooted at the letter, every box and run in it
 set at the
 letter's used size; "These used font size calculations do not affect the
@@ -3412,9 +3410,7 @@ first sentence gives: there is one used size, for all of the contents, a
 descendant's included, so a descendant's own computed font-size changes no
 glyph in the letter; it, like the letter's, still resolves the descendant's
 `em` lengths (its padding, say). Neither pinned browser makes a span an
-initial letter, and where a nested `::first-letter` sets another font-size both
-set the letter at it and make no initial letter of it (corpus
-`initial-letter-descendant-size`, ruled against both).
+initial letter (corpus `initial-letter-descendant-size`, ruled against both).
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout

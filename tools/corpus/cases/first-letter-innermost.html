@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-innermost</title>
+<meta name="spec" content="css-pseudo-4 #first-letter-tree">
+<meta name="assert" content="Where nested blocks share a first letter and more than one has a ::first-letter, the innermost of them is alone, made as if it were the only one: nothing of the others' font size, spacing, line height, padding, em or inherit reaches it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div{width:400px} .r{height:160px} .z>div,.r div{width:auto}
+#r1_0::first-letter{font-size:40px}
+#r1_1::first-letter{padding:0 5px}
+#r2_0::first-letter{padding:0 5px}
+#r2_1::first-letter{font-size:40px}
+#r3_0::first-letter{padding:0 5px}
+#r3_1::first-letter{padding:0 7px}
+#r4_0::first-letter{font-size:40px}
+#r4_1::first-letter{font-size:2em}
+#r5_0::first-letter{font-size:40px}
+#r5_1::first-letter{padding-left:1em}
+#r6_0::first-letter{letter-spacing:5px}
+#r6_1::first-letter{font-size:40px}
+#r7_0::first-letter{font-size:40px}
+#r7_1::first-letter{color:red}
+#r8_0::first-letter{font-size:40px}
+#r8_1::first-letter{padding:inherit}
+#r9_0::first-letter{font-size:40px}
+#r9_1::first-letter{font-size:inherit;margin-left:3px}
+#r10_0::first-letter{text-transform:uppercase;font-size:40px}
+#r10_1::first-letter{margin-left:3px}
+#r11_0::first-letter{line-height:50px}
+#r11_1::first-letter{margin-left:3px}
+#r12_0::first-letter{vertical-align:10px}
+#r12_1::first-letter{margin-left:3px}
+#r13_0::first-letter{font-size:40px}
+#r14_0::first-letter{font-size:40px}
+#r14_2::first-letter{padding:0 5px}
+#r15_0::first-letter{font-size:40px}
+#r15_1::first-letter{padding:0 5px}
+#r16_0::first-letter{font-size:40px}
+#r16_1::first-letter{padding:0 5px}
+#r16_2::first-letter{margin-left:3px}
+#r17_0::first-letter{font-size:40px}
+#r17_1::first-letter{font-size:10px}
+#r17_2::first-letter{margin-left:3px}
+#r18_0::first-letter{font-size:40px}
+#r18_1::first-letter{padding:0 5px}
+#r19_0::first-letter{initial-letter:2}
+#r19_1::first-letter{margin-left:3px}
+#r20_0::first-letter{margin-left:3px}
+#r20_1::first-letter{initial-letter:2}
+#r21_0::first-letter{font-size:40px}
+#r21_1::first-letter{x:y}
+</style>
+<div class=r><div id=r1_0><div id=r1_1><span id=s1>XX</span> XX<span id=t1>X</span></div></div><div id=e1>X</div></div>
+<div class=r><div id=r2_0><div id=r2_1><span id=s2>XX</span> XX<span id=t2>X</span></div></div><div id=e2>X</div></div>
+<div class=r><div id=r3_0><div id=r3_1><span id=s3>XX</span> XX<span id=t3>X</span></div></div><div id=e3>X</div></div>
+<div class=r><div id=r4_0><div id=r4_1><span id=s4>XX</span> XX<span id=t4>X</span></div></div><div id=e4>X</div></div>
+<div class=r><div id=r5_0><div id=r5_1><span id=s5>XX</span> XX<span id=t5>X</span></div></div><div id=e5>X</div></div>
+<div class=r><div id=r6_0><div id=r6_1><span id=s6>XX</span> XX<span id=t6>X</span></div></div><div id=e6>X</div></div>
+<div class=r><div id=r7_0><div id=r7_1><span id=s7>XX</span> XX<span id=t7>X</span></div></div><div id=e7>X</div></div>
+<div class=r><div id=r8_0><div id=r8_1><span id=s8>XX</span> XX<span id=t8>X</span></div></div><div id=e8>X</div></div>
+<div class=r><div id=r9_0><div id=r9_1><span id=s9>XX</span> XX<span id=t9>X</span></div></div><div id=e9>X</div></div>
+<div class=r><div id=r10_0><div id=r10_1><span id=s10>XX</span> XX<span id=t10>X</span></div></div><div id=e10>X</div></div>
+<div class=r><div id=r11_0><div id=r11_1><span id=s11>XX</span> XX<span id=t11>X</span></div></div><div id=e11>X</div></div>
+<div class=r><div id=r12_0><div id=r12_1><span id=s12>XX</span> XX<span id=t12>X</span></div></div><div id=e12>X</div></div>
+<div class=r><div id=r14_0><div id=r14_1><div id=r14_2><span id=s14>XX</span> XX<span id=t14>X</span></div></div></div><div id=e14>X</div></div>
+<div class=r><div id=r16_0><div id=r16_1><div id=r16_2><span id=s16>XX</span> XX<span id=t16>X</span></div></div></div><div id=e16>X</div></div>
+<div class=r><div id=r17_0><div id=r17_1><div id=r17_2><span id=s17>XX</span> XX<span id=t17>X</span></div></div></div><div id=e17>X</div></div>
+<div class=r><div id=r18_0><div id=r18_1>X<div id=u18>XX</div><span id=s18>X</span></div></div><div id=e18>X</div></div>
+<div class=r><div id=r19_0><div id=r19_1><span id=s19>XX</span> XX<span id=t19>X</span></div></div><div id=e19>X</div></div>

@@ -448,9 +448,9 @@ TEST(Details, TheSlotsFirstLetterIsInItsFirstLine) {
   }
 }
 
-// The slot's first letter is an outer block's too: the slot's ::first-letter is nested inside the outer one (CSS Pseudo
-// 4, 3.2), made from it, and is the slot's.
-TEST(Details, TheSlotsFirstLetterNestsInAnOuterBlocks) {
+// The slot's first letter is an outer block's too: the slot's ::first-letter, the inner of the two, is alone there, with
+// nothing of the outer one.
+TEST(Details, TheSlotsFirstLetterIsAloneInAnOuterBlocks) {
   Page p("<div id=o><details open id=d><summary id=s style=display:none></summary><span id=t>kl</span></details></div>",
       sheet("#o{width:400px} #o::first-letter{font-size:30px} #d::details-content::first-letter{color:red}"));
   Context cx(p);
@@ -460,8 +460,8 @@ TEST(Details, TheSlotsFirstLetterNestsInAnOuterBlocks) {
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx.refused);
   EXPECT_EQ(l.text[Key(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER)], "k");
   EXPECT_FALSE(l.has(d, GLAY_PSEUDO_FIRST_LETTER));
-  EXPECT_EQ(l.up(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), Key(p.el("#o"), GLAY_PSEUDO_FIRST_LETTER));
-  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 30, 30));
+  EXPECT_FALSE(l.has(p.el("#o"), GLAY_PSEUDO_FIRST_LETTER));
+  EXPECT_EQ(l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER), R(0, 0, 20, 20));
 }
 
 // A change that gives the slot a ::first-letter, or a ::first-line, generates it. The slot's content is a block, so

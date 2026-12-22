@@ -257,16 +257,6 @@ struct GLAY_Context {
   GLAY_Pseudo fl_pseudo; /* ::first-letter, or the slot's ::details-content::first-letter */
   size_t fl_frame;
   bool fl_moved;
-  /* The ::first-letters of blocks inside `fl_node`'s whose first letter is the same (CSS Pseudo 4, 3.2: "nested in the
-     same order as their originating elements"), outermost first: each one's element, its style as the element has it
-     (a reference) and that style's version. */
-  struct FlNest {
-    GLAY_Node node;
-    GLAY_Pseudo pseudo;
-    GMARK_CSS_Computed_Style * style;
-    uint64_t version;
-  } * fl_nest;
-  size_t fl_nest_count, fl_nest_cap;
   /* Punctuation that would begin the first-letter text, a whole text run's after its white space, waiting for the text
      node after it (glay__gen_first_letter()): the run (NULL for none), how much white space is before it, and where its
      box is. */
@@ -467,8 +457,6 @@ typedef struct FlState {
   GLAY_Pseudo pseudo;
   size_t frame;
   bool moved;
-  struct FlNest * nest;
-  size_t nest_count, nest_cap;
   GLAY_Box * punct;
   size_t punct_skip;
   Place punct_place;

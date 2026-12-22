@@ -908,7 +908,6 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->leads);
   c->a->free_fn(c->a->ctx, (void *)c->runin_text);
   c->a->free_fn(c->a->ctx, c->runin_before);
-  c->a->free_fn(c->a->ctx, c->fl_nest);
   c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->scan);
   c->a->free_fn(c->a->ctx, c->spaces);
@@ -2867,30 +2866,9 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
       gmark_css_computed_free(s);
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-letter", NULL);
     }
-    if (c->fl_style) {
-      /* Its first letter is an outer block's ::first-letter's too: the two nest (CSS Pseudo 4, 3.2), the inner made from
-         the outer when the letter is found (glay__gen_first_letter()). */
-      if (c->fl_nest_count == c->fl_nest_cap) {
-        size_t cap = c->fl_nest_cap ? c->fl_nest_cap * 2 : 4;
-        struct FlNest * m = cap > SIZE_MAX / sizeof *m ? NULL : (struct FlNest *)c->a->malloc_fn(c->a->ctx, cap * sizeof *m);
-        if (!m) {
-          gmark_css_computed_free(s);
-          return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-letter", NULL);
-        }
-        if (c->fl_nest_count) {
-          memcpy(m, c->fl_nest, c->fl_nest_count * sizeof *m);
-        }
-        c->a->free_fn(c->a->ctx, c->fl_nest);
-        c->fl_nest = m;
-        c->fl_nest_cap = cap;
-      }
-      c->fl_nest[c->fl_nest_count].node = f->node;
-      c->fl_nest[c->fl_nest_count].pseudo = tp;
-      c->fl_nest[c->fl_nest_count].style = s;
-      c->fl_nest[c->fl_nest_count].version = v;
-      c->fl_nest_count++;
-      return GLAY_OK;
-    }
+    /* Where its first letter is an outer block's ::first-letter's too, CSS Pseudo 4, 3.2 nests the two; both pinned browsers
+       have the innermost alone, which inherits nothing from the outer. */
+    glay__gen_fl_cancel(c);
     c->fl_style = s;
     c->fl_origin = f->style;
     c->fl_version = v;
@@ -4869,8 +4847,7 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
 
 /* `initial-letter` on box `b`. It applies to an inline-level box first-most in its block container
    (glay__inline_initial_applies()), and elsewhere its used value is `normal`, which is no refusal. An inline box, or a
-   ::first-letter (whose values letter_ready() checked), is an initial letter whose content, nested ::first-letters
-   among it, is its own paragraph (inline.c): its text, the inline boxes, atomic inlines, forced line breaks and ruby in
+   ::first-letter (whose values letter_ready() checked), is an initial letter whose content is its own paragraph (inline.c): its text, the inline boxes, atomic inlines, forced line breaks and ruby in
    it. An atomic inline is an atomic initial
    letter (CSS Inline 3, Initial Letter Layout: its box sized as usual but for its automatic block size, and placed as a
    letter), checked as one and marked for layout (glay__box_atomic_letter()). (A ::marker's `initial-letter` is markup's
