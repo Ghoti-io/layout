@@ -469,6 +469,7 @@ static void metrics_of(BlockLocal * l, size_t i) {
   const GLAY_Unit margin_under = under ? at->margin_block_start : at->margin_block_end;
   GLAY_Unit over;
   memset(m, 0, sizeof *m);
+  l->kids[i].fragment = f;
   m->inline_size = glay_unit_add(glay_unit_add(at->margin_inline_start, size.inline_size, &l->clamped), at->margin_inline_end, &l->clamped);
   over = under ? glay_unit_sub(size.block_size, b.first, &l->clamped) : b.first; /* the baseline, from the line-over edge */
   if (sc && sc->scroll_container && b.has_first) {
@@ -577,17 +578,19 @@ GLAY_Result glay__math_resize(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   return GLAY_OK;
 }
 
-/* Fit the box to its content where a glyph may have made that another size than was measured: one in a child, or a sign of the
-   box's own, which can only be narrower. What is of another size for another reason, as a child of a percentage of the width,
-   leaves the box as it is. */
+/* Fit the box to its content where a glyph may have made that another size than was measured: one in a child, a sign of the
+   box's own, which can only be narrower, or the kerning of a script, which no measure knows. What is of another size for
+   another reason, as a child of a percentage of the width, leaves the box as it is. */
 static GLAY_Result fit(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, GLAY_Error * error) {
   const GLAY_MathElement e = glay__box_math(l->box)->element;
+  const bool own = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT || e == GLAY_MATH_ELEMENT_ENCLOSE;
+  const bool kerned = (data->inl->math_extensions & GLAY_MATH_EXTENSION_KERN) &&
+                      (l->math_shape == GLAY_MATH_SHAPE_SUB_SUP || l->math_shape == GLAY_MATH_SHAPE_MULTI);
   bool child = false;
   for (size_t i = 0; i < l->atom_count && !child; i++) {
     child = l->held[i] && glay_layout_result_outputs(l->held[i])->math.resized;
   }
-  const bool own = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT || e == GLAY_MATH_ELEMENT_ENCLOSE;
-  return child || own ? glay__math_resize(data, step, l, content, child, error) : GLAY_OK;
+  return own || kerned || child ? glay__math_resize(data, step, l, content, child || kerned, error) : GLAY_OK;
 }
 
 GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {

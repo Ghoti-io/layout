@@ -61,6 +61,9 @@
 typedef struct GLAY_MathScriptBase {
   GLAY_MathBox box;
   bool large_op; ///< It is an embellished operator with the `largeop` property.
+  /** What the scripts right after it are moved by, beyond MathML Core: their font's `MathKern` (glay__math_cut_in()). The pair is as
+      wide as the two are where they stand. 0 without it. */
+  GLAY_Unit sub_kern, super_kern;
 } GLAY_MathScriptBase;
 
 /** The math content of a scripted element. The place of a script that the element does not have is 0. */
@@ -83,6 +86,7 @@ typedef struct GLAY_MathMulti {
   int64_t after;   ///< What the postscripts measured so far take, from the base's inline-end edge.
   int64_t extent;  ///< How far any postscript reaches past that edge, with the space after it.
   int64_t pre_at;  ///< Where the next prescript pair is placed.
+  bool post_placed; ///< The first postscript pair is, which alone stands at the base.
   int64_t post_at; ///< Where the next postscript pair is placed, from the base's inline-end edge.
 } GLAY_MathMulti;
 
@@ -112,5 +116,22 @@ void glay__math_multi_end(const GLAY_MathMulti * m, GLAY_MathScripts * out, bool
  */
 void glay__math_multi_place(GLAY_MathMulti * m, bool prescript, const GLAY_MathBox * sub, const GLAY_MathBox * super,
     GLAY_MathPlace * sub_place, GLAY_MathPlace * super_place, bool * clamped);
+
+/** One glyph that is all a base or a script is, or a box of another kind, which has no glyph and "kerning values of zero". */
+typedef struct GLAY_MathCut {
+  bool glyph_known;
+  GLAY_MathFont font;
+  uint32_t glyph;
+  GLAY_Unit down;            ///< How far the glyph's baseline is below that of its box.
+  GLAY_Unit ascent, descent; ///< Of the glyph's bounding box, or of the box; from the baseline of the box.
+} GLAY_MathCut;
+
+/**
+ * How far a script is moved toward its base or away from it (OpenType, "MathKernInfo table"): `rise` is the script's baseline
+ * above the base's, negative for a subscript, and `super` says which it is. The kerning of the two glyphs is added at each
+ * of two heights, the near edge of the script and that of the base, and the lesser sum is taken. `rtl`: the script is to the left of the
+ * base, whose left corners meet its right ones.
+ */
+GLAY_Unit glay__math_cut_in(const GLAY_MathCut * base, const GLAY_MathCut * script, GLAY_Unit rise, bool super, bool rtl, bool * clamped);
 
 #endif // GHOTI_IO_GLAY_MATH_SCRIPTS_INTERNAL_H

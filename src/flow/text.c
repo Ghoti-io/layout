@@ -48,7 +48,7 @@ GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry *
     const char * name;
   } names[] = {
 #define P(field, name) {offsetof(GLAY_TextProps, field), name}
-      P(font_feature_settings, "font-feature-settings"), P(font_kerning, "font-kerning"),
+      P(font_feature_settings, "font-feature-settings"), P(font_kerning, "font-kerning"), P(math_depth, "math-depth"),
       P(font_language_override, "font-language-override"), P(font_optical_sizing, "font-optical-sizing"),
       P(font_size_adjust, "font-size-adjust"), P(font_synthesis_weight, "font-synthesis-weight"),
       P(font_synthesis_style, "font-synthesis-style"), P(font_synthesis_small_caps, "font-synthesis-small-caps"),
@@ -783,6 +783,14 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   for (size_t i = 0; i < alternate_count; i++) {
     feature(fs, alternates[i].tag, alternates[i].value);
   }
+  /* Not CSS's: the forms for scripts, and for scripts of scripts from the second level on (OpenType, "ssty"). The author's
+     settings below may take them away, as in Firefox. */
+  if (t->ssty) {
+    double depth = 0;
+    if (number(glay__value_single(root(s, t->math_depth)), &depth) && depth >= 1) {
+      feature(fs, GFNT_TAG('s', 's', 't', 'y'), depth >= 2 ? 2 : 1);
+    }
+  }
   /* font-feature-settings (#font-feature-settings-prop): `normal`, or a list of [<string> <integer>?|on|off]. */
   v = root(s, t->font_feature_settings);
   if (v && v->kind == GMARK_CSS_VAL_LIST) {
@@ -1029,10 +1037,10 @@ static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Compu
     const GFNT_ShapeFeature ** out, size_t * count, GLAY_Error * error) {
   Features fs;
   const GMARK_CSS_Value * v = root(s, t->font_feature_settings);
-  /* Room for a tag from every setting features_of() makes: four for letter-spacing, `kern`, five for
+  /* Room for a tag from every setting features_of() makes: four for letter-spacing, `kern`, `ssty`, five for
      `font-variant-ligatures: none`, one for each keyword_features[] entry, each alternate and each entry of
      font-feature-settings. */
-  fs.cap = 10 + sizeof keyword_features / sizeof keyword_features[0] + alternate_count +
+  fs.cap = 11 + sizeof keyword_features / sizeof keyword_features[0] + alternate_count +
            (v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 0);
   fs.n = 0;
   if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {

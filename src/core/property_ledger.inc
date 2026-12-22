@@ -517,7 +517,7 @@
 {"mask-repeat", "css-masking", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"mask-size", "css-masking", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"mask-type", "css-masking", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
-{"math-depth", "mathml-core", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "it changes the computed font-size, which is markup's"},
+{"math-depth", "mathml-core", GLAY_PROPERTY_INLINE, "8.18", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "it changes the computed font-size, which is markup's; text reads it where the caller asks for the font's forms for scripts"},
 {"math-shift", "mathml-core", GLAY_PROPERTY_LAYOUT, "8.7", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "MathML Core layout, its own mode (Corey, 2026-12-05)"},
 {"math-style", "mathml-core", GLAY_PROPERTY_LAYOUT, "8.7", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "MathML Core layout, its own mode (Corey, 2026-12-05)"},
 {"max-block-size", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},

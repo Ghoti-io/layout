@@ -51,7 +51,7 @@ const GLAY_MathBox SUB = box(40, 30, 12, 24, 8);
 const GLAY_MathBox SUPER = box(30, 26, 10, 22, 6);
 
 GLAY_MathScriptBase a_base(bool large_op = false) {
-  return {box(100, 50, 20, 45, 15, 7), large_op};
+  return {box(100, 50, 20, 45, 15, 7), large_op, {}, {}};
 }
 
 GLAY_MathConstants plain() {
@@ -374,7 +374,7 @@ TEST(MathScripts, ARealFontFromItsTablesToItsPlaces) {
   };
   GLAY_MathGlyph g;
   const GLAY_MathBox sub = glyph(0x1D465, &g), super = glyph('2', &g);
-  GLAY_MathScriptBase base{glyph(0x1D453, &g), false};
+  GLAY_MathScriptBase base{glyph(0x1D453, &g), false, {}, {}};
   const double base_up = px_of(base.box.ascent), base_down = px_of(base.box.descent), sub_up = px_of(sub.ascent);
   EXPECT_EQ(base_up, 711);
   EXPECT_EQ(base_down, 225);
@@ -456,7 +456,7 @@ TEST(MathScripts, OnePairOfPostscriptsIsMsubsup) {
   const auto any = [&](int least, int most) { return glay_unit_from_raw(std::uniform_int_distribution<int>(least, most)(rng), &clamped); };
   const auto any_box = [&] { return GLAY_MathBox{any(0, 9000), any(-900, 9000), any(-900, 9000), any(-900, 9000), any(-900, 9000), any(0, 900)}; };
   for (int i = 0; i < 5000; i++) {
-    const GLAY_MathScriptBase base{any_box(), i % 3 == 0};
+    const GLAY_MathScriptBase base{any_box(), i % 3 == 0, {}, {}};
     const GLAY_MathBox sub = any_box(), super = any_box();
     GLAY_MathConstants c{};
     for (GLAY_Unit * k : {&c.subscript_shift_down, &c.subscript_top_max, &c.subscript_baseline_drop_min, &c.superscript_shift_up,
@@ -495,7 +495,7 @@ TEST(MathScripts, AnyNumbersAreTheTextsStepsAndSaturate) {
              &c.superscript_bottom_max_with_subscript, &c.space_after_script}) {
       *k = any();
     }
-    const GLAY_MathScriptBase base{any_box(), (rng() & 1) != 0};
+    const GLAY_MathScriptBase base{any_box(), (rng() & 1) != 0, {}, {}};
     std::vector<Pair> pairs;
     for (uint32_t n = rng() % 5; n; n--) {
       pairs.push_back({(rng() & 1) != 0, any_box(), any_box()});

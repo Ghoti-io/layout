@@ -302,5 +302,6 @@ corner-start-end-shape	not-a-length	not-a-length
 corner-start-start-shape	not-a-length	not-a-length
 corner-top-left-shape	not-a-length	not-a-length
 corner-top-right-shape	not-a-length	not-a-length
+math-depth	not-a-length	not-a-length
 math-shift	not-a-length	not-a-length
 math-style	not-a-length	not-a-length

@@ -7,11 +7,11 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | --- | --- |
 | In the pin | 824 |
 | layout | 284 |
-| inline (layout-inline's) | 71 |
+| inline (layout-inline's) | 72 |
 | paint (layout-paint's) | 155 |
-| none | 139 |
+| none | 138 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 300 |
+| implemented | 301 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -525,7 +525,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `mask-repeat` | css-masking | paint | - | 5b |  |  |  |
 | `mask-size` | css-masking | paint | - | 5b |  | yes |  |
 | `mask-type` | css-masking | paint | - | 5b |  |  |  |
-| `math-depth` | mathml-core | none | - | - |  |  | it changes the computed font-size, which is markup's |
+| `math-depth` | mathml-core | inline | 8.18 | - | implemented (not-a-length, not-a-length) |  | it changes the computed font-size, which is markup's; text reads it where the caller asks for the font's forms for scripts |
 | `math-shift` | mathml-core | layout | 8.7 | - | implemented (not-a-length, not-a-length) |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `math-style` | mathml-core | layout | 8.7 | - | implemented (not-a-length, not-a-length) |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `max-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |

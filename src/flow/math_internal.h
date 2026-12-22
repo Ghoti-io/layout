@@ -71,6 +71,7 @@ typedef struct GLAY_MathKid {
   /** It is an embellished operator, and these are its properties: its core operator's, with the form of its own place. */
   bool embellished;
   GLAY_MathOperatorProperties op; ///< Meant only where `embellished`.
+  const GLAY_Fragment * fragment; ///< What it was laid out as; NULL in a measure.
   GLAY_MathPlace place; ///< What the arrange function sets: where its margin box goes in the math content box.
 } GLAY_MathKid;
 
@@ -222,6 +223,12 @@ void glay__math_constructions_free(struct GLAY_InlineEnv * inl);
 /** Whether `box` holds the text of a token, which is on one line however wide it is: a token, or an anonymous block box
     in one. */
 bool glay__math_text_owner(const GLAY_Box * box);
+
+/** The glyph that is all the text of the token `f` is of, or the one form of an operator that is drawn in place of its text, and the
+    font it is set in. `*down`: how far its baseline is below the token's, as an operator is drawn with its center on that of its
+    target. `*found` false: a box of another kind, or more text than that. */
+GLAY_Result glay__math_glyph_of(const GLAY_Fragment * f, const GLAY_Allocator * a, bool * found, GLAY_MathFont * font, uint32_t * glyph,
+    GLAY_Unit * down, bool * clamped, GLAY_Error * error);
 
 /** What an element of the MathML namespace is laid out as. An unknown one is a row, as are `math` and the grouping
     elements (MathML Core, "Unknown elements"). */

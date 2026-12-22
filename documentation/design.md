@@ -512,7 +512,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.17 to 8.20 | |
+| MathML beyond Core: line breaking in formulas, elementary math, `maction` with `selection` | 8.17, 8.19, 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -548,7 +548,7 @@ Step 8 is owned in the same way:
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
-| 8.17 to 8.20 | line breaking in formulas; `ssty` and `MathKern`; elementary math; `maction` with `selection` |
+| 8.17, 8.19, 8.20 | line breaking in formulas; elementary math; `maction` with `selection` |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7035,6 +7035,20 @@ as narrow as the one drawn (`glay__math_resize()`, above).
 base, which for a stretched operator is that of its glyph. An italic correction moves the
 subscript of a large operator back and the superscript of any other base on. `math-shift` picks the
 lower of the two shifts of a superscript.
+
+*Finer spacing of scripts*, which Core does not have, is what a caller asks for in `GLAY_ContextOptions::math_extensions`:
+
+- `GLAY_MATH_EXTENSION_SSTY` sets the text of a token at `math-depth` 1 with OpenType's feature `ssty` at 1 and from depth 2
+  on at 2, whose glyphs are drawn for that size. It comes before `font-feature-settings`, which can take it away. Firefox does so
+  always and Chromium never. A stretched operator is made from its character's own glyph.
+- `GLAY_MATH_EXTENSION_KERN` cuts scripts into their base by the font's `MathKernInfo`, which neither browser reads.
+  The rises are Core's. Then the kerning of the two glyphs is added at the near edge of the script and at that of the base, and
+  the lesser sum moves the script (`glay__math_cut_in()`). A base or script that is not one glyph is a box, which has none, as
+  OpenType allows; so is one that does not stand on its own baseline (contained, scrolling or in another writing mode). The
+  larger form of an operator is one glyph, one made of parts is not, and the heights are above the baseline of the glyph,
+  which is not its box's where the operator is centered on the axis. Only the pair right after the base has it, for the chapter has no rule for scripts before one; right-to-left, the left
+  corners of the base meet the right ones of the script. The element is as wide as the pair where it stands. No measure
+  knows that, and `glay__math_resize()` makes the box so.
 
 **Limits** (`munder`, `mover`, `munderover`) are centered on their base. The text moves those of a
 large operator by half its italic correction; neither browser does, and none is moved

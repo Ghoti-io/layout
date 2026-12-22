@@ -124,12 +124,18 @@ struct Construction {
   int italic = 0;
 };
 
+/** The kerning of one glyph at one corner: `values` has one more than `heights`. */
+struct Kern {
+  std::vector<int> heights, values;
+};
+
 struct Font {
   std::vector<Glyph> glyphs{Glyph{}};
   bool math = false;
   std::vector<int> constants;     // 56 of them, or none: a MathConstants offset of 0
   std::map<uint32_t, int> italic; // MathItalicsCorrectionInfo
   std::map<uint32_t, int> accent; // MathTopAccentAttachment
+  std::map<uint32_t, std::map<int, Kern>> kerns; // MathKernInfo: by glyph and corner, in the order of the record
   bool variants = false;          // a MathVariants
   int overlap = 0;                // minConnectorOverlap
   std::vector<Construction> constructions;
@@ -137,6 +143,7 @@ struct Font {
   std::map<uint32_t, uint32_t> rtlm; // a GSUB with this feature: a glyph and its variant
   std::string rtlm_script = "math";  // the one script it is under
   size_t rtlm_cut = 0;               // when not 0: GSUB ends after this many bytes
+  std::map<uint32_t, std::vector<uint32_t>> ssty; // in place of `rtlm`: a GSUB with this feature, a glyph's alternates
   bool os2 = false, post = false;
   int x_height = 0, subscript = 0, superscript = 0, underline = 0;
 
@@ -207,7 +214,7 @@ struct Font {
         }
       }
     }
-    if (!italic.empty() || !accent.empty()) {
+    if (!italic.empty() || !accent.empty() || !kerns.empty()) {
       const size_t at = t.size();
       t.put16(6, at);
       for (int i = 0; i < 4; i++) {
@@ -220,6 +227,33 @@ struct Font {
       if (!accent.empty()) {
         t.put16(at + 2, t.size() - at);
         t.add(values(accent));
+      }
+      if (!kerns.empty()) {
+        const size_t info = t.size();
+        std::vector<uint32_t> ids;
+        size_t record = info + 4;
+        t.put16(at + 6, info - at);
+        t.u16(0);
+        t.u16(static_cast<int64_t>(kerns.size()));
+        for (size_t i = 0; i < 4 * kerns.size(); i++) {
+          t.u16(0);
+        }
+        for (const auto & [g, corners] : kerns) {
+          ids.push_back(g);
+          for (const auto & [corner, k] : corners) {
+            t.put16(record + 2 * static_cast<size_t>(corner), t.size() - info);
+            t.u16(static_cast<int64_t>(k.heights.size()));
+            for (const std::vector<int> * list : {&k.heights, &k.values}) {
+              for (int v : *list) {
+                t.u16(v);
+                t.u16(0);
+              }
+            }
+          }
+          record += 8;
+        }
+        t.put16(info, t.size() - info);
+        t.add(coverage(ids));
       }
     }
     if (variants) {
@@ -262,6 +296,48 @@ struct Font {
     if (cut) {
       t.b.resize(cut);
     }
+    return t;
+  }
+
+  // One script, `DFLT`, and one feature of one lookup of alternates (type 3).
+  Bytes ssty_table() const {
+    Bytes t;
+    std::vector<uint32_t> ids;
+    const auto tag = [&](const std::string & s) {
+      for (char c : s) {
+        t.u8(static_cast<uint8_t>(c));
+      }
+    };
+    t.u32(0x00010000);
+    for (int v : {10, 30, 44, 1}) {
+      t.u16(v);
+    }
+    tag("DFLT");
+    for (int v : {8, 4, 0, 0, 0xFFFF, 1, 0, 1}) {
+      t.u16(v);
+    }
+    tag("ssty");
+    for (int v : {8, 0, 1, 0, 1, 4, 3, 0, 1, 8, 1}) {
+      t.u16(v);
+    }
+    const size_t at = t.size() - 2; // the subtable, whose format was the last number
+    t.u16(0);
+    t.u16(static_cast<int64_t>(ssty.size()));
+    const size_t sets = t.size();
+    for (size_t i = 0; i < ssty.size(); i++) {
+      t.u16(0);
+    }
+    size_t i = 0;
+    for (const auto & [from, to] : ssty) {
+      ids.push_back(from);
+      t.put16(sets + 2 * i++, t.size() - at);
+      t.u16(static_cast<int64_t>(to.size()));
+      for (uint32_t g : to) {
+        t.u16(g);
+      }
+    }
+    t.put16(at + 2, t.size() - at);
+    t.add(coverage(ids));
     return t;
   }
 
@@ -408,6 +484,9 @@ struct Font {
     }
     if (!rtlm.empty()) {
       tables["GSUB"] = gsub_table();
+    }
+    if (!ssty.empty()) {
+      tables["GSUB"] = ssty_table();
     }
     Bytes out;
     size_t at = 12 + 16 * tables.size();

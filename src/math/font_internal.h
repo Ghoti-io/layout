@@ -181,4 +181,19 @@ GLAY_Result glay__math_glyph_read(const GLAY_MathFont * font, uint32_t glyph, bo
 GLAY_Result glay__math_glyph_for_char(const GLAY_MathFont * font, uint32_t c, bool rtl, bool * found, uint32_t * glyph,
     GLAY_Error * error);
 
+/** A corner of a glyph, as `MathKernInfo` has them. */
+typedef enum GLAY_MathCorner {
+  GLAY_MATH_CORNER_TOP_RIGHT = 0,
+  GLAY_MATH_CORNER_TOP_LEFT,
+  GLAY_MATH_CORNER_BOTTOM_RIGHT,
+  GLAY_MATH_CORNER_BOTTOM_LEFT
+} GLAY_MathCorner;
+
+/**
+ * The kerning the font has for `glyph` at `corner`, at `height` above the glyph's baseline (OpenType, "MathKern table"): of
+ * the ranges its heights divide, the one that holds `height`, its lower end with it. 0 where the font has none, or none that
+ * can be read.
+ */
+GLAY_Unit glay__math_kern_at(const GLAY_MathFont * font, uint32_t glyph, GLAY_MathCorner corner, GLAY_Unit height, bool * clamped);
+
 #endif // GHOTI_IO_GLAY_MATH_FONT_INTERNAL_H

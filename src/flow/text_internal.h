@@ -53,6 +53,8 @@ typedef struct GLAY_TextProps {
       wrap_inside;
   GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position, writing_mode,
       text_emphasis_skip;
+  GMARK_CSS_Property_Id math_depth;
+  bool ssty; ///< Text at a `math-depth` above 0 is set in the font's `ssty` forms (::GLAY_MATH_EXTENSION_SSTY).
   GMARK_CSS_Property_Id text_combine_upright, inline_sizing, text_fit, hanging_punctuation;
 } GLAY_TextProps;
 

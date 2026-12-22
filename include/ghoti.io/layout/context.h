@@ -191,6 +191,17 @@ typedef struct GLAY_Fonts {
  * renderer; this library's design document has them.
  */
 #define GLAY_MATH_EXTENSION_MENCLOSE ((uint32_t)1 << 0)
+/**
+ * @brief Text at a `math-depth` of 1 is set in the font's forms for scripts, and from 2 on in those for scripts of scripts:
+ * OpenType's feature `ssty` with that value, which `font-feature-settings` may set in turn. MathML Core does not name the
+ * feature, whose glyphs are of other widths. Firefox does this and Chromium does not.
+ */
+#define GLAY_MATH_EXTENSION_SSTY ((uint32_t)1 << 1)
+/**
+ * @brief Scripts are cut into their base by the font's `MathKernInfo` table, as OpenType's `MATH` chapter has it. MathML Core does not
+ * read that table, and neither do Chromium and Firefox.
+ */
+#define GLAY_MATH_EXTENSION_KERN ((uint32_t)1 << 2)
 
 /** @brief What a context is made with. Start from glay_context_options_default(). */
 typedef struct GLAY_ContextOptions {

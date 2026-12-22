@@ -267,7 +267,7 @@ property	image-orientation	layout	3	5	it swaps the natural width and height of a
 property	image-resolution	layout	3	5	it scales the natural size
 property	object-view-box	layout	3	5	it changes the natural size
 property	empty-cells	paint	-	7.PT2
-property	math-depth	none	-	-	it changes the computed font-size, which is markup's
+property	math-depth	inline	8.18	-	it changes the computed font-size, which is markup's; text reads it where the caller asks for the font's forms for scripts
 property	text-rendering	paint	-	5	a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it
 property	pointer-events	none	-	-	hit testing is the caller's
 property	paint-order	paint	-	5b	HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it

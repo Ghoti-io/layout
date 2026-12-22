@@ -69,6 +69,12 @@ static int64_t italic_correction(const GLAY_MathScriptBase * base) {
   return base->large_op ? 0 : raw(base->box.italic_correction);
 }
 
+/* The wider of the pair that stands at the base, each from there. */
+static int64_t cut_size(const GLAY_MathScriptBase * base, const GLAY_MathBox * sub, const GLAY_MathBox * super) {
+  const int64_t s = sub ? raw(sub->inline_size) + raw(base->sub_kern) : 0, t = super ? raw(super->inline_size) + raw(base->super_kern) : 0;
+  return !sub ? t : !super ? s : max_of(s, t);
+}
+
 /* The wider of a pair. */
 static int64_t pair_size(const GLAY_MathBox * sub, const GLAY_MathBox * super) {
   if (!sub || !super) {
@@ -139,9 +145,12 @@ void glay__math_multi_measure(
     m->before += space + pair_size(sub, super);
     return;
   }
-  raise_to(&m->extent, m->after + pair_size(sub, super) + space, !m->has_post);
-  m->has_post = true;
-  m->after += pair_size(sub, super) + space;
+  {
+    const int64_t size = m->has_post ? pair_size(sub, super) : cut_size(&m->base, sub, super);
+    raise_to(&m->extent, m->after + size + space, !m->has_post);
+    m->has_post = true;
+    m->after += size + space;
+  }
 }
 
 /* `extent` is how far the content reaches past the base's inline-end edge. */
@@ -185,7 +194,15 @@ void glay__math_multi_place(GLAY_MathMulti * m, bool prescript, const GLAY_MathB
     const int64_t at = m->before + raw(m->base.box.inline_size) + m->post_at;
     sub_at = at - large_op_italic_correction(&m->base);
     super_at = at + italic_correction(&m->base);
-    m->post_at += size + space;
+    if (m->post_placed) {
+      m->post_at += size + space;
+    }
+    else {
+      sub_at += raw(m->base.sub_kern);
+      super_at += raw(m->base.super_kern);
+      m->post_placed = true;
+      m->post_at += cut_size(&m->base, sub, super) + space;
+    }
   }
   memset(sub_place, 0, sizeof *sub_place);
   memset(super_place, 0, sizeof *super_place);
@@ -207,4 +224,22 @@ void glay__math_sub_sup(const GLAY_MathScriptBase * base, const GLAY_MathBox * s
   /* Not at least the base's size, unlike `mmultiscripts`: it is a sum, and a script's margins may make it less. */
   finish(&m, m.extent, out, clamped);
   glay__math_multi_place(&m, false, sub, super, &out->sub, &out->super, clamped);
+}
+
+/* The kerning of a glyph at a height above the baseline of its box; a box has none. */
+static int64_t kern_of(const GLAY_MathCut * c, GLAY_MathCorner corner, int64_t height, bool * clamped) {
+  return c->glyph_known ? raw(glay__math_kern_at(&c->font, c->glyph, corner, glay_unit_from_raw(height + raw(c->down), clamped), clamped)) : 0;
+}
+
+GLAY_Unit glay__math_cut_in(const GLAY_MathCut * base, const GLAY_MathCut * script, GLAY_Unit rise, bool super, bool rtl, bool * clamped) {
+  const GLAY_MathCorner of_base = super ? (rtl ? GLAY_MATH_CORNER_TOP_LEFT : GLAY_MATH_CORNER_TOP_RIGHT)
+                                        : (rtl ? GLAY_MATH_CORNER_BOTTOM_LEFT : GLAY_MATH_CORNER_BOTTOM_RIGHT);
+  const GLAY_MathCorner of_script = super ? (rtl ? GLAY_MATH_CORNER_BOTTOM_RIGHT : GLAY_MATH_CORNER_BOTTOM_LEFT)
+                                          : (rtl ? GLAY_MATH_CORNER_TOP_RIGHT : GLAY_MATH_CORNER_TOP_LEFT);
+  /* "At the bottom of the superscript-glyph bounding box" and "at the top of the base-glyph bounding box"; for a subscript, at
+     its top and at the bottom of the base. Each is from the baseline of the box asked. */
+  const int64_t near = super ? -raw(script->descent) : raw(script->ascent), edge = super ? raw(base->ascent) : -raw(base->descent);
+  const int64_t one = kern_of(base, of_base, raw(rise) + near, clamped) + kern_of(script, of_script, near, clamped);
+  const int64_t two = kern_of(base, of_base, edge, clamped) + kern_of(script, of_script, edge - raw(rise), clamped);
+  return glay_unit_from_raw(one < two ? one : two, clamped);
 }

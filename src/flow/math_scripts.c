@@ -86,7 +86,10 @@ GLAY_MathShape glay__math_scripts_shape(const GLAY_FlowProps * props, const GLAY
 /* ---- the layouts ---- */
 
 static GLAY_MathScriptBase base_of(const GLAY_MathKid * kid) {
-  const GLAY_MathScriptBase base = {kid->metrics, kid->embellished && kid->op.largeop};
+  GLAY_MathScriptBase base;
+  memset(&base, 0, sizeof base);
+  base.box = kid->metrics;
+  base.large_op = kid->embellished && kid->op.largeop;
   return base;
 }
 
@@ -145,15 +148,78 @@ static GLAY_Result under_over(GLAY_MathArrangement * m, const GLAY_MathConstants
   return GLAY_OK;
 }
 
+/* What a base or a script is to the kerning: its glyph, or a box. */
+static GLAY_Result cut_of(const GLAY_MathArrangement * m, const GLAY_MathKid * kid, GLAY_MathCut * out, GLAY_Error * error) {
+  const GLAY_Fragment * f = kid->fragment;
+  const GLAY_FragmentScroll * scroll = f ? glay_fragment_scroll(f) : NULL;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  out->ascent = kid->metrics.ink_ascent;
+  out->descent = kid->metrics.ink_descent;
+  /* One whose own baseline is not what it stands on, for containment, for its writing mode or because it scrolls, is a box. */
+  if (f && glay_fragment_baselines(f).has_first && !(scroll && scroll->scroll_container) &&
+      glay_fragment_flow(f)->writing_mode == gmark_css_computed_flow(m->style).writing_mode &&
+      (r = glay__math_glyph_of(f, m->allocator, &out->glyph_known, &out->font, &out->glyph, &out->down, m->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (out->glyph_known) {
+    GLAY_MathGlyph g;
+    bool found = false;
+    if ((r = glay__math_glyph_read(&out->font, out->glyph, &found, &g, m->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    out->glyph_known = found;
+    if (found) {
+      out->ascent = glay_unit_sub(g.ascent, out->down, m->clamped);
+      out->descent = glay_unit_add(g.descent, out->down, m->clamped);
+    }
+  }
+  return GLAY_OK;
+}
+
+/* The kerning of the scripts at the base, whose rises are known. Only a layout knows the glyphs; a script that is NULL has none. */
+static GLAY_Result kern(const GLAY_MathArrangement * m, const GLAY_MathKid * sub, const GLAY_MathKid * super, const GLAY_MathScripts * at,
+    GLAY_MathScriptBase * base, GLAY_Error * error) {
+  const bool rtl = gmark_css_computed_flow(m->style).direction == GMARK_CSS_DIRECTION_RTL;
+  GLAY_MathCut b, s;
+  GLAY_Result r;
+  if (!(m->inl->math_extensions & GLAY_MATH_EXTENSION_KERN) || m->pass != GLAY_MATH_PASS_LAYOUT) {
+    return GLAY_OK;
+  }
+  if ((r = cut_of(m, &m->kids[0], &b, error)) != GLAY_OK) {
+    return r;
+  }
+  if (sub) {
+    if ((r = cut_of(m, sub, &s, error)) != GLAY_OK) {
+      return r;
+    }
+    base->sub_kern = glay__math_cut_in(&b, &s, at->sub.rise, false, rtl, m->clamped);
+  }
+  if (super) {
+    if ((r = cut_of(m, super, &s, error)) != GLAY_OK) {
+      return r;
+    }
+    base->super_kern = glay__math_cut_in(&b, &s, at->super.rise, true, rtl, m->clamped);
+  }
+  return GLAY_OK;
+}
+
 /* `msub`, `msup`, `msubsup`, and the three above where their limits have moved. */
-static void sub_sup(GLAY_MathArrangement * m, const GLAY_MathConstants * c) {
+static GLAY_Result sub_sup(GLAY_MathArrangement * m, const GLAY_MathConstants * c, GLAY_Error * error) {
   const GLAY_MathElement e = glay__box_math(m->box)->element;
-  const GLAY_MathScriptBase base = base_of(&m->kids[0]);
+  GLAY_MathScriptBase base = base_of(&m->kids[0]);
   GLAY_MathKid * sub = e == GLAY_MATH_ELEMENT_SUP || e == GLAY_MATH_ELEMENT_OVER ? NULL : &m->kids[1];
   GLAY_MathKid * super = e == GLAY_MATH_ELEMENT_SUB || e == GLAY_MATH_ELEMENT_UNDER ? NULL : &m->kids[m->count - 1];
   GLAY_MathScripts out;
-  glay__math_sub_sup(&base, sub ? &sub->metrics : NULL, super ? &super->metrics : NULL, c, glay__math_shift_compact(m->props, m->style), &out,
-      m->clamped);
+  GLAY_Result r;
+  /* The kerning asks how high the scripts are, and moves them along the line alone. */
+  for (int kerned = 0; kerned < 2; kerned++) {
+    glay__math_sub_sup(&base, sub ? &sub->metrics : NULL, super ? &super->metrics : NULL, c, glay__math_shift_compact(m->props, m->style),
+        &out, m->clamped);
+    if (!kerned && (r = kern(m, sub, super, &out, &base, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   m->content = out.box;
   m->kids[0].place = out.base;
   if (sub) {
@@ -162,20 +228,28 @@ static void sub_sup(GLAY_MathArrangement * m, const GLAY_MathConstants * c) {
   if (super) {
     super->place = out.super;
   }
+  return GLAY_OK;
 }
 
-static void multi(GLAY_MathArrangement * m, const GLAY_MathConstants * c) {
-  const GLAY_MathScriptBase base = base_of(&m->kids[0]);
+static GLAY_Result multi(GLAY_MathArrangement * m, const GLAY_MathConstants * c, GLAY_Error * error) {
+  GLAY_MathScriptBase base = base_of(&m->kids[0]);
   const size_t at = separator(m->inl, m->kids, m->count);
   GLAY_MathMulti s;
   GLAY_MathScripts out;
-  glay__math_multi_begin(&s, &base, c, glay__math_shift_compact(m->props, m->style));
-  for (size_t i = 1; i + 1 < m->count; i += i == at ? 1 : 2) {
-    if (i != at) {
-      glay__math_multi_measure(&s, i > at, &m->kids[i].metrics, &m->kids[i + 1].metrics);
+  GLAY_Result r;
+  for (int kerned = 0; kerned < 2; kerned++) {
+    glay__math_multi_begin(&s, &base, c, glay__math_shift_compact(m->props, m->style));
+    for (size_t i = 1; i + 1 < m->count; i += i == at ? 1 : 2) {
+      if (i != at) {
+        glay__math_multi_measure(&s, i > at, &m->kids[i].metrics, &m->kids[i + 1].metrics);
+      }
+    }
+    glay__math_multi_end(&s, &out, m->clamped);
+    /* The first pair after the base alone stands at it. OpenType has no rule for the scripts before one. */
+    if (!kerned && at > 1 && (r = kern(m, &m->kids[1], &m->kids[2], &out, &base, error)) != GLAY_OK) {
+      return r;
     }
   }
-  glay__math_multi_end(&s, &out, m->clamped);
   m->content = out.box;
   m->kids[0].place = out.base;
   if (at < m->count) {
@@ -186,6 +260,7 @@ static void multi(GLAY_MathArrangement * m, const GLAY_MathConstants * c) {
       glay__math_multi_place(&s, i > at, &m->kids[i].metrics, &m->kids[i + 1].metrics, &m->kids[i].place, &m->kids[i + 1].place, m->clamped);
     }
   }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error) {
@@ -202,10 +277,7 @@ GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * er
     return under_over(m, &c, error);
   }
   if (m->shape == GLAY_MATH_SHAPE_MULTI) {
-    multi(m, &c);
+    return multi(m, &c, error);
   }
-  else {
-    sub_sup(m, &c);
-  }
-  return GLAY_OK;
+  return sub_sup(m, &c, error);
 }

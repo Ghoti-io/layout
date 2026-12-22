@@ -70,7 +70,7 @@ enum Kind { ORDINARY, LARGE, STRETCHY };
 
 GLAY_MathUnderOverIn children(const GLAY_MathBox * under, const GLAY_MathBox * over, Kind kind = ORDINARY) {
   GLAY_MathUnderOverIn in{};
-  in.base = {box(100, 50, 20, 45, 15, 8), kind == LARGE};
+  in.base = {box(100, 50, 20, 45, 15, 8), kind == LARGE, {}, {}};
   in.base_stretchy_inline = kind == STRETCHY;
   in.under = under;
   in.over = over;
@@ -223,7 +223,7 @@ TEST(MathUnderOver, OrdinaryScriptsAreWhereABrowserHasThem) {
   c.accent_base_height = U(45);
   const GLAY_MathBox script = box(40, 30, 5, 30, 5);
   GLAY_MathUnderOverIn in{};
-  in.base = {box(60, 50, 15, 50, 15), false};
+  in.base = {box(60, 50, 15, 50, 15), false, {}, {}};
   in.under = in.over = &script;
   GLAY_MathUnderOver o = laid(in, c);
   EXPECT_EQ(px_of(o.under.rise) + 30, -33);
@@ -236,7 +236,7 @@ TEST(MathUnderOver, OrdinaryScriptsAreWhereABrowserHasThem) {
   EXPECT_EQ(px_of(o.box.descent), 60);
   EXPECT_EQ(px_of(o.over.rise) - 5, 50);
   EXPECT_EQ(px_of(o.box.ascent), 94);
-  in.base = {box(40, 30, -10, 30, -10), false};
+  in.base = {box(40, 30, -10, 30, -10), false, {}, {}};
   o = laid(in, c);
   EXPECT_EQ(px_of(o.over.rise) - 5, 45);
   EXPECT_EQ(px_of(o.box.ascent), 89);
@@ -329,7 +329,7 @@ TEST(MathUnderOver, ARealAccentFromItsTablesToItsPlace) {
   const GLAY_MathGlyph x = glyph(0x1D465), hat = glyph(0x302);
   const GLAY_MathBox over{hat.advance, hat.ascent, hat.descent, hat.ascent, hat.descent, hat.italic_correction};
   GLAY_MathUnderOverIn in{};
-  in.base = {{x.advance, x.ascent, x.descent, x.ascent, x.descent, x.italic_correction}, false};
+  in.base = {{x.advance, x.ascent, x.descent, x.ascent, x.descent, x.italic_correction}, false, {}, {}};
   in.over = &over;
   in.accent = true;
   const GLAY_MathUnderOver o = laid(in, c);
@@ -358,7 +358,7 @@ TEST(MathUnderOver, HalvesAreRoundedOnceAndHoldEveryChild) {
   const auto sizes = [&](int base, int italic, int under) {
     const GLAY_MathBox b{u(under), {}, {}, {}, {}, {}};
     GLAY_MathUnderOverIn in{};
-    in.base = {{u(base), {}, {}, {}, {}, u(italic)}, true};
+    in.base = {{u(base), {}, {}, {}, {}, u(italic)}, true, {}, {}};
     in.under = &b;
     const std::vector<int64_t> v = all(laid(in));
     return std::vector<int64_t>{v[0], v[5], v[6]};
@@ -399,7 +399,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
     const GLAY_MathBox under = any_box(), over = any_box();
     const uint32_t which = rng() % 3, kind = rng() % 4;
     GLAY_MathUnderOverIn in{};
-    in.base = {any_box(), (kind & 1) != 0};
+    in.base = {any_box(), (kind & 1) != 0, {}, {}};
     in.base_stretchy_inline = (kind & 2) != 0;
     in.under = which == 1 ? nullptr : &under;
     in.over = which == 2 ? nullptr : &over;

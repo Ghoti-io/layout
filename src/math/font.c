@@ -390,3 +390,33 @@ GLAY_Result glay__math_glyph_for_char(const GLAY_MathFont * font, uint32_t c, bo
   *found = r == GLAY_OK && *glyph != 0;
   return r;
 }
+
+GLAY_Unit glay__math_kern_at(const GLAY_MathFont * font, uint32_t glyph, GLAY_MathCorner corner, GLAY_Unit height, bool * clamped) {
+  static const GFNT_MathKernCorner corners[] = {GFNT_MATH_KERN_TOP_RIGHT, GFNT_MATH_KERN_TOP_LEFT, GFNT_MATH_KERN_BOTTOM_RIGHT,
+      GFNT_MATH_KERN_BOTTOM_LEFT};
+  const GFNT_MathKernCorner which = corners[corner];
+  size_t low = 0, high = 0;
+  bool present = false;
+  int32_t kern = 0;
+  if (gfnt_face_math_kern_count(font->face, glyph, which, &present, &high, NULL) != GFNT_OK || !present) {
+    return glay_unit_zero();
+  }
+  /* The heights are in increasing order: `low` becomes how many of them are not above this one. */
+  while (low < high) {
+    const size_t middle = low + (high - low) / 2;
+    int32_t at = 0;
+    if (gfnt_face_math_kern_height_at(font->face, font->variation, glyph, which, middle, &at, NULL) != GFNT_OK) {
+      return glay_unit_zero();
+    }
+    if (glay_unit_cmp(glay__math_scale(font, at, clamped), height) <= 0) {
+      low = middle + 1;
+    }
+    else {
+      high = middle;
+    }
+  }
+  if (gfnt_face_math_kern_value_at(font->face, font->variation, glyph, which, low, &kern, NULL) != GFNT_OK) {
+    return glay_unit_zero();
+  }
+  return glay__math_scale(font, kern, clamped);
+}
