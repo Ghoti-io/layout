@@ -796,10 +796,10 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
     fo.boxes = letter_room_box;
     fo.ctx = &lr_room;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
-    lr = glayinline_paragraph_layout_boxes(w->h->paragraph, &fo, &w->h->layout, &ie);
+    lr = glay__inline_lay_boxes(&w->b, w->h->paragraph, &fo, &w->h->layout, &ie);
   }
   else {
-    lr = glayinline_paragraph_layout(w->h->paragraph, GLAYINLINE_UNBOUNDED, &w->h->layout, &ie);
+    lr = glay__inline_lay(&w->b, w->h->paragraph, GLAYINLINE_UNBOUNDED, &w->h->layout, &ie);
   }
   if (lr != GLAYINLINE_OK) {
     r = glay__inline_to_glay(lr, &ie, error);
@@ -827,7 +827,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   fo.ctx = &lr_room;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   fo.start_byte = s;
-  if ((lr = glayinline_paragraph_layout_boxes(h->paragraph, &fo, &h->layout, &ie)) != GLAYINLINE_OK) {
+  if ((lr = glay__inline_lay_boxes(b, h->paragraph, &fo, &h->layout, &ie)) != GLAYINLINE_OK) {
     r = glay__inline_to_glay(lr, &ie, error);
     goto failed;
   }
@@ -839,7 +839,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
        line (it comes after a forced break, so no wrapping changes it). */
     glayinline_layout_free(&h->layout);
     h->laid_out = false;
-    if ((lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay(b, h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
       r = glay__inline_to_glay(lr, &ie, error);
       goto failed;
     }
@@ -1041,7 +1041,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     }
     h = L->h = L->para->h;
     L->para->h = NULL; /* the letter's to release (glay__inline_paragraph_free()) */
-    if ((lr = glayinline_paragraph_layout(h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay(b, h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
       return glay__inline_to_glay(lr, &ie, error);
     }
     h->laid_out = true;
@@ -1536,7 +1536,7 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     fo.start_byte = k == 0 ? first : start;
     fo.end_byte = end >= p->b.length ? 0 : end;
-    if ((lr = glayinline_paragraph_layout_boxes(h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay_boxes(&p->b, h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
       return glay__inline_to_glay(lr, &ie, error);
     }
     oh->laid_out = true;
@@ -1597,7 +1597,7 @@ static GLAY_Result letter_cut_hold(const GLAY_Allocator * a, Para * w, size_t k,
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   fo.start_byte = h->layout.lines[k].start;
   fo.end_byte = cut >= w->b.length ? 0 : cut;
-  if ((lr = glayinline_paragraph_layout_boxes(h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
+  if ((lr = glay__inline_lay_boxes(&w->b, h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
     return glay__inline_to_glay(lr, &ie, error);
   }
   oh->laid_out = true;
@@ -1715,7 +1715,7 @@ GLAY_Result glay__inline_letter_mark(Relay * x, Para * o, Para * lp, bool twin, 
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
     fo.start_byte = start;
     fo.end_byte = mp->h->mark_end >= mp->b.length ? 0 : mp->h->mark_end;
-    lr = glayinline_paragraph_layout_boxes(mp->h->paragraph, &fo, &mp->h->layout, &ie);
+    lr = glay__inline_lay_boxes(&mp->b, mp->h->paragraph, &fo, &mp->h->layout, &ie);
     if (lr == GLAYINLINE_OK) {
       mp->h->laid_out = true;
     }

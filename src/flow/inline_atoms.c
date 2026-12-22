@@ -582,6 +582,24 @@ void glay__inline_paragraph_made(Build * b, const GLAYINLINE_Paragraph * paragra
   }
 }
 
+GLAYINLINE_Result glay__inline_lay(const Build * b, GLAYINLINE_Paragraph * paragraph, double width, GLAYINLINE_Layout * out,
+    GLAYINLINE_Error * error) {
+  GLAYINLINE_Result r = glayinline_paragraph_layout(paragraph, width, out, error);
+  if (r == GLAYINLINE_OK && out->clamped) {
+    *b->clamped = true;
+  }
+  return r;
+}
+
+GLAYINLINE_Result glay__inline_lay_boxes(const Build * b, GLAYINLINE_Paragraph * paragraph, const GLAYINLINE_FlowOptions * options,
+    GLAYINLINE_Layout * out, GLAYINLINE_Error * error) {
+  GLAYINLINE_Result r = glayinline_paragraph_layout_boxes(paragraph, options, out, error);
+  if (r == GLAYINLINE_OK && out->clamped) {
+    *b->clamped = true;
+  }
+  return r;
+}
+
 GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const GLAYINLINE_InlineObject * ob, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);

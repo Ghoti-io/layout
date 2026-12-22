@@ -1701,6 +1701,13 @@ GLAY_Result glay__inline_atom_place_column(Build * b, const GLAY_InlineAtom * at
     it does, as any other length past its range is, and the build is flagged. */
 void glay__inline_paragraph_made(Build * b, const GLAYINLINE_Paragraph * paragraph);
 
+/** glayinline_paragraph_layout() and glayinline_paragraph_layout_boxes(), the build flagged where the lines go past the end of the
+    paragraph's grid and are put at it. */
+GLAYINLINE_Result glay__inline_lay(const Build * b, GLAYINLINE_Paragraph * paragraph, double width, GLAYINLINE_Layout * out,
+    GLAYINLINE_Error * error);
+GLAYINLINE_Result glay__inline_lay_boxes(const Build * b, GLAYINLINE_Paragraph * paragraph, const GLAYINLINE_FlowOptions * options,
+    GLAYINLINE_Layout * out, GLAYINLINE_Error * error);
+
 /** Add the fragment of the atomic inline whose object run `run` is to `line_builder`, where layout-inline put it. */
 GLAY_Result glay__inline_atom_on_line(Build * b, const GLAYINLINE_TextSpan * spans, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);

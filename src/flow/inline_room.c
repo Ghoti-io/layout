@@ -372,7 +372,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
     f->top = top;
   }
   if (!f) {
-    if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay_boxes(&o->b, o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
       return flow_failed(room, lr, &ie, error);
     }
     o->h->laid_out = true;
@@ -390,7 +390,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
       return flow_failed(room, lr, &ie, error);
     }
     if (stop >= f->b.length || stop <= room->from) {
-      if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &fo, &f->h->layout, &ie)) != GLAYINLINE_OK) {
+      if ((lr = glay__inline_lay_boxes(&f->b, f->h->paragraph, &fo, &f->h->layout, &ie)) != GLAYINLINE_OK) {
         return flow_failed(room, lr, &ie, error);
       }
       f->h->laid_out = true;
@@ -402,7 +402,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
       ff.line_ends = NULL;
       ff.line_end_count = 0;
       f->end_byte = stop;
-      if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
+      if ((lr = glay__inline_lay_boxes(&f->b, f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
         return flow_failed(room, lr, &ie, error);
       }
       f->h->laid_out = true;
@@ -440,7 +440,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
       o->line_base = fo.line_base;
       o->hyph_before = fo.hyphenated_lines_before;
       o->after_break = f->h->layout.line_count && f->h->layout.lines[f->h->layout.line_count - 1].last;
-      if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
+      if ((lr = glay__inline_lay_boxes(&o->b, o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
         return flow_failed(room, lr, &ie, error);
       }
       o->h->laid_out = true;
@@ -526,7 +526,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     /* No GLAYINLINE_FlowOptions::hyphenated_lines_before: the line ends where the paragraph, under its
        hyphenate-limit-lines, ended it, and a count could only forbid that end, which the paragraph already kept. */
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
-    if ((lr = glayinline_paragraph_layout_boxes(fh->paragraph, &fo, &fh->layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay_boxes(&p->b, fh->paragraph, &fo, &fh->layout, &ie)) != GLAYINLINE_OK) {
       glay__inline_holder_release(fh);
       return glay__inline_to_glay(lr, &ie, error);
     }
@@ -618,7 +618,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
       return glay__inline_to_glay(lr, &ie, error);
     }
     glay__inline_paragraph_made(&p->b, plain);
-    if ((lr = glayinline_paragraph_layout_boxes(plain, &fo, &plain_layout, &ie)) != GLAYINLINE_OK) {
+    if ((lr = glay__inline_lay_boxes(&p->b, plain, &fo, &plain_layout, &ie)) != GLAYINLINE_OK) {
       glayinline_paragraph_free(plain);
       return glay__inline_to_glay(lr, &ie, error);
     }

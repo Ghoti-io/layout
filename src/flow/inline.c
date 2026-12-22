@@ -5134,7 +5134,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       memset(&laid, 0, sizeof laid);
       room.width = k == 0 ? 0.0 : GLAYINLINE_UNBOUNDED;
       if (!twin) {
-        if ((lr = glayinline_paragraph_layout(p.h->paragraph, room.width, &p.h->layout, &ie)) != GLAYINLINE_OK) {
+        if ((lr = glay__inline_lay(&p.b, p.h->paragraph, room.width, &p.h->layout, &ie)) != GLAYINLINE_OK) {
           r = glay__inline_to_glay(lr, &ie, error);
           goto done;
         }

@@ -26,6 +26,9 @@
 #include <string>
 #include <vector>
 
+// src/flow/paragraph_internal.h, which is no header for C++.
+extern "C" GLAY_Result glay__inline_to_glay(GLAYINLINE_Result r, const GLAYINLINE_Error * e, GLAY_Error * error);
+
 namespace {
 
 // Lay `p` out in a context with the given limits, expecting `want`, into an error that starts as garbage. An error with no field
@@ -44,7 +47,11 @@ GLAY_Error fails(const Page & p, GLAY_Result want, uint64_t max_text_bytes = 0) 
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e;
   std::memset(&e, 0xA5, sizeof e);
-  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), want) << (e.message ? e.message : "");
+  const GLAY_Result got = glay_context_layout(c, &env, &res, &e);
+  if (got == GLAY_OK) { // which writes no error
+    e = GLAY_Error{};
+  }
+  EXPECT_EQ(got, want) << (e.message ? e.message : "");
   EXPECT_EQ(res, nullptr);
   glay_layout_result_unref(res);
   glay_context_destroy(c);
@@ -167,15 +174,20 @@ TEST(Errors, TheFragmentLimitHoldsOnARelayout) {
   glay_context_destroy(c);
 }
 
+// No length of a page makes layout-inline fail (Saturation.NoLengthOnAParagraphEndsInAnError), so its error is given here.
 TEST(Errors, ALayoutInlineFailureKeepsItsError) {
-  // A saturated line height is past what a paragraph's grid holds at this size (design.md §12).
-  Page p("<div id=a>X</div>", std::string(kBase) + "#a{line-height:33554431px}");
-  GLAY_Error e = fails(p, GLAY_ERR_LIMIT);
+  GLAYINLINE_Error from{};
+  from.result = GLAYINLINE_ERR_LIMIT;
+  from.message = "a paragraph's message";
+  from.offset = 7;
+  GLAY_Error e{};
+  EXPECT_EQ(glay__inline_to_glay(from.result, &from, &e), GLAY_ERR_LIMIT);
+  EXPECT_EQ(e.result, GLAY_ERR_LIMIT);
   EXPECT_STREQ(e.field, "layout-inline");
-  EXPECT_EQ(e.node, p.el("#a"));
+  EXPECT_STREQ(e.message, from.message);
   EXPECT_EQ(e.layout_inline.result, GLAYINLINE_ERR_LIMIT);
-  ASSERT_NE(e.layout_inline.message, nullptr);
-  EXPECT_STREQ(e.message, e.layout_inline.message);
+  EXPECT_STREQ(e.layout_inline.message, from.message);
+  EXPECT_EQ(e.layout_inline.offset, 7u);
 }
 
 TEST(Errors, AFailureOfTheCallHasNoNode) {

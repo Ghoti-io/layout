@@ -974,6 +974,64 @@ TEST(Saturation, AnAtomicInlinePastLayoutInlinesRangeIsLaidOut) {
   }
 }
 
+// Every length a paragraph reads, at the end of layout's range and past it, of either sign, on the block, on an inline box, on an atomic
+// inline and in ruby, in each way a paragraph is measured and laid out: it is laid out, and no valid length ends in an error.
+TEST(Saturation, NoLengthOnAParagraphEndsInAnError) {
+  static const char * const kBlock[] = {"line-height", "letter-spacing", "word-spacing", "text-indent", "tab-size", "font-size", "line-padding",
+      "hyphenate-limit-zone", "text-underline-offset", "text-decoration-thickness", "text-decoration-inset",
+      "inline-size", "block-size", "padding-inline-start", "padding-block-end", "margin-inline-start"};
+  static const char * const kBox[] = {"line-height", "letter-spacing", "word-spacing", "font-size", "vertical-align", "baseline-shift", "margin-left",
+      "margin-right", "margin-top", "margin-bottom", "padding-left", "padding-right", "padding-top", "padding-bottom", "border-left-width",
+      "border-right-width", "border-top-width", "border-bottom-width", "width", "height", "text-underline-offset"};
+  static const char * const kLengths[] = {"8388600px", "-8388600px", "33554431px", "-33554431px", "1e13px", "-1e13px", "calc(infinity * 1px)",
+      "calc(-infinity * 1px)"};
+  static const char * const kForms[] = {"width:100px", "width:100px;white-space:pre", "width:max-content", "width:min-content", "float:left;direction:rtl",
+      "width:100px;text-align:justify;text-wrap:balance", "width:100px;height:100px;writing-mode:vertical-rl",
+      "width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"};
+  const char * const body = "<div id=a>XX X\tXX <span class=t id=s>XX\tXX XX</span> <b class=t>X</b> <ruby>XX<rt class=t>XX X</rt></ruby>\nXX<br>XX</div>"
+                            "<div id=z>X</div>";
+  size_t laid = 0;
+  auto run = [&](const char * of, const char * name, const char * length, const char * form) {
+    const std::string what = std::string(of) + "{" + name + ":" + length + "} " + form;
+    Page p(body, "body{font:20px/1 Ahem} b{display:inline-block} .t{border:0 solid} #a{" + std::string(form) + "} " + of + "{" + name + ":" + length + "}");
+    Context cx(p);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Environment env = viewport();
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << what << ": " << (e.message ? e.message : "");
+    EXPECT_TRUE(cx.refused.features.empty()) << what << ": " << (cx.refused.features.empty() ? "" : cx.refused.features[0]);
+    glay_layout_result_unref(res);
+    laid++;
+  };
+  /* Each length of a property in another form, so that the eight of them go through the eight forms. */
+  size_t turn = 0;
+  static_assert(std::size(kLengths) == std::size(kForms));
+  for (size_t l = 0; l < std::size(kLengths); l++) {
+    turn = l;
+    for (const char * name : kBlock) {
+      run("#a", name, kLengths[l], kForms[turn++ % std::size(kForms)]);
+    }
+    for (const char * name : kBox) {
+      for (const char * of : {"span", "b", "rt"}) {
+        run(of, name, kLengths[l], kForms[turn++ % std::size(kForms)]);
+      }
+    }
+  }
+  EXPECT_EQ(laid, std::size(kLengths) * (std::size(kBlock) + 3 * std::size(kBox)));
+}
+
+// The spacings, the tab, the edges of inline boxes and the line's room that the paragraph's grid does not hold are laid out at what it does, and flagged.
+TEST(Saturation, ALengthTheParagraphsGridShortensIsFlagged) {
+  for (const char * sheet : {"#a{letter-spacing:33554431px}", "#a{word-spacing:8388600px}", "#a{word-spacing:33554431px}", "#a{tab-size:33554431px;white-space:pre}",
+           "#s{margin-left:33554431px}", "#s{padding-right:33554431px}", "#s{border-left-width:33554431px}", "#a{width:20000000px}"}) {
+    Page p("<div id=a>XX X\tX<span id=s>XX XX</span></div>", std::string("body{font:20px/1 Ahem} #s{border:0 solid} ") + sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << sheet;
+    expect_flagged(l, {p.el("#a")}, sheet);
+  }
+}
+
 // ---- refusals ----
 
 TEST(Refusals, InlineContentIsRefusedByName) {

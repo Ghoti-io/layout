@@ -395,14 +395,15 @@ TEST(Rhythm, LineBoxesAreMultiplesOfTheLinesStep) {
   const std::string top = "#p{width:200px;font:20px/30px Ahem} #l{initial-letter:2} #a{vertical-align:top;font-size:8px} ";
   const char * inner = "<div id=p><span id=l>X<b id=a>X</b></span>XX XX XX XX XX</div>";
   EXPECT_EQ(one(top + "#p{line-height-step:200px}", inner), one(top, inner));
-  // Past what a line can be a step is a limit that is met, as a line height is.
+  // Past what a line can be a step is shortened and the layout says so, as with a line height.
   for (const char * property : {"line-height", "line-height-step"}) {
     Page p("<div id=a>X</div>", kBase + "#a{" + property + ":1e9px}");
     Context cx(p);
     GLAY_Error err{};
     GLAY_Environment e = viewport();
     GLAY_LayoutResult * out = nullptr;
-    EXPECT_EQ(glay_context_layout(cx.c, &e, &out, &err), GLAY_ERR_LIMIT) << property;
+    ASSERT_EQ(glay_context_layout(cx.c, &e, &out, &err), GLAY_OK) << property << (err.message ? err.message : "");
+    EXPECT_TRUE(glay_layout_result_clamped(out)) << property;
     glay_layout_result_unref(out);
   }
   EXPECT_EQ(one("#a{line-height-step:1e5px}", "<div id=a>X</div>").height, 1e5);
