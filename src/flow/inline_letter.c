@@ -426,7 +426,7 @@ GLAYINLINE_Result glay__inline_letter_exclusion(const Letter * L, double top, do
   if (L->shape && (L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL || (first_line && !L->wrap.followed_by_space))) {
     GLAY_Unit from = glay_unit_zero(), size = glay_unit_zero();
     GLAY_ExclusionRoom room;
-    (void)glay_unit_from_measure(top, &from, NULL);
+    (void)glay_unit_from_measure(top - L->lowered, &from, NULL); /* (its shape is where it was made) */
     (void)glay_unit_from_measure(height, &size, NULL);
     glay__exclusions_line_room(L->shape, from, size, &room, NULL);
     *width = L->shape_right ? -glay_unit_to_px(room.end) : glay_unit_to_px(room.start);
@@ -461,7 +461,7 @@ GLAYINLINE_Result glay__inline_letter_lower(const Letter * L, double top, double
   bool clamped = false;
   size_t steps = 0;
   memset(&content, 0, sizeof content);
-  (void)glay_unit_from_measure(top, &from, &clamped);
+  (void)glay_unit_from_measure(top - L->lowered, &from, &clamped);
   (void)glay_unit_from_measure(height, &line.block_size, &clamped);
   (void)glay_unit_from_measure(width, &line.inline_size, &clamped);
   (void)glay_unit_from_measure(room, &content.size.inline_size, &clamped);
@@ -471,8 +471,18 @@ GLAYINLINE_Result glay__inline_letter_lower(const Letter * L, double top, double
   if (!glay__exclusions_line_fit(L->shape, from, &content, line, (size_t)(L->shape_steps < SIZE_MAX ? L->shape_steps : SIZE_MAX), &next, &steps)) {
     return GLAYINLINE_ERR_LIMIT;
   }
-  *next_top = glay_unit_cmp(next, from) > 0 ? glay_unit_to_px(next) : top;
+  *next_top = glay_unit_cmp(next, from) > 0 ? glay_unit_to_px(next) + L->lowered : top;
   return GLAYINLINE_OK;
+}
+
+void glay__inline_letter_lowered(Letter * L, double by) {
+  const double d = by - L->lowered;
+  L->lowered = by;
+  L->baseline += d;
+  L->top += d;
+  L->bottom += d;
+  L->box_top += d;
+  L->wrap.letter_baseline += d;
 }
 
 /* The line box each line of a multi-line initial letter is broken in (letter_lines()): the one the block's first line

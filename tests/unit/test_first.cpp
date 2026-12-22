@@ -1977,6 +1977,86 @@ Multi multi(const char * html, const std::string & css) {
   return m;
 }
 
+// The room the first line's ruby takes before the line's content is over the letter aligned to that line too (CSS Inline 3, Block-axis
+// Positioning): with it, everything stands as without it and that much further down, less what a raised letter's own room holds of
+// it. An atomic inline's height is no such room: beside one the ruby moves the letter by what it stands out above it alone.
+TEST(InitialLetter, TheFirstLinesRubyMovesItWithTheLine) {
+  const struct {
+    const char * name, * css, * before;
+    double down[3];   // in a row, in vertical-rl or sideways-lr, and in vertical-lr, whose ruby is after the line
+    double after = 40; // how much longer the block is in vertical-lr
+  } cases[] = {
+      {"dropped", "#s{initial-letter:3}", "", {40, 40, 0}},
+      {"raised by less than the ruby", "#s{initial-letter:2 1}", "", {20, 20, 0}},
+      {"raised by as much", "#s{initial-letter:3 1}", "", {0, 0, 0}},
+      {"raised by more", "#s{initial-letter:4 1}", "", {0, 0, 0}},
+      {"sunk deep", "#s{initial-letter:2 3}", "", {40, 40, 0}},
+      {"beside a taller atomic inline", "#s{initial-letter:3} #m{display:inline-block;width:10px;height:50px}", "<i id=m></i>", {6, -1, -1}},
+      {"its outline", "#s{initial-letter:3;initial-letter-wrap:all}", "", {40, 40, 0}},
+      {"its shape", "#s{initial-letter:3;initial-letter-wrap:all;shape-outside:polygon(0 0,100% 0,0 100%)}", "", {40, 40, 0}},
+      {"an atomic letter", "#s{initial-letter:3;display:inline-block}", "", {40, 40, 0}},
+      {"a letter of two lines", "div{inline-size:200px} #s{initial-letter:2}", "", {40, 40, 0}},
+      {"beside a float", "#s{initial-letter:3} #f{float:left;inline-size:30px;block-size:30px}", "<b id=f></b>", {40, 40, 0}},
+      // Clamped to two lines, the block ends with the letter, which ruby after its line does not move.
+      {"clamped", "#s{initial-letter:3} div{line-clamp:2}", "", {40, 40, 0}, 20},
+      // The line with the ruby is not shown.
+      {"clamped at a letter's own line", "div{inline-size:200px;line-clamp:1} #s{initial-letter:2 1}", "", {0, 0, 0}, 0},
+      {"in a ::first-line", "#s{initial-letter:3} div::first-line{color:red}", "", {40, 40, 0}},
+  };
+  const char * modes[] = {"", "div{writing-mode:vertical-rl}", "div{writing-mode:sideways-lr}", "div{writing-mode:vertical-lr;text-orientation:upright}"};
+  for (const auto & c : cases) {
+    for (int m = 0; m < 4; m++) {
+      const double down = c.down[m == 0 ? 0 : m < 3 ? 1 : 2];
+      if (down < 0) {
+        continue;
+      }
+      SCOPED_TRACE(std::string(c.name) + " " + modes[m]);
+      std::vector<Rect> got[2];
+      size_t shown = SIZE_MAX;
+      double sizes[2] = {0, 0};
+      for (int with = 0; with < 2; with++) {
+        const bool two = std::string(c.css).find("inline-size:200px") != std::string::npos;
+        const std::string html = std::string("<div id=a>") + "<span id=s>" + (two ? "X X X X" : "X") +
+            "</span>" + c.before + "<ruby><span id=t>XX</span>" + (with ? "<rt>X</rt>" : "") + "</ruby><br><span id=u>XX</span><br><span id=v>XX</span><br>" +
+            "<span id=w>XX</span><br><span id=x>XX</span></div>";
+        Page p(html, std::string(kBase) + "div{inline-size:300px} rt{font-size:40px;line-height:1} " + modes[m] + c.css);
+        Context cx(p, false);
+        Laid l;
+        lay(l, cx);
+        EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+        const Rect a = l.at(p.el("#a"));
+        if (c.after == 0) {
+          shown = l.rects[p.el("#s")].size();
+        }
+        sizes[with] = (m == 0 ? a.h : a.w) / 64.0;
+        for (const char * id : {"#s", "#t", "#u", "#v", "#w", "#x"}) {
+          for (Rect r : l.rects[p.el(id)]) {
+            // From the block-start edge.
+            if (m == 1) {
+              r.x = a.x + a.w - (r.x + r.w);
+            }
+            else {
+              r.x -= a.x;
+            }
+            got[with].push_back(r);
+          }
+        }
+      }
+      EXPECT_EQ(sizes[1] - sizes[0], m < 3 ? down : c.after);
+      ASSERT_EQ(got[0].size(), got[1].size());
+      for (size_t i = 0; m < 3 && i < got[0].size() && i < shown; i++) {
+        Rect want = got[0][i];
+        (m == 0 ? want.y : want.x) += (int32_t)(down * 64);
+        EXPECT_EQ(got[1][i], want) << i;
+      }
+      if (m == 3) {
+        EXPECT_EQ(got[1][0], got[0][0]);
+        EXPECT_EQ(got[1][1], got[0][1]);
+      }
+    }
+  }
+}
+
 // CSS Inline 3, Multi-line Initial Letters: "If an initial letter is too long to fit on one line, it wraps (according to
 // the usual text-wrapping rules), each line filled and formatted exactly as if it were the first line and the initial
 // letter too long to fit any subsequent normal text. Any normal text after the initial letter starts on its last line,

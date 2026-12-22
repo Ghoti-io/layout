@@ -4425,6 +4425,15 @@ void glay__inline_unlay(const Laid * laid) {
   }
 }
 
+/* How much of the first line of `laid` is room its ruby and emphasis marks take before its content, at the line's block-start side. */
+static double first_marks(const GMARK_CSS_Flow * flow, const Laid * laid) {
+  const Para * p = laid->first ? laid->first : laid->rest;
+  const GLAYINLINE_Line * l = p && p->h->layout.line_count ? &p->h->layout.lines[0] : NULL;
+  /* (A column's ascent is its right side, whichever its line-over side is.) */
+  const bool under = glay__inline_vertical_flow(flow) && gmark_css_flow_block_side(flow, false) != GMARK_CSS_SIDE_RIGHT;
+  return !l ? 0 : under ? l->annotation_under : l->annotation_over;
+}
+
 /* What `text-box-trim` takes off the first line's over side. One text-fit scaled is trimmed by its own paragraph's one line
    and strut; `letter`, not NULL: a multi-line initial letter's first line, its own line box (glay__inline_letter_only_make()). */
 static GLAY_Result trim_first(const Trim * tr, const Laid * laid, const Holder * letter, double * out, GLAY_Error * error) {
@@ -4484,9 +4493,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   Para * ep = NULL; /* the last line before a clamp point: its paragraph, and its index in it */
   size_t eli = SIZE_MAX;
   double shift = 0, trim_start = 0, trim_end = 0, pre_height = 0;
+  double above_letter = 0, marks = 0; /* what floats before a multi-line initial letter move it down by; first_marks() */
   size_t pre = 0;         /* a multi-line initial letter's lines before its last */
   size_t letter_kept = 0; /* of its line boxes before its last, how many are before a clamp point among or right after them (0: none) */
-  const Letter * letter;
+  Letter * letter;
   GLAY_Unit top = glay_unit_zero(), lift;
   ParaLetter pl;
   GLAY_Size letter_basis[2];
@@ -4561,6 +4571,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         goto done;
       }
       shift += down;
+      above_letter = down;
     }
   }
   /* (`text-box-trim` raises the lines beside the floats by what it takes off the first, which the floats have a say in: laid
@@ -4573,6 +4584,15 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   for (int tries = 0;; tries++) {
     if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
       goto done;
+    }
+    if (room.letter && tries < 4 && (marks = first_marks(flow, &laid)) != letter->lowered) {
+      /* The room the first line's ruby and emphasis marks take before it is over the line and the letter beside it both, and is
+         a raised letter's own room as far as that goes: the letter is where the line without them would have it (CSS Inline 3,
+         7.4: aligned to that line, "not affected by line height inconsistencies"), and the lines are laid out again round it. */
+      glay__inline_letter_lowered(letter, marks);
+      shift = above_letter + (letter->top < 0 ? -letter->top : 0);
+      glay__inline_unlay(&laid);
+      continue;
     }
     if (!room.floats || !tr.start || tries == 4) {
       break;
@@ -4685,6 +4705,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
          ellipsis goes on the last of them (glay__inline_letter_mark()). */
       Relay x;
       letter_kept = letter_kept ? letter_kept : pre;
+      /* (The first line of the normal text is not shown, and its ruby moves nothing.) */
+      glay__inline_letter_lowered(letter, 0);
+      shift = above_letter + (letter->top < 0 ? -letter->top : 0);
       memset(&x, 0, sizeof x);
       x.env = env;
       x.box = box;

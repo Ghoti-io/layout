@@ -3291,6 +3291,20 @@ percentages are "relative to logical width of (last fragment of) initial
 letter" (§7.5), the letter's border box, which is known once its paragraph is
 laid out.
 
+Ruby and emphasis marks on the first line that need room before it (CSS Ruby
+1, Line Spacing) move that line down, and the letter with it: the letter is
+aligned to the line, and only its place among the lines after it is "not
+affected by line height inconsistencies". So a taller atomic inline, a
+`line-height` or a raised box on the line does not move the letter, and ruby
+moves it by what layout-inline reports the marks added
+(`GLAYINLINE_Line::annotation_over`), beyond the line box the rest of the line
+makes. A raised letter has the ruby in its own room, and only what that does
+not hold moves anything. The marks are known when the lines are laid, so the
+paragraph is laid again with the letter lowered
+(`glay__inline_letter_lowered()`). Chromium does the same; the
+web-platform-tests' `initial-letter-block-position-*-ruby` pages ask for it
+(corpus `initial-letter-ruby`).
+
 Its box: "if the initial letter's preferred width/preferred height is
 definite, use that value (clamped as required by the min size and max size
 properties, and handling 'box-sizing' as required) for that dimension of the

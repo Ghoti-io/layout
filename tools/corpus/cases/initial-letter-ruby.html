@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-ruby</title>
+<meta name="spec" content="css-inline-3 7.4; css-ruby-1 #line-height">
+<meta name="assert" content="The room the first line's ruby needs before it moves the line and the initial letter aligned to it down together, so the letter stays beside as many lines: dropped (a), and beside an atomic inline the ruby stands above by less (b), where it is only what the ruby adds that moves the letter and not the height of the atomic inline. A letter raised or sunk further than that has the ruby in its own room (c, d), one raised less is moved by the rest (e), and ruby under the line moves neither (f).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { float: left; width: 170px; margin-right: 10px; }
+div::first-letter { initial-letter: 3 drop; }
+rt { font-size: 40px; }
+i { display: inline-block; width: 10px; height: 50px; }
+#c::first-letter { initial-letter: 3 raise; }
+#d::first-letter { initial-letter: 3 2; }
+#d rt { font-size: 10px; }
+#e::first-letter { initial-letter: 3 2; }
+#f ruby { ruby-position: under; }
+</style>
+<div id="a">X<ruby><span id="a1">XX</span><rt>X</rt></ruby><br><span id="a2">XX</span><br><span id="a3">XX</span><br><span id="a4">XX</span><br><span id="a5">XX</span></div>
+<div id="b">X<i></i><ruby><span id="b1">XX</span><rt>X</rt></ruby><br><span id="b2">XX</span><br><span id="b3">XX</span><br><span id="b4">XX</span><br><span id="b5">XX</span></div>
+<div id="c">X<ruby><span id="c1">XX</span><rt>X</rt></ruby><br><span id="c2">XX</span><br><span id="c3">XX</span><br><span id="c4">XX</span></div>
+<div id="d">X<ruby><span id="d1">XX</span><rt>X</rt></ruby><br><span id="d2">XX</span><br><span id="d3">XX</span><br><span id="d4">XX</span></div>
+<div id="e">X<ruby><span id="e1">XX</span><rt>X</rt></ruby><br><span id="e2">XX</span><br><span id="e3">XX</span><br><span id="e4">XX</span><br><span id="e5">XX</span></div>
+<div id="f">X<ruby><span id="f1">XX</span><rt>X</rt></ruby><br><span id="f2">XX</span><br><span id="f3">XX</span><br><span id="f4">XX</span><br><span id="f5">XX</span></div>

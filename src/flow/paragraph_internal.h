@@ -388,6 +388,7 @@ typedef struct Letter {
   double ascent, descent; /* its content area about its baseline, its font's */
   double baseline;
   double top, bottom;    /* its margin box */
+  double lowered;        /* how much of the places here is glay__inline_letter_lowered()'s */
   double text_width;     /* its glyphs' advance */
   /* An inline initial letter's border box (glay__inline_initial_make()): its inline and block sizes, and its top below the top of the
      first line box. */
@@ -1506,6 +1507,9 @@ GLAYINLINE_Result glay__inline_letter_exclusion(const Letter * L, double top, do
 
 /** Whether how far the exclusion of an initial letter reaches changes from band to band: `all`, of an outline or a shape. */
 bool glay__inline_letter_varies(const Letter * L);
+/** Initial letter `L` placed `by` px below the top of its first line box, not from the top itself: the room that line's ruby and
+    emphasis marks take before it, which the line and the letter move down by together. */
+void glay__inline_letter_lowered(Letter * L, double by);
 
 /** For a letter with a shape, where a line `height` tall goes that needs `width` of the `room` there is without the letter and
     does not fit at `top`, as glay__inline_floats_lower() finds it for a float. */
