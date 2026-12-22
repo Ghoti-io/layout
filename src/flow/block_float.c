@@ -510,7 +510,7 @@ static bool beside_unsettles(BlockLocal * l) {
 void glay__block_beside_begin(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockBeside * b = &f->beside;
-  if (l->on_legend || b->on || !glay_exclusions_count(f->space) || glay_box_anonymous(l->child) || glay__table_wrapper(l->child) ||
+  if (l->on_legend || b->on || glay__rhythm_probes(l) || !glay_exclusions_count(f->space) || glay_box_anonymous(l->child) || glay__table_wrapper(l->child) ||
       glay__block_shares_context(l->child)) {
     return;
   }

@@ -4501,6 +4501,40 @@ stays has the room of its own height. If the piece would then fit again, no
 height answers itself, and the line keeps the narrower room, as in both
 browsers.
 
+**Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
+it, so the text alone decides, and `test_rhythm.cpp` holds values worked by
+hand. `line-height-step` is layout-inline's `line_height_step`: the breaker
+rounds each line box. The rest is block layout's.
+
+A block-level box with a `block-step-size` has an outer block size, its border
+box and its *own* margins, whichever margins those collapse with. That is
+rounded to a multiple of the step; rounded up, a box of no size takes one step.
+The box begins a formatting context of its own. The step is in its containing
+block's block axis, so an orthogonal box is stepped in its own inline axis. It
+does not apply to floats, absolutely positioned boxes, atomic inlines or the
+items of a flex or grid container.
+
+- *`margin-box`*: the parent adds the space to the child's margins, which then
+  collapse as any do and are its used ones. What goes before the box decides
+  where it starts, and so which floats are beside it; their room can decide its
+  height, and that what goes before it (csswg-drafts 1901). So the parent lays
+  the box out first as if no float were beside it, and what that puts before the
+  box stays. Whatever height the box then has, the rest goes after it, and the
+  outer size is a multiple. Where no float is beside it the second layout is the
+  first, from the cache.
+- *`padding-box`*: the box adds the space to its own padding once its content is
+  placed, and moves the content. Rounded down it takes from the padding, and
+  from the content box what the padding has not.
+- *`content-box`*: the content box is as much larger or smaller, and the content
+  is placed in the added part by `block-step-align`, or in the whole by
+  `align-content` where that is not `normal` (csswg-drafts 11206). A flex or grid
+  container is laid out once more in the size found, which its items are aligned
+  in and stretch to. A replaced element's object fills the content box as
+  `object-fit` has it, and its aspect ratio sizes neither axis again.
+
+A table or a formula that puts the space inside, and a rendered legend, are
+refused by name.
+
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or
 `-webkit-legacy` on a box whose specified `display` is `-webkit-box` or

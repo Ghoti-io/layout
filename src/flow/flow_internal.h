@@ -80,6 +80,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id font_size;
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
+  GMARK_CSS_Property_Id block_step_size, block_step_insert, block_step_align, block_step_round, line_height_step;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
@@ -175,6 +176,47 @@ typedef enum GLAY_AlignPosition {
   GLAY_ALIGN_CENTER,     ///< Centered.
   GLAY_ALIGN_END         ///< Flush with the container's end edge.
 } GLAY_AlignPosition;
+
+/** `block-step-insert` (CSS Rhythmic Sizing 1): what takes the space that rounds a box's outer block size. */
+typedef enum GLAY_StepInsert { GLAY_STEP_MARGIN = 0, GLAY_STEP_PADDING, GLAY_STEP_CONTENT } GLAY_StepInsert;
+
+/** `block-step-round`. */
+typedef enum GLAY_StepRound { GLAY_STEP_UP = 0, GLAY_STEP_DOWN, GLAY_STEP_NEAREST } GLAY_StepRound;
+
+/** The block step sizing of a box (rhythm.c). */
+typedef struct GLAY_Rhythm {
+  int64_t step; ///< `block-step-size`, raw; 0 for none, and for a box it does not apply to.
+  GLAY_StepInsert insert;
+  GLAY_StepRound round;
+  GLAY_AlignPosition align; ///< Where the box is in the space: `start` has it all at the end.
+} GLAY_Rhythm;
+
+/** What `round` adds to an outer size `size` to make it a multiple of `step` (all raw), or takes from it. Rounded up a size
+    is one step at least. */
+int64_t glay__rhythm_round(int64_t size, int64_t step, GLAY_StepRound round);
+
+/** Whether `block-step-size` is other than `none`: "Values other than none cause the box to establish an independent
+    formatting context". */
+bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** `line-height-step`, in px; 0 for none. */
+GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, GLAY_Error * error);
+
+/** The block step sizing of `box`. */
+GLAY_Result glay__rhythm_read(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * out, bool * clamped,
+    GLAY_Error * error);
+
+/** The margin `box`, `block_size` high with `margins` of its own, is given at its start and its end; none where its padding
+    or its content takes the space. */
+GLAY_Result glay__rhythm_margins(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Unit block_size, GLAY_Unit margins,
+    GLAY_Unit * start, GLAY_Unit * end, bool * clamped, GLAY_Error * error);
+
+/** glay__rhythm_read(), with no step where margins take the space. */
+GLAY_Result glay__rhythm_inside(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * rhythm, bool * clamped,
+    GLAY_Error * error);
+
+/** Give `extra` to a box's padding, or take it from that as far as it goes; what the start side grew by. */
+GLAY_Unit glay__rhythm_padding(const GLAY_Rhythm * rhythm, int64_t extra, GLAY_Unit * start, GLAY_Unit * end, bool * clamped);
 
 /** An overflow alignment (CSS Box Alignment 3, 4.4). */
 typedef enum GLAY_AlignSafety {

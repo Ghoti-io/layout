@@ -120,6 +120,8 @@ const Case kCases[] = {
     {"contain-intrinsic-block-size", kBox, "#a{contain:size;width:10px;contain-intrinsic-block-size:@}", GEOMETRY},
     {"font-size", kText, "#a{font-size:@;line-height:normal}", GEOMETRY},
     {"line-height", kText, "#a{line-height:@}", GEOMETRY},
+    {"line-height-step", kText, "#a{line-height-step:@}", GEOMETRY},
+    {"block-step-size", kBox, "#a{width:10px;height:10px;block-step-size:@}", GEOMETRY},
     {"letter-spacing", kText, "#a{letter-spacing:@}", GEOMETRY},
     {"word-spacing", kText, "#a{width:max-content;word-spacing:@}", GEOMETRY},
     {"text-indent", kText, "#a{text-indent:@}", GEOMETRY},

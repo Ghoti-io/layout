@@ -342,6 +342,16 @@ typedef struct BlockLocal {
   size_t clamp_from;        /* the first of the builder's children that follows the clamp point */
   GLAY_Unit clamp_shrink;   /* what a block overflow ellipsis took off the content before the clamp point */
   ClampSnap snap;
+  /* Block step sizing (rhythm.c): the child whose outer block size is rounded by margins, laid out first with no floats
+     beside it (`probing`) for what goes before it, then again; and a flex or grid container whose content box takes the
+     space, laid out again (`step_again`) with its content's block size that (`stepped`). */
+  struct {
+    const GLAY_Box * child;
+    bool on, probing, again;
+    GLAY_Unit start, own_start;
+  } rhythm;
+  bool step_again, stepped;
+  GLAY_Unit step_content;
   ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
   bool clamp_again;         /* the search lays the box out again */
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
@@ -417,6 +427,30 @@ const GMARK_CSS_Computed_Style * glay__block_style_of(const GLAY_Box * box);
 GLAY_Unit glay__block_content_block_start(BlockLocal * l);
 
 void glay__block_free(const GLAY_Allocator * a, BlockLocal * l);
+
+/* ---- block step sizing (rhythm.c) ---- */
+
+/** Before the child is asked for: whether margins round its outer block size, which its first layout is then to tell. */
+GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error);
+
+/** Whether the child is being laid out for that, with no floats beside it. */
+bool glay__rhythm_probes(const BlockLocal * l);
+
+/** Add what goes before the child to its own block-start margin. */
+void glay__rhythm_start(BlockLocal * l, GLAY_Margin * start);
+
+/** The child is laid out: what goes before it is found, and the child to be asked for again (`rhythm.again`), or the rest is
+    added to its block-end margin. */
+GLAY_Result glay__rhythm_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** Round an orthogonal box's outer size in its containing block's (`flow`'s) block axis, its own inline axis, by its padding
+    or its content box. */
+GLAY_Result glay__rhythm_orthogonal(BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Error * error);
+
+/** Round the box's outer block size by its padding or its content box, given its used one. `*moved` is how far its content
+    goes; `step_again` is set where it is to be laid out again. */
+GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit * block_size,
+    GLAY_Unit * moved, GLAY_Error * error);
 
 /** Keep a refusal, once for each box and feature. */
 GLAY_Result glay__block_refusal_keep(const GLAY_Allocator * a, GLAY_LayoutRefusal ** items, size_t * count, size_t * capacity,

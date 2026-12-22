@@ -21,6 +21,10 @@ baseline-shift	saturate	up
 baseline-source	not-a-length	not-a-length
 block-ellipsis	not-a-length	not-a-length
 block-size	saturate	zero
+block-step-align	not-a-length	not-a-length
+block-step-insert	not-a-length	not-a-length
+block-step-round	not-a-length	not-a-length
+block-step-size	saturate	zero
 border-block-end-style	not-a-length	not-a-length
 border-block-end-width	saturate	zero
 border-block-start-style	not-a-length	not-a-length
@@ -132,6 +136,7 @@ letter-spacing	saturate	up
 line-break	not-a-length	not-a-length
 line-fit-edge	not-a-length	not-a-length
 line-height	saturate	up
+line-height-step	saturate	zero
 line-padding	saturate	up
 list-style-image	not-a-length	not-a-length
 list-style-position	not-a-length	not-a-length

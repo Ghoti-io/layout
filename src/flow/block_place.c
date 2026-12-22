@@ -297,6 +297,10 @@ GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l) {
 /* Ask for the child, told of the floats, unless that shows this box that it goes no further. */
 static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
   l->child_space.stretch_joined = glay__block_child_joined(l);
+  if (glay__rhythm_probes(l)) {
+    glay_step_layout(step, l->child, &l->child_space);
+    return;
+  }
   glay__block_child_floats(l);
   if (!l->floats.stopped) {
     glay_step_layout(step, l->child, &l->child_space);
@@ -349,6 +353,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
       (r = glay__block_child_justify(props, justify_parent(step, l), &l->flow, cs, &cf, is, ie, &at, &safety, &fit, error)) != GLAY_OK) {
     return r;
   }
+  glay__rhythm_start(l, &bs);
   /* A stretch that applies sizes the box to fill (glay__block_child_justify()), and the box is then where the start puts it. */
   sp.stretch_inline = at != GLAY_ALIGN_NORMAL && !fit;
   l->child_margin_start = bs.value;
@@ -467,6 +472,9 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;
   *glay_step_state(step) = 1;
+  if ((r = glay__rhythm_ask(l, error)) != GLAY_OK) {
+    return r;
+  }
   if (glay__table_wrap_grid(l)) {
     glay__table_wrap_ask(step, l, false);
     return GLAY_OK;
@@ -515,6 +523,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
         }
         stretch = l->child_justify != GLAY_ALIGN_NORMAL && !fit;
       }
+      glay__rhythm_start(l, &bs);
       l->child_margin_start = bs.value;
       l->child_margin_end = be.value;
       l->child_margin_inline_end = l->child_me.value;
@@ -565,6 +574,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       fit = false;
     }
   }
+  glay__rhythm_start(l, &bs);
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
   if (table) {
@@ -1686,7 +1696,10 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
   bool place;
   const bool grid = glay__table_wrap_grid(l);
-  GLAY_Result r;
+  GLAY_Result r = glay__rhythm_place(l, res, error);
+  if (r != GLAY_OK || l->rhythm.again) {
+    return r;
+  }
   if (l->child_orthogonal || narrower(l, f)) {
     GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
     glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);

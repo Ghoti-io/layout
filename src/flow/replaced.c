@@ -1413,10 +1413,48 @@ static void report(const GLAY_ConstraintSpace * space, GLAY_Dependencies * deps,
   glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
 }
 
+/* What block step sizing adds to the padding, or takes from it, physical. */
+static void add_padding(const GMARK_CSS_Flow * flow, const GLAY_Unit stepped[4], GLAY_Edges * padding, bool * clamped) {
+  padding->inline_start = glay_unit_add(padding->inline_start, stepped[gmark_css_flow_inline_side(flow, false)], clamped);
+  padding->inline_end = glay_unit_add(padding->inline_end, stepped[gmark_css_flow_inline_side(flow, true)], clamped);
+  padding->block_start = glay_unit_add(padding->block_start, stepped[gmark_css_flow_block_side(flow, false)], clamped);
+  padding->block_end = glay_unit_add(padding->block_end, stepped[gmark_css_flow_block_side(flow, true)], clamped);
+}
+
+/* Round the outer block size of block-level replaced box `box`, `used` its size in its containing block's axes, by its padding,
+   `stepped` physical, or its content box, which the object then fills as `object-fit` has it: its aspect ratio sizes neither
+   axis again. (Margins are its parent's to add.) */
+static GLAY_Result step_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ConstraintSpace * space, GLAY_Unit pbasis,
+    GLAY_LogicalSize * used, GLAY_Unit stepped[4], bool * clamped, GLAY_Error * error) {
+  GLAY_Rhythm rhythm;
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Edges padding, border;
+  int64_t extra;
+  GLAY_Result r = glay__rhythm_inside(props, box, &rhythm, clamped, error);
+  memset(stepped, 0, 4 * sizeof stepped[0]);
+  if (r != GLAY_OK || !rhythm.step) {
+    return r;
+  }
+  if ((r = glay__box_read_margins(props, box, style_of(box), &space->flow, pbasis, &is, &ie, &bs, &be, clamped, error)) != GLAY_OK ||
+      (r = glay__read_padding_border(props, style_of(box), &space->flow, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(glay_unit_add(used->block_size, bs.value, clamped), be.value, clamped)),
+      rhythm.step, rhythm.round);
+  used->block_size = glay_unit_max_of(glay_unit_add(used->block_size, glay_unit_from_raw(extra, clamped), clamped), glay_unit_zero());
+  if (rhythm.insert == GLAY_STEP_PADDING) {
+    const GLAY_Unit start = padding.block_start, end = padding.block_end;
+    (void)glay__rhythm_padding(&rhythm, extra, &padding.block_start, &padding.block_end, clamped);
+    glay__physical_edges(&space->flow, glay_unit_zero(), glay_unit_zero(), glay_unit_sub(padding.block_start, start, clamped),
+        glay_unit_sub(padding.block_end, end, clamped), stepped);
+  }
+  return GLAY_OK;
+}
+
 /* A replaced element's transform (transform.c): its border box is `w` by `h` px physically. An anonymous replaced box has
    none (`transform` is not inherited). `perspective` applies to it too, but it has no children for it to reach. */
 static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_ReplacedSpace * space,
-    GLAY_FragmentBuilder * builder, GLAY_Unit w, GLAY_Unit h, bool * clamped, GLAY_Error * error) {
+    const GLAY_Unit stepped[4], GLAY_FragmentBuilder * builder, GLAY_Unit w, GLAY_Unit h, bool * clamped, GLAY_Error * error) {
   const GLAY_BoxReplaced * rep = glay__box_replaced(box);
   const GMARK_CSS_Computed_Style * style = style_of(box);
   GLAY_FragmentTransform m;
@@ -1434,6 +1472,7 @@ static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * 
   if ((r = glay__read_padding_border(props, style, &phys, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
     return r;
   }
+  add_padding(&phys, stepped, &padding, clamped);
   content.x = glay_unit_add(border.inline_start, padding.inline_start, clamped);
   content.y = glay_unit_add(border.block_start, padding.block_start, clamped);
   content.width = glay_unit_max_of(glay_unit_sub(glay_unit_sub(w, content.x, clamped),
@@ -1457,7 +1496,7 @@ static GLAY_Result set_transform(const GLAY_FlowProps * props, const GLAY_Box * 
 /* The content box, in its own flow (CSS Box 4, 2: inside the padding): the inner box whose size is the element's last
    remembered size (glay_context_remembered_sizes()). */
 static GLAY_Result set_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * own,
-    GLAY_Unit pbasis, GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error) {
+    GLAY_Unit pbasis, const GLAY_Unit stepped[4], GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_LogicalRect content;
   GLAY_Unit zero = glay_unit_zero();
@@ -1465,6 +1504,7 @@ static GLAY_Result set_content(const GLAY_FlowProps * props, const GMARK_CSS_Com
   if ((r = glay__read_padding_border(props, style, own, pbasis, &padding, &border, clamped, error)) != GLAY_OK) {
     return r;
   }
+  add_padding(own, stepped, &padding, clamped);
   content.offset.inline_offset = glay_unit_add(border.inline_start, padding.inline_start, clamped);
   content.offset.block_offset = glay_unit_add(border.block_start, padding.block_start, clamped);
   content.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.inline_size, content.offset.inline_offset, clamped),
@@ -1540,6 +1580,7 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     GLAY_LayoutResult * out = NULL;
     GLAY_Baselines bl;
     GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
+    GLAY_Unit stepped[4] = {{0}, {0}, {0}, {0}};
     bool own_orthogonal, own_horizontal = gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL;
     if ((r = glay__replaced_size(props, box, &sp, &used, &clamped, error)) != GLAY_OK) {
       return r;
@@ -1550,6 +1591,10 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     if (space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
       used.block_size = space->fixed_block.value;
     }
+    if (!data->atomic && !glay__box_replaced(box)->anonymous &&
+        (r = step_size(props, box, space, pbasis, &used, stepped, &clamped, error)) != GLAY_OK) {
+      return r;
+    }
     own_orthogonal = gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&space->flow, true);
     size.inline_size = own_orthogonal ? used.block_size : used.inline_size;
     size.block_size = own_orthogonal ? used.inline_size : used.block_size;
@@ -1558,9 +1603,9 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     if ((r = glay_fragment_builder_set_size(builder, size, error)) != GLAY_OK ||
-        (r = set_transform(props, box, &sp, builder, own_horizontal ? size.inline_size : size.block_size,
+        (r = set_transform(props, box, &sp, stepped, builder, own_horizontal ? size.inline_size : size.block_size,
             own_horizontal ? size.block_size : size.inline_size, &clamped, error)) != GLAY_OK ||
-        (r = set_content(props, style, &own, pbasis, size, builder, &clamped, error)) != GLAY_OK) {
+        (r = set_content(props, style, &own, pbasis, stepped, size, builder, &clamped, error)) != GLAY_OK) {
       glay_fragment_builder_discard(builder);
       return r;
     }

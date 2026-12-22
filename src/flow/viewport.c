@@ -458,6 +458,21 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
     }
+    if (!l->embedded) {
+      /* Its outer block size may be rounded, by margins it is given here. */
+      GLAY_Unit start, end, side[4];
+      if ((r = glay__rhythm_margins(props, root, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
+               glay_unit_add(l->root_at.block_offset, l->root_block_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      l->root_at.block_offset = glay_unit_add(l->root_at.block_offset, start, &l->clamped);
+      l->root_placed.block_offset = glay_unit_add(l->root_placed.block_offset, start, &l->clamped);
+      l->root_block_end = glay_unit_add(l->root_block_end, end, &l->clamped);
+      glay__physical_edges(&l->flow, glay_unit_zero(), glay_unit_zero(), start, end, side);
+      for (int i = 0; i < 4; i++) {
+        l->root_margin[i] = glay_unit_add(l->root_margin[i], side[i], &l->clamped);
+      }
+    }
     if ((r = viewport_place_root(vd, l, glay_layout_result_fragment(res), &rf, error)) != GLAY_OK) {
       return r;
     }

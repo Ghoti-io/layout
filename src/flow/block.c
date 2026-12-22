@@ -634,6 +634,10 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->padding.block_start = glay_unit_add(l->padding.block_start, space->baseline_shim.start, &l->clamped);
     l->padding.block_end = glay_unit_add(l->padding.block_end, space->baseline_shim.end, &l->clamped);
   }
+  l->data = data;
+  if (!measuring && (r = glay__rhythm_orthogonal(l, box, &space->flow, error)) != GLAY_OK) {
+    return r;
+  }
   /* The inline-axis gutters sit between the border and the padding (CSS Overflow 3, scrollbar-gutter): the content box
      and every child's offset are inside them, as inside a border, which they are counted with from here on (the
      padding box is the border box less the border without them, finish()). The block-axis one is not: the block size
@@ -903,6 +907,16 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->content_block.kind = GLAY_SIZE_DEFINITE;
     l->content_block.value = used;
   }
+  if (l->stepped) {
+    /* The block size that makes its outer size a multiple of its step, in place of its own (glay__rhythm_box()). */
+    v = glay_unit_add(l->step_content, l->gutter_block, &l->clamped);
+    if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+      l->content_block.value = v;
+    }
+    l->min_block = l->max_block = v;
+    l->has_max = true;
+    l->min_block_content = l->max_block_content = false;
+  }
   {
     /* A computed block size of `auto` (a refused value reads as its initial value, `auto`). */
     bool computed_auto = size.kind == GLAY_SV_AUTO;
@@ -972,7 +986,6 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       }
     }
   }
-  l->data = data;
   l->box = box;
   l->fieldset = !data->anonymous && glay__box_fieldset(box);
   if (l->fieldset) {
@@ -1460,6 +1473,22 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
   return GLAY_OK;
 }
 
+/* Move the box's content, which is placed, in the block axis. */
+static void shift_content(BlockLocal * l, GLAY_Unit shift) {
+  if (glay_unit_cmp(shift, glay_unit_zero()) == 0) {
+    return;
+  }
+  glay__fragment_builder_shift_children(l->builder, shift, &l->clamped);
+  if (l->baselines.has_first) {
+    l->baselines.first = glay_unit_add(l->baselines.first, shift, &l->clamped);
+  }
+  if (l->baselines.has_last) {
+    l->baselines.last = glay_unit_add(l->baselines.last, shift, &l->clamped);
+  }
+  l->baseline_source.auto_at = glay_unit_add(l->baseline_source.auto_at, shift, &l->clamped);
+  l->inflow_block_end = glay_unit_add(l->inflow_block_end, shift, &l->clamped);
+}
+
 /* CSS Box Alignment 3, 5.1, block containers: `align-content` aligns "the entire contents of the block, as a unit" (the
    `subject`'s extent, its in-flow content and the margins inside it) in its content box, in the block axis, once the
    box's block size is known; the content moves, and the box's size does not. "If no <overflow-position> is specified,
@@ -1498,18 +1527,7 @@ static GLAY_Unit align_content(BlockLocal * l, const GLAY_ConstraintSpace * spac
     }
     shift = l->align == GLAY_ALIGN_END ? free_space : glay_unit_from_raw(glay_unit_to_raw(free_space) / 2, &l->clamped);
   }
-  if (glay_unit_cmp(shift, zero) == 0) {
-    return zero;
-  }
-  glay__fragment_builder_shift_children(l->builder, shift, &l->clamped);
-  if (l->baselines.has_first) {
-    l->baselines.first = glay_unit_add(l->baselines.first, shift, &l->clamped);
-  }
-  if (l->baselines.has_last) {
-    l->baselines.last = glay_unit_add(l->baselines.last, shift, &l->clamped);
-  }
-  l->baseline_source.auto_at = glay_unit_add(l->baseline_source.auto_at, shift, &l->clamped);
-  l->inflow_block_end = glay_unit_add(l->inflow_block_end, shift, &l->clamped);
+  shift_content(l, shift);
   if (scrollable && glay_unit_cmp(shift, zero) < 0) {
     l->align_reach = glay_unit_sub(zero, shift, &l->clamped);
   }
@@ -1526,7 +1544,7 @@ static bool child_floats(BlockLocal * l, size_t i) {
 /* The box's size, its content placed in it: what finish() does before the out-of-flow boxes the box contains. */
 static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   GLAY_LayoutOutputs outputs;
-  GLAY_Unit content, content_pre, block_size, subject, end = glay_unit_zero(), shift;
+  GLAY_Unit content, content_pre, block_size, subject, end = glay_unit_zero(), shift, stepped;
   GLAY_LogicalSize size;
   bool end_adjoins, empty_zero;
   GLAY_Result r;
@@ -1698,7 +1716,12 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return r;
     }
   }
+  if ((r = glay__rhythm_box(l, glay_step_box(step), &glay_step_space(step)->flow, &block_size, &stepped, error)) != GLAY_OK || l->step_again) {
+    return r;
+  }
   shift = align_content(l, glay_step_space(step), block_size, subject);
+  shift_content(l, stepped);
+  shift = glay_unit_add(shift, stepped, &l->clamped);
   if (l->legend_done) {
     glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
   }
@@ -2501,7 +2524,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     else if ((r = glay__block_place(l, res, error)) != GLAY_OK) {
       return r;
     }
-    else if (!l->floats.again && !l->floats.stopped) {
+    else if (!l->floats.again && !l->floats.stopped && !l->rhythm.again) {
     l->child_sized = false;
     if (data->wrapper) {
       glay__table_wrap_next(step, l, false);
@@ -2586,7 +2609,7 @@ stopped:
     if (l->floats.stopped) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !again && !l->clamp_again && !l->floats.trim_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
@@ -2594,7 +2617,7 @@ stopped:
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->counting || l->narrowing)) {
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
@@ -2604,7 +2627,8 @@ stopped:
       ClampSearch search = l->search;
       const GLAY_Unit captions = l->captions;
       const bool counted = l->counting, narrowed = l->narrowing || l->narrowed;
-      const GLAY_Unit narrow = l->narrow;
+      const GLAY_Unit narrow = l->narrow, step_content = l->step_content;
+      const bool stepped = l->step_again || (l->stepped && !again);
       const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
       if (again || l->group_again) {
         memset(&search, 0, sizeof search);
@@ -2625,6 +2649,8 @@ stopped:
       l->counted = counted;
       l->narrowed = narrowed;
       l->narrow = narrow;
+      l->stepped = stepped;
+      l->step_content = step_content;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;

@@ -10,6 +10,8 @@ a frameset inside a ruby box	7.F5
 a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
+block-step-insert in a table or a formula	7.Z6
+block-step-size on a rendered legend	7.Z6
 clear of page floats	7.Z4
 continue: discard	7.R1
 float on a box inside a ruby box	7.F5

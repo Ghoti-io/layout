@@ -1,0 +1,315 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Block step sizing (CSS Rhythmic Sizing 1; design.md §12, "Vertical rhythm"): a block-level box whose outer block size is
+ * rounded to a multiple of its `block-step-size`, by margins its parent adds or by padding or content the box adds itself.
+ */
+
+#include "../core/box_internal.h"
+#include "../core/box_table.h"
+#include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
+#include "../core/scale.h"
+#include <ghoti.io/layout/box.h>
+#include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/length.h>
+#include <ghoti.io/layout/macros.h>
+
+#include "block_internal.h"
+#include "flow_internal.h"
+
+#include <string.h>
+
+int64_t glay__rhythm_round(int64_t size, int64_t step, GLAY_StepRound round) {
+  int64_t over;
+  if (step <= 0) {
+    return 0;
+  }
+  if (round == GLAY_STEP_UP && size <= 0) {
+    return step - size; /* no size, or less, takes one step */
+  }
+  over = size % step;
+  over = over < 0 ? over + step : over;
+  if (!over) {
+    return 0;
+  }
+  return round == GLAY_STEP_UP || (round == GLAY_STEP_NEAREST && 2 * over >= step) ? step - over : -over;
+}
+
+bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->block_step_size);
+  return v && !glay__is_keyword(v, "none");
+}
+
+GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, GLAY_Error * error) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->line_height_step);
+  GLAY_LengthKind kind;
+  GLAY_Unit step;
+  bool clamped = false;
+  GLAY_Result r;
+  *out = 0;
+  if (!v || (r = glay_length_resolve(v, NULL, glay__used_zoom(style), &step, &kind, &clamped, error)) == GLAY_OK) {
+    *out = v && kind == GLAY_LENGTH_RESOLVED && glay_unit_cmp(step, glay_unit_zero()) > 0 ? glay_unit_to_px(step) : 0;
+    r = GLAY_OK;
+  }
+  return r;
+}
+
+static GLAY_AlignPosition step_align(const GMARK_CSS_Value * v) {
+  /* The space goes on the other side: `start` puts it at the end. */
+  return glay__is_keyword(v, "start") ? GLAY_ALIGN_START
+      : glay__is_keyword(v, "end")    ? GLAY_ALIGN_END
+      : glay__is_keyword(v, "center") ? GLAY_ALIGN_CENTER
+                                      : GLAY_ALIGN_NORMAL;
+}
+
+GLAY_Result glay__rhythm_read(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * out, bool * clamped,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  const GMARK_CSS_Value * v;
+  const GLAY_Box * parent = glay_box_parent(box);
+  const GLAY_TableBoxPart part = glay__box_table(box)->part;
+  GLAY_LengthKind kind;
+  GLAY_Unit step;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if (!style || (glay_box_anonymous(box) && part != GLAY_TABLE_BOX_WRAPPER) || glay__box_out_of_flow(box) != GLAY_IN_FLOW ||
+      glay__box_legend(box) || (parent && glay__box_flex_container(parent)) || (part && part != GLAY_TABLE_BOX_WRAPPER &&
+      part != GLAY_TABLE_BOX_CAPTION)) {
+    return GLAY_OK; /* "Applies to: block-level boxes", here those of a block formatting context */
+  }
+  v = gmark_css_computed_root(style, props->block_step_size);
+  if (!v || glay__is_keyword(v, "none")) {
+    return GLAY_OK;
+  }
+  if ((r = glay_length_resolve(v, NULL, glay__used_zoom(style), &step, &kind, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (kind != GLAY_LENGTH_RESOLVED || glay_unit_cmp(step, glay_unit_zero()) <= 0) {
+    return GLAY_OK;
+  }
+  out->step = glay_unit_to_raw(step);
+  v = gmark_css_computed_root(style, props->block_step_insert);
+  out->insert = glay__is_keyword(v, "padding-box") ? GLAY_STEP_PADDING
+      : glay__is_keyword(v, "content-box")         ? GLAY_STEP_CONTENT
+                                                   : GLAY_STEP_MARGIN;
+  v = gmark_css_computed_root(style, props->block_step_round);
+  out->round = glay__is_keyword(v, "down") ? GLAY_STEP_DOWN : glay__is_keyword(v, "nearest") ? GLAY_STEP_NEAREST : GLAY_STEP_UP;
+  out->align = step_align(gmark_css_computed_root(style, props->block_step_align));
+  if (out->align == GLAY_ALIGN_NORMAL && out->insert == GLAY_STEP_MARGIN) {
+    /* "if align-self is start, end, or center, treat as that value, otherwise treat as center": those keywords alone. */
+    out->align = step_align(gmark_css_computed_root(style, props->align_self));
+  }
+  else if (out->align == GLAY_ALIGN_NORMAL) {
+    /* What `auto` is for the other two the text leaves open; the working group has it follow `align-content`
+       (csswg-drafts issue 11206). */
+    GLAY_AlignSafety safety;
+    glay__align_content(props, style, &out->align, &safety);
+  }
+  if (out->align == GLAY_ALIGN_NORMAL) {
+    out->align = GLAY_ALIGN_CENTER;
+  }
+  return GLAY_OK;
+}
+
+/* What `extra` puts at the start. */
+static int64_t start_part(const GLAY_Rhythm * rhythm, int64_t extra) {
+  return rhythm->align == GLAY_ALIGN_START ? 0 : rhythm->align == GLAY_ALIGN_END ? extra : extra / 2;
+}
+
+GLAY_Result glay__rhythm_margins(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Unit block_size, GLAY_Unit margins,
+    GLAY_Unit * start, GLAY_Unit * end, bool * clamped, GLAY_Error * error) {
+  GLAY_Rhythm rhythm;
+  GLAY_Result r = glay__rhythm_read(props, box, &rhythm, clamped, error);
+  *start = *end = glay_unit_zero();
+  if (r == GLAY_OK && rhythm.step && rhythm.insert == GLAY_STEP_MARGIN) {
+    const int64_t extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(block_size, margins, clamped)), rhythm.step, rhythm.round);
+    const int64_t first = start_part(&rhythm, extra);
+    *start = glay_unit_from_raw(first, clamped);
+    *end = glay_unit_from_raw(extra - first, clamped);
+  }
+  return r;
+}
+
+/* ---- the parent's part: extra margin ---- */
+
+bool glay__rhythm_probes(const BlockLocal * l) {
+  return l->rhythm.child == l->child && l->rhythm.probing;
+}
+
+GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error) {
+  GLAY_Rhythm rhythm;
+  GLAY_Result r;
+  l->rhythm.again = false;
+  if (l->rhythm.child == l->child) {
+    return GLAY_OK;
+  }
+  memset(&l->rhythm, 0, sizeof l->rhythm);
+  l->rhythm.child = l->child;
+  if (glay__table_wrap_grid(l)) {
+    return GLAY_OK;
+  }
+  if (l->on_legend) {
+    return glay__rhythm_independent(l->data->props, glay__block_style_of(l->child))
+               ? glay__block_refusal_add(l->allocator, l, l->child, "block-step-size on a rendered legend", "7.Z6", error)
+               : GLAY_OK;
+  }
+  if ((r = glay__rhythm_read(l->data->props, l->child, &rhythm, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  l->rhythm.on = l->rhythm.probing = rhythm.step && rhythm.insert == GLAY_STEP_MARGIN;
+  return GLAY_OK;
+}
+
+void glay__rhythm_start(BlockLocal * l, GLAY_Margin * start) {
+  if (l->rhythm.child == l->child && l->rhythm.on) {
+    l->rhythm.own_start = start->value;
+    start->value = glay_unit_add(start->value, l->rhythm.start, &l->clamped);
+  }
+}
+
+GLAY_Result glay__rhythm_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  GLAY_Unit start, end;
+  GLAY_Result r;
+  if (l->rhythm.child != l->child || !l->rhythm.on) {
+    return GLAY_OK;
+  }
+  if ((r = glay__rhythm_margins(l->data->props, l->child, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
+           glay_unit_add(l->rhythm.own_start, l->child_margin_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->rhythm.probing) {
+    /* What goes before it says where it starts, and so which floats it is beside: it is found from the box laid out with none
+       beside it, and stays, whatever block size they leave it. */
+    l->rhythm.start = start;
+    l->rhythm.probing = false;
+    l->rhythm.again = true;
+    return GLAY_OK;
+  }
+  l->child_margin_end = glay_unit_add(l->child_margin_end,
+      glay_unit_sub(glay_unit_add(start, end, &l->clamped), l->rhythm.start, &l->clamped), &l->clamped);
+  return GLAY_OK;
+}
+
+/* ---- the box's part: extra padding or content ---- */
+
+/* The box's margins as its parent reads them, of the axis its step is in, together. */
+static GLAY_Result own_margins(const BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_Margin is, ie, bs, be;
+  GLAY_Result r = glay__read_margins(l->data->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box), flow, l->margin_basis, &is, &ie,
+      &bs, &be, clamped, error);
+  if (r == GLAY_OK) {
+    *out = glay_unit_add(bs.value, be.value, clamped);
+  }
+  return r;
+}
+
+GLAY_Unit glay__rhythm_padding(const GLAY_Rhythm * rhythm, int64_t extra, GLAY_Unit * start, GLAY_Unit * end, bool * clamped) {
+  int64_t s = glay_unit_to_raw(*start), e = glay_unit_to_raw(*end), first = start_part(rhythm, extra), last = extra - first;
+  const GLAY_Unit was = *start;
+  /* Padding is not negative: what one side cannot give the other does, and what neither can, the content box. */
+  if (s + first < 0) {
+    last += s + first;
+    first = -s;
+  }
+  if (e + last < 0) {
+    first += e + last;
+    last = -e;
+    first = s + first < 0 ? -s : first;
+  }
+  *start = glay_unit_from_raw(s + first, clamped);
+  *end = glay_unit_from_raw(e + last, clamped);
+  return glay_unit_sub(*start, was, clamped);
+}
+
+GLAY_Result glay__rhythm_inside(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * rhythm, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_Result r = glay__rhythm_read(props, box, rhythm, clamped, error);
+  if (r == GLAY_OK && rhythm->insert == GLAY_STEP_MARGIN) {
+    rhythm->step = 0;
+  }
+  return r;
+}
+
+GLAY_Result glay__rhythm_orthogonal(BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Error * error) {
+  GLAY_Rhythm rhythm;
+  GLAY_Unit margins;
+  int64_t extra;
+  GLAY_Result r;
+  if (l->data->atomic || l->data->embedded || !l->orthogonal ||
+      (r = glay__rhythm_inside(l->data->props, box, &rhythm, &l->clamped, error)) != GLAY_OK || !rhythm.step ||
+      (r = own_margins(l, box, flow, &margins, &l->clamped, error)) != GLAY_OK) {
+    return l->data->atomic || l->data->embedded || !l->orthogonal ? GLAY_OK : r;
+  }
+  extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(l->inline_size, margins, &l->clamped)), rhythm.step, rhythm.round);
+  l->inline_size = glay_unit_max_of(glay_unit_add(l->inline_size, glay_unit_from_raw(extra, &l->clamped), &l->clamped), glay_unit_zero());
+  if (rhythm.insert == GLAY_STEP_PADDING) {
+    /* The start of the axis is the containing block's. */
+    const bool same = gmark_css_flow_inline_side(&l->flow, false) == gmark_css_flow_block_side(flow, false);
+    (void)glay__rhythm_padding(&rhythm, extra, same ? &l->padding.inline_start : &l->padding.inline_end,
+        same ? &l->padding.inline_end : &l->padding.inline_start, &l->clamped);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit * block_size,
+    GLAY_Unit * moved, GLAY_Error * error) {
+  GLAY_Rhythm rhythm;
+  GLAY_Unit margins, size;
+  int64_t extra;
+  GLAY_Result r;
+  *moved = glay_unit_zero();
+  if (l->data->atomic || l->data->embedded || l->orthogonal) {
+    return GLAY_OK;
+  }
+  if ((r = glay__rhythm_inside(l->data->props, box, &rhythm, &l->clamped, error)) != GLAY_OK || !rhythm.step ||
+      (r = own_margins(l, box, flow, &margins, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(*block_size, margins, &l->clamped)), rhythm.step, rhythm.round);
+  if (!extra) {
+    return GLAY_OK;
+  }
+  size = glay_unit_max_of(glay_unit_add(*block_size, glay_unit_from_raw(extra, &l->clamped), &l->clamped), glay_unit_zero());
+  if (rhythm.insert == GLAY_STEP_PADDING) {
+    *moved = glay__rhythm_padding(&rhythm, extra, &l->padding.block_start, &l->padding.block_end, &l->clamped);
+  }
+  else if (l->data->flex) {
+    /* The items are aligned and stretched in the block size it has: it is laid out once more, with that. */
+    if (!l->stepped) {
+      const GLAY_Unit inside = glay_unit_add(glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+          glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped), l->gutter_block, &l->clamped);
+      l->step_content = glay_unit_max_of(glay_unit_sub(size, inside, &l->clamped), glay_unit_zero());
+      l->step_again = true;
+    }
+    return GLAY_OK;
+  }
+  else if (extra > 0 && l->align == GLAY_ALIGN_NORMAL) {
+    /* With `align-content` the content is aligned in the box as it now is (align_content()), and content that has less
+       room than it had overflows at the end. */
+    *moved = glay_unit_from_raw(start_part(&rhythm, extra), &l->clamped);
+  }
+  *block_size = size;
+  return GLAY_OK;
+}

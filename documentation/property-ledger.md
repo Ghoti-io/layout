@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 286 |
+| implemented | 291 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -155,10 +155,10 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `block-ellipsis` | css-overflow-4 | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's |
 | `block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `block-step` | css-rhythm | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `block-step-align` | css-rhythm | layout | 7.Z6 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `block-step-insert` | css-rhythm | layout | 7.Z6 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `block-step-round` | css-rhythm | layout | 7.Z6 | - | refused |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `block-step-size` | css-rhythm | layout | 7.Z6 | - | refused | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-align` | css-rhythm | layout | 7.Z6 | - | implemented (not-a-length, not-a-length) |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-insert` | css-rhythm | layout | 7.Z6 | - | implemented (not-a-length, not-a-length) |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-round` | css-rhythm | layout | 7.Z6 | - | implemented (not-a-length, not-a-length) |  | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `block-step-size` | css-rhythm | layout | 7.Z6 | - | implemented (saturate, zero) | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `bookmark-label` | css-content | none | - | - |  | yes | document outline for an output format; no geometry |
 | `bookmark-level` | css-content | none | - | - |  |  | document outline for an output format; no geometry |
 | `bookmark-state` | css-content | none | - | - |  |  | document outline for an output format; no geometry |
@@ -482,7 +482,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `line-fit-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `line-grid` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-height` | css-inline | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `line-height-step` | css-rhythm | layout | 7.Z6 | - | refused | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `line-height-step` | css-rhythm | layout | 7.Z6 | - | implemented (saturate, zero) | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-padding` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `line-snap` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `link-parameters` | css-link-params | none | - | - |  |  | parameters for fetching an SVG resource; the caller's |

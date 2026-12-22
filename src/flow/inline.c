@@ -3825,6 +3825,10 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
      start or end (CSS Text 3, 4.1.2) adds nothing, neither its own line height nor the struts of the boxes it is in
      (design.md §12, "The line height quirks"). */
   p->po.removed_space_no_height = env->line_quirks;
+  if (!(letter_size > 0) && (r = glay__rhythm_line_step(env->flow, cs, &p->po.line_height_step, error)) != GLAY_OK) {
+    /* (An initial letter's own is no line of the block's.) */
+    goto done;
+  }
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
   if (env->has_fonts) {

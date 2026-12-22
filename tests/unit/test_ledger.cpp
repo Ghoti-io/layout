@@ -143,6 +143,8 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_FALSE(Find("fit-tolerance")->implemented);
   EXPECT_TRUE(Find("float")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
+  EXPECT_TRUE(Find("block-step-size")->implemented); // 7.Z6
+  EXPECT_TRUE(Find("line-height-step")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
   EXPECT_STREQ(Find("math-style")->steps, "8.7"); // a slice, as step 7's
@@ -185,10 +187,6 @@ int main(int argc, char ** argv) {
 // What the sources refuse beside properties is listed by tools/ledger/refusals.tsv.
 TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
   const std::map<std::string, std::string> want = {
-      {"block-step-align", "7.Z6"},
-      {"block-step-insert", "7.Z6"},
-      {"block-step-round", "7.Z6"},
-      {"block-step-size", "7.Z6"},
       {"border-boundary", "7.Z8"},
       {"box-snap", "7.Z7"},
       {"break-after", "7.B1"},
@@ -210,7 +208,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"footnote-display", "7.Z5"},
       {"footnote-policy", "7.Z5"},
       {"line-grid", "7.Z7"},
-      {"line-height-step", "7.Z6"},
       {"line-snap", "7.Z7"},
       {"margin-break", "7.B3"},
       {"orphans", "7.B2"},
