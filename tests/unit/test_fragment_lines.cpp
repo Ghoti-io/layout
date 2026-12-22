@@ -388,6 +388,28 @@ TEST(FragmentLines, BalancedLinesAreChosenAnewAtAnotherWidth) {
   EXPECT_EQ(rest, text_of(laid(g, wide))) << all;
 }
 
+// Nor is a percentage of the first fragment's width.
+TEST(FragmentLines, WhatIsOfTheWidthIsOfEachFragments) {
+  Flow f("<div id=a style=\"text-indent:10% hanging;orphans:1;widows:1\">a<br>b<br>c<br>d</div>", "#t{width:auto}");
+  Rooms in = high_of(40 * 64);
+  in.width = [](size_t i) { return (i ? 200 : 100) * 64; };
+  const std::vector<Line> l = lines_of(laid(f, in));
+  ASSERT_EQ(l.size(), 4u);
+  const int px[] = {0, 10, 20, 20};
+  for (size_t i = 0; i < 4; i++) {
+    EXPECT_NE(l[i].runs.find("@" + std::to_string(px[i]) + "+"), std::string::npos) << l[i].runs;
+  }
+}
+
+// A float that stays past the end of its fragmentainer is beside the lines in it: those counted for `widows` are the next one's.
+TEST(FragmentLines, WidowsAreCountedInTheRoomOfTheNextFragment) {
+  Flow f("<div id=a style=\"orphans:1;widows:2\"><b style=\"float:left;width:100px;height:130px;contain:size\"></b>aaaa bbbb cccc dddd eeee ffff gggg</div>",
+      "#t{width:auto}");
+  Rooms in = high_of(100 * 64);
+  in.wide = 200 * 64;
+  EXPECT_EQ(text_of(laid(f, in)), "aaaa,bbbb,cccc,dddd | eeee ffff,gggg");
+}
+
 // A token is of a text: after a change it goes on in the new one, or says that it cannot.
 TEST(FragmentLines, WhatIsAfterTheBreakIsLaidFromTheTextAsItIs) {
   Flow f("<div id=a style=\"orphans:1;widows:1\">aaaa bbbb cccc dddd eeee ffff gggg</div>");
@@ -398,7 +420,8 @@ TEST(FragmentLines, WhatIsAfterTheBreakIsLaidFromTheTextAsItIs) {
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | ffff,gggg");
 }
 
-// A paragraph left half laid is kept for its next fragment. After a change of the text or of its style nothing of it is used.
+// A paragraph left half laid is kept for its next fragment. After a change of its text or its style nothing of that is used. Its token
+// is of boxes that are gone: it is refused, or, where the new ones are at their addresses, goes on in the paragraph as it is now.
 TEST(FragmentLines, NothingIsKeptOverAChange) {
   Flow f("<div id=a style=\"orphans:1;widows:1\">aaaa bbbb cccc dddd eeee ffff gggg</div>", "#a.u{letter-spacing:5px}");
   GMARK_Tree_Node * a = f.p.el("#a"), * text = gmark_tree_node_first_child(a);
@@ -412,7 +435,7 @@ TEST(FragmentLines, NothingIsKeptOverAChange) {
     EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, 0, nullptr, &limits, nullptr), GLAY_OK);
     EXPECT_EQ(glay_layout(f.root, &s, &limits, nullptr, &r, nullptr), GLAY_OK);
     EXPECT_NE(glay_fragment_break_token(glay_layout_result_fragment(r)), nullptr);
-    glay_layout_result_unref(r);
+    return r;
   };
   auto changed = [&](GMARK_Tree_Node * node, auto kind) {
     f.p.sync();
@@ -420,15 +443,72 @@ TEST(FragmentLines, NothingIsKeptOverAChange) {
     ASSERT_EQ(glay_context_changed(f.cx.c, &ch, 1, nullptr), GLAY_OK);
     f.refresh();
   };
-  half();
+  // The next fragment of a paragraph left so, from its token.
+  auto next = [&](GLAY_LayoutResult * before, bool gone = false) {
+    static const GLAY_Environment env = viewport();
+    const GLAY_BreakToken * from = glay_fragment_break_token(glay_layout_result_fragment(before));
+    GLAY_Limits limits{};
+    EXPECT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
+    GLAY_ConstraintSpace s = space_of(100 * 64);
+    s.environment = &env;
+    Broken b;
+    GLAY_LayoutResult * r = nullptr;
+    EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, 1, from, &limits, nullptr), GLAY_OK);
+    const GLAY_Result got = glay_resume(f.root, &s, from, &limits, nullptr, &r, nullptr);
+    EXPECT_TRUE(got == GLAY_OK || (gone && got == GLAY_ERR_INVALID)) << got;
+    if (r) {
+      b.pieces.push_back(r);
+    }
+    glay_layout_result_unref(before);
+    return got == GLAY_OK ? text_of(b) : "refused";
+  };
+  EXPECT_EQ(next(half()), "ffff,gggg");
+  GLAY_LayoutResult * old = half();
   const std::string now = "aaaa bbbb cccc dddd eeee hhhh ii jj";
   ASSERT_EQ(gmark_tree_node_set_data(text, now.data(), now.size()), GMARK_TREE_OK);
   changed(text, GLAY_CHANGE_TEXT);
+  std::string on = next(old, true);
+  EXPECT_TRUE(on == "hhhh,ii jj" || on == "refused") << on;
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | hhhh,ii jj");
-  half();
+  old = half();
   ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
   changed(a, GLAY_CHANGE_STYLE);
+  on = next(old, true);
+  EXPECT_TRUE(on == "hhhh,ii,jj" || on == "refused") << on;
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | hhhh,ii,jj"); // 5 letters of 25px
+}
+
+// Nor is it held for longer: after a change as much memory is in use as with no paragraph left half laid before it.
+TEST(FragmentLines, WhatIsKeptGoesWithAChange) {
+  auto held = [](bool lays) {
+    static const GLAY_Environment env = viewport();
+    Counter c;
+    size_t live;
+    {
+      Flow f("<div id=a style=\"orphans:1;widows:1\">aaaa bbbb cccc dddd eeee ffff gggg</div>", "#a.u{letter-spacing:5px}", "", &c.a);
+      GMARK_Tree_Node * a = f.p.el("#a");
+      if (lays) {
+        GLAY_Limits limits{};
+        EXPECT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
+        GLAY_ConstraintSpace s = space_of(100 * 64);
+        GLAY_LayoutResult * r = nullptr;
+        s.environment = &env;
+        EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, 0, nullptr, &limits, nullptr), GLAY_OK);
+        EXPECT_EQ(glay_layout(f.root, &s, &limits, &c.a, &r, nullptr), GLAY_OK);
+        EXPECT_NE(glay_fragment_break_token(glay_layout_result_fragment(r)), nullptr);
+        glay_layout_result_unref(r);
+      }
+      EXPECT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
+      f.p.sync();
+      GLAY_Change ch{a, GLAY_CHANGE_STYLE};
+      EXPECT_EQ(glay_context_changed(f.cx.c, &ch, 1, nullptr), GLAY_OK);
+      f.refresh();
+      live = c.live;
+    }
+    EXPECT_EQ(c.live, 0u);
+    return live;
+  };
+  EXPECT_EQ(held(true), held(false));
 }
 
 // What the box says of its break to who looks for a better one, and that it breaks where it is told to.
@@ -574,6 +654,9 @@ TEST(FragmentLines, WorkGrowsWithTheLines) {
       EXPECT_LT(c - b, (b - a) * 22 / 10) << style << " " << high;
     }
   }
+  // Lines chosen together are chosen once, and not for each fragment.
+  const size_t greedy = work("orphans:1;widows:1", 400, 100 * 64), even = work("orphans:1;widows:1;text-wrap:balance", 400, 100 * 64);
+  EXPECT_LT(even, greedy * 21 / 20) << greedy;
 }
 
 TEST(FragmentLines, FailedAllocationsLeaveTheTokenUsable) {
