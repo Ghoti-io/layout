@@ -6249,9 +6249,7 @@ parent: its automatic width counts what the percentages of its columns ask for,
 its `max-content` width does not. The measure carries both
 (`GLAY_TableIntrinsic`), and a parent that holds a table sizes it with
 `glay__table_inline_size()`. The wrapper and the grid get the same width; the
-margins are the wrapper's and the padding and border the grid's. A parent that
-does not know of tables (a flex or grid container, a float, an inline formatting
-context) is refused by name.
+margins are the wrapper's and the padding and border the grid's.
 
 In automatic mode every cell is measured once, spans in the order of how many
 columns they were written to span. Fixed mode measures none. A cell whose writing
@@ -6494,7 +6492,8 @@ before the collapse and is then set against the edge it is aligned to by the wid
 A flex item that is a table is its wrapper, whose captions and borders count as the item's
 border and padding do (css-flexbox-1, 4), so a `height`, `min-height`, `flex-basis` or
 `aspect-ratio` is the grid's. It is never narrower than its cells need, whatever its basis
-or minimum says. Collapsed rows make it lower than its container stretched it to, where that
+or minimum says. Its flex base size is its `max-content` width, without what the percentages
+of its columns ask for (both browsers). Collapsed rows make it lower than its container stretched it to, where that
 is the cross axis; the main size it was flexed to stays (`cross_block()` in block.c).
 
 A grid item that is a table is measured wherever it lies, since it is never narrower than its

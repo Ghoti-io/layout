@@ -52,7 +52,7 @@ TEST(TablePlaces, FloatsAndLines) {
 TEST(TablePlaces, BesideFloats) { compare_file("tests/data/tables/beside.txt", kSheet, false, 410); }
 
 // Tables as flex items, in rows and columns, with captions, collapsed tracks and across their container's writing mode.
-TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet, false, 420); }
+TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet, false, 471); }
 
 // Tables as grid items, in fixed and automatic tracks, aligned, collapsed and across the grid's writing mode.
 TEST(TablePlaces, GridItems) { compare_file("tests/data/tables/grid.txt", kSheet, false, 590); }

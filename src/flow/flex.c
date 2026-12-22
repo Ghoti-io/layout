@@ -958,7 +958,7 @@ static GLAY_Result item_base(const GLAY_Flex * f, const FlexItem * measured, con
   }
   else if (!column && measured->inl_measured) {
     min_content = glay_unit_max_of(glay_unit_sub(measured->inl_min, it->pb_main, clamped), glay_unit_zero());
-    max_content = glay_unit_max_of(glay_unit_sub(it->table ? measured->automatic : measured->inl_max, it->pb_main, clamped), glay_unit_zero());
+    max_content = glay_unit_max_of(glay_unit_sub(measured->inl_max, it->pb_main, clamped), glay_unit_zero());
   }
   own_content = min_content;
   /* 9.2 B: a content basis and a definite cross size of an item with a preferred aspect ratio: the size the ratio gives. */
