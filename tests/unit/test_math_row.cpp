@@ -108,46 +108,36 @@ TEST(MathRow, ChildrenFollowOneAnotherOnOneBaseline) {
   EXPECT_FALSE(l.clamped);
 }
 
-TEST(MathRow, AnItalicCorrectionIsAddedBeforeAChildThatIsNotSlanted) {
-  // "If the child is not slanted, then increment inline-offset by previous-italic-correction."
+TEST(MathRow, NoItalicCorrectionIsAddedBetweenChildren) {
+  // The text has "If the child is not slanted, then increment inline-offset by previous-italic-correction"; no browser does.
   const Laid l = lay({plain(10, 3), plain(20)});
-  EXPECT_PX(l.at[1].inline_offset, 13);
-  EXPECT_PX(l.box.inline_size, 33);
+  EXPECT_PX(l.at[1].inline_offset, 10);
+  EXPECT_PX(l.box.inline_size, 30);
   EXPECT_PX(l.box.italic_correction, 0); // the last child has none
 }
 
-TEST(MathRow, BetweenSlantedChildrenThereIsNoCorrection) {
-  // The second is slanted, so nothing is added before it, and "set previous-italic-correction to its italic correction"
-  // forgets the first one's 3. At the end, "increment inline-offset by previous-italic-correction": 10 + 10 + 2.
+TEST(MathRow, ARowIsAsSlantedAsItsLastChild) {
+  // Nor at the end, where the text has "increment inline-offset by previous-italic-correction". The row's own is the last's.
   const Laid l = lay({plain(10, 3), plain(10, 2)});
   EXPECT_PX(l.at[1].inline_offset, 10);
-  EXPECT_PX(l.box.inline_size, 22);
+  EXPECT_PX(l.box.inline_size, 20);
   EXPECT_PX(l.box.italic_correction, 2);
 }
 
-TEST(MathRow, ANegativeCorrectionIsNonzero) {
-  // "A child box is slanted if it ... has nonzero italic correction": 10 - 3, and between two slanted ones nothing.
-  const Laid l = lay({plain(10, -3), plain(10, -2), plain(20)});
-  EXPECT_PX(l.at[1].inline_offset, 10);
-  EXPECT_PX(l.at[2].inline_offset, 18);
-  EXPECT_PX(l.box.inline_size, 38);
-}
-
 TEST(MathRow, AnOperatorIsSpacedAndNotSlanted) {
-  // The correction of the 10 wide child, then "its lspace property": 10 + 3 + 4 = 17. After the operator's 8, "its rspace
-  // property": 30. Its own correction of 6 "is used when attaching scripts" and moves nothing here.
+  // "Its lspace property": 10 + 4 = 14. After the operator's 8, "its rspace property": 27. Its own correction of 6 "is used when attaching scripts" and moves nothing here.
   const Laid l = lay({plain(10, 3), op(8, 4, 5, 6), plain(20)});
-  EXPECT_PX(l.at[1].inline_offset, 17);
-  EXPECT_PX(l.at[2].inline_offset, 30);
-  EXPECT_PX(l.box.inline_size, 50);
+  EXPECT_PX(l.at[1].inline_offset, 14);
+  EXPECT_PX(l.at[2].inline_offset, 27);
+  EXPECT_PX(l.box.inline_size, 47);
 }
 
 TEST(MathRow, AnEmbellishedRowAddsNoSpace) {
-  // "Set add-space to true if the box ... is not an embellished operator; and to false otherwise." The correction stays.
+  // "Set add-space to true if the box ... is not an embellished operator; and to false otherwise."
   const Laid l = lay({plain(10, 3), op(8, 4, 5, 6), plain(20)}, false);
-  EXPECT_PX(l.at[1].inline_offset, 13);
-  EXPECT_PX(l.at[2].inline_offset, 21);
-  EXPECT_PX(l.box.inline_size, 41);
+  EXPECT_PX(l.at[1].inline_offset, 10);
+  EXPECT_PX(l.at[2].inline_offset, 18);
+  EXPECT_PX(l.box.inline_size, 38);
 }
 
 TEST(MathRow, ARowThatEndsWithAnOperatorHasNoCorrection) {
@@ -209,10 +199,10 @@ TEST(MathRow, ARowTooLongSaturates) {
   EXPECT_EQ(raw(l.at[2].inline_offset), GLAY_UNIT_MAX_RAW);
   EXPECT_EQ(raw(l.box.inline_size), GLAY_UNIT_MAX_RAW);
   EXPECT_TRUE(l.clamped);
-  // The spaces and the corrections alike, and downwards.
-  GLAY_MathRowChild o = op(0, 0, 0), i = plain(0);
-  o.lspace = o.rspace = i.box.italic_correction = glay_unit_min();
-  l = lay({i, o, o});
+  // The spaces alike, and downwards.
+  GLAY_MathRowChild o = op(0, 0, 0);
+  o.lspace = o.rspace = glay_unit_min();
+  l = lay({o, o});
   EXPECT_EQ(raw(l.box.inline_size), -GLAY_UNIT_MAX_RAW);
   EXPECT_TRUE(l.clamped);
 }
@@ -220,11 +210,11 @@ TEST(MathRow, ARowTooLongSaturates) {
 TEST(MathRow, RightToLeftTheRowIsMirrored) {
   // "The inline offset of a child box is the line-left offset if the CSS property direction is ltr and is the inline size
   // of the box - (line-left offset + inline size of the child box) otherwise." 33 wide: 33 - (0 + 10), 33 - (13 + 20).
-  const Laid l = lay({plain(10, 3), plain(20)});
+  const Laid l = lay({plain(10), op(0, 3, 0), plain(20)});
   bool clamped = false;
   EXPECT_PX(glay__math_from_left(l.box.inline_size, l.at[0].inline_offset, U(10), true, &clamped), 23);
-  EXPECT_PX(glay__math_from_left(l.box.inline_size, l.at[1].inline_offset, U(20), true, &clamped), 0);
-  EXPECT_PX(glay__math_from_left(l.box.inline_size, l.at[1].inline_offset, U(20), false, &clamped), 13);
+  EXPECT_PX(glay__math_from_left(l.box.inline_size, l.at[2].inline_offset, U(20), true, &clamped), 0);
+  EXPECT_PX(glay__math_from_left(l.box.inline_size, l.at[2].inline_offset, U(20), false, &clamped), 13);
   EXPECT_FALSE(clamped);
   EXPECT_EQ(raw(glay__math_from_left(glay_unit_min(), U(1), U(1), true, &clamped)), -GLAY_UNIT_MAX_RAW);
   EXPECT_TRUE(clamped);

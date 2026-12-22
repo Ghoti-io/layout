@@ -60,11 +60,6 @@ void glay__math_row_init(GLAY_MathRow * row, bool add_space) {
 void glay__math_row_add(GLAY_MathRow * row, const GLAY_MathRowChild * child, GLAY_MathPlace * place, bool * clamped) {
   const GLAY_MathBox * box = &child->box;
   const bool spaced = child->embellished && row->add_space;
-  /* "A child box is slanted if it is not an embellished operator and has nonzero italic correction." */
-  const bool slanted = !child->embellished && glay_unit_cmp(box->italic_correction, glay_unit_zero()) != 0;
-  if (!slanted) {
-    row->offset = glay_unit_add(row->offset, row->previous, clamped);
-  }
   if (spaced) {
     row->offset = glay_unit_add(row->offset, child->lspace, clamped);
   }
@@ -73,7 +68,9 @@ void glay__math_row_add(GLAY_MathRow * row, const GLAY_MathRowChild * child, GLA
     place->rise = glay_unit_zero(); /* "the alphabetic baseline of the child is aligned with the alphabetic baseline" */
   }
   row->offset = glay_unit_add(row->offset, box->inline_size, clamped);
-  row->previous = slanted ? box->italic_correction : glay_unit_zero();
+  /* "A child box is slanted if it is not an embellished operator and has nonzero italic correction." The text adds it to the
+     offset before a child that is not slanted, and at the end. Neither browser adds one in a row, so none is added here. */
+  row->previous = child->embellished ? glay_unit_zero() : box->italic_correction;
   if (spaced) {
     row->offset = glay_unit_add(row->offset, child->rspace, clamped);
   }
@@ -86,7 +83,8 @@ void glay__math_row_add(GLAY_MathRow * row, const GLAY_MathRowChild * child, GLA
 }
 
 void glay__math_row_finish(const GLAY_MathRow * row, GLAY_MathBox * out, bool * clamped) {
-  out->inline_size = glay_unit_add(row->offset, row->previous, clamped);
+  (void)clamped;
+  out->inline_size = row->offset;
   out->ascent = row->ascent;
   out->descent = row->descent;
   out->ink_ascent = row->ink_ascent;
