@@ -15,6 +15,9 @@
 
 #include <ghoti.io/layout/layout.h>
 
+extern "C" { // read as C elsewhere
+#include "../../src/core/fragment_internal.h"
+}
 #include "../small_stack.h"
 
 #include <cstdint>
@@ -352,6 +355,49 @@ TEST(Fragment, SaysWhichOfItsBoxsFragmentsItIs) {
   EXPECT_EQ(glay_fragment_part(f), GLAY_FRAGMENT_CONTINUED);
   EXPECT_EQ(Raw(glay_fragment_consumed_block_size(f)), Raw(U(40)));
   glay_fragment_unref(f);
+}
+
+// A table record is the builder's until it finishes, and then the fragment's; a second one replaces the first.
+TEST(Fragment, KeepsATablesRecord) {
+  const GLAY_Allocator * a = glay_allocator_default();
+  GMARK_CSS_Flow flow = Horizontal();
+  GLAY_Fragment * f = Leaf(nullptr, 1, 1);
+  EXPECT_EQ(glay_fragment_table(f), nullptr);
+  EXPECT_EQ(glay_fragment_table(nullptr), nullptr);
+  glay_fragment_unref(f);
+  auto record = [&](bool collapsed) {
+    struct Block {
+      GLAY_FragmentTable table;
+      GLAY_TableBorderPiece piece;
+    };
+    Block * b = static_cast<Block *>(a->malloc_fn(a->ctx, sizeof(Block)));
+    std::memset(b, 0, sizeof *b);
+    b->table.collapsed = collapsed;
+    b->table.borders = &b->piece;
+    b->table.border_count = 1;
+    b->piece.box = Box(1);
+    b->piece.side = GMARK_CSS_SIDE_LEFT;
+    return &b->table;
+  };
+  for (bool finish : {true, false}) {
+    GLAY_FragmentBuilder * b = nullptr;
+    ASSERT_EQ(glay_fragment_builder_create(a, Box(0), &flow, &b, nullptr), GLAY_OK);
+    glay__fragment_builder_set_table(b, record(false));
+    glay__fragment_builder_set_table(b, record(true));
+    if (!finish) {
+      glay_fragment_builder_discard(b);
+      continue;
+    }
+    ASSERT_EQ(glay_fragment_builder_finish(b, &f, nullptr), GLAY_OK);
+    const GLAY_FragmentTable * t = glay_fragment_table(f);
+    ASSERT_NE(t, nullptr);
+    EXPECT_TRUE(t->collapsed);
+    ASSERT_EQ(t->border_count, 1u);
+    EXPECT_EQ(t->borders[0].box, Box(1));
+    EXPECT_EQ(t->borders[0].side, GMARK_CSS_SIDE_LEFT);
+    EXPECT_EQ(t->cell_count, 0u);
+    glay_fragment_unref(f);
+  }
 }
 
 // A result keeps the best break it was given, and refuses a shortage of nothing.

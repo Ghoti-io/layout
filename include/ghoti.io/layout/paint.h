@@ -79,8 +79,32 @@ typedef enum GLAY_PaintKind {
    * track. It is where the annotation's box is in tree order: over its base, under the line's text after it, and with the
    * box where that is positioned or makes a stacking context.
    */
-  GLAY_PAINT_ANNOTATION
+  GLAY_PAINT_ANNOTATION,
+  /**
+   * The borders of a table in the collapsed model (glay_fragment_table()), over the backgrounds of all its parts and under
+   * what the cells hold. `fragment` is the grid's and `rect` its border box.
+   */
+  GLAY_PAINT_TABLE_BORDERS,
+  /**
+   * The background a `::first-line` gives its line (CSS Pseudo-Elements 4, 2.1): of the fictional inline box around the
+   * line's content, over its block's background and under what is on the line. `fragment` is the line's, `box` the block
+   * container the line is formatted in and `rect` the inline box's.
+   */
+  GLAY_PAINT_FIRST_LINE,
+  /**
+   * The borders between and around the frames of a `frameset` (HTML, "Frames and framesets"): what its frames, the children
+   * of `fragment`, leave free of `rect`, its border box. The color is the element's (GLAY_HtmlRendering::frame_border_color).
+   */
+  GLAY_PAINT_FRAME_BORDERS,
+  /**
+   * A page's `marks` and the edge of its `bleed` (CSS Paged Media 3, 7.2 and 7.3). `box` and `fragment` are the page
+   * box's, and `rect` is the sheet, which the marks lie in outside the page box and its bleed area.
+   */
+  GLAY_PAINT_PAGE_MARKS
 } GLAY_PaintKind;
+
+/** @brief The last value of ::GLAY_PaintKind. */
+#define GLAY_PAINT_LAST GLAY_PAINT_PAGE_MARKS
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
 typedef enum GLAY_PaintPhase {

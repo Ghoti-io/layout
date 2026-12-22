@@ -53,6 +53,7 @@
 #include <ghoti.io/layout/run.h>
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/layout/styled.h>
+#include <ghoti.io/layout/table.h>
 #include <ghoti.io/layout/unit.h>
 
 #endif // GHOTI_IO_GLAY_GLAY_H

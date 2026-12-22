@@ -5652,3 +5652,19 @@ gaps of the other axis.
 
 Not built: multi-column containers; gaps cut by a
 fragmentainer's edge; grid lanes.
+
+## 15. Tables
+
+A table's parts are boxes, and each has its fragment. Two things belong to no one
+of them, and are recorded for the painter (`table.h`, `glay_fragment_table()`):
+
+- a row, a row group, a column and a column group each hold the rectangles of the
+  cells that originate in them, because their backgrounds show through those cells
+  and nowhere else;
+- the grid holds the pieces of its collapsed borders, each naming the box and the
+  side it won with. The painter takes the color and the style there. A border for
+  each cell instead would draw a shared edge twice and could not join corners.
+
+The paint list has an item for the collapsed borders
+(`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and under what
+the cells hold.
