@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>break-before-forced</title><meta name="spec" content="css-text-3 5.1; UAX 14 LB6"><meta name="assert" content="A forced break stays on the line of what overflows before it."><link rel="stylesheet" href="/fonts/ahem.css"><style>html,body{margin:0}body{font:20px/20px Ahem}div{width:40px;margin-bottom:20px}</style>
+<div id="bs" style="white-space:break-spaces">XX <br>X</div>
+<div id="bsnl" style="white-space:break-spaces">XX 
+X</div>
+<div id="bsend" style="white-space:break-spaces">XX </div>
+<div id="bs2" style="white-space:break-spaces">XX  <br>X</div>
+<div id="bs3" style="white-space:break-spaces">XXX <br>X</div>
+<div id="zw" style="white-space:normal">XXX&#x200b;<br>X</div>
+<div id="zwpl" style="white-space:pre-line">XXX&#x200b;
+X</div>
+<div id="zwend" style="white-space:normal">XXX&#x200b;</div>
+<div id="wbr" style="white-space:normal">XXX<wbr><br>X</div>
+<div id="em" style="white-space:normal">XX&#x2003;<br>X</div>
+<div id="hy" style="white-space:normal">XX-<br>X</div>
+<div id="shy" style="white-space:normal">XXX&shy;<br>X</div>
+<div id="zwpad" style="white-space:normal"><span>XXX&#x200b;</span><br>X</div>
+<div id="zwpad2" style="white-space:normal"><span style="padding-right:5px">XXX&#x200b;</span><br>X</div>
+<div id="padbr" style="white-space:normal">XXX&#x200b;<span style="padding-left:5px"><br></span>X</div>
+<div id="spbr" style="white-space:normal">XXX&#x200b;<span><br></span>X</div>
+<div id="ib" style="white-space:normal"><b style="display:inline-block;width:60px;height:9px"></b><br>X</div>
+<div id="cjk" style="white-space:normal">&#x4e00;&#x4e00;&#x4e00;<br>X</div>
+<div id="ff" style="white-space:normal">XXX&#x200b;<i style="float:left;width:5px;height:5px"></i><br>X</div>
+<div id="emp" style="white-space:normal">XXX&#x200b;<span id="emps"></span><br>X</div>

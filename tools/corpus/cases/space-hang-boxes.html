@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>space-hang-boxes</title>
+<meta name="spec" content="css-text-3 4.1.2; css-text-3 8.1">
+<meta name="assert" content="The inline box of a space at the end of a line, before a forced break and before a soft wrap: U+0020, U+3000 and U+2003 in normal, nowrap, pre-wrap and the rest.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html,body{margin:0}
+body{font:20px/1 Ahem}
+</style>
+<div id="no-i-in-d" style="white-space:normal;width:100px"><span id="no-i-in">XX&#x3000;</span><br>XX</div>
+<div id="no-i-own-d" style="white-space:normal;width:100px">XX<span id="no-i-own">&#x3000;</span><br>XX</div>
+<div id="no-i-wrap-d" style="white-space:normal;width:44px"><span id="no-i-wrap">XX&#x3000;</span>XX</div>
+<div id="no-i-max-d" style="white-space:normal;width:max-content"><span id="no-i-max">XX&#x3000;</span><br>XX</div>
+<div id="no-ii-in-d" style="white-space:normal;width:100px"><span id="no-ii-in">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="no-ii-own-d" style="white-space:normal;width:100px">XX<span id="no-ii-own">&#x3000;&#x3000;</span><br>XX</div>
+<div id="no-ii-wrap-d" style="white-space:normal;width:44px"><span id="no-ii-wrap">XX&#x3000;&#x3000;</span>XX</div>
+<div id="no-ii-max-d" style="white-space:normal;width:max-content"><span id="no-ii-max">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="no-is-in-d" style="white-space:normal;width:100px"><span id="no-is-in">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="no-is-own-d" style="white-space:normal;width:100px">XX<span id="no-is-own">&#x3000; &#x3000; </span><br>XX</div>
+<div id="no-is-wrap-d" style="white-space:normal;width:44px"><span id="no-is-wrap">XX&#x3000; &#x3000; </span>XX</div>
+<div id="no-is-max-d" style="white-space:normal;width:max-content"><span id="no-is-max">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="no-em-in-d" style="white-space:normal;width:100px"><span id="no-em-in">XX&#x2003;</span><br>XX</div>
+<div id="no-em-own-d" style="white-space:normal;width:100px">XX<span id="no-em-own">&#x2003;</span><br>XX</div>
+<div id="no-em-wrap-d" style="white-space:normal;width:44px"><span id="no-em-wrap">XX&#x2003;</span>XX</div>
+<div id="no-em-max-d" style="white-space:normal;width:max-content"><span id="no-em-max">XX&#x2003;</span><br>XX</div>
+<div id="no-n-in-d" style="white-space:normal;width:100px"><span id="no-n-in">XX </span><br>XX</div>
+<div id="no-n-own-d" style="white-space:normal;width:100px">XX<span id="no-n-own"> </span><br>XX</div>
+<div id="no-n-wrap-d" style="white-space:normal;width:44px"><span id="no-n-wrap">XX </span>XX</div>
+<div id="no-n-max-d" style="white-space:normal;width:max-content"><span id="no-n-max">XX </span><br>XX</div>
+<div id="no-nn-in-d" style="white-space:normal;width:100px"><span id="no-nn-in">XX  </span><br>XX</div>
+<div id="no-nn-own-d" style="white-space:normal;width:100px">XX<span id="no-nn-own">  </span><br>XX</div>
+<div id="no-nn-wrap-d" style="white-space:normal;width:44px"><span id="no-nn-wrap">XX  </span>XX</div>
+<div id="no-nn-max-d" style="white-space:normal;width:max-content"><span id="no-nn-max">XX  </span><br>XX</div>
+<div id="nw-i-in-d" style="white-space:nowrap;width:100px"><span id="nw-i-in">XX&#x3000;</span><br>XX</div>
+<div id="nw-i-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-i-own">&#x3000;</span><br>XX</div>
+<div id="nw-i-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-i-wrap">XX&#x3000;</span>XX</div>
+<div id="nw-i-max-d" style="white-space:nowrap;width:max-content"><span id="nw-i-max">XX&#x3000;</span><br>XX</div>
+<div id="nw-ii-in-d" style="white-space:nowrap;width:100px"><span id="nw-ii-in">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="nw-ii-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-ii-own">&#x3000;&#x3000;</span><br>XX</div>
+<div id="nw-ii-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-ii-wrap">XX&#x3000;&#x3000;</span>XX</div>
+<div id="nw-ii-max-d" style="white-space:nowrap;width:max-content"><span id="nw-ii-max">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="nw-is-in-d" style="white-space:nowrap;width:100px"><span id="nw-is-in">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="nw-is-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-is-own">&#x3000; &#x3000; </span><br>XX</div>
+<div id="nw-is-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-is-wrap">XX&#x3000; &#x3000; </span>XX</div>
+<div id="nw-is-max-d" style="white-space:nowrap;width:max-content"><span id="nw-is-max">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="nw-em-in-d" style="white-space:nowrap;width:100px"><span id="nw-em-in">XX&#x2003;</span><br>XX</div>
+<div id="nw-em-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-em-own">&#x2003;</span><br>XX</div>
+<div id="nw-em-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-em-wrap">XX&#x2003;</span>XX</div>
+<div id="nw-em-max-d" style="white-space:nowrap;width:max-content"><span id="nw-em-max">XX&#x2003;</span><br>XX</div>
+<div id="nw-n-in-d" style="white-space:nowrap;width:100px"><span id="nw-n-in">XX </span><br>XX</div>
+<div id="nw-n-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-n-own"> </span><br>XX</div>
+<div id="nw-n-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-n-wrap">XX </span>XX</div>
+<div id="nw-n-max-d" style="white-space:nowrap;width:max-content"><span id="nw-n-max">XX </span><br>XX</div>
+<div id="nw-nn-in-d" style="white-space:nowrap;width:100px"><span id="nw-nn-in">XX  </span><br>XX</div>
+<div id="nw-nn-own-d" style="white-space:nowrap;width:100px">XX<span id="nw-nn-own">  </span><br>XX</div>
+<div id="nw-nn-wrap-d" style="white-space:nowrap;width:44px"><span id="nw-nn-wrap">XX  </span>XX</div>
+<div id="nw-nn-max-d" style="white-space:nowrap;width:max-content"><span id="nw-nn-max">XX  </span><br>XX</div>
+<div id="pw-i-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-i-in">XX&#x3000;</span><br>XX</div>
+<div id="pw-i-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-i-own">&#x3000;</span><br>XX</div>
+<div id="pw-i-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-i-wrap">XX&#x3000;</span>XX</div>
+<div id="pw-i-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-i-max">XX&#x3000;</span><br>XX</div>
+<div id="pw-ii-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-ii-in">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="pw-ii-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-ii-own">&#x3000;&#x3000;</span><br>XX</div>
+<div id="pw-ii-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-ii-wrap">XX&#x3000;&#x3000;</span>XX</div>
+<div id="pw-ii-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-ii-max">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="pw-is-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-is-in">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="pw-is-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-is-own">&#x3000; &#x3000; </span><br>XX</div>
+<div id="pw-is-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-is-wrap">XX&#x3000; &#x3000; </span>XX</div>
+<div id="pw-is-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-is-max">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="pw-em-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-em-in">XX&#x2003;</span><br>XX</div>
+<div id="pw-em-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-em-own">&#x2003;</span><br>XX</div>
+<div id="pw-em-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-em-wrap">XX&#x2003;</span>XX</div>
+<div id="pw-em-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-em-max">XX&#x2003;</span><br>XX</div>
+<div id="pw-n-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-n-in">XX </span><br>XX</div>
+<div id="pw-n-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-n-own"> </span><br>XX</div>
+<div id="pw-n-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-n-wrap">XX </span>XX</div>
+<div id="pw-n-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-n-max">XX </span><br>XX</div>
+<div id="pw-nn-in-d" style="white-space:pre-wrap;width:100px"><span id="pw-nn-in">XX  </span><br>XX</div>
+<div id="pw-nn-own-d" style="white-space:pre-wrap;width:100px">XX<span id="pw-nn-own">  </span><br>XX</div>
+<div id="pw-nn-wrap-d" style="white-space:pre-wrap;width:44px"><span id="pw-nn-wrap">XX  </span>XX</div>
+<div id="pw-nn-max-d" style="white-space:pre-wrap;width:max-content"><span id="pw-nn-max">XX  </span><br>XX</div>
+<div id="pre-i-in-d" style="white-space:pre;width:100px"><span id="pre-i-in">XX&#x3000;</span><br>XX</div>
+<div id="pre-i-own-d" style="white-space:pre;width:100px">XX<span id="pre-i-own">&#x3000;</span><br>XX</div>
+<div id="pre-i-wrap-d" style="white-space:pre;width:44px"><span id="pre-i-wrap">XX&#x3000;</span>XX</div>
+<div id="pre-i-max-d" style="white-space:pre;width:max-content"><span id="pre-i-max">XX&#x3000;</span><br>XX</div>
+<div id="pre-ii-in-d" style="white-space:pre;width:100px"><span id="pre-ii-in">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="pre-ii-own-d" style="white-space:pre;width:100px">XX<span id="pre-ii-own">&#x3000;&#x3000;</span><br>XX</div>
+<div id="pre-ii-wrap-d" style="white-space:pre;width:44px"><span id="pre-ii-wrap">XX&#x3000;&#x3000;</span>XX</div>
+<div id="pre-ii-max-d" style="white-space:pre;width:max-content"><span id="pre-ii-max">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="pre-is-in-d" style="white-space:pre;width:100px"><span id="pre-is-in">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="pre-is-own-d" style="white-space:pre;width:100px">XX<span id="pre-is-own">&#x3000; &#x3000; </span><br>XX</div>
+<div id="pre-is-wrap-d" style="white-space:pre;width:44px"><span id="pre-is-wrap">XX&#x3000; &#x3000; </span>XX</div>
+<div id="pre-is-max-d" style="white-space:pre;width:max-content"><span id="pre-is-max">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="pre-em-in-d" style="white-space:pre;width:100px"><span id="pre-em-in">XX&#x2003;</span><br>XX</div>
+<div id="pre-em-own-d" style="white-space:pre;width:100px">XX<span id="pre-em-own">&#x2003;</span><br>XX</div>
+<div id="pre-em-wrap-d" style="white-space:pre;width:44px"><span id="pre-em-wrap">XX&#x2003;</span>XX</div>
+<div id="pre-em-max-d" style="white-space:pre;width:max-content"><span id="pre-em-max">XX&#x2003;</span><br>XX</div>
+<div id="pre-n-in-d" style="white-space:pre;width:100px"><span id="pre-n-in">XX </span><br>XX</div>
+<div id="pre-n-own-d" style="white-space:pre;width:100px">XX<span id="pre-n-own"> </span><br>XX</div>
+<div id="pre-n-wrap-d" style="white-space:pre;width:44px"><span id="pre-n-wrap">XX </span>XX</div>
+<div id="pre-n-max-d" style="white-space:pre;width:max-content"><span id="pre-n-max">XX </span><br>XX</div>
+<div id="pre-nn-in-d" style="white-space:pre;width:100px"><span id="pre-nn-in">XX  </span><br>XX</div>
+<div id="pre-nn-own-d" style="white-space:pre;width:100px">XX<span id="pre-nn-own">  </span><br>XX</div>
+<div id="pre-nn-wrap-d" style="white-space:pre;width:44px"><span id="pre-nn-wrap">XX  </span>XX</div>
+<div id="pre-nn-max-d" style="white-space:pre;width:max-content"><span id="pre-nn-max">XX  </span><br>XX</div>
+<div id="bs-i-in-d" style="white-space:break-spaces;width:100px"><span id="bs-i-in">XX&#x3000;</span><br>XX</div>
+<div id="bs-i-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-i-own">&#x3000;</span><br>XX</div>
+<div id="bs-i-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-i-wrap">XX&#x3000;</span>XX</div>
+<div id="bs-i-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-i-max">XX&#x3000;</span><br>XX</div>
+<div id="bs-ii-in-d" style="white-space:break-spaces;width:100px"><span id="bs-ii-in">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="bs-ii-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-ii-own">&#x3000;&#x3000;</span><br>XX</div>
+<div id="bs-ii-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-ii-wrap">XX&#x3000;&#x3000;</span>XX</div>
+<div id="bs-ii-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-ii-max">XX&#x3000;&#x3000;</span><br>XX</div>
+<div id="bs-is-in-d" style="white-space:break-spaces;width:100px"><span id="bs-is-in">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="bs-is-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-is-own">&#x3000; &#x3000; </span><br>XX</div>
+<div id="bs-is-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-is-wrap">XX&#x3000; &#x3000; </span>XX</div>
+<div id="bs-is-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-is-max">XX&#x3000; &#x3000; </span><br>XX</div>
+<div id="bs-em-in-d" style="white-space:break-spaces;width:100px"><span id="bs-em-in">XX&#x2003;</span><br>XX</div>
+<div id="bs-em-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-em-own">&#x2003;</span><br>XX</div>
+<div id="bs-em-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-em-wrap">XX&#x2003;</span>XX</div>
+<div id="bs-em-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-em-max">XX&#x2003;</span><br>XX</div>
+<div id="bs-n-in-d" style="white-space:break-spaces;width:100px"><span id="bs-n-in">XX </span><br>XX</div>
+<div id="bs-n-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-n-own"> </span><br>XX</div>
+<div id="bs-n-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-n-wrap">XX </span>XX</div>
+<div id="bs-n-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-n-max">XX </span><br>XX</div>
+<div id="bs-nn-in-d" style="white-space:break-spaces;width:100px"><span id="bs-nn-in">XX  </span><br>XX</div>
+<div id="bs-nn-own-d" style="white-space:break-spaces;width:100px">XX<span id="bs-nn-own">  </span><br>XX</div>
+<div id="bs-nn-wrap-d" style="white-space:break-spaces;width:44px"><span id="bs-nn-wrap">XX  </span>XX</div>
+<div id="bs-nn-max-d" style="white-space:break-spaces;width:max-content"><span id="bs-nn-max">XX  </span><br>XX</div>

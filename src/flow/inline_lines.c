@@ -500,8 +500,8 @@ bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_L
   return true;
 }
 
-static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double right, double top, double bottom, double origin,
-    double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
+static GLAY_Result box_fragment(Build * b, const Elem * e, const GLAYINLINE_Line * l, double left, double right, double top,
+    double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
 
 /* The y of the alphabetic baseline of inline box `ei` on line `v`, a box that is not one of layout-inline's (a box
    that is gives its place itself, GLAYINLINE_BoxPiece: box_on_line()): the pen of a run in the box, its own or a
@@ -727,7 +727,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     if (hi < lo) {
       hi = lo;
     }
-    r = box_fragment(b, e, lo, hi, top, bottom, origin, content_px, line_builder, error);
+    r = box_fragment(b, e, l, lo, hi, top, bottom, origin, content_px, line_builder, error);
   }
   return r;
 }
@@ -763,8 +763,9 @@ void glay__inline_atom_used(const Build * b, const GLAY_InlineAtom * at, GLAY_Fr
   glay__fragment_builder_set_child_margins(line_builder, glay__fragment_builder_child_count(line_builder) - 1, margin);
 }
 
-GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, double right, double top, double bottom, double origin,
-    double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+/* glay__inline_frag_of() of a box of whose length `hung_left` and `hung_right` are spaces that hang there. */
+static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double right, double top, double bottom, double origin,
+    double content_px, double hung_left, double hung_right, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const GMARK_CSS_Flow * flow = b->flow;
   GLAY_FragmentBuilder * fb = NULL;
   GLAY_Fragment * frag = NULL;
@@ -791,6 +792,23 @@ GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, d
     glay_fragment_builder_discard(fb);
     return r;
   }
+  if (hung_left > 0 || hung_right > 0) {
+    /* "An overflowing hanging glyph should typically be considered ink overflow" (CSS Text 3, 8.1): no scrollable overflow. */
+    GLAY_LogicalRect rect = {{glay_unit_zero(), glay_unit_zero()}, size};
+    GLAY_Unit from_start, from_end;
+    if (!glay_unit_from_measure(glay__inline_far_start(flow) ? hung_right : hung_left, &from_start, b->clamped) ||
+        !glay_unit_from_measure(glay__inline_far_start(flow) ? hung_left : hung_right, &from_end, b->clamped)) {
+      glay_fragment_builder_discard(fb);
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline measured a hanging space that is not a number", "layout-inline");
+    }
+    rect.offset.inline_offset = glay_unit_min_of(from_start, size.inline_size);
+    rect.size.inline_size = glay_unit_max_of(
+        glay_unit_sub(glay_unit_sub(size.inline_size, from_start, b->clamped), from_end, b->clamped), glay_unit_zero());
+    if ((r = glay_fragment_builder_set_overflow(fb, rect, error)) != GLAY_OK) {
+      glay_fragment_builder_discard(fb);
+      return r;
+    }
+  }
   if ((r = glay__inline_used(b, box, fb, margin, error)) != GLAY_OK) {
     glay_fragment_builder_discard(fb);
     return r;
@@ -807,10 +825,30 @@ GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, d
   return r;
 }
 
-/* One fragment of inline box `e` on a line. */
-static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double right, double top, double bottom, double origin,
+GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, double right, double top, double bottom, double origin,
     double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
-  return glay__inline_frag_of(b, e->box, left, right, top, bottom, origin, content_px, line_builder, error);
+  return frag_of(b, box, left, right, top, bottom, origin, content_px, 0, 0, line_builder, error);
+}
+
+/* How much of `lo` to `hi` along line `l` is spaces that hang, at its left or its right as the line's direction has them. */
+static void hung_in(const GLAYINLINE_Line * l, double lo, double hi, double * left, double * right) {
+  double hung = 0;
+  for (size_t k = 0; k < l->run_count; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[k];
+    if (run->hanging && run->pos < hi && run->pos + run->advance > lo) {
+      hung += (run->pos + run->advance < hi ? run->pos + run->advance : hi) - (run->pos > lo ? run->pos : lo);
+    }
+  }
+  *left = l->rtl ? hung : 0;
+  *right = l->rtl ? 0 : hung;
+}
+
+/* One fragment of inline box `e` on a line. */
+static GLAY_Result box_fragment(Build * b, const Elem * e, const GLAYINLINE_Line * l, double left, double right, double top,
+    double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+  double hung_left, hung_right;
+  hung_in(l, left, right, &hung_left, &hung_right);
+  return frag_of(b, e->box, left, right, top, bottom, origin, content_px, hung_left, hung_right, line_builder, error);
 }
 
 static int index_order(const void * x, const void * y) {
