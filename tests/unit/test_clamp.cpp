@@ -252,20 +252,50 @@ TEST(Clamp, CountsLinesThroughNestedBlocks) {
 }
 
 // A clamp point between two in-flow siblings: the ellipsis goes on the last line before it ("Ignoring ... element
-// closing boundaries"), and the automatic block size ends at the border box of the box before it, without its block-end
-// margin (both pinned browsers).
-TEST(Clamp, ClampPointBetweenSiblingsEndsAtTheBorderBoxBefore) {
-  Page p("<div id=a><p>a</p><p id=p2>b</p><p id=p3>c</p></div>", kBase + "#a{line-clamp:2} #p2{margin-bottom:5px}");
+// closing boundaries"), and the automatic block size "will not take into account any visually suppressed boxes": the box
+// before the clamp point is not one, so its block-end margin counts as a last child's does (CSS 2 §10.6.7), 10 + 10 + 5px.
+// The next box's block-start margin is suppressed with it, and collapses with nothing.
+TEST(Clamp, ClampPointBetweenSiblingsCountsTheMarginOfTheBoxBefore) {
+  Page p("<div id=a><p>a</p><p id=p2>b</p><p id=p3>c</p></div>",
+      kBase + "#a{line-clamp:2} #p2{margin-bottom:5px} #p3{margin-top:8px}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   const GLAY_Fragment * a = l.find(p.el("#a"));
-  EXPECT_DOUBLE_EQ(H(a), 20);
+  EXPECT_DOUBLE_EQ(H(a), 25);
   ASSERT_EQ(glay_fragment_child_count(a), 3u);
   EXPECT_TRUE(glay_fragment_child_suppressed(a, 2));
   Lines ls = lines_of(l.find(p.el("#p2")));
   ASSERT_EQ(ls.f.size(), 1u);
   EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[0]).start, 10);
+}
+
+// A negative margin of the box before the clamp point pulls the container's end back over it: 10 - 4px. Less than nothing is
+// nothing.
+TEST(Clamp, ClampPointBetweenSiblingsCountsANegativeMargin) {
+  Page p("<div id=a><p class=m>a</p><p>b</p></div><div id=b><p class=n>a</p><p>b</p></div>",
+      kBase + "#a,#b{line-clamp:1} .m{margin-bottom:-4px} .n{margin-bottom:-15px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 6);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#b"))), 0);
+}
+
+// The clamp point between two children of a nested box: the first's block-end margin is that box's last child's, so it
+// collapses with the box's own (§8.3.1), max(5, 8)px after its 10px, or with 2px of padding after it is inside, 10 + 5 + 2px, the
+// box's own 8px following.
+TEST(Clamp, ClampPointBetweenNestedSiblingsCollapsesTheMarginThroughTheirParent) {
+  const char * o = "><p class=m>a</p><p>b</p></div><p>c</p></div>";
+  Page p(std::string("<div id=a><div id=o") + o + "<div id=b><div id=q" + o,
+      kBase + "#a,#b{line-clamp:1} .m{margin-bottom:5px} #o,#q{margin-bottom:8px} #q{padding-bottom:2px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#o"))), 10);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 18);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#q"))), 17);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#b"))), 25);
 }
 
 // "Independent formatting contexts are skipped": a flow root's lines are not counted and get no ellipsis; "c" is the
@@ -356,10 +386,10 @@ TEST(Clamp, TheEarlierOfTheTwoClampPointsIsChosen) {
 
 // A negative margin can pull content back, so a later opportunity can fit where an earlier one did not; "for it and all
 // previous" stops at the first that does not. The automatic block size is 0 at the start, 20px after the first
-// paragraph (its margin is not counted), 10px after "a", 15px after the empty one, and 25px in all: after the first
+// paragraph, 10px after "a", pulled back over it, 15px after the empty one, and 25px in all: after the first
 // paragraph nothing fits the 15px but the start, though the later two would.
 TEST(Clamp, AutoClampPointStopsAtTheFirstOpportunityThatDoesNotFit) {
-  Page p("<div id=a><p style=\"height:20px;margin-bottom:-20px\"></p><p>a</p><p style=\"height:5px\"></p><p>b</p></div>",
+  Page p("<div id=a><p style=\"height:20px\"></p><p style=\"margin-top:-20px\">a</p><p style=\"height:5px\"></p><p>b</p></div>",
       kBase + "#a{continue:collapse;max-height:15px}");
   Context cx(p);
   Laid l;
@@ -370,6 +400,53 @@ TEST(Clamp, AutoClampPointStopsAtTheFirstOpportunityThatDoesNotFit) {
   for (size_t i = 0; i < 4; i++) {
     EXPECT_TRUE(glay_fragment_child_suppressed(a, i)) << i;
   }
+}
+
+// The search measures the margin before each opportunity: 15px after "a" and 30px after "b", over the 27px that the 25px of
+// their border boxes would fit. #b's negative margin counts the other way: its 20px box, 8px of it pulled back, fits 15px.
+TEST(Clamp, AutoClampPointMeasuresTheMarginBeforeIt) {
+  Page p("<div id=a><p>a</p><p>b</p><p>c</p></div><div id=b><p style=\"height:20px;margin-bottom:-8px\"></p><p>a</p></div>",
+      kBase + "#a,#b{continue:collapse} #a{max-height:27px} #a p{margin-bottom:5px} #b{max-height:15px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  EXPECT_DOUBLE_EQ(H(a), 15);
+  ASSERT_EQ(glay_fragment_child_count(a), 3u);
+  EXPECT_FALSE(glay_fragment_child_suppressed(a, 0));
+  EXPECT_TRUE(glay_fragment_child_suppressed(a, 1));
+  const GLAY_Fragment * b = l.find(p.el("#b"));
+  EXPECT_DOUBLE_EQ(H(b), 12);
+  ASSERT_EQ(glay_fragment_child_count(b), 2u);
+  EXPECT_FALSE(glay_fragment_child_suppressed(b, 0));
+  EXPECT_TRUE(glay_fragment_child_suppressed(b, 1));
+}
+
+// An empty box before the clamp point in a nested one: its margins collapse through it and through the nested box, which holds
+// nothing else that is not suppressed, and end the content, 10 + 4px in 15px.
+TEST(Clamp, AutoClampPointAfterANestedBoxThatCollapsesThrough) {
+  Page p("<div id=a><p>a</p><div id=o><div style=\"margin:4px 0\"></div><p>b</p></div></div>",
+      kBase + "#a{continue:collapse;max-height:15px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 14);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#o"))), 0);
+  EXPECT_FALSE(glay_fragment_child_suppressed(l.find(p.el("#a")), 1));
+}
+
+// A max-height that cuts a nested box drops its last child's margin, so the size can shrink from one opportunity to a later:
+// 70px between #o's children (50 and the 20px margin of the first), 50px after #o. In 60px "it and all previous" leaves the start.
+TEST(Clamp, AutoClampPointWhereAMaxHeightDropsAMargin) {
+  Page p("<div id=a><div id=o><p style=\"height:50px;margin-bottom:20px\"></p><p style=\"height:10px\"></p></div>"
+         "<p style=\"height:20px\"></p><p style=\"height:5px\"></p></div>",
+      kBase + "#a{continue:collapse;max-height:60px} #o{max-height:50px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  EXPECT_DOUBLE_EQ(H(a), 0);
+  EXPECT_TRUE(glay_fragment_child_suppressed(a, 0));
 }
 
 // margin-trim's block-end trimming in a line-clamp container is of the content before the clamp point: the automatic

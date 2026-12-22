@@ -4055,11 +4055,13 @@ rules the length the text gives).
 Floats are step 7's, and with them the clipping of a float in a line-clamp
 container. The
 automatic block size ends at the clamp point. When that is between two
-siblings it ends at the border box of the box before it, its block-end margin
-not counted, as Chromium 159 has it. Firefox 162 counts that margin, and the text
-gives no exception to CSS 2 §10.6.7 for it, only for the suppressed boxes; the corpus
-leaves the value undetermined until layout follows (`#t` of
-`line-clamp-webkit-blocks`). When it is between two lines it ends at
+siblings the box before it is the last child that counts, and its block-end
+margin is a last child's: inside the container (CSS 2 §10.6.7), or collapsed
+with the margin of a nested box they are in (§8.3.1). The text excepts only the
+suppressed boxes ("its automatic block size will not take into account any
+visually suppressed boxes"), and Firefox 162 counts that margin; Chromium 159
+does not (`#t` of `line-clamp-webkit-blocks`). The next box's block-start margin
+is suppressed with it. When it is between two lines it ends at
 the bottom of the line before, and a box the clamp point is inside ends there
 too, with no `text-box-trim` at its end: the edge it trims is suppressed.
 
@@ -4072,7 +4074,8 @@ containment or an intrinsic size keyword, there is no automatic clamp point.
 Content that fits whole has none either. Layout finds it by laying the box out
 again: the first layout counts the opportunities, and each further one clamps
 at a chosen opportunity and reports whether it fits, halving the range; a
-negative margin can bring a later opportunity back inside, so with one the
+negative margin can bring a later opportunity back inside, and so can a nested
+box's `max-height`, which drops its last child's margin, so with either the
 search goes forward one opportunity at a time and stops at the first that does
 not fit. With both, the earlier clamp point is taken.
 

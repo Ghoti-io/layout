@@ -335,9 +335,9 @@ typedef struct BlockLocal {
   GLAY_LineClamp clamp;
   bool clamp_root;          /* the box is a line-clamp container */
   uint32_t clamp_passed;    /* the opportunities met before the clamp point */
-  bool clamp_negative;      /* an in-flow block-level box in it has a negative block-axis margin */
+  bool clamp_negative;      /* a later opportunity can leave it smaller: an in-flow block-level box in it has a negative
+                               block-axis margin, or it is cut to a max-height, which drops its last child's margin */
   bool clamp_found;         /* the clamp point is in the box */
-  bool clamp_boundary;      /* it is between two of its children (or at its start): nothing of the one before follows it */
   bool clamp_any;           /* an in-flow child has been placed: an opportunity lies before the next */
   size_t clamp_from;        /* the first of the builder's children that follows the clamp point */
   GLAY_Unit clamp_shrink;   /* what a block overflow ellipsis took off the content before the clamp point */
@@ -473,7 +473,6 @@ static bool clamp_opportunity(BlockLocal * l, size_t children) {
   if (l->clamp.lines == 0 && l->clamp.skip == 0) {
     clamp_snap(l);
     l->clamp_found = true;
-    l->clamp_boundary = true;
     l->clamp_from = children;
     return true;
   }
@@ -3035,8 +3034,8 @@ static GLAY_Result judge_lines(const GLAY_BlockModeData * data, const GLAY_Box *
    automatic block size of this pass, measured before a block overflow ellipsis shrank its line ("This must not cause a
    reevaluation"). The box is laid out once for its line-based clamp point or a count of its opportunities, then for the
    search (ClampSearch): an automatic block size at a later opportunity holds everything at an earlier one, so it is not
-   less, unless a negative margin pulls content back (then each opportunity is tried in order). Content that fits whole has
-   no automatic clamp point: the rule read literally puts one at its last opportunity, cutting the line after it with
+   less, unless a negative margin pulls content back or a max-height drops a margin (then each is tried in order).
+   Content that fits whole has no automatic clamp point: the rule read literally puts one at its last opportunity, cutting the line after it with
    nothing to fit for (design.md §12, "Line clamping"). Sets `clamp_again` for another pass. */
 static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_Unit size) {
   ClampSearch * s = &l->search;
@@ -3246,13 +3245,10 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     /* CSS Overflow 4: "If a block container contains a clamp point, within itself or in any of its descendants, its
        automatic block size will not take into account any visually suppressed boxes", and its baselines are determined
        "except that visually suppressed boxes are not taken into account": the box as it was when the clamp point was
-       found. A clamp point between two children, or at its start, ends the content at the border box of the child
-       before it, without that child's block-end margin (both pinned browsers: the corpus's line-clamp cases). */
+       found. The child before a clamp point between two children is not suppressed, so its block-end margin is the last
+       child's, as it would be with nothing after it (CSS 2 §10.6.3, §10.6.7 and §8.3.1; Firefox). */
     l->pos = l->snap.pos;
     l->strut = l->snap.strut;
-    if (l->clamp_boundary) {
-      memset(&l->strut, 0, sizeof l->strut);
-    }
     l->leading = l->snap.leading;
     l->leading_strut = l->snap.leading_strut;
     l->placed = l->snap.placed;
@@ -3345,6 +3341,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       clamped = glay_unit_max_of(clamped, l->min_block);
       if (glay_unit_cmp(clamped, tentative) == 0) {
         outputs.end_margin_strut = l->strut;
+      }
+      else if (glay_unit_cmp(clamped, tentative) < 0) {
+        l->clamp_negative = true;
       }
       content = l->pos;
     }

@@ -9929,8 +9929,8 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
      a vertical mode; a span's own is set on the span above). */
   p->po.writing_mode = inline_writing_mode(flow);
   p->po.device_pixel_ratio = env->dpr;
-  /* css-ruby-1's sample style sheet gives an annotation `line-height: 1`, which the browsers follow: the annotation and the
-     base it stands over are each the em box, not the face's content area (GLAYINLINE_ParagraphOptions::ruby_em_leading). */
+  /* css-ruby-1: `line-height` does not apply to an annotation, and the browsers hold it and the base it stands over each to
+     the em box, where the face's content area is more (GLAYINLINE_ParagraphOptions::ruby_em_leading). */
   p->po.ruby_em_leading = true;
   p->po.text_orientation = text_orientation_of(flow);
   /* CSS Inline 3, 4.1: the block container's dominant baseline, its root inline box's and each line's. */
