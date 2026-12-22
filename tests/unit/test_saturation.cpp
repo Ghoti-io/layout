@@ -204,6 +204,9 @@ const Case kCases[] = {
         "#a{float:left;width:5000px;height:10px;shape-outside:inset(0px @ 0px 0px)}", GEOMETRY},
     {"shape-margin", "<div id=a></div><span id=s>X</span><div id=c></div>",
         "#a{float:left;width:10px;height:10px;margin-right:5000px;shape-outside:border-box;shape-margin:@}", GEOMETRY},
+    // What is left of the shape has room for the text inside the range, and none past it: the text is then below the box.
+    {"shape-inside", kText, "#a{width:5000px;height:200px;shape-inside:inset(0px 0px 0px @)}", GEOMETRY},
+    {"shape-padding", kText, "#a{width:5000px;height:2500px;shape-inside:inset(0px);shape-padding:@}", GEOMETRY},
     {"view-timeline-inset", kView,
         "@keyframes a{from{opacity:0}to{opacity:1}} #s{position:relative;overflow:hidden;width:100px;height:100px} "
         "#t{position:absolute;top:200px;width:100px;height:100px;view-timeline:--x;view-timeline-inset:@;"
