@@ -349,6 +349,24 @@ TEST(TableCollapsed, ThePiecesNameTheirBorders) {
   }
 }
 
+// Around a collapsed row or column every edge has the border it would have, at the line where the track was: the later over
+// the earlier (Chromium).
+TEST(TableCollapsed, ThePiecesAroundACollapsedTrack) {
+  const std::string i = "<i style='width:14px;height:14px'></i>", gone = "visibility:collapse";
+  Page rows("<table id=t><tr><td id=a style='border:4px solid'>" + i + "<tr style='" + gone + "'><td id=b style='border:4px solid'>" + i +
+              "<tr><td id=c style='border:4px solid'>" + i + "</table>", kSheet);
+  Laid r(rows);
+  EXPECT_EQ(pieces(r.at.grids[rows.el("#t")]),
+      (std::vector<std::string>{"a.top 0,0,18,4", "a.bottom 0,18,22,4", "b.bottom 0,18,22,4", "c.bottom 0,36,22,4", "a.left 0,4,4,14",
+          "c.left 0,22,4,14", "a.right 18,0,4,18", "c.right 18,22,4,14"}));
+  Page columns("<table id=t><col><col style='" + gone + "'><col><tr><td id=a style='border:4px solid'>" + i + "<td id=b style='border:8px "
+                 "solid'>" + i + "<td id=c style='border:4px solid'>" + i + "</table>", kSheet);
+  Laid c(columns);
+  EXPECT_EQ(pieces(c.at.grids[columns.el("#t")]),
+      (std::vector<std::string>{"a.top 0,2,18,4", "c.top 26,2,14,4", "a.bottom 0,24,18,4", "b.bottom 18,22,8,8", "c.bottom 26,24,18,4",
+          "a.left 0,6,4,18", "b.left 18,8,8,14", "b.right 18,0,8,22", "c.right 40,2,4,22"}));
+}
+
 // A cell is left with half of each border around it, half a pixel of an odd one too, in every writing mode and direction.
 TEST(TableCollapsed, TheHalvesOfACell) {
   const std::string cell = "<td><td id=c style='border-style:solid;border-width:5px 3px 1px 7px'><i id=i style='width:20px;height:20px'></i><td>";

@@ -23,6 +23,8 @@
 
 #include "table_pages.h"
 
+#include <ghoti.io/layout/paint.h>
+
 #include <random>
 
 using namespace table_pages;
@@ -48,6 +50,67 @@ TEST(TableRows, Captions) {
   compare_file("tests/data/tables/captions.txt", kSheet, false, 860);
 }
 
+// Positioned tables, and tables and parts of tables that contain positioned boxes.
+TEST(TableRows, Positioned) {
+  compare_file("tests/data/tables/positioned.txt", kSheet, false, 830);
+}
+
+// Rows and columns that are `visibility: collapse`, what spans them, and what is around the table.
+TEST(TableRows, Collapsed) {
+  compare_file("tests/data/tables/tracks.txt", kSheet, false, 465);
+}
+
+// Nothing is drawn of a cell that begins in a collapsed row or whose columns are all collapsed, whatever its own `visibility`
+// is, and it adds nothing to what can be scrolled to; a cell that spans on into other columns, or down, is drawn whole.
+TEST(TableRows, ACellInCollapsedTracksIsNotDrawn) {
+  const std::string b = "<b style='width:90px;height:90px;background:red'></b>", c = "visibility:collapse", v = "visibility:visible";
+  const struct {
+    std::string body;
+    bool drawn, wide, high; // the cell and what is in it; whether 90px of it can be scrolled to
+  } cases[] = {
+      {"<tr><td><i></i><tr style='" + c + "'><td id=x style='" + v + ";background:red'>" + b, false, true, false},
+      {"<tr><td><i></i><tbody style='" + c + "'><tr><td id=x style='" + v + ";background:red'>" + b, false, true, false},
+      {"<tr style='" + c + "'><td id=x rowspan=2 style='" + v + ";background:red'>" + b + "<tr><td><i></i>", false, true, true}, // (the second row's height)
+      {"<col><col style='" + c + "'><tr><td><i></i><td id=x style='background:red'>" + b, false, false, true},
+      {"<col><col style='" + c + "'><tr><td id=x colspan=2 style='background:red'>" + b, true, true, true},
+      {"<tr><td id=x rowspan=2 style='background:red'>" + b + "<tr style='" + c + "'><td>", true, true, true},
+      {"<tr><td style='visibility:collapse;background:red' id=x>" + b, true, true, true}, // hidden, but there
+  };
+  for (const auto & k : cases) {
+    Page page("<div id=s style='overflow:hidden;width:30px;height:30px'><table id=t>" + k.body + "</table></div>", kSheet);
+    Context context(page, false);
+    const GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_PaintList * list = nullptr;
+    ASSERT_EQ(glay_context_layout(context.c, &env, &res, nullptr), GLAY_OK);
+    ASSERT_EQ(glay_context_paint_list(context.c, res, &list, nullptr), GLAY_OK);
+    bool drawn = false;
+    double wide = 0, high = 0;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      const void * node = it->box ? glay_box_node(it->box) : nullptr;
+      drawn = drawn || node == page.el("#x") || node == page.el("b");
+    }
+    glay_paint_list_destroy(list);
+    std::vector<const GLAY_Fragment *> all{glay_layout_result_fragment(res)};
+    for (size_t i = 0; i < all.size(); i++) {
+      const GLAY_Fragment * f = all[i];
+      GLAY_LogicalRect area{};
+      if (glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == page.el("#s") && glay_fragment_scrolling_area(f, &area)) {
+        wide = glay_unit_to_px(area.size.inline_size);
+        high = glay_unit_to_px(area.size.block_size);
+      }
+      for (size_t n = 0; n < glay_fragment_child_count(f); n++) {
+        all.push_back(glay_fragment_child(f, n));
+      }
+    }
+    glay_layout_result_unref(res);
+    EXPECT_EQ(drawn, k.drawn) << k.body;
+    EXPECT_EQ(wide >= 90, k.wide) << k.body << " " << wide;
+    EXPECT_EQ(high >= 90, k.high) << k.body << " " << high;
+  }
+}
+
 // Many things at once (GLAY_ROWS names another file of such tables, and GLAY_ROWS_VERTICAL says they are vertical).
 TEST(TableRows, ManyTables) {
   if (const char * other = std::getenv("GLAY_ROWS")) {
@@ -56,6 +119,7 @@ TEST(TableRows, ManyTables) {
   }
   compare_file("tests/data/tables/rows.txt", kSheet, false, 230);
   compare_file("tests/data/tables/rows_vertical.txt", kSheet, true, 90);
+  compare_file("tests/data/tables/parts.txt", kSheet, false, 170);
 }
 
 // What is not built yet is refused by its name, and the rest of the page is laid out.
@@ -63,13 +127,13 @@ TEST(TableRows, RefusesWhatIsNotBuilt) {
   for (const auto & [body, want] : std::vector<std::pair<std::string, std::string>>{
            {"<table style='position:relative'><tr><td>x</table>", ""},
            {"<table><tr><td style='position:relative'>x<b style='position:absolute'></b></table>", ""},
-           {"<table><tr style='position:sticky;top:0'><td>x</table>", "a sticky part of a table (7.T5)"},
-           {"<table><thead style='position:sticky;top:0'><tr><td>x</table>", "a sticky part of a table (7.T5)"},
+           {"<table><tr style='position:sticky;top:0'><td>x</table>", ""},
+           {"<table><thead style='position:sticky;top:0'><tr><td>x</table>", ""},
            {"<table style='position:relative'><tr><td>x<b style='position:absolute'></b></table>", ""},
-           {"<table><tr style='position:relative'><td>x<b style='position:absolute'></b></table>",
-               "a part of a table that contains positioned boxes (7.T5)"},
-           {"<table><tbody style='transform:scale(2)'><tr><td>x<b style='position:absolute'></b></table>",
-               "a part of a table that contains positioned boxes (7.T5)"},
+           {"<table><tr style='position:relative'><td>x<b style='position:absolute'></b></table>", ""},
+           {"<table><tbody style='transform:scale(2)'><tr><td>x<b style='position:absolute'></b></table>", ""},
+           {"<table><col style='visibility:collapse'><tr style='visibility:collapse'><td>x</table>", ""},
+           {"<table style='position:absolute'><tr><td>x</table>", ""},
            {"<table><tr><td><b style='float:left'></b></table>", "a float in an intrinsic size (7.F4)"}}) {
     Page page(body + "<p id=after>x</p>", kSheet);
     Laid laid(page);
@@ -177,8 +241,9 @@ TEST(TableRows, EveryAllocationMayFail) {
             "style='vertical-align:middle'><i style='height:50%'></i><td style='vertical-align:baseline'>x<tr><td style='vertical-align:"
             "baseline;height:20%'><table style='height:100%'><tr><td style='vertical-align:bottom'>x</table><tfoot><tr style='transform:"
             "scale(2)'><td style='position:relative;overflow:hidden'><b style='position:absolute'></b></table><table style='height:stretch;"
-            "position:relative'><caption style='position:relative'><b style='position:absolute'></b>x<caption style='caption-side:bottom'>"
-            "x<tr><td>x</table>", kSheet);
+            "position:relative'><col><col style='visibility:collapse'><caption style='position:relative'><b style='position:absolute'></b>x<caption style='caption-side:bottom'>"
+            "x<tr style='position:relative'><td>x<b style='position:absolute'></b><td>x<tr style='visibility:collapse'><td>x</table>"
+            "<table style='position:absolute;inset:4px'><tbody style='position:sticky;top:0'><tr><td>x</table>", kSheet);
   long made = 0, kept = 0;
   for (long at = 0;; at++) {
     Budget b;
@@ -223,16 +288,17 @@ TEST(TableRows, EditsEqualScratch) {
       "vertical-align:baseline", "vertical-align:middle", "vertical-align:bottom;height:20%", "border-spacing:7px 3px", "border:4px solid",
       "box-sizing:border-box;height:100px;padding:8px 0", "height:calc(10% + 20px)", "display:none", "overflow:auto;height:50%",
       "writing-mode:vertical-rl", "height:100%", "vertical-align:baseline;padding-top:20px", "position:relative;top:5px",
-      "visibility:hidden", "font-size:30px;line-height:40px", "caption-side:bottom", "caption-side:top;margin:5px auto;width:50px",
+      "visibility:hidden", "visibility:collapse", "visibility:collapse", "visibility:visible", "position:sticky;top:3px",
+      "position:absolute", "position:absolute;inset:3px", "transform:scale(2)", "font-size:30px;line-height:40px", "caption-side:bottom", "caption-side:top;margin:5px auto;width:50px",
       "height:stretch", "min-height:stretch;margin:4px"};
   Page live("<div id=o style='height:400px'><div id=w><table id=t><caption id=u>x<caption id=v>xx x</caption><colgroup id=g><col id=c><col></colgroup><thead id=y><tr id=r><td id=a>"
-            "<i id=i style='height:40px'></i><td id=b rowspan=2><b id=j></b>x</thead><tbody id=z><tr id=q><td id=k>x<td><tr><td id=d colspan=2>"
+            "<i id=i style='height:40px'></i><td id=b rowspan=2><b id=j></b>x<u id=x style='position:absolute;inset:1px'></u></thead><tbody id=z><tr id=q><td id=k>x<td><tr><td id=d colspan=2>"
             "<table id=n><tr id=m><td id=e><i style='height:50%'></i><td id=f>x</table><td id=h rowspan=0>x</table></div></div>", kSheet);
-  const char * ids[] = {"#o", "#w", "#t", "#u", "#v", "#g", "#c", "#y", "#r", "#a", "#i", "#b", "#j", "#z", "#q", "#k", "#d", "#n", "#m", "#e", "#f", "#h"};
+  const char * ids[] = {"#o", "#w", "#t", "#u", "#v", "#g", "#c", "#y", "#r", "#a", "#i", "#b", "#j", "#x", "#z", "#q", "#k", "#d", "#n", "#m", "#e", "#f", "#h"};
   Laid inc(live);
   size_t moved = 0;
   std::string was = placed(live, inc);
-  for (int step = 0; step < 300; step++) {
+  for (int step = 0; step < 400; step++) {
     GMARK_Tree_Node * e = live.el(ids[rnd() % (sizeof ids / sizeof *ids)]);
     const std::string style = styles[rnd() % (sizeof styles / sizeof *styles)];
     ASSERT_EQ(gmark_tree_element_set_attribute(e, nullptr, nullptr, "style", style.data(), style.size()), GMARK_TREE_OK);

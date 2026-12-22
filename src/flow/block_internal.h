@@ -170,7 +170,7 @@ typedef struct BlockLocal {
   bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
                               in a descendant whose space this box passed its environment to */
   bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
-  GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, solved once its extent is known */
+  GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, or a table's, solved once its extent is known */
   GLAY_AlignPosition child_justify; /* and its justify-self (its automatic size there is its block size, content-sized) */
   GLAY_AlignSafety child_justify_safety;
   GLAY_Unit child_inline_offset;
@@ -330,6 +330,10 @@ typedef struct BlockLocal {
   GLAY_Dependencies * grid_deps;
   GLAY_Unit captions;
   bool counting, counted;
+  /* The grid's inline size where collapsed columns make it less than the wrapper was given, and with it the wrapper's; and
+     whether what is above the grid is to be laid out again in it, or was. */
+  GLAY_Unit narrow;
+  bool narrowing, narrowed;
   GLAY_LayoutOutputs outputs;
   GLAY_LogicalSize size;
 } BlockLocal;
@@ -349,6 +353,9 @@ static inline bool glay__block_styled(const GLAY_BlockModeData * data, const GLA
 
 /** Whether the current child is the grid of the table whose wrapper this is. */
 bool glay__table_wrap_grid(const BlockLocal * l);
+/** The grid is `size` wide: the wrapper is too (CSS 2, 17.4), whatever width it was laid out for. */
+void glay__table_wrap_narrow(BlockLocal * l, GLAY_Unit size);
+
 /** The first child to lay out, or the one after the current: the captions above the grid, the grid, those below it. */
 void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first);
 /** Ask for the grid's layout, or for its sizes. */

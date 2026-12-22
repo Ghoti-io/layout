@@ -262,6 +262,10 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
     /* CSS Transforms 2: a hidden back face in a 3D rendering context makes one too. */
     bool in_3d = parent && gmark_css_computed_used_preserve_3d(parent, false);
     glay__containment_read(props, style, &c);
+    const GLAY_TableBoxPart part = glay__box_table(box)->part;
+    if (part > GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_CELL && part != GLAY_TABLE_BOX_CAPTION) {
+      memset(&c, 0, sizeof c); /* no effect on a row, a column or a group of either (CSS Containment 2) */
+    }
     all = glay__transform_any(props, style) || glay__set_to_other_than(style, props->perspective, "none") ||
         glay__set_to_other_than(style, props->transform_style, "flat") || c.layout || c.paint ||
         (in_3d && glay__set_to_other_than(style, props->backface_visibility, "visible")) ||
@@ -775,7 +779,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
        stretches where the alignment is `stretch`, or is `normal` and the box is not replaced; `auto` margins do not
        keep it from stretching. */
     g->stretch[a] = g->set_low[a] && g->set_high[a] &&
-        (g->align[a].stretch || (g->align[a].side == SIDE_NORMAL && !g->replaced));
+        (g->align[a].stretch || (g->align[a].side == SIDE_NORMAL && !g->replaced && !glay__table_wrapper(e->box)));
   }
   /* CSS Anchor Positioning 1, 'position-visibility: anchor-valid'. */
   g->lost = (begun && q.lost) || (placed && !g->anchor);
@@ -868,7 +872,15 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
   {
     GLAY_Size basis = definite(g->cb_size[i]), block_basis = definite(g->cb_size[b]);
     GLAY_Size block_avail = definite(margin_box_room(g, b, s->clamped));
-    if ((r = glay__fit_inline_size(props, box, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, 0, &letter, NULL,
+    if (glay__table_wrapper(box)) {
+      const GLAY_TableIntrinsic table = {s->sizes, s->automatic, s->edges};
+      needs = !s->sized;
+      if (!needs && (r = glay__table_inline_size(props, box, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, 0,
+                         margin_box_room(g, i, s->clamped), g->stretch[i], &table, &used, s->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    else if ((r = glay__fit_inline_size(props, box, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, 0, &letter, NULL,
              margin_box_room(g, i, s->clamped), s->sized ? &s->sizes : NULL, g->stretch[i], &used, &needs, s->clamped,
              error)) != GLAY_OK) {
       return r;
@@ -1140,6 +1152,8 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       s->absorb(s->user, glay_measure_result_deps(res));
       s->sizes.min_content = glay_measure_result_min_content(res);
       s->sizes.max_content = glay_measure_result_max_content(res);
+      s->automatic = glay__measure_result_table_automatic(res);
+      s->edges = glay__measure_result_table_edges(res);
       s->sized = true;
       *s->clamped = *s->clamped || glay_measure_result_clamped(res);
     }

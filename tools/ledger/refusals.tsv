@@ -9,8 +9,6 @@ a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a frameset inside a ruby box	7.F5
-a part of a table that contains positioned boxes	7.T5
-a sticky part of a table	7.T5
 a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
@@ -28,10 +26,8 @@ layout of a multi-column container	7.M1
 layout of a page	7.P1
 layout of a table of a formula	8.12
 layout of a table that is not a block in flow	7.T6
-layout of an absolutely positioned table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
-scroll buttons or a marker group of a root element that is a table	7.T5
+scroll buttons or a marker group of a root element that is a table	7.T6
 text-align: a string (character alignment in a table column)	7.T7
-visibility: collapse of a row or a column	7.T5
 wrap-flow	7.Z3

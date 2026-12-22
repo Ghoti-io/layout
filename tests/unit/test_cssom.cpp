@@ -121,6 +121,31 @@ TEST(Cssom, ATableAndItsPartsAnswer) {
   EXPECT_EQ(d.read("#r", "top"), "2px");
 }
 
+// A table's sizes are its grid's, without the captions and without what is collapsed; its margins and offsets, its wrapper's.
+TEST(Cssom, ATableAnswersForItsGridAndItsWrapper) {
+  Doc d("<table id=a><caption style='margin:4px;height:30px'>X</caption><tr><td>XX<td>X</table>"
+        "<table id=b style='position:absolute;top:10%;left:5px;height:80px'><caption>X</caption><tr><td>XX<td>X</table>"
+        "<table id=c style='position:absolute;inset:5px;margin:auto;width:50%'><caption id=e style='position:relative;left:50%'>X</caption>"
+        "<tr><td>XX<td>X</table>"
+        "<table id=f style='margin:0 auto'><col id=k style='visibility:collapse'><col><tr id=r><td colspan=2>XX X<tr><td>X<td>X</table>"
+        "<table id=g><caption>X XX</caption><tr id=h><td>X<tr id=s style='visibility:collapse'><td>X</table>",
+      "body{margin:0;position:relative;height:400px;font:10px/1 Ahem;width:400px}"
+      "table{border-spacing:2px 5px;border:1px solid;padding:3px}td{padding:1px}caption{padding:0}");
+  d.lay();
+  auto all = [&](const char * e) {
+    return d.read(e, "width") + " " + d.read(e, "height") + " " + d.read(e, "margin-top") + " " + d.read(e, "margin-left") + " " +
+           d.read(e, "top") + " " + d.read(e, "left");
+  };
+  EXPECT_EQ(all("#a"), "48px 30px 0px 0px auto auto");
+  EXPECT_EQ(all("#b"), "48px 80px 0px 0px 40px 5px");
+  EXPECT_EQ(all("#c"), "200px 30px 175px 95px 5px 5px");
+  EXPECT_EQ(d.read("#e", "left"), "100px");
+  EXPECT_EQ(all("#f"), "32px 47px 0px 184px auto auto");
+  EXPECT_EQ(d.read("#k", "width") + " " + d.read("#r", "width"), "0px 20px");
+  EXPECT_EQ(all("#g"), "24px 30px 0px 0px auto auto");
+  EXPECT_EQ(d.read("#s", "height") + " " + d.read("#s", "width") + " " + d.read("#h", "height"), "0px 12px 12px");
+}
+
 TEST(Cssom, PercentagesOfPaddingAndMarginAreOfTheContainingBlock) {
   Doc d("<div id=o><div id=a></div><span id=b>X</span><span id=e></span></div>",
       kBase + "#o{width:200px} #a{padding-top:10%;margin-left:25%} #b,#e{padding-left:5%;margin-right:auto}");

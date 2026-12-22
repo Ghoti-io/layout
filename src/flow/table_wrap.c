@@ -65,16 +65,20 @@ bool glay__table_wrap_grid(const BlockLocal * l) {
   return l->data->wrapper && l->child && glay__box_table(l->child)->part == GLAY_TABLE_BOX_GRID;
 }
 
-/* Whether the grid's height is what a room leaves: the table's `height`, `min-height` or `max-height` stretches. */
+/* Whether the grid's height is what a room leaves: the table's `height`, `min-height` or `max-height` stretches, or its
+   containing block has an `auto` one fill it. */
 static bool fits(const BlockLocal * l, const GLAY_ConstraintSpace * space) {
   const GLAY_Size * room = l->orthogonal ? &space->available_inline : &space->available_block;
-  if (glay_box_anonymous(l->box) || room->kind != GLAY_SIZE_DEFINITE) {
+  const GLAY_Size * imposed = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
+  if (glay_box_anonymous(l->box) || (room->kind != GLAY_SIZE_DEFINITE && imposed->kind != GLAY_SIZE_DEFINITE)) {
     return false;
   }
   for (int i = 0; i < 3; i++) {
     GLAY_SizeValue size;
     const GMARK_CSS_Property_Id property = glay__axis_property(l->data->props, &l->flow, false, i);
-    if (glay__box_read_size(l->box, glay__block_style_of(l->box), property, &size, NULL) == GLAY_OK && glay__size_is_stretch(size.kind)) {
+    if (glay__box_read_size(l->box, glay__block_style_of(l->box), property, &size, NULL) == GLAY_OK &&
+        ((room->kind == GLAY_SIZE_DEFINITE && glay__size_is_stretch(size.kind)) ||
+            (i == 0 && size.kind == GLAY_SV_AUTO && imposed->kind == GLAY_SIZE_DEFINITE))) {
       return true;
     }
   }
@@ -127,8 +131,11 @@ void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) 
   glay__block_child_floats(l);
   l->child_space = *space;
   if (l->counted) {
-    GLAY_Size * room = l->orthogonal ? &l->child_space.available_inline : &l->child_space.available_block;
-    room->value = glay_unit_max_of(glay_unit_sub(room->value, l->captions, &l->clamped), glay_unit_zero());
+    GLAY_Size * const rooms[2] = {l->orthogonal ? &l->child_space.available_inline : &l->child_space.available_block,
+        l->orthogonal ? &l->child_space.fixed_inline : &l->child_space.fixed_block};
+    for (int i = 0; i < 2; i++) {
+      rooms[i]->value = glay_unit_max_of(glay_unit_sub(rooms[i]->value, l->captions, &l->clamped), glay_unit_zero());
+    }
   }
   glay_step_layout(step, l->child, &l->child_space);
 }
@@ -141,8 +148,18 @@ GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps
   return GLAY_OK;
 }
 
+void glay__table_wrap_narrow(BlockLocal * l, GLAY_Unit size) {
+  /* An absolutely positioned one keeps the size it was positioned with (both browsers). */
+  if (glay_unit_cmp(size, l->inline_size) >= 0 || glay__box_abspos(l->box)) {
+    return;
+  }
+  l->narrow = l->inline_size = l->content_inline = size;
+  l->narrowing = !l->narrowed && glay__fragment_builder_child_count(l->builder) > 0;
+}
+
 void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Dependencies * into) {
   const GLAY_SpaceField room = l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK;
+  const GLAY_SpaceField imposed = l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK;
   GLAY_Dependencies read;
   if (!l->grid_deps) {
     return;
@@ -150,7 +167,8 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
   read = *l->grid_deps;
   if (l->counted) {
     /* It was given less room than the wrapper. */
-    read.fields &= ~(1u << (unsigned)room);
+    read.fields &= ~((1u << (unsigned)room) | (1u << (unsigned)imposed));
+    glay_deps_exact(&read, imposed, l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
     glay_deps_exact(&read, room, l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
   glay_deps_merge(into, &read);
@@ -162,10 +180,7 @@ static GLAY_Result refuse(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   BlockLocal * l = (BlockLocal *)*glay_step_local(step);
   const GLAY_Box * box = glay_step_box(step);
   GLAY_Result r = GLAY_OK;
-  if (glay__box_abspos(box)) {
-    r = glay__block_refusal_add(a, l, box, "layout of an absolutely positioned table", "7.T5", error);
-  }
-  else if (!placed(data, box)) {
+  if (!glay__box_abspos(box) && !placed(data, box)) {
     r = glay__block_refusal_add(a, l, box, "layout of a table that is not a block in flow", "7.T6", error);
   }
   return r == GLAY_OK && data->quirks ? glay__block_refusal_add(a, l, box, "a table in quirks mode", "7.T6", error) : r;

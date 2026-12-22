@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-collapsed-overflow</title>
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta name="spec" content="css-tables-3 #visibility-collapse-rendering; css-overflow-3 #scrollable">
+<meta name="assert" content="A cell all of whose tracks are collapsed is not drawn and adds nothing to what can be scrolled to; one that spans a visible track adds its content.">
+<style>
+html, body { margin: 0; padding: 0; font: 10px/1 Ahem; }
+.s { overflow: hidden; width: 60px; height: 40px; margin: 5px; position: relative; }
+table { border-spacing: 0; } td { padding: 0; } b { display: block; width: 90px; height: 90px; } i { display: block; width: 10px; height: 10px; }
+.c { visibility: collapse; } .v { visibility: visible; } u { position: absolute; left: 100px; top: 80px; width: 5px; height: 5px; }
+</style>
+<div class=s id=s1><table id=t1><tr id=r1><td><i></i><tr class=c><td class=v id=c1><b id=b1></b></table></div>
+<div class=s id=s2><table id=t2><col><col class=c><tr><td><i></i><td id=c2><b id=b2></b></table></div>
+<div class=s id=s3><table id=t3><tr><td><i></i><td rowspan=2 id=c3><b id=b3></b><tr class=c><td><i></i></table></div>
+<div class=s id=s4><table id=t4><col><col class=c><tr><td colspan=2 id=c4><b id=b4></b></table></div>
+<div class=s id=s5><table id=t5><tr><td><i></i><tr class=c><td class=v id=c5><i></i><u id=u5></u></table></div>
+<div class=s id=s6><table id=t6><tr><td><i></i><tr class=c><td id=c6><b id=b6></b></table></div>

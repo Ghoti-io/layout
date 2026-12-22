@@ -661,6 +661,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        halves of the collapsed borders around it all the same. */
     memset(&l->padding, 0, sizeof l->padding);
     memset(&l->border, 0, sizeof l->border);
+    if (l->narrowed) {
+      l->inline_size = l->narrow; /* (glay__table_wrap_narrow()) */
+    }
     glay__take_cell_borders(&space->cell_borders, &l->flow, &l->border);
     l->content_inline = glay_unit_max_of(
         glay_unit_sub(glay_unit_sub(l->inline_size, l->border.inline_start, &l->clamped), l->border.inline_end, &l->clamped), zero);
@@ -1696,9 +1699,6 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
   }
   block_size = glay_unit_add(block_size, l->fs_growth, &l->clamped);
-  if (cell_columns(l, glay_step_box(step), glay_step_space(step))) {
-    block_size = cell_columns(l, glay_step_box(step), glay_step_space(step))->value; /* its padding may be more (both browsers) */
-  }
   /* The static positions noted in this box move as its content does. */
   for (size_t i = 0; i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
@@ -1711,6 +1711,14 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     e->rect.offset.block_offset = glay_unit_add(e->rect.offset.block_offset, shift, &l->clamped);
   }
   size.inline_size = l->inline_size;
+  if (l->cell) {
+    /* Its padding and borders may be more than its columns, or than what collapsed rows leave of its own (both browsers). */
+    const GLAY_ConstraintSpace * space = glay_step_space(step);
+    const GLAY_Size * extent = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
+    if (extent->kind == GLAY_SIZE_DEFINITE) {
+      block_size = extent->value;
+    }
+  }
   size.block_size = block_size;
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK) {
     return r;
@@ -2568,8 +2576,8 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!l->floats.stopped && data->math && !l->math && !l->math_drawn && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
       return r;
     }
-    if (l->counting) {
-      r = GLAY_OK; /* and again, with the grid */
+    if (l->counting || l->narrowing) {
+      r = GLAY_OK; /* and again, with the grid, or in its width */
     }
     else if (!l->floats.stopped) {
       bool boxes = false;
@@ -2590,7 +2598,7 @@ stopped:
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->counting)) {
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
@@ -2599,7 +2607,8 @@ stopped:
       GLAY_Unit group_space = l->group_again ? l->line_room : l->group.space;
       ClampSearch search = l->search;
       const GLAY_Unit captions = l->captions;
-      const bool counted = l->counting;
+      const bool counted = l->counting, narrowed = l->narrowing || l->narrowed;
+      const GLAY_Unit narrow = l->narrow;
       const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
       if (again || l->group_again) {
         memset(&search, 0, sizeof search);
@@ -2618,6 +2627,8 @@ stopped:
       l->group.space = group_space;
       l->captions = captions;
       l->counted = counted;
+      l->narrowed = narrowed;
+      l->narrow = narrow;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;

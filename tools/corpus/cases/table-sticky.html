@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-sticky</title>
+<meta name="spec" content="css-position-3 #stickypos-insets; css-tables-3 #positioning">
+<meta name="assert" content="Sticky rows, row groups and cells stay in view as far as the grid of their table goes; a sticky table goes as far as its containing block, with its captions.">
+<meta name="scroll" content="s1 0 40">
+<meta name="scroll" content="s2 0 40">
+<meta name="scroll" content="s3 0 40">
+<meta name="scroll" content="s4 0 130">
+<meta name="scroll" content="s5 0 0">
+<meta name="scroll" content="s6 60 0">
+<meta name="scroll" content="s7 60 40">
+<meta name="scroll" content="s8 -60 0">
+<meta name="scroll" content="s9 0 40">
+<meta name="scroll" content="s10 0 60">
+<meta name="scroll" content="s11 0 45">
+<meta name="scroll" content="s12 0 40">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.s { width: 100px; height: 60px; overflow: hidden; margin: 0 0 4px; }
+table { border-spacing: 2px 3px; border: 1px solid; }
+td { padding: 0; height: 20px; min-width: 40px; }
+.wide td { width: 60px; min-width: 60px; }
+.e { height: 200px; width: 10px; }
+</style>
+<div id=s1 class=s><table id=t1><thead id=h1 style="position:sticky;top:0"><tr id=r1><td id=c1>X</thead><tbody><tr><td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s2 class=s><table id=t2><tr id=r2 style="position:sticky;top:5px"><td id=c2>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s3 class=s><table id=t3><tr id=r3><td id=c3 style="position:sticky;top:2px">X<td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s4 class=s><table id=t4><thead id=h4 style="position:sticky;top:0"><tr id=r4><td id=c4>X</thead><tbody><tr><td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s5 class=s><table id=t5><tbody><tr><td>X<tr><td>X<tr><td>X<tr><td>X</tbody><tfoot id=h5 style="position:sticky;bottom:0"><tr id=r5><td id=c5>X</tfoot></table><div class=e></div></div>
+<div id=s6 class=s><table id=t6 class=wide><tr id=r6><td id=c6 style="position:sticky;left:0">X<td>X<td>X<tr><td>X<td>X<td id=d6 style="position:sticky;right:0">X</table></div>
+<div id=s7 class=s><table id=t7 class=wide><thead id=h7 style="position:sticky;top:0"><tr id=r7><td id=c7 style="position:sticky;left:3px">X<td id=d7>X<td>X</thead><tr><td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s8 class=s style="direction:rtl"><table id=t8 class=wide><tr id=r8><td id=c8 style="position:sticky;right:0">X<td>X<td id=d8 style="position:sticky;left:0">X</table></div>
+<div id=s9 class=s><table id=t9 style="position:sticky;top:0"><caption id=k9>X</caption><tr><td id=c9>X</table><div class=e></div></div>
+<div id=s10 class=s><div id=w10 style="height:90px"><table id=t10 style="position:sticky;top:5px"><caption id=k10 style="caption-side:bottom">X</caption><tr><td id=c10>X</table></div><div class=e></div></div>
+<div id=s11 class=s><table id=t11><tr><td id=c11 rowspan=3><div id=x11 style="position:sticky;top:0;height:12px"></div><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s12 class=s><table id=t12><thead id=h12 style="position:sticky;top:0"><tr id=r12 style="visibility:collapse"><td>X<tr id=q12><td id=c12>X</thead><tr><td>X<tr><td>X<tr style="visibility:collapse"><td>X<tr><td>X</table><div class=e></div></div>

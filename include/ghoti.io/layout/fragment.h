@@ -305,7 +305,8 @@ GLAY_API const GLAY_Fragment * glay_fragment_child(const GLAY_Fragment * fragmen
 GLAY_API GLAY_LogicalOffset glay_fragment_child_offset(const GLAY_Fragment * fragment, size_t index);
 /**
  * @brief Whether the child is visually suppressed (glay_fragment_builder_suppress_child()): it follows a line-clamp
- * container's clamp point, and is neither painted nor counted in this fragment's scrollable overflow. False past the end.
+ * container's clamp point, or it is a table's cell in a collapsed row or column, and is neither painted nor counted in
+ * this fragment's scrollable overflow. False past the end.
  */
 GLAY_API bool glay_fragment_child_suppressed(const GLAY_Fragment * fragment, size_t index);
 /** @brief Whether the child is fixed to the viewport (glay_fragment_builder_fix_child()); false past the end. */

@@ -42,6 +42,7 @@
  *   browsers; the text has every one resolved).
  */
 
+#include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
 #include <ghoti.io/layout/macros.h>
@@ -54,7 +55,15 @@
 #include <string.h>
 
 /* What a step waits for (glay_step_state()). */
-enum { BEGIN, CELL_MEASURED, CELL_TRIED, CELL_LAID_OUT, CELL_LEVELED, CELL_STRETCHED };
+enum { BEGIN, CELL_MEASURED, CELL_TRIED, CELL_LAID_OUT, CELL_LEVELED, CELL_STRETCHED, PART_SOLVED };
+
+/* A part being made, and the boxes in it that are placed elsewhere. */
+typedef struct Part {
+  GLAY_FragmentBuilder * builder;
+  GLAY_OofList oof;
+  GLAY_LogicalRect at;
+  GLAY_InsetBasis basis; /* of the offsets of what is in it: its width, and its `height` where that is a length (both browsers) */
+} Part;
 
 typedef struct GridLocal {
   const GLAY_Allocator * allocator;
@@ -81,12 +90,26 @@ typedef struct GridLocal {
   GLAY_Unit * extents;                /* of each cell, the height of its rows */
   GLAY_LayoutResult ** held;          /* each cell's layout, a reference */
   GLAY_Unit block;                    /* the content box's block size */
+  GLAY_Unit shown;                    /* the content box's inline size, less than `content` by the collapsed columns */
   GLAY_Size specified;                /* that of its `height`, not over its `max-height`; indefinite for one that is `auto` */
   bool sized;                         /* the table's `height` is a length or a percentage, of something definite or not */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
-  GLAY_OofList oof;
+  Part whole, group, row;             /* the fragments being made: the grid's, and those of the row and the row group it is at */
+  size_t group_at;
+  uint32_t row_at, group_end;         /* `group_end`: the row after the group's last */
+  bool in_group;
+  GLAY_OofSolve solve;                /* the positioned boxes of the part being finished, which contains them, */
+  bool solving;                       /* being laid out */
 } GridLocal;
+
+static void part_free(const GLAY_Allocator * a, Part * p) {
+  if (p->builder) {
+    glay_fragment_builder_discard(p->builder);
+  }
+  glay__oof_free(a, &p->oof);
+  memset(p, 0, sizeof *p);
+}
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message) {
   glay__error_set(error, result, message, NULL);
@@ -103,7 +126,10 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   }
   const size_t cells = l->columns.grid.cells;
   glay__table_columns_free(a, &l->columns);
-  glay__oof_free(a, &l->oof);
+  part_free(a, &l->row);
+  part_free(a, &l->group);
+  part_free(a, &l->whole);
+  glay__anchor_free(&l->solve);
   for (size_t i = 0; l->held && i < cells; i++) {
     glay_layout_result_unref(l->held[i]);
   }
@@ -283,22 +309,7 @@ static GLAY_Result answer_measure(const GLAY_FlowProps * props, GLAY_ModeStep * 
 }
 
 static bool collapsed(const GLAY_FlowProps * props, const GLAY_Box * box) {
-  return !glay_box_anonymous(box) &&
-         glay__is_keyword(gmark_css_computed_root(glay__block_style_of(box), props->visibility), "collapse");
-}
-
-static GLAY_Result refuse_collapsed(const GLAY_FlowProps * props, GridLocal * l, const GLAY_Box * const * boxes, size_t count,
-    GLAY_Error * error) {
-  for (size_t i = 0; i < count; i++) {
-    /* (a column's group, where it has one, for the first of its columns) */
-    const GLAY_Box * group = boxes[i] ? glay_box_parent(boxes[i]) : NULL;
-    const bool in = group && glay__box_table(group)->part == GLAY_TABLE_BOX_COLUMN_GROUP;
-    const GLAY_Box * at = boxes[i] && collapsed(props, boxes[i]) ? boxes[i] : in && collapsed(props, group) ? group : NULL;
-    if (at) {
-      return refuse(l, at, "visibility: collapse of a row or a column", "7.T5", error);
-    }
-  }
-  return GLAY_OK;
+  return box && glay__is_keyword(gmark_css_computed_root(glay__block_style_of(box), props->visibility), "collapse");
 }
 
 static const GMARK_CSS_Value * property_of(const GLAY_Box * box, GMARK_CSS_Property_Id property) {
@@ -415,14 +426,22 @@ static void * take(const GLAY_Allocator * a, size_t count, size_t size) {
   return a->calloc_fn(a->ctx, count ? count : 1, size);
 }
 
+/* The room that an `auto` height of the table is to fill, if any: its containing block says so of one that is absolutely
+   positioned, or lies across it (block.c, glay__block_begin()). */
+static const GLAY_Size * imposed_block(const GridLocal * l, const GLAY_ConstraintSpace * space) {
+  return l->orthogonal ? &space->fixed_inline : &space->fixed_block;
+}
+
 /* Whether the table's `height` lets percentages of its cells' heights be resolved: "a length or percentage", whatever that
    percentage is of. */
-static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const GLAY_Box * box, GLAY_Error * error) {
+static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const GLAY_ConstraintSpace * space, const GLAY_Box * box,
+    GLAY_Error * error) {
   GLAY_SizeValue sv;
   GLAY_Result r = GLAY_OK;
   if (!glay_box_anonymous(box) && (r = glay__box_read_size(box, glay__block_style_of(box),
                                        glay__axis_property(props, &l->columns.flow, false, 0), &sv, error)) == GLAY_OK) {
-    l->sized = sv.kind == GLAY_SV_LENGTH || glay__size_is_stretch(sv.kind);
+    l->sized = sv.kind == GLAY_SV_LENGTH || glay__size_is_stretch(sv.kind) ||
+        (sv.kind == GLAY_SV_AUTO && imposed_block(l, space)->kind == GLAY_SIZE_DEFINITE);
   }
   return r;
 }
@@ -449,10 +468,7 @@ static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   if ((r = glay__table_columns_place(a, &l->columns, l->content,
            glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), error)) != GLAY_OK ||
-      (r = refuse_collapsed(props, l, b->columns, b->column_count, error)) != GLAY_OK ||
-      (r = refuse_collapsed(props, l, b->rows, b->row_count, error)) != GLAY_OK ||
-      (r = refuse_collapsed(props, l, b->groups, b->group_count, error)) != GLAY_OK ||
-      (r = read_heights(props, l, error)) != GLAY_OK || (r = read_sized(props, l, glay_step_box(step), error)) != GLAY_OK) {
+      (r = read_heights(props, l, error)) != GLAY_OK || (r = read_sized(props, l, space, glay_step_box(step), error)) != GLAY_OK) {
     return r;
   }
   l->cell = 0;
@@ -520,6 +536,15 @@ static bool resolved(const GridLocal * l, size_t cell) {
          (c->specified.kind != GLAY_TABLE_SIZE_AUTO || glay_unit_cmp(l->extents[cell], c->height) != 0);
 }
 
+/* Whether collapsed rows and columns have left the cell another size than it was laid out in. */
+static bool reduced(const GridLocal * l, size_t cell) {
+  const GLAY_LogicalSize size = glay_fragment_size_in(glay_layout_result_fragment(l->held[cell]), &l->columns.flow);
+  const GLAY_TableArea * at = &l->columns.grid.areas[cell];
+  GLAY_Unit start, width;
+  glay__table_extent(l->columns.tracks, at->column, at->columns, l->columns.spacing, &start, &width);
+  return glay_unit_cmp(size.inline_size, width) != 0 || glay_unit_cmp(size.block_size, l->extents[cell]) != 0;
+}
+
 /* Whether the cell is to be laid out in this pass. */
 static bool again(const GridLocal * l, size_t cell) {
   const GLAY_TableCellHeight * c = &l->cells[cell];
@@ -530,9 +555,9 @@ static bool again(const GridLocal * l, size_t cell) {
   if (l->pass == CELL_LEVELED) {
     return baseline && resolved(l, cell);
   }
-  return (glay_unit_cmp(glay__table_cell_shift(c, &l->rows[l->columns.grid.areas[cell].row], l->extents[cell]), glay_unit_zero()) != 0 &&
-             !across(l, l->columns.boxes.cells[cell])) ||
-         (!(baseline && resolved(l, cell)) && (resolved(l, cell) || glay_unit_cmp(l->extents[cell], c->height) != 0));
+  return reduced(l, cell) || (!baseline && resolved(l, cell)) ||
+         (!across(l, l->columns.boxes.cells[cell]) &&
+             glay_unit_cmp(glay__table_cell_shift(c, &l->rows[l->columns.grid.areas[cell].row], l->extents[cell]), glay_unit_zero()) != 0);
 }
 
 /* The block size of the table's content box, by its `height`, `min-height`, `max-height` and `aspect-ratio`, where its rows
@@ -545,7 +570,9 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GMARK_CSS_Flow * flow = &l->columns.flow;
   const GLAY_Size * percent = l->orthogonal ? &space->percent_inline : &space->percent_block;
   const GLAY_Size * available = l->orthogonal ? &space->available_inline : &space->available_block;
-  GLAY_Size room = *available;
+  const GLAY_Size * imposed = imposed_block(l, space);
+  bool fills = false;
+  GLAY_Size rooms[3] = {*available, *available, *available};
   const GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
   const GLAY_Unit * basis = percent->kind == GLAY_SIZE_DEFINITE ? &percent->value : NULL;
   const GLAY_Unit edges = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
@@ -564,18 +591,24 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
     if ((r = glay__box_read_size(box, style, glay__axis_property(props, flow, false, i), &sv[i], error)) != GLAY_OK) {
       return r;
     }
+    if (i == 0 && sv[0].kind == GLAY_SV_AUTO && imposed->kind == GLAY_SIZE_DEFINITE) {
+      memset(&sv[0], 0, sizeof sv[0]);
+      sv[0].kind = GLAY_SV_STRETCH;
+      fills = true;
+    }
     if (glay__size_is_stretch(sv[i].kind)) {
       if ((r = glay__box_read_margins(props, box, style, flow, pbasis, &ms, &me, &bs, &be, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       margins = glay_unit_add(bs.value, be.value, &l->clamped);
-      room = glay__stretch_room(available, flow, false, bs.value, be.value, space->stretch_joined, &l->clamped);
+      rooms[i] = i == 0 && fills ? *imposed
+          : glay__stretch_room(available, flow, false, bs.value, be.value, space->stretch_joined, &l->clamped);
       l->reads_available = true;
     }
   }
   for (int i = 0; i < 3; i++) {
     bool content = false; /* a content keyword: the rows' height, which is the least anyway */
-    if ((r = glay__block_axis(&sv[i], basis, room.kind == GLAY_SIZE_DEFINITE ? &room.value : NULL, margins, bb, edges,
+    if ((r = glay__block_axis(&sv[i], basis, rooms[i].kind == GLAY_SIZE_DEFINITE ? &rooms[i].value : NULL, margins, bb, edges,
              &v[i], &is[i], i ? &content : NULL, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -643,6 +676,92 @@ static GLAY_Result place_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
   return r;
 }
 
+/* The rows of a table without columns lie one at the other, though their spacing is not theirs to share (Chromium). */
+static GLAY_Unit row_spacing(const GridLocal * l) {
+  return l->columns.grid.columns ? l->columns.row_spacing : glay_unit_zero();
+}
+
+static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell) {
+  const GLAY_TableArea * at = &l->columns.grid.areas[cell];
+  GLAY_LogicalRect r;
+  glay__table_extent(l->columns.tracks, at->column, at->columns, l->columns.spacing, &r.offset.inline_offset, &r.size.inline_size);
+  glay__table_extent(l->tracks, at->row, at->rows, row_spacing(l), &r.offset.block_offset, &r.size.block_size);
+  if (l->tracks[at->row].collapsed) {
+    r.size.block_size = glay_unit_zero(); /* with its row, whatever others it spans (both browsers) */
+  }
+  return r;
+}
+
+/* Place `count` tracks again, some of them collapsed: whether, and in `*lost` by how much they are shorter together. */
+static bool close_up(GridLocal * l, const GLAY_Unit * sizes, uint32_t count, GLAY_Unit spacing, GLAY_TableTrack * tracks, GLAY_Unit * lost) {
+  bool any = false;
+  GLAY_Unit start, all;
+  for (uint32_t i = 0; i < count; i++) {
+    any = any || tracks[i].collapsed;
+  }
+  if (any) {
+    start = tracks[0].start;
+    all = glay_unit_add(glay_unit_add(tracks[count - 1].start, tracks[count - 1].size, &l->clamped), spacing, &l->clamped);
+    *lost = glay_unit_sub(all, glay__table_place(sizes, count, glay_unit_sub(start, spacing, &l->clamped), spacing, tracks), &l->clamped);
+  }
+  return any;
+}
+
+/* Whether nothing of a cell is drawn, nor counts in what can be scrolled to: it begins in a collapsed row, or all its columns
+   are collapsed (both browsers, whatever its own `visibility` is). One that spans on into others is drawn whole. */
+static bool vanished(const GridLocal * l, size_t cell) {
+  const GLAY_TableArea * at = &l->columns.grid.areas[cell];
+  uint32_t x = at->column;
+  while (x < at->column + at->columns && l->columns.tracks[x].collapsed) {
+    x++;
+  }
+  return l->tracks[at->row].collapsed || (at->columns && x == at->column + at->columns);
+}
+
+/* Take the rows and columns that are `visibility: collapse`, or in a group that is, out of the table. The others are sized
+   as if they were there (CSS 2, 17.5.5); a cell that spans some of them is laid out again in what is left of it. */
+static GLAY_Result collapse(const GLAY_FlowProps * props, GridLocal * l, GLAY_Error * error) {
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  const GLAY_TableGrid * g = &l->columns.grid;
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_Unit lost = glay_unit_zero();
+  uint32_t y = 0;
+  for (size_t i = 0; i < b->group_count; i++) {
+    const bool group = collapsed(props, b->groups[i]);
+    for (const uint32_t end = y + l->groups[i].rows; y < end; y++) {
+      l->tracks[y].collapsed = group || collapsed(props, b->rows[y]);
+    }
+  }
+  for (uint32_t x = 0; x < g->columns; x++) {
+    if (g->column_box[x] != GLAY_TABLE_NONE) {
+      const GLAY_Box * box = b->columns[g->column_box[x]], * group = glay_box_parent(box);
+      l->columns.tracks[x].collapsed = collapsed(props, box) ||
+          (group && glay__box_table(group)->part == GLAY_TABLE_BOX_COLUMN_GROUP && collapsed(props, group));
+    }
+  }
+  l->shown = l->content;
+  if (close_up(l, l->columns.widths, g->columns, l->columns.spacing, l->columns.tracks, &lost)) {
+    l->shown = glay_unit_max_of(glay_unit_sub(l->content, lost, &l->clamped), glay_unit_zero());
+  }
+  if (g->rows) {
+    GLAY_Unit * heights = (GLAY_Unit *)take(a, g->rows, sizeof *heights);
+    if (!heights) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory for the rows of a table");
+    }
+    for (y = 0; y < g->rows; y++) {
+      heights[y] = l->rows[y].height;
+    }
+    if (close_up(l, heights, g->rows, row_spacing(l), l->tracks, &lost)) {
+      l->block = glay_unit_max_of(glay_unit_sub(l->block, lost, &l->clamped), glay_unit_zero());
+    }
+    a->free_fn(a->ctx, heights);
+  }
+  for (size_t i = 0; i < g->cells; i++) {
+    l->extents[i] = cell_rect(l, i).size.block_size;
+  }
+  return GLAY_OK;
+}
+
 /* ---- the fragments ---- */
 
 /* Where a part lies, in the grid's border box. */
@@ -664,41 +783,12 @@ static GLAY_Unit content_start(GridLocal * l) {
   return glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
 }
 
-/* The rows of a table without columns lie one at the other, though their spacing is not theirs to share (Chromium). */
-static GLAY_Unit row_spacing(const GridLocal * l) {
-  return l->columns.grid.columns ? l->columns.row_spacing : glay_unit_zero();
-}
-
 /* Where every row lies in the inline axis: over the columns, and over the content box where there are none. */
 static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width) {
   whole(l->columns.tracks, l->columns.grid.columns, l->columns.spacing, content_start(l), from, width);
   if (!l->columns.grid.columns) {
-    *width = l->content;
+    *width = l->shown;
   }
-}
-
-static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell) {
-  const GLAY_TableArea * at = &l->columns.grid.areas[cell];
-  GLAY_LogicalRect r;
-  glay__table_extent(l->columns.tracks, at->column, at->columns, l->columns.spacing, &r.offset.inline_offset, &r.size.inline_size);
-  glay__table_extent(l->tracks, at->row, at->rows, row_spacing(l), &r.offset.block_offset, &r.size.block_size);
-  return r;
-}
-
-/* A part being made, and the boxes in it that are placed elsewhere. */
-typedef struct Part {
-  GLAY_FragmentBuilder * builder;
-  GLAY_OofList oof;
-  GLAY_LogicalRect at;
-  GLAY_InsetBasis basis; /* of the offsets of what is in it: its width, and its `height` where that is a length (both browsers) */
-} Part;
-
-static void part_free(const GLAY_Allocator * a, Part * p) {
-  if (p->builder) {
-    glay_fragment_builder_discard(p->builder);
-  }
-  glay__oof_free(a, &p->oof);
-  memset(p, 0, sizeof *p);
 }
 
 static GLAY_Result part_begin(GridLocal * l, const GLAY_Box * box, GLAY_LogicalRect at, Part * p, GLAY_Error * error) {
@@ -718,10 +808,6 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
   unsigned sides = 0;
   GLAY_Result r;
   if (!glay_box_anonymous(box)) {
-    if (glay__is_keyword(property_of(box, props->position), "sticky") &&
-        (r = refuse(l, box, "a sticky part of a table", "7.T5", error)) != GLAY_OK) {
-      return r;
-    }
     if ((r = glay__relative_offset(props, glay__block_style_of(box), &in->basis, &offset, &l->clamped, error)) != GLAY_OK ||
         (r = glay__used_relative_insets(props, glay__block_style_of(box), &in->basis, &sides, inset, &l->clamped, error)) != GLAY_OK) {
       return r;
@@ -735,7 +821,80 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
   if ((r = glay_fragment_builder_add_child(in->builder, f, offset, error)) == GLAY_OK && sides) {
     glay__fragment_builder_set_child_insets(in->builder, index, sides, inset);
   }
+  if (r == GLAY_OK && !glay_box_anonymous(box)) {
+    r = glay__mark_sticky(props, l->allocator, glay__block_style_of(box), &l->columns.flow, in->basis.inline_size, false, in->builder,
+        index, NULL, &l->clamped, error);
+  }
   return r;
+}
+
+static GLAY_Result oof_refuse(void * user, const GLAY_Box * box, const char * feature, const char * step, GLAY_Error * error) {
+  return refuse((GridLocal *)user, box, feature, step, error);
+}
+
+static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
+  absorb((GridLocal *)user, deps);
+}
+
+/* What a laid out box could not do, and whether it met a limit of the numbers. */
+static GLAY_Result take_result(GridLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  GLAY_Result r = GLAY_OK;
+  l->clamped = l->clamped || glay_fragment_clamped(glay_layout_result_fragment(res));
+  for (size_t i = 0; r == GLAY_OK && i < o->refusal_count; i++) {
+    r = refuse(l, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error);
+  }
+  return r;
+}
+
+static GLAY_Result oof_took(void * user, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  return take_result((GridLocal *)user, res, error);
+}
+
+/* Lay out and place the positioned boxes in part `p` that `box`, whose part it is, contains: its border box does, for want
+   of padding and borders (both browsers). `*waiting`: for one's layout. */
+static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GridLocal * l, Part * p, const GLAY_Box * box,
+    bool * waiting, GLAY_Error * error) {
+  GLAY_OofSolve * s = &l->solve;
+  *waiting = false;
+  if (!p->oof.count || glay_box_anonymous(box)) {
+    return GLAY_OK;
+  }
+  if (!l->solving) {
+    memset(s, 0, sizeof *s);
+    glay__oof_contains(data->props, box, false, &s->absolute, &s->fixed);
+    if (!s->absolute && !s->fixed) {
+      return GLAY_OK;
+    }
+    s->props = data->props;
+    s->allocator = l->allocator;
+    s->holder_box = box;
+    s->max_options = glay__box_tree_max_options(glay__box_tree(box));
+    s->max_layouts = glay__box_tree_max_layouts(glay__box_tree(box));
+    s->tree = data->inl ? data->inl->tree : NULL;
+    s->inline_mode = data->inl ? &data->inl->inline_mode : NULL;
+    s->flow = l->columns.flow;
+    s->holder = s->cb.size = p->at.size;
+    s->scrollport = &l->scrollport;
+    s->environment = glay_step_space(step)->environment;
+    s->user = l;
+    s->refuse = oof_refuse;
+    s->absorb = oof_absorb;
+    s->took = oof_took;
+    s->clamped = &l->clamped;
+    l->solving = true;
+  }
+  const GLAY_Result r = glay__oof_run(s, step, p->builder, &p->oof, waiting, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (*waiting) {
+    *glay_step_state(step) = PART_SOLVED;
+    return GLAY_OK;
+  }
+  glay__anchor_free(s);
+  l->solving = false;
+  return GLAY_OK;
 }
 
 /* What the offsets of what is in part `p` are percentages of, by the part's own `height`. */
@@ -807,15 +966,7 @@ static GLAY_Result part_end(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   GLAY_Dependencies deps;
   GLAY_Result r = GLAY_OK;
   memset(&outputs, 0, sizeof outputs);
-  if (p->oof.count) {
-    bool absolute = false, fixed = false;
-    glay__oof_contains(props, box, false, &absolute, &fixed);
-    if (absolute || fixed) {
-      r = refuse(l, box, "a part of a table that contains positioned boxes", "7.T5", error);
-    }
-  }
-  if (r != GLAY_OK ||
-      (!column && (r = glay__table_set_transforms(props, box, &l->columns.flow, p->at.size, p->builder, &l->clamped, error)) != GLAY_OK) ||
+  if ((!column && (r = glay__table_set_transforms(props, box, &l->columns.flow, p->at.size, p->builder, &l->clamped, error)) != GLAY_OK) ||
       (r = glay__oof_outputs(a, &p->oof, p->builder, &escaped, &outputs.out_of_flow_count, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -845,72 +996,96 @@ static GLAY_Result part_end(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   return r;
 }
 
-static GLAY_Result make_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, uint32_t y, Part * in,
-    GLAY_Error * error) {
+/* A collapsed row has its baseline where it is (both browsers). */
+static GLAY_Unit row_baseline(const GridLocal * l, uint32_t y) {
+  return l->tracks[y].collapsed ? glay_unit_zero() : glay__table_row_baseline(&l->columns.grid, l->cells, l->rows, l->extents, y);
+}
+
+/* Row `y` with its cells, as far as the positioned boxes it contains. */
+static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32_t y, GLAY_Error * error) {
   const GLAY_TableGrid * grid = &l->columns.grid;
-  const GLAY_Box * box = l->columns.boxes.rows[y];
+  Part * p = &l->row;
   GLAY_Baselines baselines;
   GLAY_Unit from, width;
-  Part p = {0};
-  GLAY_Result r;
   row_extent(l, &from, &width);
-  r = part_begin(l, box, lies(from, l->tracks[y].start, width, l->tracks[y].size), &p, error);
-  offsets_of(l, &p, width, &l->row_heights[y]);
+  GLAY_Result r = part_begin(l, l->columns.boxes.rows[y], lies(from, l->tracks[y].start, width, l->tracks[y].size), p, error);
+  offsets_of(l, p, width, &l->row_heights[y]);
   for (uint32_t i = grid->first_cell[y]; r == GLAY_OK && i < grid->first_cell[y + 1]; i++) {
-    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(l->held[i]);
-    l->clamped = l->clamped || glay_fragment_clamped(glay_layout_result_fragment(l->held[i]));
-    for (size_t k = 0; r == GLAY_OK && k < o->refusal_count; k++) {
-      r = refuse(l, o->refusals[k].box, o->refusals[k].feature, o->refusals[k].step, error);
-    }
-    if (r == GLAY_OK) {
-      r = put(props, l, &p, l->held[i], cell_rect(l, i), error);
+    const GLAY_LogicalRect at = cell_rect(l, i);
+    if ((r = take_result(l, l->held[i], error)) == GLAY_OK) {
+      r = put(props, l, p, l->held[i], at, error);
+      if (r == GLAY_OK && vanished(l, i)) {
+        r = glay_fragment_builder_suppress_child(p->builder, glay__fragment_builder_child_count(p->builder) - 1, error);
+      }
     }
   }
-  if (r == GLAY_OK && (r = record_cells(l, &p, NULL, grid->first_cell[y], grid->first_cell[y + 1] - grid->first_cell[y], error)) ==
+  if (r == GLAY_OK && (r = record_cells(l, p, NULL, grid->first_cell[y], grid->first_cell[y + 1] - grid->first_cell[y], error)) ==
                           GLAY_OK) {
     memset(&baselines, 0, sizeof baselines);
     baselines.has_first = baselines.has_last = true;
-    baselines.first = baselines.last = glay__table_row_baseline(grid, l->cells, l->rows, l->extents, y);
-    glay_fragment_builder_set_baselines(p.builder, baselines);
-    r = part_end(props, step, l, &p, box, in, error);
+    baselines.first = baselines.last = row_baseline(l, y);
+    glay_fragment_builder_set_baselines(p->builder, baselines);
   }
-  part_free(l->allocator, &p);
   return r;
 }
 
-/* The rows of group `g`, the first of which is `*y`: in a box of the group's, or in `grid` where they are in none. */
-static GLAY_Result make_group(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t g, uint32_t * y, Part * grid,
-    GLAY_Error * error) {
+/* Row group `g`, which has a box and whose first row is `first`, without its rows. */
+static GLAY_Result group_begin(GridLocal * l, size_t g, uint32_t first, GLAY_Error * error) {
   const GLAY_TableGrid * slots = &l->columns.grid;
-  const GLAY_Box * box = l->columns.boxes.groups[g];
-  const uint32_t first = *y, count = l->groups[g].rows;
+  const uint32_t count = l->groups[g].rows;
+  Part * p = &l->group;
   GLAY_Unit from, width, start, height = glay_unit_zero();
-  Part p = {0};
+  row_extent(l, &from, &width);
+  if (count) {
+    glay__table_extent(l->tracks, first, count, row_spacing(l), &start, &height);
+  }
+  else if (first < slots->rows) {
+    start = l->tracks[first].start; /* where a row of its own would be */
+  }
+  else {
+    GLAY_Unit all;
+    whole(l->tracks, slots->rows, row_spacing(l), l->start, &start, &all);
+    start = glay_unit_add(start, slots->rows ? glay_unit_add(all, row_spacing(l), &l->clamped) : glay_unit_zero(), &l->clamped);
+  }
+  const GLAY_Result r = part_begin(l, l->columns.boxes.groups[g], lies(from, start, width, height), p, error);
+  offsets_of(l, p, width, &l->groups[g].specified);
+  return r != GLAY_OK ? r : record_cells(l, p, NULL, count ? slots->first_cell[first] : 0,
+                                count ? slots->first_cell[first + count] - slots->first_cell[first] : 0, error);
+}
+
+/* The row groups and the rows from where `l` is: each row goes in its group's box, or in the grid where it is in none. */
+static GLAY_Result make_rows(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GridLocal * l, bool * waiting, GLAY_Error * error) {
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  const GLAY_FlowProps * props = data->props;
   GLAY_Result r = GLAY_OK;
-  if (box) {
-    row_extent(l, &from, &width);
-    if (count) {
-      glay__table_extent(l->tracks, first, count, row_spacing(l), &start, &height);
+  while (r == GLAY_OK && l->group_at < b->group_count) {
+    const GLAY_Box * box = b->groups[l->group_at];
+    if (!l->in_group) {
+      l->group_end = l->row_at + l->groups[l->group_at].rows;
+      if (box && (r = group_begin(l, l->group_at, l->row_at, error)) != GLAY_OK) {
+        return r;
+      }
+      l->in_group = true;
     }
-    else if (first < slots->rows) {
-      start = l->tracks[first].start; /* where a row of its own would be */
+    while (l->row_at < l->group_end) {
+      if ((!l->row.builder && (r = row_begin(props, l, l->row_at, error)) != GLAY_OK) ||
+          (r = contain(data, step, l, &l->row, b->rows[l->row_at], waiting, error)) != GLAY_OK || *waiting ||
+          (r = part_end(props, step, l, &l->row, b->rows[l->row_at], box ? &l->group : &l->whole, error)) != GLAY_OK) {
+        return r;
+      }
+      part_free(l->allocator, &l->row);
+      l->row_at++;
     }
-    else {
-      GLAY_Unit all;
-      whole(l->tracks, slots->rows, row_spacing(l), l->start, &start, &all);
-      start = glay_unit_add(start, slots->rows ? glay_unit_add(all, row_spacing(l), &l->clamped) : glay_unit_zero(), &l->clamped);
+    if (box) {
+      if ((r = contain(data, step, l, &l->group, box, waiting, error)) != GLAY_OK || *waiting) {
+        return r;
+      }
+      r = part_end(props, step, l, &l->group, box, &l->whole, error);
+      part_free(l->allocator, &l->group);
     }
-    r = part_begin(l, box, lies(from, start, width, height), &p, error);
-    offsets_of(l, &p, width, &l->groups[g].specified);
+    l->in_group = false;
+    l->group_at++;
   }
-  for (uint32_t i = 0; r == GLAY_OK && i < count; i++) {
-    r = make_row(props, step, l, (*y)++, box ? &p : grid, error);
-  }
-  if (box && r == GLAY_OK && (r = record_cells(l, &p, NULL, count ? slots->first_cell[first] : 0,
-                                  count ? slots->first_cell[first + count] - slots->first_cell[first] : 0, error)) == GLAY_OK) {
-    r = part_end(props, step, l, &p, box, grid, error);
-  }
-  part_free(l->allocator, &p);
   return r;
 }
 
@@ -1081,7 +1256,8 @@ static GLAY_Result set_overflow(const GLAY_FlowProps * props, GLAY_ModeStep * st
   return r != GLAY_OK ? r : glay_fragment_builder_set_scroll(builder, &sc, error);
 }
 
-static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GridLocal * l, bool * waiting, GLAY_Error * error) {
+  const GLAY_FlowProps * props = data->props;
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Allocator * a = l->allocator;
   const GLAY_TableGrid * g = &l->columns.grid;
@@ -1095,52 +1271,48 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
   GLAY_Baselines baselines;
   GLAY_Unit padding[4];
   GLAY_FragmentTable * record;
-  Part grid = {0};
-  uint32_t y = 0;
-  GLAY_Result r;
-  grid.basis = (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
-  size.inline_size = glay_unit_add(l->content, l->edges, &l->clamped);
+  Part * grid = &l->whole;
+  GLAY_Result r = GLAY_OK;
+  *waiting = false;
+  size.inline_size = glay_unit_add(l->shown, l->edges, &l->clamped);
   size.block_size = glay_unit_add(glay_unit_add(l->start, l->block, &l->clamped),
       glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
   memset(&outputs, 0, sizeof outputs);
   memset(&baselines, 0, sizeof baselines);
-  if (l->intrinsic_float && (r = refuse(l, glay_step_box(step), "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) {
+  if (!grid->builder) {
+    grid->basis = (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
+    if ((l->intrinsic_float && (r = refuse(l, glay_step_box(step), "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) ||
+        (r = part_begin(l, glay_step_box(step), lies(glay_unit_zero(), glay_unit_zero(), size.inline_size, size.block_size), grid,
+             error)) != GLAY_OK ||
+        (r = make_columns(props, step, l, grid, error)) != GLAY_OK) {
+      return r;
+    }
+    /* A part that sticks stays in the grid's content box, whatever row or row group it is in (both browsers). */
+    glay__fragment_builder_set_sticky_containing(grid->builder);
+  }
+  if ((r = make_rows(data, step, l, waiting, error)) != GLAY_OK || *waiting ||
+      (r = glay__table_record(a, &l->columns, glay_step_box(step), l->tracks, &record, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = part_begin(l, glay_step_box(step), lies(glay_unit_zero(), glay_unit_zero(), size.inline_size, size.block_size), &grid,
-           error)) == GLAY_OK) {
-    r = make_columns(props, step, l, &grid, error);
-  }
-  for (size_t i = 0; r == GLAY_OK && i < l->columns.boxes.group_count; i++) {
-    r = make_group(props, step, l, i, &y, &grid, error);
-  }
-  if (r == GLAY_OK && (r = glay__table_record(a, &l->columns, glay_step_box(step), l->tracks, &record, &l->clamped, error)) == GLAY_OK) {
-    glay__fragment_builder_set_table(grid.builder, record);
-    r = set_overflow(props, step, l, size, grid.builder, error);
-  }
-  if (r == GLAY_OK) {
-    r = glay__oof_outputs(a, &grid.oof, grid.builder, &escaped, &outputs.out_of_flow_count, &l->clamped, error);
-  }
-  if (r != GLAY_OK) {
-    part_free(a, &grid);
+  glay__fragment_builder_set_table(grid->builder, record);
+  if ((r = set_overflow(props, step, l, size, grid->builder, error)) != GLAY_OK ||
+      (r = glay__oof_outputs(a, &grid->oof, grid->builder, &escaped, &outputs.out_of_flow_count, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (g->rows) {
     baselines.has_first = baselines.has_last = true;
-    baselines.first = glay_unit_add(l->tracks[0].start, glay__table_row_baseline(g, l->cells, l->rows, l->extents, 0), &l->clamped);
-    baselines.last = glay_unit_add(l->tracks[g->rows - 1].start,
-        glay__table_row_baseline(g, l->cells, l->rows, l->extents, g->rows - 1), &l->clamped);
-    glay_fragment_builder_set_baselines(grid.builder, baselines);
+    baselines.first = glay_unit_add(l->tracks[0].start, row_baseline(l, 0), &l->clamped);
+    baselines.last = glay_unit_add(l->tracks[g->rows - 1].start, row_baseline(l, g->rows - 1), &l->clamped);
+    glay_fragment_builder_set_baselines(grid->builder, baselines);
   }
   glay__physical_edges(&l->columns.flow, l->padding.inline_start, l->padding.inline_end, l->padding.block_start,
       l->padding.block_end, padding);
-  glay__fragment_builder_set_padding(grid.builder, padding);
-  content = lies(content_start(l), l->start, l->content, l->block);
-  glay__fragment_builder_set_content(grid.builder, content);
-  glay_fragment_builder_set_clamped(grid.builder, l->clamped);
-  r = glay_fragment_builder_finish(grid.builder, &fragment, error);
-  grid.builder = NULL;
-  part_free(a, &grid);
+  glay__fragment_builder_set_padding(grid->builder, padding);
+  content = lies(content_start(l), l->start, l->shown, l->block);
+  glay__fragment_builder_set_content(grid->builder, content);
+  glay_fragment_builder_set_clamped(grid->builder, l->clamped);
+  r = glay_fragment_builder_finish(grid->builder, &fragment, error);
+  grid->builder = NULL;
   if (r == GLAY_OK) {
     outputs.out_of_flow = escaped;
     outputs.refusals = l->refusals;
@@ -1175,7 +1347,8 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
 }
 
 static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  const GLAY_FlowProps * props = ((const GLAY_BlockModeData *)mode->ctx)->props;
+  const GLAY_BlockModeData * data = (const GLAY_BlockModeData *)mode->ctx;
+  const GLAY_FlowProps * props = data->props;
   void ** local = glay_step_local(step);
   GridLocal * l = (GridLocal *)*local;
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -1218,6 +1391,8 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     cell_contents(l, width, width);
     break;
   }
+  case PART_SOLVED:
+    break;
   default: {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     if (!res) {
@@ -1250,6 +1425,9 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       }
       if (l->pass == CELL_LEVELED) {
         glay__table_level_rows(&l->columns.grid, l->cells, l->rows);
+        if ((r = collapse(props, l, error)) != GLAY_OK) {
+          return r;
+        }
       }
       else if ((r = place_rows(props, step, l, error)) != GLAY_OK) {
         return r;
@@ -1257,7 +1435,9 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       l->pass++;
       l->cell = 0;
     }
-    r = answer_layout(props, step, l, error);
+    if ((r = answer_layout(data, step, l, &asked, error)) == GLAY_OK && asked) {
+      return GLAY_OK;
+    }
   }
   if (r == GLAY_OK) {
     *local = NULL;

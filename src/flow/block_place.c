@@ -491,6 +491,10 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       return r;
     }
     glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
+    l->child_ms = is;
+    l->child_me = ie;
+    l->child_justify = justify_at;
+    l->child_justify_safety = justify_safety;
   }
   else if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, percent_block, &l->child_available_block,
            glay__block_child_joined(l), fit,
@@ -1544,6 +1548,12 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   return GLAY_OK;
 }
 
+/* Whether the child is a table that collapsed columns have left narrower than it was placed for. */
+static bool narrower(const BlockLocal * l, const GLAY_Fragment * f) {
+  return glay__table_wrapper(l->child) && !l->child_orthogonal && l->child_space.fixed_inline.kind == GLAY_SIZE_DEFINITE &&
+         glay_unit_cmp(glay_fragment_size_in(f, &l->flow).inline_size, l->child_space.fixed_inline.value) < 0;
+}
+
 GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
@@ -1556,6 +1566,21 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   bool place;
   const bool grid = glay__table_wrap_grid(l);
   GLAY_Result r;
+  if (l->child_orthogonal || narrower(l, f)) {
+    GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
+    glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);
+    (void)me;
+    if (l->child_justify != GLAY_ALIGN_NORMAL) {
+      ms = glay__block_justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
+    }
+    else if (!l->child_orthogonal && !l->data->wrapper) {
+      html_align(l, l->child, l->child_ms, l->child_me, extent, &ms, &l->clamped);
+    }
+    l->child_used_start = glay__block_used_start_margin(l->child_ms, ms);
+    l->child_used_end = glay__block_end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
+    l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
+        &l->clamped);
+  }
   if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
     return r;
   }
@@ -1600,22 +1625,11 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
     at.block_offset = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&before),
         &l->clamped);
   }
-  if (l->child_orthogonal) {
-    GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
-    glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);
-    (void)me;
-    if (l->child_justify != GLAY_ALIGN_NORMAL) {
-      ms = glay__block_justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
-    }
-    l->child_used_start = glay__block_used_start_margin(l->child_ms, ms);
-    l->child_used_end = glay__block_end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
-    l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
-        &l->clamped);
-  }
   at.inline_offset = l->child_inline_offset;
   if (l->data->wrapper) {
     /* "The table-root box (not the table-wrapper box) is used when doing baseline vertical alignment." */
     if (grid) {
+      glay__table_wrap_narrow(l, glay_fragment_size_in(f, &l->flow).inline_size);
       l->baselines = glay_fragment_baselines(f);
       l->baselines.first = glay_unit_add(l->baselines.first, at.block_offset, &l->clamped);
       l->baselines.last = glay_unit_add(l->baselines.last, at.block_offset, &l->clamped);

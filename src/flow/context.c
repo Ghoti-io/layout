@@ -4683,7 +4683,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
       return r;
     }
     if (tabular && c->frames[1].cell &&
-        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T5",
+        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T6",
              error)) != GLAY_OK) {
       return r; /* they are the viewport's, and have no place among the parts of a table */
     }

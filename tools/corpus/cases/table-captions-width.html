@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-captions-width</title>
+<meta name="spec" content="css-tables-3 #computing-the-table-width; css-tables-3 #captions">
+<meta name="assert" content="The least width of the captions is one of the least widths of the table, whose width is then theirs to fill.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;grid-auto-rows:72px">
+<div class=t><table id=n1 style=''><caption id=n2 style=''>XX XX</caption><tr id=n3><td id=n4>XXX</table><i id=n5></i></div>
+<div class=t><table id=n6 style=''><caption id=n7 style='width:50%'>XX XX</caption><tr id=n8><td id=n9>XXX</table><i id=n10></i></div>
+<div class=t><table id=n11 style=''><caption id=n12 style='padding:0 5px'>XX XX</caption><tr id=n13><td id=n14>XXX</table><i id=n15></i></div>
+<div class=t><table id=n16 style=''><caption id=n17 style='margin-left:-10px'>XX XX</caption><tr id=n18><td id=n19>XXX</table><i id=n20></i></div>
+<div class=t><table id=n21 style=''><caption id=n22 style='width:fit-content'>XX XX</caption><tr id=n23><td id=n24>XXX</table><i id=n25></i></div>
+<div class=t><table id=n26 style='width:100px'><caption id=n27 style='width:150px'>XX XX</caption><tr id=n28><td id=n29>XXX</table><i id=n30></i></div>
+<div class=t><table id=n31 style='width:100px'><caption id=n32 style='min-width:80px'>XX XX</caption><tr id=n33><td id=n34>XXX</table><i id=n35></i></div>
+<div class=t><table id=n36 style='width:100px'><caption id=n37 style='border:2px solid;margin:0 6px'>XX XX</caption><tr id=n38><td id=n39>XXX</table><i id=n40></i></div>
+<div class=t><table id=n41 style='width:100px'><caption id=n42 style='width:max-content'>XX XX</caption><tr id=n43><td id=n44>XXX</table><i id=n45></i></div>
+<div class=t><table id=n46 style='width:100px'><caption id=n47 style='width:stretch;margin:0 3px'>XX XX</caption><tr id=n48><td id=n49>XXX</table><i id=n50></i></div>
+<div class=t><table id=n51 style='width:20px'><caption id=n52 style='width:10px'>XX XX</caption><tr id=n53><td id=n54>XXX</table><i id=n55></i></div>
+<div class=t><table id=n56 style='width:20px'><caption id=n57 style='max-width:15px'>XX XX</caption><tr id=n58><td id=n59>XXX</table><i id=n60></i></div>
+<div class=t><table id=n61 style='width:20px'><caption id=n62 style='margin:0 auto;width:20px'>XX XX</caption><tr id=n63><td id=n64>XXX</table><i id=n65></i></div>
+<div class=t><table id=n66 style='width:20px'><caption id=n67 style='width:min-content'>XX XX</caption><tr id=n68><td id=n69>XXX</table><i id=n70></i></div>
+<div class=t><table id=n71 style='width:50%'><caption id=n72 style=''>XX XX</caption><tr id=n73><td id=n74>XXX</table><i id=n75></i></div>
+<div class=t><table id=n76 style='width:50%'><caption id=n77 style='width:50%'>XX XX</caption><tr id=n78><td id=n79>XXX</table><i id=n80></i></div>
+<div class=t><table id=n81 style='width:50%'><caption id=n82 style='padding:0 5px'>XX XX</caption><tr id=n83><td id=n84>XXX</table><i id=n85></i></div>
+<div class=t><table id=n86 style='width:50%'><caption id=n87 style='margin-left:-10px'>XX XX</caption><tr id=n88><td id=n89>XXX</table><i id=n90></i></div>
+<div class=t><table id=n91 style='width:50%'><caption id=n92 style='width:fit-content'>XX XX</caption><tr id=n93><td id=n94>XXX</table><i id=n95></i></div>
+<div class=t><table id=n96 style='max-width:60px'><caption id=n97 style='width:150px'>XX XX</caption><tr id=n98><td id=n99>XXX</table><i id=n100></i></div>
+<div class=t><table id=n101 style='max-width:60px'><caption id=n102 style='min-width:80px'>XX XX</caption><tr id=n103><td id=n104>XXX</table><i id=n105></i></div>
+<div class=t><table id=n106 style='max-width:60px'><caption id=n107 style='border:2px solid;margin:0 6px'>XX XX</caption><tr id=n108><td id=n109>XXX</table><i id=n110></i></div>
+<div class=t><table id=n111 style='max-width:60px'><caption id=n112 style='width:max-content'>XX XX</caption><tr id=n113><td id=n114>XXX</table><i id=n115></i></div>
+<div class=t><table id=n116 style='max-width:60px'><caption id=n117 style='width:stretch;margin:0 3px'>XX XX</caption><tr id=n118><td id=n119>XXX</table><i id=n120></i></div>
+<div class=t><table id=n121 style='min-width:120px'><caption id=n122 style='width:10px'>XX XX</caption><tr id=n123><td id=n124>XXX</table><i id=n125></i></div>
+<div class=t><table id=n126 style='min-width:120px'><caption id=n127 style='max-width:15px'>XX XX</caption><tr id=n128><td id=n129>XXX</table><i id=n130></i></div>
+<div class=t><table id=n131 style='min-width:120px'><caption id=n132 style='margin:0 auto;width:20px'>XX XX</caption><tr id=n133><td id=n134>XXX</table><i id=n135></i></div>
+<div class=t><table id=n136 style='min-width:120px'><caption id=n137 style='width:min-content'>XX XX</caption><tr id=n138><td id=n139>XXX</table><i id=n140></i></div>
+<div class=t><table id=n141 style='border:3px solid;padding:4px'><caption id=n142 style=''>XX XX</caption><tr id=n143><td id=n144>XXX</table><i id=n145></i></div>
+<div class=t><table id=n146 style='border:3px solid;padding:4px'><caption id=n147 style='width:50%'>XX XX</caption><tr id=n148><td id=n149>XXX</table><i id=n150></i></div>
+<div class=t><table id=n151 style='border:3px solid;padding:4px'><caption id=n152 style='padding:0 5px'>XX XX</caption><tr id=n153><td id=n154>XXX</table><i id=n155></i></div>
+<div class=t><table id=n156 style='border:3px solid;padding:4px'><caption id=n157 style='margin-left:-10px'>XX XX</caption><tr id=n158><td id=n159>XXX</table><i id=n160></i></div>
+<div class=t><table id=n161 style='border:3px solid;padding:4px'><caption id=n162 style='width:fit-content'>XX XX</caption><tr id=n163><td id=n164>XXX</table><i id=n165></i></div>
+<div class=t><table id=n166 style='border:3px solid;padding:4px;width:100px'><caption id=n167 style='width:150px'>XX XX</caption><tr id=n168><td id=n169>XXX</table><i id=n170></i></div>
+<div class=t><table id=n171 style='border:3px solid;padding:4px;width:100px'><caption id=n172 style='min-width:80px'>XX XX</caption><tr id=n173><td id=n174>XXX</table><i id=n175></i></div>
+<div class=t><table id=n176 style='border:3px solid;padding:4px;width:100px'><caption id=n177 style='border:2px solid;margin:0 6px'>XX XX</caption><tr id=n178><td id=n179>XXX</table><i id=n180></i></div>
+<div class=t><table id=n181 style='border:3px solid;padding:4px;width:100px'><caption id=n182 style='width:max-content'>XX XX</caption><tr id=n183><td id=n184>XXX</table><i id=n185></i></div>
+<div class=t><table id=n186 style='border:3px solid;padding:4px;width:100px'><caption id=n187 style='width:stretch;margin:0 3px'>XX XX</caption><tr id=n188><td id=n189>XXX</table><i id=n190></i></div>
+<div class=t><table id=n191 style='margin:0 auto'><caption id=n192 style='width:10px'>XX XX</caption><tr id=n193><td id=n194>XXX</table><i id=n195></i></div>
+<div class=t><table id=n196 style='margin:0 auto'><caption id=n197 style='max-width:15px'>XX XX</caption><tr id=n198><td id=n199>XXX</table><i id=n200></i></div>
+<div class=t><table id=n201 style='margin:0 auto'><caption id=n202 style='margin:0 auto;width:20px'>XX XX</caption><tr id=n203><td id=n204>XXX</table><i id=n205></i></div>
+<div class=t><table id=n206 style='margin:0 auto'><caption id=n207 style='width:min-content'>XX XX</caption><tr id=n208><td id=n209>XXX</table><i id=n210></i></div>
+<div class=t><table id=n211 style='margin-left:auto;width:50px'><caption id=n212 style=''>XX XX</caption><tr id=n213><td id=n214>XXX</table><i id=n215></i></div>
+<div class=t><table id=n216 style='margin-left:auto;width:50px'><caption id=n217 style='width:50%'>XX XX</caption><tr id=n218><td id=n219>XXX</table><i id=n220></i></div>
+<div class=t><table id=n221 style='margin-left:auto;width:50px'><caption id=n222 style='padding:0 5px'>XX XX</caption><tr id=n223><td id=n224>XXX</table><i id=n225></i></div>
+<div class=t><table id=n226 style='margin-left:auto;width:50px'><caption id=n227 style='margin-left:-10px'>XX XX</caption><tr id=n228><td id=n229>XXX</table><i id=n230></i></div>
+<div class=t><table id=n231 style='margin-left:auto;width:50px'><caption id=n232 style='width:fit-content'>XX XX</caption><tr id=n233><td id=n234>XXX</table><i id=n235></i></div>
+<div class=t><table id=n236 style=''><caption id=n237 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n238><td id=n239>XXX</table><i id=n240></i></div>
+<div class=t><table id=n241 style='width:20px'><caption id=n242 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n243><td id=n244>XXX</table><i id=n245></i></div>
+<div class=t><table id=n246 style='border:3px solid;padding:4px'><caption id=n247 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n248><td id=n249>XXX</table><i id=n250></i></div>
+<div class=t><table id=n251 style='table-layout:fixed;width:20px'><caption id=n252 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n253><td id=n254>XXX</table><i id=n255></i></div>
+<div class=t><table id=n256 style='margin:0 auto'><caption id=n257 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n258><td id=n259>XXX</table><i id=n260></i></div>
+<div class=t><table id=n261 style='max-width:10px'><caption id=n262 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n263><td id=n264>XXX</table><i id=n265></i></div>
+<div class=t><table id=n266 style='width:fit-content'><caption id=n267 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n268><td id=n269>XXX</table><i id=n270></i></div>
+<div class=t><table id=n271 style='width:min-content'><caption id=n272 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n273><td id=n274>XXX</table><i id=n275></i></div>
+<div class=t><table id=n276 style='width:max-content'><caption id=n277 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n278><td id=n279>XXX</table><i id=n280></i></div>
+<div class=t><table id=n281 style='float:none;margin-right:auto'><caption id=n282 style='margin:0 5px'>XXXXXXXXXX</caption><tr id=n283><td id=n284>XXX</table><i id=n285></i></div>
+</div>

@@ -485,7 +485,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts (7.T5), fragmented positioned boxes (7.B4), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; breaking a container across fragments waits on fragmentation (7.B5, 7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
@@ -511,7 +511,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.F6, 7.F7 | a shape's outline; `shape-outside` on lines, image shapes |
 | 7.T1 | table boxes: the `display` values, the anonymous boxes, spans |
 | 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
-| 7.T5, 7.T6 | captions, positioned table parts, `visibility: collapse`; quirks, tables as items and beside floats |
+| 7.T6 | quirks, tables as items and beside floats |
 | 7.T7 | `text-align` by a string in a column |
 | 7.B1, 7.B2, 7.B3 | break tokens and forced breaks; breaks between lines, `orphans` and `widows`; choosing a break, `break-inside`, unbreakable boxes, `margin-break` |
 | 7.B4 | one box with many fragments, wherever geometry is read |
@@ -6144,11 +6144,62 @@ Where they disagree, the text, or Chromium where it says nothing:
 - a caption whose writing mode is across the table's is sized as any such block
   (the text; each browser differs from it in its own way).
 
-**Refused by name:** `border-collapse: collapse` (7.T4); `visibility: collapse` of a row
-or column, an absolutely positioned table, a sticky part, and parts that contain
-positioned boxes (7.T5); a table that is not a block in flow, and
-one in quirks mode (7.T6). The page is laid out all the same, with the table where
-it can be.
+### Positioned tables and parts
+
+Found by changing one property at a time (`tests/data/tables/positioned.txt`).
+
+- **What contains positioned boxes.** The table's containing block is its wrapper, captions
+  and all (the text, Firefox; Chromium leaves the grid's borders out). A row, a row group
+  and a cell are containing blocks as any box is, a row by its border box, at the size it
+  has. A column or a column group contains nothing, and `contain` does nothing on an
+  internal table box but a cell. The positioned boxes of a part are laid out when the part
+  has its cells, so the grid's step can wait there (`PART_SOLVED` in `table.c`).
+- **An absolutely positioned table** is sized as a table in flow is, with the room its
+  insets leave. Under `normal` alignment two insets do not stretch it, as they do another
+  box; an explicit `stretch` does (css-position-3, "Automatic Sizes"). The room may be more
+  than the containing block, and is used (the text, Firefox; Chromium stops at the
+  containing block, for tables alone).
+- **A sticky part** stays in the content box of the grid; a sticky table or caption stays
+  where any block does, a caption in the wrapper.
+- **The static position** of a box among the parts of a table is where the anonymous cell
+  made for it puts it.
+
+### Collapsed rows and columns
+
+`visibility: collapse` on a row or a column, or on its group, takes the track out of the
+table once every size is known (`collapse()` in `table.c`): widths and heights are found as
+if it were there. What is left is placed as the text says of its visible tracks, so that a
+collapsed track has no size and no spacing, and starts where the next visible one does. The
+table is as much smaller. (`tests/data/tables/tracks.txt`.)
+
+- **A cell that spans collapsed tracks** is laid out again in what is left of it, and its
+  content is aligned there, never before its start; the rows keep their heights. The text
+  has the content clipped instead, which no browser does. The working group has resolved on
+  the layout (csswg-drafts issue 11799).
+- **A cell that begins in a collapsed row** is gone with it, however many rows it spans
+  (both browsers).
+- **Nothing is drawn** of such a cell, or of one all of whose columns are collapsed: no
+  background, border or content, whatever its own `visibility` is, and it adds nothing to
+  what can be scrolled to (both browsers). Its row suppresses it
+  (`glay_fragment_child_suppressed()`). Any other cell is drawn whole, and clipped nowhere.
+- **Collapsed borders** are resolved as if every track were there. Each piece then goes
+  where its line is, so the lines on both sides of a collapsed track are in one place and the
+  later is over the earlier (Chromium; Firefox does so for rows alone).
+- **The wrapper** is as wide as the grid (CSS 2, 17.4; Chromium): the captions are laid out
+  again in that width, and auto margins and alignment find the table's place with it. Its
+  contributions to the sizes of what is around it are those of the whole table (both
+  browsers), and an absolutely positioned table keeps the wrapper's width (both).
+- **A caption wider than what is left** overflows it. Both browsers widen the table to it;
+  the layout of a table is not told how wide its captions are, only the size they came to.
+- **Positioned boxes** in a collapsed part have a containing block of no size (both
+  browsers, against the text, which counts every track as visible).
+- **The boxes of columns** are as high as the rows, a collapsed one too (the text; in
+  Chromium it has no height, and in Firefox its former width).
+
+**Refused by name:** a table that is not a block in
+flow or absolutely positioned, one in quirks mode, and the scroll buttons or marker group of
+a root element that is a table (7.T6). The page is laid out all the same, with the table
+where it can be.
 
 ### Collapsed borders
 

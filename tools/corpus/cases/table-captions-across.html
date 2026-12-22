@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-captions-across</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; css-tables-3 #captions">
+<meta name="assert" content="A caption in a writing mode across that of its table.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;grid-auto-rows:488px">
+<div class=t><table id=n1 style='height:60px'><caption id=n2 style='writing-mode:vertical-rl;caption-side:top;height:35px'>XX X XX</caption><tr id=n3><td id=n4>XX<td id=n5>X<tr><td>X</table><i id=n6></i></div>
+<div class=t><table id=n7 style=''><caption id=n8 style='writing-mode:vertical-rl;caption-side:top;height:15px;width:15px'>XX X XX</caption><tr id=n9><td id=n10>XX<td id=n11>X<tr><td>X</table><i id=n12></i></div>
+<div class=t><table id=n13 style='writing-mode:vertical-lr'><caption id=n14 style='writing-mode:vertical-rl;caption-side:top;margin:3px 5px'>XX X XX</caption><tr id=n15><td id=n16>XX<td id=n17>X<tr><td>X</table><i id=n18></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:vertical-rl;caption-side:top;width:50%'>XX X XX</caption><tr ><td >XX<td >X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n19 style=''><caption id=n20 style='writing-mode:vertical-rl;caption-side:top;max-width:5px'>XX X XX</caption><tr id=n21><td id=n22>XX<td id=n23>X<tr><td>X</table><i id=n24></i></div>
+<div class=t><table id=n25 style='writing-mode:vertical-lr'><caption id=n26 style='writing-mode:vertical-rl;caption-side:bottom;'>XX X XX</caption><tr id=n27><td id=n28>XX<td id=n29>X<tr><td>X</table><i id=n30></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:vertical-rl;caption-side:bottom;width:15px'>XX X XX</caption><tr id=n31><td id=n32>XX<td id=n33>X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n34 style=''><caption  style='writing-mode:vertical-rl;caption-side:bottom;margin:3px 5px'>XX X XX</caption><tr id=n35><td id=n36>XX<td id=n37>X<tr><td>X</table><i id=n38></i></div>
+<div class=t><table id=n39 style='writing-mode:vertical-lr'><caption id=n40 style='writing-mode:vertical-rl;caption-side:bottom;height:50%'>XX X XX</caption><tr id=n41><td id=n42>XX<td id=n43>X<tr><td>X</table><i id=n44></i></div>
+<div class=t><table id=n45 style='height:60px'><caption id=n46 style='writing-mode:vertical-rl;caption-side:bottom;min-height:12px;max-height:22px'>XX X XX</caption><tr id=n47><td id=n48>XX<td id=n49>X<tr><td>X</table><i id=n50></i></div>
+<div class=t><table id=n51 style=''><caption  style='writing-mode:vertical-lr;caption-side:top;'>XX X XX</caption><tr id=n52><td id=n53>XX<td id=n54>X<tr><td>X</table><i id=n55></i></div>
+<div class=t><table id=n56 style='height:60px'><caption id=n57 style='writing-mode:vertical-lr;caption-side:top;height:15px;width:15px'>XX X XX</caption><tr id=n58><td id=n59>XX<td id=n60>X<tr><td>X</table><i id=n61></i></div>
+<div class=t><table id=n62 style=''><caption id=n63 style='writing-mode:vertical-lr;caption-side:top;height:50%'>XX X XX</caption><tr id=n64><td id=n65>XX<td id=n66>X<tr><td>X</table><i id=n67></i></div>
+<div class=t><table id=n68 style='writing-mode:vertical-lr'><caption id=n69 style='writing-mode:vertical-lr;caption-side:top;width:50%'>XX X XX</caption><tr id=n70><td id=n71>XX<td id=n72>X<tr><td>X</table><i id=n73></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:vertical-lr;caption-side:top;max-width:5px'>XX X XX</caption><tr ><td >XX<td >X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n74 style=''><caption id=n75 style='writing-mode:vertical-lr;caption-side:bottom;height:35px'>XX X XX</caption><tr id=n76><td id=n77>XX<td id=n78>X<tr><td>X</table><i id=n79></i></div>
+<div class=t><table id=n80 style='writing-mode:vertical-lr'><caption id=n81 style='writing-mode:vertical-lr;caption-side:bottom;width:15px'>XX X XX</caption><tr id=n82><td id=n83>XX<td id=n84>X<tr><td>X</table><i id=n85></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:vertical-lr;caption-side:bottom;margin:3px 5px'>XX X XX</caption><tr id=n86><td id=n87>XX<td id=n88>X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n89 style=''><caption id=n90 style='writing-mode:vertical-lr;caption-side:bottom;width:50%'>XX X XX</caption><tr id=n91><td id=n92>XX<td id=n93>X<tr><td>X</table><i id=n94></i></div>
+<div class=t><table id=n95 style='writing-mode:vertical-lr'><caption id=n96 style='writing-mode:vertical-lr;caption-side:bottom;min-height:12px;max-height:22px'>XX X XX</caption><tr id=n97><td id=n98>XX<td id=n99>X<tr><td>X</table><i id=n100></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:sideways-lr;caption-side:top;'>XX X XX</caption><tr ><td >XX<td >X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n101 style=''><caption id=n102 style='writing-mode:sideways-lr;caption-side:top;width:15px'>XX X XX</caption><tr id=n103><td id=n104>XX<td id=n105>X<tr><td>X</table><i id=n106></i></div>
+<div class=t><table id=n107 style='writing-mode:vertical-lr'><caption id=n108 style='writing-mode:sideways-lr;caption-side:top;height:15px;width:15px'>XX X XX</caption><tr id=n109><td id=n110>XX<td id=n111>X<tr><td>X</table><i id=n112></i></div>
+<div class=t><table id=n113 style='height:60px'><caption id=n114 style='writing-mode:sideways-lr;caption-side:top;height:50%'>XX X XX</caption><tr id=n115><td id=n116>XX<td id=n117>X<tr><td>X</table><i id=n118></i></div>
+<div class=t><table id=n119 style=''><caption id=n120 style='writing-mode:sideways-lr;caption-side:top;min-height:12px;max-height:22px'>XX X XX</caption><tr id=n121><td id=n122>XX<td id=n123>X<tr><td>X</table><i id=n124></i></div>
+<div class=t><table id=n125 style='writing-mode:vertical-lr'><caption id=n126 style='writing-mode:sideways-lr;caption-side:top;max-width:5px'>XX X XX</caption><tr id=n127><td id=n128>XX<td id=n129>X<tr><td>X</table><i id=n130></i></div>
+<div class=t><table id=n131 style='height:60px'><caption id=n132 style='writing-mode:sideways-lr;caption-side:bottom;height:35px'>XX X XX</caption><tr id=n133><td id=n134>XX<td id=n135>X<tr><td>X</table><i id=n136></i></div>
+<div class=t><table id=n137 style=''><caption id=n138 style='writing-mode:sideways-lr;caption-side:bottom;height:15px;width:15px'>XX X XX</caption><tr id=n139><td id=n140>XX<td id=n141>X<tr><td>X</table><i id=n142></i></div>
+<div class=t><table id=n143 style='writing-mode:vertical-lr'><caption id=n144 style='writing-mode:sideways-lr;caption-side:bottom;margin:3px 5px'>XX X XX</caption><tr id=n145><td id=n146>XX<td id=n147>X<tr><td>X</table><i id=n148></i></div>
+<div class=t><table  style='height:60px'><caption  style='writing-mode:sideways-lr;caption-side:bottom;width:50%'>XX X XX</caption><tr id=n149><td id=n150>XX<td id=n151>X<tr><td>X</table><i ></i></div>
+<div class=t><table id=n152 style=''><caption id=n153 style='writing-mode:sideways-lr;caption-side:bottom;max-width:5px'>XX X XX</caption><tr id=n154><td id=n155>XX<td id=n156>X<tr><td>X</table><i id=n157></i></div>
+</div>

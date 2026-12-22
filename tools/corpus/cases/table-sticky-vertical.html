@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-sticky-vertical</title>
+<meta name="spec" content="css-position-3 #stickypos-insets; css-tables-3 #positioning">
+<meta name="assert" content="In a vertical table, sticky rows, row groups and cells stay in view as far as the grid of their table goes; a sticky table goes as far as its containing block, with its captions.">
+<meta name="scroll" content="s1 -40 0">
+<meta name="scroll" content="s2 -40 0">
+<meta name="scroll" content="s4 -130 0">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; writing-mode: vertical-rl; font: 10px/10px Ahem; }
+.s { width: 60px; height: 100px; overflow: hidden; margin: 0 0 0 4px; }
+table { border-spacing: 2px 3px; border: 1px solid; }
+td { padding: 0; width: 20px; min-height: 40px; }
+.wide td { width: 60px; min-width: 60px; }
+.e { width: 200px; height: 10px; }
+</style>
+<div id=s1 class=s><table id=t1><thead id=h1 style="position:sticky;right:0"><tr id=r1><td id=c1>X</thead><tbody><tr><td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s2 class=s><table id=t2><tr id=r2 style="position:sticky;right:5px"><td id=c2>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>
+<div id=s4 class=s><table id=t4><thead id=h4 style="position:sticky;right:0"><tr id=r4><td id=c4>X</thead><tbody><tr><td>X<tr><td>X<tr><td>X<tr><td>X</table><div class=e></div></div>

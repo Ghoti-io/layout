@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-captions-stretch</title>
+<meta name="spec" content="css-sizing-4 #stretch-fit-sizing; css-tables-3 #table-structure">
+<meta name="assert" content="A stretched height of a table is that of the wrapper: the grid gets what the captions leave.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;grid-auto-rows:333px">
+<div class=t><div style='height:100px'><table id=n1 style='height:stretch'><tr id=n2><td id=n3>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n4 style='min-height:stretch'><tr id=n5><td id=n6>X</table></div></div>
+<div class=t><div style=''><table id=n7 style='max-height:stretch;height:300px'><tr id=n8><td id=n9>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n10 style='width:stretch;margin:6px 0 9px'><tr id=n11><td id=n12>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n13 style='height:100%'><tr id=n14><td id=n15>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n16 style='height:stretch;min-height:110px'><tr id=n17><td id=n18>X</table></div></div>
+<div class=t><div style=''><table id=n19 style='height:stretch;box-sizing:border-box;padding:4px'><tr id=n20><td id=n21>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n22 style='width:stretch'><caption id=n23>X</caption><tr id=n24><td id=n25>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n26 style='max-height:stretch;height:300px'><caption id=n27>X</caption><tr id=n28><td id=n29>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n30 style='height:stretch;margin:6px 0 9px'><caption id=n31>X</caption><tr id=n32><td id=n33>X</table></div></div>
+<div class=t><div style=''><table id=n34 style='height:stretch;border:3px solid;padding:2px'><caption id=n35>X</caption><tr id=n36><td id=n37>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n38 style='width:100%'><caption id=n39>X</caption><tr id=n40><td id=n41>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n42 style='height:stretch;box-sizing:border-box;padding:4px'><caption id=n43>X</caption><tr id=n44><td id=n45>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n46 style='height:stretch'><caption id=n47 style='margin:3px 0 5px'>X</caption><caption id=n48 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n49><td id=n50>X</table></div></div>
+<div class=t><div style=''><table id=n51 style='min-height:stretch'><caption id=n52 style='margin:3px 0 5px'>X</caption><caption id=n53 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n54><td id=n55>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n56 style='max-width:stretch;width:300px'><caption id=n57 style='margin:3px 0 5px'>X</caption><caption id=n58 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n59><td id=n60>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n61 style='height:stretch;border:3px solid;padding:2px'><caption id=n62 style='margin:3px 0 5px'>X</caption><caption id=n63 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n64><td id=n65>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n66 style='height:100%'><caption id=n67 style='margin:3px 0 5px'>X</caption><caption id=n68 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n69><td id=n70>X</table></div></div>
+<div class=t><div style=''><table id=n71 style='height:stretch;min-height:110px'><caption id=n72 style='margin:3px 0 5px'>X</caption><caption id=n73 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n74><td id=n75>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n76 style='width:stretch;box-sizing:border-box;padding:4px'><caption id=n77 style='margin:3px 0 5px'>X</caption><caption id=n78 style='caption-side:bottom;margin:4px 0 7px'>X</caption><tr id=n79><td id=n80>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n81 style='min-height:stretch'><caption id=n82 style='caption-side:bottom;height:20px'>X</caption><tr id=n83><td id=n84>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n85 style='max-height:stretch;height:300px'><caption id=n86 style='caption-side:bottom;height:20px'>X</caption><tr id=n87><td id=n88>X</table></div></div>
+<div class=t><div style=''><table id=n89 style='height:stretch;margin:6px 0 9px'><caption id=n90 style='caption-side:bottom;height:20px'>X</caption><tr id=n91><td id=n92>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n93 style='width:stretch;border:3px solid;padding:2px'><caption id=n94 style='caption-side:bottom;height:20px'>X</caption><tr id=n95><td id=n96>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n97 style='height:stretch;min-height:110px'><caption id=n98 style='caption-side:bottom;height:20px'>X</caption><tr id=n99><td id=n100>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n101 style='height:stretch;box-sizing:border-box;padding:4px'><caption id=n102 style='caption-side:bottom;height:20px'>X</caption><tr id=n103><td id=n104>X</table></div></div>
+<div class=t><div style=''><table id=n105 style='height:stretch'><caption id=n106 style='height:130px'>X</caption><tr id=n107><td id=n108>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n109 style='min-width:stretch'><caption id=n110 style='height:130px'>X</caption><tr id=n111><td id=n112>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n113 style='height:stretch;margin:6px 0 9px'><caption id=n114 style='height:130px'>X</caption><tr id=n115><td id=n116>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n117 style='height:stretch;border:3px solid;padding:2px'><caption id=n118 style='height:130px'>X</caption><tr id=n119><td id=n120>X</table></div></div>
+<div class=t><div style=''><table id=n121 style='height:100%'><caption id=n122 style='height:130px'>X</caption><tr id=n123><td id=n124>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n125 style='width:stretch;min-width:110px'><caption id=n126 style='height:130px'>X</caption><tr id=n127><td id=n128>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n129 style='height:stretch'><caption id=n130 style='margin:-5px 0'>X</caption><tr id=n131><td id=n132>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n133 style='min-height:stretch'><caption id=n134 style='margin:-5px 0'>X</caption><tr id=n135><td id=n136>X</table></div></div>
+<div class=t><div style=''><table id=n137 style='max-height:stretch;height:300px'><caption id=n138 style='margin:-5px 0'>X</caption><tr id=n139><td id=n140>X</table></div></div>
+<div class=t><div style='writing-mode:vertical-rl;width:100px;height:60px'><table id=n141 style='width:stretch;margin:6px 0 9px'><caption id=n142 style='margin:-5px 0'>X</caption><tr id=n143><td id=n144>X</table></div></div>
+<div class=t><div style='height:100px'><table id=n145 style='height:100%'><caption id=n146 style='margin:-5px 0'>X</caption><tr id=n147><td id=n148>X</table></div></div>
+<div class=t><div style='height:100px;border-top:5px solid'><table id=n149 style='height:stretch;min-height:110px'><caption id=n150 style='margin:-5px 0'>X</caption><tr id=n151><td id=n152>X</table></div></div>
+<div class=t><div style=''><table id=n153 style='height:stretch;box-sizing:border-box;padding:4px'><caption id=n154 style='margin:-5px 0'>X</caption><tr id=n155><td id=n156>X</table></div></div>
+</div>

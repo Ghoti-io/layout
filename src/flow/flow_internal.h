@@ -1098,6 +1098,8 @@ typedef struct GLAY_OofSolve {
   uint8_t asked;           ///< 0 none, 1 a measure, 2 a layout.
   bool sized;
   GLAY_Intrinsic sizes;
+  GLAY_Unit automatic;     ///< With `sizes`, a table's GLAY_TableIntrinsic::automatic.
+  GLAY_TableEdges edges;   ///< And its GLAY_TableIntrinsic::edges.
   GLAY_ConstraintSpace space;
   /** In the viewport's step, the containing block's boxes a fixed or absolute box's offset path names, all the initial
       containing block; NULL in a box's step, whose containing block places them (place_motion()). */
