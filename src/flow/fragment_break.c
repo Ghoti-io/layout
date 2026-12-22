@@ -30,6 +30,7 @@
  */
 
 #include "../core/box_internal.h"
+#include "../core/box_table.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -159,6 +160,10 @@ static Kind kind_of(const BlockLocal * l, const GLAY_Box * box, Unbuilt * why) {
   data = (const GLAY_BlockModeData *)mode->ctx;
   if (data->math) {
     return WHOLE;
+  }
+  if (glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) { /* (only one that the caller lays out: a table is asked first) */
+    *why = (Unbuilt){"fragmentation of a table", "7.B7"};
+    return LATER;
   }
   if (data->grid) {
     *why = (Unbuilt){"fragmentation of a grid container", "7.B6"};

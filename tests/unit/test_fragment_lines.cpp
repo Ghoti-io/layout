@@ -659,6 +659,51 @@ TEST(FragmentLines, WhatBelongsToTheFirstOrTheLastLine) {
   }
 }
 
+// `text-align` by a character moves the lines of a cell, which is not broken: its table is laid whole, after a break as without one. Where
+// a caller lays the cell itself in fragmentainers, one that fits is right, and one that breaks is refused.
+TEST(FragmentLines, ACellAlignedByACharacterIsNotBroken) {
+  auto places = [](const Broken & b, size_t from, size_t n) {
+    std::string out;
+    const std::vector<Line> all = lines_of(b);
+    for (size_t i = from; i < from + n && i < all.size(); i++) {
+      out += trimmed(all[i].text) + " " + std::to_string(all[i].start) + " " + all[i].runs + "| ";
+    }
+    return out;
+  };
+  Rooms open = high_of(100 * 64);
+  open.wide = 200 * 64;
+  Rooms none = open;
+  none.kind = GLAY_FRAGMENTATION_NONE;
+  {
+    const std::string table = "<table style=\"border-spacing:0;text-align:'X'\"><tr><td style=\"padding:0\">1X22<tr><td style=\"padding:0\">333X4</table>";
+    Flow f("<div style=\"height:50px;break-after:column\"></div>" + table);
+    const Broken b = laid(f, open), whole = laid(f, none);
+    ASSERT_EQ(b.pieces.size(), 2u);
+    const std::vector<Line> l = lines_of(b);
+    ASSERT_EQ(l.size(), 2u);
+    EXPECT_EQ(l[0].piece, 1u);
+    EXPECT_NE(l[0].runs, l[1].runs); // "1" is two characters in from "333"
+    EXPECT_EQ(places(b, 0, 2), places(whole, 0, 2));
+  }
+  open.axis = none.axis = 50 * 64;
+  auto cell = [&](size_t lines) {
+    std::string body;
+    for (size_t i = 0; i < lines; i++) {
+      body += std::string(i ? "<br>" : "") + (i % 2 ? "333X4" : "1X22");
+    }
+    return body;
+  };
+  const char * const style = "#t{display:table-cell;padding:0;text-align:'X'}";
+  Flow fits(cell(3), style), breaks(cell(8), style);
+  EXPECT_EQ(places(laid(fits, open), 0, 3), places(laid(fits, none), 0, 3));
+  Rooms right = none;
+  right.axis = -1;
+  EXPECT_NE(places(laid(fits, none), 0, 3), places(laid(fits, right), 0, 3)); // (the axis moves them)
+  const Broken b = lay(breaks, open);
+  ASSERT_FALSE(b.refused.empty());
+  EXPECT_EQ(b.refused[0], "fragmentation of a table 7.B7");
+}
+
 // "Avoid breaks between lines alongside an initial letter" (CSS Inline 3, "Interaction with Fragmentation").
 TEST(FragmentLines, LinesBesideAnInitialLetterStayTogether) {
   auto of = [&](const char * before, const char * want) {

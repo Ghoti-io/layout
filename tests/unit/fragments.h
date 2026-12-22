@@ -158,6 +158,7 @@ struct Rooms {
   const GLAY_Allocator * allocator = nullptr;
   int32_t wide = 100 * 64;
   std::function<int32_t(size_t)> width = nullptr;
+  int32_t axis = -1; // GLAY_ConstraintSpace::character_axis, where it is not negative
 };
 
 inline GLAY_ConstraintSpace space_of(int32_t wide) {
@@ -181,6 +182,9 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
     GLAY_Error e{};
     GLAY_LayoutResult * r = nullptr;
     s.environment = &env;
+    if (in.axis >= 0) {
+      s.character_axis = {true, glay_unit_from_raw(in.axis, nullptr)};
+    }
     out.result = in.kind == GLAY_FRAGMENTATION_NONE ? GLAY_OK
         : glay__fragmentainer_enter(&s, in.kind, glay_unit_from_raw(in.high(i), nullptr), in.enclosing, i, from, &limits, &e);
     if (out.result == GLAY_OK) {
