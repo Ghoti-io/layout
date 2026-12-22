@@ -281,7 +281,8 @@ static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOME
   }
   glay__physical_edges(&flow, border.inline_start, border.inline_end, border.block_start, border.block_end, side);
   for (int i = 0; i < 4; i++) {
-    edge[i] = glay_unit_to_raw(side[i]) / z;
+    /* (A frameset has no border of CSS, and its computed width is still what the style says, as in Chromium.) */
+    edge[i] = e->frameset ? 0 : glay_unit_to_raw(side[i]) / z;
     pad[i] = glay_unit_to_raw(e->padding[i]) / z;
   }
   scroll = glay_fragment_scroll(e->fragment);
@@ -500,7 +501,7 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
     break;
   }
   case CODE_INSET: {
-    GLAY_Position position = glay__position(&s->props, e->style);
+    GLAY_Position position = e->frame ? GLAY_POSITION_STATIC : glay__position(&s->props, e->style);
     side = physical_side(e->style, what.side);
     if (position == GLAY_POSITION_STATIC || !e->fragment) {
       return GMARK_CSS_OK;
@@ -668,7 +669,10 @@ GMARK_CSS_Status glay__cssom_used_value(void * user, const void * element, const
   else if (e && style && what.code == CODE_GRID) {
     /* A grid container's tracks resolve to its used track sizes; on any other box the computed value is the resolved
        one. A grid that was not laid out has none to give. */
-    if (glay__fragment_tracks(e->fragment)) {
+    if (e->frame) {
+      st = GMARK_CSS_OK; /* whatever its `display`, it is no grid */
+    }
+    else if (glay__fragment_tracks(e->fragment)) {
       st = tracks_value(e, computed(style, property), what.side, applies, &t);
     }
     else {

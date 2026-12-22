@@ -241,6 +241,8 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
       e->scroller = child->scroller;
       e->fixed = child->fixed;
       e->has_padding = glay__fragment_padding(f, e->padding);
+      e->frame = glay__frameset_mode(glay_box_mode(box));
+      e->frameset = glay_fragment_frameset(f) != NULL;
       if (used) {
         e->has_margin = used->has_margin;
         memcpy(e->margin, used->margin, sizeof e->margin);
@@ -329,9 +331,12 @@ static const GLAY_Box * next_box(const GLAY_Box * b, const GLAY_Box * top) {
   return b == top ? NULL : glay_box_next_sibling(b);
 }
 
-/* An inline box with nothing on a line has no fragment, and still its margins and padding: the style's, percentages of
-   its containing block's width, `auto` margins 0 (CSS 2 §10.3.1). */
-static GLAY_Result without_fragment(GLAY_CSSOMSnapshot * s, const GLAY_ContextView * view, GLAY_CSSOMEntry * e,
+/* The margins and padding of a box whose layout recorded none, from its style: percentages of its containing block's width,
+   `auto` margins 0. They are an inline box's with nothing on a line, which has no fragment (CSS 2 §10.3.1), and those of a
+   frameset or a frame: their boxes have the size they were given, and both pinned browsers still answer with the padding, and
+   with the margins of one inside a frameset, which nothing is placed by. What contains those is the frameset around, all of
+   whose box is shared out. A frameset in no other has the margins its holder recorded, where it did. */
+static GLAY_Result edges_of_style(GLAY_CSSOMSnapshot * s, const GLAY_ContextView * view, GLAY_CSSOMEntry * e,
     const GLAY_Box * box, GLAY_Error * error) {
   GLAY_Unit basis = glay_unit_zero();
   GMARK_CSS_Flow flow;
@@ -339,7 +344,7 @@ static GLAY_Result without_fragment(GLAY_CSSOMSnapshot * s, const GLAY_ContextVi
   GLAY_Margin ms, me, bs, be;
   bool clamped = false;
   GLAY_Result r;
-  if (e->kind != GLAY_CSSOM_INLINE || !e->style) {
+  if (!(e->frame || (!e->fragment && e->kind == GLAY_CSSOM_INLINE)) || !e->style) {
     return GLAY_OK;
   }
   for (const GLAY_Box * up = glay_box_parent(box); up; up = glay_box_parent(up)) {
@@ -356,7 +361,9 @@ static GLAY_Result without_fragment(GLAY_CSSOMSnapshot * s, const GLAY_ContextVi
     return r;
   }
   glay__physical_edges(&flow, padding.inline_start, padding.inline_end, padding.block_start, padding.block_end, e->padding);
-  glay__physical_edges(&flow, ms.value, me.value, bs.value, be.value, e->margin);
+  if (!e->has_margin) {
+    glay__physical_edges(&flow, ms.value, me.value, bs.value, be.value, e->margin);
+  }
   e->has_margin = e->has_padding = true;
   return GLAY_OK;
 }
@@ -366,10 +373,20 @@ static GLAY_Result walk_boxes(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY
   for (const GLAY_Box * b = top; b; b = next_box(b, top)) {
     GLAY_CSSOMEntry * e;
     GLAY_Result r;
-    if (!element_box(view, b) || glay__cssom_entry(s, glay_box_node(b), (int)glay_box_pseudo(b))) {
+    const GLAY_CSSOMEntry * had;
+    if (!element_box(view, b)) {
       continue;
     }
-    if ((r = enter(o, s, view, b, &e, error)) != GLAY_OK || (r = without_fragment(s, view, e, b, error)) != GLAY_OK) {
+    if ((had = glay__cssom_entry(s, glay_box_node(b), (int)glay_box_pseudo(b)))) {
+      if (!had->frame) {
+        continue;
+      }
+      e = &s->entries[had - s->entries];
+    }
+    else if ((r = enter(o, s, view, b, &e, error)) != GLAY_OK) {
+      return r;
+    }
+    if ((r = edges_of_style(s, view, e, b, error)) != GLAY_OK) {
       return r;
     }
   }

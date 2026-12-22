@@ -53,6 +53,7 @@ typedef struct GLAY_CSSOMEntry {
   int pseudo;
   GLAY_CSSOMKind kind;
   const GLAY_Box * box;           /* read only while the snapshot is made */
+  bool frame, frameset;           /* a frameset's box or a frame's in one, with a fragment; and a frameset's */
   const GLAY_Fragment * fragment; /* its first; NULL for a box with none */
   GMARK_CSS_Computed_Style * style; /* a reference */
   bool has_margin, has_padding, fixed;

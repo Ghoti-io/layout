@@ -23,8 +23,10 @@
 #include "../cssom_doc.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -309,6 +311,50 @@ TEST(Cssom, SkippedContentsAreUnsupportedUnlessLaidOut) {
   GLAY_LogicalRect area{};
   ASSERT_TRUE(glay_fragment_scrolling_area(h, &area));
   EXPECT_EQ(glay_unit_to_px(area.size.block_size), 10);
+}
+
+// Framesets and frames have the boxes they are given, and still answer with their padding and margins; both pinned browsers
+// answer so, but for the comments below. A frameset has no border, and neither is positioned.
+TEST(Cssom, FramesetsAndFramesAnswerWithTheirEdges) {
+  const auto page = [](const std::string & style) {
+    return "<!DOCTYPE html><html><head><style>frameset,frame{" + style + "}</style></head><frameset id=s cols='300,*' border=0 frameborder=0>"
+           "<frameset id=t cols='100,*'><frame id=u><frame></frameset><frame id=f></frameset></html>";
+  };
+  const auto expect = [](const std::string & html, std::initializer_list<std::array<const char *, 3>> want) {
+    SCOPED_TRACE(html);
+    Doc d("", "", false, true, html.c_str());
+    d.env = viewport(900, 400);
+    d.env.view = &d.scrolls.source;
+    d.lay();
+    for (const auto & w : want) {
+      EXPECT_EQ(d.read(w[0], w[1]), w[2]) << w[0] << " " << w[1];
+    }
+  };
+  expect(page(""), {{"#s", "width", "900px"}, {"#s", "margin-top", "0px"}, {"#t", "height", "400px"}, {"#t", "margin-inline-end", "0px"},
+                       {"#t", "padding-left", "0px"}, {"#f", "width", "600px"}, {"#f", "margin-top", "0px"}, {"#f", "top", "auto"},
+                       {"#f", "transform-origin", "300px 200px"}, {"#t", "perspective-origin", "150px 200px"}});
+  expect(page("margin:1px 2px 3px 4px;padding:5px 6px 7px 8px;border:9px solid;width:50px;height:60px"),
+      {{"#s", "width", "886px"}, {"#s", "height", "388px"}, {"#s", "margin-left", "4px"}, {"#t", "width", "286px"}, {"#t", "height", "388px"},
+          {"#t", "margin-top", "1px"}, {"#t", "margin-right", "2px"}, {"#t", "padding-left", "8px"}, {"#f", "width", "568px"},
+          {"#f", "height", "370px"}, {"#f", "margin-left", "4px"}, {"#f", "padding-top", "5px"}, {"#f", "perspective-origin", "300px 200px"}});
+  expect(page("box-sizing:border-box;padding:5px;border:9px solid"), {{"#s", "width", "900px"}, {"#t", "width", "300px"}, {"#f", "height", "400px"}});
+  expect(page("writing-mode:vertical-rl;margin:1px 2px 3px 4px;padding-inline-start:9px"),
+      {{"#t", "inline-size", "391px"}, {"#t", "margin-inline-end", "3px"}, {"#t", "padding-top", "9px"}, {"#f", "block-size", "600px"}});
+  expect(page("margin:auto;transform:translate(50%,10px)"), {{"#t", "margin-left", "0px"}, {"#f", "margin-left", "0px"},
+                                                               {"#t", "transform", "matrix(1, 0, 0, 1, 150, 10)"}, {"#f", "transform", "matrix(1, 0, 0, 1, 300, 10)"}});
+  // A percentage is of the box of the frameset around, which contains it. (Chromium: so for padding, and its own width for
+  // margins. Firefox: of that frameset's box less its padding.)
+  expect(page("padding:10%;margin-left:1%"), {{"#s", "padding-left", "90px"}, {"#s", "margin-left", "9px"}, {"#t", "padding-left", "90px"},
+                                                 {"#t", "padding-top", "90px"}, {"#t", "width", "120px"}, {"#t", "margin-left", "9px"},
+                                                 {"#u", "padding-left", "30px"}, {"#u", "width", "40px"}, {"#u", "margin-left", "3px"}});
+  // They are not positioned, so an inset is the computed one. (Firefox positions a frame.) Nor are they grids.
+  for (const char * position : {"relative", "absolute", "fixed", "sticky"}) {
+    expect(page(std::string("position:") + position + ";top:10%;left:12px;display:grid;grid-template-rows:20% auto"),
+        {{"#s", "top", "10%"}, {"#t", "left", "12px"}, {"#t", "bottom", "auto"}, {"#f", "top", "10%"}, {"#f", "inset-inline-start", "12px"},
+            {"#t", "grid-template-rows", "20% auto"}, {"#f", "width", "600px"}});
+  }
+  // A frame that no cell is left for has no box.
+  expect("<frameset id=s><frame><frame id=f style='width:50px;margin:1%'></frameset>", {{"#f", "width", "50px"}, {"#f", "margin-top", "1%"}});
 }
 
 // Every element of every corpus case answers, or says it cannot: never a layout defect.
