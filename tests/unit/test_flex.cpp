@@ -916,17 +916,14 @@ TEST(Flex, APseudoElementContainerHasNoFirstLetter) {
   }
 }
 
-// A subgrid is refused on a pseudo-element as on an element.
-TEST(Flex, ASubgridPseudoElementIsRefused) {
-  Page p("<div id=a></div>", "#a{display:grid} #a::before{content:'A';display:grid;grid-template-columns:subgrid}");
-  Context cx(p);
-  GLAY_Environment env = viewport();
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
-  glay_layout_result_unref(res);
-  ASSERT_NE(e.field, nullptr);
-  EXPECT_NE(std::strstr(e.field, "subgrid"), nullptr) << e.field;
+// A pseudo-element is a subgrid as an element is (CSS Grid 2, #subgrids): its text sizes the parent's column.
+TEST(Flex, ASubgridPseudoElementSizesItsParentsTracks) {
+  FlexPage f("<div id=a><div id=s style='grid-area:2/2'></div></div>",
+      "#a{display:grid;grid-template-columns:auto 40px;justify-content:start}"
+      "#a::before{content:'ABC';display:grid;grid-template-columns:subgrid;grid-area:1/1/2/3}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#s").x, px(60));
+  EXPECT_EQ(f.at("#s").w, px(40));
 }
 
 int main(int argc, char ** argv) {
