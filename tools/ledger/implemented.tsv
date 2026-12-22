@@ -39,6 +39,7 @@ border-left-style	not-a-length	not-a-length
 border-left-width	saturate	zero
 border-right-style	not-a-length	not-a-length
 border-right-width	saturate	zero
+border-spacing	saturate	zero
 border-start-end-radius	saturate	zero
 border-start-start-radius	saturate	zero
 border-top-left-radius	saturate	zero
@@ -197,6 +198,7 @@ scale	not-a-length	not-a-length
 scrollbar-gutter	not-a-length	not-a-length
 scrollbar-width	not-a-length	not-a-length
 tab-size	saturate	up
+table-layout	not-a-length	not-a-length
 text-align-all	not-a-length	not-a-length
 text-align-last	not-a-length	not-a-length
 text-autospace	not-a-length	not-a-length

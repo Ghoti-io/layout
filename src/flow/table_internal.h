@@ -38,6 +38,7 @@
 #include "../core/box_table.h"
 #include "flow_internal.h"
 #include "table_grid.h"
+#include "table_width.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -88,6 +89,39 @@ GLAY_Result glay__table_boxes_grid(const GLAY_Allocator * allocator, const GLAY_
 
 /** Whether a cell holds nothing but white space that collapsed away (GLAY_TableCellHeight::empty, `empty-cells`). */
 bool glay__table_cell_empty(const GLAY_Box * cell);
+
+/** A table's columns: its boxes, their slots and what they ask of the widths (table_columns.c). */
+typedef struct GLAY_TableColumns {
+  GMARK_CSS_Flow flow;            ///< The table's own, which its cells' widths are measured along.
+  bool fixed;                     ///< "In fixed mode" (CSS Tables 3).
+  bool percentage;                ///< The table's `width` is a percentage, or a calculation with one.
+  GLAY_Unit spacing, row_spacing; ///< `border-spacing` between columns and between rows.
+  GLAY_TableBoxes boxes;
+  GLAY_TableGrid grid;
+  GLAY_TableCellWidth * cells;    ///< By cell. The contents are the caller's to fill in, content box.
+  GLAY_TableColumnWidth * sizes;  ///< By column box.
+  GLAY_TableColumnMeasure * measures; ///< By column, as the rest.
+  GLAY_Unit * widths;
+  GLAY_TableTrack * tracks;
+} GLAY_TableColumns;
+
+/** List what is in the box `grid` and read all that the widths of its columns need, but the contents of the cells.
+    ::GLAY_ERR_LIMIT past `max_table_cells`, `max_table_span` or `max_table_steps`. Freed with glay__table_columns_free(),
+    after a failure too. */
+GLAY_Result glay__table_columns_read(const GLAY_Allocator * allocator, const GLAY_FlowProps * props, const GLAY_Box * grid,
+    const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error);
+void glay__table_columns_free(const GLAY_Allocator * allocator, GLAY_TableColumns * columns);
+
+/** How many cells are to be measured: all, and in fixed mode, which reads no contents, none. */
+size_t glay__table_columns_measured(const GLAY_TableColumns * columns);
+
+/** The table's own intrinsic sizes, `edges` (its padding and borders) included, once its cells are measured. */
+GLAY_Result glay__table_columns_intrinsic(const GLAY_Allocator * allocator, GLAY_TableColumns * columns, GLAY_Unit edges,
+    GLAY_TableIntrinsic * out, GLAY_Error * error);
+
+/** The columns' widths and places in a grid whose content box is `width` wide and begins at `start`. */
+GLAY_Result glay__table_columns_place(const GLAY_Allocator * allocator, GLAY_TableColumns * columns, GLAY_Unit width,
+    GLAY_Unit start, GLAY_Error * error);
 
 /** The wrapper's step (table_wrap.c). */
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

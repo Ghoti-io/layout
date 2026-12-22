@@ -5767,10 +5767,10 @@ the cells hold.
 
 ### The boxes of a table
 
-Box generation makes them (`gen_table.c`), and laying them out is refused by
-name until its slices are built (`table_wrap.c`, `table.c`). Until then no table
-makes a box in a layout either: `glay__context_make_tables()` turns that on, for
-the tests and for those slices.
+Box generation makes them (`gen_table.c`). Their columns are laid out and their
+rows are not yet, so no table makes a box in a layout:
+`glay__context_make_tables()` turns that on, for the tests and for the slices that
+build the rest.
 
 Each part's box says what it is (`GLAY_BoxTable`), with a cell's columns and
 rows and a column's or column group's columns. A table's element has two boxes of
@@ -5842,6 +5842,68 @@ What the text leaves open or the browsers do otherwise:
 
 A box with a part is made again with its parent when the display of an element
 changes; there is no cheaper path yet.
+
+### The widths of a table
+
+The arithmetic sees no box (`table_width.c`, `table_grid.c`); `table_columns.c`
+reads the boxes for it and the grid's mode (`table.c`) measures the cells.
+
+A table is measured as any box is, but what it answers is not enough for its
+parent: its automatic width counts what the percentages of its columns ask for,
+its `max-content` width does not. The measure carries both
+(`GLAY_TableIntrinsic`), and a parent that holds a table sizes it with
+`glay__table_inline_size()`. The wrapper and the grid get the same width; the
+margins are the wrapper's and the padding and border the grid's. A parent that
+does not know of tables (a flex or grid container, a float, an inline formatting
+context) is refused by name.
+
+In automatic mode every cell is measured once, spans in the order of how many
+columns they were written to span. Fixed mode measures none. A cell whose writing
+mode crosses the table's is laid out at its own inline size to know its block
+size, which is what it asks of the columns; laid out for good, it is as wide as
+its columns whatever its own width and padding are.
+
+Rules that were taken from both pinned browsers against the text, or where the
+text has nothing. Each was found by changing one property at a time
+(`tests/data/tables/rules.txt`), then checked on tables made at random
+(`widths.txt`):
+
+- **Keywords.** `max-content`, `fit-content`, `stretch` and `calc-size()` as the
+  width of a cell or a column are `auto` in automatic mode, and `min-width:
+  max-content` is nothing. A `calc()` with a length and a percentage is `auto`; one
+  whose length is zero is the percentage.
+- **A column with a `min-width` of its own** takes neither the `min-width` nor the
+  percentage of its column group, where the text takes the larger.
+- **A cell that spans columns no cell begins in** still counts as spanning where
+  those are merged: it does not make the column a constrained one.
+- **A percentage of a spanning cell** beyond that of its columns is shared by all
+  the max-content widths found so far, not by those of cells that span one.
+- **A spanning cell** wider than its columns, none of them `auto` and some
+  percentages, gives the rest to the percentage columns.
+- **Fixed mode** is any `width` but `auto` and `max-content`. It ignores the
+  `max-width` of a column. With a percentage width the table takes any width that
+  is offered: its max-content contribution has no bound, which is a million pixels
+  here as in Chromium.
+- **Percentage padding of a cell** is 0 while the columns are found, then that of
+  the row, which is the table's content width less the spacing at its two edges.
+
+Where the browsers disagree the text decides, or Chromium where it is silent:
+
+- the width of a column group counts for its columns as `min-width` and
+  percentage too (Firefox);
+- a column that has a width and no cell is there, with its spacing (Chromium);
+- `width: min-content` and `max-width: min-content` of a cell hold its max-content
+  width to its min-content width (Firefox);
+- `width: 0%` of a cell is nothing (Firefox); on a column it leaves the width of
+  the group;
+- a percentage `min-width` of a cell or column is nothing (Chromium);
+- `justify-self` moves a table, and `stretch` stretches it (Chromium);
+- **the content of fixed mode counts for nothing**, in the table's max-content width
+  too. A table with `table-layout: fixed; width: fit-content` whose first row and
+  columns have no lengths is as wide as its spacing and borders. Chromium sums what
+  the first row holds, Firefox fills the width available;
+- in fixed mode a keyword on a cell is `auto` (Chromium; Firefox takes
+  `min-content` and `max-content`; the text says nothing of keywords there).
 
 ## 16. Breaking boxes across fragmentainers
 

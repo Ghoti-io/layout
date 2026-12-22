@@ -318,6 +318,14 @@ static void marker_ask(GLAY_ModeStep * step, BlockLocal * l) {
 static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res,
     GLAY_Error * error);
 
+/* The border-box width of the columns of a cell that lies across its table's inline axis, which is its block size: NULL for
+   any other box, and for such a cell while its columns are not known. */
+static const GLAY_Size * cell_columns(const BlockLocal * l, const GLAY_Box * box, const GLAY_ConstraintSpace * space) {
+  return l->orthogonal && space->fixed_inline.kind == GLAY_SIZE_DEFINITE && glay__box_table(box)->part == GLAY_TABLE_BOX_CELL
+             ? &space->fixed_inline
+             : NULL;
+}
+
 /* What the box's containment gives it (contain.c): none for an anonymous box (its style is its parent's) or a ::marker
    (`contain` and `content-visibility` do not apply to one, CSS Lists 3, 3.1.1). A box that skips its contents has size
    containment (CSS Containment 2, 4), which `content-visibility: auto` gives only then (glay__box_skip()), and its
@@ -340,6 +348,10 @@ static GLAY_Result read_containment(const GLAY_BlockModeData * data, const GLAY_
   /* `inline-size` contains the box's own inline axis (3.2.1), `size` both. */
   l->contain_inline = c.size || c.inline_size || skipping;
   l->contain_block = c.size || skipping;
+  if (glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) {
+    /* "Giving an element size containment has no effect if [...] its principal box is an internal table box" (3.1). */
+    l->contain_inline = l->contain_block = false;
+  }
   horizontal = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   if (l->contain_inline && (r = glay__contain_used(data->props, box, style, horizontal, &l->cis_inline, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -625,7 +637,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   }
   out_of_flow = glay__box_abspos(box);
   if ((out_of_flow || (!measuring && l->orthogonal)) && !data->anonymous &&
-      !l->flex_item && (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE &&
+      !l->flex_item && !cell_columns(l, box, space) &&
+      (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE &&
       size.kind == GLAY_SV_AUTO) {
     /* An orthogonal box whose parent's justify-self: stretch applies (CSS Box Alignment 3, 6.1: "sets the box's used
        size to the length necessary to make its outer size as close to filling the alignment container as possible
@@ -781,6 +794,17 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* The block size a flex container imposes: in the space's block axis, or for an orthogonal item, whose block axis is the
      container's inline one, in its inline axis. */
   imposed = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
+  if (cell_columns(l, box, space)) {
+    /* A cell across its table's inline axis is as wide as its columns, which its own width, min and max have already had
+       their part in (css-tables 3, 3.9.3). */
+    v = glay_unit_max_of(glay_unit_sub(imposed->value, pb_block, &l->clamped), glay_unit_zero());
+    definite = true;
+    l->has_max = false;
+    l->min_block = glay_unit_zero();
+    l->ratio_block = l->ratio_floor = false;
+    memset(l->content_calc, 0, sizeof l->content_calc);
+    l->min_block_content = l->max_block_content = false;
+  }
   if (l->flex_item && (!measuring || space->flex_block == GLAY_FLEX_BLOCK_NONE) && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
       imposed->kind == GLAY_SIZE_DEFINITE) {
     /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). A
@@ -1568,6 +1592,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
   }
   block_size = glay_unit_add(block_size, l->fs_growth, &l->clamped);
+  if (cell_columns(l, glay_step_box(step), glay_step_space(step))) {
+    block_size = cell_columns(l, glay_step_box(step), glay_step_space(step))->value; /* its padding may be more (both browsers) */
+  }
   /* The static positions noted in this box move as its content does. */
   for (size_t i = 0; i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
@@ -2262,6 +2289,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     glay__block_absorb(l, glay_measure_result_deps(res));
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_automatic = glay__measure_result_table_automatic(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
     return glay__block_ask_child(data->props, step, l, error);

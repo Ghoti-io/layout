@@ -30,6 +30,7 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <fstream>
 #include <map>
 #include <random>
@@ -195,9 +196,18 @@ const GLAY_Box * find(const GLAY_Box * b, const void * node) {
   return nullptr;
 }
 
-const char * const kTable = "layout of a table";
+// Whether a refusal is of what a table is not laid out with yet, which is no matter here.
+bool of_table(const std::string & said) {
+  for (const char * f : {"the rows of a table", "visibility: collapse of a row or a column", "layout of the caption of a table",
+           "layout of an absolutely positioned table", "layout of a table that is not a block in flow"}) {
+    if (said.rfind(f, 0) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
-// The boxes of a page, those of tables too. A layout is asked for, which makes them and then refuses the table.
+// The boxes of a page, those of tables too. A layout is asked for, which makes them and then refuses what it cannot place.
 struct Boxes {
   Context context;
   GLAY_ContextView view{};
@@ -208,6 +218,7 @@ struct Boxes {
     again();
   }
   void again() {
+    context.refused = {};
     GLAY_LayoutResult * res = nullptr;
     GLAY_Error e{};
     const GLAY_Environment env = viewport();
@@ -227,15 +238,20 @@ struct Boxes {
     const GLAY_Box * b = of(node);
     return b ? kids(b, view) : "no box";
   }
+  // Whether the page has a table: its layout ended at one, or went on past what it could not place of it.
+  bool table() const {
+    const std::vector<std::string> & f = context.refused.features;
+    return of_table(said) || std::any_of(f.begin(), f.end(), of_table);
+  }
 };
 
 // What is in `<div id=r>` of a page.
 std::string boxes(const std::string & body, const std::string & sheet = "") {
   Page page("<div id=r>" + body + "</div>", sheet + "#r{display:block}");
   Boxes b(page);
-  EXPECT_TRUE(b.result == GLAY_OK || b.said.rfind(kTable, 0) == 0) << b.said;
+  EXPECT_TRUE(b.result == GLAY_OK || of_table(b.said)) << b.said;
   for (const std::string & f : b.context.refused.features) {
-    EXPECT_EQ(f.rfind("border-spacing (", 0), 0u) << f; // the UA sheet's, on a `table`
+    EXPECT_TRUE(of_table(f) || f == "float (7.F2)") << f;
   }
   return b.in(page.el("#r"));
 }
@@ -503,7 +519,7 @@ TEST(TableBoxes, MathIsRefusedByItsOwnName) {
       EXPECT_EQ(said, k.refused ? 1u : 0u) << k.body << ": " << all;
     }
     else {
-      EXPECT_EQ(b.said.rfind(kTable, 0), 0u) << b.said; // the table around it stops the layout before the refusals are told
+      EXPECT_TRUE(of_table(b.said)) << b.said; // the table around it stops the layout before the refusals are told
     }
   }
 }
@@ -543,7 +559,7 @@ TEST(TableBoxes, SkippedContents) {
 TEST(TableBoxes, TheRootElement) {
   Page page("x<div id=B></div>", "html{display:table}body{display:table-row}");
   Boxes b(page);
-  EXPECT_EQ(b.said.rfind(kTable, 0), 0u) << b.said;
+  EXPECT_TRUE(b.table()) << b.said;
   EXPECT_EQ(kids(b.root(), b.view), "t[r[d[b['x']BB]]]");
   EXPECT_NE(b.of(page.el("html")), nullptr);
 }
@@ -701,7 +717,8 @@ TEST(TableBoxes, DepthIsBounded) {
     GLAY_Error e{};
     const GLAY_Environment env = viewport();
     EXPECT_NE(glay_context_layout(c, &env, &res, &e), GLAY_OK);
-    EXPECT_EQ(std::string(e.field ? e.field : "").substr(0, 17), depth == 100 ? "max_depth" : kTable);
+    const std::string said = e.field ? e.field : "";
+    EXPECT_TRUE(depth == 100 ? said == "max_depth" : of_table(said)) << said;
     glay_context_destroy(c);
   }
 }
@@ -839,7 +856,7 @@ TEST(TableBoxes, EditsEqualScratch) {
       const std::string got = inc.in(live.el("#r"));
       ASSERT_EQ(got, scratch.in(live.el("#r"))) << "document " << doc << " step " << step << " '" << what << "'";
       EXPECT_EQ(inc.said, scratch.said);
-      tables += inc.said.rfind(kTable, 0) == 0;
+      tables += inc.table();
     }
   }
   EXPECT_GT(tables, edits / 2);

@@ -73,9 +73,7 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   glay__multicol_modes_init(&multicol, &base);
   glay__page_modes_init(&page, &base);
   glay__math_modes_init(&math, &base);
-  EXPECT_EQ(refusal(&table.grid), "layout of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&table.part), "layout of a part of a table: Slice 7.T3 builds this");
-  EXPECT_EQ(refusal(&table.wrapper), "layout of a table with its captions: Slice 7.T5 builds this");
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
   GLAY_MathArrangement m{};

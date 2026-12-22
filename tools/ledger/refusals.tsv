@@ -52,12 +52,15 @@ layout of a page	7.P1
 layout of a part of a table	7.T3
 layout of a radical	8.9
 layout of a space of a formula	8.9
-layout of a table	7.T3
 layout of a table of a formula	8.12
-layout of a table with its captions	7.T5
+layout of a table that is not a block in flow	7.T6
+layout of an absolutely positioned table	7.T5
 layout of scripts	8.10
+layout of the caption of a table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T3
 text-align: a string (character alignment in a table column)	7.T7
+the rows of a table	7.T3
+visibility: collapse of a row or a column	7.T5
 wrap-flow	7.Z3

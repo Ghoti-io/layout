@@ -78,6 +78,10 @@ struct GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment);
 void glay__measure_result_set_asks(GLAY_MeasureResult * result, struct GLAY_SubgridAsks * asks);
 struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result);
 
+/* What stands for a table's max-content size where its `width` is `auto` (flow_internal.h, GLAY_TableIntrinsic). */
+void glay__measure_result_set_table_automatic(GLAY_MeasureResult * result, GLAY_Unit automatic);
+GLAY_Unit glay__measure_result_table_automatic(const GLAY_MeasureResult * result);
+
 /* `tracks`, of the builder's allocator, is taken over. */
 void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks);
 /* NULL for a box that is no grid container. */

@@ -99,7 +99,7 @@ TEST(Refusal, AsksEveryUnimplementedLayoutAndInlineLonghand) {
     const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
     if ((e->role == GLAY_PROPERTY_LAYOUT || e->role == GLAY_PROPERTY_INLINE) && !e->alias_of && !e->implemented) want++;
   }
-  ASSERT_GT(want, 50u);
+  ASSERT_GT(want, 0u); // (fewer with every property built)
   EXPECT_EQ(glay_refusal_check_count(styles().check()), want);
   EXPECT_EQ(glay_refusal_check_count(nullptr), 0u);
 }

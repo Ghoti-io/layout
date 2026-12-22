@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 269 |
+| implemented | 271 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -232,7 +232,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `border-right-style` | css-borders | layout | 3,7.T4 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7.T4); drawing it is layout-paint's |
 | `border-right-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-shape` | css-borders | paint | - | 5b |  | yes | a border drawn along a shape |
-| `border-spacing` | css-tables | layout | 7.T2 | - | refused | yes |  |
+| `border-spacing` | css-tables | layout | 7.T2 | - | implemented (saturate, zero) | yes |  |
 | `border-start-end-radius` | css-borders | layout | 3,7.F6 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `border-start-start-radius` | css-borders | layout | 3,7.F6 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `border-style` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -743,7 +743,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `stroke-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-width` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `tab-size` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `table-layout` | css-tables | layout | 7.T2 | - | refused |  |  |
+| `table-layout` | css-tables | layout | 7.T2 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-align` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-align-all` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-align-last` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |

@@ -27,6 +27,8 @@
 #ifndef GHOTI_IO_GLAY_BOX_TABLE_H
 #define GHOTI_IO_GLAY_BOX_TABLE_H
 
+#include <ghoti.io/layout/macros.h>
+
 #include <ghoti.io/layout/box.h>
 
 #include <stdint.h>

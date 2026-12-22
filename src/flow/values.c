@@ -33,6 +33,7 @@
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_registry.h>
 
+#include "../core/box_table.h"
 #include "flex.h"
 #include "flow_internal.h"
 #include "align.h"
@@ -69,6 +70,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"content", &p->content},
       {"white-space-collapse", &p->white_space_collapse},
       {"box-sizing", &p->box_sizing},
+      {"table-layout", &p->table_layout},
+      {"border-spacing", &p->border_spacing},
       {"counter-reset", &p->counter_reset},
       {"counter-increment", &p->counter_increment},
       {"counter-set", &p->counter_set},
@@ -382,8 +385,13 @@ void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_S
   *position = GLAY_ALIGN_NORMAL;
   *safety = GLAY_ALIGN_DEFAULT;
   *stretch = false;
-  glay__alignment_value(gmark_css_computed_root(style, props->justify_self), cb_flow, flow, false, position, safety, stretch,
-      &automatic);
+  if (style) {
+    glay__alignment_value(gmark_css_computed_root(style, props->justify_self), cb_flow, flow, false, position, safety, stretch,
+        &automatic);
+  }
+  else {
+    automatic = true; /* an anonymous box: its initial value */
+  }
   if (automatic && parent) {
     /* "It behaves as the computed justify-items value of the parent box (minus any legacy keywords)"; with no parent,
        as normal. */
@@ -2029,6 +2037,141 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
   out->min_content = v[0];
   out->max_content = v[1];
   return GLAY_OK;
+}
+
+/* ---- tables ---- */
+
+bool glay__table_wrapper(const GLAY_Box * box) {
+  return glay__box_table(box)->part == GLAY_TABLE_BOX_WRAPPER;
+}
+
+GLAY_Result glay__table_margins(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit basis,
+    GLAY_Margin * is, GLAY_Margin * ie, GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error) {
+  if (glay_box_anonymous(box)) {
+    memset(is, 0, sizeof *is);
+    *ie = *bs = *be = *is;
+    return GLAY_OK;
+  }
+  return glay__box_read_margins(props, box, (const GMARK_CSS_Computed_Style *)glay_box_style(box), flow, basis, is, ie, bs, be,
+      clamped, error);
+}
+
+/* What the functions below read of a table: its sizing properties and the axis they are resolved in, whose intrinsic sizes
+   are the table's. Percentages of its padding and margins are of `cb_inline`, 0 where that is being found. */
+typedef struct TableAxis {
+  const GMARK_CSS_Computed_Style * style; /* NULL: anonymous */
+  GLAY_SizeValue sv[3];
+  GLAY_Unit pb_block, block_margins;
+  Axis x;
+} TableAxis;
+
+static GLAY_Result table_axis(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_TableIntrinsic * table, TableAxis * t, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_Edges padding, border;
+  GLAY_Margin is, ie, bs, be;
+  const GLAY_Unit * pbasis = basis_of(cb_inline);
+  GLAY_Unit zero = glay_unit_zero();
+  GLAY_Result r;
+  memset(t, 0, sizeof *t);
+  t->x.basis = basis;
+  t->x.sizes = &table->sizes;
+  t->x.clamped = clamped;
+  t->sv[0].kind = t->sv[1].kind = GLAY_SV_AUTO;
+  t->sv[2].kind = GLAY_SV_NONE;
+  if (glay_box_anonymous(box)) {
+    return GLAY_OK;
+  }
+  t->style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  if (!pbasis) {
+    pbasis = &zero;
+  }
+  if ((r = glay__read_padding_border(props, t->style, flow, *pbasis, &padding, &border, clamped, error)) != GLAY_OK ||
+      (r = glay__table_margins(props, box, flow, *pbasis, &is, &ie, &bs, &be, clamped, error)) != GLAY_OK ||
+      (r = read_axis_sizes(props, box, t->style, flow, true, t->sv, error)) != GLAY_OK) {
+    return r;
+  }
+  t->x.pb = inline_pb(&padding, &border, clamped);
+  t->x.margins = glay_unit_add(is.value, ie.value, clamped);
+  t->x.border_box = glay__border_box(props, t->style);
+  t->pb_block = block_pb(&padding, &border, clamped);
+  t->block_margins = glay_unit_add(bs.value, be.value, clamped);
+  return GLAY_OK;
+}
+
+/* The used size in the space `t->x.available`. The keywords read the table's own max-content size; its automatic size
+   counts the percentages of its columns, except as a contribution (`automatic` false; table_width.h, glay__table_sum()). */
+static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * block_basis, const GLAY_Size * block_avail, const GLAY_TableIntrinsic * table, bool automatic, TableAxis * t,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  Limit lim[3];
+  Transfer through;
+  GLAY_Unit used;
+  GLAY_Result r;
+  memset(&through, 0, sizeof through);
+  if ((t->style && (r = ratio_transfer(props, box, t->style, flow, block_basis, block_avail, t->block_margins, NULL, t->x.pb,
+                        t->pb_block, &through, clamped, error)) != GLAY_OK) ||
+      (r = ratio_axis(&t->x, t->sv, &through, lim, error)) != GLAY_OK) {
+    return r;
+  }
+  if (t->style && ratio_held(&t->sv[0], &lim[0])) {
+    /* (that it is as wide as its columns at the least is seen to below) */
+    ratio_limits(&t->x, props, t->style, t->sv, &through, false, lim);
+  }
+  if (lim[0].has && t->sv[0].kind == GLAY_SV_CONTAIN && t->x.available.kind == GLAY_SIZE_DEFINITE &&
+      (r = contain_inline(props, box, t->style, flow, block_basis, block_avail, t->block_margins, t->x.pb, t->pb_block,
+           &lim[0].value, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  used = lim[0].value;
+  if (!lim[0].has) {
+    used = through.size.value;
+    if (!through.size.has) {
+      const GLAY_Intrinsic own = {table->sizes.min_content, automatic ? table->automatic : table->sizes.max_content};
+      t->x.sizes = &own;
+      (void)fit(&t->x, t->x.available, &used);
+      t->x.sizes = &table->sizes;
+    }
+    if ((r = calc_auto(&t->x, &lim[0], used, &used, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  *out = glay_unit_max_of(clamp_size(used, lim), table->sizes.min_content);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
+    GLAY_Error * error) {
+  TableAxis t;
+  GLAY_Result r = table_axis(props, box, flow, cb_inline, basis, table, &t, clamped, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (stretch && t.sv[0].kind == GLAY_SV_AUTO) {
+    t.sv[0].kind = GLAY_SV_STRETCH;
+  }
+  t.x.available.kind = GLAY_SIZE_DEFINITE;
+  t.x.available.value = available;
+  return table_size(props, box, flow, block_basis, block_avail, table, true, &t, border_box, clamped, error);
+}
+
+GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_TableIntrinsic * table, GLAY_Intrinsic * out,
+    bool * clamped, GLAY_Error * error) {
+  TableAxis t;
+  GLAY_Unit v[2];
+  GLAY_Result r = table_axis(props, box, flow, basis, basis, table, &t, clamped, error);
+  for (int c = 0; r == GLAY_OK && c < 2; c++) {
+    t.x.available.kind = c == 0 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
+    r = table_size(props, box, flow, block_basis, NULL, table, false, &t, &v[c], clamped, error);
+  }
+  if (r == GLAY_OK) {
+    out->min_content = glay_unit_add(v[0], t.x.margins, clamped);
+    out->max_content = glay_unit_add(v[1], t.x.margins, clamped);
+  }
+  return r;
 }
 
 bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,

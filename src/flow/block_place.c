@@ -132,7 +132,13 @@ GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY
   GLAY_Size basis;
   bool needs = false;
   GLAY_Result r;
+  const bool table = glay__table_wrapper(l->child);
   *asked = false;
+  if (table && !l->child_sized) {
+    glay__block_ask_measure(step, l, cb_inline);
+    *asked = true;
+    return GLAY_OK;
+  }
   /* In an inter-character annotation (`column`), whose height is its content's and which never wraps, a vertical atomic
      inline's containing block is as long as it needs: its automatic size is its max-content size, whatever this box's
      own block size (glay__block_column_available()). */
@@ -146,6 +152,11 @@ GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY
   if (basis.kind != GLAY_SIZE_DEFINITE) {
     basis.kind = GLAY_SIZE_DEFINITE;
     basis.value = available;
+  }
+  if (table) {
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    return glay__table_inline_size(props, l->child, &cf, cb_inline, &basis, cb_inline, cb_inline, available, false, &sizes,
+        own_inline, &l->clamped, error);
   }
   if ((r = glay__fit_inline_size(props, NULL, cs, &cf, cb_inline, &basis, cb_inline, cb_inline, NULL, letter, available,
            l->child_sized ? &l->child_sizes : NULL, false, own_inline, &needs, &l->clamped, error)) != GLAY_OK) {
@@ -234,7 +245,11 @@ GLAY_Result glay__block_child_justify(const GLAY_FlowProps * props, const GMARK_
   GLAY_Result r;
   glay__justify_self(props, cs, parent, cb_flow, cf, position, safety, &stretch);
   *fit = *position != GLAY_ALIGN_NORMAL;
-  if (stretch) {
+  if (stretch && !cs) {
+    *position = GLAY_ALIGN_START;
+    *fit = false;
+  }
+  else if (stretch) {
     if ((r = glay__read_size(cs, glay__axis_property(props, cb_flow, true, 0), &size, error)) != GLAY_OK) {
       return r;
     }
@@ -319,6 +334,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   GLAY_Size cb_inline;
   GLAY_AlignPosition justify_at;
   GLAY_AlignSafety justify_safety;
+  const bool table = glay__table_wrapper(l->child);
   bool needs = false, fit;
   GLAY_Result r;
   if (!cs) {
@@ -327,7 +343,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;
   *glay_step_state(step) = 1;
-  if (glay_box_anonymous(l->child)) {
+  if (glay_box_anonymous(l->child) && !table) {
     /* An anonymous block box (CSS 2 §9.2.1.1) has no margins, border or padding of its own, and an `auto` width: it
        fills the content box, in this box's flow. */
     l->child_orthogonal = false;
@@ -384,21 +400,36 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       return GLAY_OK;
     }
   }
-  if ((r = glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+  if (table && !l->child_sized) {
+    /* Whatever its width, a table is never narrower than its columns: its sizes first. */
+    glay__block_ask_measure(step, l, &cb_inline);
+    return GLAY_OK;
+  }
+  if ((r = table ? glay__table_margins(props, l->child, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)
+                 : glay__read_margins(props, cs, &l->flow, l->content_inline, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   {
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
     /* A flex or grid fieldset's `justify-items` aligns its items, of which its rendered legend is none (both pinned
        browsers). */
-    if ((r = glay__block_child_justify(props, l->on_legend && l->data->flex ? NULL : justify_parent(step, l), &l->flow, cs, &cf, is,
-             ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
+    if ((r = glay__block_child_justify(props, l->on_legend && l->data->flex ? NULL : justify_parent(step, l), &l->flow, glay_box_anonymous(l->child) ? NULL : cs,
+             &cf, is, ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
       return r;
     }
   }
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
-  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, fit,
+  if (table) {
+    /* A stretch that applies fills this box, as an `auto` width of another box does. */
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->child_available_block,
+             l->content_inline, justify_at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
+  }
+  else if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, fit,
            l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }

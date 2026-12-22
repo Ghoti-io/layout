@@ -76,6 +76,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
+  GMARK_CSS_Property_Id table_layout, border_spacing;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
@@ -423,6 +424,35 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
     GLAY_Error * error);
+
+/** What a table gives its inline size: the intrinsic sizes of its grid, border box, the captions' minimum held in both. */
+typedef struct GLAY_TableIntrinsic {
+  GLAY_Intrinsic sizes;
+  GLAY_Unit automatic; ///< What stands for its max-content size where its `width` is `auto`: percentages of columns enlarge it.
+} GLAY_TableIntrinsic;
+
+/** Whether `box` is a table wrapper box, whose size and margins the functions below find: its parent places it by them, and
+    an anonymous one, which has its parent's style, has no width, margin, padding or border. */
+bool glay__table_wrapper(const GLAY_Box * box);
+
+/** Its margins, as glay__read_margins() reads them. */
+GLAY_Result glay__table_margins(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit basis,
+    GLAY_Margin * is, GLAY_Margin * ie, GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error);
+
+/**
+ * A table's used inline size, border box, in its own flow `flow` (CSS Tables 3, "Computing the table width"): its `width`,
+ * or for `auto` its shrink-to-fit width, `stretch` it all the same, in `available`; then `max-width` and `min-width`; and
+ * never less than its min-content size. The bases are glay__fit_inline_size()'s.
+ */
+GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
+    GLAY_Error * error);
+
+/** What it contributes to the size of a box around it whose inline axis is its own (glay__inline_contribution()). */
+GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_TableIntrinsic * table, GLAY_Intrinsic * out,
+    bool * clamped, GLAY_Error * error);
 
 /**
  * An inline initial letter's border-box size in one axis of `flow` (CSS Inline 3, Sizing the Initial Letter Box): "if

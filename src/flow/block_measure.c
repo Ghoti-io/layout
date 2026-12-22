@@ -106,7 +106,8 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   if (!cs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
   }
-  if (glay_box_anonymous(l->child)) {
+  const bool table = glay__table_wrapper(l->child);
+  if (glay_box_anonymous(l->child) && !table) {
     /* An anonymous block box contributes its own sizes: it has no margins, border or padding, and an `auto` width. */
     if (!l->child_sized) {
       glay__block_ask_measure(step, l, &indefinite);
@@ -142,7 +143,15 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
       return GLAY_OK;
     }
   }
-  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+  if (table) {
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    needs = !l->child_sized;
+    if (!needs && (r = glay__table_contribution(props, l->child, &l->flow, &indefinite, &l->child_percent_block, &sizes, &c,
+                       &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -739,6 +748,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     glay__block_absorb(l, glay_measure_result_deps(res));
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
+    l->child_automatic = glay__measure_result_table_automatic(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
   }
