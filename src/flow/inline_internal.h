@@ -623,6 +623,15 @@ typedef void (*GLAY_InlineTextRunFn)(void * ctx, const GLAY_Box * box, double x,
  */
 void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn fn, void * ctx);
 
+/**
+ * Whether a line's fragment holds anything drawn that is no box's text: the block overflow ellipsis, a mark of
+ * `text-overflow`, a leader's copies. They are painted with the line's text, and where it has none, by themselves.
+ */
+bool glay__inline_line_marked(const GLAY_Fragment * fragment);
+
+/** Whether `text-overflow` hides the atomic inline `box` on a line's fragment ("hide characters and atomic inline-level elements"). */
+bool glay__inline_atomic_hidden(const GLAY_Fragment * fragment, const GLAY_Box * box);
+
 /** What a span of a paragraph, and so a run of a line, is. */
 typedef enum GLAY_InlineSpanKind {
   GLAY_INLINE_SPAN_TEXT = 0,    ///< The text of a text run's box.

@@ -3674,7 +3674,8 @@ is the sum, over every inline box around the run, of the offset `position: relat
 gives it (CSS Positioned Layout 3, 3.3), taken in the line's flow and given
 physically: it is in the rectangle (which is what the paint list holds) and not in
 the glyphs, so a painter that draws glyphs adds it. `text-overflow` and clamping
-move nothing, and a sticky shift is the paint chain's. A leader's copies are moved
+move nothing (a line with no text box has one paint item for its marks, its block container's, and an
+atomic inline a mark hides has none), and a sticky shift is the paint chain's. A leader's copies are moved
 with its box; an atomic inline's displacement is its own fragment's. A ruby annotation's
 (`glay_text_annotation()`) is that of its own box and the boxes it is in, not its base's; an
 emphasis mark's is its text's.

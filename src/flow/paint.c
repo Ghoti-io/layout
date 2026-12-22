@@ -1069,7 +1069,8 @@ static bool read_fragments(Make * m) {
     }
     for (size_t k = glay_fragment_child_count(at.f); k-- > 0;) {
       double x = 0, y = 0;
-      if (glay_fragment_child_suppressed(at.f, k)) {
+      if (glay_fragment_child_suppressed(at.f, k) ||
+          (f->line && glay__inline_atomic_hidden(at.f, glay_fragment_box(glay_fragment_child(at.f, k))))) {
         continue;
       }
       glay__fragment_child_origin(at.f, k, &x, &y);
@@ -1230,6 +1231,7 @@ typedef struct LineText {
   Make * m;
   size_t line;
   bool ok;
+  bool any; /* the line has text */
 } LineText;
 
 /* The chain text of box `self` on line `i` is drawn through: that of the nearest inline box round it that has a fragment
@@ -1254,6 +1256,7 @@ static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, dou
   if (!t->ok || self == NONE) {
     return;
   }
+  t->any = true;
   node = text_node(m, t->line, self);
   t->ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, t->line, self, t->line, self, node,
       line->x + x, line->y + y, width, height);
@@ -1329,7 +1332,7 @@ static bool read_entries(Make * m) {
   }
   /* A line's children follow it, before the next line: stamp them, then read its text. */
   for (size_t i = 0; i < m->frag_count; i++) {
-    LineText t = {m, i, true};
+    LineText t = {m, i, true, false};
     if (!m->frags[i].line) {
       continue;
     }
@@ -1341,6 +1344,18 @@ static bool read_entries(Make * m) {
       }
     }
     glay__inline_text_runs(m->frags[i].f, text_entry, &t);
+    if (t.ok && !t.any && glay__inline_line_marked(m->frags[i].f)) {
+      /* No text to draw the line's marks with: they are their block's own item. */
+      size_t of = m->frags[i].parent;
+      while (of != NONE && m->frags[of].box == NONE) {
+        of = m->frags[of].parent;
+      }
+      if (of != NONE) {
+        size_t self = m->frags[of].box;
+        t.ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, i, self, i, self, m->frags[i].content,
+            m->frags[i].x, m->frags[i].y, m->frags[i].width, m->frags[i].height);
+      }
+    }
     if (!t.ok || !annotation_entries(m, i)) {
       return false;
     }

@@ -246,6 +246,36 @@ void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn
   }
 }
 
+bool glay__inline_line_marked(const GLAY_Fragment * fragment) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const GLAYINLINE_Line * l;
+  if (!ref || ref->suppressed) {
+    return false;
+  }
+  if (ref->low.marked || ref->high.marked || glay__inline_fragment_mark(fragment, NULL, NULL)) {
+    return true;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  for (size_t j = 0; j < l->run_count; j++) {
+    if (l->runs[j].leader_count) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool glay__inline_atomic_hidden(const GLAY_Fragment * fragment, const GLAY_Box * box) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  for (size_t i = 0; ref && box && i < ref->hidden_count; i++) {
+    GLAY_InlineRunView v;
+    if (glay__inline_run_view(fragment, ref->hidden[i].run, &v) &&
+        v.kind == GLAY_INLINE_SPAN_ATOMIC && v.box == box) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView * out) {
   const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;

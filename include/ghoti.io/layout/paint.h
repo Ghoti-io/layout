@@ -59,7 +59,10 @@ typedef enum GLAY_PaintKind {
   GLAY_PAINT_CONTENT,       ///< One replaced element's content.
   /**
    * One text box's text on one line: its decorating lines and its glyphs. `fragment` is the line's, `box` the text
-   * run's, and `rect` what one run of it covers (a box split by direction or by face has several).
+   * run's, and `rect` what one run of it covers (a box split by direction or by face has several). A line with no text
+   * box that has something to draw all the same (a block overflow ellipsis, a mark of `text-overflow`, a leader) has one
+   * item, whose `box` is the line's block container and whose `rect` is the line's. An atomic inline `text-overflow` hides
+   * has no item.
    */
   GLAY_PAINT_TEXT,
   /**

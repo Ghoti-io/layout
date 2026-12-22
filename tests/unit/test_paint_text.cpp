@@ -358,6 +358,31 @@ TEST(PaintText, TextOverflowMovesNothing) {
 
 // A run whose every cluster `text-overflow` hides is reported hidden; a run it hides none of is not. A plant that hands
 // a hidden run out as visible is seen: the hidden clusters name it.
+// CSS Overflow 4: a line of boxes alone is marked as one of text is, and the atomic inline a mark hides is not painted; so
+// is a line on which a block ellipsis stands alone. The block's item stands for the marks, at the line's rectangle.
+TEST(PaintText, ALineWithNoTextStillHasAnItemForItsMarks) {
+  Page p("<div id=a><i class=x></i><i class=y></i><i class=z></i></div><div id=b><i class=x></i><i class=y></i></div><div id=c>xxxxxx<br>x</div>",
+      std::string(kBase) + "div{width:50px;overflow:hidden;white-space:nowrap} i{display:inline-block;width:20px;height:5px;background:red}"
+                           " #a{text-overflow:'x'} #c{width:5px;line-clamp:1}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  auto count = [&](const char * sel, GLAY_PaintKind kind) {
+    size_t n = 0;
+    for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+      n += it->kind == kind && it->box && glay_box_node(it->box) == p.el(sel);
+    }
+    return n;
+  };
+  EXPECT_EQ(count("#a", GLAY_PAINT_TEXT), 1u);
+  EXPECT_EQ(count("#b", GLAY_PAINT_TEXT), 0u);
+  EXPECT_EQ(count("#c", GLAY_PAINT_TEXT), 1u);
+  EXPECT_EQ(count("#a .x", GLAY_PAINT_DECORATIONS), 1u);
+  EXPECT_EQ(count("#a .y", GLAY_PAINT_DECORATIONS), 1u);
+  EXPECT_EQ(count("#a .z", GLAY_PAINT_DECORATIONS), 0u);
+}
+
 TEST(PaintText, AHiddenRunIsReportedHidden) {
   Page p("<div id=d>A<span id=s>BBBB</span></div>",
       std::string(kBase) + "div{width:25px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}");
