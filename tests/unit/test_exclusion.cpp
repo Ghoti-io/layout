@@ -48,7 +48,7 @@ int64_t Held(int64_t v) {
 }
 
 GLAY_Exclusion Ex(int64_t inline_offset, int64_t block_offset, int64_t inline_size, int64_t block_size, GLAY_ExclusionSide side) {
-  GLAY_Exclusion e;
+  GLAY_Exclusion e{};
   e.rect.offset.inline_offset = R(inline_offset);
   e.rect.offset.block_offset = R(block_offset);
   e.rect.size.inline_size = R(inline_size);
@@ -430,12 +430,21 @@ TEST(Exclusion, AnEmptySpaceAnswers) {
 }
 
 TEST(Exclusion, RefusesASideOutsideTheEnumeration) {
-  GLAY_Exclusion e = Ex(0, 0, 1, 1, static_cast<GLAY_ExclusionSide>(2));
+  GLAY_Exclusion e = Ex(0, 0, 1, 1, static_cast<GLAY_ExclusionSide>(6));
   GLAY_ExclusionSpace * out = nullptr;
   GLAY_Error error{};
   EXPECT_EQ(glay__exclusions_add(nullptr, nullptr, &e, &out, &error), GLAY_ERR_INVALID);
   EXPECT_STREQ(error.field, "side");
   EXPECT_EQ(out, nullptr);
+  // What only wrap-flow makes is refused by its name.
+  for (GLAY_ExclusionSide side : {GLAY_EXCLUSION_BOTH, GLAY_EXCLUSION_MINIMUM, GLAY_EXCLUSION_MAXIMUM, GLAY_EXCLUSION_NEITHER}) {
+    e.side = side;
+    EXPECT_EQ(glay__exclusions_add(nullptr, nullptr, &e, &out, &error), GLAY_ERR_UNSUPPORTED);
+    EXPECT_STREQ(error.field, "wrap-flow");
+    EXPECT_NE(std::strstr(error.message, "7.Z3"), nullptr);
+    EXPECT_EQ(glay_exclusions_create(nullptr, &e, 1, &out, &error), GLAY_ERR_UNSUPPORTED);
+    EXPECT_EQ(out, nullptr);
+  }
 }
 
 // Every allocation of an addition fails in turn: the space it was made from is what it was, and nothing leaks.

@@ -27,7 +27,8 @@
  *
  * A mode records each field it reads. A size field read only to compare against a
  * threshold is recorded as an interval ("the available inline size, anywhere at or above
- * 412 px"); any other read of a size is the exact value. An answer is reusable for a new
+ * 412 px"); any other read of a size is the exact value. The room left in a fragmentainer and
+ * the floats beside a box can be recorded by the one question asked of them. An answer is reusable for a new
  * space when every recorded field still holds (glay_deps_admits()).
  *
  * Over-reporting costs a recomputation; under-reporting serves a stale answer, which no
@@ -58,11 +59,19 @@ extern "C" {
  * Bit `f` of `fields` is set when field `f` was read. For a size field, the answer also depends on
  * the size's kind being the same, and, when that kind is definite, on its value lying in
  * `[lo[f], hi[f]]` (inclusive, in raw units).
+ *
+ * Bit `f` of `loose`, set only with that of `fields`, says that the answer asked no more of the field than one question:
+ * of ::GLAY_FIELD_FRAGMENTAINER whether `room` is left (glay_deps_room()), of ::GLAY_FIELD_EXCLUSIONS whether any
+ * reaches the band from `clear_from` to `clear_to` (glay_deps_clear_band()).
  */
 typedef struct GLAY_Dependencies {
   uint32_t fields;
+  uint32_t loose;
   GLAY_Unit lo[GLAY_FIELD_SIZE_COUNT];
   GLAY_Unit hi[GLAY_FIELD_SIZE_COUNT];
+  GLAY_Unit room;
+  GLAY_Unit clear_from;
+  GLAY_Unit clear_to;
 } GLAY_Dependencies;
 
 /** @brief A report that depends on nothing. */
@@ -84,16 +93,37 @@ GLAY_API GLAY_Result glay_deps_exact(GLAY_Dependencies * deps, GLAY_SpaceField f
  */
 GLAY_API GLAY_Result glay_deps_range(GLAY_Dependencies * deps, GLAY_SpaceField field, GLAY_Unit lo, GLAY_Unit hi);
 
+/**
+ * @brief Record that the answer reached no break and holds wherever `needed` is left of the fragmentainer from the box's
+ * block start: in a fragmentainer of any kind and size with that much left, and outside any.
+ *
+ * It is for an answer that read nothing else of ::GLAY_ConstraintSpace::fragmentainer. One that did (a forced break or a
+ * box spanning the columns in it, whose effect the context's kind decides) records the field exactly, and an exact read
+ * stands whichever comes first. A second record keeps the greater room. A box that takes over a child's report adds
+ * the child's offset to the child's room first.
+ */
+GLAY_API void glay_deps_room(GLAY_Dependencies * deps, GLAY_Unit needed);
+
+/**
+ * @brief Record that the answer met no exclusion and holds wherever none takes up a position from `from` to before `to`,
+ * block offsets from the box's border-box start as the space's `bfc_offset` has it. An empty band asks nothing of the
+ * exclusions. ::GLAY_FIELD_BFC_OFFSET is not read by this alone: the box may lie anywhere the band is clear.
+ *
+ * An exact read of the exclusions stands whichever comes first, and a second band widens the first to hold both. A box
+ * that takes over a child's report moves the child's band by the child's offset first.
+ */
+GLAY_API void glay_deps_clear_band(GLAY_Dependencies * deps, GLAY_Unit from, GLAY_Unit to);
+
 /** @brief Whether `field` was read. */
 GLAY_API bool glay_deps_has(const GLAY_Dependencies * deps, GLAY_SpaceField field);
 
-/** @brief Add `from`'s reads to `into` (both made for the same space): the union of fields, the intersection of intervals. */
+/** @brief Add `from`'s reads to `into` (both made for the same space): the union of fields, the intersection of intervals; a field is loose only where neither read it exactly. */
 GLAY_API void glay_deps_merge(GLAY_Dependencies * into, const GLAY_Dependencies * from);
 
 /**
  * @brief Check a report against the space it was made for: no unknown bits, and every recorded
  * interval holding `key`'s value where that size is definite (so an empty interval, left by two
- * disjoint reads, fails).
+ * disjoint reads, fails), and every loose read true of it.
  *
  * @return ::GLAY_OK, or ::GLAY_ERR_INTERNAL with `error->field` naming the first field that fails,
  *   because a report that does not hold its own space is a defect of the mode that made it.
@@ -104,7 +134,8 @@ GLAY_API GLAY_Result glay_deps_check(const GLAY_Dependencies * deps, const GLAY_
  * @brief Whether an answer made for `key`, reporting `deps`, is the answer for `space` too.
  *
  * Every recorded field must hold: a size field has the same kind as in `key` and, when definite, a
- * value in its interval; any other field is equal to `key`'s. Fields not recorded are not compared.
+ * value in its interval; any other field is equal to `key`'s, or where its read was loose the question asked of it has
+ * the same answer. Fields not recorded are not compared.
  * A report that fails glay_deps_check() against `key` admits nothing.
  */
 GLAY_API bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,

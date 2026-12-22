@@ -28,10 +28,12 @@
 #include "error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
+#include <ghoti.io/layout/break.h>
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/space.h>
 
+#include "../flow/exclusion.h"
 #include "../flow/subgrid.h"
 #include "box_internal.h"
 
@@ -134,6 +136,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
   "scrollport", "text_group", "flex_block", "baseline_shim", "content_inline", "subgrid",
+  "fragmentainer_start", "stop_at", "cell_borders", "line_grid",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -151,6 +154,11 @@ const GLAY_Size * glay_space_size_field(const GLAY_ConstraintSpace * space, GLAY
     default: return NULL;
   }
 }
+
+/* Every fragmentation context's bit. */
+#define ALL_CONTEXTS \
+  (GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE) | GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_COLUMN) | \
+      GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION))
 
 GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * error) {
   int f;
@@ -207,8 +215,23 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
       (int)space->fragmentainer.kind > (int)GLAY_FRAGMENTATION_REGION ||
       (space->fragmentainer.kind != GLAY_FRAGMENTATION_NONE &&
           (glay_unit_cmp(space->fragmentainer.block_size, glay_unit_zero()) < 0 ||
-              glay_unit_cmp(space->fragmentainer.block_offset, glay_unit_zero()) < 0))) {
-    fail(error, GLAY_ERR_INVALID, "The fragmentainer's kind is unknown or a size is negative", "fragmentainer");
+              (space->fragmentainer.enclosing & ~(unsigned)ALL_CONTEXTS)))) {
+    fail(error, GLAY_ERR_INVALID, "The fragmentainer's kind, or one around it, is unknown or its size is negative", "fragmentainer");
+    return GLAY_ERR_INVALID;
+  }
+  if (space->fragmentainer_start > GLAY_FRAGMENTAINER_AFTER_UNFORCED ||
+      (space->fragmentainer_start && space->fragmentainer.kind == GLAY_FRAGMENTATION_NONE)) {
+    fail(error, GLAY_ERR_INVALID, "What precedes the box in its fragmentainer is unknown, or it is in none", "fragmentainer_start");
+    return GLAY_ERR_INVALID;
+  }
+  for (f = 0; f < 4; f++) {
+    if (glay_unit_cmp(space->cell_borders.width[f], glay_unit_zero()) < 0) {
+      fail(error, GLAY_ERR_INVALID, "A cell's collapsed border has a negative width", "cell_borders");
+      return GLAY_ERR_INVALID;
+    }
+  }
+  if (space->line_grid.active && glay_unit_cmp(space->line_grid.pitch, glay_unit_zero()) <= 0) {
+    fail(error, GLAY_ERR_INVALID, "A line grid's lines have no block size", "line_grid");
     return GLAY_ERR_INVALID;
   }
   return GLAY_OK;
@@ -217,10 +240,13 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
 /* ---- dependency report ---- */
 
 #define ALL_FIELDS ((uint32_t)((1u << GLAY_FIELD_COUNT) - 1u))
+#define ROOM_BIT ((uint32_t)1 << GLAY_FIELD_FRAGMENTAINER)
+#define BAND_BIT ((uint32_t)1 << GLAY_FIELD_EXCLUSIONS)
 
 void glay_deps_init(GLAY_Dependencies * deps) {
   int f;
-  deps->fields = 0;
+  deps->fields = deps->loose = 0;
+  deps->room = deps->clear_from = deps->clear_to = glay_unit_zero();
   for (f = 0; f < GLAY_FIELD_SIZE_COUNT; f++) {
     deps->lo[f] = glay_unit_min();
     deps->hi[f] = glay_unit_max();
@@ -257,6 +283,7 @@ GLAY_Result glay_deps_exact(GLAY_Dependencies * deps, GLAY_SpaceField field, GLA
   }
   else {
     deps->fields |= 1u << (int)field;
+    deps->loose &= ~(1u << (int)field);
   }
   return GLAY_OK;
 }
@@ -267,6 +294,50 @@ GLAY_Result glay_deps_range(GLAY_Dependencies * deps, GLAY_SpaceField field, GLA
   }
   narrow(deps, (int)field, lo, hi);
   return GLAY_OK;
+}
+
+/* Whether a loose read of the field of `bit` has anything to add: not where it was read exactly. A first one sets the
+   bits, and `*first` says so. */
+static bool loosen(GLAY_Dependencies * deps, uint32_t bit, bool * first) {
+  *first = !(deps->fields & bit);
+  if (*first) {
+    deps->fields |= bit;
+    deps->loose |= bit;
+  }
+  return (deps->loose & bit) != 0;
+}
+
+void glay_deps_room(GLAY_Dependencies * deps, GLAY_Unit needed) {
+  bool first;
+  if (loosen(deps, ROOM_BIT, &first)) {
+    deps->room = first ? needed : glay_unit_max_of(deps->room, needed);
+  }
+}
+
+void glay_deps_clear_band(GLAY_Dependencies * deps, GLAY_Unit from, GLAY_Unit to) {
+  bool first;
+  if (glay_unit_cmp(from, to) >= 0) {
+    return;
+  }
+  if (loosen(deps, BAND_BIT, &first)) {
+    deps->clear_from = first ? from : glay_unit_min_of(deps->clear_from, from);
+    deps->clear_to = first ? to : glay_unit_max_of(deps->clear_to, to);
+  }
+}
+
+/* The questions a loose report asks, of `space`. */
+static bool room_left(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
+  const GLAY_Fragmentainer * f = &space->fragmentainer;
+  return f->kind == GLAY_FRAGMENTATION_NONE ||
+      glay_unit_cmp(glay_unit_sub(f->block_size, f->block_offset, NULL), deps->room) >= 0;
+}
+
+static bool band_clear(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
+  GLAY_Unit from = glay_unit_add(space->bfc_offset.block_offset, deps->clear_from, NULL);
+  GLAY_Unit to = glay_unit_add(space->bfc_offset.block_offset, deps->clear_to, NULL);
+  return !space->exclusions ||
+      glay__exclusions_in_band(space->exclusions, 0, from, glay_unit_sub(to, from, NULL), NULL) ==
+      glay_exclusions_count(space->exclusions);
 }
 
 bool glay_deps_has(const GLAY_Dependencies * deps, GLAY_SpaceField field) {
@@ -282,17 +353,37 @@ void glay_deps_merge(GLAY_Dependencies * into, const GLAY_Dependencies * from) {
     if (f < GLAY_FIELD_SIZE_COUNT) {
       narrow(into, f, from->lo[f], from->hi[f]);
     }
-    else {
+    else if (!(from->loose & (1u << f))) {
       into->fields |= 1u << f;
+      into->loose &= ~(1u << f);
+    }
+    else if (f == GLAY_FIELD_FRAGMENTAINER) {
+      glay_deps_room(into, from->room);
+    }
+    else {
+      glay_deps_clear_band(into, from->clear_from, from->clear_to);
     }
   }
   into->fields |= from->fields & ~ALL_FIELDS; /* keep a malformed bit visible to glay_deps_check() */
+  into->loose |= from->loose & ~(ROOM_BIT | BAND_BIT);
 }
 
 GLAY_Result glay_deps_check(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key, GLAY_Error * error) {
   int f;
   if (deps->fields & ~ALL_FIELDS) {
     fail(error, GLAY_ERR_INTERNAL, "A dependency report names a field that does not exist", NULL);
+    return GLAY_ERR_INTERNAL;
+  }
+  if (deps->loose & ~(deps->fields & (ROOM_BIT | BAND_BIT))) {
+    fail(error, GLAY_ERR_INTERNAL, "A dependency report is loose of a field it did not read, or that has no loose form", NULL);
+    return GLAY_ERR_INTERNAL;
+  }
+  if ((deps->loose & ROOM_BIT) && !room_left(deps, key)) {
+    fail(error, GLAY_ERR_INTERNAL, "A dependency report needs more room than the space it was made for has", field_names[GLAY_FIELD_FRAGMENTAINER]);
+    return GLAY_ERR_INTERNAL;
+  }
+  if ((deps->loose & BAND_BIT) && !band_clear(deps, key)) {
+    fail(error, GLAY_ERR_INTERNAL, "A dependency report's band is not clear in the space it was made for", field_names[GLAY_FIELD_EXCLUSIONS]);
     return GLAY_ERR_INTERNAL;
   }
   for (f = 0; f < GLAY_FIELD_SIZE_COUNT; f++) {
@@ -347,13 +438,14 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         }
         break;
       case GLAY_FIELD_BFC_OFFSET:
-        if (glay_unit_cmp(key->bfc_offset.inline_offset, space->bfc_offset.inline_offset) != 0 ||
+        if (key->bfc_settled != space->bfc_settled ||
+            glay_unit_cmp(key->bfc_offset.inline_offset, space->bfc_offset.inline_offset) != 0 ||
             glay_unit_cmp(key->bfc_offset.block_offset, space->bfc_offset.block_offset) != 0) {
           return false;
         }
         break;
       case GLAY_FIELD_EXCLUSIONS:
-        if (!glay_exclusions_equal(key->exclusions, space->exclusions)) {
+        if (deps->loose & BAND_BIT ? !band_clear(deps, space) : !glay_exclusions_equal(key->exclusions, space->exclusions)) {
           return false;
         }
         break;
@@ -364,9 +456,17 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         }
         break;
       case GLAY_FIELD_FRAGMENTAINER:
+        if (deps->loose & ROOM_BIT) {
+          if (!room_left(deps, space)) {
+            return false;
+          }
+          break;
+        }
         if (key->fragmentainer.kind != space->fragmentainer.kind ||
             (key->fragmentainer.kind != GLAY_FRAGMENTATION_NONE &&
-                (glay_unit_cmp(key->fragmentainer.block_size, space->fragmentainer.block_size) != 0 ||
+                (key->fragmentainer.enclosing != space->fragmentainer.enclosing ||
+                    key->fragmentainer.spanners != space->fragmentainer.spanners ||
+                    glay_unit_cmp(key->fragmentainer.block_size, space->fragmentainer.block_size) != 0 ||
                     glay_unit_cmp(key->fragmentainer.block_offset, space->fragmentainer.block_offset) != 0))) {
           return false;
         }
@@ -406,6 +506,35 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_SUBGRID:
         if (!glay__subgrid_equal(key->subgrid, space->subgrid)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_FRAGMENTAINER_START:
+        if (key->fragmentainer_start != space->fragmentainer_start) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_STOP_AT:
+        if (!glay_break_point_equal(key->stop_at, space->stop_at)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_CELL_BORDERS:
+        if (key->cell_borders.collapsed != space->cell_borders.collapsed) {
+          return false;
+        }
+        for (int s = 0; s < 4; s++) {
+          if (glay_unit_cmp(key->cell_borders.width[s], space->cell_borders.width[s]) != 0) {
+            return false;
+          }
+        }
+        break;
+      case GLAY_FIELD_LINE_GRID:
+        if (key->line_grid.active != space->line_grid.active ||
+            glay_unit_cmp(key->line_grid.offset, space->line_grid.offset) != 0 ||
+            glay_unit_cmp(key->line_grid.pitch, space->line_grid.pitch) != 0 ||
+            glay_unit_cmp(key->line_grid.baseline, space->line_grid.baseline) != 0 ||
+            glay_unit_cmp(key->line_grid.central, space->line_grid.central) != 0) {
           return false;
         }
         break;

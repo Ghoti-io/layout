@@ -72,7 +72,7 @@ struct Floats {
     p.inline_end = Units(to);
     p.size.inline_size = Units(w);
     p.size.block_size = Units(h);
-    GLAY_Exclusion e;
+    GLAY_Exclusion e{};
     glay__float_position(s, &p, &e, &visits, nullptr);
     EXPECT_EQ(e.side, side);
     EXPECT_EQ(Raw(e.rect.size.inline_size), w);

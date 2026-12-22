@@ -47,6 +47,7 @@
  */
 
 #include "../core/error_internal.h"
+#include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/math/basic.h>
 #include <ghoti.io/math/elementary.h>
 
@@ -357,6 +358,7 @@ typedef struct Node {
 } Node;
 
 struct GLAY_ShapeContour {
+  GCU_Atomic_Size refs;
   const GLAY_Allocator * a;
   GLAY_Unit width;     /* the margin box's inline size */
   double w, h;         /* and its inline and block sizes in px, neither less than 0 */
@@ -1704,17 +1706,25 @@ GLAY_Result glay__shape_create(const GLAY_Allocator * allocator, const GLAY_Shap
     return fail(error, GLAY_ERR_OOM, "Out of memory building a float's shape", "shape-outside");
   }
   memset(s, 0, sizeof *s);
+  gcu_atomic_size_init(&s->refs, 1);
   s->a = allocator;
   if ((r = fill(s, props, style, box, clamped, error)) != GLAY_OK) {
-    glay__shape_free(s);
+    glay__shape_unref(s);
     return r;
   }
   *out = s;
   return GLAY_OK;
 }
 
-void glay__shape_free(GLAY_ShapeContour * s) {
+GLAY_ShapeContour * glay__shape_ref(GLAY_ShapeContour * s) {
   if (s) {
+    gcu_atomic_size_fetch_add(&s->refs, 1);
+  }
+  return s;
+}
+
+void glay__shape_unref(GLAY_ShapeContour * s) {
+  if (s && gcu_atomic_size_fetch_sub(&s->refs, 1) == 1) {
     const GLAY_Allocator * a = s->a;
     a->free_fn(a->ctx, s->curve);
     a->free_fn(a->ctx, s->piece);

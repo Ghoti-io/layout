@@ -66,17 +66,17 @@ typedef struct GLAY_ShapeBox {
   GMARK_CSS_Flow flow; ///< The containing block's: the lines beside the float run in it, and its block axis is asked along.
 } GLAY_ShapeBox;
 
-/** A float area, immutable once made. */
-typedef struct GLAY_ShapeContour GLAY_ShapeContour;
-
 /** Build the float area of a box whose `shape-outside` is ::GLAY_SHAPE_GEOMETRY. `*clamped` is set when a value was. The
-    contour is freed with glay__shape_free(). */
+    contour (space.h) has one reference, dropped with glay__shape_unref(). */
 GLAY_Result glay__shape_create(const GLAY_Allocator * allocator, const GLAY_ShapeProps * props,
     const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box, bool * clamped, GLAY_ShapeContour ** out,
     GLAY_Error * error);
 
-/** Free a contour (NULL is allowed). */
-void glay__shape_free(GLAY_ShapeContour * contour);
+/** Take a reference; returns `contour`. NULL is accepted and returned. */
+GLAY_ShapeContour * glay__shape_ref(GLAY_ShapeContour * contour);
+
+/** Drop a reference, freeing the contour with the last (NULL is allowed). */
+void glay__shape_unref(GLAY_ShapeContour * contour);
 
 /** The room a float area leaves inside the margin box over a band of block positions. */
 typedef struct GLAY_ShapeRoom {

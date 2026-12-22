@@ -92,13 +92,27 @@ GLAY_API GLAY_Unit glay_margin_strut_sum(const GLAY_MarginStrut * strut);
 /** @brief Which side of the line an exclusion is on. */
 typedef enum GLAY_ExclusionSide {
   GLAY_EXCLUSION_INLINE_START = 0, ///< A float to the inline-start side (`float: inline-start`, or `left` in an LTR horizontal flow).
-  GLAY_EXCLUSION_INLINE_END        ///< A float to the inline-end side.
+  GLAY_EXCLUSION_INLINE_END,       ///< A float to the inline-end side.
+  /* What an element with `wrap-flow` leaves to a line (CSS Exclusions 1), refused by name until it is built. `start` and
+     `end` are the two above: an area that leaves the start side is one on the end side. */
+  GLAY_EXCLUSION_BOTH,    ///< `both`: the room before it and the room after it.
+  GLAY_EXCLUSION_MINIMUM, ///< `minimum`: the lesser of the two.
+  GLAY_EXCLUSION_MAXIMUM, ///< `maximum`: the greater of the two.
+  GLAY_EXCLUSION_NEITHER  ///< `clear`: neither, so a line goes below it.
 } GLAY_ExclusionSide;
+
+/** @brief The outline of a float area smaller than its margin box (`shape-outside`): immutable and reference-counted,
+ * made by layout alone. */
+typedef struct GLAY_ShapeContour GLAY_ShapeContour;
 
 /** @brief One excluded area: a float's margin box, in the block formatting context's logical coordinates. */
 typedef struct GLAY_Exclusion {
   GLAY_LogicalRect rect;
   GLAY_ExclusionSide side;
+  /** The float area inside `rect`, which lines go up to; or NULL for all of it. Boxes and other floats are placed by
+      `rect` whatever it is. A space holding the exclusion takes a reference. Two exclusions are the same only with the
+      same contour: a float laid out once has one, and those who place it share it. */
+  GLAY_ShapeContour * shape;
 } GLAY_Exclusion;
 
 /** @brief An immutable, reference-counted list of exclusions; NULL is the empty space. */
@@ -109,7 +123,7 @@ typedef struct GLAY_ExclusionSpace GLAY_ExclusionSpace;
  * `count` is 0). Its reference count is 1.
  *
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `out`, a NULL list with a count, a negative size or a
- *   side outside the enumeration), or ::GLAY_ERR_OOM.
+ *   side outside the enumeration), ::GLAY_ERR_UNSUPPORTED (a side of `wrap-flow`), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_exclusions_create(const GLAY_Allocator * allocator, const GLAY_Exclusion * list,
     size_t count, GLAY_ExclusionSpace ** out, GLAY_Error * error);
@@ -140,12 +154,30 @@ typedef enum GLAY_FragmentationKind {
 /** @brief The bit of a ::GLAY_FragmentationKind in a set of them; ::GLAY_FRAGMENTATION_NONE has none. */
 #define GLAY_FRAGMENTATION_BIT(kind) ((uint8_t)((1u << (unsigned)(kind)) & 0xeu))
 
-/** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. */
+/** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. Every other member
+ * is read only when `kind` is not NONE. */
 typedef struct GLAY_Fragmentainer {
   GLAY_FragmentationKind kind;
-  GLAY_Unit block_size;   ///< The fragmentainer's block size (read when `kind` is not NONE).
-  GLAY_Unit block_offset; ///< Where in the fragmentainer the box's block-start edge falls.
+  GLAY_Unit block_size;   ///< The fragmentainer's block size, never negative. A nested one is no larger than what is left of the one around it.
+  GLAY_Unit block_offset; ///< Where in the fragmentainer the box's block-start edge falls: before its start where a negative margin moved it there.
+  uint8_t enclosing;      ///< The kinds of the fragmentation contexts around this one (GLAY_FRAGMENTATION_BIT()): a forced break of one of them is passed out.
+  bool spanners;          ///< The box is in flow in the multi-column container's own block formatting context, where `column-span` takes effect.
 } GLAY_Fragmentainer;
+
+/**
+ * @brief What precedes a box in its fragmentainer, which says whether it must take something (an empty fragmentainer
+ * always accepts one line, row or unbreakable box) and what `margin-break` does with its block-start margin. Zero: a
+ * box outside any fragmentainer, or one that something precedes.
+ */
+typedef enum GLAY_FragmentainerStart {
+  GLAY_FRAGMENTAINER_NOT_START = 0,  ///< Content precedes the box, or it is in no fragmentainer.
+  GLAY_FRAGMENTAINER_FIRST,          ///< Nothing precedes it, in the first fragmentainer of its context.
+  GLAY_FRAGMENTAINER_AFTER_FORCED,   ///< Nothing precedes it, after a forced break.
+  GLAY_FRAGMENTAINER_AFTER_UNFORCED  ///< Nothing precedes it, after an unforced break.
+} GLAY_FragmentainerStart;
+
+/** @brief Where a box is to break when it is laid out again to end at a better break (break.h). */
+typedef struct GLAY_BreakPoint GLAY_BreakPoint;
 
 /**
  * @brief The clamp point a box looks for in itself (CSS Overflow 4, "line-clamp containers").
@@ -331,6 +363,28 @@ typedef struct GLAY_BaselineShim {
   GLAY_Unit end;   ///< At its own block end (last baselines).
 } GLAY_BaselineShim;
 
+/**
+ * @brief The border widths of a table cell in the collapsing border model (CSS 2 §17.6.2), where its table found them:
+ * its half of each collapsed border around it, which stands in place of its own `border-*-width`. The table paints the
+ * borders. Zeroed: the box has its own borders.
+ */
+typedef struct GLAY_CellBorders {
+  bool collapsed;
+  GLAY_Unit width[4]; ///< Physical, by ::GMARK_CSS_Side; never negative.
+} GLAY_CellBorders;
+
+/**
+ * @brief The line grid a box is in (CSS Line Grid 1, `line-grid`), as the block container that has it made it from its
+ * own font and line height: what `line-snap` and `box-snap` move lines and boxes to. Zeroed: none.
+ */
+typedef struct GLAY_LineGrid {
+  bool active;
+  GLAY_Unit offset;   ///< From the box's border-box start to the start of a line of the grid; it may be negative.
+  GLAY_Unit pitch;    ///< The block size of each of its lines, greater than zero.
+  GLAY_Unit baseline; ///< From a line's start to its dominant baseline.
+  GLAY_Unit central;  ///< From a line's start to its central baseline.
+} GLAY_LineGrid;
+
 /** @brief What a grid tells an item that is a subgrid of the tracks it shares (CSS Grid 2, #subgrids); made by layout
  * alone. */
 typedef struct GLAY_Subgrid GLAY_Subgrid;
@@ -345,7 +399,13 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Size percent_block;           ///< What a block-axis percentage resolves against.
   GLAY_Size fixed_inline;            ///< A used inline size the parent imposes (flex, grid, stretch), or indefinite for none.
   GLAY_Size fixed_block;             ///< A used block size the parent imposes, or indefinite for none.
-  GLAY_LogicalOffset bfc_offset;     ///< Where the box's border-box start lies in its block formatting context.
+  GLAY_LogicalOffset bfc_offset;     ///< Where the box's border-box start lies in its block formatting context, as far as the parent knows.
+  /**
+   * `bfc_offset` is where the box lies whatever its content is, `margin_strut` counted in. Unset, it is the parent's
+   * estimate: a box whose own margins, content or clearance settle another returns it
+   * (::GLAY_LayoutOutputs::bfc_block_offset), and is laid out once more with this set where the estimate was read.
+   */
+  bool bfc_settled;
   GLAY_ExclusionSpace * exclusions; ///< The floats in force (NULL: none), in that context's coordinates; borrowed (immutable, so not const: a result that keeps it takes a reference).
   GLAY_MarginStrut margin_strut;     ///< The margins collapsing into the box's block-start margin so far.
   GLAY_Fragmentainer fragmentainer;  ///< The fragmentation context.
@@ -357,6 +417,10 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_BaselineShim baseline_shim;   ///< Block padding the box's grid container adds to its own (zeroed: none).
   bool content_inline;               ///< The parent found the box's own inline size, where `auto`, from the box's content (shrink-to-fit), so it is indefinite (CSS Sizing 3).
   GLAY_Subgrid * subgrid;            ///< The parent grid's tracks, where the box is a subgrid; or NULL. Borrowed, as `exclusions` is.
+  uint8_t fragmentainer_start;       ///< A ::GLAY_FragmentainerStart: what precedes the box in its fragmentainer.
+  GLAY_BreakPoint * stop_at;         ///< Where the box is to break, a point in it, or NULL for where it has to. Borrowed, as `exclusions` is.
+  GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
+  GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -365,7 +429,7 @@ GLAY_API void glay_space_init(GLAY_ConstraintSpace * space);
 /**
  * @brief Check a space's values: `size`, the flow's enumerations, each size's kind (a percentage basis
  * or fixed size is definite or indefinite only, as is each scrollport size), no negative definite size, the strut's
- * signs, and the fragmentainer.
+ * signs, the fragmentainer and what precedes the box in it, a cell's border widths and the line grid's pitch.
  *
  * @return ::GLAY_OK or ::GLAY_ERR_INVALID with `error->field` naming the field.
  */
@@ -380,10 +444,10 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_FIXED_INLINE,         ///< A size field.
   GLAY_FIELD_FIXED_BLOCK,          ///< A size field. The size fields come first and are GLAY_FIELD_SIZE_COUNT in number.
   GLAY_FIELD_FLOW,                 ///< Compared for equality.
-  GLAY_FIELD_BFC_OFFSET,           ///< Compared for equality.
-  GLAY_FIELD_EXCLUSIONS,           ///< Compared for equality of contents.
+  GLAY_FIELD_BFC_OFFSET,           ///< Compared for equality, with `bfc_settled`.
+  GLAY_FIELD_EXCLUSIONS,           ///< Compared for equality of contents, or by whether any reaches a band (glay_deps_clear_band()).
   GLAY_FIELD_MARGIN_STRUT,         ///< Compared for equality.
-  GLAY_FIELD_FRAGMENTAINER,        ///< Compared for equality.
+  GLAY_FIELD_FRAGMENTAINER,        ///< Compared for equality, every member; or by the room left (glay_deps_room()).
   GLAY_FIELD_ENVIRONMENT,          ///< Compared by glay_environment_equal().
   GLAY_FIELD_LINE_CLAMP,           ///< Compared for equality, every member.
   GLAY_FIELD_SCROLLPORT,           ///< Compared for equality: each size's kind, and its value where definite.
@@ -392,6 +456,10 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_BASELINE_SHIM,        ///< Compared for equality, every member.
   GLAY_FIELD_CONTENT_INLINE,       ///< Compared for equality.
   GLAY_FIELD_SUBGRID,              ///< Compared for equality of contents.
+  GLAY_FIELD_FRAGMENTAINER_START,  ///< Compared for equality.
+  GLAY_FIELD_STOP_AT,              ///< Compared by glay_break_point_equal().
+  GLAY_FIELD_CELL_BORDERS,         ///< Compared for equality, every member.
+  GLAY_FIELD_LINE_GRID,            ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

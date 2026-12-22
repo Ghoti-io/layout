@@ -22,3 +22,4 @@ generated content: cross-references	7.P4
 generated content: named strings	7.P3
 position: running()	7.P3
 text-align: a string (character alignment in a table column)	7.T7
+wrap-flow	7.Z3

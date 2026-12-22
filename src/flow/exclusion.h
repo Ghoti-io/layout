@@ -32,6 +32,9 @@
  * direction. A float takes up the block positions from its outer top to its outer bottom, the bottom itself not
  * included; one whose margin box has no block size, or a negative one, takes up none and still counts for the last top
  * and the end (CSS 2 §9.5: "floats with zero outer height or negative outer height do not shorten line boxes").
+ *
+ * Every answer here is by margin boxes. A line beside an exclusion that has a contour asks the contour itself
+ * (shape_outside.h); glay__exclusions_in_band() finds the exclusions to ask.
  */
 
 #ifndef GHOTI_IO_GLAY_EXCLUSION_H
@@ -74,7 +77,7 @@ typedef struct GLAY_ExclusionFit {
  * glay_exclusions_create() this takes a margin box of a negative size, which negative margins give. `allocator` (NULL:
  * the default one) is read only when `space` is NULL: spaces that share parts share an allocator.
  *
- * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a side outside the enumeration) or ::GLAY_ERR_OOM; `*out` is untouched then.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a side outside the enumeration), ::GLAY_ERR_UNSUPPORTED (one of `wrap-flow`) or ::GLAY_ERR_OOM; `*out` is untouched then.
  */
 GLAY_Result glay__exclusions_add(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,
     const GLAY_Exclusion * exclusion, GLAY_ExclusionSpace ** out, GLAY_Error * error);

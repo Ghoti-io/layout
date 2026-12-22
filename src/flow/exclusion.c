@@ -42,6 +42,7 @@
  */
 
 #include "exclusion.h"
+#include "shape_outside.h"
 #include "../core/error_internal.h"
 
 #include <ghoti.io/cutil/atomic.h>
@@ -498,6 +499,11 @@ static void list_drop(const GLAY_Allocator * a, List * n, unsigned level) {
         list_drop(a, branch_edit(n)->child[i], level - 1);
       }
     }
+    else {
+      for (unsigned i = 0; i < FAN; i++) {
+        glay__shape_unref(leaf_edit(n)->item[i].shape); /* NULL in a slot not filled */
+      }
+    }
     a->free_fn(a->ctx, n);
   }
 }
@@ -523,6 +529,9 @@ static List * list_own(Build * b, List * n, unsigned level) {
     }
     else if (n) {
       memcpy(leaf_edit(c)->item, leaf_edit(n)->item, sizeof leaf_edit(c)->item);
+      for (unsigned i = 0; i < FAN; i++) {
+        (void)glay__shape_ref(leaf_edit(c)->item[i].shape);
+      }
     }
   }
   list_drop(b->allocator, n, level);
@@ -554,12 +563,13 @@ static List * list_append(Build * b, List * n, unsigned level, size_t index, con
   }
   else {
     leaf_edit(n)->item[slot] = *e;
+    (void)glay__shape_ref(e->shape);
   }
   return n;
 }
 
 static bool exclusion_equal(const GLAY_Exclusion * a, const GLAY_Exclusion * b) {
-  return a->side == b->side && glay_unit_cmp(a->rect.offset.inline_offset, b->rect.offset.inline_offset) == 0 &&
+  return a->side == b->side && a->shape == b->shape && glay_unit_cmp(a->rect.offset.inline_offset, b->rect.offset.inline_offset) == 0 &&
       glay_unit_cmp(a->rect.offset.block_offset, b->rect.offset.block_offset) == 0 &&
       glay_unit_cmp(a->rect.size.inline_size, b->rect.size.inline_size) == 0 &&
       glay_unit_cmp(a->rect.size.block_size, b->rect.size.block_size) == 0;
@@ -662,7 +672,7 @@ static void space_put(Build * b, GLAY_ExclusionSpace * s, const GLAY_Exclusion *
   }
   s->last_top = glay_unit_max_of(s->last_top, top);
   s->bottom[side] = glay_unit_max_of(s->bottom[side], bottom);
-  s->hash = hash_step(s->hash + (uint64_t)side + 1, e->rect.offset.inline_offset);
+  s->hash = hash_step(s->hash + (uint64_t)side + (e->shape ? 3 : 1), e->rect.offset.inline_offset);
   s->hash = hash_step(s->hash, top);
   s->hash = hash_step(s->hash, e->rect.size.inline_size);
   s->hash = hash_step(s->hash, e->rect.size.block_size);
@@ -704,18 +714,26 @@ static GLAY_Result space_done(Build * b, GLAY_ExclusionSpace * s, GLAY_Exclusion
   return GLAY_OK;
 }
 
-static bool side_valid(const GLAY_Exclusion * e, GLAY_Error * error) {
-  if ((int)e->side == (int)GLAY_EXCLUSION_INLINE_START || (int)e->side == (int)GLAY_EXCLUSION_INLINE_END) {
-    return true;
+static GLAY_Result check_side(const GLAY_Exclusion * e, GLAY_Error * error) {
+  switch (e->side) {
+    case GLAY_EXCLUSION_INLINE_START:
+    case GLAY_EXCLUSION_INLINE_END:
+      return GLAY_OK;
+    case GLAY_EXCLUSION_BOTH:
+    case GLAY_EXCLUSION_MINIMUM:
+    case GLAY_EXCLUSION_MAXIMUM:
+    case GLAY_EXCLUSION_NEITHER:
+      return glay__unbuilt(error, "wrap-flow", "7.Z3");
   }
   fail(error, GLAY_ERR_INVALID, "An exclusion's side is outside the enumeration", "side");
-  return false;
+  return GLAY_ERR_INVALID;
 }
 
 GLAY_Result glay_exclusions_create(const GLAY_Allocator * allocator, const GLAY_Exclusion * list,
     size_t count, GLAY_ExclusionSpace ** out, GLAY_Error * error) {
   Build b = {allocator ? allocator : glay_allocator_default(), false};
   GLAY_ExclusionSpace * s;
+  GLAY_Result r;
   if (!out || (count && !list)) {
     fail(error, GLAY_ERR_INVALID, "An exclusion space needs somewhere to go, and a list when it has a count", NULL);
     return GLAY_ERR_INVALID;
@@ -726,8 +744,8 @@ GLAY_Result glay_exclusions_create(const GLAY_Allocator * allocator, const GLAY_
       fail(error, GLAY_ERR_INVALID, "An exclusion has a negative size", "rect");
       return GLAY_ERR_INVALID;
     }
-    if (!side_valid(&list[i], error)) {
-      return GLAY_ERR_INVALID;
+    if ((r = check_side(&list[i], error)) != GLAY_OK) {
+      return r;
     }
   }
   s = space_new(&b, NULL);
@@ -741,8 +759,9 @@ GLAY_Result glay__exclusions_add(const GLAY_Allocator * allocator, const GLAY_Ex
     const GLAY_Exclusion * exclusion, GLAY_ExclusionSpace ** out, GLAY_Error * error) {
   Build b = {space ? space->allocator : allocator ? allocator : glay_allocator_default(), false};
   GLAY_ExclusionSpace * s;
-  if (!side_valid(exclusion, error)) {
-    return GLAY_ERR_INVALID;
+  GLAY_Result r;
+  if ((r = check_side(exclusion, error)) != GLAY_OK) {
+    return r;
   }
   if ((s = space_new(&b, space))) {
     space_put(&b, s, exclusion);

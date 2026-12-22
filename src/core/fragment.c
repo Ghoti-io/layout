@@ -2076,6 +2076,7 @@ static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
   k->space = *key;
   k->space.exclusions = glay_exclusions_ref(key->exclusions);
   k->space.subgrid = glay__subgrid_ref(key->subgrid);
+  k->space.stop_at = glay_break_point_ref(key->stop_at);
   if (key->environment) {
     k->environment = *key->environment;
     k->space.environment = &k->environment;
@@ -2085,6 +2086,7 @@ static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
 static void key_drop(Key * k) {
   glay_exclusions_unref(k->space.exclusions);
   glay__subgrid_unref(k->space.subgrid);
+  glay_break_point_unref(k->space.stop_at);
 }
 
 struct GLAY_LayoutResult {

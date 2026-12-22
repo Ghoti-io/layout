@@ -140,7 +140,7 @@ void FailFree(void *, void * p) { free(p); }
 const GLAY_Allocator kFailing = {nullptr, FailMalloc, FailCalloc, FailRealloc, FailFree};
 
 GLAY_Exclusion Ex(int i, int b, int is, int bs, GLAY_ExclusionSide side) {
-  GLAY_Exclusion e;
+  GLAY_Exclusion e{};
   e.rect.offset.inline_offset = U(i);
   e.rect.offset.block_offset = U(b);
   e.rect.size.inline_size = U(is);
@@ -192,7 +192,12 @@ TEST(Exclusions, RefusesBadInputAndReportsOutOfMemory) {
   EXPECT_STREQ(e.field, "rect");
   bad = Ex(0, 0, 1, -1, GLAY_EXCLUSION_INLINE_START);
   EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_INVALID);
-  bad = Ex(0, 0, 1, 1, (GLAY_ExclusionSide)2);
+  for (GLAY_ExclusionSide side : {GLAY_EXCLUSION_BOTH, GLAY_EXCLUSION_MINIMUM, GLAY_EXCLUSION_MAXIMUM, GLAY_EXCLUSION_NEITHER}) {
+    bad = Ex(0, 0, 1, 1, side);
+    EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_UNSUPPORTED) << side;
+    EXPECT_STREQ(e.field, "wrap-flow");
+  }
+  bad = Ex(0, 0, 1, 1, (GLAY_ExclusionSide)(GLAY_EXCLUSION_NEITHER + 1));
   EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "side");
   EXPECT_EQ(glay_exclusions_create(nullptr, nullptr, 1, &s, &e), GLAY_ERR_INVALID);
@@ -241,9 +246,22 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer.kind = (GLAY_FragmentationKind)4; }, "fragmentainer"},
     {[](GLAY_ConstraintSpace * p) {
        p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
-       p->fragmentainer.block_offset = U(-1);
+       p->fragmentainer.block_size = U(-1);
      },
         "fragmentainer"},
+    {[](GLAY_ConstraintSpace * p) {
+       p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
+       p->fragmentainer.enclosing = 1; // the bit of no context
+     },
+        "fragmentainer"},
+    {[](GLAY_ConstraintSpace * p) { p->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST; }, "fragmentainer_start"}, // in none
+    {[](GLAY_ConstraintSpace * p) {
+       p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
+       p->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED + 1;
+     },
+        "fragmentainer_start"},
+    {[](GLAY_ConstraintSpace * p) { p->cell_borders.width[3] = U(-1); }, "cell_borders"},
+    {[](GLAY_ConstraintSpace * p) { p->line_grid.active = true; }, "line_grid"},
   };
   for (const Case & c : cases) {
     glay_space_init(&s);
@@ -263,6 +281,10 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   EXPECT_EQ(glay_space_check(nullptr, nullptr), GLAY_ERR_INVALID);
   s.flex_block = GLAY_FLEX_BLOCK_STRETCH;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
+  // A negative margin may put a box before the start of its fragmentainer.
+  s.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(10), U(-1), GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), true};
+  s.fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED;
+  EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   s.flex_block = GLAY_FLEX_BLOCK_STRETCH + 1;
   e = GLAY_Error{};
   EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
@@ -279,6 +301,10 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_BASELINE_SHIM), "baseline_shim");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CONTENT_INLINE), "content_inline");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SUBGRID), "subgrid");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_FRAGMENTAINER_START), "fragmentainer_start");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STOP_AT), "stop_at");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CELL_BORDERS), "cell_borders");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_GRID), "line_grid");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -385,6 +411,11 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &ex2, nullptr), GLAY_OK);
   GLAY_Environment env1{1, U(800), U(600), U(0), U(0), 0, nullptr, 0};
   GLAY_Environment env2{2, U(800), U(600), U(0), U(0), 0, nullptr, 0};
+  // Any address will do for a box here: a point is compared by it and nothing reads it.
+  GLAY_BreakPoint * point = nullptr;
+  ASSERT_EQ(glay_break_point_create(nullptr, (const GLAY_Box *)(const void *)&one, GLAY_BREAK_BEFORE_CHILD, 1,
+                GLAY_BREAK_APPEAL_PERFECT, nullptr, &point, nullptr),
+      GLAY_OK);
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
   key.exclusions = ex1;
@@ -414,6 +445,16 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_BASELINE_SHIM, [](GLAY_ConstraintSpace * p, void *) { p->baseline_shim.start = U(1); }, nullptr},
     {GLAY_FIELD_BASELINE_SHIM, [](GLAY_ConstraintSpace * p, void *) { p->baseline_shim.end = U(1); }, nullptr},
     {GLAY_FIELD_CONTENT_INLINE, [](GLAY_ConstraintSpace * p, void *) { p->content_inline = true; }, nullptr},
+    {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->bfc_settled = true; }, nullptr},
+    {GLAY_FIELD_FRAGMENTAINER_START, [](GLAY_ConstraintSpace * p, void *) { p->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST; }, nullptr},
+    {GLAY_FIELD_STOP_AT, [](GLAY_ConstraintSpace * p, void * a) { p->stop_at = (GLAY_BreakPoint *)a; }, point},
+    {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.collapsed = true; }, nullptr},
+    {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.width[3] = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.active = true; }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.offset = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.pitch = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.central = U(1); }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };
@@ -441,12 +482,18 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   glay_deps_init(&d);
   glay_deps_exact(&d, GLAY_FIELD_FRAGMENTAINER, U(0));
   GLAY_ConstraintSpace k2 = key;
-  k2.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(300), U(0)};
+  k2.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(300), U(0), 0, false};
   s = k2;
   s.fragmentainer.block_offset = U(10);
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = k2;
   s.fragmentainer.block_size = U(301);
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
+  s.fragmentainer.enclosing = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
+  s.fragmentainer.spanners = true;
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = key;
   s.fragmentainer.block_size = U(5);
@@ -459,6 +506,131 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   glay_exclusions_unref(ex1);
   glay_exclusions_unref(ex2);
+  glay_break_point_unref(point);
+}
+
+// An answer that reached no break holds wherever as much room is left, in a fragmentainer of any kind and in none.
+TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
+  GLAY_ConstraintSpace key;
+  glay_space_init(&key);
+  key.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(300), U(100), 0, false};
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  glay_deps_room(&d, U(80));
+  glay_deps_room(&d, U(120)); // the greater
+  glay_deps_room(&d, U(50));
+  EXPECT_TRUE(glay_deps_has(&d, GLAY_FIELD_FRAGMENTAINER));
+  EXPECT_EQ(Raw(d.room), Raw(U(120)));
+  EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_OK);
+  GLAY_ConstraintSpace s = key;
+  s.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(130), U(10), GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), true};
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s)); // exactly 120
+  s.fragmentainer.block_offset = glay_unit_add(U(10), glay_unit_from_raw(1, nullptr), nullptr);
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
+  s.fragmentainer = GLAY_Fragmentainer{};
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  // One laid out in no fragmentainer goes into one it fits.
+  EXPECT_TRUE(glay_deps_admits(&d, &s, &key));
+  // A report that needs more than its own space has is a defect.
+  key.fragmentainer.block_offset = U(181);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_deps_check(&d, &key, &e), GLAY_ERR_INTERNAL);
+  EXPECT_STREQ(e.field, "fragmentainer");
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
+  // An exact read stands, before and after, and through a merge either way.
+  key.fragmentainer.block_offset = U(100);
+  s = key;
+  s.fragmentainer.block_offset = U(99);
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  GLAY_Dependencies exact;
+  glay_deps_init(&exact);
+  glay_deps_exact(&exact, GLAY_FIELD_FRAGMENTAINER, U(0));
+  GLAY_Dependencies m[4];
+  m[0] = d;
+  glay_deps_exact(&m[0], GLAY_FIELD_FRAGMENTAINER, U(0));
+  m[1] = exact;
+  glay_deps_room(&m[1], U(1));
+  m[2] = d;
+  glay_deps_merge(&m[2], &exact);
+  m[3] = exact;
+  glay_deps_merge(&m[3], &d);
+  for (int i = 0; i < 4; i++) {
+    EXPECT_FALSE(glay_deps_admits(&m[i], &key, &s)) << i;
+    EXPECT_TRUE(glay_deps_admits(&m[i], &key, &key)) << i;
+  }
+  // Two loose reports merge to one, and one merged into nothing stays loose.
+  GLAY_Dependencies more, none;
+  glay_deps_init(&more);
+  glay_deps_init(&none);
+  glay_deps_room(&more, U(200));
+  glay_deps_merge(&none, &d);
+  EXPECT_EQ(Raw(none.room), Raw(U(120)));
+  EXPECT_TRUE(glay_deps_admits(&none, &key, &s));
+  glay_deps_merge(&none, &more);
+  EXPECT_EQ(Raw(none.room), Raw(U(200)));
+}
+
+// An answer that met no float holds wherever none reaches the band it asked about, measured from where the box is.
+TEST(Deps, AClearBandHoldsWhereNoFloatReachesIt) {
+  GLAY_Exclusion one = Ex(0, 100, 10, 50, GLAY_EXCLUSION_INLINE_START); // block positions 100 to 150
+  GLAY_ExclusionSpace * floats = nullptr;
+  ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &floats, nullptr), GLAY_OK);
+  GLAY_ConstraintSpace key, s;
+  glay_space_init(&key);
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  glay_deps_clear_band(&d, U(5), U(5)); // an empty band asks nothing
+  EXPECT_FALSE(glay_deps_has(&d, GLAY_FIELD_EXCLUSIONS));
+  glay_deps_clear_band(&d, U(0), U(30));
+  glay_deps_clear_band(&d, U(-10), U(20)); // together -10 to 30
+  EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_OK);
+  s = key;
+  s.exclusions = floats;
+  struct {
+    int at;
+    bool holds;
+  } cases[] = {{0, true}, {70, true}, {71, false}, {120, false}, {159, false}, {160, true}};
+  for (const auto & c : cases) {
+    s.bfc_offset.block_offset = U(c.at);
+    EXPECT_EQ(glay_deps_admits(&d, &key, &s), c.holds) << c.at;
+  }
+  GLAY_Error e{};
+  s.bfc_offset.block_offset = U(120);
+  EXPECT_EQ(glay_deps_check(&d, &s, &e), GLAY_ERR_INTERNAL);
+  EXPECT_STREQ(e.field, "exclusions");
+  // Read exactly, any difference counts.
+  s.bfc_offset.block_offset = U(0);
+  GLAY_Dependencies exact;
+  glay_deps_init(&exact);
+  glay_deps_exact(&exact, GLAY_FIELD_EXCLUSIONS, U(0));
+  glay_deps_merge(&exact, &d);
+  EXPECT_FALSE(glay_deps_admits(&exact, &key, &s));
+  GLAY_Dependencies m;
+  glay_deps_init(&m);
+  glay_deps_merge(&m, &d);
+  EXPECT_TRUE(glay_deps_admits(&m, &key, &s));
+  glay_deps_exact(&m, GLAY_FIELD_EXCLUSIONS, U(0));
+  EXPECT_FALSE(glay_deps_admits(&m, &key, &s));
+  glay_exclusions_unref(floats);
+}
+
+// Only two fields have a loose form, and a report is loose only of what it read.
+TEST(Deps, AMalformedLooseReportAdmitsNothing) {
+  GLAY_ConstraintSpace key;
+  glay_space_init(&key);
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  glay_deps_exact(&d, GLAY_FIELD_FLOW, U(0));
+  d.loose = 1u << GLAY_FIELD_FLOW;
+  EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_ERR_INTERNAL);
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &key));
+  GLAY_Dependencies m;
+  glay_deps_init(&m);
+  glay_deps_merge(&m, &d);
+  EXPECT_EQ(glay_deps_check(&m, &key, nullptr), GLAY_ERR_INTERNAL);
+  glay_deps_init(&d);
+  d.loose = 1u << GLAY_FIELD_FRAGMENTAINER;
+  EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_ERR_INTERNAL);
 }
 
 TEST(Deps, MergeIsTheUnionOfFieldsAndTheIntersectionOfIntervals) {

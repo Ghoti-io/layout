@@ -24,6 +24,7 @@
 
 #include "../test_helpers.h"
 
+#include "../../src/flow/exclusion.h"
 #include "../../src/flow/shape_outside.h"
 
 #include <algorithm>
@@ -111,14 +112,14 @@ struct Shape {
     }
   }
   void make(const GLAY_ShapeBox & b, const GLAY_Allocator * a = glay_allocator_default()) {
-    glay__shape_free(contour);
+    glay__shape_unref(contour);
     contour = nullptr;
     result = glay__shape_create(a, &props(), style, &b, &clamped, &contour, &error);
   }
   Shape(const Shape &) = delete;
   Shape & operator=(const Shape &) = delete;
   ~Shape() {
-    glay__shape_free(contour);
+    glay__shape_unref(contour);
     gmark_css_computed_free(style);
   }
   GLAY_ShapeRoom ask(double from, double to) const {
@@ -903,6 +904,48 @@ TEST(ShapeOutside, VeryLongPathsAreBounded) {
   }
 }
 
+// An exclusion space keeps the contours of its exclusions, and so does every space made from it; two exclusions with
+// one rectangle and different contours are different.
+TEST(ShapeOutside, AnExclusionSpaceSharesTheContour) {
+  Budget budget;
+  GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+  {
+    Shape s("shape-outside:circle()", box(), false);
+    s.make(box(), &a);
+    ASSERT_EQ(s.result, GLAY_OK);
+    GLAY_ShapeContour * other = nullptr;
+    GLAY_ShapeBox b = box();
+    ASSERT_EQ(glay__shape_create(&a, &props(), s.style, &b, &s.clamped, &other, nullptr), GLAY_OK);
+    GLAY_Exclusion e{};
+    e.rect.size.inline_size = U(10);
+    e.rect.size.block_size = U(10);
+    GLAY_ExclusionSpace * plain = nullptr;
+    ASSERT_EQ(glay_exclusions_create(&a, &e, 1, &plain, nullptr), GLAY_OK);
+    e.shape = other;
+    GLAY_ExclusionSpace * odd = nullptr;
+    ASSERT_EQ(glay_exclusions_create(&a, &e, 1, &odd, nullptr), GLAY_OK);
+    e.shape = s.contour;
+    GLAY_ExclusionSpace *one = nullptr, *twin = nullptr, *more = nullptr;
+    ASSERT_EQ(glay_exclusions_create(&a, &e, 1, &one, nullptr), GLAY_OK);
+    ASSERT_EQ(glay_exclusions_create(&a, &e, 1, &twin, nullptr), GLAY_OK);
+    // `one` is held here, so adding to it copies the leaf that holds the contour.
+    ASSERT_EQ(glay__exclusions_add(&a, one, &e, &more, nullptr), GLAY_OK);
+    glay__shape_unref(s.contour);
+    glay__shape_unref(other);
+    EXPECT_TRUE(glay_exclusions_equal(one, twin));
+    EXPECT_FALSE(glay_exclusions_equal(one, plain));
+    EXPECT_FALSE(glay_exclusions_equal(one, odd));
+    EXPECT_FALSE(glay_exclusions_equal(one, more));
+    for (GLAY_ExclusionSpace * x : {one, twin, plain, odd}) glay_exclusions_unref(x);
+    // The last space still answers from the contour.
+    EXPECT_EQ(glay_exclusions_at(more, 0)->shape, s.contour);
+    EXPECT_TRUE(glay__shape_room(glay_exclusions_at(more, 1)->shape, U(1), U(2)).any);
+    glay_exclusions_unref(more);
+    s.contour = nullptr;
+  }
+  EXPECT_EQ(budget.live, 0);
+}
+
 TEST(ShapeOutside, EveryAllocationCanFail) {
   for (const char * css : {"shape-outside:path('M0 0C99 0 99 99 0 99L5 5L1 9L4 7L3 3L9 1L2 2L8 3L1 1A9 9 0 1 1 30 30Z');shape-margin:5px",
            "shape-outside:border-box;border-radius:30px;corner-shape:scoop"}) {
@@ -915,7 +958,7 @@ TEST(ShapeOutside, EveryAllocationCanFail) {
       GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
       s.make(b, &a);
       GLAY_Result r = s.result;
-      glay__shape_free(s.contour);
+      glay__shape_unref(s.contour);
       s.contour = nullptr;
       ASSERT_EQ(budget.live, 0) << at;
       if (r == GLAY_OK) {

@@ -124,6 +124,7 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
   fit.top = glay_unit_max_of(place->top, glay__exclusions_last_top(space));
   fit.top = glay_unit_max_of(fit.top, glay__exclusions_end(space, place->clear));
   out->side = place->side;
+  out->shape = NULL;
   out->rect.size = place->size;
   out->rect.offset.block_offset = glay__exclusions_fit(space, &fit, visits);
   glay__exclusions_room(space, out->rect.offset.block_offset, glay_unit_zero(), &room, visits);

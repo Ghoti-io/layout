@@ -118,6 +118,13 @@ where that is fixed, else its max size floored by its min, else indefinite; §12
 (`GLAY_Subgrid`; §14, "Subgrid"). Nothing else from outside the subtree may be
 read.
 
+Some members are there for layouts to come, and nothing sets them yet: whether
+the box's offset is settled or the parent's estimate (`bfc_settled`), a float's
+outline (`GLAY_Exclusion::shape`), the contexts around the fragmentainer and
+what precedes the box in it, the point the box is to break at (`stop_at`), a
+table cell's halves of its collapsed borders (`GLAY_CellBorders`), and the line
+grid in force (`GLAY_LineGrid`).
+
 What comes back is the fragment and its **propagated outputs** (§5): the
 out-of-flow boxes whose containing block lies outside the subtree, the floats
 that extend past it, the margins collapsing through its block-end edge, its
@@ -143,6 +150,14 @@ available inline size, anywhere at or above 412 px"); any other read is the
 exact value, and the kind of a size (definite or not) is always part of it. An
 answer is reused for a new space when every field it read still holds, so a
 resize that stays inside the reported intervals is a cache hit.
+
+Two fields can be recorded by the one question an answer asked of them, because
+nearly every box asks no more. `glay_deps_room()` says that the answer reached
+no break and holds wherever that much room is left in a fragmentainer, or
+outside any: without it an edit on the first page would lay out every later one
+again. `glay_deps_clear_band()` says that no float reached the box's block
+positions, so that it holds wherever none does. An exact read of the same field,
+in the box or in what it holds, takes the place of either.
 
 Over-reporting costs a recomputation. Under-reporting serves a stale answer that
 no later pass would find, so it is treated as a defect of the mode: a result
@@ -1520,7 +1535,9 @@ mode calls yet.
   each node with the extremes of its subtree. A search over the floats
   themselves by block position is not enough: where long and short floats
   alternate, every subtree has one that reaches a position and a wider one that
-  does not, and each question reads the whole list.
+  does not, and each question reads the whole list. An exclusion may hold the
+  float's outline, which spaces share by reference and compare by identity.
+  Those of `wrap-flow` are refused (7.Z3).
 - *Placement* (`float.c`) keeps the nine rules of §9.5.1 and the one `clear`
   adds. By rule 5 no float starts above an earlier one, so what is beside a
   float's top is all that is ever beside it, and its block size does not matter
