@@ -71,6 +71,10 @@ static GLAY_Unit half_down(int64_t twice, bool * clamped) {
   return glay_unit_from_raw((twice - (twice & 1)) / 2, clamped);
 }
 
+/* MathML Core takes StretchStackGapAboveMin for the script under a stretched base and StretchStackGapBelowMin for the one over
+   it. OpenType, whose constants they are, defines the first as the gap to the element above the stretched one and the second as
+   that to the one below (the MATH table, MathConstants), and they are used so: a sentence that refers to a definition and
+   contradicts it is not followed against it. */
 static int64_t under_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConstants * c, int64_t * extra) {
   const int64_t ascent = raw(in->under->ink_ascent);
   *extra = 0;
@@ -78,7 +82,7 @@ static int64_t under_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConst
     return max_of(raw(c->lower_limit_baseline_drop_min), raw(c->lower_limit_gap_min) + ascent);
   }
   if (in->base_stretchy_inline) {
-    return max_of(raw(c->stretch_stack_bottom_shift_down), raw(c->stretch_stack_gap_above_min) + ascent);
+    return max_of(raw(c->stretch_stack_bottom_shift_down), raw(c->stretch_stack_gap_below_min) + ascent);
   }
   *extra = raw(c->underbar_extra_descender);
   return (in->accent_under ? 0 : raw(c->underbar_vertical_gap)) + ascent;
@@ -91,7 +95,7 @@ static int64_t over_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConsta
     return max_of(raw(c->upper_limit_baseline_rise_min), raw(c->upper_limit_gap_min) + descent);
   }
   if (in->base_stretchy_inline) {
-    return max_of(raw(c->stretch_stack_top_shift_up), raw(c->stretch_stack_gap_below_min) + descent);
+    return max_of(raw(c->stretch_stack_top_shift_up), raw(c->stretch_stack_gap_above_min) + descent);
   }
   *extra = raw(c->overbar_extra_ascender);
   return (in->accent ? max_of(raw(c->accent_base_height) - raw(in->base.box.ascent), 0) : raw(c->overbar_vertical_gap)) + descent;

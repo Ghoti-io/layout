@@ -6212,6 +6212,10 @@ gap away. Under `math-style: compact`, limits of an operator with `movablelimits
 stretch their operators: those that are `stretchy` along the inline axis are laid out after the
 other children, as wide as the widest margin box of those; where there is no other, first for a width of 0. One that is told a
 target itself hands that to its base and stretches the rest.
+Over and under a stretched base, StretchStackGapAboveMin is the gap to what is above it and
+StretchStackGapBelowMin the gap to what is below, as OpenType's `MATH` table defines them.
+MathML Core refers to those constants and names them the other way round; Chromium and the
+web platform tests (`underover-parameters-2`) use them as OpenType does, and Firefox neither.
 
 *Which layout.* An element is a row when it has not as many in-flow children as its layout asks for.
 `mmultiscripts` asks for a base, pairs of scripts, and at most one `mprescripts` with pairs after

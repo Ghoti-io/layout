@@ -53,13 +53,13 @@ GLAY_MathConstants plain() {
   c.lower_limit_baseline_drop_min = U(40);
   c.lower_limit_gap_min = U(9);
   c.stretch_stack_bottom_shift_down = U(35);
-  c.stretch_stack_gap_above_min = U(7);
+  c.stretch_stack_gap_below_min = U(7);
   c.underbar_vertical_gap = U(11);
   c.underbar_extra_descender = U(3);
   c.upper_limit_baseline_rise_min = U(30);
   c.upper_limit_gap_min = U(5);
   c.stretch_stack_top_shift_up = U(28);
-  c.stretch_stack_gap_below_min = U(4);
+  c.stretch_stack_gap_above_min = U(4);
   c.overbar_vertical_gap = U(13);
   c.overbar_extra_ascender = U(2);
   c.accent_base_height = U(58);
@@ -156,9 +156,10 @@ TEST(MathUnderOver, StretchStackBottomShiftDown) {
   EXPECT_EQ(px_of(o.under.inline_offset), 20);
 }
 
-TEST(MathUnderOver, StretchStackGapAboveMin) {
-  GLAY_MathConstants c = plain(); // "StretchStackGapAboveMin + the ascent of the munder underscript": 15 + 24
-  c.stretch_stack_gap_above_min = U(15);
+TEST(MathUnderOver, StretchStackGapBelowMin) {
+  // OpenType: the gap between the stretched element and the one below it. The underscript's ascent over it: 15 + 24.
+  GLAY_MathConstants c = plain();
+  c.stretch_stack_gap_below_min = U(15);
   EXPECT_EQ(-px_of(laid(children(&UNDER, nullptr, STRETCHY), c).under.rise), 15 + 39);
 }
 
@@ -260,9 +261,10 @@ TEST(MathUnderOver, StretchStackTopShiftUp) {
   EXPECT_EQ(px_of(o.box.ascent), 26 + 73);
 }
 
-TEST(MathUnderOver, StretchStackGapBelowMin) {
-  GLAY_MathConstants c = plain(); // "StretchStackGapBelowMin + the descent of the mover overscript": 25 + 6
-  c.stretch_stack_gap_below_min = U(25);
+TEST(MathUnderOver, StretchStackGapAboveMin) {
+  // OpenType: the gap between the stretched element and the one above it. The overscript's descent under it: 25 + 6.
+  GLAY_MathConstants c = plain();
+  c.stretch_stack_gap_above_min = U(25);
   EXPECT_EQ(px_of(laid(children(nullptr, &OVER, STRETCHY), c).over.rise), 45 + 31);
 }
 
@@ -415,7 +417,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
         shift = std::max(r(c.lower_limit_baseline_drop_min), r(c.lower_limit_gap_min) + r(under.ink_ascent));
       }
       else if (in.base_stretchy_inline) {
-        shift = std::max(r(c.stretch_stack_bottom_shift_down), r(c.stretch_stack_gap_above_min) + r(under.ink_ascent));
+        shift = std::max(r(c.stretch_stack_bottom_shift_down), r(c.stretch_stack_gap_below_min) + r(under.ink_ascent));
       }
       else {
         shift = (in.accent_under ? 0 : r(c.underbar_vertical_gap)) + r(under.ink_ascent);
@@ -434,7 +436,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
         shift = std::max(r(c.upper_limit_baseline_rise_min), r(c.upper_limit_gap_min) + r(over.ink_descent));
       }
       else if (in.base_stretchy_inline) {
-        shift = std::max(r(c.stretch_stack_top_shift_up), r(c.stretch_stack_gap_below_min) + r(over.ink_descent));
+        shift = std::max(r(c.stretch_stack_top_shift_up), r(c.stretch_stack_gap_above_min) + r(over.ink_descent));
       }
       else {
         shift = (in.accent ? std::max(r(c.accent_base_height) - r(b.ascent), 0.0) : r(c.overbar_vertical_gap)) + r(over.ink_descent);
