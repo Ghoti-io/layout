@@ -250,11 +250,8 @@ TEST(Paint, TheItemsOfAModeComeAfterItsText) {
       "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
   EXPECT_EQ(paint_items(body, sheet + "#m{position:relative}", ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}),
       "bg-o bg-after text-after (m bg-m bg-in bg-t text-in text-t mode0-m mode1-m m) (pos bg-pos pos)");
-  // A box of a formula is a stacking context of its own, but for a table's.
+  // A box of a formula is no stacking context: it is painted as the block it was above.
   GLAY_BoxMath math{};
-  EXPECT_EQ(paint_items(body, sheet, ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}, &math),
-      "bg-o bg-after text-after [m bg-m bg-in bg-t text-in text-t mode0-m mode1-m (pos bg-pos pos) m]");
-  math.element = GLAY_MATH_ELEMENT_TABLE;
   EXPECT_EQ(paint_items(body, sheet, ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}, &math),
       "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
   // Their rectangles are physical: from the right edge of a vertical-rl box, 100 wide and 50 high at 30.

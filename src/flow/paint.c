@@ -358,10 +358,9 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     if (positioned || b->item) {
       b->z = z_value(gmark_css_computed_root(style, p->z_index), &has_z);
     }
-    /* MathML Core, "Stacking contexts": "A MathML element with computed style display: block math or display: inline math
-       generates a new stacking context." An mtable's display is a table's. */
-    const GLAY_BoxMath * math = glay__box_math(box);
-    if (root_element || (math && math->element != GLAY_MATH_ELEMENT_TABLE) || glay__box_top(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
+    /* (A box of a formula is no context, though MathML Core says that it "generates a new stacking context": it says too that its
+       children are painted as blocks are, and in both pinned browsers a negative `z-index` goes behind it. design.md section 20.) */
+    if (root_element || glay__box_top(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
         effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
     }
