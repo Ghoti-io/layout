@@ -957,6 +957,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   l->leading = l->top_adjoins;
   l->trail_empty = SIZE_MAX;
   l->last_inflow = SIZE_MAX;
+  l->past_first = false;
   if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }

@@ -1702,6 +1702,12 @@ and the answer is a place in the exclusion space.
   higher, above the content box. The room it takes begins at the content box all the
   same, by rule 4 of §9.5.1, and lines and `clear` go by that. Both browsers do
   both. A float that waits below the last line is below its trimmed edge.
+- *A static position* of an inline-level box is beside the floats too, where a line
+  of no height would start, in a block that has no line as well
+  (`glay__block_static_room()`); that of a block-level box ignores them
+  (csswg-drafts 9991). Where floats cross and leave no room, a line goes
+  below them, and a static position is at the start of the content box (§10.3.7 lets
+  a user agent guess it; Chromium's).
 - *Cost.* Room, placement and taking back are each a search in the exclusion space's
   tree, counted in `GLAY_ContextStats::float_steps`. A test holds the count to linear
   growth, up to the tree's depth, in nine kinds of paragraph.

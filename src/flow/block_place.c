@@ -793,14 +793,14 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     }
     if (kind == GLAY_OOF_WAS_INLINE && l->data->inl) {
       GLAY_Oof * e = &l->oof.items[l->oof.count - 1];
-      GLAY_Unit pos;
-      if (!glay_unit_from_measure(glay__inline_static_offset(l->data->inl, glay__block_style_of(l->box), &l->flow, l->content_inline,
-                                      l->leading, &l->clamped),
+      GLAY_Unit start, pos, room = glay__block_static_room(l, at, &start);
+      if (!glay_unit_from_measure(glay__inline_static_offset(l->data->inl, glay__block_style_of(l->box), &l->flow, room, !l->past_first,
+                                      &l->clamped),
               &pos, &l->clamped)) {
         pos = glay_unit_zero();
         l->clamped = true;
       }
-      e->rect.offset.inline_offset = glay_unit_add(e->rect.offset.inline_offset, pos, &l->clamped);
+      e->rect.offset.inline_offset = glay_unit_add(start, pos, &l->clamped);
       e->rect.size.inline_size = glay_unit_zero();
     }
   }
@@ -1470,6 +1470,7 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
   unsigned sides = 0;
   GLAY_Result r;
+  l->past_first = true;
   if (glay_box_anonymous(l->child)) {
     l->last_inflow = SIZE_MAX;
     return GLAY_OK;

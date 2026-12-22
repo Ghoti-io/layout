@@ -673,6 +673,37 @@ bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box
   return false;
 }
 
+GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * start) {
+  BlockFloats * f = &l->floats;
+  GLAY_LogicalRect line = content_in_context(l);
+  GLAY_Unit from = line.offset.inline_offset, to = glay_unit_add(from, line.size.inline_size, &l->clamped);
+  GLAY_ExclusionRoom room;
+  *start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  band_add(l, at, at);
+  if (!f->space) {
+    return l->content_inline;
+  }
+  line.offset.block_offset = in_context(l, at);
+  if (l->leading && !f->settled) {
+    f->reads = true;
+    glay__block_estimate(l, line.offset.block_offset);
+  }
+  glay__exclusions_line_room(f->space, line.offset.block_offset, glay_unit_zero(), &room, NULL);
+  room.start = glay_unit_max_of(room.start, from);
+  room.end = glay_unit_min_of(room.end, to);
+  if (glay_unit_cmp(room.start, from) == 0 && glay_unit_cmp(room.end, to) == 0) {
+    return l->content_inline;
+  }
+  f->reads = true;
+  if (glay_unit_cmp(room.end, room.start) < 0) {
+    return l->content_inline; /* No room: at the start of the content box, as a paragraph's (inline_float.c). */
+  }
+  line.offset.inline_offset = room.start;
+  line.size.inline_size = glay_unit_sub(room.end, room.start, &l->clamped);
+  *start = glay__context_to_box(&f->frame, line, &l->clamped).offset.inline_offset;
+  return line.size.inline_size;
+}
+
 /* ---- the box's answer ---- */
 
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {

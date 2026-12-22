@@ -168,6 +168,7 @@ typedef struct BlockLocal {
   GLAY_Unit child_margin_end;
   GLAY_Unit child_used_start, child_used_end; /* the used values its inline margins answer there, `auto` ones solved */
   size_t last_inflow; /* the fragment child that is the last in-flow element box placed; SIZE_MAX for none */
+  bool past_first;    /* an in-flow child was placed, so a line would not be the box's first formatted one (CSS Pseudo 4) */
   GMARK_CSS_Flow flow;    /* the box's own (used) flow */
   bool orthogonal;        /* its inline axis is its containing block's block axis */
   GLAY_Unit inline_size;  /* border box */
@@ -576,6 +577,10 @@ GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats
 
 /** Whether `box` has a float among its children, or in its paragraph where it has one (`text`). */
 bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box, bool text);
+
+/** The room a line of no height has between the floats at block offset `at` of the box, which is what the static position of
+    an inline-level box is found in where no paragraph is: its size, and where it starts in the box. */
+GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * start);
 
 /** The content's block size with the box's floats in it, where the box begins a formatting context (CSS 2 §10.6.7). */
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content);

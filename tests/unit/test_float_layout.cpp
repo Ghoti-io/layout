@@ -223,6 +223,9 @@ TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
       {"<div class=b></div><div id=x></div><div>" + bfc + "</div>", root},
       {"<div class=b></div><div id=x></div><div><div><div>" + bfc + "</div></div></div>", root},
       {"<div class=b></div><div id=x></div><div><span id=t>X</span></div>", nullptr}, // text goes round it
+      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span></div>", nullptr}, // nor would it stand under it
+      {"<div class=b></div><div id=x></div><div style='padding-top:1px'><span id=t style='position:absolute'>X</span></div>", nullptr},
+      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span><div style='margin-top:3px'>Y</div></div>", nullptr},
       {"<div class=b></div><div id=x></div><div style='padding-top:29px'>" + bfc + "</div>", root},
       {"<div class=b></div><div id=x></div><div style='padding-top:30px'>" + bfc + "</div>", nullptr},
       // It would start at 0, and the margin inside takes it down to 48, beside the float at 50.

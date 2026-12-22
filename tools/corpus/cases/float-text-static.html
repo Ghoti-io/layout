@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-static</title>
+<meta name="spec" content="css2 9.5; css-inline-3 5.1; css2 10.6.4; css-writing-modes-4 2.2">
+<meta name="assert" content="The static position of an inline-level box beside floats, with a line and without one, and lines and static positions where floats cross and leave no room.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+i { float: left; width: 60px; height: 40px; }
+u { text-decoration: none; position: absolute; width: 5px; height: 5px; }
+.fl::first-line { letter-spacing: 1px; }
+.o { unicode-bidi: bidi-override; direction: rtl; }
+.tb { text-box: trim-both cap alphabetic; line-height: 40px; }
+</style>
+<!-- a static position after a last break, beside the float -->
+<div class="w"><div id=n171 class="t"><i id=n172></i><span id=n173>XX</span><br><u id=n174></u></div></div>
+<!-- a static position in a paragraph with no line, after its float -->
+<div class="w"><div id=n175 class="t"><b id=n176><i id=n177></i><u id=n178></u></b></div></div>
+<!-- the same, after a float before the paragraph -->
+<div class="w"><div id=n179 class="t"><i id=n180></i><div id=n181><b id=n182><u id=n183></u></b></div></div></div>
+<!-- the same, right to left -->
+<div class="w"><div id=n184 class="t" style="direction:rtl"><i id=n185 style="float:right"></i><div id=n186><b id=n187><u id=n188></u></b></div></div></div>
+<!-- a static position where there is no line at all, after a float -->
+<div class="w"><div id=n189 class="t"><i id=n190></i><u id=n191></u></div></div>
+<!-- the same, in a block beside a float of another -->
+<div class="w"><div id=n192 class="t"><i id=n193></i><div id=n194><u id=n195></u></div></div></div>
+<!-- the same, right to left -->
+<div class="w"><div id=n196 class="t" style="direction:rtl"><i id=n197 style="float:right"></i><u id=n198></u></div></div>
+<!-- the same, centered between two floats -->
+<div class="w"><div id=n199 class="t" style="text-align:center"><i id=n200></i><i id=n201 style="float:right;width:40px"></i><u id=n202></u></div></div>
+<!-- a float wider than its block lies over one of the other side: the lines after them go below both -->
+<div class="w"><div id=n203 class="t"><i id=n204 style="float:right;width:100px"></i><div style="width:50px"><i id=n205 style="width:150px"></i></div><span id=n206>XX</span></div></div>
+<!-- the same, and a box of no width -->
+<div class="w"><div id=n207 class="t"><i id=n208 style="float:right;width:100px"></i><div style="width:50px"><i id=n209 style="width:150px"></i></div><b id=n210 style="display:inline-block;width:0;height:20px"></b></div></div>
+<!-- the same, right to left -->
+<div class="w"><div id=n211 class="t" style="direction:rtl"><i id=n212 style="width:100px"></i><div style="width:50px"><i id=n213 style="float:right;width:150px"></i></div><b id=n214 style="display:inline-block;width:0;height:20px"></b></div></div>
+<!-- the same, and only a static position -->
+<div class="w"><div id=n215 class="t"><i id=n216 style="float:right;width:100px"></i><div style="width:50px"><i id=n217 style="width:150px"></i></div><u id=n218></u></div></div>
+<!-- the same, right to left -->
+<div class="w"><div id=n219 class="t" style="direction:rtl"><i id=n220 style="width:100px"></i><div style="width:50px"><i id=n221 style="float:right;width:150px"></i></div><u id=n222></u></div></div>
+<!-- the same, in a box of no text -->
+<div class="w"><div id=n223 class="t"><i id=n224 style="float:right;width:100px"></i><div style="width:50px"><i id=n225 style="width:150px"></i></div><b id=n226><u id=n227></u></b></div></div>
+<!-- a static position in a block whose margin comes later -->
+<div class="w"><div id=n228 class="t"><i id=n229 style="height:15px"></i><div id=n230><u id=n231></u><div id=n232 style="margin-top:30px;height:5px"></div></div></div></div>
+<!-- the same, and the float begins below -->
+<div class="w"><div id=n233 class="t"><div style="height:20px"></div><i id=n234 style="height:35px"></i><div id=n235 style="margin-top:-10px"><u id=n236></u><div id=n237 style="margin-top:20px;height:5px"></div></div></div></div>
+<!-- a static position after a block, beside the float, and one past its end -->
+<div class="w"><div id=n238 class="t"><i id=n239 style="height:15px"></i><div style="height:10px"></div><u id=n240></u><div style="height:10px"></div><u id=n241></u></div></div>
+<!-- a static position with an indent, in padding -->
+<div class="w"><div id=n242 class="t" style="padding:3px 4px 5px 7px;text-indent:11px"><i id=n243></i><u id=n244></u></div></div>
+<!-- the same, right to left, beside a float of the block before -->
+<div class="w"><div id=n245 class="t" style="direction:rtl"><i id=n246 style="float:right"></i><div id=n247 style="padding:3px 4px 5px 7px;text-indent:11px"><u id=n248></u></div></div></div>
+<!-- a static position with an indent, after a block, after an empty one, and after one that is out of flow -->
+<div class="w"><div id=n249 class="t" style="text-indent:11px"><div style="height:10px"></div><u id=n250></u></div><div id=n251 class="t" style="text-indent:11px"><div></div><u id=n252></u></div><div id=n253 class="t" style="text-indent:11px;padding-top:1px"><div></div><u id=n254></u></div><div id=n255 class="t" style="text-indent:11px;padding-top:1px"><u id=n256></u><u id=n257></u><div style="height:9px"></div><u id=n258></u></div></div>
+<!-- the same, hanging -->
+<div class="w"><div id=n259 class="t" style="text-indent:11px hanging;padding-top:1px"><u id=n260></u><div style="height:9px"></div><u id=n261></u></div></div>
