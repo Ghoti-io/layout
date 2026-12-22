@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-others</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1; css-position-3 3.1; css2 9.7">
+<meta name="assert" content="Relatively positioned floats, the static position of absolutely positioned boxes among floats, replaced floats, floated list items and other displays, and margin-trim, which does not trim a float.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+img { width: 30px; height: 20px; }
+.x { position: absolute; width: 5px; height: 5px; }
+</style>
+<div id=n1 class="r"><div id=n2 class="l" style="position:relative;top:5px;left:10%"></div><div id=n3 class="l"></div><div id=n4 class="c"></div></div>
+<div id=n5 class="r"><div id=n6 class="l"></div><div id=n7 class="x"></div><div id=n8 class="b" style="margin-top:12px"></div><div id=n9 class="x"></div><div id=n10 class="l"></div><div id=n11 class="x"></div><div id=n12 class="c"></div><div id=n13 class="x"></div></div>
+<div id=n14 class="r"><div id=n15 class="l" style="position:relative"><div id=n16 class="x" style="right:0;bottom:0"></div></div><div id=n17 class="l"><div id=n18 class="x" style="margin-left:9px"></div></div></div>
+<div id=n19 class="r"><img id=n20 style="float:left"><img id=n21 style="float:right;margin:3px;padding:2px"><img id=n22 style="float:left;width:50%;height:auto"><div id=n23 class="c"></div><img id=n24 style="display:block;clear:left"></div>
+<div id=n25 class="r"><div id=n26 class="l" style="display:inline"></div><div id=n27 class="l" style="display:inline-block;width:20px"></div><div id=n28 class="f" style="display:list-item;list-style:none"></div><div id=n29 class="c"></div></div>
+<div id=n30 class="r"><div id=n31 style="clear:left"></div><div id=n32 class="l"></div><div id=n33 style="display:flow-root;clear:left"><div id=n34 style="height:8px"></div></div><div id=n35 style="display:flex;clear:left"><div id=n36 style="width:8px;height:8px"></div></div><div id=n37 style="display:grid;clear:both"></div></div>
+<div id=n38 class="r"><div id=n39 style="margin-trim:block;padding:1px 0"><div id=n40 class="l" style="margin:6px 0"></div><div id=n41 class="b" style="margin:9px 0"></div><div id=n42 style="margin:4px 0"></div><div id=n43 class="f" style="margin:6px 0"></div></div></div>

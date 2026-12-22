@@ -15,12 +15,15 @@ MathML msubsup	8.10
 MathML msup	8.10
 MathML munder	8.10
 MathML munderover	8.10
+a float in a line clamp	7.F5
+a float in an intrinsic size	7.F4
+a formatting context beside a float	7.F4
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a frameset inside a ruby box	7.F5
+a table beside a float	7.T6
 a table of MathML	8.12
-clear	7.F2
 clear of page floats	7.Z4
 clear on a br	7.F3
 continue: discard	7.R1
@@ -34,10 +37,8 @@ display: table-footer-group	7.T3
 display: table-header-group	7.T3
 display: table-row	7.T3
 display: table-row-group	7.T3
-float	7.F2
 float in text	7.F3
 float on a box inside a ruby box	7.F5
-float on the root element	7.F2
 float: a page float	7.Z4
 float: footnote	7.Z5
 fragmentation of a block box	7.B1
@@ -60,6 +61,7 @@ layout of the caption of a table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T3
+text beside a float	7.F3
 text-align: a string (character alignment in a table column)	7.T7
 the rows of a table	7.T3
 visibility: collapse of a row or a column	7.T5

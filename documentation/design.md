@@ -118,8 +118,7 @@ where that is fixed, else its max size floored by its min, else indefinite; §12
 (`GLAY_Subgrid`; §14, "Subgrid"). Nothing else from outside the subtree may be
 read.
 
-Some members are there for layouts to come, and nothing sets them yet: whether
-the box's offset is settled or the parent's estimate (`bfc_settled`), a float's
+Some members are there for layouts to come, and nothing sets them yet: a float's
 outline (`GLAY_Exclusion::shape`), the contexts around the fragmentainer and
 what precedes the box in it, the point the box is to break at (`stop_at`), a
 table cell's halves of its collapsed borders (`GLAY_CellBorders`), the line
@@ -127,8 +126,8 @@ grid in force (`GLAY_LineGrid`), and the size a math operator is to be stretched
 to (`GLAY_MathStretch`).
 
 What comes back is the fragment and its **propagated outputs** (§5): the
-out-of-flow boxes whose containing block lies outside the subtree, the floats
-that extend past it, the margins collapsing through its block-end edge, its
+out-of-flow boxes whose containing block lies outside the subtree, the exclusion
+space as the subtree leaves it, the margins collapsing through its block-end edge, its
 baselines and scrollable overflow, whether a length saturated, and a break token
 if it did not finish. A mode keeps no state anywhere else.
 
@@ -1563,16 +1562,13 @@ anywhere.
   Their margins do not collapse with their children's. The root's margins never
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
-- Clearance and floats are slice 7.F2's. Until then a space's exclusions and its
-  margin strut on entry are not read ("Floats", below, is what is there), and a
-  float is refused by the layout that meets it: `float` in block layout (7.F2),
-  `float in text` in a paragraph (7.F3). The reporting form gives it no fragment. A
+- Floats and clearance are below ("Floats", "Floats in block layout"). A
   scroll container is an independent formatting context too ("Overflow",
   below), and so is a box with layout or paint containment ("Containment",
   below).
 
-**Floats** (7.F1; CSS 2 §9.5). What is built is the boxes, and the geometry,
-which no layout mode calls yet.
+**Floats** (CSS 2 §9.5). The boxes, and the geometry that block and inline layout
+both call.
 
 - *Its box* is an out-of-flow child of the box it is met in, a block container
   or an inline box alike (`GLAY_OOF_FLOAT`), as an absolutely positioned one is:
@@ -1618,6 +1614,54 @@ which no layout mode calls yet.
   `top` and `bottom` are the logical side at that edge.
 - A float's `auto` width is shrink-to-fit (§10.3.5) in the whole containing
   block: the floats beside it move it and do not narrow it.
+- The root element floats, in the initial containing block, as in Chromium and
+  as web-platform-tests has it (`float-root.html`). "User agents may treat float
+  as none on the root element" (§9.5.1), and Firefox does.
+
+**Floats in block layout** (`block_float.c`; CSS 2 §9.5, §8.3.1). A block container
+hands the exclusion space from child to child, and answers with the whole space
+as it leaves it, not only with the floats that reach past its end: a later
+float's place depends on the top of every one, and `clear` on every bottom.
+
+- *Where a box starts* is not known when its margins may still collapse with
+  those of its content. Its space says where the margins before it begin
+  (`margin_base`), what they are, and so where it would start if none were added
+  (`bfc_offset`, `bfc_settled` false). The first line, content box, clearance or
+  height that stops the collapsing settles it.
+- *An estimate, corrected once.* A float met before that is placed as if no
+  margin were added. If one is, the box stops where it settles, answers with its
+  start alone (`settled_only`), and its parent asks again with the start given.
+  A box that has itself placed floats at an estimate asks its first child for no
+  more than its start (`settle_only`), so that nothing is laid out only to be
+  discarded. A nest whose every level adds to the margins is then laid out a
+  bounded number of times for each level, not twice at each, and a test counts
+  it at 10, 20, 30 and 60 levels.
+- *Clearance* (§9.5.2) is there when the margins alone would leave the box's
+  border edge above the bottom of the floats it clears, nested boxes' margins
+  counted; the edge is then exactly at that bottom, which makes the clearance
+  negative where the margins would have reached further without collapsing. That
+  is the second of the two amounts the text allows, and what both browsers do. A float that
+  starts where the margins before the box end moves with them, so no margin
+  takes the box past it, and there is always clearance (`adjoining`). Clearance
+  separates the margins above from the box's own. An empty box with clearance
+  collapses its margins with what follows, and not with its parent's end margin.
+- *After a negative margin* the flow may be above the content box or an earlier
+  block, and a float's position is then "undefined" (§9.5.1). It goes where the
+  flow is, as in Chromium; in Firefox not above its containing block. Neither
+  keeps it below the tops of earlier blocks.
+- *`margin-trim`* does not trim a float's margins. Which margins at the block end
+  are discarded is known only when everything is placed; where a float came after
+  them, the box is laid out once more without them.
+- *A formatting context root* is as high as its floats (§10.6.7), those nested
+  in its descendants too.
+- *What an answer depends on.* A box with a float or `clear` in it, or beside a
+  float that reaches it, reads the exclusion space, its start and its margins
+  exactly. Any other says only that no float may reach its block positions
+  (`glay_deps_clear_band()`), and keeps its layout wherever that holds: a page
+  without floats lays out no more than it did before there were any.
+- *Refused by name*: a formatting context root beside a float, and a float in an
+  intrinsic size (7.F4); text beside a float and in a paragraph (7.F3); a float in
+  a line clamp (7.F5).
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`
@@ -1733,9 +1777,9 @@ tree without it is refused when it is made.
   pack in it, and take percentages of it. Chromium does so but for a column's
   main axis, where it takes the percentages and neither flexes nor packs, and
   the text of Flexbox 9.5 and 9.7 reads the used size in both.
-- The body fill's condition reads only what is built. `position`, `float` and
-  `column-span` are refused until their steps, which add their own conditions to
-  it.
+- The body fill's condition reads only what is built. A positioned or floated
+  body does not fill; `column-span` is refused until its step, which adds its
+  own condition.
 
 The HTML Standard's margin collapsing quirks are markup's: its quirks sheet and
 `substantial_siblings` decide the margins, and layout sees computed values.
@@ -4310,8 +4354,7 @@ automatic block size, its baselines or its scrollable overflow (CSS Overflow
 4: visually suppressed content "does not affect layout or otherwise extend the
 scrollable overflow area"; both pinned browsers count it, and the corpus
 rules the length the text gives).
-Floats are slice 7.F2's, and with them the clipping of a float in a line-clamp
-container. The
+A float in a line-clamp container is refused until 7.F5, which clips it. The
 automatic block size ends at the clamp point. When that is between two
 siblings the box before it is the last child that counts, and its block-end
 margin is a last child's: inside the container (CSS 2 §10.6.7), or collapsed

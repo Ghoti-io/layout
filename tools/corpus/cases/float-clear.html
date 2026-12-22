@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-clear</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1">
+<meta name="assert" content="Clearance puts a border edge at the outer bottom of the floats cleared, where the margins alone would leave it higher; it may be negative; it keeps the margins apart.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+</style>
+<div id=n1 class="r"><div id=n2 class="l"></div><div id=n3 class="f" style="height:50px"></div><div id=n4 class="b" style="clear:left"></div><div id=n5 class="b" style="clear:right"></div></div>
+<div id=n6 class="r"><div id=n7 class="l"></div><div id=n8 class="b" style="clear:right"></div><div id=n9 class="b" style="clear:left"></div></div>
+<div id=n10 class="r"><div id=n11 class="l"></div><div id=n12 class="b" style="clear:left;margin-top:10px"></div><div id=n13 class="b"></div></div>
+<div id=n14 class="r"><div id=n15 class="l"></div><div id=n16 class="b" style="clear:left;margin-top:50px"></div><div id=n17 class="b"></div></div>
+<div id=n18 class="r"><div id=n19 style="height:10px"></div><div id=n20 class="l"></div><div id=n21 class="b" style="clear:left;margin-top:20px"></div></div>
+<div id=n22 class="r"><div id=n23 style="height:10px"></div><div id=n24 class="l"></div><div id=n25 class="b" style="clear:left;margin-top:50px"></div></div>
+<div id=n26 class="r"><div id=n27 style="height:10px;margin-bottom:30px"></div><div id=n28 class="l" style="height:40px"></div><div id=n29 class="c" style="margin-top:50px"></div></div>
+<div id=n30 class="r"><div id=n31 style="height:10px;margin-bottom:30px"></div><div id=n32 class="l" style="height:15px"></div><div id=n33 class="c" style="margin-top:50px"></div></div>
+<div id=n34 class="r"><div id=n35 style="margin-bottom:30px"></div><div id=n36 class="l" style="height:40px"></div><div id=n37 class="c" style="margin-top:50px"></div></div>
+<div id=n38 class="r"><div id=n39 style="padding-top:1px"><div id=n40 style="margin-bottom:30px"></div><div id=n41 class="l" style="height:40px"></div><div id=n42 class="c" style="margin-top:50px"></div></div></div>
+<div id=n43 class="r"><div id=n44 class="l"></div><div id=n45 class="c" style="margin-top:-20px"></div><div id=n46 class="b"></div></div>
+<div id=n47 class="r"><div id=n48 class="l" style="margin-bottom:-50px"></div><div id=n49 class="b"></div><div id=n50 class="c"></div><div id=n51 class="c" style="margin-top:-5px"></div></div>
+<div id=n52 class="r"><div id=n53 style="height:10px"></div><div id=n54 class="l"></div><div id=n55 style="clear:left"><div id=n56 style="margin-top:15px;height:10px"></div></div></div>
+<div id=n57 class="r"><div id=n58 style="height:10px"></div><div id=n59 class="l"></div><div id=n60 style="clear:left"><div id=n61 style="margin-top:45px;height:10px"></div></div></div>
+<div id=n62 class="r"><div id=n63 style="height:10px"></div><div id=n64 class="l"></div><div id=n65 style="clear:left;margin-top:5px"><div id=n66 style="margin-top:-15px;height:10px"></div></div></div>
+<div id=n67 class="r"><div id=n68 class="l"></div><div id=n69 class="f" style="height:60px"></div><div id=n70><div id=n71 class="b" style="clear:left"></div><div id=n72 class="b" style="clear:right"></div></div><div id=n73 class="b"></div></div>
+<div id=n74 class="r"><div id=n75 class="l"></div><div id=n76 style="padding-top:5px;clear:left"><div id=n77 class="l" style="height:20px"></div><div id=n78 class="c"></div></div></div>
+<div id=n79 class="r"><div id=n80 class="l"></div><div id=n81 style="margin-top:20px"><div id=n82 class="c" style="margin-top:30px"></div></div><div id=n83 class="b"></div></div>
+<div id=n84 class="r"><div id=n85 style="height:10px"></div><div id=n86 class="l"></div><div id=n87 style="margin-top:20px"><div id=n88 style="margin-top:15px;height:0"></div><div id=n89 style="clear:left;margin-top:25px;height:10px"></div></div></div>
+<div id=n90 class="r"><div id=n91 style="height:10px"></div><div id=n92 class="l"></div><div id=n93 style="margin-top:50px"><div id=n94 style="clear:left;height:10px"></div></div></div>
+<div id=n95 class="r"><div id=n96 class="l"></div><div id=n97 class="l" style="clear:left"></div><div id=n98 class="f"></div><div id=n99 class="l" style="clear:right"></div><div id=n100 class="l"></div></div>
+<div id=n101 class="r"><div id=n102 class="l" style="height:0"></div><div id=n103 class="c" style="margin-top:20px"></div><div id=n104 class="l" style="height:0;margin-top:20px"></div><div id=n105 class="c" style="margin-top:10px"></div></div>
+<div id=n106 class="r"><div id=n107 style="height:10px"></div><div id=n108 class="l"></div><div id=n109 style="clear:both;height:10px;margin-bottom:12px"></div><div id=n110 class="b" style="margin-top:9px"></div></div>

@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-directions</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1; css-logical-1">
+<meta name="assert" content="A block of the other direction in a formatting context puts its own floats and clears by its own direction.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+.s { float: inline-start; width: 30px; height: 20px; }
+.e { float: inline-end; width: 20px; height: 25px; }
+</style>
+<div id=n1 class="r"><div id=n2 style="direction:rtl;width:150px;margin-right:20px"><div id=n3 class="s"></div><div id=n4 class="e"></div><div id=n5 class="b" style="clear:inline-start"></div></div><div id=n6 class="s"></div><div id=n7 class="e"></div><div id=n8 class="b" style="clear:inline-end"></div></div>
+<div id=n9 class="r"><div id=n10 style="direction:rtl"><div id=n11 class="l"></div><div id=n12 class="l" style="width:170px"></div><div id=n13 class="f" style="width:250px"></div></div></div>
+<div id=n14 class="r"><div id=n15 style="direction:rtl"><div id=n16 class="s"></div><div id=n17 style="direction:ltr;margin:0 10px 0 25px"><div id=n18 class="s"></div><div id=n19 class="e"></div><div id=n20 class="b" style="clear:inline-start"></div></div></div><div id=n21 class="s"></div></div>

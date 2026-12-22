@@ -445,6 +445,7 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value); /* (its margins) */
     }
   }
+  deps.intrinsic_float = l->intrinsic_float;
   const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
   if (r == GLAY_OK && l->grid) {
     glay__measure_result_set_asks(*out, glay__subgrid_asks_ref(glay__grid_asks(l->grid)));
@@ -649,12 +650,14 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
+      l->intrinsic_float = glay__block_has_float(data, glay_step_box(step), true);
       if ((r = glay__block_atoms_find(data, step, l, error)) != GLAY_OK) {
         return r;
       }
       l->child = NULL;
     }
     else {
+      l->intrinsic_float = glay__block_has_float(data, glay_step_box(step), false);
       l->child = glay__block_in_flow(glay_box_first_child(glay_step_box(step)));
     }
   }

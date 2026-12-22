@@ -33,6 +33,7 @@
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
 #include "block_internal.h"
+#include "float_internal.h"
 #include "inline_internal.h"
 
 #include <stdint.h>
@@ -52,6 +53,7 @@ typedef struct ViewportLocal {
   /* The viewport's overflow (CSS Overflow 3, 3.3), its scrollbars shown and their gutters, and the initial containing
      block, which is its scrollport: the viewport less the gutters. */
   GLAY_OverflowUsed ov;
+  bool intrinsic_float; /* as BlockLocal has it: of the root, and of what the initial containing block lays out */
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
   GLAY_LogicalSize icb;
@@ -87,8 +89,8 @@ static GLAY_Result viewport_refuse(void * user, const GLAY_Box * box, const char
 
 /* The viewport's answer reads the whole environment and the flow, which every space below it is made from. */
 static void viewport_absorb(void * user, const GLAY_Dependencies * deps) {
-  (void)user;
-  (void)deps;
+  ViewportLocal * l = (ViewportLocal *)user;
+  l->intrinsic_float = l->intrinsic_float || deps->intrinsic_float;
 }
 
 static GLAY_Result viewport_took(void * user, const GLAY_LayoutResult * res, GLAY_Error * error) {
@@ -132,8 +134,9 @@ static void viewport_icb(ViewportLocal * l, const GLAY_Environment * env) {
 
 /* Ask for the root: its layout in the initial containing block, or first its measure when an intrinsic keyword in its
    inline size reads it (`have` its sizes once measured). */
-static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box * root,
+static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box * root,
     const GLAY_Intrinsic * have, GLAY_Error * error) {
+  const GLAY_FlowProps * props = vd->props;
   const GMARK_CSS_Computed_Style * rs = glay__block_style_of(root);
   uint32_t * state = glay_step_state(step);
   GLAY_InlineUsed used;
@@ -141,7 +144,8 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   GLAY_Size block, inl;
   GLAY_AlignPosition at;
   GLAY_AlignSafety safety;
-  bool needs = false, fit;
+  bool needs = false, fit, floats;
+  GLAY_ExclusionSide side = GLAY_EXCLUSION_INLINE_START;
   GLAY_Result r;
   if (!rs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box has no style", NULL);
@@ -171,6 +175,12 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
       return r;
     }
   }
+  /* A root that floats is as wide as its content (CSS 2 §10.3.5), and nothing aligns it. */
+  floats = vd->inl && glay__float_side(gmark_css_computed_root(rs, vd->inl->p.float_), &l->flow, &side);
+  if (floats) {
+    at = GLAY_ALIGN_NORMAL;
+    fit = true;
+  }
   if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, fit, have, NULL, &used, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -185,6 +195,25 @@ static GLAY_Result viewport_ask(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   if (at != GLAY_ALIGN_NORMAL) {
     used.margin_start = glay__block_justify(at, safety, l->icb.inline_size, is, ie, used.border_box, &l->clamped);
+  }
+  if (floats) {
+    /* The only float of its formatting context, at the start of the initial containing block (§9.5.1). */
+    GLAY_LogicalOffset origin = {glay_unit_zero(), glay_unit_zero()};
+    GLAY_ContextFrame frame = glay__context_frame(&l->flow, origin, l->icb.inline_size);
+    GLAY_FloatPlace place;
+    GLAY_Exclusion put;
+    GLAY_Edges margins;
+    memset(&margins, 0, sizeof margins);
+    margins.inline_start = is.value; /* (`auto` is 0) */
+    margins.inline_end = ie.value;
+    memset(&place, 0, sizeof place);
+    place.side = side;
+    place.inline_end = l->icb.inline_size;
+    place.size.inline_size = used.border_box;
+    place.size = glay__float_margin_box(place.size, &margins, &l->clamped);
+    glay__float_position(NULL, &place, &put, NULL, &l->clamped);
+    used.margin_start = glay__float_border_offset(glay__context_to_box(&frame, put.rect, &l->clamped).offset, &margins, &l->clamped)
+                            .inline_offset;
   }
   /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
   l->root_at.inline_offset = used.margin_start;
@@ -404,7 +433,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         }
       }
       else {
-        return viewport_ask(props, step, l, root, NULL, error);
+        return viewport_ask(vd, step, l, root, NULL, error);
       }
     }
   }
@@ -417,10 +446,11 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box answered a measure with no sizes", NULL);
     }
+    viewport_absorb(l, glay_measure_result_deps(res));
     sizes.min_content = glay_measure_result_min_content(res);
     sizes.max_content = glay_measure_result_max_content(res);
     l->clamped = l->clamped || glay_measure_result_clamped(res);
-    return viewport_ask(props, step, l, root, &sizes, error);
+    return viewport_ask(vd, step, l, root, &sizes, error);
   }
   if (*state == 1 && !l->solving) {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
@@ -523,7 +553,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       }
       viewport_icb(l, env);
       if (!l->positioned_root) {
-        return viewport_ask(props, step, l, root, NULL, error);
+        return viewport_ask(vd, step, l, root, NULL, error);
       }
       /* The positioned root again, as the first box of the narrower block. */
       if ((r = viewport_positioned_root(vd, l, root, env, error)) != GLAY_OK) {
@@ -572,6 +602,12 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
+    }
+    if (l->intrinsic_float && (r = viewport_refuse(l, root, "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) {
+      glay_fragment_unref(frag);
+      viewport_free(l);
+      *local = NULL;
+      return r;
     }
     outputs.refusals = l->refusals;
     outputs.refusal_count = l->refusal_count;

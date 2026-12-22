@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-clear-empty</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1">
+<meta name="assert" content="An empty box with clearance: its margins collapse together and with those that follow, but not with its parent's end margin.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+.p { margin-bottom: 40px; }
+.q { margin: 10px 0 20px; clear: both; }
+</style>
+<div id=n1 class="r"><div id=n2 class="l"></div><div id=n3 class="q"></div><div id=n4 class="b"></div></div>
+<div id=n5 class="r"><div id=n6 class="l"></div><div id=n7 class="q"></div><div id=n8 class="b" style="margin-top:35px"></div></div>
+<div id=n9 class="r"><div id=n10 class="l"></div><div id=n11 class="q"></div><div id=n12 class="b" style="margin-top:-15px"></div></div>
+<div id=n13 class="r"><div id=n14 class="l"></div><div id=n15 class="q"></div><div id=n16 style="margin:8px 0 27px"></div><div id=n17 class="b"></div></div>
+<div id=n18 class="r"><div id=n19 class="p"><div id=n20 class="l"></div><div id=n21 class="q"></div></div><div id=n22 class="b"></div></div>
+<div id=n23 class="r"><div id=n24 class="p"><div id=n25 class="l"></div><div id=n26 class="q"></div><div id=n27 style="margin:50px 0"></div></div><div id=n28 class="b"></div></div>
+<div id=n29 class="r"><div id=n30 class="p"><div id=n31 class="l"></div><div id=n32 class="c" style="margin-bottom:25px"></div></div><div id=n33 class="b"></div></div>
+<div id=n34 class="r"><div id=n35 class="p"><div id=n36 class="l"></div><div id=n37 class="c" style="margin-bottom:45px"></div></div><div id=n38 class="b"></div></div>
+<div id=n39 class="r"><div id=n40 class="p"><div id=n41 class="l"></div><div id=n42 style="clear:both"></div></div><div id=n43 class="b"></div></div>
+<div id=n44 class="r"><div id=n45 class="p"><div id=n46 class="l"></div><div id=n47 style="clear:both;margin-top:-10px"></div></div><div id=n48 class="b"></div></div>
+<div id=n49 class="r"><div id=n50 style="height:10px"></div><div id=n51 class="p"><div id=n52 class="l"></div><div id=n53 class="q"></div></div><div id=n54 class="b" style="margin-top:60px"></div></div>
+<div id=n55 class="r"><div id=n56 style="height:10px"></div><div id=n57 class="l"></div><div id=n58 class="q"></div><div id=n59 class="b"></div></div>
+<div id=n60 class="r"><div id=n61 style="height:10px"></div><div id=n62 class="l"></div><div id=n63 style="clear:both;margin:50px 0 20px"></div><div id=n64 class="b"></div></div>
+<div id=n65 class="r"><div id=n66 style="height:10px"></div><div id=n67 class="l"></div><div id=n68 style="clear:both;margin:20px 0 50px"></div><div id=n69 class="b"></div></div>
+<div id=n70 class="r"><div id=n71 style="height:10px"></div><div id=n72 class="l"></div><div id=n73 style="clear:both;margin-top:5px"><div id=n74 style="margin:12px 0 22px"></div></div><div id=n75 class="b"></div></div>
+<div id=n76 class="r"><div id=n77 class="l"></div><div id=n78 class="q"></div><div id=n79 class="l"></div><div id=n80 class="q"></div><div id=n81 class="b"></div></div>
+<div id=n82 class="r"><div id=n83 class="p" style="padding-bottom:3px"><div id=n84 class="l"></div><div id=n85 class="q"></div></div><div id=n86 class="b"></div></div>
+<div id=n87 class="r"><div id=n88 class="p" style="height:5px"><div id=n89 class="l"></div><div id=n90 class="q"></div></div><div id=n91 class="b"></div></div>
+<div id=n92 class="r"><div id=n93 class="p" style="min-height:5px"><div id=n94 class="l"></div><div id=n95 class="q"></div></div><div id=n96 class="b"></div></div>

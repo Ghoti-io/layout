@@ -31,12 +31,12 @@
  * **Margins collapse by struts, relative to the parent (§8.3.1).** A box reports the margins of its content
  * that collapse through its block-start edge and through its block-end edge, and whether its own two margins
  * collapse together. Its own margins are its parent's to add, so a box's result does not depend on the margins
- * above it, and a sibling's margin change does not invalidate it. With no floats and no clearance (7.F2), where
- * a box's border box lands in its formatting context changes nothing inside it, so the space's BFC offset and
- * margin strut are not read here; 7.F2 reads them, and reports that it does.
+ * above it, and a sibling's margin change does not invalidate it. Where its border box lands in its formatting
+ * context changes nothing inside it unless a float is there: block_float.c reads the space's BFC offset, margin strut
+ * and floats, and reports that it does only for a box that has a float or `clear` in it or a float beside it.
  *
- * Its parts (block_internal.h): block_place.c asks for the children and places them, block_measure.c finds the intrinsic
- * sizes, and viewport.c is the initial containing block.
+ * Its parts (block_internal.h): block_place.c asks for the children and places them, block_float.c places floats and finds
+ * clearance, block_measure.c finds the intrinsic sizes, and viewport.c is the initial containing block.
  */
 
 #include <ghoti.io/layout/macros.h>
@@ -160,6 +160,7 @@ GLAY_Unit glay__block_content_block_start(BlockLocal * l) {
 void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
+    glay__block_floats_free(a, l);
     glay__flex_free(a, l->flex);
     glay__grid_free(a, l->grid);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
@@ -287,6 +288,7 @@ void glay__block_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   if (glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT)) {
     l->reads_environment = true;
   }
+  l->intrinsic_float = l->intrinsic_float || deps->intrinsic_float;
   /* The scrollport its children's spaces carry is the space's, passed on, unless this box is a scroll container, whose
      own is of its style alone (lengths, its padding, border and gutters). */
   if (glay_deps_has(deps, GLAY_FIELD_SCROLLPORT) && !l->ov.scroll) {
@@ -943,6 +945,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }
+  if (!measuring) {
+    glay__block_floats_begin(step, l);
+  }
   return GLAY_OK;
 }
 
@@ -1428,6 +1433,13 @@ static GLAY_Unit align_content(BlockLocal * l, GLAY_Unit block_size, GLAY_Unit s
   return shift;
 }
 
+/* Whether child fragment `i` is a float, whose margins collapse with none and are never trimmed. */
+static bool child_floats(BlockLocal * l, size_t i) {
+  GLAY_LogicalOffset at;
+  const GLAY_Box * b = glay_fragment_box(glay__fragment_builder_child(l->builder, i, &at));
+  return b && glay__box_floats(b);
+}
+
 /* The box's size, its content placed in it: what finish() does before the out-of-flow boxes the box contains. */
 static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   GLAY_LayoutOutputs outputs;
@@ -1436,6 +1448,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   bool end_adjoins, empty_zero;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
+  if (glay__block_tail_trims(l)) {
+    return GLAY_OK;
+  }
   if (l->clamp_found) {
     /* CSS Overflow 4: "If a block container contains a clamp point, within itself or in any of its descendants, its
        automatic block size will not take into account any visually suppressed boxes", and its baselines are determined
@@ -1474,12 +1489,19 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       size_t n = glay__fragment_builder_child_count(l->builder);
       GMARK_CSS_Side bs = gmark_css_flow_block_side(&l->flow, false), be = gmark_css_flow_block_side(&l->flow, true);
       if (l->trail_empty != SIZE_MAX) {
+        size_t last = l->trail_empty;
         for (size_t i = l->trail_empty; i < n; i++) {
+          if (child_floats(l, i)) {
+            continue;
+          }
           glay__fragment_builder_trim_child_margin(l->builder, i, bs);
           glay__fragment_builder_trim_child_margin(l->builder, i, be);
         }
-        if (l->trail_empty) {
-          glay__fragment_builder_trim_child_margin(l->builder, l->trail_empty - 1, be);
+        while (last && child_floats(l, last - 1)) {
+          last--;
+        }
+        if (last) {
+          glay__fragment_builder_trim_child_margin(l->builder, last - 1, be);
         }
       }
       else if (l->last_inflow != SIZE_MAX) {
@@ -1490,7 +1512,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       GLAY_Unit moved = glay_unit_add(end, l->trail_margin, &l->clamped);
       l->inflow_block_end = glay_unit_max_of(l->trail_reach, moved);
       for (size_t i = l->trail_empty; i < glay__fragment_builder_child_count(l->builder); i++) {
-        glay__fragment_builder_set_child_block_offset(l->builder, i, end);
+        if (!child_floats(l, i)) {
+          glay__fragment_builder_set_child_block_offset(l->builder, i, end);
+        }
       }
     }
   }
@@ -1517,6 +1541,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
        collapses with its block-start margin. */
     outputs.start_margin_strut = l->strut;
     content = glay_unit_zero();
+    if (!glay__block_settle(l, &l->strut)) {
+      return GLAY_OK;
+    }
   }
   else {
     outputs.start_margin_strut = l->leading_strut;
@@ -1525,7 +1552,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
        changes the tentative auto height applies the rules again with that value as the computed height,
        which is then not 'auto': the margin stays inside, and the height is that value whatever it holds.
        Both pinned browsers agree (the corpus's collapse-min-height-last-child). */
-    if (end_adjoins && l->height_auto) {
+    if (end_adjoins && l->height_auto && !l->floats.end_held) {
       /* A calc-size() on the automatic height that changes it is a min or max that does (CSS Sizing 4, 7: the basis
          behaves as `auto` "for all purposes except resolution", and the resolved height is not the content's). */
       GLAY_Unit tentative = glay_unit_max_of(l->pos, glay_unit_zero()), clamped;
@@ -1551,6 +1578,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       content = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
     }
   }
+  content = glay__block_floats_end(l, content);
   /* The alignment subject is the content as laid out, whatever size containment sizes the box as. */
   subject = glay_unit_max_of(content, glay_unit_zero());
   if (l->contain_block && !outputs.collapsed_through) {
@@ -1638,6 +1666,86 @@ static GLAY_Result suppress_skipped(BlockLocal * l, const GLAY_Box * box, GLAY_E
   return GLAY_OK;
 }
 
+/* What an answer read: the box's used inline size, the two percentage bases, and the flow (design.md §4). */
+static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, const BlockLocal * l, GLAY_Dependencies * deps) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  glay_deps_init(deps);
+  glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_FIXED_BLOCK : GLAY_FIELD_FIXED_INLINE,
+      l->orthogonal ? space->fixed_block.value : space->fixed_inline.value);
+  if (l->orthogonal) {
+    /* Whether its parent stretches it (glay__block_begin()). */
+    glay_deps_exact(deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
+  }
+  glay_deps_exact(deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
+  glay_deps_exact(deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
+  glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  if (data->embedded) {
+    glay_deps_exact(deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
+  }
+  if (glay__box_abspos(glay_step_box(step))) {
+    /* Whether its containing block stretches it (glay__block_begin()). */
+    glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
+        l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
+  }
+  if (l->flex_item) {
+    /* Whether its flex container imposes a block size, and how (glay__block_begin()). */
+    glay_deps_exact(deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
+    glay_deps_exact(deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
+    glay_deps_exact(deps, GLAY_FIELD_BASELINE_SHIM, glay_unit_zero());
+  }
+  if (l->grid && glay__grid_reads_subgrid(l->grid)) {
+    glay_deps_exact(deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
+  }
+  if (l->grid && glay__grid_reads_content_inline(l->grid)) {
+    glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
+  }
+  if (l->fill || l->reads_available) {
+    glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
+        l->orthogonal ? space->available_inline.value : space->available_block.value);
+  }
+  if (l->reads_environment) {
+    glay_deps_exact(deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
+  }
+  if (l->reads_scrollport) {
+    glay_deps_exact(deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
+  }
+  /* Whether a clamp counts through it, and how much of it is left, decides which of its content is suppressed and what
+     it reports: every answer read it, the zeroed one included. */
+  glay_deps_exact(deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
+  if (!l->independent && !l->group_own) {
+    glay_deps_exact(deps, GLAY_FIELD_TEXT_GROUP, glay_unit_zero());
+  }
+}
+
+/* The answer of a box that settled where it starts and stopped there (BlockFloats::stopped): no content, and the start. */
+static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
+    GLAY_Error * error) {
+  GLAY_LayoutOutputs outputs;
+  GLAY_Dependencies deps;
+  GLAY_FragmentBuilder * b = NULL;
+  GLAY_Fragment * frag = NULL;
+  GLAY_LogicalSize size = {l->inline_size, glay_unit_zero()};
+  GLAY_Result r;
+  memset(&outputs, 0, sizeof outputs);
+  outputs.settled_only = true;
+  outputs.start_margin_strut = l->floats.stopped_strut;
+  if ((r = glay_fragment_builder_create(l->allocator, glay_step_box(step), &l->flow, &b, error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = glay_fragment_builder_set_size(b, size, error)) != GLAY_OK) {
+    glay_fragment_builder_discard(b);
+    return r;
+  }
+  if ((r = glay_fragment_builder_finish(b, &frag, error)) != GLAY_OK) {
+    return r;
+  }
+  answer_reads(data, step, l, &deps);
+  glay__block_floats_answer(l, glay_step_space(step), &outputs, &deps);
+  r = glay_layout_result_create(l->allocator, frag, &outputs, &deps, glay_step_space(step), out, error);
+  glay_fragment_unref(frag);
+  return r;
+}
+
 static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     bool * again, bool * waiting, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -1651,7 +1759,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   *again = false;
   *waiting = false;
   if (!l->finishing && ((r = finish_size(data, step, l, error)) != GLAY_OK || !l->finishing)) {
-    return r; /* or a line-clamp container's next pass */
+    return r; /* or a line-clamp container's next pass, or its floats' */
   }
   if (l->oof.count &&
       ((r = glay__oof_run(&l->solve, step, l->builder, &l->oof, waiting, error)) != GLAY_OK || *waiting)) {
@@ -1719,59 +1827,20 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     a->free_fn(a->ctx, escaped);
     return r;
   }
+  if (l->intrinsic_float &&
+      (r = glay__block_refusal_add(a, l, l->box, "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) {
+    glay_fragment_unref(frag);
+    a->free_fn(a->ctx, escaped);
+    return r;
+  }
   outputs.refusals = l->refusals;
   outputs.refusal_count = l->refusal_count;
   if (!l->independent && l->has_line_room) {
     outputs.has_line_room = true;
     outputs.line_room = l->line_room;
   }
-  /* What this answer read: its used inline size, the two percentage bases, and the flow (design.md §4). */
-  glay_deps_init(&deps);
-  glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_BLOCK : GLAY_FIELD_FIXED_INLINE,
-      l->orthogonal ? space->fixed_block.value : space->fixed_inline.value);
-  if (l->orthogonal) {
-    /* Whether its parent stretches it (glay__block_begin()). */
-    glay_deps_exact(&deps, GLAY_FIELD_FIXED_INLINE, space->fixed_inline.value);
-  }
-  glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
-  glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
-  glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
-  if (data->embedded) {
-    glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
-  }
-  if (glay__box_abspos(glay_step_box(step))) {
-    /* Whether its containing block stretches it (glay__block_begin()). */
-    glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
-        l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
-  }
-  if (l->flex_item) {
-    /* Whether its flex container imposes a block size, and how (glay__block_begin()). */
-    glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
-    glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
-    glay_deps_exact(&deps, GLAY_FIELD_BASELINE_SHIM, glay_unit_zero());
-  }
-  if (l->grid && glay__grid_reads_subgrid(l->grid)) {
-    glay_deps_exact(&deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
-  }
-  if (l->grid && glay__grid_reads_content_inline(l->grid)) {
-    glay_deps_exact(&deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
-  }
-  if (l->fill || l->reads_available) {
-    glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
-        l->orthogonal ? space->available_inline.value : space->available_block.value);
-  }
-  if (l->reads_environment) {
-    glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
-  }
-  if (l->reads_scrollport) {
-    glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
-  }
-  /* Whether a clamp counts through it, and how much of it is left, decides which of its content is suppressed and what
-     it reports: every answer read it, the zeroed one included. */
-  glay_deps_exact(&deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
-  if (!l->independent && !l->group_own) {
-    glay_deps_exact(&deps, GLAY_FIELD_TEXT_GROUP, glay_unit_zero());
-  }
+  answer_reads(data, step, l, &deps);
+  glay__block_floats_answer(l, space, &outputs, &deps);
   r = glay_layout_result_create(a, frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
   a->free_fn(a->ctx, escaped);
@@ -2280,7 +2349,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       return r;
     }
   }
-  else if (*state == 2) {
+  else if (*state == 2 || *state == BLOCK_FLOAT_MEASURED) {
     /* The child's min-content and max-content sizes, which its inline size reads: now it can be asked for. */
     const GLAY_MeasureResult * res = glay_step_child_measure(step);
     if (!res) {
@@ -2292,7 +2361,17 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     l->child_automatic = glay__measure_result_table_automatic(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
-    return glay__block_ask_child(data->props, step, l, error);
+    if (*state == BLOCK_FLOAT_MEASURED) {
+      return glay__block_float_ask(data, step, l, l->child, error);
+    }
+    if ((r = glay__block_ask_child(data->props, step, l, error)) != GLAY_OK || !l->floats.stopped) {
+      return r;
+    }
+  }
+  else if (*state == BLOCK_FLOAT_LAID_OUT) {
+    if ((r = glay__block_float_laid_out(data, step, l, error)) != GLAY_OK) {
+      return r;
+    }
   }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
@@ -2307,7 +2386,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     else if ((r = glay__block_place(l, res, error)) != GLAY_OK) {
       return r;
     }
-    else {
+    else if (!l->floats.again && !l->floats.stopped) {
     l->child_sized = false;
     if ((r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
       return r;
@@ -2321,6 +2400,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   for (;;) {
     GLAY_LayoutResult * out = NULL;
     bool again = false;
+    if (l->floats.stopped) {
+      goto stopped;
+    }
     if (l->finishing) {
       /* Its content is placed: only the out-of-flow boxes remain. */
     }
@@ -2348,6 +2430,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       if (l->atom < l->atom_count) {
         return glay__block_atom_ask(data, step, l, error);
       }
+      if (l->floats.at < l->floats.count) {
+        return glay__block_float_ask(data, step, l, l->floats.text[l->floats.at].box, error);
+      }
       if (l->reads_columns && !l->columns_found) {
         if ((r = glay__block_columns_find(data, step, l, l->content_inline, 0, error)) != GLAY_OK) {
           return r;
@@ -2358,28 +2443,37 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         return r;
       }
     }
-    else if (l->child) {
-      return glay__block_ask_child(data->props, step, l, error);
+    else if (l->child && glay__box_floats(l->child)) {
+      return glay__block_float_ask(data, step, l, l->child, error);
     }
-    if (data->math && !l->math && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
+    else if (l->child) {
+      if ((r = glay__block_ask_child(data->props, step, l, error)) != GLAY_OK || !l->floats.stopped) {
+        return r;
+      }
+    }
+    if (!l->floats.stopped && data->math && !l->math && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
       return r;
     }
-    {
+    if (!l->floats.stopped) {
       bool boxes = false;
       r = finish(data, step, l, &out, &again, &boxes, error);
       if (r == GLAY_OK && boxes) {
         return GLAY_OK;
       }
     }
-    if (r == GLAY_OK && !again && !l->clamp_again && l->group_own && !l->group_found && l->has_line_room &&
-        glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
+stopped:
+    if (l->floats.stopped) {
+      r = finish_stopped(data, step, l, &out, error);
+    }
+    if (r == GLAY_OK && !l->floats.stopped && !again && !l->clamp_again && !l->floats.trim_again && l->group_own &&
+        !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
       glay_layout_result_unref(out);
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again)) {
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
@@ -2387,6 +2481,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       bool group_found = l->group_found || l->group_again;
       GLAY_Unit group_space = l->group_again ? l->line_room : l->group.space;
       ClampSearch search = l->search;
+      const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
       if (again || l->group_again) {
         memset(&search, 0, sizeof search);
       }
@@ -2399,6 +2494,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
       l->search = search;
+      l->floats.trim_from = trim_from;
       l->group_found = group_found;
       l->group.space = group_space;
       *local = l;

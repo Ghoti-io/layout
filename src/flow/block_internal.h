@@ -22,7 +22,8 @@
  * @file
  *
  * The block formatting context as its files share it (design.md §12). block.c lays a block container out and sizes it;
- * block_place.c asks for its children, places them and lays its inline formatting context out; block_measure.c finds its
+ * block_place.c asks for its children, places them and lays its inline formatting context out; block_float.c has its
+ * floats and clearance; block_measure.c finds its
  * min-content and max-content sizes; viewport.c is the initial containing block.
  */
 
@@ -38,6 +39,7 @@
 #include "../core/fragment_internal.h"
 #include "flex.h"
 #include "grid.h"
+#include "float_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
@@ -67,6 +69,55 @@ typedef struct ClampSearch {
   bool linear;
   uint32_t lo, hi, next;
 } ClampSearch;
+
+/** A child as it was asked for: where its border box starts in the block formatting context (glay__block_child_floats()). */
+typedef struct BlockAsk {
+  GLAY_Unit base;          /* where the margins of `strut` begin */
+  GLAY_MarginStrut strut;  /* the margins before the child, its own block-start margin among them */
+  bool has_clear;          /* it starts no higher than `clear_to`: its own clearance (`own_clear`) or that of a box it starts */
+  bool own_clear;
+  GLAY_Unit clear_to;
+  bool settled;            /* it was told that it starts at `top` */
+  bool cleared;            /* it has clearance: its margins do not join those before it */
+  GLAY_Unit top;           /* where it starts, once its answer is read */
+  GLAY_Unit at;            /* that as a block offset in this box */
+} BlockAsk;
+
+/** What a box knows of the floats round it and in it (block_float.c). */
+typedef struct BlockFloats {
+  GLAY_ExclusionSpace * space; /* every float so far; a reference */
+  GLAY_ContextFrame frame;     /* the box in its block formatting context */
+  GLAY_FloatState state;       /* its space's, and the margins that begin at its `margin_base` */
+  GLAY_MarginStrut given;
+  bool settled;                /* the box's block start is known, and is `top`; else margins to come may move it */
+  GLAY_Unit top;
+  bool stopped;                /* the box settled its start and goes no further: its parent asks again, with it settled */
+  GLAY_MarginStrut stopped_strut; /* the margins of its content that joined its own until then */
+  /* While the start is not settled: the start its floats were placed for, or that there was more than one. */
+  bool has_estimate, estimates_differ;
+  GLAY_Unit estimate;
+  unsigned adjoining;          /* the sides (GLAY_EXCLUSION_SIDE_*) with a float that starts where the box does, and moves with its margins */
+  bool reads;                  /* the answer depends on the space exactly */
+  bool has_band;               /* else on no float being in this band of block offsets in the box */
+  GLAY_Unit band_from, band_to;
+  bool end_held;               /* the last child has clearance and collapsed through: its margins do not join the box's own end */
+  /* `margin-trim` at the end discards the margins after the last content, which is known when all is placed. `tail`: the first
+     box after the last content so far, with `tail_floats` floats before it. `trim_from`: where the box, laid out again,
+     takes no more margins. */
+  const GLAY_Box * tail;
+  size_t tail_floats;
+  const GLAY_Box * trim_from;
+  bool trimming, trim_again;
+  BlockAsk ask;
+  bool again;                  /* the child is to be laid out again, with its start settled */
+  /* A paragraph's floats, each laid out (its result held) before the paragraph is; `at` is the one being asked for. */
+  GLAY_InlineFloat * text;
+  GLAY_LayoutResult ** held;
+  size_t count, at;
+} BlockFloats;
+
+/** Steps of a block box (glay_step_state()) that block_float.c asks in. */
+enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11 };
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
@@ -176,6 +227,8 @@ typedef struct BlockLocal {
   bool math;
   struct GLAY_MathKid * kids;
   GLAY_MathMetrics math_content;
+  BlockFloats floats;
+  bool intrinsic_float; /* a size of the content that something here used leaves a float out (GLAY_Dependencies::intrinsic_float) */
   /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
      principal box once the first line box's baseline is known. */
   const GLAY_Box * marker;
@@ -463,6 +516,64 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
 
 /** Place the child whose answer this is (§8.3.1). */
 GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** The space a replaced child or float of this box is sized in, whatever its own writing mode. */
+GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l);
+
+/* ---- block_float.c ---- */
+
+/** Read where the box starts and the floats before it from its space, once glay__block_begin() has its edges. A box asked
+    only for its start may be `floats.stopped` then. */
+void glay__block_floats_begin(GLAY_ModeStep * step, BlockLocal * l);
+void glay__block_floats_free(const GLAY_Allocator * a, BlockLocal * l);
+
+/** Something that stops margins collapsing through the box's start is met, `inside` being the margins of its content that
+    join its own: its start is settled. False, with `floats.stopped`, where the box goes no further: only its start was
+    asked for, or its floats were placed for another. */
+bool glay__block_settle(BlockLocal * l, const GLAY_MarginStrut * inside);
+
+/** A float was placed as if the box started at `at` in the context. */
+void glay__block_estimate(BlockLocal * l, GLAY_Unit at);
+
+/** Tell the in-flow child about to be asked for where it starts and what floats are before it (l->child_space). `clear` is
+    read here. The box may be `floats.stopped` after it, and the child is then not asked for. */
+void glay__block_child_floats(BlockLocal * l);
+
+/** Whether the margins of the child being placed are discarded (`margin-trim`). */
+bool glay__block_child_trimmed(const BlockLocal * l);
+
+/** Whether floats after the last content were placed after margins that `margin-trim` discards: the box is then laid out
+    again, taking none from there on. */
+bool glay__block_tail_trims(BlockLocal * l);
+
+/** Settle where the child starts whose answer this is. `*place` false: it is not to be placed, but asked for again
+    (`floats.again`), or the box stops (`floats.stopped`). */
+GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
+
+/** Ask for the layout of float `box`, or first for its measure (CSS 2 §10.3.5, §10.3.6). */
+GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_Box * box,
+    GLAY_Error * error);
+
+/** A float's layout came back: placed here and l->child moved on, or, for a paragraph, held. */
+GLAY_Result glay__block_float_laid_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Find the floats of the box's paragraph. */
+GLAY_Result glay__block_text_floats_find(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+
+/** What the paragraph is told of the floats round it and in it. */
+GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l);
+
+/** And what it did with them; `size` is its lines' height, zero for none. The box may be `floats.stopped` after it. */
+GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size, GLAY_Error * error);
+
+/** Whether `box` has a float among its children, or in its paragraph where it has one (`text`). */
+bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box, bool text);
+
+/** The content's block size with the box's floats in it, where the box begins a formatting context (CSS 2 §10.6.7). */
+GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content);
+
+/** What the box answers of floats, and what of `space` that read; its other outputs are known. */
+void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
 
 /* ---- block_measure.c ---- */
 

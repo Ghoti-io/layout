@@ -117,7 +117,7 @@ TEST(FloatBoxes, AFloatIsBlockLevel) {
     Context cx(p, false);
     std::string shape = Lay(cx, p, "#a");
     EXPECT_EQ(shape.substr(0, 5), "a(~f(") << shape;
-    EXPECT_EQ(cx.refused.features, std::vector<std::string>{"float (7.F2)"});
+    EXPECT_EQ(cx.refused.features, std::vector<std::string>{});
   }
 }
 
@@ -136,9 +136,9 @@ TEST(FloatBoxes, AFloatIsInTheBoxItIsMetIn) {
       {"<div id=a>X<i id=f class=f>Y</i>Z</div>", "", "a('X' ~f('Y') 'Z')", {"float in text (7.F3)"}},
       {"<div id=a><b id=b>X<div id=f class=f>Y</div>Z</b></div>", "", "a(b('X' ~f('Y') 'Z'))", {"float in text (7.F3)"}},
       {"<div id=a><b id=b><i id=i>X<div id=f class=f></div></i></b></div>", "", "a(b(i('X' ~f)))", {"float in text (7.F3)"}},
-      {"<div id=a><div id=f class=f></div><div id=b></div></div>", "", "a(~f b)", {"float (7.F2)"}},
+      {"<div id=a><div id=f class=f></div><div id=b></div></div>", "", "a(~f b)", {}},
       {"<div id=a><div id=b></div>X<div id=f class=f></div>Y</div>", "", "a(b _('X' ~f 'Y'))", {"float in text (7.F3)"}},
-      {"<div id=a><i id=f class=f></i><i id=g class=f></i></div>", "", "a(~f ~g)", {"float (7.F2)", "float (7.F2)"}},
+      {"<div id=a><i id=f class=f></i><i id=g class=f></i></div>", "", "a(~f ~g)", {}},
   });
 }
 
@@ -153,8 +153,8 @@ TEST(FloatBoxes, WhatDoesNotFloat) {
       {"<div id=a><div id=f class=f></div></div>", "#f{position:fixed}", "a(^f)", {}},
       {"<div id=a><div id=f class=f></div></div>", "#f{display:none}", "a", {}},
       {"<div id=a><div id=f class=f><div id=b></div></div></div>", "#f{display:contents}", "a(b)", {}},
-      {"<div id=a><div id=f class=f></div></div>", "#f{position:relative}", "a(~f)", {"float (7.F2)"}},
-      {"<div id=a><div id=b><div id=f class=f></div></div></div>", "#a{display:flex}", "a(b(~f))", {"float (7.F2)"}},
+      {"<div id=a><div id=f class=f></div></div>", "#f{position:relative}", "a(~f)", {}},
+      {"<div id=a><div id=b><div id=f class=f></div></div></div>", "#a{display:flex}", "a(b(~f))", {"a float in an intrinsic size (7.F4)"}},
   });
 }
 
@@ -164,8 +164,8 @@ TEST(FloatBoxes, RefusalsNameTheirSlice) {
   Check({
       {"<div id=a><div id=f></div></div>", "#f{float:footnote}", "a(f)", {"float: footnote (7.Z5)"}},
       {"<div id=a><div id=f></div></div>", "#f{float:block-start}", "a(f)", {"float: a page float (7.Z4)"}},
-      {"<div id=a></div>", "html{float:left}", "a", {"float on the root element (7.F2)"}},
-      {"<div id=a><div id=b></div></div>", "#b{clear:both}", "a(b)", {"clear (7.F2)"}},
+      {"<div id=a></div>", "html{float:left}", "a", {}},
+      {"<div id=a><div id=b></div></div>", "#b{clear:both}", "a(b)", {}},
       {"<div id=a>X<br id=b></div>", "#b{clear:left}", "a('X' '\n')", {"clear on a br (7.F3)"}},
       {"<div id=a>X<i id=b></i></div>", "#b{clear:left}", "a('X' b)", {}},
       {"<div id=a>X<i id=b></i></div>", "#b{clear:left;display:inline-block}", "a('X' b)", {}},

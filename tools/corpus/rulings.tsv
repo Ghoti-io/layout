@@ -2264,6 +2264,31 @@ flex-wrap-relayout	b1	width	chromium	css-flexbox-1 #algo-stretch: "recalculate i
 flex-wrap-row	b1	width	chromium	css-flexbox-1 §resolve-flexible-lengths: a flex share that is not a whole unit is left to the implementation (design.md §14); layout's is Chromium's 1/64 px value, Firefox's is its 1/60 px one
 flex-wrap-row	b2	x	chromium	css-flexbox-1 §resolve-flexible-lengths: a flex share that is not a whole unit is left to the implementation (design.md §14); layout's is Chromium's 1/64 px value, Firefox's is its 1/60 px one
 flex-wrap-row	b2	width	chromium	css-flexbox-1 §resolve-flexible-lengths: a flex share that is not a whole unit is left to the implementation (design.md §14); layout's is Chromium's 1/64 px value, Firefox's is its 1/60 px one
+float-directions	n18	y	chromium	css2 §9.5.1 rule 8: "A floating box must be placed as high as possible", and n18 fits at the top between the edge of its containing block and n16; css-page-floats-3 #float-property: inline-start is the line-start edge of the float reference, here the containing block's lines, so left. Firefox puts it below n16
+float-directions	n19	y	chromium	css2 §9.5.1 rule 8: "A floating box must be placed as high as possible", and n19 fits at the top beside n16; css-page-floats-3 #float-property: inline-end is the line-end edge of the float reference, here the containing block's lines, so right. Firefox puts it below n16
+float-directions	n19	x	chromium	css2 §9.5.1 rule 2: beside n16, at whose height the ruling on y puts it
+float-directions	n20	y	chromium	css2 §9.5.2: at the end of n18, which it clears, and which is where the ruling on it puts it
+float-directions	n17	height	chromium	css2 §10.6.3: to the end of n20, which is where the ruling on it puts it
+float-directions	n15	height	chromium	css2 §10.6.3: to the end of n20, which is where the ruling on it puts it
+float-directions	n21	y	chromium	css2 §9.5.1: at the end of n15, which is as high as the ruling on it says
+float-directions	n14	height	chromium	css2 §10.6.7: to the end of n21, which is where the ruling on it puts it
+float-others	n41	y	chromium	css-box-4 #margin-trim-block: margin-trim discards "The block-start margin of a block-level first child" and "The block-end margin of a block-level last child"; n41 is the first in-flow child, after a float; Firefox does not implement margin-trim
+float-others	n39	height	chromium	css-box-4 #margin-trim-block: margin-trim discards "The block-start margin of a block-level first child" and "The block-end margin of a block-level last child"; n39 holds n41 alone between its paddings; Firefox does not implement margin-trim
+float-others	n42	y	chromium	css-box-4 #margin-trim-block: margin-trim discards "The block-start margin of a block-level first child" and "The block-end margin of a block-level last child"; the empty n42 sits at n41's end; Firefox does not implement margin-trim
+float-others	n43	y	chromium	css-box-4 #margin-trim-block: margin-trim discards "The block-start margin of a block-level first child" and "The block-end margin of a block-level last child"; the float after them starts where the margins as specified put it, moved up by n41's; Firefox does not implement margin-trim
+float-others	n38	height	chromium	css2 §10.6.7: to the end of n43, which is where the ruling on it puts it
+float-place	n100	y	chromium	css2 §9.5.1: "if, within the block formatting context, there is an in-flow negative vertical margin such that the float's position is above the position it would be at were all such negative margins set to zero, the position of the float is undefined": as Chromium, at the end of the block before it; Firefox keeps it in its containing block (rule 4)
+float-place	n97	height	chromium	css2 §10.6.7: a formatting context root is as high as its floats, and n100 is where the ruling on it puts it
+float-place	n104	y	chromium	css2 §9.5.1: "if, within the block formatting context, there is an in-flow negative vertical margin such that the float's position is above the position it would be at were all such negative margins set to zero, the position of the float is undefined": as Chromium, at the end of the block before it; Firefox keeps it in its containing block (rule 4)
+float-place	n101	height	chromium	css2 §10.6.7: a formatting context root is as high as its floats, and n104 is where the ruling on it puts it
+float-place	n101	y	chromium	css2 §9.4.1: after n97, which is as high as the ruling on it says
+float-place	n102	y	chromium	css2 §9.4.1: after n97, which is as high as the ruling on it says
+float-place	n103	y	chromium	css2 §9.4.1: after n97, which is as high as the ruling on it says
+float-place	n105	y	chromium	css2 §9.4.1: after n97, which is as high as the ruling on it says
+float-place	(viewport)	scrollHeight	chromium	follows n100 y: css2 §10.6.7: the two formatting contexts are as high as the floats in them
+float-root-element	a	x	chromium	css2 §9.5.1: float "may be set for any element", and web-platform-tests float-root.html has the root float; "User agents may treat float as none on the root element", which Firefox does
+float-root-element	c	x	chromium	css2 §9.5.1: float "may be set for any element", and web-platform-tests float-root.html has the root float; "User agents may treat float as none on the root element", which Firefox does
+float-root-element	c	width	chromium	css2 §9.5.1: float "may be set for any element", and web-platform-tests float-root.html has the root float; "User agents may treat float as none on the root element", which Firefox does
 font-relative-units	h	width	firefox	css-values-4 §6.1.1: ch is the used advance measure of the "0" glyph; Ahem's advances 1000 units of its 1000-unit em, exactly 1em (20px for #h, 40px for #s), which Firefox's value is and Chromium's, 1/64 px short, is not
 font-relative-units	h	height	firefox	css-values-4 §6.1.1: ch is the used advance measure of the "0" glyph; Ahem's advances 1000 units of its 1000-unit em, exactly 1em (20px for #h, 40px for #s), which Firefox's value is and Chromium's, 1/64 px short, is not
 font-relative-units	s	x	firefox	css-values-4 §6.1.1: ch is the used advance measure of the "0" glyph; Ahem's advances 1000 units of its 1000-unit em, exactly 1em (20px for #h, 40px for #s), which Firefox's value is and Chromium's, 1/64 px short, is not

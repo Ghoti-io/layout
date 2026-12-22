@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-out</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1">
+<meta name="assert" content="Floats taller than their parent, and what follows them: the next blocks lie beside or behind them, later floats and clear see them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+</style>
+<div id=n1 class="r"><div id=n2 style="height:10px"><div id=n3 class="l"></div></div><div id=n4 class="b"></div><div id=n5 class="l"></div><div id=n6 class="c"></div></div>
+<div id=n7 class="r"><div id=n8><div id=n9 class="l" style="height:60px"></div></div><div id=n10 class="b"></div><div id=n11 class="l" style="width:180px"></div></div>
+<div id=n12 class="r"><div id=n13 style="padding:5px"><div id=n14 class="l" style="height:60px"></div><div id=n15 class="b"></div></div><div id=n16 class="f"></div><div id=n17 class="b" style="clear:left"></div></div>
+<div id=n18 class="r"><div id=n19 style="padding:5px"><div id=n20 style="padding:5px"><div id=n21 class="l" style="height:50px"></div><div id=n22 class="f" style="height:70px"></div></div><div id=n23 class="l"></div></div><div id=n24 class="l"></div><div id=n25 class="c"></div></div>
+<div id=n26 class="r"><div id=n27 style="height:10px;margin-bottom:-5px"><div id=n28 class="l"></div></div><div id=n29 class="l"></div><div id=n30 class="c"></div></div>
+<div id=n31 class="r"><div id=n32 style="height:0"><div id=n33 class="l" style="margin-top:-10px"></div><div id=n34 class="b" style="height:40px"></div></div><div id=n35 class="l"></div><div id=n36 class="c"></div></div>
+<div id=n37 class="r"><div id=n38 style="height:50px"></div><div id=n39 style="margin-top:-40px"><div id=n40 class="l"></div><div id=n41 class="c"></div></div></div>
+<div id=n42 class="r"><div id=n43 class="l" style="height:20px"></div><div id=n44 style="height:100px"></div><div id=n45 class="b" style="margin-top:-95px"></div><div id=n46 class="l"></div><div id=n47 class="c"></div></div>

@@ -1,0 +1,299 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+// Floats among block-level boxes and clearance, laid out (CSS 2 9.5, 8.3.1; design.md 12, "Floats"): what the corpus's
+// float cases cannot show. How much is laid out, what a changed float reaches, and what other slices refuse by name.
+
+#include "../test_helpers.h"
+
+extern "C" {
+#include "../../src/core/fragment_internal.h"
+}
+
+#include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+const char * const kSheet = ".l{float:left;width:40px;height:30px}.r{float:right;width:40px;height:30px}.b{height:10px}";
+
+// Every element's border box, of the last fragment it has.
+std::map<const void *, Rect> LayOut(Context & cx, double width = 200) {
+  std::map<const void *, Rect> out;
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  GLAY_Environment env = viewport(width, 600);
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "");
+  if (!res) {
+    return out;
+  }
+  // These pages are horizontal and left to right, so an offset in the parent's flow is one to the right and down.
+  std::function<void(const GLAY_Fragment *, int32_t, int32_t)> walk = [&](const GLAY_Fragment * f, int32_t x, int32_t y) {
+    const GLAY_Box * b = glay_fragment_box(f);
+    GLAY_LogicalSize s = glay_fragment_size(f);
+    if (b && !glay_box_anonymous(b)) {
+      out[glay_box_node(b)] = Rect{x, y, glay_unit_to_raw(s.inline_size), glay_unit_to_raw(s.block_size)};
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+      walk(glay_fragment_child(f, i), x + glay_unit_to_raw(at.inline_offset), y + glay_unit_to_raw(at.block_offset));
+    }
+  };
+  walk(glay_layout_result_fragment(res), 0, 0);
+  glay_layout_result_unref(res);
+  return out;
+}
+
+uint64_t Layouts(const std::string & body) {
+  Page p(body, kSheet);
+  Context cx(p);
+  LayOut(cx);
+  return glay_context_stats(cx.c).layouts;
+}
+
+std::string Repeat(const std::string & s, int n) {
+  std::string out;
+  for (int i = 0; i < n; i++) {
+    out += s;
+  }
+  return out;
+}
+
+// `n` boxes in each other: `before` in each, then the next.
+std::string Nest(const std::string & open, const std::string & core, int n) {
+  std::string out;
+  for (int i = 0; i < n; i++) {
+    std::string s = open;
+    for (size_t at; (at = s.find('$')) != std::string::npos;) {
+      s.replace(at, 1, std::to_string(i + 1));
+    }
+    out += s;
+  }
+  return out + core + Repeat("</div>", n);
+}
+
+struct Growth {
+  const char * name;
+  std::string open, core;
+};
+
+} // namespace
+
+// A box whose margins may still grow places its floats at an estimate. Each level of these nests adds to the margins, so
+// every level's estimate is wrong; it is corrected once a box, and not once for each level above it: the layouts of
+// 10, 20, 30 and 60 levels are on a line.
+TEST(FloatLayout, ANestWhoseMarginsGrowIsLinearInItsDepth) {
+  const Growth nests[] = {
+      {"a float in each", "<div style='margin-top:$px'><div class=l></div>", "<div class=b></div>"},
+      {"negative margins", "<div style='margin-top:-$px'><div class=l></div>", "<div class=b></div>"},
+      {"a float in the deepest", "<div style='margin-top:$px'>", "<div class=l></div><div class=b style='margin-top:99px'></div>"},
+      {"an empty box in each", "<div style='margin-top:$px'><div class=r></div><div style='margin:$px 0'></div>", "<div class=b></div>"},
+      {"clear in each", "<div style='margin-top:$px;clear:left'><div class=l></div>", "<div class=b style='clear:both'></div>"},
+      {"clear of a float above", "<div style='margin-top:$px;clear:right'><div class=l></div>", "<div class=b style='clear:right;margin-top:99px'></div>"},
+      {"nothing but floats", "<div style='margin:$px 0'><div class=l></div>", ""},
+      {"content before each", "<div style='margin-top:$px'><div class=b></div><div class=l></div>", "<div class=b></div>"},
+      {"a formatting context in each", "<div style='margin-top:$px'><div style='display:flow-root;margin-top:99px;clear:right'><div class=l></div></div>", ""},
+  };
+  for (const Growth & g : nests) {
+    SCOPED_TRACE(g.name);
+    const std::string before = "<div class=r></div>";
+    uint64_t a = Layouts(before + Nest(g.open, g.core, 10)), b = Layouts(before + Nest(g.open, g.core, 20)),
+             c = Layouts(before + Nest(g.open, g.core, 30)), d = Layouts(before + Nest(g.open, g.core, 60));
+    EXPECT_EQ(b - a, c - b) << a << " " << b << " " << c << " " << d;
+    EXPECT_EQ(d - c, 3 * (c - b)) << a << " " << b << " " << c << " " << d;
+    EXPECT_LE(d, 60u * 9 + 20);
+  }
+}
+
+// Siblings: each is laid out a bounded number of times, whatever is before it.
+TEST(FloatLayout, SiblingsAreLinear) {
+  const Growth rows[] = {
+      {"floats", "<div class=l></div>", ""},
+      {"floats and clear", "<div class=l></div><div class=b style='clear:left;margin-top:12px'></div>", ""},
+      {"empty boxes with floats", "<div style='margin:5px 0'><div class=l></div></div>", "<div class=b style='margin-top:50px'></div>"},
+      {"clear through empty boxes", "<div class=l></div><div style='clear:left;margin:5px 0 9px'></div>", ""},
+      {"floats out of short boxes", "<div class=b style='margin-bottom:-8px'><div class=l></div></div>", ""},
+  };
+  for (const Growth & g : rows) {
+    SCOPED_TRACE(g.name);
+    uint64_t a = Layouts(Repeat(g.open, 100) + g.core), b = Layouts(Repeat(g.open, 200) + g.core),
+             c = Layouts(Repeat(g.open, 400) + g.core);
+    EXPECT_EQ(c - b, 2 * (b - a)) << a << " " << b << " " << c;
+    EXPECT_LE(c, 400u * 6 + 20);
+  }
+}
+
+namespace {
+
+// What laying the page out again took after #x got the class.
+struct Again {
+  uint64_t layouts, hits;
+  bool same; // the boxes are where a new context puts them
+};
+
+Again Restyle(const std::string & body, const std::string & sheet, const char * cls, std::map<const void *, Rect> * after = nullptr) {
+  Page p(body, kSheet + sheet);
+  Context cx(p);
+  LayOut(cx);
+  GLAY_ContextStats s1 = glay_context_stats(cx.c);
+  GMARK_Tree_Node * x = p.el("#x");
+  EXPECT_EQ(gmark_tree_element_set_attribute(x, nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change ch{x, GLAY_CHANGE_STYLE};
+  EXPECT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+  std::map<const void *, Rect> got = LayOut(cx);
+  GLAY_ContextStats s2 = glay_context_stats(cx.c);
+  Context fresh(p);
+  if (after) {
+    *after = got;
+  }
+  return Again{s2.layouts - s1.layouts, s2.cache_hits - s1.cache_hits, got == LayOut(fresh)};
+}
+
+} // namespace
+
+// design.md 4: a box without floats keeps its layout while the floats beside it change, unless one reaches it.
+TEST(FloatLayout, OnlyWhatAFloatReachesIsLaidOutAgain) {
+  const std::string rows = Repeat("<div class=b><div></div></div>", 50);
+  // No float at all: a box that grows moves what follows it and lays none of it out.
+  Again plain = Restyle("<div id=x class=b></div>" + rows, "#x.t{height:70px}", "t");
+  EXPECT_EQ(plain.layouts, 4u); // #x, body, html, the viewport
+  EXPECT_EQ(plain.hits, 50u);
+  EXPECT_TRUE(plain.same);
+  // The same with a float at the end, which none of the rows meets.
+  Again end = Restyle("<div id=x class=b></div>" + rows + "<div class=l></div>", "#x.t{height:70px}", "t");
+  EXPECT_LE(end.layouts, 5u);
+  EXPECT_TRUE(end.same);
+  // A float that grows over three rows.
+  Again over = Restyle("<div id=x class=l></div>" + rows, "#x.t{float:left;width:40px;height:55px}", "t");
+  EXPECT_LE(over.layouts, 4u + 6u);
+  EXPECT_GE(over.hits, 44u);
+  EXPECT_TRUE(over.same);
+  // A box with `clear` reads them all.
+  Again clears = Restyle("<div id=x class=l></div><div class=b></div><div class=b style='clear:left'></div>",
+      "#x.t{float:left;width:40px;height:55px}", "t");
+  EXPECT_TRUE(clears.same);
+}
+
+// A float in a nested box comes back out of it, from the cache as from a layout: the clear after it is moved by it.
+TEST(FloatLayout, AFloatInACachedBoxIsSeenAfterIt) {
+  std::map<const void *, Rect> after;
+  Page q("", "");
+  Again a = Restyle("<div class=b><div class=b><div class=l></div></div></div><div id=x class=b></div><div id=c style='clear:left'></div>",
+      "#x.t{height:12px}", "t", &after);
+  EXPECT_TRUE(a.same);
+  bool found = false;
+  for (const auto & e : after) {
+    found = found || (e.second.y == px(30) && e.second.h == 0);
+  }
+  EXPECT_TRUE(found);
+}
+
+// What no slice has built yet is refused by the slice that owns it, and only where it is met.
+TEST(FloatLayout, RefusalsNameTheirSlice) {
+  struct Case {
+    const char * body;
+    std::vector<std::string> refused;
+  };
+  const char * const bfc = "a formatting context beside a float (7.F4)";
+  const char * const intrinsic = "a float in an intrinsic size (7.F4)";
+  const Case cases[] = {
+      {"<div class=l></div><div style='display:flow-root;height:5px'></div>", {bfc}},
+      {"<div class=l></div><div style='display:flex;height:5px'></div>", {bfc}},
+      {"<div class=l></div><div style='overflow:hidden;height:5px;margin-top:29px'></div>", {bfc}},
+      {"<div class=l></div><div style='display:flow-root;height:5px;margin-top:30px'></div>", {bfc}}, // (the float moves too)
+      {"<div class=b></div><div class=l></div><div style='display:flow-root;height:5px;margin-top:30px'></div>", {}},
+      {"<div class=l></div><div style='display:flow-root;height:5px;clear:left'></div>", {}},
+      {"<div class=l></div><div style='margin-left:40px'><div style='display:flow-root;height:5px'></div></div>", {}},
+      // The float is in an empty box before the margin that moves both.
+      {"<div><div><div class=l></div></div><div style='display:flow-root;height:5px;margin-top:90px'></div></div>", {bfc}},
+      {"<div style='width:100px'><div class=r></div><div style='margin-right:40px'><div style='display:flow-root;width:100px;height:5px'></div></div></div>",
+          {bfc}}, // (it is wider than the room beside the float, and than its containing block)
+      {"<div class=l></div><div>X</div>", {"text beside a float (7.F3)"}},
+      {"<div class=l></div><div style='clear:left'>X</div>", {}},
+      {"<div style='float:left'><div class=l></div></div>", {intrinsic}},
+      {"<div style='float:left;width:50px'><div class=l></div></div>", {}},
+      {"<div style='position:absolute'><div><div class=l></div></div></div>", {intrinsic}},
+      {"<div style='width:max-content'><div class=l></div></div>", {intrinsic}},
+      {"<div style='display:flex'><div><div class=l></div></div></div>", {intrinsic}},
+      {"<div style='line-clamp:2'><div class=l></div></div>", {"a float in a line clamp (7.F5)"}},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.body);
+    Page p(k.body, kSheet);
+    Context cx(p, false);
+    LayOut(cx);
+    EXPECT_EQ(cx.refused.features, k.refused);
+    EXPECT_TRUE(cx.refused.once());
+  }
+}
+
+// The root element floats in the initial containing block: shrunk to its content, at its margins, in the root's direction.
+TEST(FloatLayout, TheRootFloats) {
+  struct Case {
+    const char * sheet;
+    Rect root;
+  } cases[] = {
+      {"html{float:right;margin:3px 7px 0 5px}", R(200 - 7 - 60, 3, 60, 10)},
+      {"html{float:left;margin:3px 7px 0 5px}", R(5, 3, 60, 10)},
+      {"html{float:left;margin:0 auto;clear:both}", R(0, 0, 60, 10)},
+      {"html{float:inline-start;direction:rtl}", R(0, 0, 60, 10)}, // (offsets from the inline start here: the right)
+      {"html{float:right;width:90px}", R(110, 0, 90, 10)},
+      {"html{float:right;width:300px}", R(-100, 0, 300, 10)}, // (rule 1: its right edge is in the block)
+      {"html{float:left;width:300px}", R(0, 0, 300, 10)},
+      {"html{float:right;justify-self:center}", R(140, 0, 60, 10)},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.sheet);
+    Page p("<div class=b style='width:60px'></div>", std::string(kSheet) + k.sheet);
+    Context cx(p);
+    EXPECT_EQ(LayOut(cx)[p.el("html")], k.root);
+  }
+}
+
+// The most floats a formatting context may hold is a limit of the context's, not of the page's.
+TEST(FloatLayout, TooManyFloatsFail) {
+  Page p(Repeat("<div class=l></div>", 5), kSheet);
+  for (uint32_t most : {4u, 5u}) {
+    GLAY_Limits limits{};
+    limits.max_floats = most;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Environment env = viewport(200, 600);
+    EXPECT_EQ(glay_context_layout(c, &env, &res, nullptr), most == 5 ? GLAY_OK : GLAY_ERR_LIMIT);
+    glay_layout_result_unref(res);
+    glay_context_destroy(c);
+  }
+}
+
+int main(int argc, char ** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

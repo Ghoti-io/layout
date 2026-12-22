@@ -680,7 +680,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
       {"content:'';display:table", "display: table (7.T3)"},
-      {"content:'';display:block;float:left", "float (7.F2)"},
+      {"content:'';display:block;float:footnote", "float: footnote (7.Z5)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -1339,7 +1339,8 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none}", nullptr},
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image, with no image callback in the styled tree"},
       {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},
-      {"<div id=a></div>", "#a{float:left}", "float"},
+      {"<div id=a></div>", "#a{float:left}", nullptr},
+      {"<div id=a></div>", "#a{float:footnote}", "float: footnote"},
       {"<div id=a></div>", "#a{width:min-content}", nullptr},
       {"<div id=a></div>", "#a{max-height:fit-content}", nullptr},
       {"<div id=a></div>", "#a{min-width:calc-size(max-content, size * 2)}", nullptr},
@@ -1436,14 +1437,14 @@ TEST(Refusal, TheReportingFormLaysOutTheRest) {
       "#a{height:20px;float:left;text-align:'.'} #s{text-autospace:punctuation} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // A refused property is laid out as its initial value: text-align as start and text-autospace as normal. A refused
-  // float has no fragment, and takes no room: the span's line (16px of the test font at line-height: normal, its
+  // A refused property is laid out as its initial value: text-align as start and text-autospace as normal. The text beside
+  // the float is laid out as if it were not there: the span's line (16px of the test font at line-height: normal, its
   // anonymous block's) is the first.
-  EXPECT_EQ(boxes.count(p.el("#a")), 0u);
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 16, 20));
   EXPECT_EQ(boxes[p.el("#s")], R(0, 0, 16, 16));
   EXPECT_EQ(boxes[p.el("#b")].y, px(16));
   std::vector<std::string> want = {"text-align: a string (character alignment in a table column) (7.T7)",
-      "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)", "float (7.F2)"};
+      "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)", "text beside a float (7.F3)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.
   layout(cx, viewport(1000));
@@ -1523,6 +1524,7 @@ TEST(Quirks, TheFillIsAFloorOverTheNormalSize) {
       {"#a{height:900px}", {px(900), px(900), px(900)}},
       {"html{height:300px;padding:6px} body{margin:8px} #a{height:10px}", {px(312), px(284), px(10)}},
       {"body{height:50px} #a{height:10px}", {px(800), px(50), px(10)}},
+      {"body{float:left;width:50px} #a{height:10px}", {px(800), px(10), px(10)}}, // (§3.7: a floated body does not fill)
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", k.sheet, true);

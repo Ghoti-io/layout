@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-orthogonal</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1; css-writing-modes-4 7.3">
+<meta name="assert" content="Floats whose own flow is orthogonal to the one they float in, and orthogonal boxes with clear.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+</style>
+<div id=n1 class="r"><div id=n2 style="writing-mode:horizontal-tb;width:180px;height:160px"><div id=n3 class="l" style="writing-mode:vertical-rl;margin:1px 2px 3px 4px;width:50px;height:20px"></div><div id=n4 class="f" style="writing-mode:vertical-rl;width:auto;height:auto"><div id=n5 style="width:12px;height:16px"></div></div><div id=n6 style="block-size:10px"></div><div id=n7 style="writing-mode:vertical-rl;width:30px;height:25px;clear:both"></div><div id=n8 style="block-size:10px"></div><div id=n9 class="l" style="writing-mode:vertical-rl;width:30px;height:10%"></div><div id=n10 style="clear:both;block-size:10px"></div></div></div>
+<div id=n11 class="r"><div id=n12 style="writing-mode:horizontal-tb;width:180px;height:160px"><div id=n13 class="l" style="writing-mode:vertical-lr;margin:1px 2px 3px 4px;width:50px;height:20px"></div><div id=n14 class="f" style="writing-mode:vertical-lr;width:auto;height:auto"><div id=n15 style="width:12px;height:16px"></div></div><div id=n16 style="block-size:10px"></div><div id=n17 style="writing-mode:vertical-lr;width:30px;height:25px;clear:both"></div><div id=n18 style="block-size:10px"></div><div id=n19 class="l" style="writing-mode:vertical-lr;width:30px;height:10%"></div><div id=n20 style="clear:both;block-size:10px"></div></div></div>
+<div id=n21 class="r"><div id=n22 style="writing-mode:vertical-rl;width:180px;height:160px"><div id=n23 class="l" style="writing-mode:horizontal-tb;margin:1px 2px 3px 4px;width:50px;height:20px"></div><div id=n24 class="f" style="writing-mode:horizontal-tb;width:auto;height:auto"><div id=n25 style="width:12px;height:16px"></div></div><div id=n26 style="block-size:10px"></div><div id=n27 style="writing-mode:horizontal-tb;width:30px;height:25px;clear:both"></div><div id=n28 style="block-size:10px"></div><div id=n29 class="l" style="writing-mode:horizontal-tb;width:30px;height:10%"></div><div id=n30 style="clear:both;block-size:10px"></div></div></div>
+<div id=n31 class="r"><div id=n32 style="writing-mode:vertical-lr;width:180px;height:160px"><div id=n33 class="l" style="writing-mode:horizontal-tb;margin:1px 2px 3px 4px;width:50px;height:20px"></div><div id=n34 class="f" style="writing-mode:horizontal-tb;width:auto;height:auto"><div id=n35 style="width:12px;height:16px"></div></div><div id=n36 style="block-size:10px"></div><div id=n37 style="writing-mode:horizontal-tb;width:30px;height:25px;clear:both"></div><div id=n38 style="block-size:10px"></div><div id=n39 class="l" style="writing-mode:horizontal-tb;width:30px;height:10%"></div><div id=n40 style="clear:both;block-size:10px"></div></div></div>
+<div id=n41 class="r"><div id=n42 style="writing-mode:sideways-lr;width:180px;height:160px"><div id=n43 class="l" style="writing-mode:horizontal-tb;margin:1px 2px 3px 4px;width:50px;height:20px"></div><div id=n44 class="f" style="writing-mode:horizontal-tb;width:auto;height:auto"><div id=n45 style="width:12px;height:16px"></div></div><div id=n46 style="block-size:10px"></div><div id=n47 style="writing-mode:horizontal-tb;width:30px;height:25px;clear:both"></div><div id=n48 style="block-size:10px"></div><div id=n49 class="l" style="writing-mode:horizontal-tb;width:30px;height:10%"></div><div id=n50 style="clear:both;block-size:10px"></div></div></div>

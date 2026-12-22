@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-collapse-root</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1">
+<meta name="assert" content="A formatting context root beside a float moves that float with its margin where nothing is before the two.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+</style>
+<div id=n1 class="r"><div id=n2 style="height:10px"></div><div id=n3><div id=n4 class="l"></div><div id=n5 class="b" style="margin-top:20px;display:flow-root;width:50px;margin-left:100px"></div></div></div>

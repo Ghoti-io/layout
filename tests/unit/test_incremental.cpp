@@ -31,6 +31,7 @@ extern "C" {
 #include "../../src/core/fragment_internal.h"
 }
 
+#include <algorithm>
 #include <map>
 #include <random>
 #include <string>
@@ -533,6 +534,72 @@ TEST(Incremental, ALegacyBoxAndItsItemsRestyled) {
     Context fresh(shadow);
     EXPECT_EQ(flatten(cx.c, env, none), flatten(fresh.c, env, none)) << k[0] << " " << k[1];
   }
+}
+
+namespace {
+
+const char * const kFloatBody =
+    "<div id=e0><div id=e1><div id=e2></div><div id=e3><div id=e4></div></div></div><div id=e5></div></div>"
+    "<div id=e6><div id=e7></div><div id=e8></div></div><div id=e9><div id=e10><div id=e11></div></div></div><div id=e12></div>";
+
+const char * const kFloatSheet =
+    "body{width:300px;height:200px} .l{float:left} .r{float:right} .s{float:inline-start} .cl{clear:left} .cr{clear:right}"
+    ".cb{clear:both} .w{width:60px} .ww{width:180px} .h{height:25px} .hh{height:70px} .hs{height:4px} .m1{margin-top:15px}"
+    ".m2{margin:30px 5px 10px} .m3{margin-top:-20px} .m4{margin-bottom:-12px} .m5{margin-bottom:40px} .p{padding-top:3px}"
+    ".q{padding-bottom:2px} .mh{min-height:8px} .fr{display:flow-root} .ov{overflow:auto} .vr{writing-mode:vertical-rl}"
+    ".rt{direction:rtl} .re{position:relative;top:7px} .ab{position:absolute;width:9px;height:9px} .n{display:none}"
+    ".mt{margin-trim:block} .fx{display:flex}";
+
+const char * const kFloatClasses[] = {"l w h", "l w h", "r w hh", "r ww h", "s w hs", "l ww", "cl", "cr", "cb", "w", "h", "hh",
+    "hs", "m1", "m2", "m3", "m4", "m5", "p", "q", "mh", "fr", "ov", "vr", "rt", "re", "ab", "n", "mt", "fx", ""};
+
+} // namespace
+
+// Floats, clear and clearance (CSS 2 9.5): what a float reaches is laid out again when it changes, and nothing is kept
+// that it reaches.
+TEST(Incremental, EqualsScratchOverFloatsAndClear) {
+  std::mt19937 rng(20261221);
+  size_t compared = 0, hits = 0, floats = 0;
+  const size_t classes = sizeof kFloatClasses / sizeof kFloatClasses[0];
+  for (int seq = 0; seq < 50; seq++) {
+    Page live(kFloatBody, kFloatSheet), shadow(kFloatBody, kFloatSheet);
+    Context inc(live, false);
+    const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
+    GLAY_Environment env = viewport(800, 600, 1);
+    std::string said;
+    for (int step = 0; step < 24; step++) {
+      const char * sel = kIds[rng() % 13];
+      std::string cls = kFloatClasses[rng() % classes];
+      for (unsigned more = rng() % 3; more > 0; more--) {
+        cls += std::string(" ") + kFloatClasses[rng() % classes];
+      }
+      floats += cls[0] == 'l' || cls[0] == 'r';
+      said += std::string(sel) + "=" + cls + "; ";
+      for (const Page * p : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "class", cls.data(), cls.size()), GMARK_TREE_OK);
+      }
+      live.sync();
+      shadow.sync();
+      GLAY_Change change{live.el(sel), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      uint64_t before = glay_context_stats(inc.c).cache_hits;
+      inc.refused.features.clear();
+      std::vector<double> got = flatten(inc.c, env, names);
+      hits += glay_context_stats(inc.c).cache_hits > before;
+      Context scratch(shadow, false);
+      std::vector<double> want = flatten(scratch.c, env, shadow_names);
+      ASSERT_FALSE(want.empty()) << said;
+      ASSERT_EQ(got, want) << "sequence " << seq << " step " << step << ": " << said;
+      std::vector<std::string> a = inc.refused.features, b = scratch.refused.features;
+      std::sort(a.begin(), a.end());
+      std::sort(b.begin(), b.end());
+      ASSERT_EQ(a, b) << "sequence " << seq << " step " << step << ": " << said;
+      compared++;
+    }
+  }
+  EXPECT_EQ(compared, 1200u);
+  EXPECT_GT(hits, 400u) << "the cache answered too rarely for the comparison to measure it";
+  EXPECT_GT(floats, 150u);
 }
 
 int main(int argc, char ** argv) {

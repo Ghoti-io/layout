@@ -266,7 +266,7 @@ static const GMARK_CSS_Computed_Style * justify_parent(const GLAY_ModeStep * ste
 }
 
 /* A replaced box's space in this box: the containing block's content box for its percentages and its stretch. */
-static GLAY_ReplacedSpace replaced_space(const BlockLocal * l) {
+GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l) {
   GLAY_ReplacedSpace sp;
   memset(&sp, 0, sizeof sp);
   sp.cb_flow = l->flow;
@@ -278,12 +278,20 @@ static GLAY_ReplacedSpace replaced_space(const BlockLocal * l) {
   return sp;
 }
 
+/* Ask for the child, told of the floats, unless that shows this box that it goes no further. */
+static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
+  glay__block_child_floats(l);
+  if (!l->floats.stopped) {
+    glay_step_layout(step, l->child, &l->child_space);
+  }
+}
+
 /* A block-level replaced child (CSS 2 §10.3.4): its size as an inline replaced element's (glay__replaced_size()), then its
    inline margins by the rules of a non-replaced block-level box; whatever its own writing mode, it is sized in this box's
    axes, so it is never placed as an orthogonal flow is. */
 static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = glay__block_style_of(l->child);
-  GLAY_ReplacedSpace sp = replaced_space(l);
+  GLAY_ReplacedSpace sp = glay__block_replaced_space(l);
   GLAY_LogicalSize used;
   GLAY_Margin is, ie, bs, be;
   GLAY_Unit ms, me;
@@ -323,7 +331,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
     l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
     l->child_space.fixed_block.value = used.block_size;
   }
-  glay_step_layout(step, l->child, &l->child_space);
+  ask_layout(step, l);
   return GLAY_OK;
 }
 
@@ -355,7 +363,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
         glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     clamp_child_space(l, &l->child_space);
     l->child_space.text_group = l->group;
-    glay_step_layout(step, l->child, &l->child_space);
+    ask_layout(step, l);
     return GLAY_OK;
   }
   if (glay__box_replaced(l->child)) {
@@ -396,7 +404,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       l->child_space.fixed_block = l->child_space.fixed_inline;
       l->child_space.fixed_inline.kind = stretch ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
       l->child_space.fixed_inline.value = stretch ? l->content_inline : glay_unit_zero();
-        glay_step_layout(step, l->child, &l->child_space);
+      ask_layout(step, l);
       return GLAY_OK;
     }
   }
@@ -463,7 +471,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   clamp_child_space(l, &l->child_space);
   l->child_space.text_group = l->group;
   l->child_space.content_inline = fit;
-  glay_step_layout(step, l->child, &l->child_space);
+  ask_layout(step, l);
   return GLAY_OK;
 }
 
@@ -649,7 +657,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
   }
   if (glay__box_replaced(k)) {
     /* An inline replaced element (CSS 2 §10.3.2, §10.6.2): sized in this box's axes whatever its own writing mode. */
-    GLAY_ReplacedSpace sp = replaced_space(l);
+    GLAY_ReplacedSpace sp = glay__block_replaced_space(l);
     GLAY_LogicalSize used;
     sp.letter_block = letter;
     if (column && l->columns_laying) {
@@ -761,14 +769,8 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
     }
-    if (kind == GLAY_IN_FLOW) {
+    if (kind == GLAY_IN_FLOW || kind == GLAY_OOF_FLOAT) {
       break;
-    }
-    if (kind == GLAY_OOF_FLOAT) {
-      if ((r = glay__block_refusal_add(l->allocator, l, b, "float", "7.F2", error)) != GLAY_OK) {
-        return r;
-      }
-      continue;
     }
     if (!l->leading) {
       at = glay_unit_add(glay_unit_add(at, l->pos, &l->clamped), glay_margin_strut_sum(&l->strut), &l->clamped);
@@ -1149,7 +1151,8 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */
     l->ifc = true;
     l->child = NULL;
-    return glay__block_atoms_find(data, step, l, error);
+    GLAY_Result r = glay__block_atoms_find(data, step, l, error);
+    return r != GLAY_OK ? r : glay__block_text_floats_find(data, l, error);
   }
   return glay__block_in_flow_noting(l, glay_box_first_child(glay_step_box(step)), &l->child, error);
 }
@@ -1400,6 +1403,7 @@ static GLAY_Result floats_in_text(BlockLocal * l, size_t from, GLAY_Error * erro
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
+  GLAY_InlineFloats floats = glay__block_text_floats(step, l);
   GLAY_LogicalOffset origin;
   GLAY_Result r;
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
@@ -1410,7 +1414,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   data->inl->inset.inline_size = l->content_inline;
   data->inl->inset.block_size = l->inset_block;
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
-           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, NULL, glay_step_allocator(step),
+           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats, glay_step_allocator(step),
            &io, &l->clamped, error);
   data->inl->columns = NULL;
   if (r != GLAY_OK) {
@@ -1421,6 +1425,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   if (l->oof.count > oofs + 1) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
+  }
+  if ((r = glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size, error)) != GLAY_OK || l->floats.stopped) {
+    return r;
   }
   if (io.has_line_room) {
     line_room_take(l, io.line_room);
@@ -1488,12 +1495,17 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   GLAY_Unit content_start = glay__block_content_block_start(l);
-  GLAY_MarginStrut before = l->strut;
+  GLAY_MarginStrut before;
   GLAY_LogicalOffset at;
   bool suppressed = l->clamp_found; /* it follows the clamp point */
   bool trimmed = false;
   bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
+  bool place;
   GLAY_Result r;
+  if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
+    return r;
+  }
+  before = l->strut; /* (none, where the child has clearance) */
   glay__block_absorb(l, glay_layout_result_deps(res));
   if ((r = glay__block_refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
     return r;
@@ -1507,11 +1519,11 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
           (counted && o->clamp.negative_margins))) {
     l->clamp_negative = true;
   }
-  if (l->trim_start && !l->placed) {
+  if (glay__block_child_trimmed(l)) {
     /* CSS Box 4, 4.1: margin-trim discards "The block-start margin of a block-level first child, when trimming at the
        block-start edge" and "Any margin collapsed with these margins": its descendants' that collapse with it, and,
        until something that does not collapse through is placed, every later margin collapsing with them. This box's
-       own margin is not trimmed. */
+       own margin is not trimmed. At the block end, the margins after the last content, once it is known to be that. */
     trimmed = true;
   }
   else {
@@ -1523,6 +1535,9 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
        child's border box starts at this box's (§8.3.1: "the top border edge of the box is defined to be the
        same as the parent's"). */
     at.block_offset = content_start;
+  }
+  else if (l->floats.ask.cleared) {
+    at.block_offset = l->floats.ask.at;
   }
   else {
     at.block_offset = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&before),
@@ -1573,6 +1588,12 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   if (o->collapsed_through) {
     /* The child's own margins collapse together, and with everything adjoining them: it is placed as if it
        had a bottom border, and the strut carries on past it (§8.3.1). */
+    if (l->floats.ask.cleared) {
+      /* Its clearance is above its own block-start margin, which collapses with its end margin and with the margins after
+         it, but not with this box's end margin (§8.3.1). */
+      l->pos = glay_unit_sub(glay_unit_sub(at.block_offset, content_start, &l->clamped), glay_margin_strut_sum(&before), &l->clamped);
+      l->floats.end_held = true;
+    }
     l->strut = before;
     if (!trimmed) {
       glay_margin_strut_append(&l->strut, l->child_margin_end);
@@ -1585,12 +1606,14 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
       l->leading = false;
     }
     l->placed = true;
+    l->floats.end_held = false;
     l->pos = glay_unit_add(start, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped);
     l->strut = o->end_margin_strut;
     glay_margin_strut_append(&l->strut, l->child_margin_end);
   }
   if (!o->collapsed_through) {
     l->trail_empty = SIZE_MAX;
+    l->floats.tail = NULL;
   }
   else if (l->trail_empty == SIZE_MAX) {
     l->trail_empty = glay__fragment_builder_child_count(l->builder);

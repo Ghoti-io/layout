@@ -1160,7 +1160,7 @@ static bool floats_beside(const GMARK_CSS_Value * value) {
   return glay__float_side(value, &flow, &side);
 }
 
-/* `clear` other than `none`: refused as `feature` by `step`, a value of CSS Page Floats 3's as its own. */
+/* `clear` other than `none`: refused as `feature` (NULL: built) by `step`, a value of CSS Page Floats 3's as its own. */
 static GLAY_Result clear_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const char * feature, const char * step, GLAY_Error * error) {
   static const GMARK_CSS_Flow flow;
@@ -1168,7 +1168,7 @@ static GLAY_Result clear_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseud
   if (!glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides)) {
     return glay__gen_refuse(c, n, pseudo, "clear of page floats", "7.Z4", error);
   }
-  return sides ? glay__gen_refuse(c, n, pseudo, feature, step, error) : GLAY_OK;
+  return sides && feature ? glay__gen_refuse(c, n, pseudo, feature, step, error) : GLAY_OK;
 }
 
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
@@ -1195,7 +1195,7 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
     if (strcmp(e->name, "float") == 0) {
       return true; /* read where the box is made (element_in()): the layout that would place the float refuses it */
     }
-    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, "clear", "7.F2", w->error);
+    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, NULL, NULL, w->error);
     return w->status == GLAY_OK;
   }
   if (w->base) {
@@ -2001,14 +2001,12 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       /* CSS 2 §9.5. A flex or grid item does not float (CSS Flexbox 1, 4), nor a child of a math box (MathML Core), and a top
          layer box is positioned. */
       const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
-      if (glay__is_keyword(v, "none")) {
+      if (glay__is_keyword(v, "none") || (is_root && floats_beside(v))) {
+        /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container. */
       }
       else if (!floats_beside(v)) {
         r = glay__is_keyword(v, "footnote") ? glay__gen_refuse(c, n, pseudo, "float: footnote", "7.Z5", error)
                                             : glay__gen_refuse(c, n, pseudo, "float: a page float", "7.Z4", error);
-      }
-      else if (is_root) {
-        r = glay__gen_refuse(c, n, pseudo, "float on the root element", "7.F2", error);
       }
       else {
         out->oof = GLAY_OOF_FLOAT;
