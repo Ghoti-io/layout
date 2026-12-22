@@ -282,8 +282,11 @@ request is kept alive by the mode until the answer comes back.
 Trees come from the network, so every resource a tree can make large has a
 named limit (`limits.h`) and a distinct error, never a crash, a wrapped value or
 a silent truncation: depth, boxes, fragments, text bytes, flex items, grid
-tracks and cells, table cells and spans, floats, columns, and restarts of any
-algorithm that restarts. One limit is not an error, because the CSS text makes
+tracks and cells, table cells and spans, floats, columns, fragmentainers, pages,
+the boxes a page moves out of its flow, and restarts of any algorithm that
+restarts. A table has a limit on work as well (`max_table_steps`): a cell that
+spans rows costs its row count for each different range, so a few thousand cells
+can ask for billions of steps. One limit is not an error, because the CSS text makes
 it a choice: `max_position_options` bounds the entries of
 `position-try-fallbacks` tried for a box, and the rest are not tried ("applying
 position fallback" asks for at least five). `max_position_layouts` likewise: each

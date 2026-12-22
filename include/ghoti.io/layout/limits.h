@@ -59,11 +59,15 @@ typedef struct GLAY_Limits {
   uint64_t max_flex_items;   ///< Items in one flex container. Default 2^20, hard 2^26.
   uint64_t max_grid_tracks;  ///< Tracks in one grid axis, after repeat() expansion. Default 2^16, hard 2^24.
   uint64_t max_grid_cells;   ///< Cells in one grid. Default 2^24, hard 2^30.
-  uint64_t max_table_cells;  ///< Cells in one table. Default 2^22, hard 2^28.
+  uint64_t max_table_cells;  ///< Cells in one table; also its columns, and the pieces its collapsed borders are painted in. Default 2^22, hard 2^28.
   uint64_t max_table_span;   ///< A row or column span. Default 65534 (HTML's), hard 2^24.
+  uint64_t max_table_steps;  ///< Rows and columns visited for the spanning cells of one table: each different range of rows or columns that a cell spans costs its length, so a small table can ask for much. Default 2^28, hard 2^31.
   uint64_t max_floats;       ///< Floats in one formatting context. Default 2^20, hard 2^26.
   uint64_t max_columns;      ///< Columns in a multicol container. Default 2^12, hard 2^20.
-  uint64_t max_restarts;     ///< Restarts of any one algorithm that restarts (flex and grid resolution, table layout, float placement, container-query restyle). Default 2^10, hard 2^20.
+  uint64_t max_fragmentainers; ///< Fragmentainers one flow is broken into: columns, those that overflow a multicol container included, and regions. Default 2^20, hard 2^28.
+  uint64_t max_pages;        ///< Pages of one document. Default 2^16, hard 2^24.
+  uint64_t max_moved_boxes;  ///< Boxes one fragmentation context takes out of its flow to place in another part of a fragmentainer: footnotes, page floats and running elements together. Default 2^16, hard 2^24.
+  uint64_t max_restarts;     ///< Restarts of any one algorithm that restarts (flex and grid resolution, table layout, float placement, column balancing, pages whose numbers or notes move their content, container-query restyle). Default 2^10, hard 2^20.
   uint64_t max_position_options; ///< Entries of `position-try-fallbacks` tried for one box; the rest are not (CSS Anchor Positioning 1, "Applying Position Fallback", which requires at least 5 to be, so a lower value is 5). Default 64, hard 2^16.
   uint64_t max_position_layouts; ///< Boxes with position options nested in one another lay what they hold out once for each they try, which multiplies: a box inside another with options tries none of its own, and keeps its base styles, where the product along the chain (each box's options and two) passes this. A box inside none always tries its own. Default 2^12, hard 2^31.
 } GLAY_Limits;
