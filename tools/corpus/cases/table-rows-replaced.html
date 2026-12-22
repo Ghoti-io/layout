@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-rows-replaced</title>
+<meta name="spec" content="css-tables-3 #resolving-percentages-heights-in-table-cell-content">
+<meta name="assert" content="Replaced elements with a percentage height in a cell, before and after the rows have their heights.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;height:5000px">
+<div class=t id=n1><table id=n2 style=''><tr id=n3 style=''><td id=n4 style=''><img src=/images/png-10x10.png id=n5 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n6><table id=n7 style=''><tr id=n8 style=''><td id=n9 style='height:30px'><img src=/images/png-10x10.png id=n10 width=20 height=20 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n11><table id=n12 style=''><tr id=n13 style='height:30px'><td id=n14 style=''><img src=/images/png-10x10.png id=n15 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n16><table id=n17 style='height:10px'><tr id=n18 style=''><td id=n19 style='height:30px'><img src=/images/png-10x10.png id=n20 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n21><table id=n22 style='height:60px'><tr id=n23 style=''><td id=n24 style='height:30px'><img src=/images/png-10x10.png id=n25 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n26><table id=n27 style='height:60px'><tr id=n28 style=''><td id=n29 style='height:40%'><img src=/images/png-10x10.png id=n30 width=20 height=20 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n31><table id=n32 style='height:400px'><tr id=n33 style=''><td id=n34 style='height:40%'><img src=/images/png-10x10.png id=n35 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n36><table id=n37 style='height:50%'><tr id=n38 style=''><td id=n39 style='height:30px'><img src=/images/png-10x10.png id=n40 width=20 height=20 style='height:50%;display:block'></table></div>
+<div class=t id=n41><table id=n42 style=''><tr id=n43 style=''><td id=n44 style=''><img src=/images/png-10x10.png id=n45 width=20 height=20 style='height:100%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n46><table id=n47 style=''><tr id=n48 style='height:30px'><td id=n49 style=''><img src=/images/png-10x10.png id=n50 width=20 height=20 style='height:100%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n51><table id=n52 style='height:60px'><tr id=n53 style=''><td id=n54 style='height:30px'><img src=/images/png-10x10.png id=n55 width=20 height=20 style='height:100%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n56><table id=n57 style='height:400px'><tr id=n58 style=''><td id=n59 style='height:40%'><img src=/images/png-10x10.png id=n60 width=20 height=20 style='height:100%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n61><table id=n62 style=''><tr id=n63 style=''><td id=n64 style=''><img src=/images/png-10x10.png id=n65 width=20 height=20 style='height:50%'><td style='height:100px'></table></div>
+<div class=t id=n66><table id=n67 style=''><tr id=n68 style='height:30px'><td id=n69 style=''><img src=/images/png-10x10.png id=n70 width=20 height=20 style='height:50%'><td style='height:100px'></table></div>
+<div class=t id=n71><table id=n72 style='height:60px'><tr id=n73 style=''><td id=n74 style='height:30px'><img src=/images/png-10x10.png id=n75 width=20 height=20 style='height:50%'><td style='height:100px'></table></div>
+<div class=t id=n76><table id=n77 style='height:400px'><tr id=n78 style=''><td id=n79 style='height:40%'><img src=/images/png-10x10.png id=n80 width=20 height=20 style='height:50%'><td style='height:100px'></table></div>
+<div class=t id=n81><table id=n82 style=''><tr id=n83 style=''><td id=n84 style=''><img src=/images/png-10x10.png id=n85 width=20 height=80 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n86><table id=n87 style=''><tr id=n88 style='height:30px'><td id=n89 style=''><img src=/images/png-10x10.png id=n90 width=20 height=80 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n91><table id=n92 style='height:60px'><tr id=n93 style=''><td id=n94 style='height:30px'><img src=/images/png-10x10.png id=n95 width=20 height=80 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n96><table id=n97 style='height:400px'><tr id=n98 style=''><td id=n99 style='height:40%'><img src=/images/png-10x10.png id=n100 width=20 height=80 style='height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n101><table id=n102 style=''><tr id=n103 style=''><td id=n104 style=''><img src=/images/png-10x10.png id=n105 width=20 height=20 style='min-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n106><table id=n107 style=''><tr id=n108 style='height:30px'><td id=n109 style=''><img src=/images/png-10x10.png id=n110 width=20 height=20 style='min-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n111><table id=n112 style='height:60px'><tr id=n113 style=''><td id=n114 style='height:30px'><img src=/images/png-10x10.png id=n115 width=20 height=20 style='min-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n116><table id=n117 style='height:400px'><tr id=n118 style=''><td id=n119 style='height:40%'><img src=/images/png-10x10.png id=n120 width=20 height=20 style='min-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n121><table id=n122 style=''><tr id=n123 style=''><td id=n124 style=''><img src=/images/png-10x10.png id=n125 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n126><table id=n127 style=''><tr id=n128 style='height:30px'><td id=n129 style=''><img src=/images/png-10x10.png id=n130 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n131><table id=n132 style='height:10px'><tr id=n133 style=''><td id=n134 style='height:40%'><img src=/images/png-10x10.png id=n135 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n136><table id=n137 style='height:60px'><tr id=n138 style=''><td id=n139 style='height:30px'><img src=/images/png-10x10.png id=n140 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n141><table id=n142 style='height:400px'><tr id=n143 style=''><td id=n144 style=''><img src=/images/png-10x10.png id=n145 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n146><table id=n147 style='height:400px'><tr id=n148 style='height:30px'><td id=n149 style=''><img src=/images/png-10x10.png id=n150 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n151><table id=n152 style='height:50%'><tr id=n153 style=''><td id=n154 style='height:40%'><img src=/images/png-10x10.png id=n155 width=20 height=20 style='max-height:50%;display:block'><td style='height:100px'></table></div>
+<div class=t id=n156><table id=n157 style=''><tr id=n158 style=''><td id=n159 style='height:30px'><b><img src=/images/png-10x10.png id=n160 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n161><table id=n162 style='height:10px'><tr id=n163 style=''><td id=n164 style=''><b><img src=/images/png-10x10.png id=n165 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n166><table id=n167 style='height:10px'><tr id=n168 style='height:30px'><td id=n169 style=''><b><img src=/images/png-10x10.png id=n170 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n171><table id=n172 style='height:60px'><tr id=n173 style=''><td id=n174 style='height:40%'><b><img src=/images/png-10x10.png id=n175 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n176><table id=n177 style='height:400px'><tr id=n178 style=''><td id=n179 style='height:30px'><b><img src=/images/png-10x10.png id=n180 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n181><table id=n182 style='height:50%'><tr id=n183 style=''><td id=n184 style=''><b><img src=/images/png-10x10.png id=n185 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n186><table id=n187 style='height:50%'><tr id=n188 style='height:30px'><td id=n189 style=''><b><img src=/images/png-10x10.png id=n190 width=20 height=20 style='height:50%;display:block'></b><td style='height:100px'></table></div>
+<div class=t id=n191><table id=n192 style='height:10px'><tr id=n193 style=''><td id=n194 style=''><b id=n195 style='height:50%;overflow:clip'><i style='height:150px'></i></b></table></div>
+<div class=t id=n196><table id=n197 style='height:10px'><tr id=n198 style=''><td id=n199 style='height:30px'><b id=n200 style='height:50%;contain:size'><i style='height:150px'></i></b></table></div>
+<div class=t id=n201><table id=n202 style='height:60px'><tr id=n203 style=''><td id=n204 style=''><b id=n205 style='height:50%;overflow:hidden'><i style='height:150px'></i></b></table></div>
+<div class=t id=n206><table id=n207 style='height:400px'><tr id=n208 style=''><td id=n209 style='height:40%'><b id=n210 style='height:50%;'><i style='height:150px'></i></b></table></div>
+<div class=t id=n211><table id=n212 style='height:400px'><tr id=n213 style=''><td id=n214 style='height:40%'><b id=n215 style='height:50%;overflow:auto'><i style='height:150px'></i></b></table></div>
+<div class=t id=n216><table id=n217 style='height:10px'><tr id=n218 style=''><td id=n219 style=''><b id=n220 style='height:100%;'><i style='height:150px'></i></b></table></div>
+<div class=t id=n221><table id=n222 style='height:10px'><tr id=n223 style=''><td id=n224 style='height:40%'><b id=n225 style='height:100%;overflow:hidden'><i style='height:150px'></i></b></table></div>
+<div class=t id=n226><table id=n227 style='height:10px'><tr id=n228 style=''><td id=n229 style='height:40%'><b id=n230 style='height:100%;contain:size'><i style='height:150px'></i></b></table></div>
+<div class=t id=n231><table id=n232 style='height:60px'><tr id=n233 style=''><td id=n234 style=''><b id=n235 style='height:100%;overflow:hidden'><i style='height:150px'></i></b></table></div>
+<div class=t id=n236><table id=n237 style='height:60px'><tr id=n238 style=''><td id=n239 style='height:40%'><b id=n240 style='height:100%;overflow:clip'><i style='height:150px'></i></b></table></div>
+<div class=t id=n241><table id=n242 style='height:400px'><tr id=n243 style=''><td id=n244 style='height:40%'><b id=n245 style='height:100%;overflow:hidden'><i style='height:150px'></i></b></table></div>
+<div class=t id=n246><table id=n247 style='height:400px'><tr id=n248 style=''><td id=n249 style='height:40%'><b id=n250 style='height:100%;overflow-y:scroll;scrollbar-width:none'><i style='height:150px'></i></b></table></div>
+<div class=t id=n251><table id=n252 style=''><tr id=n253 style=''><td id=n254 style=''><b id=n255 style='overflow:auto;scrollbar-width:none;min-height:100%'><i style='height:150px'></i></b></table></div>
+<div class=t id=n256><table id=n257 style='height:60px'><tr id=n258 style=''><td id=n259 style=''><b id=n260 style='overflow:auto;scrollbar-width:none;max-height:100%'><i style='height:150px'></i></b></table></div>
+<div class=t id=n261><table id=n262 style=''><tr id=n263 style=''><td id=n264 style=''><b id=n265 style='overflow:auto;scrollbar-width:none;height:100%;min-height:40px'><i style='height:150px'></i></b></table></div>
+<div class=t id=n266><table id=n267 style=''><tr id=n268 style=''><td id=n269 style='height:30px'><b id=n270 style='overflow:auto;scrollbar-width:none;height:100%'><i style='height:150px'></i></b></table></div>
+<div class=t id=n271><table id=n272 style=''><tr id=n273 style=''><td id=n274 style='height:30px'><b id=n275 style='overflow:auto;scrollbar-width:none;height:calc(100% - 10px)'><i style='height:150px'></i></b></table></div>
+<div class=t id=n276><table id=n277 style=''><tr id=n278 style=''><td id=n279 style='height:40%'><b id=n280 style='overflow:auto;scrollbar-width:none;height:100%'><i style='height:150px'></i></b></table></div>
+<div class=t id=n281><table id=n282 style=''><tr id=n283 style=''><td id=n284 style='height:40%'><b id=n285 style='overflow:auto;scrollbar-width:none;max-height:100%'><i style='height:150px'></i></b></table></div>
+<div class=t id=n286><table id=n287 style=''><tr id=n288 style=''><td id=n289 style='height:40%'><b id=n290 style='overflow:auto;scrollbar-width:none;height:100%;padding:10px 0'><i style='height:150px'></i></b></table></div>
+<div class=t id=n291><table id=n292 style='height:60px'><tr id=n293 style=''><td id=n294 style='height:40%'><b id=n295 style='overflow:auto;scrollbar-width:none;height:100%;max-height:40px'><i style='height:150px'></i></b></table></div>
+</div>

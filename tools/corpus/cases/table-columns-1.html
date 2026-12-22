@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-columns-1</title>
+<meta name="spec" content="css-tables-3 #computing-the-table-width; #width-distribution-algorithm; css2 #17.5.2">
+<meta name="assert" content="The widths of cells, columns and tables from one property at a time: lengths, percentages, limits, spans, padding, borders and spacing, in auto and fixed layout.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{font-family:Ahem;margin:0;font-size:0;line-height:0}
+.t{width:400px}
+table{box-sizing:content-box}
+x-t{display:table}
+x-r{display:table-row}
+x-d{display:table-cell}
+x-c{display:table-column}
+x-q{display:table-caption}
+td{display:table-cell;padding:0}
+i{display:inline-block;height:10px}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;height:5000px">
+<div class=t id=n1><x-t id=n2 style="width:auto"><x-r><x-d id=n3 style="width:50px"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n4 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n5><x-t id=n6 style="table-layout:fixed;width:280px;max-width:100px"><x-r><x-d id=n7 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n8 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n9><x-t id=n10 style="width:280px;max-width:calc(50% + 10px)"><x-r><x-d id=n11 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n12 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n13><x-t id=n14 style="table-layout:fixed;width:300px"><x-r><x-d id=n15 style="max-width:min-content"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n16 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n17><x-t id=n18 style="width:300px"><x-r><x-d id=n19 style="min-width:fit-content"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n20 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n21><x-t id=n22 style="table-layout:fixed;width:300px"><x-c  style="max-width:stretch"></x-c><x-r><x-d id=n23 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n24 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n25><x-t id=n26 style="width:300px"><x-r><x-d id=n27 style="min-width:calc(0% + 30px)"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n28 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n29><x-t id=n30 style="width:300px"><x-c  style="width:0"></x-c><x-r><x-d id=n31 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n32 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n33><x-t id=n34 style="width:300px"><x-c  style="max-width:0%"></x-c><x-r><x-d id=n35 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n36 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n37><x-t id=n38 style=""><x-r><x-d id=n39 style="min-width:calc-size(auto,size + 10px)"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n40 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n41><x-t id=n42 style="width:300px"><x-r><x-d id=n43 style="box-sizing:border-box;width:100px;padding:0 10px"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n44 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n45><div style="width:min-content" id=n46><x-t id=n47 style="table-layout:fixed;width:calc(50% + 10px)"><x-r><x-d id=n48 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n49 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div></div>
+<div class=t id=n50><div style="width:400px"><x-t id=n51 style="table-layout:fixed;width:max-content"><x-c  style="width:20px"></x-c><x-r><x-d id=n52 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n53 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r><x-r><x-d id=n54 style=""><i style="width:70px"></i> <i style="width:100px"></i></x-d><x-d id=n55 style="width:90px"><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div></div>
+<div class=t id=n56><x-t id=n57 style="table-layout:fixed;width:200px"><x-r><x-d id=n58 style="padding:0 10%"><div style="height:5px" id=n59></div><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n60 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n61><x-t id=n62 style="box-sizing:border-box;border:5px solid;width:200px"><x-r><x-d id=n63 style="padding:10% 0"><div style="height:5px" id=n64></div><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n65 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n66><x-t id=n67 style=""><x-r><x-d id=n68 style="contain:size"><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n69 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div>
+<div class=t id=n70><div style="width:max-content" id=n71><x-t id=n72 style="container-type:inline-size"><x-r><x-d id=n73 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n74 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div></div>
+<div class=t id=n75><div style="height:200px"><x-t id=n76 style="aspect-ratio:2;height:50%"><x-r><x-d id=n77 style=""><i style="width:40px"></i> <i style="width:60px"></i></x-d><x-d id=n78 style=""><i style="width:30px"></i> <i style="width:30px"></i></x-d></x-r></x-t></div></div>
+<div class=t id=n79><table style="border-spacing:0;table-layout:fixed;width:300px" id=n80><colgroup style="min-width:160px"><col style="min-width:0"><col></colgroup><tr><td id=n81 style="padding:0"><i style="width:20px"></i> <i style="width:40px"></i><td style="padding:0" id=n82><i style="width:20px"></i> <i style="width:40px"></i></table></div>
+<div class=t id=n83><table style="border-spacing:0;" id=n84><tr><td id=n85 colspan=2 style="padding:0;padding:0 3px;width:fit-content"><i style="width:40px"></i> <i style="width:50px"></i><td id=n86  style="padding:0;"><i style="width:20px"></i> <i style="width:40px"></i><tr><td id=n87  style="padding:0;"><i style="width:10px"></i> <i style="width:40px"></i><td id=n88  style="padding:0;"><i style="width:10px"></i> <i style="width:20px"></i></table></div>
+<div class=t id=n89><table style="border-spacing:0;width:300px" id=n90><col style='width:fit-content'><tr><td id=n91  style="padding:0;"><i style="width:20px"></i> <i style="width:40px"></i><td id=n92  style="padding:0;"><i style="width:20px"></i> <i style="width:40px"></i></table></div>
+<div class=t id=n93><table style="border-spacing:0;width:max-content" id=n94><tr><td id=n95 colspan=2 style="padding:0;"><i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i> <i style="width:10px"></i><td id=n96  style="padding:0;"><i style="width:10px"></i> <i style="width:30px"></i><tr><td id=n97  style="padding:0;width:30%"><i style="width:10px"></i> <i style="width:0px"></i><td id=n98  style="padding:0;width:30%"><i style="width:10px"></i> <i style="width:0px"></i></table></div>
+</div>

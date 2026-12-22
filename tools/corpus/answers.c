@@ -2288,9 +2288,11 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
         } else {
           /* A scroll container: its scrolling area's size, its scrollport's size, and the scrollport's offset in its
              border box (clientLeft and clientTop: the border and a scrollbar on the left or top), physical. A marquee
-             is left out, as the driver leaves it out: what it scrolls over is its animation's. */
+             is left out, as the driver leaves it out: what it scrolls over is its animation's. So is a table's cell. */
           const char * local = gmark_tree_element_local_name(n);
-          const GLAY_Fragment * f = local && strcmp(local, "marquee") == 0 ? NULL : scroller_of(&placed, n);
+          const GLAY_Fragment * f = (local && strcmp(local, "marquee") == 0) || computed_is(declared, n, "display", "table-cell")
+              ? NULL
+              : scroller_of(&placed, n);
           if (f) {
             const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
             const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);

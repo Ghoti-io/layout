@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-rows-percent</title>
+<meta name="spec" content="css-tables-3 #height-distribution-algorithm">
+<meta name="assert" content="Percentages of rows and cells in tables whose height is a length, a percentage or auto, between limits.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;height:5000px">
+<div class=t id=n1><div id=n2 style='height:auto'><table id=n3 style='height:300px'><tbody><tr id=n4 style='height:50%'><td id=n5 style=''><i></i><i></i><tr id=n6 style=''><td id=n7><i></i></table></div></div>
+<div class=t id=n8><div id=n9 style='height:auto'><table id=n10 style='height:300px'><tbody><tr id=n11 style=''><td id=n12 style='height:50%'><i></i><i></i><tr id=n13 style=''><td id=n14><i></i></table></div></div>
+<div class=t id=n15><div id=n16 style='height:600px'><table id=n17 style='height:300px'><tbody><tr id=n18 style='height:50%'><td id=n19 style=''><i></i><i></i><tr id=n20 style=''><td id=n21><i></i></table></div></div>
+<div class=t id=n22><div id=n23 style='height:600px'><table id=n24 style='height:300px'><tbody><tr id=n25 style=''><td id=n26 style='height:50%'><i></i><i></i><tr id=n27 style=''><td id=n28><i></i></table></div></div>
+<div class=t id=n29><div id=n30 style='height:auto'><table id=n31 style='height:auto;aspect-ratio:1/10;width:30px'><tbody><tr id=n32 style='height:50%'><td id=n33 style=''><i></i><i></i><tr id=n34 style=''><td id=n35><i></i></table></div></div>
+<div class=t id=n36><div id=n37 style='height:auto'><table id=n38 style='height:auto;aspect-ratio:1/10;width:30px'><tbody><tr id=n39 style=''><td id=n40 style='height:50%'><i></i><i></i><tr id=n41 style=''><td id=n42><i></i></table></div></div>
+<div class=t id=n43><div id=n44 style='height:600px'><table id=n45 style='height:auto;aspect-ratio:1/10;width:30px'><tbody><tr id=n46 style='height:50%'><td id=n47 style=''><i></i><i></i><tr id=n48 style=''><td id=n49><i></i></table></div></div>
+<div class=t id=n50><div id=n51 style='height:600px'><table id=n52 style='height:auto;aspect-ratio:1/10;width:30px'><tbody><tr id=n53 style=''><td id=n54 style='height:50%'><i></i><i></i><tr id=n55 style=''><td id=n56><i></i></table></div></div>
+<div class=t id=n57><div id=n58 style='height:auto'><table id=n59 style='height:50%'><tbody><tr id=n60 style='height:50%'><td id=n61 style=''><i></i><i></i><tr id=n62 style=''><td id=n63><i></i></table></div></div>
+<div class=t id=n64><div id=n65 style='height:auto'><table id=n66 style='height:50%'><tbody><tr id=n67 style=''><td id=n68 style='height:50%'><i></i><i></i><tr id=n69 style=''><td id=n70><i></i></table></div></div>
+<div class=t id=n71><div id=n72 style='height:auto'><table id=n73 style='height:50%'><tbody><tr id=n74 style='height:50%'><td id=n75 style=''><i></i><i></i><tr id=n76 style='height:40px'><td id=n77><i></i></table></div></div>
+<div class=t id=n78><div id=n79 style='height:auto'><table id=n80 style='height:50%'><tbody><tr id=n81 style='height:50%'><td id=n82 style=''><i></i><i></i><tbody><tr id=n83 style=''><td id=n84><i></i></table></div></div>
+<div class=t id=n85><div id=n86 style='height:auto'><table id=n87 style='height:50%'><tbody><tr id=n88 style=''><td id=n89 style='height:50%'><i></i><i></i><tbody><tr id=n90 style=''><td id=n91><i></i></table></div></div>
+<div class=t id=n92><div id=n93 style='height:auto'><table id=n94 style='height:50%'><tbody><tr id=n95 style='height:50%'><td id=n96 style=''><i></i><i></i><tbody><tr id=n97 style='height:40px'><td id=n98><i></i></table></div></div>
+<div class=t id=n99><div id=n100 style='height:600px'><table id=n101 style='height:50%'><tbody><tr id=n102 style='height:50%'><td id=n103 style=''><i></i><i></i><tr id=n104 style=''><td id=n105><i></i></table></div></div>
+<div class=t id=n106><div id=n107 style='height:600px'><table id=n108 style='height:50%'><tbody><tr id=n109 style=''><td id=n110 style='height:50%'><i></i><i></i><tr id=n111 style=''><td id=n112><i></i></table></div></div>
+<div class=t id=n113><div id=n114 style='height:600px'><table id=n115 style='height:50%;min-height:300px'><tbody><tr id=n116 style='height:10%'><td id=n117 style=''><i></i><i></i><tr id=n118 style=''><td id=n119><i></i></table></div></div>
+<div class=t id=n120><div id=n121 style='height:600px'><table id=n122 style='height:50%;min-height:300px'><tbody><tr id=n123 style='height:10%'><td id=n124 style=''><i></i><i></i><tr id=n125 style=''></table></div></div>
+<div class=t id=n126><div id=n127 style='height:auto'><table id=n128 style='height:10px;min-height:300px'><tbody><tr id=n129 style='height:10%'><td id=n130 style=''><i></i><i></i><tr id=n131 style=''><td id=n132><i></i></table></div></div>
+<div class=t id=n133><div id=n134 style='height:auto'><table id=n135 style='height:10px;min-height:300px'><tbody><tr id=n136 style='height:10%'><td id=n137 style=''><i></i><i></i><tr id=n138 style=''></table></div></div>
+<div class=t id=n139><div id=n140 style='height:600px'><table id=n141 style='height:10px;min-height:300px'><tbody><tr id=n142 style='height:10%'><td id=n143 style=''><i></i><i></i><tr id=n144 style=''><td id=n145><i></i></table></div></div>
+<div class=t id=n146><div id=n147 style='height:600px'><table id=n148 style='height:10px;min-height:300px'><tbody><tr id=n149 style='height:10%'><td id=n150 style=''><i></i><i></i><tr id=n151 style=''></table></div></div>
+<div class=t id=n152><div id=n153 style='height:auto'><table id=n154 style='height:stretch'><tbody><tr id=n155 style='height:10%'><td id=n156 style=''><i></i><i></i><tr id=n157 style=''><td id=n158><i></i></table></div></div>
+<div class=t id=n159><div id=n160 style='height:auto'><table id=n161 style='height:stretch'><tbody><tr id=n162 style='height:50%'><td id=n163 style=''><i></i><i></i><tr id=n164 style='height:20%'><td id=n165><i></i></table></div></div>
+<div class=t id=n166><div id=n167 style='height:auto'><table id=n168 style='height:stretch'><tbody><tr id=n169 style='height:10%'><td id=n170 style=''><i></i><i></i><tr id=n171 style=''></table></div></div>
+</div>

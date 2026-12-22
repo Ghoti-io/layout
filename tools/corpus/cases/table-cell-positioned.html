@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-cell-positioned</title>
+<meta name="spec" content="css2 #17.5.3; css-position-3 #staticpos-rect; css-tables-3 #table-cell-baseline">
+<meta name="assert" content="A cell that holds only absolutely positioned boxes is not aligned at the baseline; with a line, a block or an inline box it is, and they move with it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,300px);align-items:start;align-content:start;height:5000px">
+<div class=t id=n1><table id=n2><tr id=n3><td id=n4 style='vertical-align:baseline'><b id=n5 style='position:absolute;height:20px'></b><td id=n6 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n7><table id=n8><tr id=n9><td id=n10 style='vertical-align:baseline'>X<b id=n11 style='position:absolute;height:20px'></b><td id=n12 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n13><table id=n14><tr id=n15><td id=n16 style='vertical-align:baseline'><b id=n17 style='position:absolute;height:20px'></b>X<td id=n18 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n19><table id=n20><tr id=n21><td id=n22 style='vertical-align:baseline'><div id=n23></div><b id=n24 style='position:absolute;height:20px'></b><td id=n25 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n26><table id=n27><tr id=n28><td id=n29 style='vertical-align:baseline'><div id=n30><b id=n31 style='position:absolute;height:20px'></b></div><td id=n32 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n33><table id=n34><tr id=n35><td id=n36 style='vertical-align:baseline'><span><b id=n37 style='position:absolute;height:20px'></b></span><td id=n38 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n39><table id=n40><tr id=n41><td id=n42 style='vertical-align:baseline'><b id=n43 style='position:absolute;height:20px'></b> <td id=n44 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n45><table id=n46><tr id=n47><td id=n48 style='vertical-align:baseline'><div id=n49 style='height:4px'></div><b id=n50 style='position:absolute;height:20px'></b><td id=n51 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n52><table id=n53><tr id=n54><td id=n55 style='vertical-align:baseline;padding:4px 0'><b id=n56 style='position:absolute;height:20px'></b><td id=n57 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n58><table id=n59><tr id=n60><td id=n61 style='vertical-align:middle'><b id=n62 style='position:absolute;height:20px'></b><td id=n63 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n64><table id=n65><tr id=n66><td id=n67 style='vertical-align:middle'>X<b id=n68 style='position:absolute;height:20px'></b><td id=n69 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n70><table id=n71><tr id=n72><td id=n73 style='vertical-align:middle'><b id=n74 style='position:absolute;height:20px'></b>X<td id=n75 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n76><table id=n77><tr id=n78><td id=n79 style='vertical-align:middle'><div id=n80></div><b id=n81 style='position:absolute;height:20px'></b><td id=n82 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n83><table id=n84><tr id=n85><td id=n86 style='vertical-align:middle'><div id=n87><b id=n88 style='position:absolute;height:20px'></b></div><td id=n89 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n90><table id=n91><tr id=n92><td id=n93 style='vertical-align:middle'><span><b id=n94 style='position:absolute;height:20px'></b></span><td id=n95 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n96><table id=n97><tr id=n98><td id=n99 style='vertical-align:middle'><b id=n100 style='position:absolute;height:20px'></b> <td id=n101 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n102><table id=n103><tr id=n104><td id=n105 style='vertical-align:middle'><div id=n106 style='height:4px'></div><b id=n107 style='position:absolute;height:20px'></b><td id=n108 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n109><table id=n110><tr id=n111><td id=n112 style='vertical-align:middle;padding:4px 0'><b id=n113 style='position:absolute;height:20px'></b><td id=n114 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n115><table id=n116><tr id=n117><td id=n118 style='vertical-align:bottom'><b id=n119 style='position:absolute;height:20px'></b><td id=n120 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n121><table id=n122><tr id=n123><td id=n124 style='vertical-align:bottom'>X<b id=n125 style='position:absolute;height:20px'></b><td id=n126 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n127><table id=n128><tr id=n129><td id=n130 style='vertical-align:bottom'><b id=n131 style='position:absolute;height:20px'></b>X<td id=n132 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n133><table id=n134><tr id=n135><td id=n136 style='vertical-align:bottom'><div id=n137></div><b id=n138 style='position:absolute;height:20px'></b><td id=n139 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n140><table id=n141><tr id=n142><td id=n143 style='vertical-align:bottom'><div id=n144><b id=n145 style='position:absolute;height:20px'></b></div><td id=n146 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n147><table id=n148><tr id=n149><td id=n150 style='vertical-align:bottom'><span><b id=n151 style='position:absolute;height:20px'></b></span><td id=n152 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n153><table id=n154><tr id=n155><td id=n156 style='vertical-align:bottom'><b id=n157 style='position:absolute;height:20px'></b> <td id=n158 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n159><table id=n160><tr id=n161><td id=n162 style='vertical-align:bottom'><div id=n163 style='height:4px'></div><b id=n164 style='position:absolute;height:20px'></b><td id=n165 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n166><table id=n167><tr id=n168><td id=n169 style='vertical-align:bottom;padding:4px 0'><b id=n170 style='position:absolute;height:20px'></b><td id=n171 style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+</div>

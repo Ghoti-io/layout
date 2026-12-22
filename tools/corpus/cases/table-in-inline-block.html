@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-in-inline-block</title>
+<meta name="spec" content="css2 #10.8.1; css-inline-3 #baseline-source">
+<meta name="assert" content="The baseline of an inline-block is that of its last line, not that of a table in it; a table in a flex container in it counts.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div class=t id=n1><s style='height:70px'></s><s id=n2 style='display:inline-block;width:auto;height:auto;'><div><table><tr><td>X<tr><td>X</table></div></s></div>
+<div class=t id=n3><s style='height:70px'></s><s id=n4 style='display:inline-block;width:auto;height:auto;'><div><div><table><tr><td>X<tr><td>X</table></div></div></s></div>
+<div class=t id=n5><s style='height:70px'></s><s id=n6 style='display:inline-block;width:auto;height:auto;'><div>X<div style='overflow:hidden'>X</div></div></s></div>
+<div class=t id=n7><s style='height:70px'></s><s id=n8 style='display:inline-block;width:auto;height:auto;'><div><div style='overflow:hidden'><table><tr><td>X<tr><td>X</table></div></div></s></div>
+<div class=t id=n9><s style='height:70px'></s><s id=n10 style='display:inline-block;width:auto;height:auto;'><div><div style='padding:5px'><table><tr><td>X<tr><td>X</table></div><div style='height:9px'></div></div></s></div>
+<div class=t id=n11><s style='height:70px'></s><s id=n12 style='display:inline-block;width:auto;height:auto;baseline-source:first'><div><table><tr><td>X<tr><td>X</table>X</div></s></div>
+<div class=t id=n13><s style='height:70px'></s><s id=n14 style='display:inline-block;width:auto;height:auto;baseline-source:first'><div>X<div><table><tr><td>X<tr><td>X</table></div><div style='height:3px'></div></div></s></div>
+<div class=t id=n15><s style='height:70px'></s><s id=n16 style='display:inline-block;width:auto;height:auto;baseline-source:first'><div><table><tr><td>X<tr><td>X</table><table><tr><td>X<tr><td>X</table></div></s></div>
+<div class=t id=n17><s style='height:70px'></s><s id=n18 style='display:inline-block;width:auto;height:auto;baseline-source:first'><div><div style='display:list-item;list-style:none'><table><tr><td>X<tr><td>X</table></div></div></s></div>
+<div class=t id=n19><s style='height:70px'></s><s id=n20 style='display:inline-block;width:auto;height:auto;baseline-source:last'><div>X<table><tr><td>X<tr><td>X</table></div></s></div>
+<div class=t id=n21><s style='height:70px'></s><s id=n22 style='display:inline-block;width:auto;height:auto;baseline-source:last'><div>X<div>X<table><tr><td>X<tr><td>X</table></div></div></s></div>
+<div class=t id=n23><s style='height:70px'></s><s id=n24 style='display:inline-block;width:auto;height:auto;baseline-source:last'><div><table><tr><td>X<tr><td>X</table><div></div></div></s></div>
+<div class=t id=n25><s style='height:70px'></s><s id=n26 style='display:inline-block;width:auto;height:auto;baseline-source:last'><div>X<table><tr><td><table><tr><td>X<tr><td>X</table></table></div></s></div>

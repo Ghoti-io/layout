@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-rows-differ</title>
+<meta name="spec" content="css-tables-3 #height-distribution-algorithm; css-align-3 #distribution-block">
+<meta name="assert" content="Where the browsers do not agree: percentages of rows between limits, rows where other cells of several rows begin, align-content in a cell.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+</style>
+<div class=t id=n1><table id=n2 style='height:150px'><tbody><tr id=n3 style=''><td id=n4 style=''><i></i><i></i><tr id=n5></table></div>
+<div class=t id=n6><table id=n7 style='height:150px'><tbody><tr id=n8 style=''><td id=n9 style=''><i></i><i></i><tbody><tr id=n10></table></div>
+<div class=t id=n11><table id=n12><tr id=n13><td rowspan=3><i style='height:90px'></i><tr id=n14 style=''><td rowspan=2><i style='height:20px'></i><tr id=n15><td rowspan=2><i style='height:10px'></i><tr id=n16><td><i style='height:30px'></i><td></table></div>
+<div class=t id=n17><table id=n18><tr id=n19><td rowspan=4><i style='height:90px'></i><tr id=n20 style=''><td rowspan=2><i style='height:20px'></i><tr id=n21><td><i style='height:10px'></i><tr id=n22><td><i style='height:30px'></i><td></table></div>
+<div class=t id=n23><table id=n24><tr id=n25><td rowspan=3><i style='height:90px'></i><td><i style='height:10px'></i><tr id=n26 style=''><td rowspan=2><i style='height:20px'></i><tr id=n27><td rowspan=2><i style='height:10px'></i><tr id=n28><td><i style='height:30px'></i><td></table></div>
+<div class=t id=n29><table id=n30 style=''><tr id=n31 style=''><td id=n32 style='align-content:start;vertical-align:bottom'><b id=n33>X</b><td style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n34><table id=n35 style=''><tr id=n36 style=''><td id=n37 style='align-content:unsafe center;vertical-align:bottom'><b id=n38>X</b><td style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n39><table id=n40 style=''><tr id=n41 style=''><td id=n42 style='align-content:stretch;vertical-align:baseline'><b id=n43>X</b><td style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>
+<div class=t id=n44><table id=n45 style=''><tr id=n46 style=''><td id=n47 style='align-content:space-around;vertical-align:bottom'><b id=n48>X</b><td style='vertical-align:baseline;padding-top:15px;height:50px'>X</table></div>

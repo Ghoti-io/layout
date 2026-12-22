@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-boxes-anonymous</title>
+<meta name="spec" content="css2 #17.2.1; css-tables-3 #fixup">
+<meta name="assert" content="Table parts that miss their parents or children get anonymous ones, and white space between parts goes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:300px;margin:0 0 4px}
+table{border-spacing:0;box-sizing:content-box}
+td{padding:0;vertical-align:top}
+i{display:block;width:20px;height:20px}
+b{display:block;width:20px}
+s{display:inline-block;width:10px;height:10px;text-decoration:none}
+.t{display:block}
+x-t,x-r,x-d,x-g,x-c,x-q{display:block}
+x-t{display:table}
+x-g{display:table-row-group}
+x-r{display:table-row}
+x-d{display:table-cell}
+.n{display:contents}
+.v{display:inline}
+</style>
+<div class=t id=n1><x-d id=n2>X</x-d><x-d id=n3>XX</x-d></div>
+<div class=t id=n4><x-d id=n5>X</x-d> <x-d id=n6>XX</x-d></div>
+<div class=t id=n7><x-r id=n8><i id=n9></i></x-r></div>
+<div class=t id=n10><x-r id=n11>X<x-d id=n12>XX</x-d>X</x-r></div>
+<div class=t id=n13><x-t id=n14>XX<x-d id=n15>X</x-d></x-t></div>
+<div class=t id=n16><x-t id=n17><x-g id=n18>X<x-r id=n19><x-d id=n20>XX</x-d></x-r></x-g></x-t></div>
+<div class=t id=n21><x-t id=n22><x-d id=n23>X</x-d><x-r id=n24><x-d id=n25>XX</x-d><x-d id=n26>X</x-d></x-r><x-d id=n27>X</x-d></x-t></div>
+<div class=t id=n28><div id=n29>X</div><x-g id=n30><x-d id=n31>X</x-d></x-g><x-d id=n32>X</x-d><div id=n33>X</div></div>
+<div class=t id=n34><x-t id=n35><div class=n><x-d id=n36>X</x-d></div><x-d id=n37>X</x-d></x-t></div>
+<div class=t id=n38><x-r id=n39><x-r id=n40><x-d id=n41>X</x-d></x-r><x-d id=n42>X</x-d></x-r></div>
+<div class=t id=n43><x-t id=n44><x-t id=n45><x-d id=n46>X</x-d></x-t></x-t></div>
+<div class=t id=n47><x-t id=n48></x-t><x-r id=n49></x-r><x-d id=n50></x-d><i id=n51></i></div>
+<div class=t id=n52><x-t id=n53><x-r id=n54></x-r><x-r id=n55><x-d id=n56>X</x-d></x-r></x-t></div>

@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-legacy-box</title>
+<meta name="spec" content="css-flexbox-1 #flex-items; css-tables-3 #fixup; compat #css-webkit-box">
+<meta name="assert" content="Table parts, and tables, in a -webkit-box: neighbors share an anonymous table, which is an item, and white space alone between them goes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0}
+
+.t{font:10px/10px Ahem;width:300px;margin-bottom:4px}
+.w{display:-webkit-box;white-space:pre;width:300px}
+
+.d{display:table-cell}
+.t .t,.tt{}
+.b{display:block}
+.i{display:inline}
+.n{display:contents}
+.a{position:absolute}
+.u{display:inline-table}
+.tb{display:table}
+
+.pc::before{content:"PP";display:table-cell}
+.pt::after{content:"PP";display:table}
+</style>
+<div class=t id=n1><div class=w><x-y class="d" id=n2>ZZ</x-y><x-y class="d" id=n3>ZZ</x-y></div></div>
+<div class=t id=n4><div class=w><x-y class="d" id=n5>ZZ</x-y>  <x-y class="d" id=n6>ZZ</x-y></div></div>
+<div class=t id=n7><div class=w>  <x-y class="d" id=n8>ZZ</x-y></div></div>
+<div class=t id=n9><div class=w><x-y class="d" id=n10>ZZ</x-y>  <x-y class="b" id=n11>XX</x-y></div></div>
+<div class=t id=n12><div class=w><x-y class="i" id=n13>XX<x-y class="tb" id=n14><x-y class="d" id=n15>ZZ</x-y></x-y>YY</x-y></div></div>
+<div class=t id=n16><div class=w><x-y class="i" id=n17>XX<x-y class="d" id=n18>ZZ</x-y>  <!-- -->YY</x-y></div></div>
+<div class=t id=n19><div class=w><x-y class="i" id=n20>XX<x-y class="tb" id=n21><x-y class="d" id=n22>ZZ</x-y></x-y>YY</x-y><x-y class="b" id=n23>MM</x-y></div></div>
+<div class=t id=n24><div class=w><x-y class="i pt" id=n25>XX</x-y></div></div>
+<div class=t id=n26><div class=w><x-y class="u" id=n27><x-y class="d" id=n28>ZZ</x-y></x-y>XX</div></div>
+<div class=t id=n29><div class=w><x-y class="tb" id=n30><x-y class="d" id=n31>ZZ</x-y></x-y>  XX</div></div>
+<div class=t id=n32><div class=w><x-y class="tb" id=n33>  <x-y class="d" id=n34>ZZ</x-y>  <!-- --><x-y class="d" id=n35>ZZ</x-y>  <!-- --></x-y></div></div>
