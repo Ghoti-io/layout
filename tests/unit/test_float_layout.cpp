@@ -431,6 +431,7 @@ TEST(FloatLayout, AnInitialLetterReachesTheBlocksAfterItsOwn) {
       {"a float before it moves it in", "<div class=l></div><div class=x>X<i id=t></i></div>", 75, 11, 5, 5},
       {"a float in its line", "<div class=x>XX<b class=l></b><i id=t></i></div>", 95, 11, 5, 5},
       {"a float of its side in a later line", "<div class=x>XX XXXXXX <b class=l id=t></b>X</div>", 0, 45, 30, 10},
+      {"a float of its side in the line the letter ends beside", "<div class=x>XX<br>X<br>XX <b class=l id=t></b>X</div>", 0, 45, 30, 10},
       {"a float of the other side there", "<div class=x>XX XXXXXX <b class=r id=t></b>X</div>", 170, 20, 30, 10},
       {"a float that leaves it no room", "<div class=l style='width:190px'></div><div class=x>X<i id=t></i></div>", 45, 21, 5, 5},
       {"a float below its line that would be over it", "<div class=l style='width:0;height:30px'></div><div class=l style='clear:left;width:50px;height:30px'></div>"

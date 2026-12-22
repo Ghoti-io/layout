@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-floats-clear</title>
+<meta name="spec" content="css-inline-3 7.9.3; css2 9.5.1; css2 9.5.2">
+<meta name="assert" content="A float beside the last lines an initial letter reaches is at the letter's end when it fits in its line, whether it has clear or not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 100px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.i::first-letter { initial-letter: 2; }
+</style>
+<!-- letter  30 -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1a class="i">XXX<br>X<br>XX <b id=c1f style="float:left;width:30px;height:10px;"></b>XX</div></div></div>
+<!-- letter at start  30 -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2a class="i">XXX<br>X<br><b id=c2f style="float:left;width:30px;height:10px;"></b>XX XX</div></div></div>
+<!-- letter, end float  30 -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3a class="i">XXX<br>X<br>XX <b id=c3f style="float:right;width:30px;height:10px;"></b>XX</div></div></div>
+<!-- next block  30 -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4a class="i">XXX<br>X</div><div>XX <b id=c4f style="float:left;width:30px;height:10px;"></b>XX</div></div></div>
+<!-- letter  250 -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5a class="i">XXX<br>X<br>XX <b id=c5f style="float:left;width:250px;height:10px;"></b>XX</div></div></div>
+<!-- letter at start  250 -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6a class="i">XXX<br>X<br><b id=c6f style="float:left;width:250px;height:10px;"></b>XX XX</div></div></div>
+<!-- next block  250 -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7a class="i">XXX<br>X</div><div>XX <b id=c7f style="float:left;width:250px;height:10px;"></b>XX</div></div></div>
+<!-- letter clear:left 30 -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8a class="i">XXX<br>X<br>XX <b id=c8f style="float:left;width:30px;height:10px;clear:left"></b>XX</div></div></div>
+<!-- letter at start clear:left 30 -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9a class="i">XXX<br>X<br><b id=c9f style="float:left;width:30px;height:10px;clear:left"></b>XX XX</div></div></div>
+<!-- next block clear:left 30 -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10a class="i">XXX<br>X</div><div>XX <b id=c10f style="float:left;width:30px;height:10px;clear:left"></b>XX</div></div></div>

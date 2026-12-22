@@ -407,7 +407,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   const GLAY_InlineFloat * fl = &f->io->floats[i];
   GLAY_FloatPlace p;
   GLAY_Exclusion put;
-  GLAY_Unit above;
+  GLAY_Unit above, high;
   GLAY_Result r;
   if (f->letter && !f->letter_ended && !under && f->letter->top < 0) {
     /* The line a raised initial letter is in begins at the letter's margin box, and a float on it there too. */
@@ -425,6 +425,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   p.inline_end = content_end(f);
   p.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, f->flow), &fl->margins, f->clamped);
   p.mirrored = f->io->frame.mirrored;
+  high = p.top;
   if (f->letter && (f->letter_ended || under)) {
     /* It is below the initial letter's own line: "that float must clear the initial letter" (CSS Inline 3, "Interaction with floats"),
        or on the other side keep beside it. */
@@ -433,6 +434,9 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
       return r;
     }
   }
+  /* Below a letter that ends beside this line is as high as it can be, and no reason to go below the line. */
+  high = glay_unit_max_of(high, glay__exclusions_letters_end(with ? with : f->space,
+      p.side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END));
   glay__float_position(with ? with : f->space, &p, &put, &f->io->steps, f->clamped);
   glay_exclusions_unref(with);
   put.shape = fl->shape;
@@ -440,7 +444,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
     /* "If there is not enough horizontal room for the float, it is shifted downward until either it fits or there are no more
        floats present" (§9.5): beside what is on the line before it, or below the line. */
     double outer = glay_unit_to_px(p.size.inline_size);
-    if (glay_unit_cmp(put.rect.offset.block_offset, p.top) != 0 || beside->used > beside->room || beside->used + outer > beside->room) {
+    if (glay_unit_cmp(put.rect.offset.block_offset, high) != 0 || beside->used > beside->room || beside->used + outer > beside->room) {
       return GLAY_OK;
     }
   }
