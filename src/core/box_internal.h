@@ -376,12 +376,15 @@ static inline int glay__box_tree_order(const GLAY_Box * a, const GLAY_Box * b) {
     a = glay_box_parent(a);
     b = glay_box_parent(b);
   }
-  for (const GLAY_Box * x = glay_box_next_sibling(a); x; x = glay_box_next_sibling(x)) {
-    if (x == b) {
+  /* From both at once, so that two near each other are told apart in a few steps however many siblings they have. */
+  for (const GLAY_Box * x = a, * y = b;;) {
+    if (!(x = glay_box_next_sibling(x)) || y == a) {
+      return 1;
+    }
+    if (!(y = glay_box_next_sibling(y)) || x == b) {
       return -1;
     }
   }
-  return 1;
 }
 
 #endif // GHOTI_IO_GLAY_BOX_INTERNAL_H

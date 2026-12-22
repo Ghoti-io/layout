@@ -3041,7 +3041,17 @@ static bool elem_around(const Build * b, size_t i, const AnonBox * k) {
    those spans. A `display: contents` element's box goes inside an anonymous box that holds all it does (and its text
    is then treated as its own white space says: anon_emit()). */
 static size_t anon_holder(const Build * b, size_t parent, size_t sf, size_t se, int pass) {
-  for (size_t k = 0; k < b->anon_count; k++) {
+  size_t from = 0;
+  for (size_t to = b->anon_count; from < to;) { /* the first that one round `sf` can be */
+    size_t mid = from + (to - from) / 2;
+    if (b->anon[mid].furthest <= sf) {
+      from = mid + 1;
+    }
+    else {
+      to = mid;
+    }
+  }
+  for (size_t k = from; k < b->anon_count && b->anon[k].least <= sf; k++) {
     const AnonBox * a = &b->anon[k];
     size_t piece = piece_of(pass, a->tree, a->tree2);
     if (piece && piece != parent && a->parent_box == parent && a->sf <= sf && (sf == se ? sf < a->se : se <= a->se)) {
@@ -3131,23 +3141,36 @@ static void contents_emit(Para * p, size_t g, int pass, size_t m, size_t mbe) {
   *(second ? &c->tree2 : &c->tree) = ++h->box_count;
 }
 
+/* Whether anonymous box `a` is one that pass `pass` makes a piece of and has not yet. */
+static bool anon_due(const AnonBox * a, int pass, size_t m) {
+  return pass_takes(pass, anon_side(a, m)) && !(pass == 1 ? a->tree2 : a->tree);
+}
+
 /* The anonymous boxes and `display: contents` elements' boxes of pass `pass` not yet made that go before Elem `i`
    (SIZE_MAX: all that are left): anonymous boxes that begin before it, or where it begins and not inside it, and
    Contents begun before it; each in the order they begin, and of two that begin together the one that holds the
-   other first (a Contents with the same spans as an anonymous box inside it). */
-static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t m, size_t mbe, bool * clamped,
-    GLAY_Error * error) {
+   other first (a Contents with the same spans as an anonymous box inside it). `g` and `from` are how far the pass is:
+   every Contents and every anonymous box before them is made or not one of the pass's. */
+static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t * from, size_t m, size_t mbe,
+    bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   const Elem * e = i != SIZE_MAX ? &b->elems[i] : NULL;
-  size_t k = 0;
+  size_t k;
   GLAY_Result r;
+  while (*from < b->anon_count && !anon_due(&b->anon[*from], pass, m)) {
+    ++*from;
+  }
+  k = *from;
   for (;;) {
     const AnonBox * a = NULL;
     const Contents * c = NULL;
     for (; k < b->anon_count; k++) {
       a = &b->anon[k];
-      if (pass_takes(pass, anon_side(a, m)) && !(pass == 1 ? a->tree2 : a->tree) &&
-          (!e || a->sf < e->first || (a->sf == e->first && !elem_around(b, i, a)))) {
+      if (e && a->least > e->first) {
+        k = b->anon_count; /* none from here on begins by then */
+        break;
+      }
+      if (anon_due(a, pass, m) && (!e || a->sf < e->first || (a->sf == e->first && !elem_around(b, i, a)))) {
         break;
       }
     }
@@ -3204,8 +3227,13 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
     n += c->own ? 1 + (contents_side(c, m) == MARK_AROUND) : 0;
   }
   for (size_t k = 0; k < b->anon_count; k++) {
-    b->anon[k].tree = b->anon[k].tree2 = 0;
-    n += 1 + (anon_side(&b->anon[k], m) == MARK_AROUND);
+    AnonBox * a = &b->anon[k];
+    a->tree = a->tree2 = 0;
+    a->furthest = k && b->anon[k - 1].furthest > a->se ? b->anon[k - 1].furthest : a->se;
+    n += 1 + (anon_side(a, m) == MARK_AROUND);
+  }
+  for (size_t k = b->anon_count, least = SIZE_MAX; k-- > 0;) {
+    b->anon[k].least = least = b->anon[k].sf < least ? b->anon[k].sf : least;
   }
   n += m != SIZE_MAX;
   if (!n) {
@@ -3220,7 +3248,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
   /* 0: the boxes before the ellipsis and the first pieces of those around it; 1: the ellipsis's box and the second
      pieces; 2: the boxes after it. */
   for (int pass = 0; pass < 3; pass++) {
-    size_t g = 0;
+    size_t g = 0, from = 0;
     if (pass == 1 && m != SIZE_MAX) {
       GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
       GMARK_CSS_Flow f = gmark_css_computed_flow(b->mark->style);
@@ -3239,7 +3267,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       MarkSide side = mark_side(b, e, m);
       GLAYINLINE_InlineBox * x;
       bool second = pass > 0 && side == MARK_AROUND;
-      if ((r = loose_flush(p, i, pass, &g, m, mbe, clamped, error)) != GLAY_OK) {
+      if ((r = loose_flush(p, i, pass, &g, &from, m, mbe, clamped, error)) != GLAY_OK) {
         return r;
       }
       if (!in_tree(env, e) || !pass_takes(pass, side)) {
@@ -3275,7 +3303,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       b->tree_style[h->box_count] = e->style;
       *(second ? &e->tree2 : &e->tree) = ++h->box_count;
     }
-    if ((r = loose_flush(p, SIZE_MAX, pass, &g, m, mbe, clamped, error)) != GLAY_OK) {
+    if ((r = loose_flush(p, SIZE_MAX, pass, &g, &from, m, mbe, clamped, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -4008,6 +4036,7 @@ void glay__inline_paragraph_free(const GLAY_Allocator * a, Para * p) {
   a->free_fn(a->ctx, p->b.elems);
   a->free_fn(a->ctx, p->b.tree_elem);
   a->free_fn(a->ctx, p->b.tree_contents);
+  a->free_fn(a->ctx, p->b.line_room);
   for (size_t i = 0; i < p->b.ccount; i++) {
     gmark_css_computed_free(p->b.contents[i].style);
   }

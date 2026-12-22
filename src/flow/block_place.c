@@ -1610,7 +1610,11 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, &floats, error)) != GLAY_OK) {
     return r;
   }
-  if (l->oof.count > oofs + 1) {
+  bool in_order = true; /* as they mostly are, which one pass over neighbors tells */
+  for (size_t i = oofs + 1; i < l->oof.count && in_order; i++) {
+    in_order = box_order(&l->oof.items[i - 1], &l->oof.items[i]) <= 0;
+  }
+  if (!in_order) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
   }
   if ((r = glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size, error)) != GLAY_OK || l->floats.stopped) {

@@ -228,7 +228,7 @@ typedef struct RubyAnn {
   bool merge, merge_auto;       /* its level's ruby-merge: merge, auto */
   RubyCol * cols;               /* over more than one base: each base's column; owned */
   size_t col_count;
-  size_t plan;                  /* which ruby of the paragraph it is in (glay__inline_ruby_collect()) */
+  size_t plan;                  /* which ruby of the paragraph it is in: the index of its first annotation (glay__inline_ruby_collect()) */
   size_t segment, level;        /* in its plan */
   size_t base_elem, base_anon;  /* its base's box (glay__inline_ruby_collect()): Elem, or anonymous box; SIZE_MAX none */
   const GMARK_CSS_Computed_Style * parent_style; /* its annotation container's (an anonymous one's: the ruby's) */
@@ -524,9 +524,13 @@ typedef struct Build {
      children. */
   struct AnonBox * anon;
   size_t anon_count, anon_cap;
+  size_t anon_open;               /* the last put that may still be being filled, and 1; 0 none */
   size_t * tree_elem;             /* each of layout-inline's inline boxes' Elem (boxes_make()); NULL none */
   const GMARK_CSS_Computed_Style ** tree_style; /* each of those boxes' style (boxes_make()) */
   size_t tree_count;
+  /* What glay__inline_boxes_on_line() keeps from line to line, all 0 between two: LineView::piece_first, and after it
+     room for the Elems on the line. */
+  size_t * line_room;
   const Mark * mark;              /* the block overflow ellipsis to put in the text; NULL none */
   size_t mark_span;               /* its span once it is put there; SIZE_MAX not yet */
   size_t mark_split;              /* the first half of the span it split, SIZE_MAX none (mark_finish()) */
@@ -555,6 +559,10 @@ typedef struct AnonBox {
   const GMARK_CSS_Computed_Style * style;
   size_t tree, tree2; /* as Elem's */
   size_t parent_box;  /* the parent of its last piece made (boxes_make()) */
+  size_t open_before; /* the one put before it that may still be being filled, and 1 (Build::anon_open) */
+  /* The furthest end of those up to it and the least start of those from it on (boxes_make()): the ones round a span
+     are found without a look at every one. */
+  size_t furthest, least;
   unsigned trim;      /* not a ruby box but one round an atomic inline with `white-space-trim` (atom_wrap()): its bits */
 } AnonBox;
 

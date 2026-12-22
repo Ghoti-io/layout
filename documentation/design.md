@@ -764,7 +764,7 @@ those pages or directories. Both say that the run is partial (the second writes
 `wpt-layout-results-partial.tsv`), and neither stands for the gate or the score.
 `make -j` runs the test programs, the gates and the builds at once. No test
 reads a clock to judge by. `make check-work`, a gate of `make test`, holds the
-work of a deep or long page to that of a smaller one: it links five of the test
+work of a deep or long page to that of a smaller one: it links six of the test
 programs to a library that counts its basic blocks as they run
 (`-fsanitize-coverage=trace-pc`), so that a walk over all of a box's ancestors
 or siblings fails on any machine. The bound is the growth of the page and a

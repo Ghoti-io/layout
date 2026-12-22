@@ -32,6 +32,7 @@ extern "C" {
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -1924,5 +1925,61 @@ TEST(Inline, AMultiLineInitialLetterIsTrimmedOnEveryLine) {
     ASSERT_EQ(at.size(), 2u);
     EXPECT_EQ(at[0].h, trim ? 3584 : 4480);
     EXPECT_EQ(at[1].h, trim ? 3584 : 4480);
+  }
+}
+
+// Eight times the paragraph is eight times the work, of layout's and of layout-inline's (`make check-work` counts both), however
+// it is broken and whatever is in it. (All its ruby on one line is not here: each annotation is placed by a look at what the
+// line holds, which is little where the lines are as wide as a page.)
+TEST(Inline, WorkGrowsAsTheParagraphDoes) {
+  static const struct {
+    const char * name;
+    const char * unit;
+    const char * sheet;
+  } kinds[] = {
+      {"words", "XX XXX ", ""},
+      {"one line", "XX XXX ", "div{white-space:nowrap}"},
+      {"one word", "XXXXXX", "div{overflow-wrap:anywhere}"},
+      {"one word that is not broken", "XXXXXX", ""},
+      {"preserved lines", "XX XXX\n", "div{white-space:pre-wrap}"},
+      {"forced breaks", "XX<br>", ""},
+      {"inline boxes", "<b>XX</b> <b>XXX</b> ", ""},
+      {"inline boxes on one line", "<b>XX</b> <b>XXX</b> ", "div{white-space:nowrap}"},
+      {"decorated boxes", "<b>XX</b> <b>XXX</b> ", "b{text-decoration:underline;padding:0 1px}"},
+      {"justified", "XX XXX ", "div{text-align:justify}"},
+      {"balanced", "XX XXX ", "div{text-wrap:balance}"},
+      {"pretty", "XX XXX ", "div{text-wrap:pretty}"},
+      {"atomic inlines", "<i></i> ", "i{display:inline-block;width:20px;height:5px}"},
+      {"floats", "<i></i>XX XXX XX ", "i{float:left;width:20px;height:5px}"},
+      {"embeddings", "<b dir=rtl>XX</b> XX ", ""},
+      {"ruby", "<ruby>XX<rt>X</rt></ruby> ", ""},
+      {"merged ruby", "<ruby>X<rt>X</rt>X<rt>X</rt></ruby> ", "ruby{ruby-merge:merge}"},
+      {"wide ruby", "<ruby>X<rt>XXX</rt></ruby> XX ", "rt{ruby-overhang:auto}"},
+      {"two levels of ruby", "<ruby>XX<rt>X</rt><rt>XX</rt></ruby> ", ""},
+      {"ruby in ruby", "<ruby><ruby>XX<rt>X</rt></ruby><rt>X</rt></ruby> ", ""},
+      {"ruby beside its base", "<ruby>X<rt>X</rt></ruby> ", "rt{ruby-position:inter-character}"},
+      {"emphasis marks", "XX XXX ", "div{text-emphasis:filled dot}"},
+      {"emphasis marks and ruby", "<ruby>XX<rt>X</rt></ruby> XX ", "div{text-emphasis:filled dot}"},
+      {"boxes of their contents", "<b>XX</b> XX ", "b{display:contents;white-space:nowrap}"},
+      {"initial letters' lines", "XX <b>XXX</b> ", "div::first-letter{initial-letter:2}"},
+      {"soft hyphens", "XX&shy;XXX ", ""},
+      {"moved boxes", "<b>XX</b> XX ", "b{position:relative;top:1px}"},
+      {"out-of-flow boxes", "<b>XX</b>XX ", "b{position:absolute}"},
+  };
+  // Long enough that a pass over the whole paragraph for each line would show, where the blocks are counted.
+  const int units = std::getenv("GLAY_TEST_WORK") ? 100 : 10;
+  for (const auto & k : kinds) {
+    Work took[2];
+    for (int i = 0; i < 2; i++) {
+      std::string body;
+      for (int n = 0; n < (i ? 8 : 1) * units; n++) {
+        body += k.unit;
+      }
+      Page p("<div>" + body + "</div>", std::string(kBase) + "div{width:200px}" + k.sheet);
+      Context cx(p, false);
+      took[i] = glay_test_work(cx, viewport(800, 600), true);
+      EXPECT_TRUE(cx.refused.features.empty()) << k.name << ": " << cx.refused.features[0];
+    }
+    glay_test_expect_linear(took[0], took[1], 8, k.name);
   }
 }

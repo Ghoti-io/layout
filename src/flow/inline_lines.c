@@ -38,6 +38,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Whether a shift is one a box or object is raised or lowered by a length (a length, a percentage of its line height,
@@ -775,14 +776,38 @@ static GLAY_Result box_fragment(Build * b, const Elem * e, double left, double r
   return glay__inline_frag_of(b, e->box, left, right, top, bottom, origin, content_px, line_builder, error);
 }
 
+static int index_order(const void * x, const void * y) {
+  const size_t a = *(const size_t *)x, b = *(const size_t *)y;
+  return a < b ? -1 : a > b;
+}
+
+/* What is met on a line is noted at the Elems and pieces met and taken back there: a paragraph has as many lines as its
+   length makes, and a look at all its boxes for each would cost the square of it. */
 GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t from, double content_px,
     GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const GLAYINLINE_Line * l = v->line;
   GLAY_Result r = GLAY_OK;
+  LineView indexed = *v;
+  size_t * first, * next = NULL, * met;
+  size_t met_count = 0;
+  if (!b->ecount) {
+    return GLAY_OK;
+  }
+  if ((!b->line_room &&
+          (b->tree_count > SIZE_MAX / sizeof *b->line_room - b->ecount ||
+              !(b->line_room = (size_t *)b->a->calloc_fn(b->a->ctx, b->tree_count + b->ecount, sizeof *b->line_room)))) ||
+      (l->box_count && !(next = (size_t *)b->a->calloc_fn(b->a->ctx, l->box_count, sizeof *next)))) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's inline boxes", NULL);
+  }
+  first = b->line_room;
+  met = first + b->tree_count;
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * run = &l->runs[k];
     for (size_t x = b->info[run->span].owner; x != SIZE_MAX; x = b->elems[x].parent) {
       Elem * e = &b->elems[x];
+      if (e->rf == SIZE_MAX) {
+        met[met_count++] = x;
+      }
       if (e->rf == SIZE_MAX || run->start < l->runs[e->rf].start) {
         e->rf = k;
       }
@@ -792,42 +817,40 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
       }
     }
   }
-  for (size_t k = 0; k < l->box_count; k++) {
-    size_t x = l->boxes[k].box < b->tree_count ? b->tree_elem[l->boxes[k].box] : SIZE_MAX;
-    for (; x != SIZE_MAX && !b->elems[x].on_line; x = b->elems[x].parent) {
+  for (size_t k = l->box_count; k-- > 0;) {
+    size_t box = l->boxes[k].box;
+    if (box >= b->tree_count) {
+      continue;
+    }
+    next[k] = first[box];
+    first[box] = k + 1;
+    for (size_t x = b->tree_elem[box]; x != SIZE_MAX && !b->elems[x].on_line; x = b->elems[x].parent) {
       b->elems[x].on_line = true;
-    }
-  }
-  LineView indexed = *v;
-  size_t * pieces = NULL;
-  if (l->box_count || b->tree_count) {
-    if (l->box_count > SIZE_MAX / sizeof *pieces - b->tree_count ||
-        !(pieces = (size_t *)b->a->calloc_fn(b->a->ctx, b->tree_count + l->box_count, sizeof *pieces))) {
-      r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's inline boxes", NULL);
-    }
-    else {
-      size_t * next = pieces + b->tree_count;
-      for (size_t k = l->box_count; k-- > 0;) {
-        if (l->boxes[k].box < b->tree_count) {
-          next[k] = pieces[l->boxes[k].box];
-          pieces[l->boxes[k].box] = k + 1;
-        }
+      if (b->elems[x].rf == SIZE_MAX) {
+        met[met_count++] = x;
       }
-      indexed.piece_first = pieces;
-      indexed.piece_next = next;
     }
   }
-  for (size_t x = from; x < b->ecount && r == GLAY_OK; x++) {
-    const Elem * e = &b->elems[x];
-    if ((e->rf != SIZE_MAX || e->on_line) && !e->initial) {
-      r = box_on_line(b, x, &indexed, content_px, line_builder, error);
+  indexed.piece_first = first;
+  indexed.piece_next = next;
+  if (met_count > 1) {
+    qsort(met, met_count, sizeof *met, index_order);
+  }
+  for (size_t i = 0; i < met_count && r == GLAY_OK; i++) {
+    if (met[i] >= from && !b->elems[met[i]].initial) {
+      r = box_on_line(b, met[i], &indexed, content_px, line_builder, error);
     }
   }
-  b->a->free_fn(b->a->ctx, pieces);
-  for (size_t x = 0; x < b->ecount; x++) {
-    b->elems[x].rf = b->elems[x].rl = SIZE_MAX;
-    b->elems[x].on_line = false;
+  for (size_t i = 0; i < met_count; i++) {
+    b->elems[met[i]].rf = b->elems[met[i]].rl = SIZE_MAX;
+    b->elems[met[i]].on_line = false;
   }
+  for (size_t k = 0; k < l->box_count; k++) {
+    if (l->boxes[k].box < b->tree_count) {
+      first[l->boxes[k].box] = 0;
+    }
+  }
+  b->a->free_fn(b->a->ctx, next);
   return r;
 }
 

@@ -39,6 +39,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- ruby (CSS Ruby 1; the structure is ruby.c's) ---- */
@@ -1098,8 +1099,9 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
     if (!a->merge && !a->merge_auto) {
       continue;
     }
-    for (size_t k = 0; k < n; k++) {
-      if (anns[k].plan == a->plan && anns[k].segment == a->segment && anns[k].level == a->level) {
+    /* (A ruby's annotations are together, from the one RubyAnn::plan names.) */
+    for (size_t k = a->plan; k < n && anns[k].plan == a->plan; k++) {
+      if (anns[k].segment == a->segment && anns[k].level == a->level) {
         first = first && k >= i;
         count++;
         group = group && out[k].group_break;
@@ -1117,8 +1119,8 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
     if ((count < 2 && !out[i].merge) || !first) {
       continue;
     }
-    for (size_t k = i + 1; k < n; k++) {
-      if (anns[k].plan != a->plan || anns[k].segment != a->segment || anns[k].level != a->level) {
+    for (size_t k = i + 1; k < n && anns[k].plan == a->plan; k++) {
+      if (anns[k].segment != a->segment || anns[k].level != a->level) {
         continue;
       }
       out[k].style = out[i].style;
@@ -1126,9 +1128,9 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
       out[k].white_space_collapse = out[i].white_space_collapse;
       out[k].no_wrap = out[i].no_wrap;
     }
-    for (size_t k = i; k < n; k++) {
+    for (size_t k = i; k < n && anns[k].plan == a->plan; k++) {
       GMARK_CSS_Flow flow;
-      if (anns[k].plan != a->plan || anns[k].segment != a->segment || anns[k].level != a->level) {
+      if (anns[k].segment != a->segment || anns[k].level != a->level) {
         continue;
       }
       out[k].group_break = group;
@@ -1499,11 +1501,16 @@ GLAY_Result glay__inline_anon_put(Build * b, size_t parent_elem, size_t parent_a
   }
   /* Made while another anonymous box of the same element is being filled (a ruby, or an atomic inline's box, in an
      anonymous base): in that box. One being filled has no end yet. */
-  for (size_t i = 0; i < b->anon_count && parent_anon == SIZE_MAX; i++) {
-    size_t k = b->anon_count - 1 - i;
-    if (b->anon[k].parent_elem == parent_elem && b->anon[k].se == b->anon[k].sf && b->anon[k].sf <= b->count) {
-      parent_anon = k;
+  for (size_t * at = &b->anon_open; *at && parent_anon == SIZE_MAX;) {
+    AnonBox * k = &b->anon[*at - 1];
+    if (k->se != k->sf) {
+      *at = k->open_before; /* filled: no longer one to look at */
+      continue;
     }
+    if (k->parent_elem == parent_elem) {
+      parent_anon = *at - 1;
+    }
+    at = &k->open_before;
   }
   memset(&b->anon[b->anon_count], 0, sizeof *b->anon);
   b->anon[b->anon_count].parent_elem = parent_elem;
@@ -1512,7 +1519,9 @@ GLAY_Result glay__inline_anon_put(Build * b, size_t parent_elem, size_t parent_a
       b->ocount && b->contents[b->open[b->ocount - 1]].owner == parent_elem ? b->open[b->ocount - 1] : SIZE_MAX;
   b->anon[b->anon_count].sf = b->anon[b->anon_count].se = b->count;
   b->anon[b->anon_count].style = style;
+  b->anon[b->anon_count].open_before = b->anon_open;
   *out = b->anon_count++;
+  b->anon_open = b->anon_count;
   return GLAY_OK;
 }
 
@@ -3016,12 +3025,27 @@ void glay__inline_spans_text(const Build * b, size_t sf, size_t se, size_t * sta
   *end = se > sf ? b->info[se - 1].end : *start;
 }
 
+/* An annotation being put in its paragraph's order: by where its base is, then as they were made. */
+typedef struct AnnKey {
+  size_t at, made, of;
+  GLAYINLINE_Annotation annotation;
+} AnnKey;
+
+static int ann_order(const void * x, const void * y) {
+  const AnnKey * a = (const AnnKey *)x, * b = (const AnnKey *)y;
+  if (a->at != b->at) {
+    return a->at < b->at ? -1 : 1;
+  }
+  return a->made < b->made ? -1 : a->made > b->made;
+}
+
 GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
   size_t ne = p->po.annotation_count, n = ne + b->ruby_count;
   GLAYINLINE_Annotation * out;
-  size_t * of, * key;
+  size_t * of;
+  AnnKey * key;
   GLAY_Result r;
   if (!b->ruby_count) {
     return GLAY_OK;
@@ -3035,12 +3059,12 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
     out[i] = p->po.annotations[i];
     of[i] = SIZE_MAX;
   }
-  key = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *key);
+  key = (AnnKey *)b->a->calloc_fn(b->a->ctx, n, sizeof *key);
   if (!key) {
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
   }
   for (size_t i = 0; i < ne; i++) {
-    key[i] = out[i].base_start;
+    key[i].at = out[i].base_start;
   }
   for (size_t j = 0; j < b->ruby_count; j++) {
     RubyAnn * a = &b->ruby[j];
@@ -3061,14 +3085,14 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
       x->base_box = b->anon[a->base_anon].tree;
     }
     /* A merging level's annotations are next to one another in layout-inline's list (merge_levels()). */
-    for (size_t k = 0; (a->merge || a->merge_auto) && k < j; k++) {
+    for (size_t k = a->plan; (a->merge || a->merge_auto) && k < j; k++) { /* (its ruby's first, RubyAnn::plan) */
       const RubyAnn * o = &b->ruby[k];
-      if (o->plan == a->plan && o->segment == a->segment && o->level == a->level) {
+      if (o->segment == a->segment && o->level == a->level) {
         first = k;
         break;
       }
     }
-    key[ne + j] = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
+    key[ne + j].at = first == j ? x->base_start : b->info[b->ruby[first].span_first].start;
   }
   merge_levels(b->env, b->ruby, b->ruby_count, h->text, out + ne);
   for (size_t j = 0; j < b->ruby_count; j++) {
@@ -3086,20 +3110,16 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
       return r;
     }
   }
-  /* Stable, by base range, a merging level by its first's (insertion: a paragraph's annotations are few, and nearly in
-     order). */
-  for (size_t i = 1; i < n; i++) {
-    GLAYINLINE_Annotation t = out[i];
-    size_t to = of[i], tk = key[i], k = i;
-    while (k > 0 && key[k - 1] > tk) {
-      out[k] = out[k - 1];
-      of[k] = of[k - 1];
-      key[k] = key[k - 1];
-      k--;
-    }
-    out[k] = t;
-    of[k] = to;
-    key[k] = tk;
+  /* By base range, a merging level by its first's, those at one place in the order they were made. */
+  for (size_t i = 0; i < n; i++) {
+    key[i].made = i;
+    key[i].annotation = out[i];
+    key[i].of = of[i];
+  }
+  qsort(key, n, sizeof *key, ann_order);
+  for (size_t i = 0; i < n; i++) {
+    out[i] = key[i].annotation;
+    of[i] = key[i].of;
   }
   b->a->free_fn(b->a->ctx, key);
   p->po.annotations = out;

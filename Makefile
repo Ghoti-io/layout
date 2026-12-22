@@ -708,7 +708,7 @@ endif
 # paragraph's work is mostly layout-inline's, which installs an archive that counts in the same way (the `work_library`
 # of its .pc file); its functions are taken from there, ahead of the shared library's.
 WORK_FLAGS := -fsanitize-coverage=trace-pc
-WORK_TESTS := testDepth testMath_boxes testMath_operators testMath_schemata testMath_script_boxes
+WORK_TESTS := testDepth testInline testMath_boxes testMath_operators testMath_schemata testMath_script_boxes
 WORK_FILTER := *.WorkGrows*:MathOperators.AnOperatorIsStretchedTwiceAtMost:MathScriptBoxes.ABoxIsLaidOutTwiceAtMostAtAnyDepth
 WORK_BUILD_DIR := ./build/$(BUILD)-work
 WORK_OBJ_DIR := $(WORK_BUILD_DIR)/objects
