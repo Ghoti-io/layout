@@ -457,14 +457,14 @@ double glay__inline_line_axis(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line
                                                                        : l->box.x + l->box.width - l->baseline;
 }
 
-/* Whether piece `pc` of Elem `e`'s inline box holds the box's start edge, and its end edge: not on the side where the
-   block overflow ellipsis splits the box (boxes_make()), unless it is cloned. */
+/* Whether piece `pc` of Elem `e`'s inline box holds the box's start edge, and its end edge: not on the side where a block
+   breaks the box (`start_on` and `end_on`) or the block overflow ellipsis splits it (boxes_make()), unless it is cloned. */
 static bool piece_start(const Elem * e, const GLAYINLINE_BoxPiece * pc) {
-  return pc->start_edge && (e->cloned || pc->box + 1 != e->tree2);
+  return pc->start_edge && e->start_on && (e->cloned || pc->box + 1 != e->tree2);
 }
 
 static bool piece_end(const Elem * e, const GLAYINLINE_BoxPiece * pc) {
-  return pc->end_edge && (e->cloned || !e->tree2 || pc->box + 1 != e->tree);
+  return pc->end_edge && e->end_on && (e->cloned || !e->tree2 || pc->box + 1 != e->tree);
 }
 
 bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_Line * l) {

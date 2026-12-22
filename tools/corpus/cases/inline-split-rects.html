@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-split-rects</title>
+<meta name="spec" content="css2 #anonymous-block-level; cssom-view-1 #extension-to-the-element-interface">
+<meta name="assert" content="An inline box that a block breaks has its start and end margins, borders and paddings at its first and last piece only, and its bounding rectangle leaves out the pieces and blocks with no width or no height, as both pinned browsers have it.">
+<meta name="fragments" content="s4 s5 s6 s13 s14 s16 s17 s19 s20 s21 s28 s29 s30 s31 s32 s33 s37 s38 s39 s40 s41 s42 s43 s44 s45 s46 s47 s48 s49 s50 s51 s52 s53 s54 s55 s56 s58 s59 s60 s64 s65 s67 s68 s70 s71 s73 s74 s75 s76 s77 s78 s79 s80 s85 s86 s87 s94 s95 s97 s98 s100 s101 s102 s103 s104 s105 s106 s107">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.d{line-height:20px;width:200px}
+</style>
+<div class=d style="">c<span id=s4 style=""><div style="height:5px"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s5 style=""><div style="height:5px"></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s6 style=""><div style="height:5px"></div></span>d</div>
+<div class=d style="">c<span id=s13 style="">a<div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s14 style="">a<div></div></span>d</div>
+<div class=d style="">c<span id=s16 style=""><div></div>b</span>d</div>
+<div class=d style="line-height:0">c<span id=s17 style=""><div></div>b</span>d</div>
+<div class=d style="">c<span id=s19 style=""><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s20 style=""><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s21 style=""><br></span>d</div>
+<div class=d style="">c<span id=s28 style="border:1px solid"><div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s29 style="border:1px solid"><div></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s30 style="border:1px solid"><div></div></span>d</div>
+<div class=d style="">c<span id=s31 style="border:1px solid"><div style="height:5px"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s32 style="border:1px solid"><div style="height:5px"></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s33 style="border:1px solid"><div style="height:5px"></div></span>d</div>
+<div class=d style="">c<span id=s37 style="border:1px solid"><div style="margin:3px 0"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s38 style="border:1px solid"><div style="margin:3px 0"></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s39 style="border:1px solid"><div style="margin:3px 0"></div></span>d</div>
+<div class=d style="">c<span id=s40 style="border:1px solid">a<div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s41 style="border:1px solid">a<div></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s42 style="border:1px solid">a<div></div></span>d</div>
+<div class=d style="">c<span id=s43 style="border:1px solid"><div></div>b</span>d</div>
+<div class=d style="line-height:0">c<span id=s44 style="border:1px solid"><div></div>b</span>d</div>
+<div class=d style="font-size:0">c<span id=s45 style="border:1px solid"><div></div>b</span>d</div>
+<div class=d style="">c<span id=s46 style="border:1px solid"><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s47 style="border:1px solid"><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s48 style="border:1px solid"><br></span>d</div>
+<div class=d style="">c<span id=s49 style="border:1px solid"><b></b><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s50 style="border:1px solid"><b></b><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s51 style="border:1px solid"><b></b><br></span>d</div>
+<div class=d style="">c<span id=s52 style="border:1px solid">a<br><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s53 style="border:1px solid">a<br><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s54 style="border:1px solid">a<br><br></span>d</div>
+<div class=d style="">c<span id=s55 style="padding:0 3px"><div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s56 style="padding:0 3px"><div></div></span>d</div>
+<div class=d style="">c<span id=s58 style="padding:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s59 style="padding:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s60 style="padding:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="">c<span id=s64 style="padding:0 3px"><div style="margin:3px 0"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s65 style="padding:0 3px"><div style="margin:3px 0"></div></span>d</div>
+<div class=d style="">c<span id=s67 style="padding:0 3px">a<div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s68 style="padding:0 3px">a<div></div></span>d</div>
+<div class=d style="">c<span id=s70 style="padding:0 3px"><div></div>b</span>d</div>
+<div class=d style="line-height:0">c<span id=s71 style="padding:0 3px"><div></div>b</span>d</div>
+<div class=d style="">c<span id=s73 style="padding:0 3px"><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s74 style="padding:0 3px"><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s75 style="padding:0 3px"><br></span>d</div>
+<div class=d style="">c<span id=s76 style="padding:0 3px"><b></b><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s77 style="padding:0 3px"><b></b><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s78 style="padding:0 3px"><b></b><br></span>d</div>
+<div class=d style="">c<span id=s79 style="padding:0 3px">a<br><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s80 style="padding:0 3px">a<br><br></span>d</div>
+<div class=d style="">c<span id=s85 style="margin:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s86 style="margin:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="font-size:0">c<span id=s87 style="margin:0 3px"><div style="height:5px"></div></span>d</div>
+<div class=d style="">c<span id=s94 style="margin:0 3px">a<div></div></span>d</div>
+<div class=d style="line-height:0">c<span id=s95 style="margin:0 3px">a<div></div></span>d</div>
+<div class=d style="">c<span id=s97 style="margin:0 3px"><div></div>b</span>d</div>
+<div class=d style="line-height:0">c<span id=s98 style="margin:0 3px"><div></div>b</span>d</div>
+<div class=d style="">c<span id=s100 style="margin:0 3px"><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s101 style="margin:0 3px"><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s102 style="margin:0 3px"><br></span>d</div>
+<div class=d style="">c<span id=s103 style="margin:0 3px"><b></b><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s104 style="margin:0 3px"><b></b><br></span>d</div>
+<div class=d style="font-size:0">c<span id=s105 style="margin:0 3px"><b></b><br></span>d</div>
+<div class=d style="">c<span id=s106 style="margin:0 3px">a<br><br></span>d</div>
+<div class=d style="line-height:0">c<span id=s107 style="margin:0 3px">a<br><br></span>d</div>
