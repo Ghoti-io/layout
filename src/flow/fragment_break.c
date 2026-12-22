@@ -983,6 +983,7 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   GLAY_LineBreaks * io = &b->lines;
   const GLAY_Unit top = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
   memset(io, 0, sizeof *io);
+  io->first = b->start == GLAY_FRAGMENTAINER_AFTER_FORCED || b->start == GLAY_FRAGMENTAINER_AFTER_UNFORCED;
   if (b->from && glay_break_token_finished(b->from)) {
     return false;
   }
@@ -1070,6 +1071,7 @@ GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFlo
 static void lines_break(const GLAY_ConstraintSpace * space, BlockLocal * l) {
   BlockBreak * b = &l->brk;
   const GLAY_LineBreaks * io = &b->lines;
+  b->reads_start = b->reads_start || io->reads_first;
   b->tallest = glay_unit_max_of(b->tallest, glay_unit_max_of(glay_unit_max_of(io->tallest, io->letter), b->tallest_float));
   b->needed = glay_unit_max_of(b->needed, glay_unit_add(glay__block_content_block_start(l), io->letter, &l->clamped));
   if (io->best) {

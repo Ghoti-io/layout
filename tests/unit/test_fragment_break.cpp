@@ -1037,6 +1037,41 @@ TEST(FragmentBreak, AClampPointIsOneForAllFragments) {
   }
 }
 
+// `text-box-trim` at breaks: "whether trimming is applied per fragment or only to the start/end edges of its first/last fragments is
+// determined by box-decoration-break" (css-inline-3, 6.1). Both browsers' values, but where the break is between two blocks: the first
+// line after it is the first of the box's fragment by `clone`, as Chromium has it, and not by `slice`, as Firefox has it.
+TEST(FragmentBreak, TrimmedLinesAtABreak) {
+  const Probe rows[] = {
+      {"sliced",
+          "<div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-both text;\"><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span><br><span id=e>aa</span><br><span id=f>aa</span><br><span id=y>aa</span><br><span id=z>aa</span></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+67 | a 0:0+20 | b 0:38+20 | c 1:9+20 | d 1:47+20 | e 2:9+20 | f 2:47+20 | y 3:9+20 | z 3:47+20"},
+      {"cloned: a line has room that is trimmed",
+          "<div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span><br><span id=e>aa</span><br><span id=f>aa</span><br><span id=y>aa</span><br><span id=z>aa</span></div>",
+          "p 0:0+100 1:0+100 2:0+58 | a 0:0+20 | b 0:38+20 | c 0:76+20 | d 1:0+20 | e 1:38+20 | f 1:76+20 | y 2:0+20 | z 2:38+20"},
+      {"at the end alone",
+          "<div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-end text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span><br><span id=e>aa</span><br><span id=f>aa</span><br><span id=y>aa</span><br><span id=z>aa</span></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+67 | a 0:9+20 | b 0:47+20 | c 1:9+20 | d 1:47+20 | e 2:9+20 | f 2:47+20 | y 3:9+20 | z 3:47+20"},
+      {"of the box round it",
+          "<div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><div id=s><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span><br><span id=e>aa</span><br><span id=f>aa</span><br><span id=y>aa</span><br><span id=z>aa</span></div></div>",
+          "p 0:0+100 1:0+100 2:0+58 | s 0:0+100 1:0+100 2:0+58 | c 0:76+20 | d 1:0+20 | z 2:38+20"},
+      {"under cloned edges",
+          "<div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:5px 0\"><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span><br><span id=e>aa</span><br><span id=f>aa</span><br><span id=y>aa</span><br><span id=z>aa</span></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+68 | a 0:5+20 | b 0:43+20 | c 1:5+20 | z 3:43+20"},
+      {"after what is before it",
+          "<div id=s class=m style=\"height:30px\"></div><div id=p style=\"line-height:38px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><span id=a>aa</span><br><span id=b>aa</span><br><span id=c>aa</span><br><span id=d>aa</span></div>",
+          "s 0:0+30 | p 0:30+70 1:0+58 | a 0:30+20 | b 0:68+20 | c 1:0+20 | d 1:38+20"},
+      {"between blocks, cloned",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><div id=s><span id=a>aa</span><br>aa<br>aa</div><div id=e><span id=b>aa</span><br>aa<br>aa</div></div>",
+          "p 0:0+100 1:0+80 | s 0:0+85 | a 0:0+20 | e 1:0+80 | b 1:0+20"},
+      {"between blocks, sliced",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;\"><div id=s><span id=a>aa</span><br>aa<br>aa</div><div id=e><span id=b>aa</span><br>aa<br>aa</div></div>",
+          "p 0:0+100 1:0+85 | s 0:0+85 | a 0:0+20 | e 1:0+85 | b 1:5+20"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // `text-fit: consistent` has "all lines in the container" at one factor, also those a break moves; the lines are broken as high as they
 // then are. No browser has it.
 TEST(FragmentBreak, TextFitHasOneFactorForAllFragments) {

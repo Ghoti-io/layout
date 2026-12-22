@@ -779,7 +779,7 @@ typedef struct Room {
   bool after_break;                    /* the last of them ended at a forced break */
   LineStop * stop;                     /* NULL: the lines go on to the text's end */
   GLAYINLINE_FragmentBreak fragment;   /* with LineStop::exact: the break after them */
-  double fit;                          /* the factor `text-fit: consistent` has for all lines, once it is found; else 0 */
+  double fit;                          /* the factor `text-fit: consistent` has for all lines, once it is found; -1: the block's lines are not scaled; else 0 */
   const size_t * ends;                 /* where the lines end, chosen before (GLAYINLINE_FlowOptions::line_ends); NULL: anywhere */
   size_t end_count;
   /* What lines give up at their line-right side to have their alignment character on their column's axis
@@ -1166,6 +1166,12 @@ GLAY_Result glay__inline_character_shifts(struct GLAY_InlineEnv * env, const GMA
 void glay__inline_character_free(const GLAY_Allocator * a, Room * room);
 
 /** The lines of one fragment being chosen (inline_break.c). */
+/** What `text-box-trim` takes off the lines of a paragraph: the first one's over side, the last one's under side, to these edges. */
+typedef struct Trim {
+  bool start, end;
+  GLAYINLINE_TextEdge over, under;
+} Trim;
+
 typedef struct LineBreaking {
   const GLAY_Allocator * a;
   GLAY_LineBreaks * io;
@@ -1185,10 +1191,14 @@ typedef struct LineBreaking {
   size_t count;          /* of the lines laid: where each ends, in the text and in the content box */
   size_t * ends;
   GLAY_Unit * bottoms;
-  size_t end_cap, bottom_cap;
+  GLAY_Unit * cuts;      /* what each loses at its under side where a break is after it; NULL: nothing */
+  const Trim * trim;     /* by this; NULL: none does */
+  size_t end_cap, bottom_cap, cut_cap;
   size_t next;           /* where the last one that stays ended when it was chosen */
 } LineBreaking;
 
+/** What `tr` takes off the under side of line `eli` of `ep`, or of the last of `laid` where that is NULL. */
+GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error);
 /** Set `room` to lay lines from where they go on. `clamp`: the clamp they count, NULL for none. `whole`: they are scaled by one factor,
     which the lines to the text's end say, where the token has none. */
 GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,

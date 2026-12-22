@@ -546,7 +546,7 @@ typedef struct GLAY_LinesData {
       size `set_size`. At another, the lines that are left are chosen anew. -1: they are not chosen together. */
   int32_t set_size;
   uint32_t set_byte, set_lines, set_hyphens, set_after_break;
-  uint32_t fit[2];          ///< The bits of the one factor `text-fit: consistent` has for all the lines; 0: none.
+  uint32_t fit[2];          ///< The bits of what `text-fit` keeps for all the lines (Room::fit); 0: nothing.
 } GLAY_LinesData;
 
 /** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
@@ -554,12 +554,14 @@ typedef struct GLAY_LineBreaks {
   GLAY_FragmentationKind kind;
   GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
   GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
+  bool first;                   ///< The box begins where the fragmentainer does, after a break.
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
   /* What they did. */
+  bool reads_first;             ///< `first` counts for them.
   bool push;                    ///< The box is to begin in the next one: nothing is placed.
   bool broke;                   ///< They go on in the next one, from `to`, by a break of `appeal`; from their start where its `byte` is 0.
   GLAY_LinesData to;

@@ -60,6 +60,9 @@ static bool grow(LineBreaking * k, size_t need, GLAY_Error * error) {
   if (r == GLAY_OK) {
     k->ends = (size_t *)glay__inline_grow(k->a, k->ends, &k->end_cap, need, sizeof *k->ends, &r, error);
   }
+  if (r == GLAY_OK && k->trim) {
+    k->cuts = (GLAY_Unit *)glay__inline_grow(k->a, k->cuts, &k->cut_cap, need, sizeof *k->cuts, &r, error);
+  }
   return r == GLAY_OK;
 }
 
@@ -201,6 +204,16 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
       }
       top = glay_unit_add(glay_unit_add(top, gap, clamped), high, clamped);
       k->bottoms[n] = top;
+      if (k->trim) {
+        double cut = 0;
+        GLAY_Result r = glay__inline_trim_last(k->trim, laid, ps[i], li, &cut, error);
+        if (r != GLAY_OK) {
+          return r;
+        }
+        if (!glay_unit_from_measure(cut, &k->cuts[n], clamped)) {
+          return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
+        }
+      }
       k->ends[n++] = l->end;
     }
     if (lay) {
@@ -215,6 +228,11 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
 
 static GLAY_Unit bottom(const LineBreaking * k, size_t n, GLAY_Unit top) {
   return n ? k->bottoms[n - 1] : top;
+}
+
+/* Where line `n` ends if a break is after it. */
+static GLAY_Unit bottom_at(const LineBreaking * k, size_t n, bool * clamped) {
+  return k->trim ? glay_unit_sub(k->bottoms[n], k->cuts[n], clamped) : k->bottoms[n];
 }
 
 /* How high the lines from `from` up to `to` are. */
@@ -234,7 +252,7 @@ static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size
     head = n;
   }
   for (size_t i = head; i < n; i++) {
-    most = glay_unit_max_of(most, glay_unit_sub(k->bottoms[i], bottom(k, i, top), clamped));
+    most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, i, clamped), bottom(k, i, top), clamped));
   }
   most = glay_unit_max_of(most, glay_unit_sub(bottom(k, head, top), top, clamped));
   io->tallest = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
@@ -277,8 +295,11 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
   }
   if (all && k->count) {
     k->bottoms[k->count - 1] = glay_unit_sub(k->bottoms[k->count - 1], trim_end, clamped);
+    if (k->trim) {
+      k->cuts[k->count - 1] = glay_unit_zero();
+    }
   }
-  while (fit < k->count && glay_unit_cmp(k->bottoms[fit], io->room) <= 0 &&
+  while (fit < k->count && glay_unit_cmp(bottom_at(k, fit, clamped), io->room) <= 0 &&
          !(room->floats && (fit ? k->ends[fit - 1] : room->from) >= room->floats->barred)) {
     fit++;
   }
@@ -392,7 +413,7 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
     /* The room that would let one line more stay, or, where `widows` holds lines back, all of them. */
     const size_t to = stay < fit ? n : fit + 1;
     if (to <= k->count) {
-      io->shortage = glay_unit_sub(k->bottoms[to - 1], io->room, clamped);
+      io->shortage = glay_unit_sub(bottom_at(k, to - 1, clamped), io->room, clamped);
       io->has_shortage = glay_unit_cmp(io->shortage, glay_unit_zero()) > 0;
     }
   }
@@ -644,6 +665,7 @@ void glay__inline_breaking_free(LineBreaking * k) {
   if (k->a) {
     k->a->free_fn(k->a->ctx, k->ends);
     k->a->free_fn(k->a->ctx, k->bottoms);
+    k->a->free_fn(k->a->ctx, k->cuts);
     k->a->free_fn(k->a->ctx, k->set);
   }
 }

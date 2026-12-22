@@ -2656,11 +2656,6 @@ static bool block_edge_zero(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
    containing block's `text-box-edge`. With `clamped`, a clamp point (CSS Overflow 4) is right after a line of the context, or after
    its last: what follows in the line-clamp container is suppressed and is no box's last line, so that line is the last one of every
    box it is in, up to that container. */
-typedef struct Trim {
-  bool start, end;
-  GLAYINLINE_TextEdge over, under;
-} Trim;
-
 static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, bool clamped, Trim * out) {
   memset(out, 0, sizeof *out);
   for (int side = 0; side < 2; side++) {
@@ -2690,9 +2685,32 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, bool clampe
       a = parent;
     }
   }
-  if (out->start || out->end) {
-    read_edge(env, (const GMARK_CSS_Computed_Style *)glay_box_style(x), &out->over, &out->under);
+  read_edge(env, (const GMARK_CSS_Computed_Style *)glay_box_style(x), &out->over, &out->under);
+}
+
+/* Whether a line of `x` next to a break, at its start or its `end`, is trimmed there: "whether trimming is applied per fragment ... is
+   determined by box-decoration-break" (CSS Inline 3, 6.1), of the box that asks for it. Every box round the line goes on over
+   the break, with no edge there unless it is cloned. `begins`: `x` itself does not, but begins after it. */
+static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool end, bool begins) {
+  for (const GLAY_Box * a = x; a; a = glay_box_parent(a)) {
+    if (!glay_box_anonymous(a)) {
+      const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(a);
+      const bool cloned = glay__inline_style_cloned(env, s);
+      bool at[2];
+      glay__inline_read_trim(env, s, &at[0], &at[1]);
+      if (at[end]) {
+        return cloned && !begins; /* (where it begins, trims_of() knows) */
+      }
+      if ((cloned || begins) && !block_edge_zero(env, s, !end)) {
+        return false;
+      }
+    }
+    if (!glay_box_parent(a) || !same_context_block(env, a)) {
+      return false;
+    }
+    begins = begins && first_trim_child(env, glay_box_parent(a)) == a;
   }
+  return false;
 }
 
 Holder * glay__inline_holder_new(const GLAY_Allocator * a) {
@@ -4473,7 +4491,7 @@ static GLAY_Result trim_first(const Trim * tr, const Laid * laid, const Holder *
 
 /* And what it takes off the last line's under side. Where a clamp point is after line `eli` of `ep` (NULL: none is), that is the last
    line: what is suppressed after it "does not affect layout" (CSS Overflow 4, `continue`). */
-static GLAY_Result trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error) {
+GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error) {
   const Para * lp = ep ? ep : last_real(laid);
   const Holder * h;
   GLAYINLINE_Layout upto;
@@ -4523,7 +4541,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   Room room;
   Laid laid;
   Emit em;
-  bool twin = false, clamp_found = false, letter_out = false;
+  bool twin = false, clamp_found = false, letter_out = false, parted = false; /* the last line before a break is trimmed */
   Para * ep = NULL; /* the last line before a clamp point: its paragraph, and its index in it */
   size_t eli = SIZE_MAX;
   double shift = 0, trim_start = 0, trim_end = 0, pre_height = 0;
@@ -4612,7 +4630,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* (`text-box-trim` raises the lines beside the floats by what it takes off the first, which the floats have a say in: laid
      until the two agree, a few times at most, since each can undo the other.) */
   trims_of(env, box, false, &tr);
-  tr.start = tr.start && begins;
+  if (breaks && !begins) {
+    tr.start = trims_at_break(env, box, false, false);
+  }
+  else if (breaks && !tr.start && trims_at_break(env, box, false, true)) {
+    breaks->reads_first = true;
+    tr.start = breaks->first;
+  }
+  parted = breaks && trims_at_break(env, box, true, false);
   memset(&count, 0, sizeof count);
   if (clamp && clamp->active) {
     em.clamping = true;
@@ -4634,6 +4659,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     double limit = 0;
     const bool one = glay__text_fit(&env->t, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &mode, &scope, &limit) &&
         scope == GLAYINLINE_TEXT_FIT_CONSISTENT;
+    lines.trim = parted ? &tr : NULL;
     if ((r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, em.clamping ? &count : NULL, one, a, error)) != GLAY_OK) {
       goto done;
     }
@@ -4699,11 +4725,11 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       if (bp) {
         Trim at; /* the last line before the clamp point is trimmed as the last */
         trims_of(env, box, true, &at);
-        if (at.end && (r = trim_last(&at, &laid, bp, bli, &te, error)) != GLAY_OK) {
+        if (at.end && (r = glay__inline_trim_last(&at, &laid, bp, bli, &te, error)) != GLAY_OK) {
           goto done;
         }
       }
-      else if (tr.end && (r = trim_last(&tr, &laid, NULL, 0, &te, error)) != GLAY_OK) {
+      else if (tr.end && (r = glay__inline_trim_last(&tr, &laid, NULL, 0, &te, error)) != GLAY_OK) {
         goto done;
       }
       if (!glay_unit_from_measure(shift + pre_height - ts, &top, clamped) || !glay_unit_from_measure(te, &lift, clamped)) {
@@ -4733,7 +4759,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if ((r = glay__inline_breaking_end(&lines, &laid, &room, error)) != GLAY_OK) {
       goto done;
     }
-    tr.end = tr.end && !breaks->broke;
+    tr.end = breaks->broke ? parted : tr.end;
     if (!breaks->broke) {
       /* What is made again for a clamp's ellipsis goes to the text's end, and its lines are no longer those that were chosen. */
       room.stop = NULL;
@@ -4816,8 +4842,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     }
   }
   if (ep) {
+    const bool start = tr.start;
     trims_of(env, box, true, &tr);
-    tr.start = tr.start && begins;
+    tr.start = start;
   }
   /* text-box-trim (CSS Inline 3, 6.1): the first line box's over side and the last's under side, measured against the
      root inline box's font on that line (layout-inline's). */
@@ -4826,7 +4853,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       goto done;
     }
     /* (Where a clamp point is among a multi-line initial letter's own lines, `ep` is NULL, and none is trimmed.) */
-    if (tr.end && (ep || !clamp_found) && (r = trim_last(&tr, &laid, ep, eli, &trim_end, error)) != GLAY_OK) {
+    if (tr.end && (ep || !clamp_found) && (r = glay__inline_trim_last(&tr, &laid, ep, eli, &trim_end, error)) != GLAY_OK) {
       goto done;
     }
   }
