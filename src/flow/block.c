@@ -900,6 +900,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
       /* The space is in this box's flow: the child's own inline size is its block-axis size here. A stretch that
          applies fills this box's inline axis with the child's block size, which its own layout sizes: a fixed size in
          this inline axis tells it so (begin()). */
+      l->child_space.content_inline = true;
       l->child_space.fixed_block = l->child_space.fixed_inline;
       l->child_space.fixed_inline.kind = stretch ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
       l->child_space.fixed_inline.value = stretch ? l->content_inline : glay_unit_zero();
@@ -954,6 +955,7 @@ static GLAY_Result ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step,
   }
   clamp_child_space(l, &l->child_space);
   l->child_space.text_group = l->group;
+  l->child_space.content_inline = fit;
   glay_step_layout(step, l->child, &l->child_space);
   return GLAY_OK;
 }
@@ -1180,6 +1182,7 @@ static GLAY_Result atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
   }
   glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, bb,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
+  l->child_space.content_inline = true;
   if (orthogonal) {
     /* The space is in this box's flow: the atomic inline's own inline size is its block-axis size here. */
     l->child_space.fixed_block = l->child_space.fixed_inline;
@@ -3544,6 +3547,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_BASELINE_SHIM, glay_unit_zero());
   }
+  if (l->grid && glay__grid_reads_content_inline(l->grid)) {
+    glay_deps_exact(&deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
+  }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);
@@ -3948,6 +3954,7 @@ static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   in->flow = l->flow;
   in->content_inline = measuring ? glay_unit_zero() : l->content_inline;
   in->inline_indefinite = measuring;
+  in->content_inline_size = glay_step_space(step)->content_inline;
   in->pb_inline = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   in->content_block = &l->content_block;

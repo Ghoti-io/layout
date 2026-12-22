@@ -873,6 +873,7 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
      size fills the containing block's inline axis where it stretches. */
   glay__child_space(&s->flow, cb_inline.value, &cb_block, &room_block, used, s->environment, s->scrollport, &s->space);
   s->space.available_inline = room_inline;
+  s->space.content_inline = !g->stretch[i];
   if (i == ci) {
     if (g->stretch[b]) {
       s->space.fixed_block = room_block;

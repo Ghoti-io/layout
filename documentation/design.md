@@ -1603,7 +1603,8 @@ The block mode's dependency report names what it read: the fixed inline size,
 both percentage bases exactly, the available block size exactly when a fill or
 a quirks-mode height read it, and the flow; a flex item's also the fixed block
 size, the `flex_block` mode its container asks for (§14) and its
-`baseline_shim`. The initial
+`baseline_shim`, and a grid container's whether its parent found its inline size
+from its content (`content_inline`). The initial
 containing block's reads the environment.
 
 **Inline formatting contexts** (step 3.3a; CSS 2 §9.2.1.1, §9.2.2.1, §9.4.2,

@@ -348,6 +348,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_TextGroup text_group;         ///< The group alignment in force in the box's block formatting context (zeroed: none).
   uint8_t flex_block;                ///< A ::GLAY_FlexBlock: what the box's flex container asks of its block size (zeroed: nothing).
   GLAY_BaselineShim baseline_shim;   ///< Block padding the box's grid container adds to its own (zeroed: none).
+  bool content_inline;               ///< The parent found the box's own inline size, where `auto`, from the box's content (shrink-to-fit), so it is indefinite (CSS Sizing 3).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -381,6 +382,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_TEXT_GROUP,           ///< Compared for equality, every member.
   GLAY_FIELD_FLEX_BLOCK,           ///< Compared for equality.
   GLAY_FIELD_BASELINE_SHIM,        ///< Compared for equality, every member.
+  GLAY_FIELD_CONTENT_INLINE,       ///< Compared for equality.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

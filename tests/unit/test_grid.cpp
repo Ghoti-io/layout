@@ -558,6 +558,41 @@ TEST(Grid, ContentBaselineAlignment) {
   EXPECT_EQ(f.at("#e").y, px(112));
 }
 
+// CSS Grid 2, #row-align: an item whose width depends on a flexible column of a container of indefinite width has its
+// fallback alignment, however the container came to be sized by its content.
+TEST(Grid, BaselineCyclesOfContainersSizedByTheirContent) {
+  const struct {
+    const char * around;
+    const char * grid;
+    bool content;
+  } cases[] = {
+      {"", "", false},
+      {"", "position:absolute", true},
+      {"", "position:absolute;left:0;right:0", false},
+      {"", "position:absolute;left:0;right:0;justify-self:center", true},
+      {"", "display:inline-grid", true},
+      {"", "justify-self:start", true},
+      {"", "width:fit-content", true},
+      {"display:grid", "", false},
+      {"display:grid", "justify-self:start", true},
+      {"display:grid", "margin:0 auto", true},
+      {"display:flex", "flex:1", false},
+      {"display:flex;flex-direction:column", "", false},
+      {"display:flex;flex-direction:column", "align-self:start", true},
+  };
+  for (const auto & c : cases) {
+    GridPage f(std::string("<div style='position:relative;width:300px;") + c.around + "'><div id=g style='" + c.grid +
+                   "'><div id=a class=v style='width:60px;font-size:40px'>X</div><div id=b class=v style='width:50%'>X</div></div></div>",
+        "#g{display:grid;grid-template-columns:1fr;justify-items:baseline} .v{writing-mode:vertical-rl}");
+    ASSERT_EQ(f.status, GLAY_OK);
+    EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+    const Rect g = f.at("#g"), b = f.at("#b");
+    EXPECT_EQ(b.h, g.w / 2) << c.around << c.grid; // (its own block size)
+    // At its start side (the right), or 10px in for the baselines, the lines' centers, to meet.
+    EXPECT_EQ(g.x + g.w - b.x - b.h, c.content ? 0 : px(10)) << c.around << c.grid;
+  }
+}
+
 TEST(Grid, Refusals) {
   const struct {
     const char * grid;

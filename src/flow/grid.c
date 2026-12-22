@@ -119,6 +119,7 @@ struct GLAY_Grid {
   size_t next;          /* the item being asked for */
   bool asked;
   bool asking_own;      /* the question is an orthogonal item's own intrinsic sizes */
+  bool reads_content_inline; /* whether the container's own inline size is its content's decided something */
   const char * refused, * step;
   GLAY_ConstraintSpace space;
 };
@@ -147,6 +148,10 @@ void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * g) {
   }
   a->free_fn(a->ctx, g->contributions);
   a->free_fn(a->ctx, g);
+}
+
+bool glay__grid_reads_content_inline(const GLAY_Grid * g) {
+  return g->reads_content_inline;
 }
 
 static void refuse_grid(GLAY_Grid * g, const char * feature, const char * step) {
@@ -692,7 +697,7 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
 
 /* Whether the container's inline size is found from its content. One laid out has the size that was found, and what the
    finding made of a cycle still holds ("if a cycle exists, it exists"). */
-static GLAY_Result content_sized(const GLAY_GridInput * in, bool * out, GLAY_Error * error) {
+static GLAY_Result content_sized(GLAY_Grid * g, const GLAY_GridInput * in, bool * out, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
   GLAY_SizeValue sv;
   *out = in->inline_indefinite;
@@ -701,7 +706,8 @@ static GLAY_Result content_sized(const GLAY_GridInput * in, bool * out, GLAY_Err
   }
   GLAY_Result r = glay__box_read_size(in->box, style, glay__axis_property(in->props, &in->flow, true, 0), &sv, error);
   if (r == GLAY_OK) {
-    *out = sv.kind == GLAY_SV_AUTO ? glay__is_keyword(gmark_css_computed_root(style, in->props->display), "inline-grid")
+    g->reads_content_inline = sv.kind == GLAY_SV_AUTO;
+    *out = sv.kind == GLAY_SV_AUTO ? in->content_inline_size
                                    : !sv.calc && sv.kind != GLAY_SV_LENGTH && sv.kind != GLAY_SV_STRETCH;
   }
   return r;
@@ -715,7 +721,7 @@ static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, const GL
   const uint32_t n = g->extent.tracks[x];
   bool indefinite = in->content_block->kind != GLAY_SIZE_DEFINITE;
   if (!x) {
-    const GLAY_Result r = content_sized(in, &indefinite, error);
+    const GLAY_Result r = content_sized(g, in, &indefinite, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -1906,6 +1912,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
       g->space.fixed_inline.value = glay_unit_zero();
     }
   }
+  g->space.content_inline = turned ? !stretches_block(it, &box) : !it->stretch[0] || it->auto_margin[0] || it->auto_margin[1];
   g->space.flex_block = (uint8_t)(stretches && itself ? GLAY_FLEX_BLOCK_STRETCH : GLAY_FLEX_BLOCK_NONE);
   if (it->content_share == 2) {
     g->space.baseline_shim.end = it->content_shim;

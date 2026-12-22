@@ -132,7 +132,7 @@ void glay_space_init(GLAY_ConstraintSpace * space) {
 static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
-  "scrollport", "text_group", "flex_block", "baseline_shim",
+  "scrollport", "text_group", "flex_block", "baseline_shim", "content_inline",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -395,6 +395,11 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_BASELINE_SHIM:
         if (glay_unit_cmp(key->baseline_shim.start, space->baseline_shim.start) != 0 ||
             glay_unit_cmp(key->baseline_shim.end, space->baseline_shim.end) != 0) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_CONTENT_INLINE:
+        if (key->content_inline != space->content_inline) {
           return false;
         }
         break;

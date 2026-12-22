@@ -1917,6 +1917,7 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
     f->space.percent_inline.value = glay_unit_zero(); /* cyclic, as at the measure below */
   }
   f->space.flex_block = (uint8_t)mode;
+  f->space.content_inline = iblk(f, it) && !it->stretch; /* a cross size, which its content gives */
   f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
   glay_step_layout(step, it->box, &f->space);
 }
