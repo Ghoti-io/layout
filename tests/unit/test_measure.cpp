@@ -475,6 +475,39 @@ TEST(Keywords, StretchCountsAMarginThatCouldCollapseAsZero) {
   EXPECT_EQ(t.h("#b1"), 100);
 }
 
+// The other axis's minimum and maximum, through a preferred aspect ratio, are "applied to any indefinite minimum, maximum, or
+// preferred size", capped and floored by a definite one alone (CSS Sizing 4, 5.4), and a content keyword is indefinite: as a
+// maximum it does not cap the minimum carried over, and as a minimum the maximum carried over holds it.
+TEST(Keywords, AContentKeywordDoesNotHoldWhatARatioCarries) {
+  struct Case {
+    const char * limits;
+    double size;
+  };
+  const Case cases[] = {
+      {"min-height:200px", 200},
+      {"min-height:200px;max-width:30px", 30},
+      {"min-height:200px;max-width:max-content", 200},
+      {"min-height:200px;max-width:min-content", 200},
+      {"min-height:200px;max-width:fit-content", 200},
+      {"max-height:20px", 20},
+      {"max-height:20px;min-width:0", 20},
+      {"max-height:20px;min-width:80px", 80},
+      {"max-height:20px;min-width:max-content", 20},
+      {"max-height:20px;min-width:min-content", 20},
+      {"max-height:20px;min-width:fit-content", 20},
+  };
+  for (const Case & k : cases) {
+    for (const char * display : {"", "float:left;", "display:inline-block;", "position:absolute;"}) {
+      Widths t("<div id=r><div id=x><div id=y><div id=z></div></div></div></div>",
+          std::string("#r{width:300px} #x{float:left} #z{width:50px;height:1px} #y{aspect-ratio:1;") + display + k.limits + "}");
+      EXPECT_EQ(t.w("#y"), k.size) << display << k.limits;
+      if (std::string(display) != "position:absolute;") {
+        EXPECT_EQ(t.w("#x"), k.size) << display << k.limits;
+      }
+    }
+  }
+}
+
 // A stretch-fit block size is definite whatever constraint the inline axis is measured under, so a preferred aspect ratio
 // carries it to what the box contributes to one that shrinks to fit: what it is then laid out at.
 TEST(Keywords, AStretchHeightContributesThroughARatio) {

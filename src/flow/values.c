@@ -1566,29 +1566,50 @@ static bool scrolls_inline(const GLAY_FlowProps * props, const GMARK_CSS_Compute
   return glay__scroll_overflow(props, style, &flow, true);
 }
 
+/* A limit a content keyword gives, held to the transferred minimum and maximum (either NULL). */
+static void hold_indefinite(Limit * lim, const GLAY_Unit * min, const GLAY_Unit * max) {
+  if (max) {
+    lim->value = glay_unit_min_of(lim->value, *max);
+  }
+  if (min) {
+    lim->value = glay_unit_max_of(lim->value, *min);
+  }
+}
+
 /* The limits of the inline axis with what the ratio adds to them, for a preferred size that is not definite: an automatic or
-   content-based one. CSS Sizing 4, 5.4: the transferred minimum is "capped by any definite preferred or maximum size in the
-   destination axis", and the transferred maximum "floored by any definite preferred or minimum size in the destination axis
-   as well as by the transferred minimum". 5.3: where the size came through the ratio (`through`), the automatic minimum size
-   of a box that is not a scroll container in that axis is "its min-content size capped by its maximum size", the max size property's and
-   not the transferred one. */
+   content-based one. CSS Sizing 4, 5.4: the constraints are "applied to any indefinite minimum, maximum, or preferred size in
+   the other axis"; the transferred minimum is "capped by any definite preferred or maximum size in the destination axis", and
+   the transferred maximum "floored by any definite preferred or minimum size in the destination axis as well as by the
+   transferred minimum". A content keyword is indefinite (CSS Sizing 3, 2.1), so as a minimum or a maximum it is held by
+   what is transferred, and neither caps nor floors it. 5.3: where the size came through the ratio (`through`), the automatic
+   minimum size of a box that is not a scroll container in that axis is "its min-content size capped by its maximum size",
+   the max size property's and not the transferred one. */
 static void ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_SizeValue sv[3], const Transfer * t, bool through, Limit lim[3]) {
   const Limit own_max = lim[2];
+  const bool keyword[3] = {false, lim[1].has && glay__size_is_intrinsic(sv[1].kind),
+      lim[2].has && glay__size_is_intrinsic(sv[2].kind)};
+  GLAY_Unit min = t->min.value, max = t->max.value;
+  if (t->min.has && lim[2].has && !keyword[2]) {
+    min = glay_unit_min_of(min, lim[2].value);
+  }
+  if (t->max.has && lim[1].has && !keyword[1]) {
+    max = glay_unit_max_of(max, lim[1].value);
+  }
+  if (t->max.has && t->min.has) {
+    max = glay_unit_max_of(max, min);
+  }
+  for (int i = 1; i < 3; i++) {
+    if (keyword[i]) {
+      hold_indefinite(&lim[i], t->min.has ? &min : NULL, t->max.has ? &max : NULL);
+    }
+  }
   if (t->max.has) {
-    GLAY_Unit v = t->max.value;
-    if (lim[1].has) {
-      v = glay_unit_max_of(v, lim[1].value);
-    }
-    if (t->min.has) {
-      v = glay_unit_max_of(v, t->min.value);
-    }
-    lim[2].value = lim[2].has ? glay_unit_min_of(lim[2].value, v) : v;
+    lim[2].value = lim[2].has ? glay_unit_min_of(lim[2].value, max) : max;
     lim[2].has = true;
   }
   if (t->min.has) {
-    GLAY_Unit v = own_max.has ? glay_unit_min_of(t->min.value, own_max.value) : t->min.value;
-    lim[1].value = lim[1].has ? glay_unit_max_of(lim[1].value, v) : v;
+    lim[1].value = lim[1].has ? glay_unit_max_of(lim[1].value, min) : min;
     lim[1].has = true;
   }
   if (through && sv[1].kind == GLAY_SV_AUTO && !sv[1].calc && !scrolls_inline(props, style)) {
