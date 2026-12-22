@@ -4826,7 +4826,7 @@ static GLAY_Result ruby_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error *
   const GLAY_Box * first = b;
   if (glay__ruby_principal(&c->inl, b)) {
     /* A block or run-in ruby's principal box: the anonymous ruby container of its children (CSS Ruby 1, 2.1.2). */
-    if (!(first = glay_box_first_child(b))) {
+    if (!(first = glay__inflow_first(b))) {
       return GLAY_OK;
     }
     role = GLAY_RUBY_PRINCIPAL;

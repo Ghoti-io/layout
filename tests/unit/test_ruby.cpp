@@ -366,6 +366,28 @@ TEST(Ruby, AFloatInARubyIsTheBlockContainers) {
   EXPECT_EQ(at("#ff", "#f"), (V{0, 0, px(60)}));
 }
 
+// The ruby of a principal box begins with its first child in flow: one that is absolutely positioned or floats before it, a block
+// there as an inline, is no part of it (CSS Ruby 1, 2.1, 2.1.2).
+TEST(Ruby, AFloatBeforeABlockRubysContent) {
+  for (const char * first : {"<i id=f></i>", "<div id=f></div>"}) {
+    for (const char * display : {"block ruby", "ruby;float:left"}) {
+      Page p(std::string("<div id=a>") + first + "XX<rt id=t>p</rt></div>",
+          std::string(kBase) + "#a{width:120px;display:" + display + "}#f{float:left;width:30px;height:10px}", false, true);
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_EQ(l.at(p.el("#f")).x, l.at(p.el("#a")).x) << first << display;
+      EXPECT_GE(l.at(p.el("#t")).x, l.at(p.el("#f")).x + px(30)) << first << display;
+      Page q(std::string("<div id=a>") + first + "XX<rt id=t>p</rt></div>",
+          std::string(kBase) + "#a{width:120px;display:" + display + "}#f{position:absolute;width:30px;height:10px}", false, true);
+      Context cq(q);
+      Laid lq;
+      ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
+      EXPECT_LT(lq.at(q.el("#t")).x, lq.at(q.el("#a")).x + px(30)) << first << display;
+    }
+  }
+}
+
 // Under `ruby-merge: merge` nothing is hidden (CSS Ruby 1, 2.4), an annotation with nothing to merge with included, and
 // it is aligned by its container's ruby-align, not its own (3.1.1): "X" over "X" is shown, the line growing by its 10px
 // track, and a lone annotation that asks for `start` over a container that centers it stands centered.
