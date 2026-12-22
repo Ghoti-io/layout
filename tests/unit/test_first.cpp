@@ -431,7 +431,8 @@ TEST(FirstLine, NoneAfterAnEmptyBlock) {
 
 // CSS Pseudo 4, 2.4: "the fragment of a child that occurs on the first line inherits any standard inherited properties
 // ... from the ::first-line pseudo-element", and an atomic inline is one fragment: its content is set in the 40px font
-// (#i is "XX" at 40px, #s its second X), and its own `em` is the line's. One on a later line keeps its own style
+// (#i is "XX" at 40px, #s its second X). What is not inherited it keeps from off the line, its lengths in `em` too, as both
+// browsers have it. One on a later line keeps its own style
 // (#k), and so does the box itself when the content after it is laid out again for the lines after the first (#t).
 TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
   {
@@ -466,15 +467,21 @@ TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
     EXPECT_EQ(l.at(p.el("#i")), R(14, 0, 40, 40));
   }
   {
-    // Its own width in its own em, 2em of the line's 10px; and its height.
-    Page p("<div id=a><span id=i>X</span><span id=m></span> XX</div>",
-        std::string(kBase) + "#a::first-line{font-size:10px} #i{display:inline-block;width:2em} #m{display:inline-block;width:3em;height:1em}");
+    // Its own width and height are in the em it has off the line, #a's 20px, while its text is set at 10px; a
+    // block in it the same (its padding, before an X of 10px), and one that sets its own font size too (30px).
+    Page p("<div id=a><span id=i><b id=n><u id=s>X</u></b></span><span id=m></span><span id=o>X</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:10px} #i{display:inline-block;width:2em} #m{display:inline-block;width:3em;height:1em} "
+                             "#n{display:block;padding-left:.5em} #o{display:inline-block;font-size:1.5em;width:2em}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#i")).w, px(20));
-    EXPECT_EQ(l.at(p.el("#m")).w, px(30));
-    EXPECT_EQ(l.at(p.el("#m")).h, px(10));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(40));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(10));
+    EXPECT_EQ(l.at(p.el("#s")).w, px(10));
+    EXPECT_EQ(l.at(p.el("#m")).w, px(60));
+    EXPECT_EQ(l.at(p.el("#m")).h, px(20));
+    EXPECT_EQ(l.at(p.el("#o")).w, px(60));
+    EXPECT_EQ(l.at(p.el("#o")).h, px(15));
   }
   {
     // Every line of it: the line height of 30px reaches its second line, and its own ::first-line is made from it there
@@ -510,13 +517,13 @@ TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
     EXPECT_EQ(l.at(p.el("#s")), R(85, 0, 45, 40));
   }
   {
-    // Its own ::first-letter is made from it there: 1em of padding is 40px.
+    // Its own ::first-letter is made from it there, at 40px, its 1em of padding the 20px it is off the line.
     Page p("<div id=a><span id=i>XX</span></div>",
         std::string(kBase) + "#a::first-line{font-size:40px} #i{display:inline-block} #i::first-letter{padding-left:1em}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 120, 40));
+    EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 100, 40));
   }
   {
     // An inline box in it split around a block keeps its edges on its first and last parts: 5px before the first X,

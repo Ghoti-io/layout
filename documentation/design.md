@@ -3107,8 +3107,14 @@ the innermost block.
 An atomic inline on the first line is one fragment of a child there ("the
 fragment of a child that occurs on the first line inherits any standard
 inherited properties ... from the ::first-line pseudo-element", §2.4), so its
-whole content inherits from the line: its own `em` lengths are of the line's
-font size, and its content is set in the line's font. Which line it is on is
+whole content inherits from the line and is set in the line's font. By the
+text its own `em` lengths are of that font size too. Both browsers leave every
+property that is not inherited as it is off the line, a width or a padding in
+`em` included, at any depth (Chrome because it gives an atomic inline nothing
+of the line, Firefox while it inherits the rest), and `layout` does what they
+agree on: each box of the twin has the inherited properties of its style on
+the line over the others of its style off it
+(`gmark_css_computed_with_inherited()`). Which line it is on is
 known only once the paragraph is laid out, so box generation gives it a line
 twin: its subtree again, each box styled through `style_with_parents` from the
 twin of the box it is in (its own style as an inline box's on the line,

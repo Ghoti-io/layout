@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-line-atomic-em</title>
+<meta name="spec" content="css-pseudo-4 #first-line-inheritance">
+<meta name="assert" content="An atomic inline on a first line inherits the line's 40px font, and what is not inherited keeps the value it has off the line, where the font size is 20px: 1em of width, padding, margin, border or maximum width is 20px, in the box itself (a to e), in a block and in another atomic inline inside it (f, g), in a box with a font size of its own (h), in a flex container's gap (i), a grid's tracks (j) and an image (k), and in its own ::first-letter (l) and ::before (m). Both browsers have those lengths; by the text an em on the line is the line's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { width: 500px; height: 45px; }
+div::first-line { font-size: 40px; }
+.k { display: inline-block; }
+b { display: block; font-weight: normal; }
+#kl::first-letter { padding-left: 1em; }
+#km::before { content: ""; padding-left: 1em; }
+</style>
+<div id="a"><span class="k" id="ka" style="width:3em"><span id="sa">X</span></span><span id="ya">Y</span></div>
+<div id="b"><span class="k" id="kb" style="padding:0 1em"><span id="sb">X</span></span><span id="yb">Y</span></div>
+<div id="c"><span class="k" id="kc" style="margin:0 1em"><span id="sc">X</span></span><span id="yc">Y</span></div>
+<div id="d"><span class="k" id="kd" style="border:0 solid;border-left-width:.5em"><span id="sd">X</span></span><span id="yd">Y</span></div>
+<div id="e"><span class="k" id="ke" style="max-width:.5em"><span id="se">X</span></span><span id="ye">Y</span></div>
+<div id="f"><span class="k" id="kf"><b id="sf" style="width:3em">X</b></span><span id="yf">Y</span></div>
+<div id="g"><span class="k" id="kg"><span class="k" id="sg" style="width:3em">X</span></span><span id="yg">Y</span></div>
+<div id="h"><span class="k" id="kh" style="font-size:.5em;width:3em"><span id="sh">X</span></span><span id="yh">Y</span></div>
+<div id="i"><span id="ki" style="display:inline-flex;gap:1em"><b id="si">X</b><b id="ti">X</b></span><span id="yi">Y</span></div>
+<div id="j"><span id="kj" style="display:inline-grid;grid-template-columns:3em 4em"><b id="sj">X</b><b id="tj">X</b></span><span id="yj">Y</span></div>
+<div id="kk"><img id="mk" style="width:3em" src="/images/png-40x20.png"><span id="yk">Y</span></div>
+<div id="l"><span class="k" id="kl">X<span id="sl">X</span></span><span id="yl">Y</span></div>
+<div id="m"><span class="k" id="km">X<span id="sm">X</span></span><span id="ym">Y</span></div>

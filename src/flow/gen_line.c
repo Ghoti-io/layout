@@ -369,6 +369,21 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   return GLAY_OK;
 }
 
+/* `*style`, a style made for the line, with every property that is not inherited as it is in `off`, the same box's style off
+   the line. Both pinned browsers leave those of an atomic inline and of what is in it as they are off the line, its lengths
+   in `em` too; CSS Pseudo 4, 2.4 gives the box the line's font size, of which an `em` would be. */
+static GLAY_Result keep_uninherited(const void * off, GMARK_CSS_Computed_Style ** style, GLAY_Error * error) {
+  GMARK_CSS_Computed_Style * made = NULL;
+  GMARK_CSS_Status st = gmark_css_computed_with_inherited((const GMARK_CSS_Computed_Style *)off, *style, &made);
+  if (st != GMARK_CSS_OK) {
+    return st == GMARK_CSS_E_OOM ? glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory making a style for a first line", NULL)
+                                 : glay__gen_fail(error, GLAY_ERR_INTERNAL, "Two styles of a box on a first line are of different contexts", NULL);
+  }
+  gmark_css_computed_free(*style);
+  *style = made;
+  return GLAY_OK;
+}
+
 /* A box made for a twin: `o`'s, in `style` (taken), under `tp`, detached when `detached` (the twin's root). */
 static GLAY_Result twin_box(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * tp, GMARK_CSS_Computed_Style * style, bool detached,
     GLAY_Box ** out, GLAY_Error * error) {
@@ -396,7 +411,8 @@ static GLAY_Result twin_box(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * tp,
    non-pseudo parent"). Which line it is on is known only once its paragraph is laid out, so it gets a twin
    (glay__box_line_twin()): its subtree again, each box in its style on that line, made from the twin of the box it is
    in (twin_style()), which the first line's paragraph lays out in its place (inline.c, block_place.c); the box itself is
-   kept for the other lines. Its own style there is made as an inline box's on the line is (first_line_styles()). An
+   kept for the other lines. Its own style there is made as an inline box's on the line is (first_line_styles()). What is
+   not inherited each box keeps as it is off the line (keep_uninherited()). An
    atomic inline whose style there is its own in every property the line changes (its own declarations win) needs
    none. The twin's boxes are checked as box generation checks the others' (glay__gen_check_boxes()). */
 static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * error) {
@@ -418,6 +434,10 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
     gmark_css_computed_free(own);
     return GLAY_OK;
   }
+  if ((r = keep_uninherited(glay_box_style(q), &own, error)) != GLAY_OK) {
+    gmark_css_computed_free(own);
+    return r;
+  }
   if ((r = twin_box(c, q, (GLAY_Box *)glay__mutable(parent), own, true, &t, error)) != GLAY_OK) {
     return r;
   }
@@ -433,7 +453,11 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
   for (o = glay_box_first_child(q), tp = t; o;) {
     GMARK_CSS_Computed_Style * style = NULL;
     GLAY_Box * n = NULL;
-    if ((r = twin_style(c, o, tp, &style, error)) != GLAY_OK || (r = twin_box(c, o, tp, style, false, &n, error)) != GLAY_OK ||
+    if ((r = twin_style(c, o, tp, &style, error)) == GLAY_OK && style != glay_box_style(tp) &&
+        (r = keep_uninherited(glay_box_style(o), &style, error)) != GLAY_OK) {
+      gmark_css_computed_free(style);
+    }
+    if (r != GLAY_OK || (r = twin_box(c, o, tp, style, false, &n, error)) != GLAY_OK ||
         (r = twin_extras(c, o, n, error)) != GLAY_OK ||
         (glay_box_style(n) != glay_box_style(tp) &&
             (r = line_check(c, glay_box_node(o), glay_box_pseudo(o), o, (const GMARK_CSS_Computed_Style *)glay_box_style(n), error)) !=
