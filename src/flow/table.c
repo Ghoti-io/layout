@@ -1004,7 +1004,7 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
     }
   }
   if (l->brk.on && glay_layout_result_outputs(res)->out_of_flow_count &&
-      (r = refuse(l, box, "a positioned box in a table that breaks", "7.B4", error)) != GLAY_OK) {
+      (r = refuse(l, box, "a positioned box in a table that breaks", "7.B4b", error)) != GLAY_OK) {
     return r;
   }
   if ((r = glay__oof_take(l->allocator, &in->oof, res, &l->columns.flow, glay__fragment_builder_child_count(in->builder), &l->clamped,

@@ -845,7 +845,7 @@ TEST(FragmentLines, FloatsThatDoNotFitWaitForTheNextFragmentainer) {
     ASSERT_EQ(b.result, GLAY_OK) << b.field << row.body;
     if (!row.want) {
       ASSERT_EQ(b.refused.size(), 1u) << row.body; // one is left where the lines end
-      EXPECT_EQ(b.refused[0], "a float in a fragmentainer 7.B4");
+      EXPECT_EQ(b.refused[0], "a float in a fragmentainer 7.B4b");
       continue;
     }
     EXPECT_TRUE(b.refused.empty()) << row.body;

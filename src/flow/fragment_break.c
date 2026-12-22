@@ -736,8 +736,8 @@ static GLAY_Result stop_before(BlockLocal * l, const GLAY_MarginStrut * strut, G
 }
 
 GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error) {
-  return glay__box_floats(box) ? glay__block_refusal_add(l->allocator, l, box, "a float in a fragmentainer", "7.B4", error)
-                               : glay__block_refusal_add(l->allocator, l, box, "a positioned box in a fragmentainer", "7.B4", error);
+  return glay__box_floats(box) ? glay__block_refusal_add(l->allocator, l, box, "a float in a fragmentainer", "7.B4b", error)
+                               : glay__block_refusal_add(l->allocator, l, box, "a positioned box in a fragmentainer", "7.B4b", error);
 }
 
 /* Whether the last box placed ends on a later page: a slice of it is here. */
@@ -1120,6 +1120,16 @@ GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
   return content;
 }
 
+bool glay__block_break_goes_on(const BlockLocal * l) {
+  return l->brk.next || l->brk.stopped || l->brk.lines.broke;
+}
+
+GLAY_Unit glay__block_break_flow(BlockLocal * l, GLAY_Unit content) {
+  const BlockBreak * b = &l->brk;
+  return b->from && glay_break_token_finished(b->from) ? glay_unit_from_raw(b->was.flow, NULL)
+                                                       : glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), content, &l->clamped);
+}
+
 GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit * block_size, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   BlockBreak * b = &l->brk;
@@ -1198,11 +1208,6 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (kind_of(l, l->box, &why) == LATER && (r = glay__block_refusal_add(l->allocator, l, l->box, why.feature, why.step, error)) != GLAY_OK) {
     return r;
   }
-  /* (Without a calculation such a size is what the content takes here, which is `auto`: both browsers.) */
-  if ((l->content_calc[0].calc || l->content_calc[1].calc || l->content_calc[2].calc) &&
-      (r = glay__block_refusal_add(l->allocator, l, l->box, "a size of the content's of a box that breaks", "7.B4", error)) != GLAY_OK) {
-    return r;
-  }
   b->ends_later = !edges && glay_unit_cmp(b->cloned.end, zero) == 0;
   laid = glay_unit_sub(glay_unit_sub(*block_size, start, &l->clamped), edges ? ends : zero, &l->clamped);
   memset(&data, 0, sizeof data);
@@ -1220,6 +1225,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     l->gutter_block = l->gutter.block_start;
   }
   data.laid = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), glay_unit_max_of(laid, zero), &l->clamped));
+  data.flow = glay_unit_to_raw(glay__block_break_flow(l, b->content));
   data.bars = l->ov.scroll ? (uint32_t)(GLAY_BREAK_BARS | (l->inline_bar ? GLAY_BREAK_BAR_INLINE : 0) | (l->block_bar ? GLAY_BREAK_BAR_BLOCK : 0)) : 0;
   data.hold = l->wrap.held ? glay_unit_to_raw(l->wrap.hold) : 0;
   if (l->clamp_root) {

@@ -1167,6 +1167,32 @@ TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {
   }
 }
 
+// A calc-size() of the content's size is made of what the content took in all fragments, once it has ended. Chromium alone has it, and
+// counts again in each fragment, without an end for a multiple of the size; so these are worked by hand.
+TEST(FragmentBreak, ACalculationOfTheContentsSizeIsOfAllFragments) {
+  const Probe rows[] = {
+      {"more than it", "<div id=p style=\"height:calc-size(auto,size + 50px)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div><div id=c class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+10 | c 2:0+60 | z 3:10+20"},
+      {"of an ending", "<div id=p style=\"height:calc-size(auto,size + 50px)\"><div id=a class=m style=\"height:30px\"></div><div id=b class=m style=\"height:40px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+20 | b 0:30+40 | z 1:20+20"},
+      {"over two fragments past it", "<div id=p style=\"height:calc-size(auto,size * 2)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+20 | b 1:0+60 | z 3:20+20"},
+      {"less than it", "<div id=p style=\"height:calc-size(auto,size - 50px)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div><div id=c class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+10 | c 2:0+60 | z 2:10+20"},
+      {"not of it", "<div id=p style=\"height:calc-size(auto,150px)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div><div id=c class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+50 2:0+0 | c 2:0+60 | z 1:50+20"},
+      {"a min-height", "<div id=p style=\"min-height:calc-size(min-content,size + 50px)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div><div id=c class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+10 | z 3:10+20"},
+      {"a max-height", "<div id=p style=\"height:400px;max-height:calc-size(min-content,size + 10px)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div><div id=c class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+70 | z 2:70+20"},
+      {"with edges", "<div id=p style=\"box-sizing:border-box;border:solid;border-width:10px 0;height:calc-size(auto,size * 2)\"><div id=a class=m style=\"height:60px\"></div><div id=b class=m style=\"height:60px\"></div></div><div id=z class=m style=\"height:20px\"></div>",
+          "p 0:0+100 1:0+100 2:0+100 3:0+40 | a 0:10+60 | b 1:0+60 | z 3:40+20"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // The box that is itself laid out in fragmentainers is asked what its children are asked: whether its own breaks are built.
 TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsBrokenAsOneInIt) {
   Flow f("a<br>a<br>a<br>a<br>a<br>a<br>a<br>a", "#t{line-height:20px;continue:collapse;max-lines:7}");
@@ -1785,8 +1811,8 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
-      {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4"},
-      {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4"},
+      {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4b"},
+      {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4b"},
   };
   for (const auto & row : rows) {
     Flow f(row.body);

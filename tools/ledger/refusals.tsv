@@ -3,16 +3,15 @@
 a cell that spans rows in a table that breaks	7.B7
 a cell that stays whole and is taller than its page	7.B7
 a box whose place in a wrapping context does not settle	7.Z9
-a float in a fragmentainer	7.B4
+a float in a fragmentainer	7.B4b
 a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
-a positioned box in a fragmentainer	7.B4
-a positioned box in a table that breaks	7.B4
+a positioned box in a fragmentainer	7.B4b
+a positioned box in a table that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
 a rendered legend in a wrapping context	7.Z9
-a size of the content's of a box that breaks	7.B4
 a table's repeated header or footer	7.B7
 a table, a formula or another writing mode in a wrapping context	7.Z9
 an exclusion in a fragmentainer	7.B4

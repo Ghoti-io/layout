@@ -35,7 +35,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = os.path.join(HERE, "..", "..", "src")
 TABLE = os.path.join(HERE, "refusals.tsv")
-OWNER = r"7(?:\.[A-Z]+[0-9]+)?|8(?:\.[0-9]+[a-z]?)?"
+OWNER = r"7(?:\.[A-Z]+[0-9]+[a-z]?)?|8(?:\.[0-9]+[a-z]?)?"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 # A feature and its owner side by side, as every refusal has them; and an owner put into a `step` by itself.
 PAIR = re.compile(STRING + r'\s*,\s*"(' + OWNER + r')"')

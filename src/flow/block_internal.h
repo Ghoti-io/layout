@@ -195,6 +195,7 @@ typedef struct BlockBreakData {
   int32_t laid;        /* how much of its content box is laid out: how far down its `shape-inside` the next fragment starts */
   int32_t hold;        /* the block size that shape was made for where it is the content's (BlockWrap::hold) */
   uint32_t bars;       /* GLAY_BREAK_BARS, and which scrollbars a scroll container shows */
+  int32_t flow;        /* once its content has ended: how much that took in all fragments, for a calc-size() of it */
 } BlockBreakData;
 
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
@@ -995,6 +996,10 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content);
 /** The content's block size in this fragment, that `content` is where nothing broke. */
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
+/** Whether content of it is left for the next fragment. */
+bool glay__block_break_goes_on(const BlockLocal * l);
+/** How much its content has taken in this fragment, where that is `content`, and in those before it. */
+GLAY_Unit glay__block_break_flow(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */
 GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit * block_size, GLAY_Error * error);
 /** Whether the box's content, or what is beside it, goes on in another fragment than this one, or began in one. */

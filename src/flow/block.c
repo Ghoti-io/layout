@@ -1472,12 +1472,34 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
 }
 
 /* The block size the content's block size `content` gives a height (`which` 0), min-height (1) or max-height (2) whose
-   calc-size()'s basis that is: `content` itself without one. */
+   calc-size()'s basis that is: `content` itself without one. In a box that breaks it is what of that size is left for this
+   fragment. */
 static GLAY_Result content_size(BlockLocal * l, int which, GLAY_Unit content, GLAY_Unit * out, GLAY_Error * error) {
-  GLAY_Unit pb = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
-      glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
-  *out = content;
-  return glay__calc_content(&l->content_calc[which], l->has_calc_basis ? &l->calc_basis : NULL, l->calc_bb, pb, out, &l->clamped, error);
+  const GLAY_SizeValue * sv = &l->content_calc[which];
+  const GLAY_Unit * basis = l->has_calc_basis ? &l->calc_basis : NULL;
+  const bool parted = l->brk.on && sv->calc;
+  const GLAY_Unit starts = parted ? glay_unit_add(l->brk.starts[0], l->brk.starts[1], &l->clamped)
+                                  : glay_unit_add(l->padding.block_start, l->border.block_start, &l->clamped);
+  const GLAY_Unit pb = glay_unit_add(starts, glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
+  GLAY_Unit most;
+  GLAY_Result r;
+  *out = parted ? glay__block_break_flow(l, content) : content;
+  if ((r = glay__calc_content(sv, basis, l->calc_bb, pb, out, &l->clamped, error)) != GLAY_OK || !parted) {
+    return r;
+  }
+  if (glay__block_break_goes_on(l)) {
+    /* What its content takes is not known before all of it is laid out; a calculation that does not ask for it needs none. */
+    most = glay_unit_from_raw(INT32_MAX / 4, NULL);
+    if ((r = glay__calc_content(sv, basis, l->calc_bb, pb, &most, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (glay_unit_cmp(most, *out) != 0) {
+      *out = content;
+      return GLAY_OK;
+    }
+  }
+  *out = glay_unit_max_of(glay_unit_sub(*out, glay_unit_from_raw(l->brk.was.laid, NULL), &l->clamped), glay_unit_zero());
+  return GLAY_OK;
 }
 
 /* The box's border-box block size for its automatic block size `content` (its content box's, the block-axis gutter in it):
@@ -1630,7 +1652,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   GLAY_LayoutOutputs outputs;
   GLAY_Unit content, content_pre, block_size, subject, end = glay_unit_zero(), shift, stepped;
   GLAY_LogicalSize size;
-  bool end_adjoins, empty_zero;
+  bool end_adjoins, empty_zero, rest_zero;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
   if (glay__block_tail_trims(l)) {
@@ -1714,8 +1736,13 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return r;
     }
     empty_zero = is_zero(empty);
+    /* So is one, of the height or the min-height, that leaves some of it after the content of a box that breaks. */
+    if ((r = content_size(l, 1, glay_unit_zero(), &empty, error)) != GLAY_OK) {
+      return r;
+    }
+    rest_zero = empty_zero && is_zero(empty);
   }
-  if (l->brk.from && !l->placed && !l->brk.slice_last && !l->brk.stopped && end_adjoins && is_zero(l->min_block) &&
+  if (l->brk.from && !l->placed && !l->brk.slice_last && !l->brk.stopped && end_adjoins && rest_zero && is_zero(l->min_block) &&
       (l->content_block.kind != GLAY_SIZE_DEFINITE || is_zero(l->content_block.value))) {
     /* What went on of it holds nothing: the margins round it adjoin the break. */
     outputs.collapsed_through = true;

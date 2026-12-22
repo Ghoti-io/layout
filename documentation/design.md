@@ -500,7 +500,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; breaking a container across fragments waits on fragmentation (7.B5, 7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
@@ -528,7 +528,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
 | 7.T6 | quirks, tables as items and beside floats |
 | 7.B1, 7.B2, 7.B3 | break tokens and forced breaks; breaks between lines, `orphans` and `widows`; choosing a break, `break-inside`, unbreakable boxes, `margin-break` |
-| 7.B4 | one box with many fragments, wherever geometry is read |
+| 7.B4, 7.B4b, 7.B4c | what a broken box itself needs: cloned edges, clamp points, scrollbars; floats and positioned boxes that break; one box with many fragments, wherever geometry is read |
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
@@ -4749,8 +4749,7 @@ depends on the height, the box is laid out without it, and once more with the
 height that gave held. An image is always laid out so, for it is drawn over the
 content box.
 
-*Refused by name.* A float in a shape that reaches it (7.Z9). A box with a
-`shape-inside` in a fragmentainer (7.B4).
+*Refused by name.* A float in a shape that reaches it (7.Z9).
 
 **Exclusions** (`wrap_flow.c`, `block_exclusion.c`; CSS Exclusions 1). No
 browser has `wrap-flow`, so the text alone decides, and `test_wrap_flow.cpp`
@@ -6946,7 +6945,9 @@ the part of the box that is there, and does not move content that is divided. CS
 Alignment 3 does not speak of it; that is Chromium's way, and Firefox moves neither.
 
 **Sizes of the content's.** `height: min-content` and its like are `auto` in a box that
-breaks, in both browsers. In a calculation they are refused by name.
+breaks, in both browsers. A `calc-size()` of them is of what the content took in all
+fragments, and is made once the content has ended; the token carries that amount. Chromium
+counts it again in each fragment, and Firefox has no `calc-size()`.
 
 **Fieldsets.** The rendered legend is among the start edges. No break divides it, and
 there is one between it and the content only where nothing else is possible. One that is
