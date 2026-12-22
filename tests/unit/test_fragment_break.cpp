@@ -706,6 +706,135 @@ TEST(FragmentBreak, AnInitialLetterPastTheEndIsRefusedByName) {
   EXPECT_TRUE(lay(f, in).refused.empty());
 }
 
+// What no break may divide is sliced where it is taller than its page, as both browsers do on pages and neither in columns: it is
+// whole in each of them, as much higher as was shown before. Chromium's boxes of 400x600 pages, cut there at the pages' ends.
+TEST(FragmentBreak, WhatIsTallerThanItsPageIsSliced) {
+  const Probe rows[] = {
+      {"one that starts a page of its own",
+      R"(<div id=a style="height:100px"></div><div id=b style="contain:size;height:1500px"></div><div id=e style="height:50px"></div>)",
+          "a 0:0+100 | b 1:0+1500 2:-600+1500 3:-1200+1500 | e 3:300+50"},
+      {"one that is the first",
+      R"(<div id=b style="contain:size;height:1500px"></div><div id=e style="height:50px"></div>)",
+          "b 0:0+1500 1:-600+1500 2:-1200+1500 | e 2:300+50"},
+      {"the next one does not start beside the slice where it has no room",
+      R"(<div id=b style="contain:size;height:1500px"></div><div id=c style="contain:size;height:500px"></div><div id=e
+      style="height:50px"></div>)",
+          "b 0:0+1500 1:-600+1500 2:-1200+1500 | c 3:0+500 | e 3:500+50"},
+      {"in a box of a given height",
+      R"(<div id=a style="height:100px"></div><div id=p style="height:30px"><div id=b style="contain:size;height:700px"></div></div><div
+      id=e style="height:50px"></div>)",
+          "a 0:0+100 | p 0:100+30 1:0+0 | b 0:100+700 1:-500+700 | e 0:130+50"},
+      {"in a box with borders",
+      R"(<div id=a style="height:100px"></div><div id=p style="border:20px solid"><div id=b
+      style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
+          "a 0:0+100 | p 1:0+600 2:0+600 3:0+600 4:0+320 | b 2:0+1500 3:-600+1500 4:-1200+1500 | e 4:320+50"},
+      {"past the box around it, which goes on",
+      R"(<div id=p style="height:1000px"><div id=b style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
+          "p 0:0+600 1:0+400 2:0+0 | b 0:0+1500 1:-600+1500 2:-1200+1500 | e 1:400+50"},
+      {"and what follows it in that box",
+      R"(<div id=p style="height:1700px"><div id=b style="contain:size;height:1500px"></div><div id=c
+      style="height:20px"></div></div><div id=e style="height:50px"></div>)",
+          "p 0:0+600 1:0+600 2:0+500 | b 0:0+1500 1:-600+1500 2:-1200+1500 | c 2:300+20 | e 2:500+50"},
+      {"one that ends with the page",
+      R"(<div id=b style="contain:size;height:1200px"></div><div id=e style="height:50px"></div>)",
+          "b 0:0+1200 1:-600+1200 | e 2:0+50"},
+      {"a scroll container breaks",
+      R"(<div id=a style="height:100px"></div><div id=p><div id=q style="overflow:hidden"><div id=b
+      style="height:700px"></div></div></div><div id=e style="height:50px"></div>)",
+          "a 0:0+100 | p 0:100+500 1:0+200 | q 0:100+500 1:0+200 | b 0:100+500 1:0+200 | e 1:200+50"},
+      {"and one of a given height",
+      R"(<div id=a style="height:100px"></div><div id=p style="overflow:auto;height:700px"><div id=b
+      style="height:1000px"></div></div><div id=e style="height:50px"></div>)",
+          "a 0:0+100 | p 0:100+500 1:0+200 | b 0:100+500 1:0+500 | e 1:200+50"},
+      {"another writing mode",
+      R"(<div id=a style="height:100px"></div><div id=b style="writing-mode:vertical-rl;height:900px"></div><div id=e
+      style="height:50px"></div>)",
+          "a 0:0+100 | b 1:0+0 2:-600+0 | e 2:300+50"},
+      {"no break is taken under it",
+      R"(<div id=b style="contain:size;height:700px"></div><div id=e style="height:50px;break-before:avoid"></div><div id=f
+      style="height:480px"></div>)",
+          "b 0:0+700 1:-600+700 | e 1:100+50 | f 1:150+450 2:0+30"},
+      {"a margin draws what follows to it",
+      R"(<div id=b style="contain:size;height:700px;margin-bottom:-150px"></div><div id=e style="height:50px"></div>)",
+          "b 0:0+700 1:-600+700 | e 0:550+50"},
+      {"an avoided break after what follows it",
+      R"(<div id=b style="contain:size;height:700px"></div><div id=e style="contain:size;height:300px"></div><div id=f
+      style="contain:size;height:300px;break-before:avoid"></div>)",
+          "b 0:0+700 1:-600+700 | e 2:0+300 | f 2:300+300"},
+      {"what is only not to be broken",
+      R"(<div id=a style="height:100px"></div><div id=p style="break-inside:avoid;height:900px"></div><div id=e
+      style="height:50px"></div>)",
+          "a 0:0+100 | p 1:0+600 2:0+300 | e 2:300+50"},
+      {"margins after the last slice",
+      R"(<div id=b style="contain:size;height:700px;margin-bottom:20px"></div><div id=e style="height:50px;margin-top:30px"></div>)",
+          "b 0:0+700 1:-600+700 | e 1:100+50"},
+      {"content beside the first slice, and under the last",
+      R"(<div id=b style="contain:size;height:900px;margin-bottom:-350px"></div><div id=e style="height:50px"></div><div id=f
+      style="height:50px"></div><div id=g style="height:300px"></div>)",
+          "b 0:0+900 1:-600+900 | e 0:550+50 | f 1:300+50 | g 1:350+250 2:0+50"},
+      {"content that goes on from beside it",
+      R"(<div id=b style="contain:size;height:700px;margin-bottom:-150px"></div><div id=e style="height:200px"></div>)",
+          "b 0:0+700 1:-600+700 | e 0:550+50 1:100+150"},
+      {"the margin after a box that ends with it",
+      R"(<div id=p style="margin-bottom:30px"><div id=b style="contain:size;height:700px"></div></div><div id=e
+      style="height:50px"></div>)",
+          "p 0:0+600 1:0+100 | b 0:0+700 1:-600+700 | e 1:100+50"},
+      {"a forced break after it",
+      R"(<div id=b style="contain:size;height:700px"></div><div id=e style="height:50px;break-before:page"></div>)",
+          "b 0:0+700 1:-600+700 | e 2:0+50"},
+      {"and after the last of three slices",
+      R"(<div id=b style="contain:size;height:1300px"></div><div id=e style="height:50px;break-before:page"></div>)",
+          "b 0:0+1300 1:-600+1300 2:-1200+1300 | e 3:0+50"},
+      {"two at once",
+      R"(<div id=p style="height:30px"><div id=b style="contain:size;height:700px"></div></div><div id=q style="height:30px"><div id=c
+      style="contain:size;height:800px"></div></div><div id=e style="height:50px"></div><div id=f style="height:600px"></div>)",
+          "p 0:0+30 1:0+0 | b 0:0+700 1:-600+700 | q 0:30+30 1:0+0 | c 0:30+800 1:-570+800 | e 0:60+50 | f 0:110+490 1:0+110"},
+      {"under a max-height",
+      R"(<div id=p style="max-height:650px"><div id=b style="contain:size;height:700px"></div></div><div id=e style="height:50px"></div>)",
+          "p 0:0+600 1:0+50 | b 0:0+700 1:-600+700 | e 1:50+50"},
+      {"between others in a box",
+      R"(<div id=p><div id=a style="height:100px"></div><div id=b style="contain:size;height:700px"></div><div id=c
+      style="height:40px"></div></div><div id=e style="height:50px"></div>)",
+          "p 0:0+600 1:0+600 2:0+140 | a 0:0+100 | b 1:0+700 2:-600+700 | c 2:100+40 | e 2:140+50"},
+  };
+  Rooms in;
+  in.kind = GLAY_FRAGMENTATION_PAGE;
+  in.high = [](size_t) { return 600 * 64; };
+  in.wide = 400 * 64;
+  for (const Probe & k : rows) {
+    Flow f(k.body);
+    Broken b = lay(f, in);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    EXPECT_EQ(shown(f, b, k.want), k.want) << k.name << "\n  " << k.body;
+    EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+  }
+}
+
+// The forced break after a slice is made after its last one: until then a page ends for want of room, and names no wish.
+TEST(FragmentBreak, ABreakForcedAfterASliceIsMadeOnce) {
+  Rooms in;
+  in.kind = GLAY_FRAGMENTATION_PAGE;
+  in.high = [](size_t) { return 600 * 64; };
+  Flow f("<div id=b style=\"contain:size;height:700px\"></div><div id=e style=\"height:50px;break-before:right\"></div>");
+  Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  ASSERT_EQ(b.pieces.size(), 3u);
+  const GLAY_BreakCause want[] = {GLAY_BREAK_CAUSE_ROOM, GLAY_BREAK_CAUSE_FORCED};
+  for (size_t i = 0; i < 2; i++) {
+    const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(b.pieces[i]));
+    ASSERT_NE(t, nullptr) << i;
+    EXPECT_EQ(glay_break_token_cause(t), want[i]) << i;
+  }
+}
+
+TEST(FragmentBreak, TheScrollbarsOfABoxThatBreaksAreRefusedByName) {
+  Flow f("<div id=a style=\"overflow:scroll;height:700px\"></div>");
+  Rooms in;
+  in.kind = GLAY_FRAGMENTATION_PAGE;
+  in.high = [](size_t) { return 600 * 64; };
+  EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"the scrollbars of a box that breaks 7.B4"});
+}
+
 // A break in a parallel flow counts where the flow is, a forced one against no rule, and a point after empty boxes less than one
 // in what follows them. Chromium's boxes.
 TEST(FragmentBreak, WhichBreaksCountForWhom) {

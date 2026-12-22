@@ -499,6 +499,8 @@ typedef struct GLAY_LayoutOutputs {
   bool has_shortage;
   GLAY_Unit shortage;            ///< Greater than zero.
   GLAY_Unit tallest_unbreakable; ///< The block size of the tallest piece in it that no break may divide; never negative.
+  bool ends_with_slice;          ///< Its block-end edge is where the last slice of a box in it that no break may divide ends: the margins after
+                                 ///< that are truncated with those at the breaks before it.
   GLAY_MathMetrics math;         ///< Of a math box: what its parent sets it by, besides its size and baselines (zeroed: nothing).
 } GLAY_LayoutOutputs;
 

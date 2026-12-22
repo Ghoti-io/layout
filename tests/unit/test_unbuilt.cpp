@@ -137,10 +137,9 @@ TEST(Unbuilt, MathMLIsRead) {
   }
 }
 
-TEST(Unbuilt, AReplacedBoxResumedAfterABreakIsRefused) {
+TEST(Unbuilt, ABoxThatDoesNotBreakIsNeverResumed) {
   GLAY_Error e{};
-  EXPECT_EQ(glay__monolith_resume(nullptr, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_EQ(said(e), "fragmentation of a replaced element: Slice 7.B3 builds this");
+  EXPECT_EQ(glay__monolith_resume(nullptr, &e), GLAY_ERR_INTERNAL);
 }
 
 // The entry for pages holds its caller to the contract it documents, and then refuses.

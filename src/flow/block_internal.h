@@ -174,6 +174,10 @@ typedef struct BlockBreak {
   const GLAY_Box * looked;      /* the child whose forced breaks were read */
   bool stopped;                 /* its flow goes on in the next fragmentainer, from `next` */
   bool push;                    /* the box does not begin here */
+  bool pages;                   /* the fragmentainer is a page: a scroll container breaks, and what may not is sliced */
+  bool sliced;                  /* a monolithic child ends in a later page than this one */
+  bool slice_last;              /* nothing is placed after the last slice */
+  GLAY_Unit after;              /* where the slices that began in earlier pages end: the box's own flow goes on under them */
   bool exact;                   /* its answer depends on the fragmentainer exactly; else on `needed` being left */
   GLAY_Unit needed;
   GLAY_Unit content;            /* how far its content reaches with the last margin, from its content edge */
@@ -844,6 +848,8 @@ void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Ask for the child, told of the fragmentainer: to go on, where it has begun. */
 void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l);
+/** The box goes on: `pos` is where the child it begins with, l->child, stands. */
+void glay__block_break_at(BlockLocal * l);
 /** The token l->child goes on from, or NULL where it begins. */
 const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l);
 /** The child answered, and where it starts is settled: whether it is placed, or the break comes before it. */

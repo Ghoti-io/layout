@@ -45,7 +45,7 @@ enum { SIZE = 0, LEAST = 1, MOST = 2 };
 
 GLAY_Result glay__monolith_resume(GLAY_ModeStep * step, GLAY_Error * error) {
   (void)step;
-  return glay__unbuilt(error, "fragmentation of a replaced element", "7.B3");
+  return glay__block_fail(error, GLAY_ERR_INTERNAL, "A box that does not break was resumed after a break", NULL);
 }
 
 GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_FragmentationKind kind, GLAY_Unit block_size,
@@ -141,7 +141,7 @@ static Kind kind_of(const BlockLocal * l, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_FlowProps * props = l->data->props;
   const GLAY_BlockModeData * data;
   GLAY_Containment contain;
-  if (glay__box_replaced(box) || (style && cuts_or_scrolls(props, box, style))) {
+  if (glay__box_replaced(box) || (style && !l->brk.pages && cuts_or_scrolls(props, box, style))) {
     return WHOLE;
   }
   if (style) {
@@ -251,6 +251,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   const void * data;
   size_t size;
   b->on = glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
+  b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
   if (b->on && !glay_box_anonymous(l->box)) {
     b->inside = glay__break_inside(l->data->props, glay__block_style_of(l->box));
@@ -470,6 +471,12 @@ const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l) {
   return t && glay_break_token_box(t) == l->child && !glay_break_token_before(t) ? t : NULL;
 }
 
+void glay__block_break_at(BlockLocal * l) {
+  const GLAY_BreakToken * t = l->child ? glay__block_break_resumes(l) : NULL;
+  l->pos = !t || !glay_break_token_ended(t) ? l->brk.after
+      : breaks(l, l->child) ? glay_unit_zero() : glay_unit_neg(glay_break_token_consumed_block_size(t));
+}
+
 void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_BreakToken * t = glay__block_break_resumes(l);
@@ -504,7 +511,7 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   if (space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_INSIDE_CHILD && glay_break_point_index(space->stop_at) == b->index) {
     cs->stop_at = glay_break_point_inner(space->stop_at);
   }
-  if (t) {
+  if (t && breaks(l, l->child)) {
     glay_step_resume(step, l->child, cs, t);
   }
   else {
@@ -542,6 +549,12 @@ GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_
                                : glay__block_refusal_add(l->allocator, l, box, "a positioned box in a fragmentainer", "7.B4", error);
 }
 
+/* Whether the last box placed ends on a later page: a slice of it is here. */
+static bool slice_open(BlockLocal * l) {
+  return l->brk.sliced && glay_unit_cmp(glay_unit_add(glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l),
+      &l->clamped), l->pos, &l->clamped), l->brk.end) > 0;
+}
+
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Fragmentainer * f = &glay_step_space(step)->fragmentainer;
   BlockBreak * b = &l->brk;
@@ -575,7 +588,9 @@ GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_
   if (!(w.force & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE))) {
     w.side = GLAY_BREAK_SIDE_ANY;
   }
-  if ((r = stop_before(l, &l->strut, GLAY_BREAK_CAUSE_FORCED, &w, error)) == GLAY_OK) {
+  /* (One after a sliced box is after its last slice: until then the flow stops for want of room.) */
+  if ((r = slice_open(l) ? stop_before(l, &l->strut, GLAY_BREAK_CAUSE_ROOM, NULL, error)
+                         : stop_before(l, &l->strut, GLAY_BREAK_CAUSE_FORCED, &w, error)) == GLAY_OK) {
     l->child = NULL;
   }
   return r;
@@ -593,6 +608,31 @@ static void absorb_room(BlockLocal * l, const GLAY_LayoutResult * res, bool brea
         &l->clamped);
   }
   b->needed = glay_unit_max_of(b->needed, end);
+}
+
+static GLAY_Result beside_add(BlockLocal * l, const GLAY_BreakToken * t, GLAY_Error * error);
+
+/* The monolithic child, which is placed, ends at `end`, under the end of the fragmentainer. In a column it overflows. On a page
+   what does not fit is on the next ones (CSS Fragmentation 3, 4.4, lets a UA slice it), each of which has the box whole, as
+   much higher as was shown before. */
+static GLAY_Result slice(BlockLocal * l, Kind kind, GLAY_Unit top, GLAY_Unit end, GLAY_Error * error) {
+  BlockBreak * b = &l->brk;
+  GLAY_BreakTokenInit init;
+  GLAY_BreakToken * t = NULL;
+  GLAY_Result r;
+  if (!b->pages || kind != WHOLE || glay_unit_cmp(end, b->end) <= 0) {
+    return GLAY_OK;
+  }
+  memset(&init, 0, sizeof init);
+  init.box = l->child;
+  init.ended = true; /* it goes on beside what follows it */
+  init.consumed_block_size = glay_unit_sub(b->end, top, &l->clamped);
+  if ((r = glay_break_token_create(l->allocator, &init, &t, error)) == GLAY_OK) {
+    r = beside_add(l, t, error);
+    glay_break_token_unref(t);
+    b->sliced = true;
+  }
+  return r;
 }
 
 GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
@@ -634,12 +674,12 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   }
   if (kind != BREAKS && glay_unit_cmp(glay_unit_add(top, b->origin, &l->clamped), glay_unit_zero()) <= 0) {
     child_breaks(space, l, res, false, high);
-    return GLAY_OK; /* an empty fragmentainer takes it */
+    return slice(l, kind, top, end, error); /* an empty fragmentainer takes it */
   }
   if (!b->placed) {
     if (kind != BREAKS && glay_unit_cmp(top, b->end) <= 0 && holds(space, l)) {
       child_breaks(space, l, res, false, high);
-      return GLAY_OK; /* the box stays, so what begins it here does: it overflows (Chromium) */
+      return slice(l, kind, top, end, error); /* the box stays, so what begins it here does: it overflows (Chromium) */
     }
     if (may_move(space, l)) {
       b->push = true;
@@ -694,20 +734,35 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
     }
   }
   if (from && glay_break_token_ended(from)) {
-    /* A flow parallel to the box's own, which begins where the fragmentainer does whatever this one holds. */
-    size_t n = glay_break_token_child_count(b->from);
-    l->pos = glay_unit_zero();
+    /* A flow parallel to the box's own, which begins where the fragmentainer does whatever this one holds; but under a slice. */
+    const size_t n = glay_break_token_child_count(b->from);
+    const GLAY_Box * was = NULL;
+    if (!breaks(l, l->child)) {
+      b->after = glay_unit_max_of(b->after, l->pos);
+      b->slice_last = true;
+      was = l->child;
+    }
     memset(&l->strut, 0, sizeof l->strut);
     l->placed = false;
     l->trail_empty = l->last_inflow = SIZE_MAX;
     b->at++;
     l->child = b->at < n ? glay_break_token_box(glay_break_token_child(b->from, b->at)) : NULL;
-    b->before = NULL;
+    /* Whether a break between the two is forced is read when the slice has ended. */
+    b->before = was && l->child && glay__block_in_flow(glay_box_next_sibling(was)) == l->child ? was : NULL;
+    b->placed = b->placed || was;
+    glay__block_break_at(l);
     *moved = true;
     return GLAY_OK;
   }
   b->placed = true;
-  b->trims = b->trims && !l->placed;
+  if (glay_layout_result_outputs(res)->ends_with_slice) {
+    memset(&l->strut, 0, sizeof l->strut);
+    b->slice_last = true;
+  }
+  else {
+    b->slice_last = b->slice_last && !l->placed;
+    b->trims = b->trims && !l->placed;
+  }
   if (b->from && b->at < glay_break_token_child_count(b->from)) {
     b->at++;
   }
@@ -859,7 +914,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   const GLAY_Unit ends = glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped);
   const GLAY_Unit rest = glay_unit_sub(all, ends, &l->clamped); /* what is left of it but its end edges */
   const GLAY_Unit reached = glay_unit_add(start, glay_unit_max_of(l->pos, zero), &l->clamped);
-  const GLAY_Unit limit = glay_unit_max_of(left, reached);
+  const GLAY_Unit limit = glay_unit_max_of(left, b->sliced ? start : reached);
   const GLAY_Unit offset = glay_unit_add(glay__block_starts_at(l, &l->strut), b->origin, &l->clamped);
   const GLAY_Unit before = b->from ? glay_break_token_consumed_block_size(b->from) : zero;
   const bool stays = space->fragmentainer_held.kind == GLAY_SIZE_DEFINITE && holds(space, l);
@@ -929,6 +984,10 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (l->align != GLAY_ALIGN_NORMAL && (r = glay__block_refusal_add(l->allocator, l, l->box, "align-content of a box that breaks", "7.B4", error)) != GLAY_OK) {
     return r;
   }
+  if ((l->inline_bar || l->block_bar) &&
+      (r = glay__block_refusal_add(l->allocator, l, l->box, "the scrollbars of a box that breaks", "7.B4", error)) != GLAY_OK) {
+    return r;
+  }
   if ((l->min_block_content || l->max_block_content || l->content_calc[0].calc) &&
       (r = glay__block_refusal_add(l->allocator, l, l->box, "a size of the content's of a box that breaks", "7.B4", error)) != GLAY_OK) {
     return r;
@@ -987,6 +1046,7 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     return GLAY_OK;
   }
   glay_deps_exact(deps, GLAY_FIELD_STOP_AT, glay_unit_zero());
+  out->ends_with_slice = b->slice_last && !b->stopped && !l->independent && glay_unit_cmp(l->size.block_size, l->pos) == 0;
   if (!l->floats.stopped) {
     out->has_shortage = b->has_shortage;
     out->shortage = b->shortage;

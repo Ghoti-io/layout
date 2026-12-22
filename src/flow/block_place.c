@@ -1416,6 +1416,7 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
   if (l->brk.from && (glay_break_token_finished(l->brk.from) || !data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))) {
     size_t n = glay_break_token_child_count(l->brk.from);
     l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
+    glay__block_break_at(l);
     return GLAY_OK;
   }
   if (data->flex) {

@@ -1679,7 +1679,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     }
     empty_zero = is_zero(empty);
   }
-  if (l->brk.from && !l->placed && !l->brk.stopped && end_adjoins && is_zero(l->min_block) &&
+  if (l->brk.from && !l->placed && !l->brk.slice_last && !l->brk.stopped && end_adjoins && is_zero(l->min_block) &&
       (l->content_block.kind != GLAY_SIZE_DEFINITE || is_zero(l->content_block.value))) {
     /* What went on of it holds nothing: the margins round it adjoin the break. */
     outputs.collapsed_through = true;
