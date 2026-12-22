@@ -82,6 +82,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id block_step_size, block_step_insert, block_step_align, block_step_round, line_height_step;
+  GMARK_CSS_Property_Id wrap_flow, wrap_through;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
@@ -211,6 +212,11 @@ bool glay__shape_inside_on(const GLAY_FlowProps * props, const GMARK_CSS_Compute
 /** Whether `block-step-size` is other than `none`: "Values other than none cause the box to establish an independent
     formatting context". */
 bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether `box` makes a stacking context by a property that is neither its position nor its `z-index` (paint.c), and what its `z-index` is
+    where it applies: `*set` false for `auto`. */
+bool glay__paint_stacks(const GLAY_FlowProps * props, const GLAY_Box * box);
+int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool * set);
 
 /** `line-height-step`, in px; 0 for none. */
 GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, bool * clamped,
@@ -1160,7 +1166,9 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
 typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, const char * step,
     GLAY_Error * error);
 typedef void (*GLAY_OofAbsorbFn)(void * user, const GLAY_Dependencies * deps);
-typedef GLAY_Result (*GLAY_OofTookFn)(void * user, const GLAY_LayoutResult * res, GLAY_Error * error);
+typedef GLAY_Result (*GLAY_OofTookFn)(void * user, const GLAY_Oof * entry, const GLAY_LayoutResult * res, GLAY_Error * error);
+/** What the content of `box` wraps around with its border box at `rect` in the holder: a reference, or NULL. */
+typedef GLAY_Result (*GLAY_OofWrapFn)(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error);
 
 /** A containing block's out-of-flow boxes being laid out. The containing block fills the first part once. */
 typedef struct GLAY_OofSolve {
@@ -1178,7 +1186,10 @@ typedef struct GLAY_OofSolve {
   void * user;
   GLAY_OofRefuseFn refuse;
   GLAY_OofAbsorbFn absorb;
-  GLAY_OofTookFn took;     ///< A child's whole layout, for its refusals.
+  GLAY_OofTookFn took;     ///< A child's whole layout, the holder fragment's last child, for its refusals.
+  GLAY_OofWrapFn wrap;     ///< NULL where nothing is wrapped around.
+  GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.
+  uint32_t tellings;
   bool * clamped;
   /* What the solver keeps between asks. */
   size_t next;

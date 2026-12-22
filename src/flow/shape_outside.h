@@ -109,6 +109,9 @@ typedef struct GLAY_FloatShapeAsk {
   GLAY_Unit cb_inline;            ///< And the inline size of that.
 } GLAY_FloatShapeAsk;
 
+/** The box itself, as its shape's reference boxes are found in it. */
+GLAY_Result glay__float_shape_box(const GLAY_FloatShapeAsk * ask, GLAY_ShapeBox * box, bool * clamped, GLAY_Error * error);
+
 /**
  * The float area of a float, from its style: `*out` is a reference, or NULL for the margin box, which `none` is and an image
  * that is not valid. The alpha of an image is asked of the tree's `image_alpha`; without that callback `*lacks` is set, and

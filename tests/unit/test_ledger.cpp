@@ -212,8 +212,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"page-break-inside", "7.P1"},
       {"region-fragment", "7.Z2"},
       {"string-set", "7.P3"},
-      {"wrap-flow", "7.Z3"},
-      {"wrap-through", "7.Z3"},
   };
   std::map<std::string, std::string> got;
   for (size_t i = 0; i < glay_property_ledger_count(); i++) {

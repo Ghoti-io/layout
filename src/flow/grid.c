@@ -29,6 +29,7 @@
 
 #include "../core/scale.h"
 #include "grid.h"
+#include "wrap_flow.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -1203,16 +1204,16 @@ static int item_cmp(const void * a, const void * b) {
   return x->doc < y->doc ? -1 : x->doc > y->doc;
 }
 
-static const GLAY_Box * next_item(const GLAY_Box * b) {
+static const GLAY_Box * next_item(const GLAY_GridInput * in, const GLAY_Box * b) {
   /* A fieldset's rendered legend is no item of its grid (HTML, 15.3.13). */
-  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b))) {
+  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b) || (in->wrapped && glay__wrap_items_skip(in->wrapped, b)))) {
     b = glay_box_next_sibling(b);
   }
   return b;
 }
 
 static const GLAY_Box * first_item(const GLAY_GridInput * in) {
-  return in->no_items ? NULL : next_item(glay_box_first_child(in->box));
+  return in->no_items ? NULL : next_item(in, glay_box_first_child(in->box));
 }
 
 /* Whether what `left` names is the start side of axis `x` (1), its end side (-1) or neither (0). */
@@ -1756,7 +1757,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       dense = dense || glay__is_keyword(w, "dense");
     }
   }
-  for (const GLAY_Box * b = first_item(in); b; b = next_item(glay_box_next_sibling(b))) {
+  for (const GLAY_Box * b = first_item(in); b; b = next_item(in, glay_box_next_sibling(b))) {
     n++;
   }
   if (n && (!(g->items = (GridItem *)a->calloc_fn(a->ctx, n, sizeof *g->items)) ||
@@ -1767,7 +1768,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
   g->count = n;
   n = 0;
-  for (const GLAY_Box * b = first_item(in); b; b = next_item(glay_box_next_sibling(b))) {
+  for (const GLAY_Box * b = first_item(in); b; b = next_item(in, glay_box_next_sibling(b))) {
     GridItem * it = &g->items[n];
     it->box = b;
     it->doc = n++;
@@ -2759,6 +2760,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
     return r;
   }
   g->asked = true;
+  g->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
 }
@@ -2811,6 +2813,7 @@ static GLAY_Result ask_turned_column(GLAY_Grid * g, GLAY_ModeStep * step, const 
     return r;
   }
   g->asked = true;
+  g->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
 }

@@ -269,6 +269,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit edge[4], margin[4];
   bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
+  const struct GLAY_WrapItems * wrapped; ///< The items' exclusions and what they wrap around; or NULL.
   void (*absorb)(void * user, const GLAY_Dependencies * deps);
   void * user;
   bool * clamped;

@@ -49,6 +49,7 @@
 #include "flow_internal.h"
 #include "float_internal.h"
 #include "gen_internal.h"
+#include "wrap_flow.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
 
@@ -2301,10 +2302,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     GLAY_AlignSafety safety;
     glay__align_content(&c->props, style, &position, &safety);
     independent = independent || position != GLAY_ALIGN_NORMAL || glay__rhythm_independent(&c->props, style);
-    if (display.flex && !out->atomic && glay__shape_inside_on(&c->props, style) &&
-        (r = glay__gen_refuse(c, n, pseudo, "shape-inside on a flex or grid container", "7.Z3", error)) != GLAY_OK) {
-      goto done;
-    }
+    /* "An element becomes an exclusion when its wrap-flow property has a computed value other than auto", and "establishes a new block
+       formatting context" (CSS Exclusions 1). */
+    independent = independent || (!out->atomic && glay__wrap_flow_set(&c->props, style));
     if ((out->part == GLAY_TABLE_BOX_WRAPPER || out->math) && !out->atomic && !out->oof && !(place && place->item)) {
       const GMARK_CSS_Value * insert = gmark_css_computed_root(style, c->props.block_step_insert);
       if (glay__rhythm_independent(&c->props, style) && !glay__is_keyword(insert, "margin-box") &&

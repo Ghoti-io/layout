@@ -68,6 +68,7 @@ struct GLAY_Box {
   size_t text_offset;         /* the byte of that data it begins at */
   bool leader;                 /* a text run that is a leader() */
   uint8_t break_clear;         /* the sides a forced break clears (box_internal.h) */
+  bool excludes;               /* its last laying found exclusions of its own (box_internal.h) */
   void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
   size_t anchored_size;
   GLAY_AnchorUses * uses;      /* an anchor-positioned box's anchors (box_internal.h); NULL: none */
@@ -665,6 +666,14 @@ void glay__box_set_break_clear(GLAY_Box * box, unsigned sides) {
 
 unsigned glay__box_break_clear(const GLAY_Box * box) {
   return box->break_clear;
+}
+
+void glay__box_note_excludes(const GLAY_Box * box, bool excludes) {
+  ((GLAY_Box *)(uintptr_t)box)->excludes = excludes; /* (the tree's, as its cache is) */
+}
+
+bool glay__box_excludes(const GLAY_Box * box) {
+  return box->excludes;
 }
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {

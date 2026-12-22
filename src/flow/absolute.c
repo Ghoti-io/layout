@@ -32,6 +32,7 @@
 
 #include "../core/error_internal.h"
 #include "flow_internal.h"
+#include "wrap.h"
 #include "grid.h"
 #include "inline_internal.h"
 
@@ -1170,10 +1171,46 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   if (r != GLAY_OK ||
       (s->viewport && g->position == GLAY_POSITION_FIXED && !list->items[s->next].inline_cb &&
           (r = glay_fragment_builder_fix_child(builder, index, error)) != GLAY_OK) ||
-      (r = s->took(s->user, res, error)) != GLAY_OK) {
+      (r = s->took(s->user, &list->items[s->next], res, error)) != GLAY_OK) {
     return r;
   }
   return glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error);
+}
+
+/* How often a box is told what is round it. */
+#define TELLINGS 8
+
+/* The box is laid out, and its place follows: what is round it there, where that is not what it was told, it is laid out around, which may
+   move it again. */
+static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box * box, const GLAY_Unit size[2], const GLAY_Unit at[2], bool * again,
+    GLAY_Error * error) {
+  const bool horizontal = inline_axis(&s->flow) == 0;
+  const GLAY_PhysicalRect p = {at[0], at[1], size[0], size[1]};
+  const GLAY_LogicalRect rect = glay__logical_in(&s->flow, horizontal ? s->holder.inline_size : s->holder.block_size,
+      horizontal ? s->holder.block_size : s->holder.inline_size, &p, s->clamped);
+  GLAY_WrapContext * now = NULL;
+  GLAY_Result r = s->wrap(s->user, box, &rect, &now, error);
+  *again = false;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (!glay__wrap_equal(now, s->told)) {
+    if (++s->tellings <= TELLINGS) {
+      *again = true;
+      glay__wrap_unref(s->told);
+      s->told = now;
+      s->space.wrap = now;
+      glay_step_layout(step, box, &s->space);
+      return GLAY_OK;
+    }
+    r = s->refuse(s->user, box, "a box whose place in a wrapping context does not settle", "7.Z9", error);
+  }
+  glay__wrap_unref(now);
+  /* The next box, or this one with other styles, is asked for with nothing first. */
+  glay__wrap_unref(s->told);
+  s->told = NULL;
+  s->tellings = 0;
+  return r;
 }
 
 GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
@@ -1236,6 +1273,16 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       s->absorb(s->user, glay_layout_result_deps(res));
       physical_size(glay_layout_result_fragment(res), &s->flow, &size[0], &size[1]);
       solve_box(s, &g, glay__box_position_state(box), size, at, margins, &fits);
+      if (s->wrap) {
+        bool again;
+        if ((r = tell(s, step, box, size, at, &again, error)) != GLAY_OK) {
+          return r;
+        }
+        if (again) {
+          *waiting = true;
+          return GLAY_OK;
+        }
+      }
       if (!fits && (s->trying == GLAY_TRY_CURRENT || s->trying == GLAY_TRY_OPTION)) {
         bool again;
         s->asked = 0;

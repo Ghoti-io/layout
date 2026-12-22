@@ -333,6 +333,19 @@ static int32_t z_value(const GMARK_CSS_Value * v, bool * set) {
          : (int32_t)v->number;
 }
 
+bool glay__paint_stacks(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  const GLAY_Box * above = glay_box_parent(box);
+  const GMARK_CSS_Computed_Style * around = above && !glay_box_anonymous(above) ? (const GMARK_CSS_Computed_Style *)glay_box_style(above) : NULL;
+  return style && effects(props, style, true, around && gmark_css_computed_used_preserve_3d(around, false), glay__box_position(props, box) != GLAY_POSITION_STATIC);
+}
+
+int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool * set) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  *set = false;
+  return style ? z_value(gmark_css_computed_root(style, props->z_index), set) : 0;
+}
+
 /* What `box`, the next in tree order, is painted as, appended to the boxes. */
 static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   const GLAY_PaintEnv * env = m->env;

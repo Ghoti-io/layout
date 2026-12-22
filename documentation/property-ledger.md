@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 138 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 301 |
+| implemented | 303 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -845,9 +845,9 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `word-wrap` | css-text-4 | inline | 3 | - | as `overflow-wrap` |  | alias of `overflow-wrap`. |
 | `wrap-after` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `wrap-before` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `wrap-flow` | css-exclusions | layout | 7.Z3 | - | refused |  |  |
+| `wrap-flow` | css-exclusions | layout | 7.Z3 | - | implemented (not-a-length, not-a-length) |  | wrap-flow and wrap-through; no pinned browser lays them out, so they are built from the spec text with written cases |
 | `wrap-inside` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `wrap-through` | css-exclusions | layout | 7.Z3 | - | refused |  |  |
+| `wrap-through` | css-exclusions | layout | 7.Z3 | - | implemented (not-a-length, not-a-length) |  | wrap-flow and wrap-through; no pinned browser lays them out, so they are built from the spec text with written cases |
 | `writing-mode` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `x` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `y` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |

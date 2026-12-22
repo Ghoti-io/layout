@@ -27,6 +27,8 @@
 #include "float_internal.h"
 #include "../core/error_internal.h"
 
+#include <string.h>
+
 /* Whether a flow's inline start is line-right. Upright vertical text is left to right whatever its `direction` (CSS
    Writing Modes 4, 5.1). */
 static bool runs_leftward(const GMARK_CSS_Flow * flow) {
@@ -189,6 +191,59 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
   }
   out->rect.offset.inline_offset =
       place->side == GLAY_EXCLUSION_INLINE_START ? start : glay_unit_sub(end, place->size.inline_size, clamped);
+}
+
+/* The place for the float at `y`, in one of the `room`'s pieces, from its own side on. */
+static bool place_at(const GLAY_ExclusionSpace * space, const GLAY_FloatPlace * place, const GLAY_WrapRoom * room, GLAY_Unit y, GLAY_Exclusion * out,
+    size_t * visits, bool * clamped) {
+  const bool start = place->side == GLAY_EXCLUSION_INLINE_START;
+  for (size_t i = 0; i < room->count; i++) {
+    const GLAY_WrapSpan * s = &room->span[start ? i : room->count - 1 - i];
+    GLAY_FloatPlace p = *place;
+    if (!glay_unit_from_measure(s->from, &p.inline_start, clamped) || !glay_unit_from_measure(s->to, &p.inline_end, clamped)) {
+      return false;
+    }
+    p.top = y;
+    if (glay_unit_cmp(place->size.inline_size, glay_unit_sub(p.inline_end, p.inline_start, clamped)) > 0) {
+      continue;
+    }
+    glay__float_position(space, &p, out, visits, clamped);
+    if (glay_unit_cmp(out->rect.offset.block_offset, y) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_ExclusionSpace * space, const GLAY_WrapContext * wrap,
+    const GLAY_FloatPlace * place, GLAY_Exclusion * out, size_t * visits, GLAY_WrapWork * work, bool * clamped, GLAY_Error * error) {
+  const GLAY_WrapLine line = {glay_unit_to_px(place->inline_start), glay_unit_to_px(place->inline_end), place->mirrored, true};
+  const GLAY_Unit end = glay__wrap_end(wrap), zero = glay_unit_zero();
+  GLAY_FloatPlace below = *place;
+  GLAY_WrapRoom room;
+  GLAY_Unit y;
+  bool found = false;
+  GLAY_Result r = GLAY_OK;
+  glay__float_position(space, place, out, visits, clamped);
+  if (!glay__wrap_excluded(wrap) || glay_unit_cmp(place->size.inline_size, zero) <= 0 || glay_unit_cmp(place->size.block_size, zero) <= 0) {
+    return GLAY_OK;
+  }
+  memset(&room, 0, sizeof room);
+  room.a = a;
+  y = out->rect.offset.block_offset;
+  while (!found && r == GLAY_OK && glay_unit_cmp(y, end) < 0) {
+    if ((r = glay__wrap_room(wrap, &line, glay_unit_to_px(y), glay_unit_to_px(place->size.block_size), line.from, line.to, &room, work, error)) ==
+            GLAY_OK &&
+        !(found = place_at(space, place, &room, y, out, visits, clamped))) {
+      r = glay__wrap_lower(wrap, y, work, &y, error);
+    }
+  }
+  glay__wrap_room_free(&room);
+  if (r == GLAY_OK && !found) {
+    below.top = glay_unit_max_of(y, place->top);
+    glay__float_position(space, &below, out, visits, clamped);
+  }
+  return r;
 }
 
 GLAY_Result glay__float_add(const GLAY_Limits * limits, const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,

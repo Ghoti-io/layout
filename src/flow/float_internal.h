@@ -33,6 +33,7 @@
 
 #include "exclusion.h"
 #include "flow_internal.h"
+#include "wrap.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -122,6 +123,14 @@ typedef struct GLAY_FloatPlace {
  */
 void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPlace * place, GLAY_Exclusion * out,
     size_t * visits, bool * clamped);
+
+/**
+ * The same with exclusions in `wrap` (NULL: none): "floats will avoid exclusion areas" (CSS Exclusions 1, "Effect of exclusions on floats").
+ * It is as high as its margin box has a place between them and the floats, and there as far to its side as it can be; below them all it is
+ * where it would be without them.
+ */
+GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_ExclusionSpace * space, const GLAY_WrapContext * wrap,
+    const GLAY_FloatPlace * place, GLAY_Exclusion * out, size_t * visits, GLAY_WrapWork * work, bool * clamped, GLAY_Error * error);
 
 /** glay__exclusions_add(), and ::GLAY_ERR_LIMIT when `space` has as many floats as `limits->max_floats` allows. */
 GLAY_Result glay__float_add(const GLAY_Limits * limits, const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,

@@ -51,6 +51,7 @@
 #include "break_internal.h"
 #include "table_height.h"
 #include "table_internal.h"
+#include "wrap_flow.h"
 
 #include <string.h>
 
@@ -935,8 +936,13 @@ static GLAY_Result take_result(GridLocal * l, const GLAY_LayoutResult * res, GLA
   return r;
 }
 
-static GLAY_Result oof_took(void * user, const GLAY_LayoutResult * res, GLAY_Error * error) {
-  return take_result((GridLocal *)user, res, error);
+static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  GridLocal * l = (GridLocal *)user;
+  GLAY_ExclusionSide side;
+  GLAY_Result r = take_result(l, res, error);
+  return r == GLAY_OK && glay__wrap_flow(l->solve.props, e->box, &side)
+      ? oof_refuse(user, e->box, "an exclusion whose containing block is a part of a table", "7.Z9", error)
+      : r;
 }
 
 /* Lay out and place the positioned boxes in part `p` that `box`, whose part it is, contains: its border box does, for want

@@ -194,7 +194,9 @@ static GLAY_ExclusionSide letter_side(const LineFloats * f) {
    context's line-left. */
 static GLAYINLINE_Result wrapped(LineFloats * f, double top, double height, double from, double to) {
   GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
-  GLAY_Result r = glay__wrap_room(f->io->wrap, top, height, from, to, &f->wrapped, &work, f->error);
+  const double content = glay_unit_to_px(f->io->content.offset.inline_offset);
+  const GLAY_WrapLine line = {content, content + glay_unit_to_px(f->io->content.size.inline_size), f->io->frame.mirrored, false};
+  GLAY_Result r = glay__wrap_room(f->io->wrap, &line, top, height, from, to, &f->wrapped, &work, f->error);
   f->io->steps += (size_t)(work.steps - f->io->shape_steps);
   f->io->shape_steps = (size_t)work.steps;
   if (r != GLAY_OK) {
@@ -209,7 +211,7 @@ static GLAYINLINE_Result wrapped(LineFloats * f, double top, double height, doub
    (glay__exclusions_line_fit()). Below all that it is wrapped in, the floats alone decide. */
 static GLAYINLINE_Result wrapped_lower(LineFloats * f, GLAY_Unit from, const GLAY_LogicalRect * content, GLAY_LogicalSize line, GLAY_Unit * next,
     bool * below) {
-  const GLAY_Unit end = glay__wrap_end(f->io->wrap), px = glay_unit_from_px_int(1, NULL);
+  const GLAY_Unit end = glay__wrap_end(f->io->wrap);
   const GLAY_Unit left = content->offset.inline_offset, right = glay_unit_add(left, content->size.inline_size, f->clamped);
   const double need = glay_unit_to_px(line.inline_size);
   GLAY_Unit at = from;
@@ -218,7 +220,13 @@ static GLAYINLINE_Result wrapped_lower(LineFloats * f, GLAY_Unit from, const GLA
     GLAY_ExclusionRoom room;
     GLAY_Unit lo, hi;
     GLAYINLINE_Result r;
-    at = glay_unit_add(at, px, f->clamped);
+    GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
+    GLAY_Result found = glay__wrap_lower(f->io->wrap, at, &work, &at, f->error);
+    f->io->shape_steps = (size_t)work.steps;
+    if (found != GLAY_OK) {
+      f->failed = found;
+      return GLAYINLINE_ERR_LIMIT;
+    }
     if (glay_unit_cmp(at, end) >= 0) {
       at = end;
       *below = true;
@@ -597,8 +605,15 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   /* Below a letter that ends beside this line is as high as it can be, and no reason to go below the line. */
   high = glay_unit_max_of(high, glay__exclusions_letters_end(with ? with : f->space,
       p.side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END));
-  glay__float_position(with ? with : f->space, &p, &put, &f->io->steps, f->clamped);
+  {
+    GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
+    r = glay__float_position_around(f->a, with ? with : f->space, f->io->wrap, &p, &put, &f->io->steps, &work, f->clamped, f->error);
+    f->io->shape_steps = (size_t)work.steps;
+  }
   glay_exclusions_unref(with);
+  if (r != GLAY_OK) {
+    return r;
+  }
   put.shape = fl->shape;
   if (beside) {
     /* "If there is not enough horizontal room for the float, it is shifted downward until either it fits or there are no more

@@ -736,7 +736,7 @@ static GLAY_Result check_side(const GLAY_Exclusion * e, GLAY_Error * error) {
     case GLAY_EXCLUSION_MINIMUM:
     case GLAY_EXCLUSION_MAXIMUM:
     case GLAY_EXCLUSION_NEITHER:
-      return glay__unbuilt(error, "wrap-flow", "7.Z3");
+      break; /* a side of `wrap-flow`, whose areas are no floats: wrap_flow.c */
   }
   fail(error, GLAY_ERR_INVALID, "An exclusion's side is outside the enumeration", "side");
   return GLAY_ERR_INVALID;

@@ -57,7 +57,7 @@ module	css-counter-styles	layout	3	-	a counter's text in markers and generated c
 module	css-display	layout	3	-
 module	css-easing	none	-	-	timing functions; markup gives the computed style at a moment
 module	css-env	none	-	-	env() is substituted by markup from the caller's environment
-module	css-exclusions	layout	7.Z3	-
+module	css-exclusions	layout	7.Z3	-	wrap-flow and wrap-through; no pinned browser lays them out, so they are built from the spec text with written cases
 module	css-extensions	none	-	-	custom selectors and extensions are markup's
 module	css-flexbox	layout	6	-
 module	css-fonts	inline	3	-

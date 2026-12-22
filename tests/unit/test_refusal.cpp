@@ -174,7 +174,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
   EXPECT_TRUE(refused("orphans: 2; break-inside: auto", styles().own()).empty());
-  EXPECT_TRUE(refused("wrap-flow: auto; fit-tolerance: normal").empty());
+  EXPECT_TRUE(refused("float-reference: inline; fit-tolerance: normal").empty());
   EXPECT_TRUE(refused("zoom: 1").empty());
 }
 
@@ -192,7 +192,7 @@ TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
-  std::vector<std::string> r = refused("wrap-flow: both; line-snap: baseline; fit-tolerance: 10px");
+  std::vector<std::string> r = refused("string-set: a 'b'; line-snap: baseline; fit-tolerance: 10px");
   ASSERT_GE(r.size(), 3u);
   for (size_t i = 1; i < r.size(); i++) {
     EXPECT_LT(r[i - 1], r[i]);
@@ -207,7 +207,7 @@ bool stop_first(void * user, const GLAY_PropertyEntry *) {
 } // namespace
 
 TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
-  GMARK_CSS_Computed_Style * s = styles().style("wrap-flow: both; line-snap: baseline; fit-tolerance: 10px");
+  GMARK_CSS_Computed_Style * s = styles().style("string-set: a 'b'; line-snap: baseline; fit-tolerance: 10px");
   int calls = 0;
   size_t count = 99;
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
@@ -215,13 +215,13 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("wrap-flow: both; line-snap: baseline; fit-tolerance: 10px").size());
+  EXPECT_EQ(count, refused("string-set: a 'b'; line-snap: baseline; fit-tolerance: 10px").size());
   gmark_css_computed_free(s);
 }
 
-// Strict fails on the first refusal in the ledger's order: `fit-tolerance` sorts before `wrap-flow`.
+// Strict fails on the first refusal in the ledger's order: `fit-tolerance` sorts before `string-set`.
 TEST(Refusal, StrictFailsNamingTheFirstRefusedProperty) {
-  GMARK_CSS_Computed_Style * s = styles().style("wrap-flow: both; fit-tolerance: 10px");
+  GMARK_CSS_Computed_Style * s = styles().style("string-set: a 'b'; fit-tolerance: 10px");
   GLAY_Error e{};
   EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_ERR_UNSUPPORTED);
   ASSERT_NE(e.field, nullptr);

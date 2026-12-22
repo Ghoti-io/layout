@@ -76,7 +76,7 @@ bool glay__shape_inside_on(const GLAY_FlowProps * props, const GMARK_CSS_Compute
 /* "Applies To: block-level elements": not an atomic inline, nor a part of a table; the table itself has no lines of its own. */
 static bool applies(const BlockLocal * l) {
   const GLAY_BlockModeData * data = l->data;
-  return !data->anonymous && !data->atomic && !data->embedded && !data->wrapper && !data->math && !data->flex && !l->cell &&
+  return !data->anonymous && !data->atomic && !data->embedded && !data->wrapper && !data->math && !l->cell &&
       glay__block_styled(data, l->box) && glay__box_table(l->box)->part == GLAY_TABLE_BOX_NONE;
 }
 
@@ -220,8 +220,22 @@ GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Er
   double end = 0;
   GLAY_Unit past = glay_unit_from_px_int(1000, NULL);
   GLAY_Result r;
-  if (!l->independent) {
+  w->keeps = glay__wrap_held(space->wrap, &w->keep);
+  /* A box with exclusions is first laid out without what is round it, which is known from a laying before. Were it found out anew each
+     time, by a laying with all but its own, the boxes nested in it would be asked about each choice of the contexts round them. */
+  l->excl.bare = l->excl.bare || (!l->excl.looked && !l->excl.set.count && glay__box_excludes(l->box) &&
+      (space->wrap || (applies(l) && glay__shape_inside_on(l->data->props, glay__block_style_of(l->box)))));
+  if (l->excl.bare) {
+    return GLAY_OK;
+  }
+  if (!w->keeps) {
     w->now = glay__wrap_ref(space->wrap);
+  }
+  else {
+    const GLAY_LogicalOffset here = {glay_unit_zero(), glay_unit_zero()};
+    if ((r = glay__wrap_from(l->allocator, space->wrap, here, &w->now, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (!applies(l) || !glay__shape_inside_on(l->data->props, glay__block_style_of(l->box))) {
     return GLAY_OK;
@@ -276,40 +290,37 @@ GLAY_WrapContext * glay__block_wrap_at(BlockLocal * l, const GLAY_LogicalRect * 
   GLAY_LogicalOffset origin;
   GLAY_LogicalRect rect = *content;
   GLAY_WrapContext * made = NULL;
-  if (!w->shape) {
+  GLAY_Result r = GLAY_OK;
+  if (!w->shape && !l->excl.set.count) {
     return w->now;
   }
-  origin.inline_offset = glay_unit_sub(content->offset.inline_offset, w->inset.inline_offset, &l->clamped);
-  origin.block_offset = glay_unit_sub(content->offset.block_offset, w->inset.block_offset, &l->clamped);
-  rect.size.block_size = w->height;
-  if (w->own && glay_unit_cmp(w->at.inline_offset, origin.inline_offset) == 0 && glay_unit_cmp(w->at.block_offset, origin.block_offset) == 0) {
+  if (w->own && glay_unit_cmp(w->at.inline_offset, content->offset.inline_offset) == 0 &&
+      glay_unit_cmp(w->at.block_offset, content->offset.block_offset) == 0) {
     return w->own;
   }
-  if (glay__wrap_create(l->allocator, w->now, w->shape, origin, &rect, &made, NULL) != GLAY_OK) {
-    w->lost = true; /* (glay__block_wrap_end() says so) */
+  if (w->shape) {
+    origin.inline_offset = glay_unit_sub(content->offset.inline_offset, w->inset.inline_offset, &l->clamped);
+    origin.block_offset = glay_unit_sub(content->offset.block_offset, w->inset.block_offset, &l->clamped);
+    rect.size.block_size = w->height;
+    r = glay__wrap_create(l->allocator, w->now, w->shape, origin, &rect, &made, NULL);
+  }
+  if (r == GLAY_OK && l->excl.set.count) {
+    GLAY_WrapContext * outer = made;
+    r = glay__wrap_set_context(&l->excl.set, &l->floats.frame, outer ? outer : w->now, &made, NULL);
+    glay__wrap_unref(outer);
+  }
+  if (r != GLAY_OK) {
+    w->lost = r; /* (glay__block_wrap_end() says so) */
     return w->now;
   }
   glay__wrap_unref(w->own);
   w->own = made;
-  w->at = origin;
+  w->at = content->offset;
   return made;
 }
 
-void glay__block_wrap_meets(BlockLocal * l, const GLAY_Box * box) {
-  BlockWrap * w = &l->wrap;
-  if ((w->now || w->shape) && !w->refused && !glay__block_shares_context(box) && !glay__box_replaced(box) && glay_box_first_child(box)) {
-    w->refused = box;
-  }
-}
-
 GLAY_Result glay__block_wrap_end(BlockLocal * l, GLAY_Error * error) {
-  BlockWrap * w = &l->wrap;
-  const GLAY_Box * box = w->refused;
-  if (w->lost) {
-    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory building a shape text flows in", "shape-inside");
-  }
-  w->refused = NULL;
-  return box ? glay__block_refusal_add(l->allocator, l, box, "an independent formatting context in a shape-inside", "7.Z3", error) : GLAY_OK;
+  return l->wrap.lost == GLAY_OK ? GLAY_OK : glay__block_fail(error, l->wrap.lost, "Out of memory building what text wraps around", "wrap-flow");
 }
 
 GLAY_Unit glay__block_wrap_content(BlockLocal * l, GLAY_Unit content) {
@@ -333,6 +344,7 @@ void glay__block_wrap_free(BlockLocal * l) {
   BlockWrap * w = &l->wrap;
   glay__wrap_unref(w->now);
   glay__wrap_unref(w->own);
+  glay__wrap_unref(w->child);
   glay__wrap_shape_unref(w->shape);
   memset(w, 0, sizeof *w);
 }

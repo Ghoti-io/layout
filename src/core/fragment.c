@@ -394,6 +394,7 @@ static void mark_unref(Mark * m) {
 
 static void marked_release(GLAY_FragmentBuilder * builder);
 static const GLAY_Fragment * sticky_fragment(const GLAY_Fragment * f, size_t index);
+static GLAY_Result marked_add(GLAY_FragmentBuilder * builder, size_t child, size_t of, Mark * mark, const GLAY_Box * box, GLAY_Error * error);
 static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * f, GLAY_Result * r, GLAY_Error * error);
 
 static void sticky_unref(StickyList * l) {
@@ -574,6 +575,39 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
   builder->child_count++;
   return GLAY_OK;
+}
+
+GLAY_Result glay__fragment_builder_copy_child(GLAY_FragmentBuilder * builder, const GLAY_FragmentBuilder * from, size_t index, GLAY_Error * error) {
+  const Child * c = &from->children[index];
+  const size_t to = builder->child_count;
+  GLAY_Result r = glay_fragment_builder_add_child(builder, c->fragment, c->offset, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  builder->children[to] = *c;
+  for (size_t i = 0; i < from->marked_count; i++) {
+    const Marked * m = &from->marked[i];
+    if (m->child != index || m->of != SIZE_MAX) {
+      continue;
+    }
+    if (m->mark) {
+      gcu_atomic_size_fetch_add(&m->mark->refs, 1);
+    }
+    if ((r = marked_add(builder, to, SIZE_MAX, m->mark, m->box, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+void glay__fragment_builder_replace_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Fragment * fragment) {
+  GLAY_Fragment * was = builder->children[index].fragment;
+  builder->children[index].fragment = glay_fragment_ref(fragment);
+  glay_fragment_unref(was);
+}
+
+void glay__fragment_builder_child_margins(const GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit margin[4]) {
+  memcpy(margin, builder->children[index].used.margin, sizeof builder->children[index].used.margin);
 }
 
 GLAY_Result glay_fragment_builder_suppress_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Error * error) {

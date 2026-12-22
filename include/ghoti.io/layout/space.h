@@ -95,8 +95,8 @@ typedef enum GLAY_ExclusionSide {
      block formatting context share a writing mode and not a direction (CSS Writing Modes 4, 3.2). */
   GLAY_EXCLUSION_INLINE_START = 0, ///< A float to the line-left side: `float: left`, or `inline-start` in an LTR containing block.
   GLAY_EXCLUSION_INLINE_END,       ///< A float to the line-right side.
-  /* What an element with `wrap-flow` leaves to a line (CSS Exclusions 1), refused by name until it is built. `start` and
-     `end` are the two above: an area that leaves the start side is one on the end side. */
+  /* What an element with `wrap-flow` leaves to a line (CSS Exclusions 1). Its area is in the wrapping context
+     (::GLAY_WrapContext), and no entry of an exclusion space has one of these. */
   GLAY_EXCLUSION_BOTH,    ///< `both`: the room before it and the room after it.
   GLAY_EXCLUSION_MINIMUM, ///< `minimum`: the lesser of the two.
   GLAY_EXCLUSION_MAXIMUM, ///< `maximum`: the greater of the two.
@@ -125,8 +125,8 @@ typedef struct GLAY_Exclusion {
 typedef struct GLAY_ExclusionSpace GLAY_ExclusionSpace;
 
 /**
- * @brief The areas lines keep out of besides the floats, for the boxes whose `shape-inside` holds them (the wrapping context of CSS
- * Exclusions 1): immutable and reference-counted, made by layout alone. In the block formatting context's coordinates, as an
+ * @brief The areas lines keep out of besides the floats, for the boxes whose `shape-inside` holds them and those of `wrap-flow` (the wrapping
+ * context of CSS Exclusions 1): immutable and reference-counted, made by layout alone. In the block formatting context's coordinates, as an
  * exclusion space is.
  */
 typedef struct GLAY_WrapContext GLAY_WrapContext;
@@ -136,7 +136,7 @@ typedef struct GLAY_WrapContext GLAY_WrapContext;
  * `count` is 0). Its reference count is 1.
  *
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `out`, a NULL list with a count, a negative size or a
- *   side outside the enumeration), ::GLAY_ERR_UNSUPPORTED (a side of `wrap-flow`), or ::GLAY_ERR_OOM.
+ *   side that is no float's), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_exclusions_create(const GLAY_Allocator * allocator, const GLAY_Exclusion * list,
     size_t count, GLAY_ExclusionSpace ** out, GLAY_Error * error);

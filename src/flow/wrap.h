@@ -79,6 +79,37 @@ GLAY_Result glay__wrap_pixels(const GLAY_Allocator * a, const GLAY_ShapePixels *
 GLAY_Result glay__wrap_create(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * shape, GLAY_LogicalOffset origin,
     const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error);
 
+/**
+ * `parent` (NULL: nothing) and besides, out of an exclusion (CSS Exclusions 1): `area`, at `origin` of which its coordinates start. `side` says
+ * which sides of it lines may be on: ::GLAY_EXCLUSION_BOTH, one of the two of the flow of whoever asks, the one with the least room or with the
+ * most (::GLAY_EXCLUSION_MINIMUM, ::GLAY_EXCLUSION_MAXIMUM), or neither.
+ */
+GLAY_Result glay__wrap_exclude(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * area, GLAY_LogicalOffset origin,
+    GLAY_ExclusionSide side, GLAY_WrapContext ** out, GLAY_Error * error);
+
+/** The same places seen from a context whose origin is at `at` in this one. NULL for NULL. It takes one step whatever `wrap` holds. */
+GLAY_Result glay__wrap_from(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, GLAY_WrapContext ** out,
+    GLAY_Error * error);
+
+/** The same, for a box that is an exclusion of its own and keeps the block size `size` it had without it: "the position and size of the
+    exclusions are not re-processed". What the box passes on (glay__wrap_from()) does not say so. */
+GLAY_Result glay__wrap_hold(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_Unit size, GLAY_WrapContext ** out, GLAY_Error * error);
+
+/** Whether it says so, and the size. */
+bool glay__wrap_held(const GLAY_WrapContext * wrap, GLAY_Unit * size);
+
+/** What it was made of by the last `links` calls of glay__wrap_exclude() or glay__wrap_create(). Borrowed. */
+GLAY_WrapContext * glay__wrap_outer(GLAY_WrapContext * wrap, size_t links);
+
+/** Where to look next below `from`, which had no room: a CSS px down, or sooner where an exclusion ends. */
+GLAY_Result glay__wrap_lower(const GLAY_WrapContext * wrap, GLAY_Unit from, GLAY_WrapWork * work, GLAY_Unit * next, GLAY_Error * error);
+
+/** Whether an exclusion is in it. */
+bool glay__wrap_excluded(const GLAY_WrapContext * wrap);
+
+/** Whether `rect` in the context is somewhere a line might not have all of. */
+bool glay__wrap_reaches(const GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect);
+
 GLAY_WrapContext * glay__wrap_ref(GLAY_WrapContext * wrap);
 void glay__wrap_unref(GLAY_WrapContext * wrap);
 
@@ -106,8 +137,15 @@ typedef struct GLAY_WrapRoom {
   size_t cross_cap;
 } GLAY_WrapRoom;
 
-/** The parts of `from` to `to` that are free over the whole band from `top`, `size` high (none: one unit). */
-GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, double top, double size, double from, double to, GLAY_WrapRoom * room,
+/** The content box a line is in, from the context's line-left, px, and whether its lines begin at the other end of it. */
+typedef struct GLAY_WrapLine {
+  double from, to;
+  bool leftward;
+  bool clears; ///< It is no line but a float, which only exclusions move.
+} GLAY_WrapLine;
+
+/** The parts of `from` to `to` that are free over the whole band from `top`, `size` high (none: one unit), for a line in `line`. */
+GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, const GLAY_WrapLine * line, double top, double size, double from, double to, GLAY_WrapRoom * room,
     GLAY_WrapWork * work, GLAY_Error * error);
 
 void glay__wrap_room_free(GLAY_WrapRoom * room);

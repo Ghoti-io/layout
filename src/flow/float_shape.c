@@ -38,7 +38,7 @@
 #include <string.h>
 
 /* The box's edges, physical, in the containing block's flow and its own. */
-static GLAY_Result read_box(const GLAY_FloatShapeAsk * ask, GLAY_ShapeBox * b, bool * clamped, GLAY_Error * error) {
+GLAY_Result glay__float_shape_box(const GLAY_FloatShapeAsk * ask, GLAY_ShapeBox * b, bool * clamped, GLAY_Error * error) {
   GMARK_CSS_Flow own = gmark_css_computed_flow(ask->style);
   GLAY_LogicalSize size = glay_fragment_size_in(ask->fragment, &own);
   GLAY_LogicalRect content;
@@ -120,5 +120,5 @@ GLAY_Result glay__float_shape(const GLAY_FloatShapeAsk * ask, GLAY_ShapeContour 
   if (glay__shape_kind(&ask->props->shape, ask->style) == GLAY_SHAPE_NONE) {
     return GLAY_OK;
   }
-  return (r = read_box(ask, &box, clamped, error)) != GLAY_OK ? r : glay__box_shape(ask, &box, out, lacks, clamped, error);
+  return (r = glay__float_shape_box(ask, &box, clamped, error)) != GLAY_OK ? r : glay__box_shape(ask, &box, out, lacks, clamped, error);
 }

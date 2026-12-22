@@ -183,6 +183,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"justify-self", &p->justify_self},
       {"align-self", &p->align_self},
       {"block-step-size", &p->block_step_size},
+      {"wrap-flow", &p->wrap_flow},
+      {"wrap-through", &p->wrap_through},
       {"block-step-insert", &p->block_step_insert},
       {"block-step-align", &p->block_step_align},
       {"block-step-round", &p->block_step_round},

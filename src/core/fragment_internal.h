@@ -61,6 +61,12 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
 size_t glay__fragment_builder_child_count(const GLAY_FragmentBuilder * builder);
 const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * builder, size_t index, GLAY_LogicalOffset * offset);
 
+/* Child `index` of `from`, with all that is recorded of it, as the next child of `builder`; another fragment in a child's place; and the used
+   margins recorded of one, zero where none are. */
+GLAY_Result glay__fragment_builder_copy_child(GLAY_FragmentBuilder * builder, const GLAY_FragmentBuilder * from, size_t index, GLAY_Error * error);
+void glay__fragment_builder_replace_child(GLAY_FragmentBuilder * builder, size_t index, GLAY_Fragment * fragment);
+void glay__fragment_builder_child_margins(const GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit margin[4]);
+
 /* A grid container's used tracks, implicit ones included, the columns (axis 0) and then the rows: `size` holds the
    `count[0]` columns' sizes and then the `count[1]` rows', a collapsed track's 0. `before[x]` of them precede the explicit
    grid, and `listed[x]` from there on are the ones the track list names, its repetitions expanded. */

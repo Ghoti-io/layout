@@ -53,6 +53,7 @@ typedef struct GLAY_FlexInput {
   GLAY_Unit ortho_room;               ///< Where an item is orthogonal: the room its inline size fits into, in the container's block axis (CSS Writing Modes 4, 7.3.1).
   void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
   void * user;
+  const struct GLAY_WrapItems * wrapped; ///< The items' exclusions and what they wrap around; or NULL.
   bool wraps;                         ///< It is a row that wraps, for glay__flex_contribution().
   bool sizes_only;                    ///< Stop once the lines' cross sizes are known (the intrinsic cross size, 9.9.2): no item is stretched or placed.
   bool * clamped;

@@ -43,6 +43,7 @@
 #include "flow_internal.h"
 #include "inline_internal.h"
 #include "wrap.h"
+#include "wrap_flow.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -158,9 +159,30 @@ typedef struct BlockWrap {
      content box `hold` high (`held`). */
   bool waits, again, held;
   GLAY_Unit hold;
-  const GLAY_Box * refused;    /* the first box in it with a formatting context, and lines, of its own */
-  bool lost;                   /* the memory for `own` ran out */
+  GLAY_Result lost;            /* what kept `own` or `child` from being made */
+  bool keeps;                  /* the box is an exclusion that keeps its block size, `keep` (glay__wrap_hold()) */
+  GLAY_Unit keep;
+  /* The child with a formatting context of its own that was asked for last: what it was told, a reference, and where its border box starts
+     in this context if that is right. */
+  GLAY_WrapContext * child;
+  GLAY_LogicalOffset child_at;
 } BlockWrap;
+
+/** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
+typedef struct BlockExclusions {
+  GLAY_WrapSet found;          /* those of this laying, which knows of none */
+  GLAY_WrapSet set;            /* those of the one before, which this one keeps where they were */
+  bool bare;                   /* this one is without what is outside the box: "laid out without a wrapping context" */
+  bool looked;                 /* one was, and found none */
+  bool again;                  /* the box is laid out again: `bare`, with a `set`, or neither */
+  bool items_again;            /* or with its items told what their new places say */
+  /* The exclusions laid out again round one another: the next, whether it was asked for, and whether all are. */
+  size_t next;
+  bool asked, done;
+  GLAY_WrapTold told;          /* what each item of a flex or grid container was told, */
+  GLAY_WrapTold telling;       /* and what the next laying is to tell them, */
+  uint32_t rounds;             /* so many times */
+} BlockExclusions;
 
 /** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
     min-height and its max-height, content boxes in raw units: how much is laid out, and the size that is a part of. */
@@ -225,7 +247,7 @@ typedef struct BlockBreak {
 } BlockBreak;
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
-enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11 };
+enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11, BLOCK_EXCLUSION_LAID_OUT = 12 };
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
@@ -438,6 +460,7 @@ typedef struct BlockLocal {
   bool step_again, stepped;
   GLAY_Unit step_content;
   BlockWrap wrap;
+  BlockExclusions excl;
   ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
   bool clamp_again;         /* the search lays the box out again */
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
@@ -770,9 +793,7 @@ void glay__block_wrap_free(BlockLocal * l);
 /** That, with the box's content box at `content` in the context: the box's own reference, or NULL. */
 GLAY_WrapContext * glay__block_wrap_at(BlockLocal * l, const GLAY_LogicalRect * content);
 
-/** `box` is laid out in the box: one with a formatting context of its own is refused for its lines (CSS Exclusions 1 has it inherit the
-    wrapping context). glay__block_wrap_end(), before the box answers, says so, and what went wrong since glay__block_wrap_begin(). */
-void glay__block_wrap_meets(BlockLocal * l, const GLAY_Box * box);
+/** What went wrong since glay__block_wrap_begin() where nothing could be said. */
 GLAY_Result glay__block_wrap_end(BlockLocal * l, GLAY_Error * error);
 
 /** The block size of the content for an automatic height: no more than the shape's. */
@@ -781,7 +802,54 @@ GLAY_Unit glay__block_wrap_content(BlockLocal * l, GLAY_Unit content);
 /** The box's border box is `block_size` high without its shape: true where it is to be laid out again with that and the shape. */
 bool glay__block_wrap_holds(BlockLocal * l, GLAY_Unit block_size);
 
+/* ---- block_exclusion.c ---- */
+
+/** Whether the box's content has something to wrap around, or may have. */
+bool glay__block_wraps(const BlockLocal * l);
+
+/** What the content of `box`, which has a formatting context of its own and its border box at `rect` in this box, wraps around of `wrap`:
+    `*out` is a reference, NULL for nothing. A box that is not laid out so is refused where any of it reaches the box. */
+GLAY_Result glay__block_wrap_into(BlockLocal * l, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect,
+    GLAY_WrapContext ** out, GLAY_Error * error);
+
+/** `box`, placed with its border box at `rect` in this box and told of nothing it wraps around: refused as `feature` where that reaches it. */
+GLAY_Result glay__block_wrap_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, const char * feature, const char * owner,
+    GLAY_Error * error);
+
+/** Tell the child in l->child_space, whose border box starts at `top` in the context if it has one of its own, what it wraps around. */
+void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top);
+
+/** The child, laid out, is placed with its border box at `at` in this box: refused where it was told what is round another place. */
+GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error);
+
+/** The box that l->child was is the fragment's last child: note it where it is an exclusion. */
+GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** The box's exclusions once the rest is placed, each asked for again where others are over it: `*waiting` for one. */
+GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);
+
+/** Those of the exclusions kept that come next among a flex or grid container's `items` in the fragment, put there. */
+GLAY_Result glay__block_excl_slot(BlockLocal * l, bool items, GLAY_Error * error);
+/** Whether child `child` of the fragment is an exclusion that is kept where it was. */
+bool glay__block_excl_held(const BlockLocal * l, size_t child);
+
+/** The box is laid out: `l->excl.again` where it has exclusions it did not know of. */
+GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** An item of a flex or grid container is at `rect` in it: `l->excl.items_again`, at glay__block_items_end(), where that is not what it was
+    told. */
+GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_Error * error);
+GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** What the box is laid out again with, taken from it; `bars`: with other scrollbars. */
+BlockExclusions glay__block_excl_next(BlockLocal * l, bool bars);
+
+void glay__block_excl_free(const GLAY_Allocator * a, BlockExclusions * e);
+
 /* ---- block_float.c ---- */
+
+/** What the box's content wraps around, where the box is now (glay__block_wrap_at()). */
+GLAY_WrapContext * glay__block_wrap_context(BlockLocal * l);
 
 /** Read where the box starts and the floats before it from its space, once glay__block_begin() has its edges. A box asked
     only for its start may be `floats.stopped` then. */

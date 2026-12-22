@@ -432,16 +432,12 @@ TEST(ShapeInside, AnImageIsDrawnByTheCaller) {
 }
 
 TEST(ShapeInside, WhatIsNotBuiltIsRefused) {
-  const std::string shape = "<div class=s style='shape-inside:inset(20px)'>", within = "an independent formatting context in a shape-inside (7.Z3)";
-  const std::vector<std::string> one = {within};
-  EXPECT_EQ(Of(shape + "<div style='display:flow-root'>X</div></div>").refused, one);
+  const std::string shape = "<div class=s style='shape-inside:inset(20px)'>";
+  const std::vector<std::string> one = {"a float in a shape-inside (7.Z9)"};
   EXPECT_EQ(Of(shape + "<div style='float:left'>X</div></div>").refused, one);
   EXPECT_EQ(Of(shape + "X<span style='float:left'>X</span></div>").refused, one);
-  EXPECT_EQ(Of("<div class=s style='position:relative;shape-inside:inset(20px)'>X<b style='position:absolute'>X</b></div>").refused, one);
-  EXPECT_EQ(Of("<div class=s style='shape-inside:inset(20px)'>X<b style='position:absolute'>X</b></div>").refused, (std::vector<std::string>{}));
-  EXPECT_EQ(Of(shape + "<div><div style='display:flex'><b>X</b></div></div></div>").refused, one);
-  EXPECT_EQ(Of(shape + "<div style='display:flow-root'></div><span style='display:inline-block'>X</span></div>").refused, (std::vector<std::string>{}));
-  EXPECT_EQ(Held("display:flex;shape-inside:inset(20px)", 1).refused, (std::vector<std::string>{"shape-inside on a flex or grid container (7.Z3)"}));
+  EXPECT_EQ(Of(shape + "<table><tr><td>X</table></div>").refused,
+      (std::vector<std::string>{"a table, a formula or another writing mode in a wrapping context (7.Z9)"}));
 }
 
 TEST(ShapeInside, TheSearchIsBounded) {
@@ -642,7 +638,8 @@ TEST(ShapeInside, WhatAShapeLeavesIsWhatTheTextSays) {
     room.a = a;
     for (int band = 0; band < 6; band++) {
       const double top = pick(-10, 100) + 0.37, high = pick(1, 20);
-      ASSERT_EQ(glay__wrap_room(wrap, top, high, -50, 150, &room, &work, nullptr), GLAY_OK);
+      const GLAY_WrapLine line = {-50, 150, false, false};
+      ASSERT_EQ(glay__wrap_room(wrap, &line, top, high, -50, 150, &room, &work, nullptr), GLAY_OK);
       // A coarse look at each half px: free where all the points are in, held where one is clearly out; `slack` px of doubt at the ends.
       const double slack = 0.6;
       const auto all_in = [&](double x, double grow) {

@@ -306,6 +306,11 @@ bool glay__box_leader(const GLAY_Box * box);
 void glay__box_set_break_clear(GLAY_Box * box, unsigned sides);
 unsigned glay__box_break_clear(const GLAY_Box * box);
 
+/* Whether the last laying of the box that looked found exclusions it is the containing block of (CSS Exclusions 1). It says which of its
+   layings comes first and nothing about what they give, so one that is out of date costs a laying and no more. */
+void glay__box_note_excludes(const GLAY_Box * box, bool excludes);
+bool glay__box_excludes(const GLAY_Box * box);
+
 /* What the HTML Standard's rendering rules ask of a box (styled.h, GLAY_HtmlRendering), as box generation resolved them. */
 typedef struct GLAY_BoxHtml {
   GLAY_HtmlAlign aligned;  /* the "align descendants" of the nearest ancestor that has one, when the box has no applicable

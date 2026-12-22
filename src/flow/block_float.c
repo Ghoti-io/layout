@@ -221,7 +221,12 @@ bool glay__block_child_trimmed(const BlockLocal * l) {
   return (l->trim_start && !l->placed) || l->floats.trimming || glay__block_break_cuts_all(l);
 }
 
-void glay__block_child_floats(BlockLocal * l) {
+GLAY_WrapContext * glay__block_wrap_context(BlockLocal * l) {
+  const GLAY_LogicalRect content = content_in_context(l);
+  return glay__block_wrap_at(l, &content);
+}
+
+static void child_floats(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockAsk * ask = &f->ask;
   GLAY_ConstraintSpace * space = &l->child_space;
@@ -242,11 +247,6 @@ void glay__block_child_floats(BlockLocal * l) {
   box.size.block_size = glay_unit_zero();
   space->bfc_offset.inline_offset = glay__context_from_box(&f->frame, box, &l->clamped).offset.inline_offset;
   space->exclusions = f->space;
-  glay__block_wrap_meets(l, l->child);
-  if (glay__block_shares_context(l->child)) {
-    const GLAY_LogicalRect content = content_in_context(l);
-    space->wrap = glay__block_wrap_at(l, &content);
-  }
   if (f->beside.on) {
     /* A formatting context root: it reads none of what follows. */
     space->bfc_settled = true;
@@ -326,7 +326,28 @@ void glay__block_child_floats(BlockLocal * l) {
   space->float_state.clear_to = ask->has_clear ? ask->clear_to : glay_unit_zero();
   /* What this box has placed at an estimate decides whether the child is laid out here at all; and the lines in a shape of this box's
      are where it starts, which the child's margins say. */
-  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate || l->wrap.shape);
+  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate || l->wrap.shape || l->excl.set.count);
+}
+
+void glay__block_child_floats(BlockLocal * l) {
+  BlockFloats * f = &l->floats;
+  BlockAsk * ask = &f->ask;
+  child_floats(l);
+  if (l->on_legend || f->stopped || !glay__block_wraps(l)) {
+    return;
+  }
+  if (l->leading && !f->settled && !glay__block_shares_context(l->child) && (l->wrap.shape || l->excl.set.count)) {
+    /* What it wraps around is where this box is, which the child's margin has a part in. */
+    GLAY_MarginStrut inside = l->strut;
+    if (!glay__block_child_trimmed(l)) {
+      glay_margin_strut_append(&inside, l->child_margin_start);
+    }
+    if (!glay__block_settle(l, &inside)) {
+      return;
+    }
+  }
+  glay__block_wrap_child(l,
+      f->beside.on ? f->beside.y : ask->settled ? ask->top : resolve(l, ask->base, &ask->strut, ask->has_clear, ask->clear_to, NULL));
 }
 
 static bool reads_floats(const GLAY_Dependencies * deps) {
@@ -717,7 +738,6 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   l->child = box; /* what a measure asks for */
   const bool table = glay__table_wrapper(box);
-  glay__block_wrap_meets(l, box);
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   cb_inline.kind = GLAY_SIZE_DEFINITE;
@@ -798,6 +818,14 @@ static GLAY_Result float_read(const GLAY_BlockModeData * data, const GLAY_Limits
   }
 }
 
+/* Exclusions move a float; a `shape-inside` shortens the lines in it, which is not done. */
+static GLAY_Result float_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error) {
+  GLAY_LogicalRect rect;
+  rect.offset = at;
+  rect.size = glay_fragment_size_in(f, &l->flow);
+  return glay__block_wrap_untold(l, box, &rect, "a float in a shape-inside", "7.Z9", error);
+}
+
 /* Place a float met among this box's block-level children (CSS 2 §9.5.1): no higher than where the next block would be. That
    is never above the content box or an earlier block (rules 4 and 5) but after a negative margin, where the text leaves a
    float's place undefined. */
@@ -826,7 +854,13 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   place.inline_end = glay_unit_add(content.offset.inline_offset, content.size.inline_size, &l->clamped);
   place.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, &l->flow), &fl->margins, &l->clamped);
   place.mirrored = f->frame.mirrored;
-  glay__float_position(f->space, &place, &put, NULL, &l->clamped);
+  {
+    GLAY_WrapWork work = {0, glay_step_limits(step)->max_shape_steps};
+    if ((r = glay__float_position_around(l->allocator, f->space, glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL, &place, &put, NULL, &work,
+             &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   put.shape = fl->shape;
   if ((r = glay__float_add(glay_step_limits(step), l->allocator, f->space, &put, &after, error)) != GLAY_OK) {
     return r;
@@ -850,6 +884,9 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     l->trail_reach = glay_unit_max_of(l->trail_reach, end);
   }
   at = glay__float_border_offset(box.offset, &fl->margins, &l->clamped);
+  if ((r = float_untold(l, fl->box, fl->fragment, at, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = glay__relative_offset(l->data->props, glay__block_style_of(fl->box), &basis, &at, &l->clamped, error)) != GLAY_OK ||
       (r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(fl->fragment), at, error)) != GLAY_OK) {
     return r;
@@ -954,7 +991,12 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, size_t placed, GLAY_Err
   BlockFloats * f = &l->floats;
   size_t from = glay__fragment_builder_child_count(l->builder) - (placed - f->first);
   for (size_t i = f->first; i < placed; i++) {
-    GLAY_Result r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + (i - f->first), &l->clamped, error);
+    GLAY_LogicalOffset at;
+    const GLAY_Fragment * one = glay__fragment_builder_child(l->builder, from + (i - f->first), &at);
+    GLAY_Result r = float_untold(l, f->text[i].box, one, at, error);
+    if (r == GLAY_OK) {
+      r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + (i - f->first), &l->clamped, error);
+    }
     if (r != GLAY_OK) {
       return r;
     }
@@ -1053,10 +1095,10 @@ GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {
 
 void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps) {
   BlockFloats * f = &l->floats;
+  glay_deps_exact(deps, GLAY_FIELD_WRAP, glay_unit_zero());
   if (l->independent) {
     return;
   }
-  glay_deps_exact(deps, GLAY_FIELD_WRAP, glay_unit_zero());
   f->reads = f->reads || l->wrap.now; /* (what its lines keep out of is at places in the context) */
   if (!f->reads && !f->stopped && f->has_band) {
     GLAY_Dependencies band;

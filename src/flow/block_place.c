@@ -1045,6 +1045,13 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
     }
+    if (kind == GLAY_IN_FLOW && glay__wrap_set_find(&l->excl.set, b)) {
+      /* "All exclusion boxes in that wrapping context are removed from the normal flow." */
+      if ((r = glay__wrap_set_place(&l->excl.set, (size_t)(glay__wrap_set_find(&l->excl.set, b) - l->excl.set.item), l->builder, error)) != GLAY_OK) {
+        return r;
+      }
+      continue;
+    }
     if (kind == GLAY_IN_FLOW || kind == GLAY_OOF_FLOAT) {
       break;
     }
@@ -1329,9 +1336,22 @@ static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
   glay__block_absorb((BlockLocal *)user, deps);
 }
 
-static GLAY_Result oof_took(void * user, const GLAY_LayoutResult * res, GLAY_Error * error) {
+static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
-  return glay__block_refusals_take(l->allocator, l, res, error);
+  GLAY_ExclusionSide side;
+  GLAY_Result r = glay__block_refusals_take(l->allocator, l, res, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (e->inline_cb && glay__wrap_flow(l->data->props, e->box, &side)) {
+    return glay__block_refusal_add(l->allocator, l, e->box, "an exclusion whose containing block is an inline box", "7.Z9", error);
+  }
+  return glay__block_excl_note(l, e->box, res, error);
+}
+
+static GLAY_Result oof_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
+  BlockLocal * l = (BlockLocal *)user;
+  return glay__block_wrap_into(l, box, glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL, rect, out, error);
 }
 
 GLAY_LogicalRect glay__block_inflow_rect(BlockLocal * l, GLAY_LogicalOffset from) {
@@ -1360,14 +1380,6 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   if (glay__block_styled(data, glay_step_box(step)) && !data->embedded) {
     glay__oof_contains(data->props, glay_step_box(step), false, &s->absolute, &s->fixed);
-    for (size_t i = 0; i < l->oof.count; i++) {
-      if (!l->oof.items[i].done && (glay__box_position(data->props, l->oof.items[i].box) == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
-        glay__block_wrap_meets(l, l->oof.items[i].box);
-      }
-    }
-    if ((r = glay__block_wrap_end(l, error)) != GLAY_OK) {
-      return r;
-    }
   }
   if ((r = oof_inline_cbs(data, glay_step_box(step), l, error)) != GLAY_OK) {
     return r;
@@ -1414,6 +1426,7 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   s->refuse = oof_refuse;
   s->absorb = oof_absorb;
   s->took = oof_took;
+  s->wrap = oof_wrap;
   s->clamped = &l->clamped;
   return GLAY_OK;
 }
@@ -1855,6 +1868,12 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
   }
+  {
+    const GLAY_LogicalOffset there = {l->child_inline_offset, l->floats.ask.at};
+    if ((r = glay__block_wrap_child_there(l, f, there, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if (l->brk.on && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
     return r;
   }
@@ -2049,7 +2068,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
       return r;
     }
   }
-  if ((r = glay__block_oof_from_child(l, res, error)) != GLAY_OK) {
+  if ((r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, res, error)) != GLAY_OK) {
     return r;
   }
   if (suppressed) {

@@ -506,7 +506,7 @@ by hand, in the same way.
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
-| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases. Exclusions are built (§12, "Exclusions") |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases. Text inside a shape is built (§12, "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
@@ -1613,7 +1613,8 @@ both call.
   does not, and each question reads the whole list. An exclusion may hold the
   float's outline, which spaces share by reference and compare by identity;
   lines go up to that outline (`glay__exclusions_line_room()`), boxes and other
-  floats to the margin box. Those of `wrap-flow` are refused (7.Z3).
+  floats to the margin box. Those of `wrap-flow`
+  are no part of it (section 12, "Exclusions").
 - *Its coordinates* run along the block axis and from line-left, in every box.
   The boxes of a block formatting context share a writing mode, because a block
   container with another one starts a context of its own (Writing Modes 4, 3.2),
@@ -4748,10 +4749,56 @@ depends on the height, the box is laid out without it, and once more with the
 height that gave held. An image is always laid out so, for it is drawn over the
 content box.
 
-*Refused by name.* A formatting context root with content, in a shape: its lines
-are to keep out of the same areas, and with them those of a flex or grid
-container's items (step 7.Z3). A box with a `shape-inside` in a fragmentainer
-(7.B4).
+*Refused by name.* A float in a shape that reaches it (7.Z9). A box with a
+`shape-inside` in a fragmentainer (7.B4).
+
+**Exclusions** (`wrap_flow.c`, `block_exclusion.c`; CSS Exclusions 1). No
+browser has `wrap-flow`, so the text alone decides, and `test_wrap_flow.cpp`
+holds values worked by hand. A block-level box, positioned or in flow, whose
+`wrap-flow` is not `auto` keeps the inline content of its containing block out
+of its area: its border box, or that of its `shape-outside`.
+
+*Two layings.* The processing model has the containing block laid out first
+"without a wrapping context", which gives each exclusion its place and size, and
+then again with "all exclusion boxes in that wrapping context ... removed from
+the normal flow". The box that is the containing block (or the viewport's step)
+does both. In the first it notes its exclusions; where there are any, the set of
+them (`GLAY_WrapSet`) goes with it into the second, in which they stay where they
+were and nothing else of them is in the flow, the height of an automatic
+containing block included. A box that is also inside another's context leaves
+that out of the first laying. So a box is laid out twice for its own exclusions
+whatever is around it, and results that did not change are the cache's.
+
+*The wrapping context* (`wrap.c`) is a chain, the innermost first, of shapes
+that hold lines and areas that keep them out, immutable and shared. A box with a
+formatting context of its own sees the same chain through a view, which is one
+link that moves the origin. `minimum` and `maximum` compare the room before the
+whole area with the room after it in the content box of the line, and take the
+start side of two that are equal.
+
+*Order.* An exclusion's own content wraps around those painted over it. They are
+in the order of the stacking contexts between each and the containing block, so
+the chain of exclusion `i` is the first links of the containing block's. It is
+laid out again with that and keeps the block size it had: "the position and size
+of the exclusions are not re-processed".
+
+*Boxes whose place follows from their size.* What a positioned box, or an item of
+a flex or grid container, wraps around depends on where it is, and that on how
+high it became. It is laid out with nothing, then with what is round the place
+that gave, until the two agree. The rounds are bounded, and a box that does not
+settle is refused.
+
+*Floats* avoid the areas: a float goes to the highest place with room for its
+margin box between them and the other floats, from its own side on. The search
+goes down a CSS px at a time, or to the end of an area where that is nearer,
+counted against `max_shape_steps`.
+
+*Refused by name.* For 7.Z9: a table, a formula or a box of another writing mode
+that such an area reaches; a rendered legend that one reaches; a box that does
+not settle; an exclusion that is the root element, a rendered legend or on an `offset-path`, or
+whose containing block is an inline box or a part of a table; a positioned box in
+the containing block of an exclusion with a containing block further out. For
+7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

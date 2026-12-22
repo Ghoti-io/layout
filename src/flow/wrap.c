@@ -61,11 +61,13 @@ struct GLAY_WrapShape {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * a;
   double padding, margin;
+  double left, right, top; /* how far its edge reaches along the line, and up */
   Edges edge;    /* the boundary of the area. With no margin what is inside is so by the even-odd rule. */
   Edges outline; /* with a margin: what the area is within that of, or inside */
   bool even_odd; /* the rule of `outline` */
 };
 
+/* A link, with the `shape` of one box; or with none a view of what its parent is, from `origin` in that. */
 struct GLAY_WrapContext {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * a;
@@ -73,6 +75,13 @@ struct GLAY_WrapContext {
   GLAY_WrapShape * shape;
   GLAY_LogicalOffset origin;
   GLAY_LogicalRect rect;
+  GLAY_Unit end;           /* below it nothing is kept out of, by this or its parents; glay_unit_min() where nothing is */
+  GLAY_Unit reach;         /* (an exclusion's) the same for itself alone */
+  bool excluded;           /* it or a parent `excludes` */
+  bool holds;              /* (a view's) the box it is given to has the block size `hold` */
+  GLAY_Unit hold;
+  bool excludes;           /* lines keep out of the shape, not of what is round it in `rect` */
+  GLAY_ExclusionSide side; /* and may be on these sides of it */
 };
 
 typedef struct GLAY_WrapCross {
@@ -85,6 +94,13 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result code, const char * messa
   return code;
 }
 
+static GLAY_Result spend(GLAY_WrapWork * work, uint64_t steps, GLAY_Error * error) {
+  work->steps += steps;
+  return work->steps <= work->most
+      ? GLAY_OK
+      : fail(error, GLAY_ERR_LIMIT, "Finding the room lines have in a shape took too much work", "max_shape_steps");
+}
+
 static double lesser(double a, double b) {
   return a < b ? a : b;
 }
@@ -93,12 +109,6 @@ static double greater(double a, double b) {
   return a > b ? a : b;
 }
 
-static GLAY_Result spend(GLAY_WrapWork * work, uint64_t steps, GLAY_Error * error) {
-  work->steps += steps;
-  return work->steps <= work->most
-      ? GLAY_OK
-      : fail(error, GLAY_ERR_LIMIT, "Finding the room lines have in a shape took too much work", "max_shape_steps");
-}
 
 static GLAY_Result grow(const GLAY_Allocator * a, void ** list, size_t * cap, size_t need, size_t size, GLAY_Error * error) {
   size_t want = *cap ? *cap : 16;
@@ -607,6 +617,12 @@ GLAY_Result glay__wrap_shape_create(const GLAY_Allocator * a, const GLAY_ShapeEd
     }
   }
   a->free_fn(a->ctx, b.cut);
+  for (size_t i = 0; i < s->edge.count; i++) {
+    const Edge * e = &s->edge.at[i];
+    s->left = i ? lesser(s->left, lesser(e->a.x, e->b.x)) : lesser(e->a.x, e->b.x);
+    s->top = i ? lesser(s->top, e->a.y) : e->a.y;
+    s->right = i ? greater(s->right, greater(e->a.x, e->b.x)) : greater(e->a.x, e->b.x);
+  }
   if (r != GLAY_OK) {
     glay__wrap_shape_unref(s);
     return r;
@@ -724,8 +740,9 @@ done:
 
 /* ---- a context ---- */
 
-GLAY_Result glay__wrap_create(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * shape, GLAY_LogicalOffset origin,
-    const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
+static GLAY_Result link(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * shape, GLAY_LogicalOffset origin,
+    const GLAY_LogicalRect * rect, const GLAY_ExclusionSide * side, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GLAY_Unit end = glay_unit_add(rect->offset.block_offset, rect->size.block_size, NULL);
   GLAY_WrapContext * w = (GLAY_WrapContext *)a->calloc_fn(a->ctx, 1, sizeof *w);
   if (!w) {
     return fail(error, GLAY_ERR_OOM, "Out of memory building a shape text flows in", "shape-inside");
@@ -736,8 +753,122 @@ GLAY_Result glay__wrap_create(const GLAY_Allocator * a, GLAY_WrapContext * paren
   w->shape = glay__wrap_shape_ref(shape);
   w->origin = origin;
   w->rect = *rect;
+  w->excludes = side != NULL;
+  w->side = side ? *side : GLAY_EXCLUSION_BOTH;
+  w->excluded = side || (parent && parent->excluded);
+  if (side) {
+    double reach = 0;
+    end = glay_unit_min();
+    if (glay__wrap_shape_end(shape, &reach)) {
+      (void)glay_unit_from_px(gmath_ceil(reach / GLAY_UNIT_LEAST_PX) * GLAY_UNIT_LEAST_PX, &end, NULL);
+      end = glay_unit_add(origin.block_offset, end, NULL);
+    }
+    w->reach = end;
+  }
+  w->end = parent ? glay_unit_max_of(end, parent->end) : end;
   *out = w;
   return GLAY_OK;
+}
+
+GLAY_Result glay__wrap_create(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * shape, GLAY_LogicalOffset origin,
+    const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
+  return link(a, parent, shape, origin, rect, NULL, out, error);
+}
+
+GLAY_Result glay__wrap_exclude(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * area, GLAY_LogicalOffset origin,
+    GLAY_ExclusionSide side, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GLAY_LogicalRect rect;
+  memset(&rect, 0, sizeof rect);
+  rect.offset = origin;
+  return link(a, parent, area, origin, &rect, &side, out, error);
+}
+
+/* Seen from `at`, and whose box keeps the block size `hold` where there is one. */
+static GLAY_Result view(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, const GLAY_Unit * hold, GLAY_WrapContext ** out,
+    GLAY_Error * error) {
+  GLAY_WrapContext * w;
+  if (wrap && !wrap->shape) {
+    /* One view of what the other is of. */
+    at.inline_offset = glay_unit_add(at.inline_offset, wrap->origin.inline_offset, NULL);
+    at.block_offset = glay_unit_add(at.block_offset, wrap->origin.block_offset, NULL);
+    wrap = wrap->parent;
+  }
+  if (!(w = (GLAY_WrapContext *)a->calloc_fn(a->ctx, 1, sizeof *w))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory passing on what text wraps around", "wrap-flow");
+  }
+  gcu_atomic_size_init(&w->refs, 1);
+  w->a = a;
+  w->parent = glay__wrap_ref(wrap);
+  w->origin = at;
+  w->holds = hold != NULL;
+  w->hold = hold ? *hold : glay_unit_zero();
+  w->end = !wrap || glay_unit_cmp(wrap->end, glay_unit_min()) == 0 ? glay_unit_min() : glay_unit_sub(wrap->end, at.block_offset, NULL);
+  w->excluded = wrap && wrap->excluded;
+  *out = w;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__wrap_from(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, GLAY_WrapContext ** out,
+    GLAY_Error * error) {
+  *out = NULL;
+  return wrap ? view(a, wrap, at, NULL, out, error) : GLAY_OK;
+}
+
+GLAY_Result glay__wrap_hold(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_Unit size, GLAY_WrapContext ** out, GLAY_Error * error) {
+  const GLAY_LogicalOffset none = {glay_unit_zero(), glay_unit_zero()};
+  return view(a, wrap, none, &size, out, error);
+}
+
+bool glay__wrap_held(const GLAY_WrapContext * wrap, GLAY_Unit * size) {
+  if (!wrap || !wrap->holds) {
+    return false;
+  }
+  *size = wrap->hold;
+  return true;
+}
+
+bool glay__wrap_excluded(const GLAY_WrapContext * wrap) {
+  return wrap && wrap->excluded;
+}
+
+GLAY_WrapContext * glay__wrap_outer(GLAY_WrapContext * wrap, size_t links) {
+  for (; links && wrap; links--) {
+    wrap = wrap->parent;
+  }
+  return wrap;
+}
+
+/* The links of a context, and what to take from their places to have them from where it is seen. */
+typedef struct Links {
+  const GLAY_WrapContext * at;
+  GLAY_LogicalOffset by;
+} Links;
+
+/* On to a link, from one a step above it. */
+static void links_seek(Links * l) {
+  for (; l->at && !l->at->shape; l->at = l->at->parent) {
+    l->by.inline_offset = glay_unit_add(l->by.inline_offset, l->at->origin.inline_offset, NULL);
+    l->by.block_offset = glay_unit_add(l->by.block_offset, l->at->origin.block_offset, NULL);
+  }
+}
+
+static Links links_of(const GLAY_WrapContext * wrap) {
+  Links l;
+  memset(&l, 0, sizeof l);
+  l.at = wrap;
+  links_seek(&l);
+  return l;
+}
+
+static void links_next(Links * l) {
+  l->at = l->at->parent;
+  links_seek(l);
+}
+
+static GLAY_LogicalOffset from_there(const Links * l, GLAY_LogicalOffset at) {
+  at.inline_offset = glay_unit_sub(at.inline_offset, l->by.inline_offset, NULL);
+  at.block_offset = glay_unit_sub(at.block_offset, l->by.block_offset, NULL);
+  return at;
 }
 
 GLAY_WrapContext * glay__wrap_ref(GLAY_WrapContext * wrap) {
@@ -761,8 +892,26 @@ static bool offset_equal(const GLAY_LogicalOffset * a, const GLAY_LogicalOffset 
 }
 
 bool glay__wrap_equal(const GLAY_WrapContext * a, const GLAY_WrapContext * b) {
-  for (; a != b; a = a->parent, b = b->parent) {
-    if (!a || !b || !offset_equal(&a->origin, &b->origin) || !offset_equal(&a->rect.offset, &b->rect.offset) ||
+  Links x = links_of(a), y = links_of(b);
+  GLAY_Unit p = glay_unit_zero(), q = p;
+  if (glay__wrap_held(a, &p) != glay__wrap_held(b, &q) || glay_unit_cmp(p, q) != 0) {
+    return false;
+  }
+  for (; x.at || y.at; links_next(&x), links_next(&y)) {
+    GLAY_LogicalOffset o[2], r[2];
+    if (x.at == y.at && offset_equal(&x.by, &y.by)) {
+      return true;
+    }
+    a = x.at;
+    b = y.at;
+    if (!a || !b || a->excludes != b->excludes || a->side != b->side) {
+      return false;
+    }
+    o[0] = from_there(&x, a->origin);
+    o[1] = from_there(&y, b->origin);
+    r[0] = from_there(&x, a->rect.offset);
+    r[1] = from_there(&y, b->rect.offset);
+    if (!offset_equal(&o[0], &o[1]) || !offset_equal(&r[0], &r[1]) ||
         glay_unit_cmp(a->rect.size.inline_size, b->rect.size.inline_size) != 0 ||
         glay_unit_cmp(a->rect.size.block_size, b->rect.size.block_size) != 0) {
       return false;
@@ -777,11 +926,55 @@ bool glay__wrap_equal(const GLAY_WrapContext * a, const GLAY_WrapContext * b) {
 }
 
 GLAY_Unit glay__wrap_end(const GLAY_WrapContext * wrap) {
-  GLAY_Unit end = glay_unit_min();
-  for (; wrap; wrap = wrap->parent) {
-    end = glay_unit_max_of(end, glay_unit_add(wrap->rect.offset.block_offset, wrap->rect.size.block_size, NULL));
+  return wrap ? wrap->end : glay_unit_min();
+}
+
+GLAY_Result glay__wrap_lower(const GLAY_WrapContext * wrap, GLAY_Unit from, GLAY_WrapWork * work, GLAY_Unit * next, GLAY_Error * error) {
+  uint64_t steps = 1;
+  *next = glay_unit_add(from, glay_unit_from_px_int(1, NULL), NULL);
+  if (!glay__wrap_excluded(wrap)) {
+    return GLAY_OK;
   }
-  return end;
+  for (Links l = links_of(wrap); l.at && l.at->excluded; links_next(&l), steps++) {
+    const GLAY_Unit end = l.at->excludes ? glay_unit_sub(l.at->reach, l.by.block_offset, NULL) : *next;
+    if (glay_unit_cmp(end, from) > 0) {
+      *next = glay_unit_min_of(*next, end);
+    }
+  }
+  return spend(work, steps, error);
+}
+
+bool glay__wrap_reaches(const GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect) {
+  const double left = glay_unit_to_px(rect->offset.inline_offset), right = left + glay_unit_to_px(rect->size.inline_size);
+  const double top = glay_unit_to_px(rect->offset.block_offset), bottom = top + glay_unit_to_px(rect->size.block_size);
+  for (Links l = links_of(wrap); l.at; links_next(&l)) {
+    const GLAY_LogicalOffset o = from_there(&l, l.at->origin), c = from_there(&l, l.at->rect.offset);
+    const GLAY_WrapShape * s = l.at->shape;
+    double x0, x1, y0, y1;
+    if (l.at->excludes) {
+      if (!glay__wrap_shape_end(s, &y1)) {
+        continue;
+      }
+      x0 = glay_unit_to_px(o.inline_offset) + s->left;
+      x1 = glay_unit_to_px(o.inline_offset) + s->right;
+      y0 = glay_unit_to_px(o.block_offset) + s->top;
+      y1 += glay_unit_to_px(o.block_offset);
+      if (l.at->side != GLAY_EXCLUSION_BOTH) {
+        x0 = -DBL_MAX; /* (a side of it is empty) */
+        x1 = DBL_MAX;
+      }
+    }
+    else {
+      x0 = glay_unit_to_px(c.inline_offset);
+      y0 = glay_unit_to_px(c.block_offset);
+      x1 = x0 + glay_unit_to_px(l.at->rect.size.inline_size);
+      y1 = y0 + glay_unit_to_px(l.at->rect.size.block_size);
+    }
+    if (x0 < right - NEAR && x1 > left + NEAR && y0 < bottom - NEAR && y1 > top + NEAR) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* ---- the room over a band ---- */
@@ -834,8 +1027,8 @@ static GLAY_Result span_add(GLAY_WrapRoom * room, GLAY_WrapSpan ** at, size_t * 
 }
 
 /* In `room->cut`, merged and in order, what lines between `y0` and `y1` (in the shape's coordinates) may not cover, `*count` stretches:
-   what is outside of the outermost is not free either. */
-static GLAY_Result shape_cuts(const GLAY_WrapShape * s, double y0, double y1, GLAY_WrapRoom * room, size_t * count, GLAY_WrapWork * work,
+   what is outside of the outermost is not free either, but where they are to keep out of the shape (`outside`). */
+static GLAY_Result shape_cuts(const GLAY_WrapShape * s, bool outside, double y0, double y1, GLAY_WrapRoom * room, size_t * count, GLAY_WrapWork * work,
     GLAY_Error * error) {
   const double mid = y0 + (y1 - y0) / 2;
   const bool grown = s->margin > 0;
@@ -897,7 +1090,7 @@ static GLAY_Result shape_cuts(const GLAY_WrapShape * s, double y0, double y1, GL
         }
         in = winds(winding, true);
       }
-      if (!in) {
+      if (in == outside) {
         room->cut[m - 1].to = greater(room->cut[m - 1].to, next.to);
         continue;
       }
@@ -919,7 +1112,39 @@ static double unit_down(double v) {
   return gmath_floor((v + AT_UNIT) / GLAY_UNIT_LEAST_PX) * GLAY_UNIT_LEAST_PX;
 }
 
-GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, double top, double size, double from, double to, GLAY_WrapRoom * room,
+/* What an exclusion whose area is in the `count` stretches of `room->cut` keeps `line` out of, in their place: with the empty sides of it. */
+static size_t exclusion_cuts(const GLAY_WrapContext * wrap, const GLAY_WrapLine * line, double dx, GLAY_WrapRoom * room, size_t count) {
+  bool left = true, right = true; /* where lines may be */
+  if (!count) {
+    return 0;
+  }
+  switch (wrap->side) {
+    case GLAY_EXCLUSION_BOTH:
+      return count;
+    case GLAY_EXCLUSION_INLINE_START:
+    case GLAY_EXCLUSION_INLINE_END:
+      left = (wrap->side == GLAY_EXCLUSION_INLINE_START) != line->leftward;
+      right = !left;
+      break;
+    case GLAY_EXCLUSION_MINIMUM:
+    case GLAY_EXCLUSION_MAXIMUM: {
+      /* "The edge of the exclusion with the smallest available space within the flow content's containing block": of the whole area, so that
+         all lines beside it are on one side. Of two sides alike it is the start. */
+      const double before = greater(wrap->shape->left + dx - line->from, 0), after = greater(line->to - wrap->shape->right - dx, 0);
+      left = gmath_fabs(before - after) < NEAR ? !line->leftward : (before < after) == (wrap->side == GLAY_EXCLUSION_MINIMUM);
+      right = !left;
+      break;
+    }
+    case GLAY_EXCLUSION_NEITHER:
+      left = right = false;
+      break;
+  }
+  room->cut[0].from = left ? room->cut[0].from : -DBL_MAX;
+  room->cut[0].to = right ? room->cut[count - 1].to : DBL_MAX;
+  return 1;
+}
+
+GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, const GLAY_WrapLine * line, double top, double size, double from, double to, GLAY_WrapRoom * room,
     GLAY_WrapWork * work, GLAY_Error * error) {
   const double bottom = top + (size > 0 ? size : GLAY_UNIT_LEAST_PX);
   GLAY_Result r;
@@ -927,27 +1152,34 @@ GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, double top, double si
   if ((r = span_add(room, &room->span, &room->cap, &room->count, from, to, error)) != GLAY_OK) {
     return r;
   }
-  for (; wrap && room->count; wrap = wrap->parent) {
-    const double y = glay_unit_to_px(wrap->rect.offset.block_offset), x = glay_unit_to_px(wrap->rect.offset.inline_offset);
-    const double y0 = greater(top, y), y1 = lesser(bottom, y + glay_unit_to_px(wrap->rect.size.block_size));
+  for (Links l = links_of(wrap); l.at && room->count; links_next(&l)) {
+    const GLAY_LogicalOffset content = from_there(&l, l.at->rect.offset), origin = from_there(&l, l.at->origin);
+    const double y = glay_unit_to_px(content.block_offset), x = glay_unit_to_px(content.inline_offset);
+    wrap = l.at;
+    const double y0 = wrap->excludes ? top : greater(top, y);
+    const double y1 = wrap->excludes ? bottom : lesser(bottom, y + glay_unit_to_px(wrap->rect.size.block_size));
     const double left = x, right = x + glay_unit_to_px(wrap->rect.size.inline_size);
-    const double dx = glay_unit_to_px(wrap->origin.inline_offset), dy = glay_unit_to_px(wrap->origin.block_offset);
+    const double dx = glay_unit_to_px(origin.inline_offset), dy = glay_unit_to_px(origin.block_offset);
     size_t cuts = 0, n = 0;
     GLAY_WrapSpan * swap;
-    if (!(y1 - y0 > NEAR) || !(right > left)) {
+    if (line->clears && !wrap->excludes) {
       continue;
     }
-    if ((r = shape_cuts(wrap->shape, y0 - dy, y1 - dy, room, &cuts, work, error)) != GLAY_OK) {
+    if (!(y1 - y0 > NEAR) || (!wrap->excludes && !(right > left))) {
+      continue;
+    }
+    if ((r = shape_cuts(wrap->shape, wrap->excludes, y0 - dy, y1 - dy, room, &cuts, work, error)) != GLAY_OK) {
       return r;
     }
+    cuts = wrap->excludes ? exclusion_cuts(wrap, line, dx, room, cuts) : cuts;
     for (size_t i = 0; i < room->count; i++) {
       double at = room->span[i].from;
       const double end = room->span[i].to;
       /* The stretches that are not free: from the content box's edge to the end of the first cut, each cut, and from the start of the
          last to the other edge; with no cut at all, the content box. */
-      for (size_t k = 0; k < (cuts ? cuts : 1) && at < end; k++) {
-        const double lo = cuts && k ? greater(room->cut[k].from + dx, left) : left;
-        const double hi = cuts && k + 1 < cuts ? lesser(room->cut[k].to + dx, right) : right;
+      for (size_t k = 0; k < (cuts || wrap->excludes ? cuts : 1) && at < end; k++) {
+        const double lo = wrap->excludes ? room->cut[k].from + dx : k ? greater(room->cut[k].from + dx, left) : left;
+        const double hi = wrap->excludes ? room->cut[k].to + dx : k + 1 < cuts ? lesser(room->cut[k].to + dx, right) : right;
         if (!(lo < hi) || hi <= at) {
           continue;
         }

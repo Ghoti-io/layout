@@ -30,6 +30,7 @@
 
 #include "../core/scale.h"
 #include "flex.h"
+#include "wrap_flow.h"
 
 #include <stdlib.h>
 
@@ -258,8 +259,8 @@ void glay__flex_item(const GLAY_Flex * f, size_t index, GLAY_FlexPlaced * out) {
   }
 }
 
-static const GLAY_Box * next_item(const GLAY_Box * b) {
-  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b))) {
+static const GLAY_Box * next_item(const GLAY_FlexInput * in, const GLAY_Box * b) {
+  while (b && (glay__box_out_of_flow(b) != GLAY_IN_FLOW || glay__box_legend(b) || (in->wrapped && glay__wrap_items_skip(in->wrapped, b)))) {
     b = glay_box_next_sibling(b);
   }
   return b;
@@ -1873,7 +1874,7 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
     f->main_gap = f->column ? blk : inl;
     f->cross_gap = f->column ? inl : blk;
   }
-  for (b = next_item(glay_box_first_child(in->box)); b; b = next_item(glay_box_next_sibling(b))) {
+  for (b = next_item(in, glay_box_first_child(in->box)); b; b = next_item(in, glay_box_next_sibling(b))) {
     n++;
   }
   if ((uint64_t)n > glay_step_limits(step)->max_flex_items) {
@@ -1887,7 +1888,7 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
   }
   f->count = n;
   n = 0;
-  for (b = next_item(glay_box_first_child(in->box)); b; b = next_item(glay_box_next_sibling(b))) {
+  for (b = next_item(in, glay_box_first_child(in->box)); b; b = next_item(in, glay_box_next_sibling(b))) {
     FlexItem * it = &f->items[n];
     it->box = b;
     it->doc = n++;
@@ -2004,6 +2005,7 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
   f->space.flex_block = (uint8_t)mode;
   f->space.content_inline = iblk(f, it) && !it->stretch; /* a cross size, which its content gives */
   f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
+  f->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
   glay_step_layout(step, it->box, &f->space);
 }
 

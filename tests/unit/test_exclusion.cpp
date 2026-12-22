@@ -456,13 +456,12 @@ TEST(Exclusion, RefusesASideOutsideTheEnumeration) {
   EXPECT_EQ(glay__exclusions_add(nullptr, nullptr, &e, &out, &error), GLAY_ERR_INVALID);
   EXPECT_STREQ(error.field, "side");
   EXPECT_EQ(out, nullptr);
-  // What only wrap-flow makes is refused by its name.
+  // The sides of wrap-flow are no float's.
   for (GLAY_ExclusionSide side : {GLAY_EXCLUSION_BOTH, GLAY_EXCLUSION_MINIMUM, GLAY_EXCLUSION_MAXIMUM, GLAY_EXCLUSION_NEITHER}) {
     e.side = side;
-    EXPECT_EQ(glay__exclusions_add(nullptr, nullptr, &e, &out, &error), GLAY_ERR_UNSUPPORTED);
-    EXPECT_STREQ(error.field, "wrap-flow");
-    EXPECT_NE(std::strstr(error.message, "7.Z3"), nullptr);
-    EXPECT_EQ(glay_exclusions_create(nullptr, &e, 1, &out, &error), GLAY_ERR_UNSUPPORTED);
+    EXPECT_EQ(glay__exclusions_add(nullptr, nullptr, &e, &out, &error), GLAY_ERR_INVALID);
+    EXPECT_STREQ(error.field, "side");
+    EXPECT_EQ(glay_exclusions_create(nullptr, &e, 1, &out, &error), GLAY_ERR_INVALID);
     EXPECT_EQ(out, nullptr);
   }
 }

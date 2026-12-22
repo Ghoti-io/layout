@@ -198,8 +198,8 @@ TEST(Exclusions, RefusesBadInputAndReportsOutOfMemory) {
   EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_INVALID);
   for (GLAY_ExclusionSide side : {GLAY_EXCLUSION_BOTH, GLAY_EXCLUSION_MINIMUM, GLAY_EXCLUSION_MAXIMUM, GLAY_EXCLUSION_NEITHER}) {
     bad = Ex(0, 0, 1, 1, side);
-    EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_UNSUPPORTED) << side;
-    EXPECT_STREQ(e.field, "wrap-flow");
+    EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_INVALID) << side;
+    EXPECT_STREQ(e.field, "side");
   }
   bad = Ex(0, 0, 1, 1, (GLAY_ExclusionSide)(GLAY_EXCLUSION_NEITHER + 1));
   EXPECT_EQ(glay_exclusions_create(nullptr, &bad, 1, &s, &e), GLAY_ERR_INVALID);
