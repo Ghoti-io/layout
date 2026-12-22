@@ -32,7 +32,6 @@ float: a page float	7.Z4
 float: footnote	7.Z5
 fragmentation of a flex container	7.B5
 fragmentation of a grid container	7.B6
-fragmentation of a line-clamp container	7.B4
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
@@ -43,5 +42,4 @@ offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T9
 shape-inside in a fragmentainer	7.B4
-text-fit in lines that break	7.B4
 the scrollbars of a box that breaks	7.B4

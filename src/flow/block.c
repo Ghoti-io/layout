@@ -1407,6 +1407,9 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
   else {
     return;
   }
+  if (l->brk.on && s->phase == 0) {
+    size = glay__block_break_reach(l, size); /* else the clamp point is where the content breaks, the last opportunity that is here */
+  }
   fits = glay_unit_cmp(size, limit) <= 0;
   if (s->phase == 0) {
     if (fits) {
@@ -1414,6 +1417,9 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
     }
     s->lo = 0; /* the container's start: nothing before it */
     s->hi = l->clamp_passed;
+    if (l->brk.stopped) { /* the one at the break is met with the line after it, and `widows` may have taken lines from before it */
+      s->hi += 1 + glay__inline_break_count(glay__block_style_of(box), data->props->widows);
+    }
     s->linear = l->clamp_negative;
   }
   else {
@@ -2151,7 +2157,16 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
     memset(&l->clamp, 0, sizeof l->clamp);
     /* (With no limit there is no clamp point; its floats are clipped as any line-clamp container's.) */
     l->clamp.active = true;
-    if (l->search.phase == 0) {
+    if (l->brk.from && l->brk.was.clamp == GLAY_BREAK_CLAMPED) {
+      /* The clamp point is behind it: what goes on is a box that holds it, and the next opportunity is after that. */
+      l->search.phase = 2;
+      return;
+    }
+    if (l->search.phase == 0 && l->brk.from) {
+      l->clamp.lines = l->brk.was.clamp_lines;
+      l->clamp.skip = l->brk.was.clamp_skip;
+    }
+    else if (l->search.phase == 0) {
       l->clamp.lines = n;
       l->clamp.skip = n ? 0 : UINT32_MAX;
     }
@@ -2677,6 +2692,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    const bool whole = l->clamp_found; /* the child follows the clamp point, and was not in the fragmentainer */
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box's child answered with no layout", NULL);
     }
@@ -2691,7 +2707,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     else if (!l->floats.again && !l->floats.stopped && !l->rhythm.again) {
     bool moved = false;
     l->child_sized = false;
-    if (l->brk.on && (r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK) {
+    if (l->brk.on && !whole && (r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK) {
       return r;
     }
     if (data->wrapper && !moved) {

@@ -339,14 +339,14 @@ static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
   if (glay__block_break_resumes(l)) {
     l->child_margin_start = glay_unit_zero(); /* its start is behind it */
   }
-  else if (l->brk.on) {
+  else if (l->brk.on && !l->clamp_found) {
     glay__block_break_cut(l);
   }
   glay__block_child_floats(l);
   if (l->floats.stopped) {
     return;
   }
-  if (l->brk.on) {
+  if (l->brk.on && !l->clamp_found) {
     glay__block_break_ask(step, l);
     return;
   }
@@ -1736,10 +1736,6 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
     return r;
   }
-  if (l->brk.lines.fitted && (l->brk.lines.broke || glay_unit_cmp(io.block_size, l->brk.lines.room) > 0) &&
-      (r = glay__block_refusal_add(l->allocator, l, l->box, "text-fit in lines that break", "7.B4", error)) != GLAY_OK) {
-    return r;
-  }
   for (size_t i = oofs; l->brk.on && i < l->oof.count; i++) {
     if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
       return r;
@@ -1874,7 +1870,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
       return r;
     }
   }
-  if (l->brk.on && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
+  if (l->brk.on && !suppressed && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
     return r;
   }
   before = l->strut; /* (none, where the child has clearance) */

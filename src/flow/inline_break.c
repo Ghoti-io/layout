@@ -44,7 +44,7 @@ bool glay__inline_stops(const LineStop * s, size_t n, double end) {
   return n >= s->least && n >= s->fits + s->more && (n - s->fits >= s->widows || end - s->fits_end > s->full);
 }
 
-static uint32_t count_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
+uint32_t glay__inline_break_count(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, id);
   return !v || !(v->number >= 1) ? 1 : v->number >= 2147483647.0 ? 2147483647u : (uint32_t)v->number;
 }
@@ -106,7 +106,7 @@ static void set_follow(const LineBreaking * k, Room * room, size_t from) {
 }
 
 GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,
-    const GLAY_Allocator * a, GLAY_Error * error) {
+    const ClampCount * clamp, bool whole, const GLAY_Allocator * a, GLAY_Error * error) {
   const GLAY_LinesData * from = io->from;
   const GLAY_InlineEnv * env = p->b.env;
   const GMARK_CSS_Computed_Style * style = p->b.root_box ? (const GMARK_CSS_Computed_Style *)glay_box_style(p->b.root_box) : NULL;
@@ -114,9 +114,13 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
   k->a = a;
   k->io = io;
   k->width = glay_unit_to_raw(content_inline);
-  k->orphans = count_of(style, env->flow->orphans);
-  k->widows = count_of(style, env->flow->widows);
+  k->orphans = glay__inline_break_count(style, env->flow->orphans);
+  k->widows = glay__inline_break_count(style, env->flow->widows);
   k->chosen = chosen(p) && !room->floats && !room->letter;
+  k->clamping = clamp != NULL;
+  if (clamp) {
+    k->clamp = *clamp;
+  }
   io->broke = false;
   if (from) {
     if (from->byte >= p->b.length || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear)) {
@@ -131,8 +135,9 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
     room->lines_before = from->lines;
     room->hyphens_before = from->hyphens;
     room->after_break = from->after_break != 0;
+    memcpy(&room->fit, from->fit, sizeof room->fit);
   }
-  s->limit = glay_unit_to_px(io->room) + 2 * GLAY_UNIT_LEAST_PX;
+  s->limit = (glay_unit_to_px(io->room) + 2 * GLAY_UNIT_LEAST_PX) / (room->fit > 0 ? room->fit : 1); /* (of lines before they are scaled) */
   s->widows = k->widows;
   s->least = from && from->byte ? 1 : k->orphans; /* those stand together, which io->tallest tells */
   s->more = 1;
@@ -159,13 +164,14 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
     k->followed = true;
   }
   /* Lines that are chosen are laid to the end, for all of them are chosen together. */
-  room->stop = k->chosen && !k->followed ? NULL : s;
+  room->stop = (k->chosen && !k->followed) || (whole && !(from && from->byte)) ? NULL : s;
   return GLAY_OK;
 }
 
 /* Where each line ends, as glay__inline_emit_lines() stacks them, and whether the text ends with them. */
 static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_Flow * flow, const Room * room, GLAY_Unit top, bool * all,
     bool * clamped, GLAY_Error * error) {
+  ClampCount count = k->clamp;
   const Para * ps[2] = {laid->first, laid->rest};
   const GLAYINLINE_Layout * last = NULL;
   size_t n = 0, length = 0;
@@ -177,11 +183,17 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
       if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, l)) {
         continue; /* (the empty line after a last break, or the only one) */
       }
+      if (k->clamping && !glay__inline_line_beside(lay, li) && glay__inline_clamp_meet(&count) == CLAMP_FOUND) {
+        /* What follows the clamp point is not seen and takes no room: to the breaks the text ends here. */
+        k->count = n;
+        *all = k->cut = true;
+        return GLAY_OK;
+      }
       if (!grow(k, n + 1, error)) {
         return GLAY_ERR_OOM;
       }
       if (!glay__inline_line_gap(ps[i], flow, room, li, false, &gap, clamped) ||
-          !glay_unit_from_measure(glay__inline_line_thickness(flow, l), &high, clamped)) {
+          !glay_unit_from_measure(glay__inline_line_thickness(flow, ps[i]->fit && ps[i]->fit[li] ? &ps[i]->fit[li]->layout.lines[0] : l), &high, clamped)) {
         return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
       }
       if (!n) {
@@ -365,6 +377,10 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
   }
   if (all && stay >= n) {
     k->settled = true;
+    if (k->cut && room->stop) {
+      room->stop = NULL; /* the lines after the clamp point are there, all of them */
+      *again = true;
+    }
     return GLAY_OK;
   }
   io->broke = true;
@@ -429,6 +445,7 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
   if (run == lay->line_count) {
     run += p->hyph_before;
   }
+  memcpy(io->to.fit, &room->fit, sizeof io->to.fit);
   io->to.byte = (uint32_t)lay->next_byte;
   io->to.lines = (uint32_t)(room->lines_before + lines);
   io->to.hyphens = (uint32_t)run;
@@ -582,7 +599,9 @@ void glay__inline_kept_put(GLAY_InlineEnv * env, const GLAY_Box * box, const GMA
     Para * p, Para * q, bool twin, LineBreaking * lines, bool clamped) {
   struct KeptParagraph * k;
   /* (What a column of ruby or an initial letter adds to a paragraph is of the layout it was made in.) */
-  if (a != env->a || !p->h || p->fit || q->fit || env->columns || p->b.letter.on || q->b.letter.on ||
+  glay__inline_unfit(a, p);
+  glay__inline_unfit(a, q);
+  if (a != env->a || !p->h || env->columns || p->b.letter.on || q->b.letter.on ||
       !(k = (struct KeptParagraph *)a->calloc_fn(a->ctx, 1, sizeof *k))) {
     return; /* without it the next fragment makes its own */
   }

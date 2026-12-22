@@ -190,7 +190,11 @@ typedef struct BlockExclusions {
 typedef struct BlockBreakData {
   int32_t done[3], of[3];
   uint32_t past_first; /* BlockLocal::past_first */
+  uint32_t clamp;      /* a line-clamp container's: GLAY_BREAK_CLAMPING with what is still to be counted, or GLAY_BREAK_CLAMPED */
+  uint32_t clamp_lines, clamp_skip;
 } BlockBreakData;
+
+enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
 
 /** And what one that holds lines does. */
 typedef struct LinesBreakData {
@@ -976,6 +980,8 @@ GLAY_Result glay__block_break_legend(BlockLocal * l, GLAY_Unit top, GLAY_Unit hi
 GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
 /** The child was placed, or not: `*moved` where l->child is set to what comes next, and not its next sibling. */
 GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error);
+/** How far down the content, which reaches `content` here, would reach with the piece after a break for want of room. */
+GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content);
 /** The content's block size in this fragment, that `content` is where nothing broke. */
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */

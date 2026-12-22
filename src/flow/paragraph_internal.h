@@ -779,6 +779,7 @@ typedef struct Room {
   bool after_break;                    /* the last of them ended at a forced break */
   LineStop * stop;                     /* NULL: the lines go on to the text's end */
   GLAYINLINE_FragmentBreak fragment;   /* with LineStop::exact: the break after them */
+  double fit;                          /* the factor `text-fit: consistent` has for all lines, once it is found; else 0 */
   const size_t * ends;                 /* where the lines end, chosen before (GLAYINLINE_FlowOptions::line_ends); NULL: anywhere */
   size_t end_count;
   /* What lines give up at their line-right side to have their alignment character on their column's axis
@@ -855,6 +856,7 @@ typedef struct Relay {
   FirstLine * fl;
   Room * room;
   double top;
+  bool begins; /* the first line is among these: no fragment is before them */
   bool relaid; /* the paragraphs were made again (relay()) */
 } Relay;
 
@@ -1170,6 +1172,9 @@ typedef struct LineBreaking {
   LineStop stop;
   size_t orphans, widows;
   size_t beside;         /* the first lines, beside an initial letter */
+  bool cut;              /* a clamp point is among the lines laid, after `count` of them */
+  bool clamping;         /* a clamp is counted, from `clamp` on: no break is after the clamp point */
+  ClampCount clamp;
   int32_t width;         /* the content box's inline size */
   bool chosen, followed; /* `text-wrap` chooses the lines together; they were chosen with those before the break */
   size_t * set;          /* where those chosen together end, in the flow from byte `set_byte` */
@@ -1184,10 +1189,12 @@ typedef struct LineBreaking {
   size_t next;           /* where the last one that stays ended when it was chosen */
 } LineBreaking;
 
-/** Set `room` to lay lines from where they go on. */
+/** Set `room` to lay lines from where they go on. `clamp`: the clamp they count, NULL for none. `whole`: they are scaled by one factor,
+    which the lines to the text's end say, where the token has none. */
 GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,
-    const GLAY_Allocator * a, GLAY_Error * error);
-/** Of the lines laid from `top`, choose those that stay. `*again`: they are to be laid once more, in `room` as it now is. */
+    const ClampCount * clamp, bool whole, const GLAY_Allocator * a, GLAY_Error * error);
+/** Of the lines laid from `top`, and scaled, choose those that stay; `trim_end` is what the last loses at its end, or the last before
+    a clamp point among them. `*again`: they are to be laid once more, in `room` as it now is. */
 GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, const GMARK_CSS_Flow * flow, Room * room, GLAY_Unit top,
     GLAY_Unit trim_end, bool * again, bool * clamped, GLAY_Error * error);
 /** Those that stay are laid: say where the rest goes on. */
@@ -1216,6 +1223,8 @@ void glay__inline_unlay(const Laid * laid);
     at byte `stop` when that is not 0 (the block overflow ellipsis on it, glay__inline_ellipsis_make()). */
 GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error);
 
+/** Give up the lines `text-fit` laid again. */
+void glay__inline_unfit(const GLAY_Allocator * a, Para * p);
 /** CSS Text 5 `text-fit` on the block container `cs` of the lines `laid` holds: its first line's paragraph, when it has a
     ::first-line, and the ordinary one. The two are one block's lines: under `consistent` "all lines in the container are
     scaled with a single scaling factor", the smallest of both; under `per-line` the first line is not scaled where it is

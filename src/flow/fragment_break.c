@@ -178,10 +178,6 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
     *why = (Unbuilt){"fragmentation of a flex container", "7.B5"};
     return LATER;
   }
-  if (style && glay__line_clamp_container(props, style)) {
-    *why = (Unbuilt){"fragmentation of a line-clamp container", "7.B4"};
-    return LATER;
-  }
   if (style && (glay__box_table(box)->part == GLAY_TABLE_BOX_WRAPPER || glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) &&
       glay__is_keyword(gmark_css_computed_root(style, props->box_decoration_break), "clone")) {
     *why = (Unbuilt){"box-decoration-break: clone on fragments", "7.B7"};
@@ -731,6 +727,9 @@ GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_
   if (glay__box_floats(l->child)) {
     return glay__block_break_refuse(l, l->child, error);
   }
+  if (l->clamp_found) {
+    return GLAY_OK; /* what follows a clamp point is not seen, and breaks nothing */
+  }
   if (!b->before) {
     return GLAY_OK; /* the break before a first child is its parent's, and one a box goes on after has been made */
   }
@@ -1061,6 +1060,17 @@ static GLAY_Unit room(BlockLocal * l) {
   return glay_unit_sub(l->brk.end, glay__block_starts_at(l, &l->strut), &l->clamped);
 }
 
+GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content) {
+  const BlockBreak * b = &l->brk;
+  const GLAY_Unit left = glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped);
+  const GLAY_Unit shortage = l->ifc ? b->lines.shortage : b->shortage;
+  if (!b->stopped || l->clamp_found || !(l->ifc ? b->lines.has_shortage : b->has_shortage) || (b->next && glay_break_token_cause(b->next) == GLAY_BREAK_CAUSE_FORCED)) {
+    return content;
+  }
+  /* It is `shortage` more than the room there was, less what is empty here, and begins at the next fragmentainer's start. */
+  return glay_unit_max_of(content, glay_unit_add(left, glay_unit_sub(glay_unit_add(left, shortage, &l->clamped), content, &l->clamped), &l->clamped));
+}
+
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
   BlockBreak * b = &l->brk;
   GLAY_Unit left = glay_unit_max_of(glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped), l->pos);
@@ -1175,6 +1185,11 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     }
   }
   data.past_first = l->past_first;
+  if (l->clamp_root) {
+    data.clamp = l->clamp_found ? GLAY_BREAK_CLAMPED : GLAY_BREAK_CLAMPING;
+    data.clamp_lines = l->clamp_found ? 0 : l->clamp.lines;
+    data.clamp_skip = l->clamp_found ? 0 : l->clamp.skip;
+  }
   if (b->next && (r = beside_add(l, b->next, error)) != GLAY_OK) {
     return r;
   }

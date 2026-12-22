@@ -546,6 +546,7 @@ typedef struct GLAY_LinesData {
       size `set_size`. At another, the lines that are left are chosen anew. -1: they are not chosen together. */
   int32_t set_size;
   uint32_t set_byte, set_lines, set_hyphens, set_after_break;
+  uint32_t fit[2];          ///< The bits of the one factor `text-fit: consistent` has for all the lines; 0: none.
 } GLAY_LinesData;
 
 /** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
@@ -559,7 +560,6 @@ typedef struct GLAY_LineBreaks {
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
   /* What they did. */
-  bool fitted;                  ///< `text-fit` made lines of another size than they were broken at.
   bool push;                    ///< The box is to begin in the next one: nothing is placed.
   bool broke;                   ///< They go on in the next one, from `to`, by a break of `appeal`; from their start where its `byte` is 0.
   GLAY_LinesData to;
@@ -571,6 +571,9 @@ typedef struct GLAY_LineBreaks {
   bool has_shortage;
   GLAY_Unit shortage;           ///< The least room more that would have changed the break.
 } GLAY_LineBreaks;
+
+/** `orphans` or `widows` of `style`. */
+uint32_t glay__inline_break_count(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id);
 
 /**
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long

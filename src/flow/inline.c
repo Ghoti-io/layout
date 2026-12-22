@@ -4154,6 +4154,17 @@ done:
   return r;
 }
 
+void glay__inline_unfit(const GLAY_Allocator * a, Para * p) {
+  for (size_t i = 0; p->fit && i < p->fit_count; i++) {
+    glay__inline_holder_release(p->fit[i]);
+  }
+  a->free_fn(a->ctx, p->fit);
+  a->free_fn(a->ctx, p->factor);
+  p->fit = NULL;
+  p->factor = NULL;
+  p->fit_count = 0;
+}
+
 void glay__inline_paragraph_free(const GLAY_Allocator * a, Para * p) {
   if (p->b.letter.para) {
     glay__inline_paragraph_free(a, p->b.letter.para);
@@ -4174,14 +4185,7 @@ void glay__inline_paragraph_free(const GLAY_Allocator * a, Para * p) {
     glay__inline_paragraph_free(a, p->b.letter.mark_para);
     a->free_fn(a->ctx, p->b.letter.mark_para);
   }
-  for (size_t i = 0; p->fit && i < p->fit_count; i++) {
-    glay__inline_holder_release(p->fit[i]);
-  }
-  a->free_fn(a->ctx, p->fit);
-  a->free_fn(a->ctx, p->factor);
-  p->fit = NULL;
-  p->factor = NULL;
-  p->fit_count = 0;
+  glay__inline_unfit(a, p);
   glay__inline_holder_release(p->h);
   p->h = NULL;
   glay__inline_holder_release(p->b.letter.h);
@@ -4434,6 +4438,7 @@ void glay__inline_unlay(const Laid * laid) {
   Para * ps[2] = {laid->first, laid->rest};
   for (int i = 0; i < 2; i++) {
     if (ps[i]) {
+      glay__inline_unfit(ps[i]->h->a, ps[i]);
       glayinline_layout_free(&ps[i]->h->layout);
       ps[i]->h->laid_out = false;
     }
@@ -4531,8 +4536,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   GLAY_Size letter_basis[2];
   LineFloats lf;
   LineBreaking lines;
+  ClampCount count; /* a clamp's, as it stands at the first line of the paragraphs */
   const bool begins = !breaks || !breaks->from || !breaks->from->byte; /* the paragraph's first line, and what goes with it, is here */
-  bool taken = false;
+  bool taken = false, relaid = false;
   Para * first;
   GLAY_Result r;
   memset(&lf, 0, sizeof lf);
@@ -4607,8 +4613,30 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
      until the two agree, a few times at most, since each can undo the other.) */
   trims_of(env, box, false, &tr);
   tr.start = tr.start && begins;
-  if (breaks && (r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, a, error)) != GLAY_OK) {
-    goto done;
+  memset(&count, 0, sizeof count);
+  if (clamp && clamp->active) {
+    em.clamping = true;
+    em.count.lines = clamp->lines;
+    em.count.skip = clamp->skip;
+    em.count.have_prev = !begins; /* the last line of the fragment before: an opportunity is between the two */
+    /* A multi-line initial letter's lines before its last are line boxes before these (glay__inline_emit_letter_lines()). Where the
+       clamp point follows one, the line the block overflow ellipsis goes on holds only the letter's line. */
+    count = em.count;
+    for (size_t k = 0; k < pre && !clamp_found; k++) {
+      if ((clamp_found = glay__inline_clamp_meet(&count) == CLAMP_FOUND)) {
+        letter_kept = k; /* its lines from the k-th on are suppressed */
+      }
+    }
+  }
+  if (breaks) {
+    GLAYINLINE_TextFitMode mode;
+    GLAYINLINE_TextFitScope scope;
+    double limit = 0;
+    const bool one = glay__text_fit(&env->t, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &mode, &scope, &limit) &&
+        scope == GLAYINLINE_TEXT_FIT_CONSISTENT;
+    if ((r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, em.clamping ? &count : NULL, one, a, error)) != GLAY_OK) {
+      goto done;
+    }
   }
   for (int tries = 0;; tries++) {
     if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
@@ -4655,8 +4683,27 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (breaks) {
     for (bool again = true;;) {
       double ts = 0, te = 0;
-      if ((tr.start && (r = trim_first(&tr, &laid, pre ? letter->only[0] : NULL, &ts, error)) != GLAY_OK) ||
-          (tr.end && (r = trim_last(&tr, &laid, NULL, 0, &te, error)) != GLAY_OK)) {
+      Para * bp = NULL;
+      size_t bli = 0;
+      /* text-fit first, since it makes the lines higher or lower. */
+      if ((r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
+        goto done;
+      }
+      if (em.clamping) {
+        bool found;
+        glay__inline_clamp_plan(&laid, count, clamp->follows, &bp, &bli, &found);
+      }
+      if (tr.start && (r = trim_first(&tr, &laid, pre ? letter->only[0] : NULL, &ts, error)) != GLAY_OK) {
+        goto done;
+      }
+      if (bp) {
+        Trim at; /* the last line before the clamp point is trimmed as the last */
+        trims_of(env, box, true, &at);
+        if (at.end && (r = trim_last(&at, &laid, bp, bli, &te, error)) != GLAY_OK) {
+          goto done;
+        }
+      }
+      else if (tr.end && (r = trim_last(&tr, &laid, NULL, 0, &te, error)) != GLAY_OK) {
         goto done;
       }
       if (!glay_unit_from_measure(shift + pre_height - ts, &top, clamped) || !glay_unit_from_measure(te, &lift, clamped)) {
@@ -4687,13 +4734,21 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       goto done;
     }
     tr.end = tr.end && !breaks->broke;
+    if (!breaks->broke) {
+      /* What is made again for a clamp's ellipsis goes to the text's end, and its lines are no longer those that were chosen. */
+      room.stop = NULL;
+      if (begins) {
+        room.fit = 0;
+      }
+      if (lines.cut) {
+        room.ends = NULL;
+        room.end_count = 0;
+      }
+    }
   }
   /* text-fit (CSS Text 5), over the first line's paragraph and the ordinary one. */
-  if ((r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
+  if (!breaks && (r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
     goto done;
-  }
-  if (breaks) {
-    breaks->fitted = (laid.first && laid.first->fit) || (laid.rest && laid.rest->fit);
   }
   if (floats) {
     GLAYINLINE_TextFitMode mode;
@@ -4703,21 +4758,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     floats->reads = floats->reads || glay__text_fit(&env->t, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &mode, &scope, &limit);
   }
   /* A line clamp (CSS Overflow 4): where its clamp point falls among these lines, and the block overflow ellipsis. */
-  if (clamp && clamp->active) {
-    ClampCount c;
-    em.clamping = true;
-    em.count.lines = clamp->lines;
-    em.count.skip = clamp->skip;
-    /* A multi-line initial letter's lines before its last are line boxes before these (glay__inline_emit_letter_lines()). Where the
-       clamp point follows one, the line the block overflow ellipsis goes on holds only the letter's line. */
-    c = em.count;
-    for (size_t k = 0; k < pre && !clamp_found; k++) {
-      if ((clamp_found = glay__inline_clamp_meet(&c) == CLAMP_FOUND)) {
-        letter_kept = k; /* its lines from the k-th on are suppressed */
-      }
-    }
+  if (em.clamping) {
     if (!clamp_found) {
-      glay__inline_clamp_plan(&laid, c, clamp->follows, &ep, &eli, &clamp_found);
+      glay__inline_clamp_plan(&laid, count, clamp->follows, &ep, &eli, &clamp_found);
     }
     if (pre && clamp_found && !ep) {
       /* Before the clamp point: `letter_kept` of its line boxes, or all of them where it is the opportunity after the
@@ -4740,6 +4783,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       x.fl = &fl;
       x.room = &room;
       x.top = shift + pre_height;
+      x.begins = begins;
       if ((r = glay__inline_letter_mark(&x, &p, twin ? &q : &p, twin, letter_kept - 1, clamped, error)) != GLAY_OK) {
         goto done;
       }
@@ -4758,11 +4802,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       x.fl = &fl;
       x.room = &room;
       x.top = shift + pre_height;
+      x.begins = begins;
       x.relaid = false;
-      if ((r = glay__inline_ellipsis_make(&x, &p, &q, &twin, &laid, c, clamp->follows, &ep, &eli, &clamp_found, clamped, error)) != GLAY_OK) {
+      if ((r = glay__inline_ellipsis_make(&x, &p, &q, &twin, &laid, count, clamp->follows, &ep, &eli, &clamp_found, clamped, error)) != GLAY_OK) {
         goto done;
       }
       em.plan_found = clamp_found;
+      relaid = x.relaid;
       /* The lines made again: text-fit over them, the ellipsis's line with it. */
       if (x.relaid && (r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
         goto done;
@@ -4888,7 +4934,7 @@ done:
     env->float_steps += floats->steps;
   }
   glay__inline_floats_free(&lf);
-  if (r == GLAY_OK && breaks && (breaks->broke || breaks->push || breaks->from)) {
+  if (r == GLAY_OK && breaks && !relaid && (breaks->broke || breaks->push || breaks->from)) { /* (one made again has the ellipsis in it) */
     glay__inline_kept_put(env, box, flow, content_inline, percent_block, atoms, atom_count, a, &fl, &p, &q, twin, &lines, *clamped);
   }
   glay__inline_breaking_free(&lines);

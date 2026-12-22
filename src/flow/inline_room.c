@@ -685,7 +685,7 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
   GLAYINLINE_TextFitScope scope = GLAYINLINE_TEXT_FIT_CONSISTENT;
   double least = INFINITY, limit = 0;
   GLAYINLINE_TextFitMode mode;
-  Room plain = *room;
+  Room plain = *room, * const outer = room;
   GLAY_Result r;
   if (!glay__text_fit(&env->t, cs, &mode, &scope, &limit)) {
     return GLAY_OK;
@@ -693,7 +693,11 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
   /* "If any feature is active that would cause the inline size of the line box to change based on its block-axis position
      (such as float or initial-letter), scaling is disabled for the block" (CSS Text 5, `text-fit`): a float that ends below
      the top of the lines is one, whether or not they reach it, since scaled lines reach another way. */
+  if (room->fit < 0) {
+    return GLAY_OK;
+  }
   if (room->letter || (room->floats && glay__inline_floats_below(room->floats))) {
+    room->fit = -1; /* also of the lines in later fragments, which are not beside it */
     return GLAY_OK;
   }
   plain.floats = NULL;
@@ -711,6 +715,12 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
           least = ps[i]->factor[li] < least ? ps[i]->factor[li] : least;
         }
       }
+    }
+    if (outer->fit > 0) {
+      least = outer->fit; /* the lines are not all here */
+    }
+    else if (on[0] || on[1]) {
+      outer->fit = least;
     }
     for (int i = 0; i < 2; i++) {
       for (size_t li = 0; on[i] && li < ps[i]->fit_count; li++) {

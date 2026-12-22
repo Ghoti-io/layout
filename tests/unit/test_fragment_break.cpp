@@ -934,6 +934,94 @@ TEST(FragmentBreak, AFieldsetBreaksUnderItsLegend) {
   EXPECT_EQ(shown(f, b, "f | g | a"), "f 0:0+250 1:0+100 2:0+100 | g 0:0+250 1:-100+250 2:-200+250 | a 2:50+40");
 }
 
+// A line clamp counts over the breaks, and nothing breaks after its clamp point (css-overflow-4). No browser breaks such a box.
+TEST(FragmentBreak, AClampPointIsOneForAllFragments) {
+  const Probe rows[] = {
+      {"the second fragment has it",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:7\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+40 | z 1:40+30"},
+      {"no break after it",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:5\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 | z 1:0+30"},
+      {"nor before it for widows that are not seen",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:4\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+80 | z 1:0+30"},
+      {"widows count to it",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:6\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+40 | z 1:40+30"},
+      {"orphans",
+          "<div id=p style=\"\"><div id=y class=m style=\"height:50px\"></div></div><div id=q style=\"orphans:2;widows:2;continue:collapse;max-lines:7\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
+          "p 0:0+50 | q 0:50+50 1:0+100"},
+      {"counted over boxes",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:6\"><div id=a>a<br>a<br>a<br>a</div><div id=b>a<br>a<br>a<br>a</div></div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+40 | a 0:0+80 | b 1:0+40 | z 1:40+30"},
+      {"between boxes, where the next has no room",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:5\"><div id=a>a<br>a<br>a<br>a<br>a</div><div id=b>a<br>a<br>a<br>a</div></div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 | a 0:0+100 | b 0:100+80 | z 1:0+30"},
+      {"a break forced after it",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:2\"><div id=a>a<br>a</div><div id=b class=m style=\"break-before:column;height:300px\"></div></div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+40 | a 0:0+40 | b 0:40+300 | z 0:40+30"},
+      {"a box that holds it goes on",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:2\"><div id=a style=\"height:150px\">a<br>a<br>a<br>a</div><div id=b class=m style=\"height:30px\"></div></div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+50 | a 0:0+100 1:0+50 | b 1:50+30 | z 1:50+30"},
+      {"its own height goes on",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:2;height:150px\">a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+50 | z 1:50+30"},
+      {"automatic, by the rest of the max-height",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:150px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+40 | z 1:40+30"},
+      {"automatic, over three",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:270px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+100 2:0+60 | z 2:60+30"},
+      {"automatic, at the break",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:110px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 | z 1:0+30"},
+      {"automatic, boxes at the break",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:110px\"><div id=a class=m style=\"height:50px\"></div><div id=b class=m style=\"height:50px\"></div><div id=c class=m style=\"height:50px\"></div></div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 | a 0:0+50 | b 0:50+50 | c 0:100+50 | z 1:0+30"},
+      {"automatic, all of it fits",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:200px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+80 | z 2:0+30"},
+      {"trimmed there and not at a break",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:7;line-height:30px;text-box:trim-both text\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
+          "p 0:0+100 1:0+100 2:0+55"},
+      {"with an ellipsis",
+          "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-lines:7;block-ellipsis:auto\">aaaaa<br>aaaaa<br>aaaaa<br>aaaaa<br>aaaaa<br>aaaaa<br>aaaaa<br>aaaaa<br>aaaaa</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+40 | z 1:40+30"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
+// `text-fit: consistent` has "all lines in the container" at one factor, also those a break moves; the lines are broken as high as they
+// then are. No browser has it.
+TEST(FragmentBreak, TextFitHasOneFactorForAllFragments) {
+  const Probe rows[] = {
+      {"grown by the same",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:grow\">aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa</div>",
+          "a 0:0+100 1:0+50"},
+      {"the longest line is in the second",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:grow\">aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaaa</div>",
+          "a 0:0+100 1:0+40"},
+      {"and in the first",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:grow\">aaaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa</div>",
+          "a 0:0+100 1:0+60"},
+      {"each by its own",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:grow per-line-all\">aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaa<br>aaaaa</div>",
+          "a 0:0+100 1:0+45"},
+      {"shrunk",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:shrink;white-space:nowrap\">aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa</div>",
+          "a 0:0+70"},
+      {"shrunk over a break",
+          "<div id=a style=\"orphans:2;widows:2;text-fit:shrink;white-space:nowrap\">aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa<br>aaaaaaaaaa</div>",
+          "a 0:0+100 1:0+20"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // `align-content` and sizes of the content's. Chromium aligns content that is in one fragment in the box's part there, and Firefox none;
 // content that breaks is moved in neither. A size of the content's is `auto` in both.
 TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {
@@ -981,20 +1069,14 @@ TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {
 }
 
 // The box that is itself laid out in fragmentainers is asked what its children are asked: whether its own breaks are built.
-TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsRefusedWhereItIsNotBuilt) {
-  const struct {
-    const char * style, * refused;
-  } rows[] = {
-      {"line-height:20px;continue:collapse;max-lines:6", "fragmentation of a line-clamp container 7.B4"},
-      {"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text", "fragmentation of a line-clamp container 7.B4"},
-  };
-  for (const auto & row : rows) {
-    Flow f("a<br>a<br>a<br>a<br>a<br>a<br>a<br>a", std::string("#t{") + row.style + "}");
-    const Broken b = lay(f);
-    ASSERT_EQ(b.result, GLAY_OK) << row.style << ": " << b.field;
-    ASSERT_FALSE(b.refused.empty()) << row.style;
-    EXPECT_EQ(b.refused[0], row.refused) << row.style;
-    EXPECT_TRUE(lay(f, high_of(5000 * 64)).refused.empty()) << row.style;
+TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsBrokenAsOneInIt) {
+  Flow f("a<br>a<br>a<br>a<br>a<br>a<br>a<br>a", "#t{line-height:20px;continue:collapse;max-lines:7}");
+  const Broken b = lay(f);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_TRUE(b.refused.empty()) << b.refused[0];
+  ASSERT_EQ(b.pieces.size(), 2u);
+  for (size_t i = 0; i < 2; i++) {
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(glay_layout_result_fragment(b.pieces[i])).block_size), i ? 40 : 100);
   }
 }
 
@@ -1582,16 +1664,10 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
   } rows[] = {
-      {"<div id=a style=\"text-fit:grow\">a<br>a<br>a<br>a<br>a<br>a</div>", "text-fit in lines that break 7.B4"},
       {"<div id=a style=\"display:flex;height:150px\"></div>", "fragmentation of a flex container 7.B5"},
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
-      // (With a clamp point past the end of the fragmentainer, trimmed or not: a break and a clamp point do not meet in one box.)
-      {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
-          "fragmentation of a line-clamp container 7.B4"},
-      {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
-          "fragmentation of a line-clamp container 7.B4"},
       {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4"},
       {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4"},
   };

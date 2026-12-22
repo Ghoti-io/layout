@@ -411,7 +411,7 @@ static GLAY_Result relay(Relay * x, const Mark * mark, Para * o, Para * f, bool 
     glay__inline_letter_lowered(twin2 ? &f2.b.letter : &o2.b.letter, x->room->letter->lowered);
   }
   if ((x->room->floats && (r = glay__inline_floats_again(x->room->floats, &o2, error)) != GLAY_OK) ||
-      (r = glay__inline_lay_paragraphs(&o2, twin2 ? &f2 : NULL, x->room, x->top, laid, error)) != GLAY_OK) {
+      (r = glay__inline_lay_paragraphs(&o2, twin2 && x->begins ? &f2 : NULL, x->room, x->top, laid, error)) != GLAY_OK) {
     goto failed;
   }
   glay__inline_paragraph_free(x->a, o);
