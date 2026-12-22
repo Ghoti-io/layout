@@ -35,7 +35,8 @@
  * The text gives rows the algorithm of columns and is known to be unfinished; these rules are the ones the browsers agree
  * on. Where they differ the text decides, and Chromium where it is silent:
  *
- * - a cell that spans rows asks after those inside it. What it needs beyond its rows goes to the rows with content and
+ * - a cell that spans rows asks after those inside it. What it needs beyond its rows goes to those after its first that
+ *   have only cells spanning more rows, equally (both, but for the order they go in); else to the rows with content and
  *   no length, in proportion to their heights; else to all that are not empty; else to the last. (Chromium prefers rows
  *   other spanning cells begin in, and Firefox takes a percentage for a length.) Its percentage height asks for nothing;
  * - the `height` of a row group counts, whatever the table's: percentages of its rows are resolved in it, then its rows
@@ -55,10 +56,10 @@
  * height, its baseline and the end of its content box, all from the border-box top and with the borders of the collapsed
  * model already halved; the `height` of cells, made into a border-box height by `box-sizing`, of rows and of row groups;
  * and the table's used height, `min-height` and `max-height` applied. A cell whose height depends on it is laid out again
- * once its rows have theirs, which does not change them.
+ * once its rows have theirs, which does not change them, but may the baselines (glay__table_level_rows()).
  *
  * Lengths saturate. The work is that of the rows and cells, and of the rows spanned for each set of cells that span the
- * same rows.
+ * same rows, which grows with the square of the rows and has a limit.
  */
 
 #ifndef GHOTI_IO_GLAY_TABLE_HEIGHT_H
@@ -97,7 +98,7 @@ typedef struct GLAY_TableHeight {
 
 typedef struct GLAY_TableCellHeight {
   GLAY_TableCellAlign align;
-  bool empty; ///< It has no content but white space, and so is not aligned at the baseline. Out-of-flow boxes are content.
+  bool empty; ///< It has no content but white space, and so is not aligned at the baseline. Floats are content, positioned boxes are not.
   GLAY_Unit height;      ///< The border box with `height: auto`.
   GLAY_Unit baseline;    ///< Of its first line or table row in flow, or else `content_end`. It may lie past the box.
   GLAY_Unit content_end; ///< The bottom edge of its content box.
@@ -117,6 +118,7 @@ typedef struct GLAY_TableHeightInput {
   const GLAY_TableRowGroup * groups;  ///< In the order of the rows, all of which they hold.
   size_t group_count;
   GLAY_Unit spacing; ///< Vertical `border-spacing`; 0 in the collapsed model.
+  uint64_t max_steps; ///< GLAY_Limits::max_table_steps, of the rows spanned; 0 for no limit.
 } GLAY_TableHeightInput;
 
 typedef struct GLAY_TableRowHeight {
@@ -127,15 +129,16 @@ typedef struct GLAY_TableRowHeight {
   bool has_length, has_percent; ///< One of them is a length, a percentage; 0 is one too.
   bool sized;                   ///< One of them is a length other than 0, or its group's height is not `auto` or 0.
   GLAY_TablePercent percent;    ///< The largest.
+  bool spanned_only;            ///< It has cells, all of which span more rows, and no length but 0.
 } GLAY_TableRowHeight;
 
 /**
  * The heights of the grid's rows in a table of `height: auto`, and their baselines, into `rows`.
  *
  * A cell that spans several rows counts for the first of them with its baseline and "a height of 0px": it can move the
- * other cells down. What it then asks of its rows is its height without the distance it is moved down itself.
+ * other cells down, and the row reaches to the baseline at least. What it then asks of its rows is its height without the distance it is moved down itself.
  *
- * `steps` (may be NULL) has the work done added to it. @return ::GLAY_OK or ::GLAY_ERR_OOM.
+ * `steps` (may be NULL) has the work done added to it. @return ::GLAY_OK, ::GLAY_ERR_OOM, or ::GLAY_ERR_LIMIT past `max_steps`.
  */
 GLAY_Result glay__table_row_heights(const GLAY_Allocator * allocator, const GLAY_TableHeightInput * in,
     GLAY_TableRowHeight * rows, size_t * steps, GLAY_Error * error);
@@ -146,6 +149,9 @@ GLAY_Result glay__table_row_heights(const GLAY_Allocator * allocator, const GLAY
  * group is without rows.
  */
 void glay__table_share_height(const GLAY_TableHeightInput * in, GLAY_Unit height, GLAY_TableRowHeight * rows);
+
+/** Find the rows' baselines again, for cells whose own have moved. */
+void glay__table_level_rows(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells, GLAY_TableRowHeight * rows);
 
 /**
  * How far down a cell's content moves when the cell is stretched to `extent`, the height of the rows it spans with the

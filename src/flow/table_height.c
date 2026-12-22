@@ -56,11 +56,13 @@ typedef enum Rule {
   FREE_BY_HEIGHT, /* no height other than 0, nor its group */
   FREE_EQUALLY,
   EMPTY_EQUALLY,
+  SPANNED_ONLY,
   ALL_BY_HEIGHT,
   ALL_EQUALLY,
   DONE
 } Rule;
 
+static const Rule k_spanned_rules[] = {SPANNED_ONLY, DONE};
 static const Rule k_span_rules[] = {LOOSE_BY_HEIGHT, ALL_BY_HEIGHT, DONE};
 static const Rule k_group_rules[] = {AUTO_BY_HEIGHT, AUTO_EQUALLY, EMPTY_EQUALLY, ALL_BY_HEIGHT, DONE};
 static const Rule k_table_rules[] = {FREE_BY_HEIGHT, FREE_EQUALLY, ALL_EQUALLY, DONE};
@@ -78,6 +80,8 @@ static uint64_t weight(const Row * r, Rule rule) {
     return r->sized || r->percent ? 0 : height;
   case FREE_EQUALLY:
     return !r->sized && !r->percent;
+  case SPANNED_ONLY:
+    return r->spanned_only;
   case EMPTY_EQUALLY:
     return !height;
   case ALL_BY_HEIGHT:
@@ -231,8 +235,13 @@ static void measure_row(const GLAY_TableHeightInput * in, uint32_t y, Row * row)
   if (in->rows) {
     take_height(&in->rows[y], row);
   }
+  row->spanned_only = grid->first_cell[y] < grid->first_cell[y + 1] && raw(row->height) == 0;
   for (uint32_t i = grid->first_cell[y]; i < grid->first_cell[y + 1]; i++) {
-    if (grid->areas[i].rows == 1) {
+    if (grid->areas[i].rows > 1 && aligned(&cells[i])) {
+      row->height = larger(row->height, row->baseline); /* (a row holds its baseline, as a line box does) */
+    }
+    else if (grid->areas[i].rows == 1) {
+      row->spanned_only = false;
       /* Its top is where the baselines meet; every other cell fits a row that is as tall as it is. */
       GLAY_Unit top = glay__table_cell_shift(&cells[i], row, glay_unit_zero());
       row->height = larger(row->height, glay_unit_add(top, cells[i].height, NULL));
@@ -283,19 +292,30 @@ static GLAY_Result measure_spans(const GLAY_Allocator * a, const GLAY_TableHeigh
   }
   uint32_t * order = (uint32_t *)a->calloc_fn(a->ctx, n, 2 * sizeof *order);
   size_t * start = (size_t *)a->calloc_fn(a->ctx, (size_t)g->rows + 2, sizeof *start);
-  const bool ok = order && start;
-  if (ok) {
+  GLAY_Result r = GLAY_OK;
+  if (!order || !start) {
+    r = GLAY_ERR_OOM;
+    glay__error_set(error, r, "Out of memory for the heights of a table's rows", NULL);
+  }
+  else {
+    uint64_t spanned = 0;
     sort_spans(g, order, n, start);
     for (size_t i = 0; i < n;) {
       const GLAY_TableArea * at = &g->areas[order[i]];
       int64_t needs = 0;
+      if (in->max_steps && (spanned += at->rows) > in->max_steps) {
+        r = GLAY_ERR_LIMIT;
+        glay__error_set(error, r, "The cells of a table span too many rows together", "max_table_steps");
+        break;
+      }
       for (; i < n && g->areas[order[i]].row == at->row && g->areas[order[i]].rows == at->rows; i++) {
         const GLAY_TableCellHeight * c = &in->cells[order[i]];
         GLAY_Unit h = c->specified.kind == GLAY_TABLE_SIZE_LENGTH ? larger(c->height, c->specified.length) : c->height;
         needs = raw(h) > needs ? raw(h) : needs;
       }
       int64_t extra = needs - height_of(rows + at->row, at->rows, raw(in->spacing));
-      if (extra > 0 && !share_out(rows + at->row, at->rows, extra, k_span_rules)) {
+      if (extra > 0 && !share_out(rows + at->row + 1, at->rows - 1, extra, k_spanned_rules) &&
+          !share_out(rows + at->row, at->rows, extra, k_span_rules)) {
         grow(&rows[at->row + at->rows - 1], (uint64_t)extra);
       }
       *steps += at->rows;
@@ -307,11 +327,7 @@ static GLAY_Result measure_spans(const GLAY_Allocator * a, const GLAY_TableHeigh
   if (start) {
     a->free_fn(a->ctx, start);
   }
-  if (!ok) {
-    glay__error_set(error, GLAY_ERR_OOM, "Out of memory for the heights of a table's rows", NULL);
-    return GLAY_ERR_OOM;
-  }
-  return GLAY_OK;
+  return r;
 }
 
 GLAY_Result glay__table_row_heights(const GLAY_Allocator * allocator, const GLAY_TableHeightInput * in,
@@ -344,6 +360,18 @@ GLAY_Result glay__table_row_heights(const GLAY_Allocator * allocator, const GLAY
 }
 
 /* ---- where the content lies ---- */
+
+void glay__table_level_rows(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells, GLAY_TableRowHeight * rows) {
+  for (uint32_t y = 0; y < grid->rows; y++) {
+    bool any = false;
+    for (uint32_t i = grid->first_cell[y]; i < grid->first_cell[y + 1]; i++) {
+      if (aligned(&cells[i])) {
+        rows[y].baseline = any ? larger(rows[y].baseline, cells[i].baseline) : cells[i].baseline;
+        any = true;
+      }
+    }
+  }
+}
 
 GLAY_Unit glay__table_cell_shift(const GLAY_TableCellHeight * cell, const GLAY_TableRowHeight * row, GLAY_Unit extent) {
   if (aligned(cell)) {

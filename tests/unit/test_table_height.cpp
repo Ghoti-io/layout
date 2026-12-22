@@ -487,6 +487,8 @@ TEST(TableHeight, SpanningCellsAtTheBaseline) {
   EXPECT_EQ(Table({{{'b', 100, 20, 100, 0, 2}, {'b', 60, 60, 60}}, {}}).heights(), "100 0");
   EXPECT_EQ(Table({{{'b', 100, 20, 100, 0, 2}, {'b', 60, 60, 60}}, {{'b', 50, 50, 50}}}).heights(), "60 50");
   EXPECT_EQ(Table({{{'b', 100, 20, 100, 0, 2}, {'b', 60, 60, 60}}, {{'b', 20, 20, 20}}}).heights(), "75 25");
+  // Its first row reaches to its baseline, whatever is beside it (Chromium; Firefox has 20 80).
+  EXPECT_EQ(Table({{{'b', 60, 50, 60, 0, 2}, {'t', 20, 20, 20}}, {{'b', 80, 80, 80}}}).heights(), "50 80");
 }
 
 // Random tables: no row is smaller than its cells and lengths ask for, a spanning cell fits, a group is as tall as its
