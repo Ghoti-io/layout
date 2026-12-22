@@ -261,6 +261,22 @@ typedef struct Boxes {
   double content_x, content_y, content_width, content_height;
 } Boxes;
 
+/* Whether `e` is a row, a column or a group of either, and whether a column or a group of them. */
+static bool is_track(const GLAY_CSSOMEntry * e) {
+  return e->part >= GLAY_TABLE_BOX_ROW_GROUP && e->part <= GLAY_TABLE_BOX_COLUMN && e->part != GLAY_TABLE_BOX_CELL;
+}
+
+static bool is_column(const GLAY_CSSOMEntry * e) {
+  return e->part == GLAY_TABLE_BOX_COLUMN || e->part == GLAY_TABLE_BOX_COLUMN_GROUP;
+}
+
+/* A margin or padding where it does not apply: its own value, where a percentage or `auto` is nothing. */
+static GMARK_CSS_Status unapplied(const GMARK_CSS_Value * v, double * px) {
+  v = glay__value_single(v);
+  *px = 0;
+  return !v || v->kind == GMARK_CSS_VAL_KEYWORD ? GMARK_CSS_OK : glay__cssom_length(v, 0, px);
+}
+
 static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOMEntry * e, Boxes * out) {
   double z = glay__cssom_zoom(e->style) * GLAY_UNIT_PER_PX;
   GMARK_CSS_Flow flow = gmark_css_computed_flow(e->style);
@@ -271,6 +287,20 @@ static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOME
   bool clamped = false;
   GLAY_Result r;
   double pad[4], edge[4], gutter[4] = {0, 0, 0, 0};
+  if (is_track(e)) {
+    /* It has no padding and no borders of its own, but both browsers take the padding of a column off its size. */
+    GMARK_CSS_Status st = GMARK_CSS_OK;
+    memset(out, 0, sizeof *out);
+    out->width = out->content_width = (e->rect.x1 - e->rect.x0) / z;
+    out->height = out->content_height = (e->rect.y1 - e->rect.y0) / z;
+    for (int i = 0; is_column(e) && i < 4 && st == GMARK_CSS_OK; i++) {
+      double * size = i == GMARK_CSS_SIDE_LEFT || i == GMARK_CSS_SIDE_RIGHT ? &out->content_width : &out->content_height;
+      double px;
+      st = unapplied(computed(e->style, s->props.padding[i]), &px);
+      *size = *size > px ? *size - px : 0;
+    }
+    return st;
+  }
   if (!e->has_padding) {
     return GMARK_CSS_E_INTERNAL;
   }
@@ -492,6 +522,13 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
   case CODE_MARGIN:
   case CODE_PADDING: {
     bool margin = what.code == CODE_MARGIN;
+    if (e->fragment && (is_track(e) || (margin && e->part == GLAY_TABLE_BOX_CELL))) {
+      side = physical_side(e->style, what.side);
+      if ((st = unapplied(computed(e->style, margin ? s->props.margin[side] : s->props.padding[side]), &px)) != GMARK_CSS_OK) {
+        return st;
+      }
+      break;
+    }
     if (margin ? !e->has_margin : !e->has_padding) {
       /* A forced break takes neither; a box with no fragment was never placed. */
       return e->kind == GLAY_CSSOM_BREAK || !e->fragment ? GMARK_CSS_OK : GMARK_CSS_E_INTERNAL;
@@ -503,7 +540,7 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
   case CODE_INSET: {
     GLAY_Position position = e->frame ? GLAY_POSITION_STATIC : glay__position(&s->props, e->style);
     side = physical_side(e->style, what.side);
-    if (position == GLAY_POSITION_STATIC || !e->fragment) {
+    if (position == GLAY_POSITION_STATIC || !e->fragment || is_column(e)) {
       return GMARK_CSS_OK;
     }
     if (position == GLAY_POSITION_STICKY) {

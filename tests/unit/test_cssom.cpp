@@ -66,6 +66,39 @@ TEST(Cssom, AScrollbarsGutterIsNotPartOfTheContentBox) {
   EXPECT_EQ(d.read("#a", "height"), "65px");
 }
 
+// What both pinned browsers answer of a table and its parts. A row, a column and a group of either have no margins and no padding, so
+// that a percentage of one is nothing, as in Firefox (Chromium takes it of what is around the part).
+TEST(Cssom, ATableAndItsPartsAnswer) {
+  Doc d("<table id=t><colgroup id=g><col id=c><col></colgroup><tbody id=b><tr id=r><td id=d>X<td>X<br>X</table>"
+        "<table id=u><colgroup><col id=e><col></colgroup><tr id=s><td id=f>X<td>X<br>X</table>",
+      "body{margin:0;font:10px/10px Ahem;width:400px}td{padding:0}table{border-spacing:7px;border:3px solid;box-sizing:content-box}"
+      "#t,#t *{margin:3px 4px;padding:5px 6px}#t br{margin:0;padding:0}#t td{padding:0;border:0}#d{padding:5px 6px!important;border:1px solid!important}"
+      "#u,#e,#s,#f{margin:10%;padding:5%}#b,#r,#d,#c{position:relative;left:10%;top:2px}");
+  d.lay();
+  auto all = [&](const char * e) {
+    std::string s;
+    for (const char * p : {"width", "height", "margin-top", "margin-left", "padding-top", "padding-left"}) {
+      s += (s.empty() ? "" : " ") + d.read(e, p);
+    }
+    return s;
+  };
+  // The second cell has no padding here: 24 and 10 wide, 22 and 20 tall.
+  EXPECT_EQ(all("#t"), "55px 36px 3px 4px 5px 6px");
+  EXPECT_EQ(all("#g"), "29px 12px 3px 4px 5px 6px");
+  EXPECT_EQ(all("#c"), "12px 12px 3px 4px 5px 6px");
+  EXPECT_EQ(all("#b"), "41px 22px 3px 4px 5px 6px");
+  EXPECT_EQ(all("#r"), "41px 22px 3px 4px 5px 6px");
+  EXPECT_EQ(all("#d"), "10px 10px 3px 4px 5px 6px");
+  EXPECT_EQ(d.read("#u", "margin-left"), "40px");
+  EXPECT_EQ(d.read("#u", "padding-left"), "20px");
+  EXPECT_EQ(d.read("#s", "padding-left") + d.read("#s", "margin-top") + d.read("#e", "padding-top") + d.read("#f", "margin-left"),
+      "0px0px0px0px");
+  // The offsets are of the part around; they do not move a column, whose are as they were computed.
+  EXPECT_EQ(d.read("#b", "left") + " " + d.read("#r", "left") + " " + d.read("#d", "left") + " " + d.read("#c", "left"),
+      "5.5px 4.09375px 4.09375px 10%");
+  EXPECT_EQ(d.read("#r", "top"), "2px");
+}
+
 TEST(Cssom, PercentagesOfPaddingAndMarginAreOfTheContainingBlock) {
   Doc d("<div id=o><div id=a></div><span id=b>X</span><span id=e></span></div>",
       kBase + "#o{width:200px} #a{padding-top:10%;margin-left:25%} #b,#e{padding-left:5%;margin-right:auto}");
@@ -219,7 +252,7 @@ TEST(Cssom, AnElementWithNoBoxHasTheComputedValue) {
 }
 
 TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
-  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:table}", false, false);
+  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:grid-lanes}", false, false);
   d.lay();
   EXPECT_EQ(d.read("#g", "width"), kUnsupported);
   EXPECT_EQ(d.read("#a", "width"), kUnsupported);
@@ -227,14 +260,14 @@ TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
 }
 
 TEST(Cssom, ARefusedPropertyLeavesTheOthersReadable) {
-  Doc d("<div id=g></div>", "#g{display:table;color:rgb(1,2,3);min-width:5px}", false, false);
+  Doc d("<div id=g></div>", "#g{display:grid-lanes;color:rgb(1,2,3);min-width:5px}", false, false);
   d.lay();
   // Layout's refusals are of used values, one property each: the box not being built, its sizes and margins. A
   // shorthand holding one is refused with it.
   for (const char * name : {"width", "margin-left", "margin"}) {
     EXPECT_EQ(d.read("#g", name), kUnsupported) << name;
   }
-  EXPECT_EQ(d.read("#g", "display"), "table");
+  EXPECT_EQ(d.read("#g", "display"), "grid-lanes");
   EXPECT_EQ(d.read("#g", "color"), "rgb(1, 2, 3)");
   EXPECT_EQ(d.read("#g", "min-width"), "5px");
 }

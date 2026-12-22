@@ -58,6 +58,7 @@ typedef struct GLAY_CSSOMEntry {
   GMARK_CSS_Computed_Style * style; /* a reference */
   bool has_margin, has_padding, fixed;
   bool skips; /* it skips its contents */
+  uint8_t part; /* what it is to a table: GLAY_TableBoxPart */
   uint8_t insets; /* a bit per side */
   GLAY_Unit margin[4], inset[4], padding[4];
   GLAY_CSSOMRect rect; /* the union of its fragments' border boxes */

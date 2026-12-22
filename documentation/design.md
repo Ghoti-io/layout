@@ -6089,6 +6089,11 @@ where they give none; for the last baseline of an inline block it is the same fi
 one (CSS 2, 10.8.1), so a table's fragment says that it is one
 (`GLAY_BaselineSource`).
 
+**Used values** (`cssom_values.c`). A table answers with the size of its grid. Margins do
+not apply to the parts of a table, nor padding to rows, row groups and columns: a length
+is answered as it is, and a percentage or `auto` as 0. A column's width is less its
+padding, as both browsers have it.
+
 **Work.** A cell that spans rows costs one step for each of its rows and each other
 distinct run of rows, which a hostile page makes cubic; `max_table_steps` bounds
 the sum and past it the layout fails with that limit. Cells are laid out a fixed

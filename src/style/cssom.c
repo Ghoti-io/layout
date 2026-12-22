@@ -128,6 +128,7 @@ static GLAY_Result enter(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
   e->box = box;
   e->scroller = e->own_scroller = GLAY_CSSOM_NONE;
   e->skips = glay__box_skip(box)->skipping;
+  e->part = (uint8_t)glay__box_table(box)->part;
   if (glay_box_style(box)) {
     e->style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(box)));
     if (!e->style) {
@@ -249,6 +250,11 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
         e->insets = used->insets;
         memcpy(e->inset, used->inset, sizeof e->inset);
       }
+    }
+    else if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
+      /* A table's sizes, padding and borders are its grid's; its margins and offsets, its wrapper's. */
+      e->rect = rect;
+      e->has_padding = glay__fragment_padding(f, e->padding);
     }
     else {
       e->rect.x0 = rect.x0 < e->rect.x0 ? rect.x0 : e->rect.x0;
