@@ -115,30 +115,25 @@ def round_px(raw):
     return (raw + 32) // 64
 
 
-def snapped(start, size):
-    """The pixel-snapped size of a box at `start`, as Chromium's offsetWidth and clientWidth have it."""
-    return round_px(start + size) - round_px(start)
-
-
 def value_of(values, name):
-    """The CSSOM View value `name` of an element whose values, in 1/64 px, the program wrote."""
-    x, y = values["x"], values["y"]
+    """The CSSOM View value `name` of an element whose values, in 1/64 px, the program wrote. A size is rounded by itself,
+    wherever its box starts, as Chromium and Firefox have it."""
     if name == "offsetLeft":
         return round_px(values["offsetLeft"])
     if name == "offsetTop":
         return round_px(values["offsetTop"])
     if name == "offsetWidth":
-        return snapped(x, values["offsetWidth"])
+        return round_px(values["offsetWidth"])
     if name == "offsetHeight":
-        return snapped(y, values["offsetHeight"])
+        return round_px(values["offsetHeight"])
     if name == "clientWidth":
-        return snapped(x + values["clientLeft"], values["clientWidth"])
+        return round_px(values["clientWidth"])
     if name == "clientHeight":
-        return snapped(y + values["clientTop"], values["clientHeight"])
+        return round_px(values["clientHeight"])
     if name == "scrollWidth":
-        return snapped(x + values["clientLeft"], values["scrollWidth"])
+        return round_px(values["scrollWidth"])
     if name == "scrollHeight":
-        return snapped(y + values["clientTop"], values["scrollHeight"])
+        return round_px(values["scrollHeight"])
     if name in ("boundingWidth", "boundingHeight"):
         return values[name] / 64.0
     if name == "totalX":
@@ -308,6 +303,8 @@ GOOD = HEAD + """<body onload="checkLayout('.c')">
 </div>
 <div id="t" style="transform: translate(100px, 0); width: 50px"><div class="c" data-offset-x="0" data-expected-width="50"
      data-offset-y="0"></div></div>
+<div class="c" style="position: relative; top: 0.75px; height: 7.5px; width: 9.25px" data-expected-height="8" data-expected-width="9"
+     data-expected-client-height="8" data-expected-scroll-height="8"></div>
 """
 SHEET = (".rel { position: relative; border: 2px solid; padding-left: 5px; width: 295px; height: 62px }\n"
          ".a { width: 100px; height: 20px }\n.s { overflow: scroll; width: 50px; height: 40px }\n")
@@ -326,6 +323,8 @@ def _plants():
                                    "data-expected-client-width"),
         "a scroll height one off": (wrong('data-expected-scroll-height="90"', 'data-expected-scroll-height="89"'), "fail",
                                     "data-expected-scroll-height"),
+        "a height rounded by where the box ends": (wrong('data-expected-height="8"', 'data-expected-height="7"'), "fail",
+                                                   "data-expected-height"),
         "another display": (wrong('data-expected-display="block"', 'data-expected-display="flex"'), "fail", "display"),
         "a padding text": (wrong('data-expected-padding-left="5"', 'data-expected-padding-left="5.0"'), "fail", "padding-left"),
         "a misspelled attribute": (wrong("data-total-x", "data-total-z"), "fail", "not an attribute"),
