@@ -177,6 +177,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     l->solve.anchors = NULL;
     glay__oof_free(a, &l->oof);
     a->free_fn(a->ctx, l->refusals);
+    a->free_fn(a->ctx, l->grid_deps);
     a->free_fn(a->ctx, l);
   }
 }
@@ -341,10 +342,14 @@ static GLAY_Result read_containment(const GLAY_BlockModeData * data, const GLAY_
   GLAY_Result r;
   l->contain_inline = l->contain_block = l->contain_layout = l->contain_paint = false;
   l->cis_inline = l->cis_block = glay_unit_zero();
-  if (data->anonymous || glay__pseudo_marker(glay_box_pseudo(box))) {
+  if (!glay__block_styled(data, box) || glay__pseudo_marker(glay_box_pseudo(box))) {
     return GLAY_OK;
   }
   glay__containment_read(data->props, style, &c);
+  if (data->wrapper) {
+    l->contain_layout = c.layout;
+    return GLAY_OK;
+  }
   skipping = glay__box_skip(box)->skipping;
   l->contain_layout = c.layout;
   l->contain_paint = c.paint;
@@ -569,7 +574,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* The root's used writing mode and direction are the principal writing mode, which is the space's; an anonymous
      block box's are its parent's used ones. */
   l->flow = gmark_css_computed_flow(style);
-  if (data->principal || data->anonymous) {
+  if (data->principal || (data->anonymous && !data->wrapper)) {
     l->flow.writing_mode = space->flow.writing_mode;
     l->flow.direction = space->flow.direction;
   }
@@ -595,7 +600,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       l->group = glay_step_space(step)->text_group;
     }
   }
-  if (!data->flex) {
+  if (!data->flex && !data->wrapper) {
     /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
     if (!data->math) { /* "align-content ... have no effect on MathML elements" */
       glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
@@ -610,9 +615,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex) {
+  if (data->flex || data->wrapper) {
     /* `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
-       both pinned browsers. */
+       both pinned browsers, nor does a table. */
     l->trim_start = l->trim_end = false;
   }
   if ((r = read_containment(data, box, l, error)) != GLAY_OK) {
@@ -671,7 +676,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (l->cell && (r = cell_bases(l, space, data->anonymous || l->orthogonal ? NULL : &size, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
-  if (data->anonymous && !l->cell) {
+  if (glay__block_passed_over(data, l)) {
     l->cell_length = space->cell_length;
   }
   if (data->anonymous || data->embedded ||
@@ -910,7 +915,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        body's (CSS Writing Modes 4, 8), and the initial containing block's is the root's. */
     l->fill = data->fill != GLAY_FILL_NONE && computed_auto && !l->orthogonal &&
         space->available_block.kind == GLAY_SIZE_DEFINITE;
-    if (data->anonymous && !l->cell) {
+    if (glay__block_passed_over(data, l)) {
       /* "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1): its content's basis is
          its containing block's. */
       l->child_percent_block = space->percent_block;
@@ -982,8 +987,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     }
   }
   /* An anonymous block box is offered its containing block's own block size as the available one. */
-  l->inset_block = data->anonymous && !l->cell ? space->available_block : l->content_block;
-  l->reads_available = l->reads_available || (data->anonymous && !l->cell);
+  l->inset_block = glay__block_passed_over(data, l) ? space->available_block : l->content_block;
+  l->reads_available = l->reads_available || glay__block_passed_over(data, l);
   if ((r = scrollport_begin(data, step, l, &size, &min, &max, basis, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
@@ -1159,7 +1164,7 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
   GLAY_PhysicalRect pcontent;
   GLAY_Unit w, h, zero = glay_unit_zero();
   GLAY_Result r = GLAY_OK;
-  if (data->anonymous || !style || glay__pseudo_marker(glay_box_pseudo(box))) {
+  if (!glay__block_styled(data, box) || !style || glay__pseudo_marker(glay_box_pseudo(box))) {
     return GLAY_OK;
   }
   if (gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
@@ -1776,7 +1781,7 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (l->reads_joined) {
     glay_deps_exact(deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   }
-  if (l->data->anonymous && !l->cell) {
+  if (glay__block_passed_over(data, l)) {
     glay_deps_exact(deps, GLAY_FIELD_CELL_LENGTH, glay_unit_zero());
   }
   if (l->fill || l->reads_available) {
@@ -1800,6 +1805,9 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   glay_deps_exact(deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
   if (!l->independent && !l->group_own) {
     glay_deps_exact(deps, GLAY_FIELD_TEXT_GROUP, glay_unit_zero());
+  }
+  if (data->wrapper) {
+    glay__table_wrap_reads(l, space, deps);
   }
 }
 
@@ -1907,9 +1915,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       memcpy(record->border, borders->width, sizeof record->border);
       glay__fragment_builder_set_table(l->builder, record);
     }
-    if (!data->anonymous) {
-      glay__fragment_builder_set_sticky_containing(l->builder);
-    }
+    glay__fragment_builder_set_sticky_containing(l->builder);
+  }
+  else if (data->wrapper) {
+    glay__fragment_builder_set_sticky_containing(l->builder);
   }
   if (l->cell_baseline) {
     l->baselines.has_first = true;
@@ -2490,7 +2499,10 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     }
     else if (!l->floats.again && !l->floats.stopped) {
     l->child_sized = false;
-    if ((r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
+    if (data->wrapper) {
+      glay__table_wrap_next(step, l, false);
+    }
+    else if ((r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
       return r;
     }
     if (l->child) {
@@ -2556,7 +2568,10 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!l->floats.stopped && data->math && !l->math && !l->math_drawn && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
       return r;
     }
-    if (!l->floats.stopped) {
+    if (l->counting) {
+      r = GLAY_OK; /* and again, with the grid */
+    }
+    else if (!l->floats.stopped) {
       bool boxes = false;
       r = finish(data, step, l, &out, &again, &boxes, error);
       if (r == GLAY_OK && boxes) {
@@ -2575,7 +2590,7 @@ stopped:
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again)) {
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->counting)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
@@ -2583,6 +2598,8 @@ stopped:
       bool group_found = l->group_found || l->group_again;
       GLAY_Unit group_space = l->group_again ? l->line_room : l->group.space;
       ClampSearch search = l->search;
+      const GLAY_Unit captions = l->captions;
+      const bool counted = l->counting;
       const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
       if (again || l->group_again) {
         memset(&search, 0, sizeof search);
@@ -2599,6 +2616,8 @@ stopped:
       l->floats.trim_from = trim_from;
       l->group_found = group_found;
       l->group.space = group_space;
+      l->captions = captions;
+      l->counted = counted;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;

@@ -6114,9 +6114,39 @@ the sum and past it the layout fails with that limit. Cells are laid out a fixed
 number of times at each depth of nesting, and the cache answers the repeats, so
 nested tables stay linear (`tests/unit/test_table_rows.cpp` counts the steps).
 
-**Refused by name:** `border-collapse: collapse` (7.T4); captions, `visibility:
-collapse` of a row or column, an absolutely positioned table, a sticky part, and
-parts that contain positioned boxes (7.T5); a table that is not a block in flow, and
+### The wrapper and its captions
+
+The wrapper is a block container whose children are the grid and the captions, and the
+block mode lays it out (`block.c`; `table_wrap.c` says what is a table's own). It has none
+of the table's box properties but its margins and offsets. The captions of the `top` side
+come first, then the grid, then those of the `bottom` side, each in the order of the tree;
+the sides are the block-start and block-end ones of the table's writing mode. Found by
+changing one property at a time (`tests/data/tables/captions.txt`). Both browsers:
+
+- **A caption's own writing mode** does not change which side it is on.
+- **A caption's width** is that of a block in the wrapper: `auto` fills it, and auto
+  margins center it. `justify-self`, the table's `justify-items` and the `align` attribute
+  of an element around the table do nothing to it.
+- **Its margins** collapse neither with the wrapper's, nor with the grid, nor with those of
+  its children.
+- **The table's `height`** is the grid's, and so is its `aspect-ratio`; a percentage height
+  of a caption is `auto`.
+
+Where they disagree, the text, or Chromium where it says nothing:
+
+- the grid is at least as wide as the widest min-content contribution of a caption (the
+  text's CAPMIN; Chromium);
+- the margins of captions that follow each other collapse (the text; Chromium adds them
+  up, and Firefox has no second caption);
+- percentage offsets of a relatively positioned caption are of the wrapper, whose height is
+  `auto` (the text, Firefox);
+- a stretch height of the table is what its captions leave of the room (Chromium);
+- a caption whose writing mode is across the table's is sized as any such block
+  (the text; each browser differs from it in its own way).
+
+**Refused by name:** `border-collapse: collapse` (7.T4); `visibility: collapse` of a row
+or column, an absolutely positioned table, a sticky part, and parts that contain
+positioned boxes (7.T5); a table that is not a block in flow, and
 one in quirks mode (7.T6). The page is laid out all the same, with the table where
 it can be.
 

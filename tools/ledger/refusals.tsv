@@ -14,7 +14,6 @@ a sticky part of a table	7.T5
 a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
-a table that contains positioned boxes	7.T5
 clear of page floats	7.Z4
 continue: discard	7.R1
 float on a box inside a ruby box	7.F5
@@ -30,7 +29,6 @@ layout of a page	7.P1
 layout of a table of a formula	8.12
 layout of a table that is not a block in flow	7.T6
 layout of an absolutely positioned table	7.T5
-layout of the caption of a table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T5

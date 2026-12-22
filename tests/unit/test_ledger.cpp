@@ -194,7 +194,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"break-after", "7.B1"},
       {"break-before", "7.B1"},
       {"break-inside", "7.B3"},
-      {"caption-side", "7.T5"},
       {"column-count", "7.M1"},
       {"column-fill", "7.M1,7.M2"},
       {"column-height", "7.M4"},

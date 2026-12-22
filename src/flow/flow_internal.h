@@ -76,7 +76,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
-  GMARK_CSS_Property_Id table_layout, border_spacing, border_collapse, alignment_baseline, baseline_shift;
+  GMARK_CSS_Property_Id table_layout, border_spacing, border_collapse, caption_side, alignment_baseline, baseline_shift;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
@@ -598,6 +598,9 @@ typedef struct GLAY_BlockModeData {
   bool flex;
   bool grid; ///< with `flex` set too, by grid.c.
   bool math; ///< A box of a formula, whose content math.c or math_token.c lays out (math_internal.h).
+  /** A table wrapper box (table_wrap.c), with `anonymous` set: its padding, borders, sizes and overflow are the grid's. Its
+      block-level children are the captions and, between them, the grid. */
+  bool wrapper;
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {

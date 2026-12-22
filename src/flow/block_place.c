@@ -394,6 +394,10 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;
   *glay_step_state(step) = 1;
+  if (glay__table_wrap_grid(l)) {
+    glay__table_wrap_ask(step, l, false);
+    return GLAY_OK;
+  }
   if (glay_box_anonymous(l->child) && !table) {
     /* An anonymous block box (CSS 2 §9.2.1.1) has no margins, border or padding of its own, and an `auto` width: it
        fills the content box, in this box's flow. */
@@ -433,6 +437,9 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
                  &fit, error)) != GLAY_OK) {
           return r;
         }
+        if (l->data->wrapper) {
+          l->child_justify = GLAY_ALIGN_NORMAL; /* (as below) */
+        }
         stretch = l->child_justify != GLAY_ALIGN_NORMAL && !fit;
       }
       l->child_margin_start = bs.value;
@@ -468,6 +475,10 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
              &cf, is, ie, &justify_at, &justify_safety, &fit, error)) != GLAY_OK) {
       return r;
     }
+    if (l->data->wrapper) {
+      justify_at = GLAY_ALIGN_NORMAL; /* a caption's `justify-self` does nothing, nor does `align` around its table (both browsers) */
+      fit = false;
+    }
   }
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
@@ -498,7 +509,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   if (justify_at != GLAY_ALIGN_NORMAL) {
     used.margin_start = glay__block_justify(justify_at, justify_safety, l->content_inline, is, ie, used.border_box, &l->clamped);
   }
-  else {
+  else if (!l->data->wrapper) {
     html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
   }
   l->child_used_start = glay__block_used_start_margin(is, used.margin_start);
@@ -1129,7 +1140,7 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (!l->oof.count) {
     return GLAY_OK;
   }
-  if (!data->anonymous && !data->embedded) {
+  if (glay__block_styled(data, glay_step_box(step)) && !data->embedded) {
     glay__oof_contains(data->props, glay_step_box(step), false, &s->absolute, &s->fixed);
   }
   if ((r = oof_inline_cbs(data, glay_step_box(step), l, error)) != GLAY_OK) {
@@ -1206,6 +1217,10 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = NULL;
     GLAY_Result r = glay__block_atoms_find(data, step, l, error);
     return r != GLAY_OK ? r : glay__block_text_floats_find(data, l, error);
+  }
+  if (data->wrapper) {
+    glay__table_wrap_next(step, l, true);
+    return GLAY_OK;
   }
   return glay__block_in_flow_noting(l, glay_box_first_child(glay_step_box(step)), &l->child, error);
 }
@@ -1511,7 +1526,7 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   unsigned sides = 0;
   GLAY_Result r;
   l->past_first = true;
-  if (glay_box_anonymous(l->child)) {
+  if (glay_box_anonymous(l->child) || glay__table_wrap_grid(l)) {
     l->last_inflow = SIZE_MAX;
     return GLAY_OK;
   }
@@ -1539,12 +1554,16 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   bool trimmed = false;
   bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
   bool place;
+  const bool grid = glay__table_wrap_grid(l);
   GLAY_Result r;
   if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
     return r;
   }
   before = l->strut; /* (none, where the child has clearance) */
   glay__block_absorb(l, glay_layout_result_deps(res));
+  if (grid && (r = glay__table_wrap_keep(l, glay_layout_result_deps(res), error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = glay__block_refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
     return r;
   }
@@ -1594,7 +1613,15 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
         &l->clamped);
   }
   at.inline_offset = l->child_inline_offset;
-  if (!l->child_orthogonal && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
+  if (l->data->wrapper) {
+    /* "The table-root box (not the table-wrapper box) is used when doing baseline vertical alignment." */
+    if (grid) {
+      l->baselines = glay_fragment_baselines(f);
+      l->baselines.first = glay_unit_add(l->baselines.first, at.block_offset, &l->clamped);
+      l->baselines.last = glay_unit_add(l->baselines.last, at.block_offset, &l->clamped);
+    }
+  }
+  else if (!l->child_orthogonal && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
     /* CSS Align 3, 9.1: a block container's first baseline is its first in-flow child's that has one, its last the
        last such child's. An orthogonal child has none in this axis, and one whose block axis runs the other way
        (vertical-lr in vertical-rl) gives none here either. A scroll container's lines are clipped: its
@@ -1702,7 +1729,7 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
     /* `position: relative` moves the fragment from where the flow put it (`at`, which the margins, baselines and in-flow
        reach above are of): the box's own insets, and those of the inline boxes it breaks. */
     GLAY_LogicalOffset moved = at;
-    if (!glay_box_anonymous(l->child)) {
+    if (!glay_box_anonymous(l->child) && !grid) {
       GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
       const GLAY_Box * split = glay__box_split_in(l->child);
       if (split && !l->split_pass) {
@@ -1719,7 +1746,7 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
         (r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, trimmed, o->collapsed_through, error)) !=
             GLAY_OK ||
         (r = mark_split_sticky(l, glay__fragment_builder_child_count(l->builder) - 1, error)) != GLAY_OK ||
-        (!glay_box_anonymous(l->child) &&
+        (!glay_box_anonymous(l->child) && !grid &&
             (r = glay__mark_sticky(l->data->props, l->allocator, glay__block_style_of(l->child), &l->flow, l->content_inline, false, l->builder,
                  glay__fragment_builder_child_count(l->builder) - 1, NULL, &l->clamped, error)) != GLAY_OK)) {
       return r;

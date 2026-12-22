@@ -155,6 +155,7 @@ typedef struct BlockLocal {
   GLAY_Intrinsic child_sizes;
   GLAY_Unit child_automatic; /* and a table's preferred size where its width is `auto` */
   GLAY_TableEdges child_edges; /* and its borders in the collapsed model */
+  GLAY_TableEdges grid_edges;  /* of a wrapper measured: its grid's */
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
   bool flex_sum;           /* measuring a flex container whose main axis is its inline axis: contributions are summed (9.9) */
   bool flex_wrap;          /* and it wraps: its min-content is its largest min-content contribution */
@@ -324,9 +325,37 @@ typedef struct BlockLocal {
   GLAY_OofList oof;
   GLAY_OofSolve solve;
   bool finishing;
+  /* A table wrapper's (table_wrap.c): what its grid read, NULL before it answered; and, for a grid whose height fits the
+     wrapper into a room, the block size of the captions and their margins, which a pass of their own finds (`counting`). */
+  GLAY_Dependencies * grid_deps;
+  GLAY_Unit captions;
+  bool counting, counted;
   GLAY_LayoutOutputs outputs;
   GLAY_LogicalSize size;
 } BlockLocal;
+
+/** Whether what is in the box is laid out as if in its containing block: an anonymous block box, but one of a table. */
+static inline bool glay__block_passed_over(const GLAY_BlockModeData * data, const BlockLocal * l) {
+  return data->anonymous && !data->wrapper && !l->cell;
+}
+
+/** Whether the transforms, the containment and the positioned boxes of `box`'s style are this box's: no anonymous box's, but
+    a table wrapper's, whose style is its table's. */
+static inline bool glay__block_styled(const GLAY_BlockModeData * data, const GLAY_Box * box) {
+  return !data->anonymous || (data->wrapper && !glay_box_anonymous(box));
+}
+
+/* ---- a table wrapper's children (table_wrap.c) ---- */
+
+/** Whether the current child is the grid of the table whose wrapper this is. */
+bool glay__table_wrap_grid(const BlockLocal * l);
+/** The first child to lay out, or the one after the current: the captions above the grid, the grid, those below it. */
+void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first);
+/** Ask for the grid's layout, or for its sizes. */
+void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring);
+/** Take what the grid read into what the wrapper did: `into` is of the wrapper's space. */
+GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps, GLAY_Error * error);
+void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Dependencies * into);
 
 /** The height given an atomic inline of an inter-character annotation, in px: more than any content's. */
 #define COLUMN_EXTENT (1 << 22)

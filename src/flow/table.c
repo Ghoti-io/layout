@@ -1274,7 +1274,10 @@ static GLAY_Result part_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
 
 void glay__table_modes_init(GLAY_TableModes * modes, const GLAY_BlockModeData * base) {
   modes->data = *base;
-  modes->wrapper = (GLAY_Mode){.name = "table wrapper", .step = glay__table_wrap_step, .ctx = &modes->data};
+  modes->wrapper_data = *base;
+  modes->wrapper_data.anonymous = modes->wrapper_data.independent = modes->wrapper_data.wrapper = true;
+  modes->wrapper =
+      (GLAY_Mode){.name = "table wrapper", .step = glay__table_wrap_step, .release = glay__block_release, .ctx = &modes->wrapper_data};
   modes->grid = (GLAY_Mode){.name = "table", .step = grid_step, .release = grid_release, .ctx = &modes->data};
   modes->cell = (GLAY_Mode){.name = "table cell", .step = glay__block_step, .release = glay__block_release, .ctx = &modes->data};
   modes->caption = modes->cell;

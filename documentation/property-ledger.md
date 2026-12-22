@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 274 |
+| implemented | 275 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -258,7 +258,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `break-after` | css-break | layout | 7.B1 | - | refused |  |  |
 | `break-before` | css-break | layout | 7.B1 | - | refused |  |  |
 | `break-inside` | css-break | layout | 7.B3 | - | refused |  |  |
-| `caption-side` | css-tables | layout | 7.T5 | - | refused |  |  |
+| `caption-side` | css-tables | layout | 7.T5 | - | implemented (not-a-length, not-a-length) |  |  |
 | `caret` | css-ui | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `caret-animation` | css-ui | none | - | - |  |  | the caret is the caller's |
 | `caret-color` | css-ui | none | - | - |  | yes | the caret is the caller's |
@@ -353,7 +353,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `cy` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `d` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `direction` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `display` | css-display | layout | 3,6,7.T5 | - | implemented (not-a-length, not-a-length) |  | flex and grid (6); tables, but for their captions (7.T5) |
+| `display` | css-display | layout | 3,6,7.T5 | - | implemented (not-a-length, not-a-length) |  | flex and grid (6); tables (7.T1 to 7.T5) |
 | `dominant-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model: each box's dominant baseline, from layout-inline's baseline tables |
 | `dynamic-range-limit` | css-color-hdr | paint | - | 5b |  | yes |  |
 | `empty-cells` | css-tables | paint | - | 7.PT2 |  |  |  |

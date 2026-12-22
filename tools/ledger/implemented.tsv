@@ -50,6 +50,7 @@ border-top-width	saturate	zero
 bottom	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
+caption-side	not-a-length	not-a-length
 clear	not-a-length	not-a-length
 clip-path	not-a-length	not-a-length
 contain	not-a-length	not-a-length

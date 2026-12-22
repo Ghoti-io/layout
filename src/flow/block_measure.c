@@ -74,6 +74,11 @@ static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
                                       : glay_unit_add(l->acc.min_content, glay_unit_add(c.min_content, gap, &l->clamped), &l->clamped);
     return;
   }
+  if (l->data->wrapper && !glay__table_wrap_grid(l)) {
+    /* A caption asks only that the table be no narrower than its min-content contribution (CSS Tables 3, CAPMIN). */
+    c.max_content = c.min_content;
+    l->captions = glay_unit_max_of(l->captions, c.min_content);
+  }
   l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
   l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
 }
@@ -105,6 +110,17 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   indefinite.value = glay_unit_zero();
   if (!cs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
+  }
+  if (glay__table_wrap_grid(l)) {
+    if (!l->child_sized) {
+      glay__table_wrap_ask(step, l, true);
+      *asked = true;
+      return GLAY_OK;
+    }
+    l->captions = glay_unit_max_of(l->captions, l->child_automatic);
+    l->grid_edges = l->child_edges;
+    contribute(l, l->child_sizes);
+    return GLAY_OK;
   }
   const bool table = glay__table_wrapper(l->child);
   if (glay_box_anonymous(l->child) && !table) {
@@ -420,7 +436,7 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (l->reads_joined) {
     glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   }
-  if (l->data->anonymous && !l->cell) {
+  if (glay__block_passed_over(data, l)) {
     glay_deps_exact(&deps, GLAY_FIELD_CELL_LENGTH, glay_unit_zero());
   }
   if (glay__box_table(glay_step_box(step))->part == GLAY_TABLE_BOX_CELL) {
@@ -457,8 +473,15 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value); /* (its margins) */
     }
   }
+  if (data->wrapper) {
+    glay__table_wrap_reads(l, space, &deps);
+  }
   deps.intrinsic_float = l->intrinsic_float;
   const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
+  if (r == GLAY_OK && data->wrapper) {
+    glay__measure_result_set_table_automatic(*out, l->captions); /* (the grid's own among them) */
+    glay__measure_result_set_table_edges(*out, l->grid_edges);
+  }
   if (r == GLAY_OK && l->grid) {
     glay__measure_result_set_asks(*out, glay__subgrid_asks_ref(glay__grid_asks(l->grid)));
   }
@@ -774,6 +797,9 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     l->child_edges = glay__measure_result_table_edges(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
+    if (glay__table_wrap_grid(l) && (r = glay__table_wrap_keep(l, glay_measure_result_deps(res), error)) != GLAY_OK) {
+      return r;
+    }
   }
   else {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);

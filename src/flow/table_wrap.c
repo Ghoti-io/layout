@@ -21,11 +21,22 @@
 /**
  * @file
  *
- * The table wrapper box: the captions and the grid in it, and the table's parts that are positioned (table_internal.h).
+ * The table wrapper box: the captions and the grid in it (table_internal.h).
  *
- * The grid is as wide as the wrapper, which has no padding or border: those of the table are the grid's. The parent finds
- * that width (flow_internal.h, glay__table_inline_size()), so a wrapper is laid out in the parents that do, and refused
- * by name in the others. Captions are not laid out yet.
+ * "The table wrapper box is a block container" (CSS Tables 3, "Table structure"), so block.c lays it out, with what is here:
+ * which child comes next, and what the grid is told. The wrapper has no padding, border or size of its own, since those of
+ * the table are the grid's; the transforms, the containment and the positioned boxes of the table's style are the
+ * wrapper's; and its offsets are what its parent places the wrapper by, so nothing moves the grid in it.
+ *
+ * - The captions above the grid come first, in the order of the tree, then the grid, then those below it ("in all cases,
+ *   they are in tree order"). The sides are those of the table's block axis, whatever a caption's own writing mode is.
+ * - The parent finds the wrapper's width from its sizes (flow_internal.h, glay__table_inline_size()), which the captions'
+ *   min-content contributions are in; the grid is as wide as the wrapper, and the captions are block-level boxes in it.
+ * - The table's `height` is the grid's, and the captions come on top; but a height that fits the table into its containing
+ *   block fits the wrapper, so the grid has what the captions leave. Their block size is then found first, in a pass of
+ *   their own.
+ *
+ * A wrapper is refused by name in the parents that do not find its width.
  */
 
 #include "../core/box_internal.h"
@@ -46,112 +57,128 @@ static bool placed(const GLAY_BlockModeData * data, const GLAY_Box * box) {
       !((const GLAY_BlockModeData *)m->ctx)->grid && !glay__box_floats(box) && !glay__inline_atomic(data->inl, box);
 }
 
-static GLAY_Result answer(const GLAY_BlockModeData * data, GLAY_ModeStep * step, const GLAY_LayoutResult * grid, GLAY_Error * error) {
-  const GLAY_Allocator * a = glay_step_allocator(step);
-  const GLAY_Box * box = glay_step_box(step);
-  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(grid);
-  GLAY_Fragment * inner = (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(grid));
-  const GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(box));
-  const GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
-  GLAY_LayoutOutputs outputs = *o;
-  GLAY_LayoutRefusal * refusals = NULL;
-  size_t count = 0, capacity = 0;
-  GLAY_OutOfFlow * escaped = NULL;
-  GLAY_OofList oof = {NULL, 0, 0};
-  GLAY_FragmentBuilder * builder = NULL;
-  GLAY_Fragment * fragment = NULL;
-  GLAY_LayoutResult * out = NULL;
-  const GLAY_LogicalSize size = glay_fragment_size_in(inner, &flow);
-  bool clamped = glay_fragment_clamped(inner), absolute = false, fixed = false;
-  GLAY_Result r = GLAY_OK;
-  for (size_t i = 0; r == GLAY_OK && i < o->refusal_count; i++) {
-    r = glay__block_refusal_keep(a, &refusals, &count, &capacity, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step,
-        error);
+static bool below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
+  return glay__is_keyword(gmark_css_computed_root(glay__block_style_of(caption), props->caption_side), "bottom");
+}
+
+bool glay__table_wrap_grid(const BlockLocal * l) {
+  return l->data->wrapper && l->child && glay__box_table(l->child)->part == GLAY_TABLE_BOX_GRID;
+}
+
+/* Whether the grid's height is what a room leaves: the table's `height`, `min-height` or `max-height` stretches. */
+static bool fits(const BlockLocal * l, const GLAY_ConstraintSpace * space) {
+  const GLAY_Size * room = l->orthogonal ? &space->available_inline : &space->available_block;
+  if (glay_box_anonymous(l->box) || room->kind != GLAY_SIZE_DEFINITE) {
+    return false;
   }
-  for (const GLAY_Box * k = glay_box_next_sibling(glay_box_first_child(box)); r == GLAY_OK && k; k = glay_box_next_sibling(k)) {
-    r = glay__block_refusal_keep(a, &refusals, &count, &capacity, k, "layout of the caption of a table", "7.T5", error);
-  }
-  if (r == GLAY_OK && o->out_of_flow_count) {
-    glay__oof_contains(data->props, box, false, &absolute, &fixed);
-    if (absolute || fixed) {
-      r = glay__block_refusal_keep(a, &refusals, &count, &capacity, box, "a table that contains positioned boxes", "7.T5", error);
+  for (int i = 0; i < 3; i++) {
+    GLAY_SizeValue size;
+    const GMARK_CSS_Property_Id property = glay__axis_property(l->data->props, &l->flow, false, i);
+    if (glay__box_read_size(l->box, glay__block_style_of(l->box), property, &size, NULL) == GLAY_OK && glay__size_is_stretch(size.kind)) {
+      return true;
     }
   }
-  if (r == GLAY_OK && glay__box_abspos(box)) {
-    r = glay__block_refusal_keep(a, &refusals, &count, &capacity, box, "layout of an absolutely positioned table", "7.T5", error);
+  return false;
+}
+
+void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first) {
+  const GLAY_FlowProps * props = l->data->props;
+  const GLAY_Box * grid = glay_box_first_child(l->box);
+  const GLAY_Box * b = first || glay__table_wrap_grid(l) ? glay_box_next_sibling(grid) : glay_box_next_sibling(l->child);
+  bool under = !first && (glay__table_wrap_grid(l) || below(props, l->child));
+  if (first && b && !l->counted) {
+    l->counting = fits(l, glay_step_space(step));
   }
-  else if (r == GLAY_OK && !placed(data, box)) {
-    r = glay__block_refusal_keep(a, &refusals, &count, &capacity, box, "layout of a table that is not a block in flow", "7.T6",
-        error);
+  for (;;) {
+    while (b && below(props, b) != under) {
+      b = glay_box_next_sibling(b);
+    }
+    if (b || under) {
+      break;
+    }
+    if (!l->counting) {
+      b = grid;
+      break;
+    }
+    /* No margins meet across the grid. */
+    l->pos = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
+    l->strut = (GLAY_MarginStrut){0};
+    under = true;
+    b = glay_box_next_sibling(grid);
   }
-  if (r == GLAY_OK && data->quirks) {
-    r = glay__block_refusal_keep(a, &refusals, &count, &capacity, box, "a table in quirks mode", "7.T6", error);
+  l->child = b;
+  if (!b && l->counting) {
+    l->captions = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
   }
-  if (r == GLAY_OK && (r = glay_fragment_builder_create(a, box, &flow, &builder, error)) == GLAY_OK &&
-      (r = glay__oof_take(a, &oof, grid, &flow, 0, &clamped, error)) == GLAY_OK &&
-      (r = glay_fragment_builder_set_size(builder, size, error)) == GLAY_OK &&
-      (r = glay_fragment_builder_add_child(builder, inner, at, error)) == GLAY_OK &&
-      (r = glay__table_set_transforms(data->props, box, &flow, size, builder, &clamped, error)) == GLAY_OK &&
-      (r = glay__oof_outputs(a, &oof, builder, &escaped, &outputs.out_of_flow_count, &clamped, error)) == GLAY_OK) {
-    /* "The table-root box (not the table-wrapper box) is used when doing baseline vertical alignment." */
-    glay_fragment_builder_set_baselines(builder, glay_fragment_baselines(inner));
-    glay_fragment_builder_set_clamped(builder, clamped);
-    r = glay_fragment_builder_finish(builder, &fragment, error);
-    builder = NULL;
+}
+
+void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) {
+  /* It is the grid that reads the table's sizes, against the space the wrapper was given. */
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  if (measuring) {
+    *glay_step_state(step) = 2;
+    l->child_space = *space;
+    glay_step_measure(step, l->child, &l->child_space);
+    return;
   }
-  if (r == GLAY_OK) {
-    outputs.out_of_flow = escaped;
-    outputs.refusals = refusals;
-    outputs.refusal_count = count;
-    /* It read what the grid read, of the same space. */
-    r = glay_layout_result_create(a, fragment, &outputs, glay_layout_result_deps(grid), glay_step_space(step), &out, error);
-    glay_fragment_unref(fragment);
+  l->child_orthogonal = false;
+  l->child_margin_start = l->child_margin_end = l->child_margin_inline_end = glay_unit_zero();
+  l->child_used_start = l->child_used_end = l->child_inline_offset = glay_unit_zero();
+  glay__block_child_floats(l);
+  l->child_space = *space;
+  if (l->counted) {
+    GLAY_Size * room = l->orthogonal ? &l->child_space.available_inline : &l->child_space.available_block;
+    room->value = glay_unit_max_of(glay_unit_sub(room->value, l->captions, &l->clamped), glay_unit_zero());
   }
-  if (builder) {
-    glay_fragment_builder_discard(builder);
+  glay_step_layout(step, l->child, &l->child_space);
+}
+
+GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps, GLAY_Error * error) {
+  if (!l->grid_deps && !(l->grid_deps = (GLAY_Dependencies *)l->allocator->calloc_fn(l->allocator->ctx, 1, sizeof *l->grid_deps))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory laying out a table", NULL);
   }
-  glay__oof_free(a, &oof);
-  if (escaped) {
-    a->free_fn(a->ctx, escaped);
+  *l->grid_deps = *deps;
+  return GLAY_OK;
+}
+
+void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Dependencies * into) {
+  const GLAY_SpaceField room = l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK;
+  GLAY_Dependencies read;
+  if (!l->grid_deps) {
+    return;
   }
-  if (refusals) {
-    a->free_fn(a->ctx, refusals);
+  read = *l->grid_deps;
+  if (l->counted) {
+    /* It was given less room than the wrapper. */
+    read.fields &= ~(1u << (unsigned)room);
+    glay_deps_exact(&read, room, l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
-  if (r == GLAY_OK) {
-    glay_step_answer_layout(step, out);
+  glay_deps_merge(into, &read);
+}
+
+/* What is not laid out yet of a table. */
+static GLAY_Result refuse(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  BlockLocal * l = (BlockLocal *)*glay_step_local(step);
+  const GLAY_Box * box = glay_step_box(step);
+  GLAY_Result r = GLAY_OK;
+  if (glay__box_abspos(box)) {
+    r = glay__block_refusal_add(a, l, box, "layout of an absolutely positioned table", "7.T5", error);
   }
-  return r;
+  else if (!placed(data, box)) {
+    r = glay__block_refusal_add(a, l, box, "layout of a table that is not a block in flow", "7.T6", error);
+  }
+  return r == GLAY_OK && data->quirks ? glay__block_refusal_add(a, l, box, "a table in quirks mode", "7.T6", error) : r;
 }
 
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  const GLAY_Box * grid = glay_box_first_child(glay_step_box(step));
-  const bool measuring = glay_step_op(step) == GLAY_OP_MEASURE;
-  uint32_t * state = glay_step_state(step);
-  if (*state == 0) {
-    *state = 1;
-    if (measuring) {
-      glay_step_measure(step, grid, glay_step_space(step));
-    }
-    else if (glay_step_op(step) == GLAY_OP_LAYOUT) {
-      glay_step_layout(step, grid, glay_step_space(step));
-    }
-    else {
-      return glay__monolith_resume(step, error);
-    }
-    return GLAY_OK;
+  const bool layout = glay_step_op(step) == GLAY_OP_LAYOUT;
+  GLAY_Result r;
+  if (!layout && glay_step_op(step) != GLAY_OP_MEASURE) {
+    return glay__monolith_resume(step, error);
   }
-  if (measuring) {
-    const GLAY_MeasureResult * res = glay_step_child_measure(step);
-    if (!res) {
-      glay__error_set(error, GLAY_ERR_INTERNAL, "A table answered a measure with no sizes", NULL);
-      return GLAY_ERR_INTERNAL;
-    }
-    glay_step_answer_measure(step, glay_measure_result_ref((GLAY_MeasureResult *)glay__mutable(res)));
-    return GLAY_OK;
+  if (layout && *glay_step_local(step) && (r = refuse((const GLAY_BlockModeData *)mode->ctx, step, error)) != GLAY_OK) {
+    return r;
   }
-  if (!glay_step_child_layout(step)) {
-    glay__error_set(error, GLAY_ERR_INTERNAL, "A table answered with no layout", NULL);
-    return GLAY_ERR_INTERNAL;
-  }
-  return answer((const GLAY_BlockModeData *)mode->ctx, step, glay_step_child_layout(step), error);
+  return glay__block_step(mode, step, error);
 }

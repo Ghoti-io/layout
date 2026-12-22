@@ -42,6 +42,12 @@ TEST(TableRows, OneThingAtATime) {
   compare_file("tests/data/tables/heights.txt", kSheet, false, 1690);
 }
 
+// The captions: the widths they ask of the table and have in it, their margins and heights, the side of the grid they are on in
+// every writing mode, their own writing mode, and their offsets.
+TEST(TableRows, Captions) {
+  compare_file("tests/data/tables/captions.txt", kSheet, false, 860);
+}
+
 // Many things at once (GLAY_ROWS names another file of such tables, and GLAY_ROWS_VERTICAL says they are vertical).
 TEST(TableRows, ManyTables) {
   if (const char * other = std::getenv("GLAY_ROWS")) {
@@ -59,7 +65,7 @@ TEST(TableRows, RefusesWhatIsNotBuilt) {
            {"<table><tr><td style='position:relative'>x<b style='position:absolute'></b></table>", ""},
            {"<table><tr style='position:sticky;top:0'><td>x</table>", "a sticky part of a table (7.T5)"},
            {"<table><thead style='position:sticky;top:0'><tr><td>x</table>", "a sticky part of a table (7.T5)"},
-           {"<table style='position:relative'><tr><td>x<b style='position:absolute'></b></table>", "a table that contains positioned boxes (7.T5)"},
+           {"<table style='position:relative'><tr><td>x<b style='position:absolute'></b></table>", ""},
            {"<table><tr style='position:relative'><td>x<b style='position:absolute'></b></table>",
                "a part of a table that contains positioned boxes (7.T5)"},
            {"<table><tbody style='transform:scale(2)'><tr><td>x<b style='position:absolute'></b></table>",
@@ -170,7 +176,9 @@ TEST(TableRows, EveryAllocationMayFail) {
   Page page("<table style='height:200px;border-spacing:3px'><colgroup><col><tbody style='height:50%'><tr style='height:20%'><td rowspan=2 "
             "style='vertical-align:middle'><i style='height:50%'></i><td style='vertical-align:baseline'>x<tr><td style='vertical-align:"
             "baseline;height:20%'><table style='height:100%'><tr><td style='vertical-align:bottom'>x</table><tfoot><tr style='transform:"
-            "scale(2)'><td style='position:relative;overflow:hidden'><b style='position:absolute'></b></table>", kSheet);
+            "scale(2)'><td style='position:relative;overflow:hidden'><b style='position:absolute'></b></table><table style='height:stretch;"
+            "position:relative'><caption style='position:relative'><b style='position:absolute'></b>x<caption style='caption-side:bottom'>"
+            "x<tr><td>x</table>", kSheet);
   long made = 0, kept = 0;
   for (long at = 0;; at++) {
     Budget b;
@@ -215,15 +223,16 @@ TEST(TableRows, EditsEqualScratch) {
       "vertical-align:baseline", "vertical-align:middle", "vertical-align:bottom;height:20%", "border-spacing:7px 3px", "border:4px solid",
       "box-sizing:border-box;height:100px;padding:8px 0", "height:calc(10% + 20px)", "display:none", "overflow:auto;height:50%",
       "writing-mode:vertical-rl", "height:100%", "vertical-align:baseline;padding-top:20px", "position:relative;top:5px",
-      "visibility:hidden", "font-size:30px;line-height:40px"};
-  Page live("<div id=o style='height:400px'><div id=w><table id=t><colgroup id=g><col id=c><col></colgroup><thead id=y><tr id=r><td id=a>"
+      "visibility:hidden", "font-size:30px;line-height:40px", "caption-side:bottom", "caption-side:top;margin:5px auto;width:50px",
+      "height:stretch", "min-height:stretch;margin:4px"};
+  Page live("<div id=o style='height:400px'><div id=w><table id=t><caption id=u>x<caption id=v>xx x</caption><colgroup id=g><col id=c><col></colgroup><thead id=y><tr id=r><td id=a>"
             "<i id=i style='height:40px'></i><td id=b rowspan=2><b id=j></b>x</thead><tbody id=z><tr id=q><td id=k>x<td><tr><td id=d colspan=2>"
             "<table id=n><tr id=m><td id=e><i style='height:50%'></i><td id=f>x</table><td id=h rowspan=0>x</table></div></div>", kSheet);
-  const char * ids[] = {"#o", "#w", "#t", "#g", "#c", "#y", "#r", "#a", "#i", "#b", "#j", "#z", "#q", "#k", "#d", "#n", "#m", "#e", "#f", "#h"};
+  const char * ids[] = {"#o", "#w", "#t", "#u", "#v", "#g", "#c", "#y", "#r", "#a", "#i", "#b", "#j", "#z", "#q", "#k", "#d", "#n", "#m", "#e", "#f", "#h"};
   Laid inc(live);
   size_t moved = 0;
   std::string was = placed(live, inc);
-  for (int step = 0; step < 200; step++) {
+  for (int step = 0; step < 300; step++) {
     GMARK_Tree_Node * e = live.el(ids[rnd() % (sizeof ids / sizeof *ids)]);
     const std::string style = styles[rnd() % (sizeof styles / sizeof *styles)];
     ASSERT_EQ(gmark_tree_element_set_attribute(e, nullptr, nullptr, "style", style.data(), style.size()), GMARK_TREE_OK);
@@ -239,7 +248,7 @@ TEST(TableRows, EditsEqualScratch) {
     moved += got != was;
     was = got;
   }
-  EXPECT_GT(moved, 80u);
+  EXPECT_GT(moved, 120u);
 }
 
 int main(int argc, char ** argv) {

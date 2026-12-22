@@ -133,8 +133,8 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
-  std::vector<std::string> r = refused("caption-side: bottom; break-inside: avoid");
-  EXPECT_TRUE(has(r, "caption-side"));
+  std::vector<std::string> r = refused("orphans: 3; break-inside: avoid");
+  EXPECT_TRUE(has(r, "orphans"));
   EXPECT_TRUE(has(r, "break-inside"));
   EXPECT_FALSE(has(r, "break-before"));
   EXPECT_TRUE(has(refused("fit-tolerance: 10px"), "fit-tolerance"));
@@ -151,7 +151,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("width: auto").empty());
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
-  EXPECT_TRUE(refused("caption-side: top; break-inside: auto").empty());
+  EXPECT_TRUE(refused("orphans: 2; break-inside: auto").empty());
   EXPECT_TRUE(refused("wrap-flow: auto; fit-tolerance: normal").empty());
   EXPECT_TRUE(refused("zoom: 1").empty());
 }
@@ -259,7 +259,7 @@ struct Fake {
   int shape = 0;
   int r = 0, c = 0, s = 0, x = 0;
   std::string decls(const void * n) const {
-    return n == &r ? "break-inside: avoid" : n == &c ? "caption-side: bottom" : "wrap-flow: both";
+    return n == &r ? "break-inside: avoid" : n == &c ? "orphans: 3" : "wrap-flow: both";
   }
 };
 GLAY_Node fake_root(void * u) { return &static_cast<Fake *>(u)->r; }
@@ -305,7 +305,7 @@ TEST(Refusal, TheWalkNeverLeavesTheRoot) {
     std::vector<std::string> got;
     ASSERT_EQ(glay_refusal_check_tree(styles().check(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
     // R, then C; never S's float.
-    EXPECT_EQ(got, (std::vector<std::string>{"break-inside", "caption-side"})) << shape;
+    EXPECT_EQ(got, (std::vector<std::string>{"break-inside", "orphans"})) << shape;
   }
 }
 

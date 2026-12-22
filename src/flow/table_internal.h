@@ -49,6 +49,7 @@ extern "C" {
 /** The modes of a table's boxes. A layout context holds one of these. */
 typedef struct GLAY_TableModes {
   GLAY_BlockModeData data; ///< What the modes point to: the properties, inline layout's data and the document's quirks.
+  GLAY_BlockModeData wrapper_data;
   GLAY_Mode wrapper;       ///< The table wrapper box (table_wrap.c).
   GLAY_Mode grid;          ///< The table grid box (table.c), which lays out and places every part.
   GLAY_Mode cell;          ///< A cell: a block container with an independent formatting context, as a caption is.

@@ -960,7 +960,7 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
 // fit-tolerance is out of scope, so it stays refused as the slices build the rest.
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{fit-tolerance:1px} #d{fit-tolerance:2px} #a::before{content:'x';fit-tolerance:3px} "
-    "#h{caption-side:bottom} head,body{caption-side:top} #a::first-line{fit-tolerance:4px}</style></head>"
+    "#h{orphans:3} head,body{orphans:2} #a::first-line{fit-tolerance:4px}</style></head>"
     "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='fit-tolerance:5px'></i></body></html>";
 } // namespace
 
@@ -975,10 +975,10 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
       << (e.field ? e.field : "");
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  // The root, then its ::first-letter and ::first-line, which inherit its caption-side (a's are not asked: a's display is
+  // The root, then its ::first-letter and ::first-line, which inherit its orphans (a's are not asked: a's display is
   // initial, so it is no block container; fit-tolerance does not apply to ::first-line), a's ::before, then c below
   // b, then d after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h caption-side", "h::first-letter caption-side", "h::first-line caption-side",
+  std::vector<std::string> want = {"h orphans", "h::first-letter orphans", "h::first-line orphans",
       "a::before fit-tolerance", "c fit-tolerance", "d fit-tolerance", "e fit-tolerance"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
