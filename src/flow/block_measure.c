@@ -619,7 +619,6 @@ GLAY_Result glay__block_grid_input(const GLAY_BlockModeData * data, GLAY_ModeSte
   in->flow = l->flow;
   in->content_inline = measuring ? glay_unit_zero() : l->content_inline;
   in->inline_indefinite = measuring;
-  in->content_inline_size = glay_step_space(step)->content_inline;
   in->pb_inline = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   in->content_block = &l->content_block;

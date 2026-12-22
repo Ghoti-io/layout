@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-baseline-cycle-columns</title>
+<meta name="spec" content="css-grid-2 #row-align; css-align-3 #baseline-values">
+<meta name="assert" content="An item whose width depends on a column sized from its items is aligned by its baseline where it has one of its own along the columns, and has its fallback alignment where it has none, as both pinned browsers have it; a flexible column is such a column in a container of definite width too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g{display:grid;grid-template-rows:20px 40px;margin:0 0 2px 50px} .v{writing-mode:vertical-rl} .big{font-size:40px}
+</style>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c1 style="width:50%;">X</div><div class="v big" id=c2>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c5 style="width:50%;writing-mode:horizontal-tb">X</div><div class="v big" id=c6>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c7 style="width:50%;overflow:hidden">X</div><div class="v big" id=c8>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c9 style="width:200%;">X</div><div class="v big" id=c10>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c13 style="width:200%;writing-mode:horizontal-tb">X</div><div class="v big" id=c14>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c15 style="width:200%;overflow:hidden">X</div><div class="v big" id=c16>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c17 style="min-width:50%;">X</div><div class="v big" id=c18>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c21 style="min-width:50%;writing-mode:horizontal-tb">X</div><div class="v big" id=c22>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c23 style="min-width:50%;overflow:hidden">X</div><div class="v big" id=c24>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c25 style="max-width:50%;">X</div><div class="v big" id=c26>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c29 style="max-width:50%;writing-mode:horizontal-tb">X</div><div class="v big" id=c30>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c31 style="max-width:50%;overflow:hidden">X</div><div class="v big" id=c32>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c33 style="width:calc(10px + 20%);">X</div><div class="v big" id=c34>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c37 style="width:calc(10px + 20%);writing-mode:horizontal-tb">X</div><div class="v big" id=c38>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c39 style="width:calc(10px + 20%);overflow:hidden">X</div><div class="v big" id=c40>X</div></div>
+<div class=g style="width:200px;justify-content:start;grid-template-columns:1fr;justify-items:baseline"><div class=v id=c45 style="padding-left:20%;writing-mode:horizontal-tb">X</div><div class="v big" id=c46>X</div></div>

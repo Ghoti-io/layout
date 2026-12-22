@@ -256,7 +256,6 @@ typedef struct GLAY_GridInput {
   const GLAY_Box * box;
   GMARK_CSS_Flow flow;
   GLAY_Unit content_inline;        ///< The content inline size (zero while it is being found, `inline_indefinite`).
-  bool content_inline_size;        ///< It was found from the content, where `auto` (::GLAY_ConstraintSpace::content_inline).
   bool inline_indefinite;
   const GLAY_Size * content_block; ///< The content block size where it is definite or imposed, or indefinite.
   const GLAY_Size * containing_inline; ///< While measuring: what a percentage of the grid's inline size is of.
@@ -286,8 +285,6 @@ size_t glay__grid_count(const GLAY_Grid * state);
 void glay__grid_item(const GLAY_Grid * state, size_t index, GLAY_FlexPlaced * out);
 /** Item `index`'s grid area in the content box, its containing block. */
 void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_LogicalRect * area);
-/** Whether the layout depended on `content_inline_size`. */
-bool glay__grid_reads_content_inline(const GLAY_Grid * state);
 /** The containing block of the absolutely positioned `box` (CSS Grid 2, #abspos-items): `*cb`, the grid container's padding
     box, is narrowed to the lines its placement properties name. `content` is the content box's origin in the same
     coordinates. False when a line is no value of the property's. */

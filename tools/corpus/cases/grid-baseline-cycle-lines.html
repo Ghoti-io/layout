@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-baseline-cycle-lines</title>
+<meta name="spec" content="css-grid-2 #row-align; css-align-3 #baseline-values">
+<meta name="assert" content="The baseline of an item in a cycle along the columns is that of its first or last line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g{display:grid;width:200px;justify-content:start;grid-template-columns:auto;grid-template-rows:40px 40px;margin:0 0 2px 50px} .v{writing-mode:vertical-rl} .big{font-size:40px} p{margin:0 5px}
+</style>
+<div class=g style="justify-items:baseline"><div id=d1 class=v style="width:50%"><br>X</div><div class="v big" id=d2>X</div></div>
+<div class=g style="justify-items:baseline"><div id=d3 class=v style="width:50%"><br>X</div><div class="v big" id=d4 style="writing-mode:vertical-lr">X</div></div>
+<div class=g style="justify-items:last baseline"><div id=d5 class=v style="width:50%"><br>X</div><div class="v big" id=d6>X</div></div>
+<div class=g style="justify-items:last baseline"><div id=d7 class=v style="width:50%"><br>X</div><div class="v big" id=d8 style="writing-mode:vertical-lr">X</div></div>

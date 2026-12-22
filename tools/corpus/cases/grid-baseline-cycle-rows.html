@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-baseline-cycle-rows</title>
+<meta name="spec" content="css-grid-2 #row-align; css-align-3 #baseline-values">
+<meta name="assert" content="An item whose height depends on a flexible row is aligned by its baseline only where it has one of its own, in a container of definite height too, and stretch is such a height, as both pinned browsers have it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.o{height:140px;float:left;width:90px;padding-top:30px} .g{display:grid;grid-template-columns:20px 40px} .big{font-size:40px}
+</style>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c1 style="height:50%;">X</div><div class=big id=c2>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c3 style="height:50%;"></div><div class=big id=c4>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c5 style="height:50%;writing-mode:vertical-rl">X</div><div class=big id=c6>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c7 style="height:50%;overflow:hidden">X</div><div class=big id=c8>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c9 style="height:200%;">X</div><div class=big id=c10>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c11 style="height:200%;"></div><div class=big id=c12>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c13 style="height:200%;writing-mode:vertical-rl">X</div><div class=big id=c14>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c15 style="height:200%;overflow:hidden">X</div><div class=big id=c16>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c17 style="min-height:50%;">X</div><div class=big id=c18>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c19 style="min-height:50%;"></div><div class=big id=c20>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c21 style="min-height:50%;writing-mode:vertical-rl">X</div><div class=big id=c22>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c23 style="min-height:50%;overflow:hidden">X</div><div class=big id=c24>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c25 style="max-height:50%;">X</div><div class=big id=c26>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c27 style="max-height:50%;"></div><div class=big id=c28>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c29 style="max-height:50%;writing-mode:vertical-rl">X</div><div class=big id=c30>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c31 style="max-height:50%;overflow:hidden">X</div><div class=big id=c32>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c33 style="height:calc(10px + 20%);">X</div><div class=big id=c34>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c35 style="height:calc(10px + 20%);"></div><div class=big id=c36>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c37 style="height:calc(10px + 20%);writing-mode:vertical-rl">X</div><div class=big id=c38>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c39 style="height:calc(10px + 20%);overflow:hidden">X</div><div class=big id=c40>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c49 style="padding-top:20%;">X</div><div class=big id=c50>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c51 style="padding-top:20%;"></div><div class=big id=c52>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c53 style="padding-top:20%;writing-mode:vertical-rl">X</div><div class=big id=c54>X</div></div></div>
+<div class=o><div class=g style="height:90px;align-content:start;grid-template-rows:1fr;align-items:baseline"><div id=c55 style="padding-top:20%;overflow:hidden">X</div><div class=big id=c56>X</div></div></div>

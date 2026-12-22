@@ -5728,7 +5728,7 @@ that row in grid order with a baseline (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
-**Five places the text is not followed**, because every browser does otherwise:
+**Six places the text is not followed**, because every browser does otherwise:
 
 * Flexible rows of an automatic height are sized as CSS Grid 2, 12.7 says, which
   gives the height, and then once more with that height as the available space.
@@ -5744,12 +5744,18 @@ the text is followed).
   self-alignment applies.
 * `align-content: last baseline` on a grid container leaves the tracks at the
   start. Its fallback alignment is `safe end`.
-* An item whose block size is a percentage of a row sized from its items is aligned
-  by its baseline where it has one of its own. By the text (`#column-align`) it
-  takes no part and has its fallback alignment, which holds here where the
-  baseline would be synthesized from its box (a replaced, an empty or an
-  orthogonal item), for the same item in a column, and for baseline alignment of
-  its content.
+* An item whose size along an axis depends on a track sized from its items (a
+  percentage, a calculation, `stretch`, or percentage padding along the columns)
+  is aligned by its baseline there where it has one of its own. By the text
+  (`#row-align`, `#column-align`) it takes no part and has its fallback alignment,
+  which holds here where the baseline would be synthesized from its box (a
+  replaced or an empty item, or one whose lines run along that axis) and for
+  baseline alignment of its content along the rows. A flexible track is such a
+  track in a container of definite size too, where the text asks for an indefinite
+  one.
+* An item alone in its baseline-sharing group along the columns is at the group's
+  edge of its area, also where it overflows it. The text gives it a safe
+  self-alignment, on its own start side.
 
 In how items that span several tracks size them (12.5) the text is followed where
 browsers have not caught up: under a max-content constraint `auto` minimums are
@@ -5780,7 +5786,7 @@ line-left edge in a horizontal container, the center in a vertical one, and
 under sideways text the edge at the inline end (in `sideways-lr` Firefox takes
 the other edge). A vertical item has baselines of its own along that axis and
 is aligned by them, in the group of the side its own block start is on. One
-alone in its column's group has its fallback alignment.
+alone in its column's group is at the group's edge.
 
 `align-content: baseline` on items that share a row (CSS Box Alignment 3, 9.3)
 aligns their content, with that of items aligned themselves: what an item's
@@ -5856,9 +5862,7 @@ grid without its items; the items are then laid out in tracks they do size.
 *Baselines across the columns.* Vertical items that share a column by
 `justify-self: baseline` stay aligned where they are wider than it, over its start
 edge if that is where their baselines put them, as both pinned browsers have it;
-the text does not say whether the safe fallback alignment is of the group. An item
-whose width depends on a column sized from its items takes no part and has its
-fallback alignment (`#row-align`), against both browsers.
+the text does not say whether the safe fallback alignment is of the group.
 
 *Sticky items* move through the container's content box, as both pinned browsers
 have it, a subgrid's item through the subgrid's. The text holds them in their

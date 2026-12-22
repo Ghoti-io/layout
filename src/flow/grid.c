@@ -58,6 +58,7 @@ typedef struct GridItem {
   bool percent_block;          /* its block size reads a percentage of the area; */
   bool percent_inline;         /* its inline size does; */
   bool cyclic_block;           /* its rows are sized from their items and its block size from them; */
+  bool cyclic_inline;          /* its columns are, and its inline size; */
   bool ortho;                  /* its inline axis is the container's block axis (CSS Writing Modes 4, 7.3); */
   bool replaced;               /* a replaced element, sized by glay__replaced_size() and not stretched by `normal` */
   bool has_ratio;              /* a non-replaced box with a preferred aspect ratio, which `normal` does not stretch in */
@@ -140,10 +141,8 @@ struct GLAY_Grid {
   bool collected;             /* which was all a layout was asked for */
   /* The side of a grid that has subgrids. */
   bool mixed;                 /* an item is one */
-  bool indefinite[2];         /* the container's size along the axis is, as flexible tracks' baseline cycles take it */
   GLAY_SubgridNames * names[2];
   GLAY_SubgridTracks * made[2][2]; /* by axis, and whether they are sized */
-  bool reads_content_inline; /* whether the container's own inline size is its content's decided something */
   const char * refused, * step;
   GLAY_ConstraintSpace space;
 };
@@ -189,10 +188,6 @@ bool glay__grid_reads_subgrid(const GLAY_Grid * g) {
 
 GLAY_SubgridAsks * glay__grid_asks(const GLAY_Grid * g) {
   return g->answer;
-}
-
-bool glay__grid_reads_content_inline(const GLAY_Grid * g) {
-  return g->reads_content_inline;
 }
 
 static const GMARK_CSS_Value * computed(const GLAY_Box * box, GMARK_CSS_Property_Id id) {
@@ -526,6 +521,10 @@ static void read_column_base(const GLAY_GridInput * in, GridItem * it, const GLA
     return;
   }
   it->column_based = it->shares_last ? b.has_last : b.has_first;
+  if (it->cyclic_inline && !it->column_based) {
+    it->shares = 0; /* a baseline synthesized from a size that depends on the columns: its fallback alignment */
+    return;
+  }
   it->column_base = glay_unit_to_raw(it->shares_last ? b.last : b.first);
   if (glay__scroll_overflow(in->props, (const GMARK_CSS_Computed_Style *)glay_box_style(it->box), &in->flow, true)) {
     const int64_t size = glay_unit_to_raw(glay_fragment_size_in(f, &in->flow).inline_size);
@@ -1335,6 +1334,7 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
   }
   const bool aligned[2] = {it->self[0].kind == GLAY_AK_BASELINE || it->self[0].kind == GLAY_AK_LAST_BASELINE,
       it->baseline || content_baseline(in, it)};
+  it->percent_inline = aligned[0] && glay__inline_padding_needs_basis(p, style, &in->flow);
   for (int which = 0; which < 6; which++) {
     GLAY_SizeValue sv;
     GLAY_Unit v;
@@ -1349,28 +1349,10 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
     if (r != GLAY_OK) {
       return r;
     }
-    *percent = *percent || !resolved || sv.calc;
+    *percent = *percent || !resolved || sv.calc || sv.kind == GLAY_SV_STRETCH;
   }
   it->baseline = it->baseline && !it->auto_margin[2] && !it->auto_margin[3];
   return GLAY_OK;
-}
-
-/* Whether the container's inline size is found from its content. One laid out has the size that was found, and what the
-   finding made of a cycle still holds ("if a cycle exists, it exists"). */
-static GLAY_Result content_sized(GLAY_Grid * g, const GLAY_GridInput * in, bool * out, GLAY_Error * error) {
-  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
-  GLAY_SizeValue sv;
-  *out = in->inline_indefinite;
-  if (*out || glay_box_anonymous(in->box)) {
-    return GLAY_OK;
-  }
-  GLAY_Result r = glay__box_read_size(in->box, style, glay__axis_property(in->props, &in->flow, true, 0), &sv, error);
-  if (r == GLAY_OK) {
-    g->reads_content_inline = sv.kind == GLAY_SV_AUTO;
-    *out = sv.kind == GLAY_SV_AUTO ? in->content_inline_size
-                                   : !sv.calc && sv.kind != GLAY_SV_LENGTH && sv.kind != GLAY_SV_STRETCH;
-  }
-  return r;
 }
 
 /* Whether track `t` counts as intrinsically sized for a baseline cycle. */
@@ -1379,25 +1361,17 @@ static bool sized_by_items(const GLAY_Grid * g, int x, uint32_t t) {
   if (g->sub[x]) {
     return glay__subgrid_track(&g->parent->axis[x], t)->intrinsic;
   }
-  return !track->collapsed && (track->max_kind == GLAY_BREADTH_FLEX ? g->indefinite[x]
-                                                                    : track->min_kind != GLAY_BREADTH_LENGTH || track->fit_content ||
-                                                                          track->max_kind != GLAY_BREADTH_LENGTH);
+  return !track->collapsed && (track->min_kind != GLAY_BREADTH_LENGTH || track->fit_content || track->max_kind != GLAY_BREADTH_LENGTH);
 }
 
 /* CSS Grid 2, #row-align and #column-align: an item whose size along axis `x` depends on a track whose size depends on the
-   items takes no part in baseline alignment there, and has its fallback alignment. Read once, with the axis's sizing
-   functions resolved. */
-static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, int x, GLAY_Error * error) {
+   items takes no part in baseline alignment there, and has its fallback alignment. Both pinned browsers align one that has a
+   baseline of its own all the same, which base_distances() and read_column_base() see once it is laid out; and they take
+   flexible tracks as such whether or not the container has a definite size. Read once, with the axis's sizing functions
+   resolved. */
+static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, int x, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const uint32_t n = g->extent.tracks[x];
-  bool indefinite = in->content_block->kind != GLAY_SIZE_DEFINITE;
-  if (!x) {
-    const GLAY_Result r = content_sized(g, in, &indefinite, error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-  }
-  g->indefinite[x] = indefinite;
   uint32_t * before = (uint32_t *)a->calloc_fn(a->ctx, (size_t)n + 1, sizeof *before);
   if (!before) {
     return grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
@@ -1410,12 +1384,12 @@ static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, const GL
     if (!(x ? it->percent_block : it->percent_inline) || before[g->areas[i].end[x]] == before[g->areas[i].start[x]]) {
       continue;
     }
+    /* (an item whose block axis is not `x` has no baseline there) */
     if (!x) {
-      it->shares = 0;
+      it->cyclic_inline = true;
+      it->shares = it->ortho ? it->shares : 0;
     }
     else {
-      /* (nor would the item itself be aligned by its baseline, by the text; both pinned browsers align one that has a
-         baseline of its own: an orthogonal one has none in this axis, and `base_distances()` sees the others) */
       it->cyclic_block = true;
       it->baseline = it->baseline && !it->ortho;
       it->content_share = 0;
@@ -1736,7 +1710,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       goto done;
     }
   }
-  g->indefinite[1] = in->content_block->kind != GLAY_SIZE_DEFINITE;
   g->says_subgrid = axis[0].subgrid || axis[1].subgrid;
   if (g->says_subgrid) {
     /* With no parent grid to share it, or made an independent formatting context, an axis has no explicit tracks but those
@@ -1847,8 +1820,9 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   }
   if (!g->refused && g->extent.tracks[0]) {
     /* Baseline self-alignment in the inline axis: items that share a column's group are aligned by their baselines
-       there, synthesized for an item whose lines run along the axis. One alone in its group has its fallback
-       alignment, which is where the group would put it. */
+       there, synthesized for an item whose lines run along the axis. One alone is a group of its own, at that edge of its
+       area, as both pinned browsers have it, and not at the text's safe fallback alignment, which is another place
+       where it overflows its area or its own start side is the container's end side. */
     uint32_t * sharing = (uint32_t *)a->calloc_fn(a->ctx, (size_t)g->extent.tracks[0] * 2, sizeof *sharing);
     if (!sharing) {
       r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
@@ -1870,7 +1844,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
         if (!pass) {
           ++*n;
         }
-        else if (*n > 1 || g->mixed || g->sub[0]) {
+        else if (*n > 1 || self || g->mixed || g->sub[0]) {
           it->shares = end ? 2 : 1;
           it->content_column = content != 0;
           it->shares_last = last;
@@ -1928,7 +1902,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     /* (the rows first: items are measured for the columns against those that are fixed) */
     if ((r = resolve_tracks(g, in, 1,
              in->content_block->kind == GLAY_SIZE_DEFINITE ? &in->content_block->value : NULL, error)) != GLAY_OK ||
-        (r = resolve_tracks(g, in, 0, basis, error)) != GLAY_OK || (r = baseline_cycles(g, step, in, 0, error)) != GLAY_OK ||
+        (r = resolve_tracks(g, in, 0, basis, error)) != GLAY_OK || (r = baseline_cycles(g, step, 0, error)) != GLAY_OK ||
         (r = mark_wanted(g, step, 0, error)) != GLAY_OK) {
       goto done;
     }
@@ -3202,7 +3176,7 @@ static GLAY_Result rows_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gr
   if (r == GLAY_OK) {
     r = mark_wanted(g, step, 1, error);
   }
-  return r == GLAY_OK ? baseline_cycles(g, step, in, 1, error) : r;
+  return r == GLAY_OK ? baseline_cycles(g, step, 1, error) : r;
 }
 
 /* Whether the parent grid asked what this subgrid's items ask of its tracks along the axis. */
@@ -3476,7 +3450,16 @@ static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, con
       const int64_t size =
           glay_unit_to_raw(glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).inline_size);
       const int64_t outer = size + glay_unit_to_raw(glay_unit_add(it->margin[0], it->margin[1], in->clamped));
+      GLAY_Unit from, extent;
+      item_area(g, in, i, 0, &from, &extent);
       read_column_base(in, it, glay_layout_result_fragment(it->result));
+      if (!it->shares) {
+        if (!it->content_column) {
+          it->offset_inline = glay_unit_add(glay_unit_add(from, align_item(g, in, it, 0, it->area_inline, glay_unit_from_raw(size, in->clamped)),
+              in->clamped), it->margin[0], in->clamped);
+        }
+        continue;
+      }
       const int64_t from_start = glay_unit_to_raw(it->margin[0]) + shared_baseline(in, it, size);
       const int64_t distance = last ? outer - from_start : from_start;
       int64_t * slot = &most[2 * column + (size_t)last];
@@ -3488,8 +3471,6 @@ static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, con
         it->column_shim = glay_unit_from_raw(*slot - distance, in->clamped);
         continue;
       }
-      GLAY_Unit from, extent;
-      item_area(g, in, i, 0, &from, &extent);
       const int64_t shift = last ? glay_unit_to_raw(extent) - (*slot - distance) - outer : *slot - distance;
       it->offset_inline = glay_unit_add(
           glay_unit_add(from, glay_unit_from_raw(shift, in->clamped), in->clamped), it->margin[0], in->clamped);

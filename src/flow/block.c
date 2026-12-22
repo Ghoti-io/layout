@@ -1786,9 +1786,6 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (l->grid && glay__grid_reads_subgrid(l->grid)) {
     glay_deps_exact(deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
   }
-  if (l->grid && glay__grid_reads_content_inline(l->grid)) {
-    glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
-  }
   if (l->reads_joined) {
     glay_deps_exact(deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   }
