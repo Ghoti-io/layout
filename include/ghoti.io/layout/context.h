@@ -303,11 +303,17 @@ GLAY_API void glay_context_destroy(GLAY_Context * context);
 /**
  * @brief Tell the context what changed in the tree since its last layout.
  *
- * Each change is checked (glay_change_check()). A change of a node's style or text, or of a replaced
- * element's content, drops the cached results of the boxes it reaches and of their ancestors. A change of a
- * child list, or of a style in a way that changes which boxes are generated, rebuilds the box tree at the
- * next layout. An environment change drops nothing: a cached result that read the environment is checked
- * against the new one when it is next asked. Nothing is laid out here.
+ * Each change is checked (glay_change_check()). Nothing is laid out here: what a change takes away goes at the next
+ * layout.
+ *
+ * - A change of style alone (::GLAY_CHANGE_STYLE and no other reason) keeps the boxes where the element's own box takes
+ *   the new style in place, and drops the cached results of that box and of its ancestors (with position options, of its
+ *   descendants too). Where the style may decide more than that box - which boxes there are, what descendants inherit,
+ *   inline content, a table or one of its parts - the box tree is generated again.
+ * - A change of text, of a child list, of replaced content or of a size given from outside generates the whole box tree
+ *   again, wherever in the document it is, and no cached result is kept.
+ * - An environment change drops nothing by itself: a cached result that read the environment is checked against the new
+ *   one when it is next asked.
  *
  * @return ::GLAY_OK; ::GLAY_ERR_INVALID (no context, NULL changes with a count, or a change glay_change_check()
  *   refuses, which leaves the context as it was before the call).
