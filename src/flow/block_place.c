@@ -1413,7 +1413,7 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
     return GLAY_OK;
   }
-  if (l->brk.from) {
+  if (l->brk.from && (glay_break_token_finished(l->brk.from) || !data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))) {
     size_t n = glay_break_token_child_count(l->brk.from);
     l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
     return GLAY_OK;
@@ -1678,6 +1678,13 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   GLAY_InlineFloats floats = glay__block_text_floats(step, l);
   GLAY_LogicalOffset origin;
   GLAY_Result r;
+  if (l->brk.on) {
+    if (!glay__block_break_lines(step, l)) {
+      l->child = NULL;
+      return GLAY_OK;
+    }
+    glay__block_break_floats(l, &floats);
+  }
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = glay__block_content_block_start(l);
   data->inl->columns = l->reads_columns ? &l->columns : NULL;
@@ -1689,14 +1696,31 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     data->inl->character_axis = content_axis(step, l);
   }
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
-           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats, glay_step_allocator(step),
-           &io, &l->clamped, error);
+           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats,
+           l->brk.on ? &l->brk.lines : NULL, glay_step_allocator(step), &io, &l->clamped, error);
   data->inl->columns = NULL;
   memset(&data->inl->character_axis, 0, sizeof data->inl->character_axis);
   if (r != GLAY_OK) {
     return r;
   }
-  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, error)) != GLAY_OK) {
+  if (l->brk.lines.push) {
+    l->brk.push = l->brk.exact = true;
+    return GLAY_OK;
+  }
+  l->brk.stopped = l->brk.stopped || l->brk.lines.broke;
+  if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->brk.lines.fitted && (l->brk.lines.broke || glay_unit_cmp(io.block_size, l->brk.lines.room) > 0) &&
+      (r = glay__block_refusal_add(l->allocator, l, l->box, "text-fit in lines that break", "7.B4", error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = oofs; l->brk.on && i < l->oof.count; i++) {
+    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
     return r;
   }
   bool in_order = true; /* as they mostly are, which one pass over neighbors tells */

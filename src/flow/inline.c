@@ -254,6 +254,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
 }
 
 void glay__inline_env_free(GLAY_InlineEnv * env) {
+  glay__inline_kept_clear(env);
   glay__hyphenation_free(&env->hyph);
   guni_sa_dictionary_free(env->sa_dict);
   env->sa_dict = NULL;
@@ -1414,6 +1415,11 @@ void glay__inline_holder_release(void * p) {
   }
   if (h->laid_out) {
     glayinline_layout_free(&h->layout);
+  }
+  if (h->again) {
+    glay__inline_holder_release(h->base);
+    h->a->free_fn(h->a->ctx, h);
+    return;
   }
   glayinline_paragraph_free(h->paragraph);
   if (h->base) {
@@ -4399,7 +4405,7 @@ static GLAY_Result columns_pin(GLAY_InlineEnv * env, const GLAY_Box * box, const
 }
 
 /* `laid`'s lines given up, to be laid again. */
-static void unlay(const Laid * laid) {
+void glay__inline_unlay(const Laid * laid) {
   Para * ps[2] = {laid->first, laid->rest};
   for (int i = 0; i < 2; i++) {
     if (ps[i]) {
@@ -4426,11 +4432,38 @@ static GLAY_Result trim_first(const Trim * tr, const Laid * laid, const Holder *
   return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
 }
 
+/* And what it takes off the last line's under side. Where a clamp point is after line `eli` of `ep` (NULL: none is), that is the last
+   line: what is suppressed after it "does not affect layout" (CSS Overflow 4, `continue`). */
+static GLAY_Result trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error) {
+  const Para * lp = ep ? ep : last_real(laid);
+  const Holder * h;
+  GLAYINLINE_Layout upto;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  size_t last;
+  double over = 0;
+  *out = 0;
+  if (!lp) {
+    return GLAY_OK;
+  }
+  last = ep ? eli : lp->h->layout.line_count - 1;
+  while (!ep && last && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[last])) {
+    last--;
+  }
+  h = lp->fit && lp->fit[last] ? lp->fit[last] : lp->h;
+  upto = h->layout;
+  if (h == lp->h) {
+    upto.line_count = last + 1;
+  }
+  memset(&ie, 0, sizeof ie);
+  lr = glayinline_text_box_trim(&upto, &h->strut, tr->over, tr->under, &over, out, &ie);
+  return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
+}
+
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
     const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats,
-    const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
-    GLAY_Error * error) {
+    GLAY_LineBreaks * breaks, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error) {
   Para p, q;
   FirstLine fl;
   Trim tr;
@@ -4448,10 +4481,16 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   ParaLetter pl;
   GLAY_Size letter_basis[2];
   LineFloats lf;
+  LineBreaking lines;
+  const bool begins = !breaks || !breaks->from || !breaks->from->byte; /* the paragraph's first line, and what goes with it, is here */
+  bool taken = false;
+  Para * first;
   GLAY_Result r;
   memset(&lf, 0, sizeof lf);
   memset(&room, 0, sizeof room);
+  memset(&lines, 0, sizeof lines);
   memset(out, 0, sizeof *out);
+  memset(&p, 0, sizeof p);
   memset(&q, 0, sizeof q);
   memset(&em, 0, sizeof em);
   q.tail_after = q.ellipsis_line = SIZE_MAX;
@@ -4465,8 +4504,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       (r = columns_pin(env, box, flow, content_inline, percent_block, atoms, atom_count, env->columns, a, clamped, error)) != GLAY_OK) {
     goto done;
   }
-  if ((r = glay__inline_paragraphs_make(env, box, flow, content_inline, &content_inline, letter_basis, atoms, atom_count, 0, &pl, NULL, a, &fl, &p, &q, &twin,
-           clamped, error)) != GLAY_OK) {
+  if (breaks && !env->columns &&
+      (r = glay__inline_kept_take(env, box, flow, &content_inline, percent_block, atoms, atom_count, a, &fl, &p, &q, &twin, &lines, &taken, clamped, error)) !=
+          GLAY_OK) {
+    goto done;
+  }
+  if (!taken && (r = glay__inline_paragraphs_make(env, box, flow, content_inline, &content_inline, letter_basis, atoms, atom_count, 0, &pl, NULL, a, &fl, &p,
+                     &q, &twin, clamped, error)) != GLAY_OK) {
     goto done;
   }
   if ((r = glay__inline_overflow_marks(env, box, &p, a, &em, error)) != GLAY_OK) {
@@ -4475,17 +4519,16 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* The initial letter is the first line's: a raised one (its margin box above the first line box's top) moves every
      line down to keep it inside the block (CSS Inline 3, 7.4). */
   letter = twin ? &q.b.letter : &p.b.letter;
-  if (twin) {
-  }
+  first = twin && begins ? &q : NULL;
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
-  room.letter = letter->on ? letter : NULL;
+  room.letter = letter->on && begins ? letter : NULL;
   room.text_indent = p.po.hanging_indent ? 0 : p.po.text_indent;
   room.rtl = glay__inline_far_start(flow);
-  if (letter->on && letter->top < 0) {
+  if (room.letter && letter->top < 0) {
     shift = -letter->top;
   }
-  if (letter->on && letter->lines > 1) {
+  if (room.letter && letter->lines > 1) {
     /* A multi-line initial letter (letter_lines()): its lines before its last are line boxes of their own, and the
        paragraph's lines begin at its last, that many steps down. */
     if ((r = glay__inline_letter_only_make(twin ? &q : &p, glay_unit_to_px(content_inline), error)) != GLAY_OK) {
@@ -4513,8 +4556,12 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   /* (`text-box-trim` raises the lines beside the floats by what it takes off the first, which the floats have a say in: laid
      until the two agree, a few times at most, since each can undo the other.) */
   trims_of(env, box, false, &tr);
+  tr.start = tr.start && begins;
+  if (breaks && (r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, a, error)) != GLAY_OK) {
+    goto done;
+  }
   for (int tries = 0;; tries++) {
-    if ((r = glay__inline_lay_paragraphs(&p, twin ? &q : NULL, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+    if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
       goto done;
     }
     if (!room.floats || !tr.start || tries == 4) {
@@ -4527,7 +4574,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       break;
     }
     lf.lift = trim_start;
-    unlay(&laid);
+    glay__inline_unlay(&laid);
   }
   if (room.letter && p.po.unicode_bidi == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
     /* Under `unicode-bidi: plaintext` the first line's inline base direction is its bidi paragraph's (CSS Text 3, 7.3),
@@ -4536,27 +4583,67 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     const Para * fp = laid.first ? laid.first : laid.rest;
     if (fp && fp->h->layout.line_count && glay__inline_line_far(flow, &p.po, &fp->h->layout.lines[0]) != room.rtl) {
       room.rtl = !room.rtl;
-      unlay(&laid);
-      if ((r = glay__inline_lay_paragraphs(&p, twin ? &q : NULL, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+      glay__inline_unlay(&laid);
+      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
         goto done;
       }
     }
   }
+  /* Before a break is chosen: a line gives up no more than is left on it, so it ends where it did, and what is found for one that then
+     goes on is not asked for. (A table's cells are not broken: a cell that is, laid out in fragmentainers by the caller, is refused.
+     Lines laid only after this have no shift yet.) */
   if (env->character_axis.active) {
     const GMARK_CSS_Computed_Style * own = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
     if ((r = glay__inline_character_shifts(env, own, flow, &laid, &room, clamped, error)) != GLAY_OK) {
       goto done;
     }
     if (room.shift_count) {
-      unlay(&laid);
-      if ((r = glay__inline_lay_paragraphs(&p, twin ? &q : NULL, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+      glay__inline_unlay(&laid);
+      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
         goto done;
       }
     }
   }
+  if (breaks) {
+    for (bool again = true;;) {
+      double ts = 0, te = 0;
+      if ((tr.start && (r = trim_first(&tr, &laid, pre ? letter->only[0] : NULL, &ts, error)) != GLAY_OK) ||
+          (tr.end && (r = trim_last(&tr, &laid, NULL, 0, &te, error)) != GLAY_OK)) {
+        goto done;
+      }
+      if (!glay_unit_from_measure(shift + pre_height - ts, &top, clamped) || !glay_unit_from_measure(te, &lift, clamped)) {
+        r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
+        goto done;
+      }
+      if ((r = glay__inline_breaking_choose(&lines, &laid, flow, &room, top, lift, &again, clamped, error)) != GLAY_OK || breaks->push) {
+        goto done;
+      }
+      if (lines.none) {
+        if (room.floats && (r = glay__inline_floats_emit(&p, &lf, false, SIZE_MAX, builder, error)) != GLAY_OK) {
+          goto done;
+        }
+        out->block_size = glay_unit_zero();
+        goto done;
+      }
+      if (!again) {
+        break;
+      }
+      glay__inline_unlay(&laid);
+      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+    if ((r = glay__inline_breaking_end(&lines, &laid, &room, error)) != GLAY_OK) {
+      goto done;
+    }
+    tr.end = tr.end && !breaks->broke;
+  }
   /* text-fit (CSS Text 5), over the first line's paragraph and the ordinary one. */
   if ((r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
     goto done;
+  }
+  if (breaks) {
+    breaks->fitted = (laid.first && laid.first->fit) || (laid.rest && laid.rest->fit);
   }
   if (floats) {
     GLAYINLINE_TextFitMode mode;
@@ -4631,40 +4718,17 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   if (ep) {
     trims_of(env, box, true, &tr);
+    tr.start = tr.start && begins;
   }
   /* text-box-trim (CSS Inline 3, 6.1): the first line box's over side and the last's under side, measured against the
      root inline box's font on that line (layout-inline's). */
   if (tr.start || tr.end) {
-    const Para * lp = last_real(&laid);
-    GLAYINLINE_Error ie;
-    GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
-    double ts = 0, te = 0;
-    memset(&ie, 0, sizeof ie);
     if (tr.start && (r = trim_first(&tr, &laid, pre ? letter->only[0] : NULL, &trim_start, error)) != GLAY_OK) {
       goto done;
     }
-    /* Where a clamp point is after line `eli` of `ep`, that is the last line: what is suppressed after it "does not affect layout"
-       (CSS Overflow 4, `continue`). (Where it is among a multi-line initial letter's own
-       lines, `ep` is NULL, and none is trimmed.) */
-    if (tr.end && lp && (ep || !clamp_found)) {
-      GLAYINLINE_Layout upto;
-      const Holder * th;
-      size_t last;
-      lp = ep ? ep : lp;
-      last = ep ? eli : lp->h->layout.line_count - 1;
-      while (!ep && last && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[last])) {
-        last--;
-      }
-      th = lp->fit && lp->fit[last] ? lp->fit[last] : lp->h;
-      upto = th->layout;
-      if (th == lp->h) {
-        upto.line_count = last + 1;
-      }
-      if ((lr = glayinline_text_box_trim(&upto, &th->strut, tr.over, tr.under, &ts, &te, &ie)) != GLAYINLINE_OK) {
-        r = glay__inline_to_glay(lr, &ie, error);
-        goto done;
-      }
-      trim_end = te;
+    /* (Where a clamp point is among a multi-line initial letter's own lines, `ep` is NULL, and none is trimmed.) */
+    if (tr.end && (ep || !clamp_found) && (r = trim_last(&tr, &laid, ep, eli, &trim_end, error)) != GLAY_OK) {
+      goto done;
     }
   }
   if (!glay_unit_from_measure(shift - trim_start, &top, clamped)) {
@@ -4703,7 +4767,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   else {
     top = glay_unit_sub(top, lift, clamped);
   }
-  if (letter->on) {
+  if (room.letter) {
     /* "Its exclusion area continues into any subsequent blocks" (CSS Inline 3, "Short paragraphs with initial letters"): the block ends with
        its lines, and what starts a formatting context holds the letter (glay__block_floats_end()). Where there is no such context to
        tell, or a clamp point is right after it, this block does. */
@@ -4738,7 +4802,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     }
   }
   if (room.floats) {
-    top = glay_unit_max_of(top, glay__inline_floats_cleared(&lf));
+    if (!breaks || !breaks->broke) {
+      top = glay_unit_max_of(top, glay__inline_floats_cleared(&lf)); /* (else what is cleared is before the next line, wherever that is) */
+    }
     if ((r = glay__inline_floats_emit(laid.rest ? laid.rest : laid.first, &lf, em.clamping, em.cut ? em.cut_from : SIZE_MAX, builder,
              error)) != GLAY_OK) {
       goto done;
@@ -4769,6 +4835,10 @@ done:
     env->float_steps += floats->steps;
   }
   glay__inline_floats_free(&lf);
+  if (r == GLAY_OK && breaks && (breaks->broke || breaks->push || breaks->from)) {
+    glay__inline_kept_put(env, box, flow, content_inline, percent_block, atoms, atom_count, a, &fl, &p, &q, twin, &lines, *clamped);
+  }
+  glay__inline_breaking_free(&lines);
   glay__inline_paragraph_free(a, &p);
   glay__inline_paragraph_free(a, &q);
   return r;
@@ -4856,7 +4926,7 @@ static GLAY_Result character_sides(GLAY_InlineEnv * env, const GLAY_Box * box, c
     return r;
   }
   r = glay__inline_character_sides(env, style, flow, &laid, env->character_sides, clamped, error);
-  unlay(&laid);
+  glay__inline_unlay(&laid);
   return r;
 }
 

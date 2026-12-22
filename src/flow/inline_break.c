@@ -1,0 +1,616 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The lines of a paragraph across fragmentainers (design.md section 16): how many stay before a break (CSS Fragmentation 3, 4.4,
+ * `orphans` and `widows`), and where the rest goes on.
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout-inline/layout.h>
+
+#include "inline_internal.h"
+#include "paragraph_internal.h"
+
+#include <stdint.h>
+#include <string.h>
+
+bool glay__inline_stops(const LineStop * s, size_t n, double end) {
+  if (s->exact) {
+    return n >= s->exact;
+  }
+  /* Past the last line that fits, `widows` asks for so many more, or for as many as a fragmentainer holds: where more than
+     that are left, the last ones are fewer than it, or have no room together (glay__inline_breaking_choose()). */
+  return n >= s->least && n >= s->fits + s->more && (n - s->fits >= s->widows || end - s->fits_end > s->full);
+}
+
+static uint32_t count_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, id);
+  return !v || !(v->number >= 1) ? 1 : v->number >= 2147483647.0 ? 2147483647u : (uint32_t)v->number;
+}
+
+/* Whether `text-wrap` chooses the lines of `p` together, so that a part of them laid by itself would be others. */
+static bool chosen(const Para * p) {
+  return p->po.text_wrap_style == GLAYINLINE_TEXT_WRAP_BALANCE || p->po.text_wrap_style == GLAYINLINE_TEXT_WRAP_PRETTY;
+}
+
+static bool grow(LineBreaking * k, size_t need, GLAY_Error * error) {
+  GLAY_Result r;
+  k->bottoms = (GLAY_Unit *)glay__inline_grow(k->a, k->bottoms, &k->bottom_cap, need, sizeof *k->bottoms, &r, error);
+  if (r == GLAY_OK) {
+    k->ends = (size_t *)glay__inline_grow(k->a, k->ends, &k->end_cap, need, sizeof *k->ends, &r, error);
+  }
+  return r == GLAY_OK;
+}
+
+static void set_free(LineBreaking * k) {
+  k->a->free_fn(k->a->ctx, k->set);
+  k->set = NULL;
+  k->set_count = 0;
+}
+
+/* The ends of the lines of `laid`, chosen together from byte `from` on. */
+static GLAY_Result set_make(LineBreaking * k, const Laid * laid, size_t from, GLAY_Error * error) {
+  const GLAYINLINE_Layout * of[2] = {laid->first ? &laid->first->h->layout : NULL, laid->rest ? &laid->rest->h->layout : NULL};
+  const size_t n = (of[0] ? of[0]->line_count : 0) + (of[1] ? of[1]->line_count : 0);
+  size_t last = 0;
+  set_free(k);
+  k->set_byte = from;
+  if (n && !(k->set = (size_t *)k->a->calloc_fn(k->a->ctx, n, sizeof *k->set))) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory keeping where lines end", NULL);
+  }
+  for (int i = 0; i < 2; i++) {
+    for (size_t li = 0; of[i] && li < of[i]->line_count; li++) {
+      if (of[i]->lines[li].end > last) { /* (none for the empty line after a last break) */
+        k->set[k->set_count++] = last = of[i]->lines[li].end;
+      }
+    }
+  }
+  return GLAY_OK;
+}
+
+/* The lines after byte `from` are to end as the set does. */
+static void set_follow(const LineBreaking * k, Room * room, size_t from) {
+  size_t lo = 0, hi = k->set_count;
+  while (lo < hi) {
+    const size_t mid = lo + (hi - lo) / 2;
+    if (k->set[mid] <= from) {
+      lo = mid + 1;
+    }
+    else {
+      hi = mid;
+    }
+  }
+  room->ends = k->set ? k->set + lo : NULL;
+  room->end_count = k->set_count - lo;
+}
+
+GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,
+    const GLAY_Allocator * a, GLAY_Error * error) {
+  const GLAY_LinesData * from = io->from;
+  const GLAY_InlineEnv * env = p->b.env;
+  const GMARK_CSS_Computed_Style * style = p->b.root_box ? (const GMARK_CSS_Computed_Style *)glay_box_style(p->b.root_box) : NULL;
+  LineStop * s = &k->stop;
+  k->a = a;
+  k->io = io;
+  k->width = glay_unit_to_raw(content_inline);
+  k->orphans = count_of(style, env->flow->orphans);
+  k->widows = count_of(style, env->flow->widows);
+  k->chosen = chosen(p) && !room->floats && !room->letter;
+  io->broke = false;
+  if (from) {
+    if (from->byte >= p->b.length || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear)) {
+      return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
+    }
+    if (room->floats) {
+      glay__inline_floats_resume(room->floats, from->met, from->clear);
+    }
+  }
+  if (from && from->byte) {
+    room->from = from->byte;
+    room->lines_before = from->lines;
+    room->hyphens_before = from->hyphens;
+    room->after_break = from->after_break != 0;
+  }
+  s->limit = glay_unit_to_px(io->room) + 2 * GLAY_UNIT_LEAST_PX;
+  s->widows = k->widows;
+  s->least = from && from->byte ? 1 : k->orphans; /* those stand together, which io->tallest tells */
+  s->more = 1;
+  s->length = p->b.length;
+  s->full = glay_unit_to_px(io->full);
+  if (from && k->chosen && from->set_size == k->width) {
+    /* The lines were chosen with those before the break: they are found as they were, where they are not kept, and followed. */
+    if (!k->set || k->set_byte != from->set_byte) {
+      Room was = *room;
+      Laid laid;
+      GLAY_Result r;
+      was.stop = NULL;
+      was.from = from->set_byte;
+      was.lines_before = from->set_lines;
+      was.hyphens_before = from->set_hyphens;
+      was.after_break = from->set_after_break != 0;
+      if ((r = glay__inline_lay_paragraphs(p, NULL, &was, 0, &laid, error)) != GLAY_OK ||
+          (r = set_make(k, &laid, from->set_byte, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__inline_unlay(&laid);
+    }
+    set_follow(k, room, from->byte);
+    k->followed = true;
+  }
+  /* Lines that are chosen are laid to the end, for all of them are chosen together. */
+  room->stop = k->chosen && !k->followed ? NULL : s;
+  return GLAY_OK;
+}
+
+/* Where each line ends, as glay__inline_emit_lines() stacks them, and whether the text ends with them. */
+static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_Flow * flow, const Room * room, GLAY_Unit top, bool * all,
+    bool * clamped, GLAY_Error * error) {
+  const Para * ps[2] = {laid->first, laid->rest};
+  const GLAYINLINE_Layout * last = NULL;
+  size_t n = 0, length = 0;
+  for (int i = 0; i < 2; i++) {
+    const GLAYINLINE_Layout * lay = ps[i] ? &ps[i]->h->layout : NULL;
+    for (size_t li = 0; lay && li < lay->line_count; li++) {
+      const GLAYINLINE_Line * l = &lay->lines[li];
+      GLAY_Unit gap, high;
+      if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, l)) {
+        continue; /* (the empty line after a last break, or the only one) */
+      }
+      if (!grow(k, n + 1, error)) {
+        return GLAY_ERR_OOM;
+      }
+      if (!glay__inline_line_gap(ps[i], flow, room, li, false, &gap, clamped) ||
+          !glay_unit_from_measure(glay__inline_line_thickness(flow, l), &high, clamped)) {
+        return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
+      }
+      if (!n) {
+        k->gap = room->floats && !room->letter && glay_unit_cmp(gap, glay_unit_zero()) > 0;
+      }
+      top = glay_unit_add(glay_unit_add(top, gap, clamped), high, clamped);
+      k->bottoms[n] = top;
+      k->ends[n++] = l->end;
+    }
+    if (lay) {
+      last = lay;
+      length = ps[i]->b.length;
+    }
+  }
+  k->count = n;
+  *all = !last || last->next_byte >= length;
+  return GLAY_OK;
+}
+
+static GLAY_Unit bottom(const LineBreaking * k, size_t n, GLAY_Unit top) {
+  return n ? k->bottoms[n - 1] : top;
+}
+
+/* How high the lines from `from` up to `to` are. */
+static GLAY_Unit height(const LineBreaking * k, size_t from, size_t to, GLAY_Unit top, bool * clamped) {
+  return glay_unit_sub(bottom(k, to, top), bottom(k, from, top), clamped);
+}
+
+/* The tallest piece no break divides: a line, those `orphans` and `widows` hold together, or all of them where they are fewer. */
+static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size_t widows, bool * clamped) {
+  GLAY_LineBreaks * io = k->io;
+  const size_t n = k->count;
+  size_t head = !begins ? 1 : k->orphans < k->beside ? k->beside : k->orphans, tail = all ? widows : 1;
+  GLAY_Unit most = glay_unit_zero();
+  head = head < n ? head : n;
+  tail = tail < n ? tail : n;
+  if (all && head + tail > n && begins) {
+    head = n;
+  }
+  for (size_t i = head; i < n; i++) {
+    most = glay_unit_max_of(most, glay_unit_sub(k->bottoms[i], bottom(k, i, top), clamped));
+  }
+  most = glay_unit_max_of(most, glay_unit_sub(bottom(k, head, top), top, clamped));
+  io->tallest = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
+}
+
+/* No line stays: all go on as they were to, and with `floats` those before the first one stay. */
+static void none(LineBreaking * k, Room * room, bool floats, GLAY_BreakAppeal appeal) {
+  GLAY_LineBreaks * io = k->io;
+  k->none = io->broke = true;
+  io->appeal = appeal;
+  if (io->from) {
+    io->to = *io->from;
+  }
+  else {
+    memset(&io->to, 0, sizeof io->to);
+    io->to.set_size = -1;
+  }
+  if (room->floats) {
+    glay__inline_floats_alone(room->floats, floats);
+    io->to.floats = (uint32_t)room->floats->placed;
+    io->to.met = (uint32_t)room->floats->met;
+  }
+}
+
+GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, const GMARK_CSS_Flow * flow, Room * room, GLAY_Unit top,
+    GLAY_Unit trim_end, bool * again, bool * clamped, GLAY_Error * error) {
+  GLAY_LineBreaks * io = k->io;
+  const GLAY_LinesData * from = io->from;
+  const size_t before = from ? from->lines : 0;
+  const bool begins = !from || !from->byte;
+  size_t fit = 0, n, stay, orphans = k->orphans, widows, left;
+  bool all;
+  GLAY_Result r;
+  *again = false;
+  if (k->settled) {
+    return GLAY_OK;
+  }
+  if ((r = measure(k, laid, flow, room, top, &all, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (all && k->count) {
+    k->bottoms[k->count - 1] = glay_unit_sub(k->bottoms[k->count - 1], trim_end, clamped);
+  }
+  while (fit < k->count && glay_unit_cmp(k->bottoms[fit], io->room) <= 0 &&
+         !(room->floats && (fit ? k->ends[fit - 1] : room->from) >= room->floats->barred)) {
+    fit++;
+  }
+  if (!all && (fit == k->count || !(k->count - fit >= k->widows || glay_unit_cmp(height(k, fit, k->count, top, clamped), io->full) > 0))) {
+    k->stop.more = k->stop.more * 2 + k->widows; /* (what `text-box-trim` takes off lets more in than was looked for) */
+    *again = true;
+    return GLAY_OK;
+  }
+  n = k->count;
+  /* Where `widows` cannot be met, as those lines have no room together even in a fragmentainer of their own (of this one's
+     size, the only one that is known), it is dropped, and does not make the fragments before the last one shorter. */
+  widows = all && glay_unit_cmp(height(k, n > k->widows ? n - k->widows : 0, n, top, clamped), io->full) <= 0 ? k->widows : 1;
+  if (begins && room->letter) {
+    /* "avoid breaks between lines alongside an initial letter" (CSS Inline 3, 7.9.2): as `orphans` does. */
+    while (k->beside < k->count && glay_unit_to_px(bottom(k, k->beside, top)) + GLAY_UNIT_LEAST_PX / 2 < room->letter->bottom + glay_unit_to_px(top)) {
+      k->beside++;
+    }
+    orphans = orphans < k->beside ? k->beside : orphans;
+  }
+  tallest(k, top, begins, all, widows, clamped);
+  left = all ? (n > widows ? n - widows : 0) : fit; /* as many may stay for `widows` */
+  if (io->stop) {
+    stay = io->stop > before ? io->stop - before : 1;
+    io->appeal = GLAY_BREAK_APPEAL_PERFECT;
+  }
+  else if (all && fit == n) {
+    stay = n;
+  }
+  else if (!fit) {
+    if (k->gap || (room->floats && room->from >= room->floats->barred)) {
+      /* "Between the content edge of a block container box and the outer edges of its child content ... if there is a (non-zero) gap
+         between them" (CSS Fragmentation 3, 4.1, class C): below the floats that keep the line off. */
+      none(k, room, true, GLAY_BREAK_APPEAL_PERFECT);
+      return GLAY_OK;
+    }
+    if (!io->stays) {
+      io->push = io->movable;
+      if (!io->push) {
+        none(k, room, false, GLAY_BREAK_APPEAL_LAST_RESORT);
+      }
+      return GLAY_OK;
+    }
+    stay = 1;
+  }
+  else {
+    stay = fit < left ? fit : left;
+    if (stay < orphans && k->gap) {
+      none(k, room, true, GLAY_BREAK_APPEAL_PERFECT);
+      return GLAY_OK;
+    }
+    if (stay < orphans && io->movable) {
+      io->push = true; /* the break before the box is better */
+      return GLAY_OK;
+    }
+    if (stay < orphans) {
+      /* No break inside meets both. Where this one stays all the same, `orphans` counts for more: CSS Fragmentation 3, 4.5,
+         drops the two together, and web-platform-tests' widows-orphans-018 keeps the lines at the start. */
+      const size_t least = orphans < fit ? orphans : fit;
+      stay = stay < least ? least : stay;
+      stay = stay ? stay : 1;
+    }
+  }
+  if (!all && stay >= n) {
+    k->stop.more = k->stop.more * 2 + stay; /* what follows may be no line at all, but the empty one after a last break */
+    *again = true;
+    return GLAY_OK;
+  }
+  /* The best break in it that it passes, whether it is taken or not. */
+  {
+    size_t best = fit < left ? fit : left;
+    io->best = 0;
+    if (best >= orphans && best) {
+      io->best_appeal = GLAY_BREAK_APPEAL_PERFECT;
+      io->best = before + best;
+    }
+    else if (fit && n > 1) {
+      best = best > (orphans < fit ? orphans : fit) ? best : orphans < fit ? orphans : fit;
+      best = best < n ? best : n - 1;
+      io->best_appeal = GLAY_BREAK_APPEAL_ORPHANS;
+      io->best = before + best;
+    }
+  }
+  if (all && stay >= n) {
+    k->settled = true;
+    return GLAY_OK;
+  }
+  io->broke = true;
+  io->appeal = stay >= orphans && (!all || n - stay >= widows) ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_ORPHANS;
+  if (io->appeal >= io->best_appeal) {
+    io->best = 0;
+  }
+  {
+    /* The room that would let one line more stay, or, where `widows` holds lines back, all of them. */
+    const size_t to = stay < fit ? n : fit + 1;
+    if (to <= k->count) {
+      io->shortage = glay_unit_sub(k->bottoms[to - 1], io->room, clamped);
+      io->has_shortage = glay_unit_cmp(io->shortage, glay_unit_zero()) > 0;
+    }
+  }
+  memset(&io->to, 0, sizeof io->to);
+  io->to.set_size = -1;
+  if (k->chosen) {
+    if (k->followed) {
+      io->to.set_byte = from->set_byte;
+      io->to.set_lines = from->set_lines;
+      io->to.set_hyphens = from->set_hyphens;
+      io->to.set_after_break = from->set_after_break;
+    }
+    else {
+      const Para * p = laid->rest ? laid->rest : laid->first;
+      io->to.set_byte = (uint32_t)p->start_byte;
+      io->to.set_lines = (uint32_t)p->line_base;
+      io->to.set_hyphens = (uint32_t)p->hyph_before;
+      io->to.set_after_break = p->after_break;
+      if ((r = set_make(k, laid, p->start_byte, error)) != GLAY_OK) {
+        return r;
+      }
+      set_follow(k, room, room->from);
+    }
+    io->to.set_size = k->width;
+  }
+  /* Laid once more, to end there: the line before a break may be another (`hyphenate-limit-last`), and nothing after it is
+     placed. */
+  memset(&k->stop, 0, sizeof k->stop);
+  k->stop.length = laid->rest ? laid->rest->b.length : laid->first->b.length;
+  k->stop.exact = stay;
+  k->next = k->ends[stay - 1];
+  room->stop = &k->stop;
+  room->fragment = io->kind == GLAY_FRAGMENTATION_PAGE ? GLAYINLINE_FRAGMENT_PAGE : GLAYINLINE_FRAGMENT_COLUMN;
+  k->settled = *again = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const Room * room, GLAY_Error * error) {
+  GLAY_LineBreaks * io = k->io;
+  const Para * p = laid->rest ? laid->rest : laid->first;
+  const GLAYINLINE_Layout * lay = &p->h->layout;
+  size_t lines = lay->line_count + (laid->rest && laid->first ? laid->first->h->layout.line_count : 0), run;
+  if (!io->broke) {
+    return GLAY_OK;
+  }
+  if (lines != k->stop.exact || lay->next_byte >= p->b.length || lay->next_byte <= room->from) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline did not end a flow where it was told to", "layout-inline");
+  }
+  run = glay__inline_hyphen_run(lay);
+  if (run == lay->line_count) {
+    run += p->hyph_before;
+  }
+  io->to.byte = (uint32_t)lay->next_byte;
+  io->to.lines = (uint32_t)(room->lines_before + lines);
+  io->to.hyphens = (uint32_t)run;
+  io->to.after_break = lay->lines[lay->line_count - 1].last;
+  io->to.floats = (uint32_t)(room->floats ? room->floats->placed : 0);
+  io->to.met = (uint32_t)(room->floats ? room->floats->met : 0);
+  io->to.clear = room->floats && room->floats->barred <= lay->next_byte ? room->floats->owed : 0;
+  if (lay->next_byte != k->next) {
+    /* `hyphenate-limit-last` took something off the last line, and the lines after it are not those that were seen. */
+    io->to.set_size = -1;
+  }
+  return GLAY_OK;
+}
+
+/* ---- the paragraph, kept from one fragment to the next ---- */
+
+/* A paragraph that broke. Making one costs its whole text, which each of its fragments would do again. It is kept while one
+   layout goes on, during which neither boxes nor styles change, and never in a token: that holds a place in a text, and is
+   as good without. */
+struct KeptParagraph {
+  const GLAY_Box * box;
+  Para p, q;
+  bool twin, clamped, has_percent;
+  FirstLine first;
+  GMARK_CSS_Flow flow;
+  GLAY_Unit content_inline;
+  GLAY_Size percent;
+  size_t * set; /* LineBreaking::set */
+  size_t set_count, set_byte;
+  GLAY_InlineAtom * atoms; /* with a reference to each fragment, whose address is thus no other's */
+  size_t atom_count;
+};
+
+static void kept_free(const GLAY_Allocator * a, struct KeptParagraph * k) {
+  if (!k) {
+    return;
+  }
+  for (size_t i = 0; i < k->atom_count; i++) {
+    glay_fragment_unref((GLAY_Fragment *)glay__mutable(k->atoms[i].fragment));
+  }
+  a->free_fn(a->ctx, k->atoms);
+  a->free_fn(a->ctx, k->set);
+  glay__inline_paragraph_free(a, &k->p);
+  glay__inline_paragraph_free(a, &k->q);
+  a->free_fn(a->ctx, k);
+}
+
+void glay__inline_kept_clear(GLAY_InlineEnv * env) {
+  for (size_t i = 0; i < env->kept_count; i++) {
+    kept_free(env->a, env->kept[i]);
+  }
+  env->kept_count = 0;
+}
+
+static bool same_unit(GLAY_Unit a, GLAY_Unit b) {
+  return glay_unit_cmp(a, b) == 0;
+}
+
+static bool same_atoms(const GLAY_InlineAtom * a, const GLAY_InlineAtom * b, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    if (a[i].box != b[i].box || a[i].fragment != b[i].fragment || !same_unit(a[i].margin_inline_start, b[i].margin_inline_start) ||
+        !same_unit(a[i].margin_inline_end, b[i].margin_inline_end) || !same_unit(a[i].margin_block_start, b[i].margin_block_start) ||
+        !same_unit(a[i].margin_block_end, b[i].margin_block_end)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* A holder of the same paragraph for another layout of it: the lines of the last one are held by their fragments. */
+static bool hold_again(const GLAY_Allocator * a, Para * p) {
+  Holder * h, * base;
+  if (!p->h) {
+    return true;
+  }
+  if (!(h = glay__inline_holder_new(a))) {
+    return false;
+  }
+  base = p->h->base ? p->h->base : p->h;
+  *h = *base;
+  gcu_atomic_size_init(&h->refs, 1);
+  memset(&h->layout, 0, sizeof h->layout);
+  h->laid_out = false;
+  h->base = base;
+  h->again = true;
+  gcu_atomic_size_fetch_add(&base->refs, 1);
+  glay__inline_holder_release(p->h);
+  p->h = h;
+  return true;
+}
+
+static void point_to(Para * p, const GMARK_CSS_Flow * flow, const GLAY_Unit * content_inline, const FirstLine * first,
+    const GLAY_InlineAtom * atoms, bool * clamped) {
+  p->b.flow = flow;
+  p->b.indent_basis = content_inline;
+  p->b.first = p->b.first ? first : NULL;
+  p->b.atoms = atoms;
+  p->b.clamped = clamped;
+}
+
+GLAY_Result glay__inline_kept_take(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const GLAY_Unit * content_inline,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, FirstLine * first, Para * p,
+    Para * q, bool * twin, LineBreaking * lines, bool * taken, bool * clamped, GLAY_Error * error) {
+  struct KeptParagraph * k = NULL;
+  *taken = false;
+  for (size_t i = 0; a == env->a && i < env->kept_count; i++) {
+    if (env->kept[i]->box == box) {
+      k = env->kept[i];
+      env->kept_count--;
+      memmove(&env->kept[i], &env->kept[i + 1], (env->kept_count - i) * sizeof(env->kept[0]));
+      break;
+    }
+  }
+  if (!k) {
+    return GLAY_OK;
+  }
+  if (!same_unit(k->content_inline, *content_inline) || memcmp(&k->flow, flow, sizeof *flow) != 0 || k->has_percent != (percent_block != NULL) ||
+      (percent_block &&
+          (k->percent.kind != percent_block->kind ||
+              (percent_block->kind == GLAY_SIZE_DEFINITE && !same_unit(k->percent.value, percent_block->value)))) ||
+      k->atom_count != atom_count || !same_atoms(k->atoms, atoms, atom_count)) {
+    kept_free(a, k);
+    return GLAY_OK;
+  }
+  if (!hold_again(a, &k->p) || !hold_again(a, &k->q)) {
+    kept_free(a, k);
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory going on with a paragraph", NULL);
+  }
+  *first = k->first;
+  *p = k->p;
+  *q = k->q;
+  *twin = k->twin;
+  *clamped = *clamped || k->clamped;
+  lines->a = a;
+  lines->set = k->set;
+  lines->set_count = k->set_count;
+  lines->set_byte = k->set_byte;
+  k->set = NULL;
+  memset(&k->p, 0, sizeof k->p);
+  memset(&k->q, 0, sizeof k->q);
+  kept_free(a, k);
+  point_to(p, flow, content_inline, first, atoms, clamped);
+  point_to(q, flow, content_inline, first, atoms, clamped);
+  env->kept_uses++;
+  *taken = true;
+  return GLAY_OK;
+}
+
+void glay__inline_kept_put(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, const FirstLine * first,
+    Para * p, Para * q, bool twin, LineBreaking * lines, bool clamped) {
+  struct KeptParagraph * k;
+  /* (What a column of ruby or an initial letter adds to a paragraph is of the layout it was made in.) */
+  if (a != env->a || !p->h || p->fit || q->fit || env->columns || p->b.letter.on || q->b.letter.on ||
+      !(k = (struct KeptParagraph *)a->calloc_fn(a->ctx, 1, sizeof *k))) {
+    return; /* without it the next fragment makes its own */
+  }
+  if (atom_count && !(k->atoms = (GLAY_InlineAtom *)a->calloc_fn(a->ctx, atom_count, sizeof *k->atoms))) {
+    a->free_fn(a->ctx, k);
+    return;
+  }
+  for (size_t i = 0; i < atom_count; i++) {
+    k->atoms[i] = atoms[i];
+    k->atoms[i].fragment = atoms[i].fragment ? glay_fragment_ref((GLAY_Fragment *)glay__mutable(atoms[i].fragment)) : NULL;
+  }
+  k->atom_count = atom_count;
+  k->box = box;
+  k->flow = *flow;
+  k->content_inline = content_inline;
+  k->has_percent = percent_block != NULL;
+  if (percent_block) {
+    k->percent = *percent_block;
+  }
+  k->first = *first;
+  k->set = lines->set;
+  k->set_count = lines->set_count;
+  k->set_byte = lines->set_byte;
+  lines->set = NULL;
+  k->twin = twin;
+  k->clamped = clamped;
+  k->p = *p;
+  k->q = *q;
+  memset(p, 0, sizeof *p);
+  memset(q, 0, sizeof *q);
+  if (env->kept_count == GLAY_KEPT_PARAGRAPHS) {
+    kept_free(a, env->kept[0]);
+    env->kept_count--;
+    memmove(&env->kept[0], &env->kept[1], env->kept_count * sizeof(env->kept[0]));
+  }
+  env->kept[env->kept_count++] = k;
+}
+
+void glay__inline_breaking_free(LineBreaking * k) {
+  if (k->a) {
+    k->a->free_fn(k->a->ctx, k->ends);
+    k->a->free_fn(k->a->ctx, k->bottoms);
+    k->a->free_fn(k->a->ctx, k->set);
+  }
+}

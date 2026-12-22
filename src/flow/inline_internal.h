@@ -78,7 +78,15 @@ typedef struct GLAY_InlineColumns {
 } GLAY_InlineColumns;
 
 /** Inline layout's state in a context: one per context, shared by its block modes. */
+#define GLAY_KEPT_PARAGRAPHS 16
+struct KeptParagraph;
+
 typedef struct GLAY_InlineEnv {
+  /* The paragraphs that broke in the layout in progress, the latest last, for their next fragments (inline_break.c); and how
+     often one was used again. */
+  struct KeptParagraph * kept[GLAY_KEPT_PARAGRAPHS];
+  size_t kept_count;
+  uint64_t kept_uses;
   const GLAY_Allocator * a;
   const GLAY_FlowProps * flow;
   GLAY_InlineProps p;
@@ -171,6 +179,9 @@ enum { GLAY_PART_PREV = 1, GLAY_PART_NEXT = 2 };
 GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry * registry, const GLAY_FlowProps * flow,
     const GLAY_Fonts * fonts, const GLAY_Limits * limits, const GLAY_Allocator * a, GLAY_Error * error);
 void glay__inline_env_free(GLAY_InlineEnv * env);
+
+/** Drop the paragraphs kept for their next fragments: before boxes or styles change, and when a layout ends. */
+void glay__inline_kept_clear(GLAY_InlineEnv * env);
 
 /** The content language of `box`'s text: the styled tree's `lang` of the nearest element box at or above it. */
 GLAY_Lang glay__inline_lang(const GLAY_InlineEnv * env, const GLAY_Box * box);
@@ -520,6 +531,46 @@ static inline bool glay__inline_position(double v, GLAY_Unit * out, bool * clamp
 double glay__inline_static_offset(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     GLAY_Unit content_inline, bool first_line, bool * clamped);
 
+/** Where the lines of a block container go on after a break, in its break token: compared by its bytes, so of one integer
+    size. The byte says all of where the lines go on: what has none of its own there, an empty inline box or a float, is on
+    one side of a break by the text alone (layout-inline's design.md, "A paragraph laid in pieces"). */
+typedef struct GLAY_LinesData {
+  uint32_t byte;            ///< The first byte of the paragraph's text not laid; 0: no lines.
+  uint32_t lines;           ///< The line boxes laid, over every fragment so far.
+  uint32_t hyphens;         ///< How many of the last of them, one after another, end at hyphenation points.
+  uint32_t after_break;     ///< The last of them ends at a forced break.
+  uint32_t floats;          ///< How many of the floats in the text have a place, over every fragment so far.
+  uint32_t met;             ///< And how many the lines met: no fewer. The others wait, above the next line.
+  uint32_t clear;           ///< The sides (GLAY_EXCLUSION_SIDE_*) a break before `byte` clears of floats that had no place yet.
+  /** Under `text-wrap: balance` and `pretty`: the flow the lines were chosen in, from `set_byte` to the text's end, at the inline
+      size `set_size`. At another, the lines that are left are chosen anew. -1: they are not chosen together. */
+  int32_t set_size;
+  uint32_t set_byte, set_lines, set_hyphens, set_after_break;
+} GLAY_LinesData;
+
+/** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
+typedef struct GLAY_LineBreaks {
+  GLAY_FragmentationKind kind;
+  GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
+  GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
+  bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
+  GLAY_Unit before;             ///< And how much of it is before that.
+  bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.
+  size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
+  const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
+  /* What they did. */
+  bool fitted;                  ///< `text-fit` made lines of another size than they were broken at.
+  bool push;                    ///< The box is to begin in the next one: nothing is placed.
+  bool broke;                   ///< They go on in the next one, from `to`, by a break of `appeal`; from their start where its `byte` is 0.
+  GLAY_LinesData to;
+  GLAY_BreakAppeal appeal;
+  size_t best;                  ///< The best break they passed, where it is better than one taken: after so many lines from the box's start; 0: none.
+  GLAY_BreakAppeal best_appeal;
+  GLAY_Unit tallest;            ///< The tallest piece that no break may divide.
+  bool has_shortage;
+  GLAY_Unit shortage;           ///< The least room more that would have changed the break.
+} GLAY_LineBreaks;
+
 /**
  * Lay out the inline formatting context of `box` (glay__inline_owner()), whose content box is `content_inline` long
  * and begins at `origin` in its fragment, in its used `flow`: each line becomes a fragment with no box, a child of
@@ -531,12 +582,13 @@ double glay__inline_static_offset(const GLAY_InlineEnv * env, const GMARK_CSS_Co
  * `group` is the group alignment its line boxes are in (CSS Text 4, `text-group-align`; zeroed: none). `oofs` receives
  * the out-of-flow boxes among them with their static-position rectangles (CSS Positioned Layout 3, 3.1), from the
  * line's fragment or, below the last line, from `builder`'s border box. `floats` holds the floats around the paragraph and
- * its own (NULL: there are none around it, and its own go to `oofs`, for the caller to refuse).
+ * its own (NULL: there are none around it, and its own go to `oofs`, for the caller to refuse). `breaks` is the fragmentainer
+ * it is in (NULL: none).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
-    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats, const GLAY_Allocator * a, GLAY_InlineOut * out,
-    bool * clamped, GLAY_Error * error);
+    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats, GLAY_LineBreaks * breaks,
+    const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped, GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content

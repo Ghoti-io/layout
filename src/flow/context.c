@@ -674,6 +674,7 @@ static void free_boxes(GLAY_Context * c) {
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
   glay__inline_first_lines_clear(&c->inl);
+  glay__inline_kept_clear(&c->inl);
   c->refusal_count = 0;
   seen_clear(c->a, &c->typo);
   gmark_css_computed_free(c->fl_style);
@@ -5723,9 +5724,13 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
   glay__error_set(&found, GLAY_OK, NULL, NULL);
   if (c) {
     c->inl.root_steps = 0;
+    glay__inline_kept_clear(&c->inl);
     glay__lang_table_next(&c->langs);
   }
   GLAY_Result r = layout_context(c, block, env, out, &found);
+  if (c) {
+    glay__inline_kept_clear(&c->inl);
+  }
   if (c && c->langs.failed) {
     if (r == GLAY_OK) {
       glay_layout_result_unref(*out);

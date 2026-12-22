@@ -913,6 +913,13 @@ GLAY_Result glay__block_text_floats_find(const GLAY_BlockModeData * data, BlockL
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory holding a paragraph's floats", NULL);
   }
   f->count = n;
+  if (l->brk.from) {
+    /* Those in the fragments before are not laid out again. */
+    f->at = f->first = l->brk.lines_were.floats;
+    if (f->first > n) {
+      return glay__block_fail(error, GLAY_ERR_INVALID, "The break token is of other floats", NULL);
+    }
+  }
   n = 0;
   for (const GLAY_Box * k = glay__inline_next_float(data->inl, l->box, NULL); k; k = glay__inline_next_float(data->inl, l->box, k)) {
     f->text[n++].box = k;
@@ -928,17 +935,18 @@ GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l) 
   out.frame = f->frame;
   out.before = f->space;
   out.floats = f->text;
-  out.count = f->count;
+  out.count = out.placed = f->count;
+  out.first = f->first;
   out.limits = glay_step_limits(step);
   out.suppressed = l->clamp.active && l->clamp_found;
   return out;
 }
 
-GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, GLAY_Error * error) {
+GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, size_t placed, GLAY_Error * error) {
   BlockFloats * f = &l->floats;
-  size_t from = glay__fragment_builder_child_count(l->builder) - f->count;
-  for (size_t i = 0; i < f->count; i++) {
-    GLAY_Result r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + i, &l->clamped, error);
+  size_t from = glay__fragment_builder_child_count(l->builder) - (placed - f->first);
+  for (size_t i = f->first; i < placed; i++) {
+    GLAY_Result r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + (i - f->first), &l->clamped, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -949,12 +957,12 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, GLAY_Error * error) {
 void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size) {
   BlockFloats * f = &l->floats;
   GLAY_Unit from = glay__block_content_block_start(l);
-  f->reads = f->reads || floats->reads || f->count != 0;
+  f->reads = f->reads || floats->reads || f->count > f->first;
   if (floats->after) {
     glay_exclusions_unref(f->space);
     f->space = floats->after;
   }
-  if (f->count && !l->clamp.active) {
+  if (floats->placed > f->first && !l->clamp.active) {
     glay__block_inflow_reach(l, floats->reach.inline_offset, floats->reach.block_offset);
   }
   if (has_lines) {
@@ -963,7 +971,7 @@ void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floa
     }
     return;
   }
-  for (size_t i = 0; i < f->count && l->leading; i++) {
+  for (size_t i = f->first; i < floats->placed && l->leading; i++) {
     const GLAY_InlineFloat * fl = &f->text[i];
     if (!f->settled) {
       glay__block_estimate(l, floats->content.offset.block_offset);

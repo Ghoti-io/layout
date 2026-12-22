@@ -1459,6 +1459,21 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
   return edge_before(p, l, an);
 }
 
+bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Room * room, size_t li, bool phantom, GLAY_Unit * gap,
+    bool * clamped) {
+  const GLAYINLINE_Layout * lay = &p->h->layout;
+  *gap = glay_unit_zero();
+  if (room->letter || (room->floats && !phantom)) {
+    const double above = li ? glay__inline_line_block_pos(flow, lay, &lay->lines[li - 1]) + glay__inline_line_thickness(flow, &lay->lines[li - 1])
+                            : p->top;
+    const double at = glay__inline_line_block_pos(flow, lay, &lay->lines[li]);
+    if (at - above > GLAY_UNIT_LEAST_PX / 2) {
+      return glay_unit_from_measure(at - above, gap, clamped);
+    }
+  }
+  return true;
+}
+
 GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
     const Room * room, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_Unit * top, Emit * em, GLAY_InlineOut * out,
     bool * clamped, GLAY_Error * error) {
@@ -1503,22 +1518,13 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
                    !glay_unit_from_measure(li == p->ellipsis_line ? p->ellipsis_pre : glay__inline_line_thickness(flow, l), &height_pre, clamped))) {
       { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline"); goto done; }
     }
-    if (room->letter || (room->floats && !ph)) {
-      /* A line beside a float or an initial letter that left it no room was moved past it toward the block end (room_box()),
-         and one after a break that clears is below what it clears: the lines are stacked here, so the gap layout-inline
-         left before it is added. (A phantom line is nowhere, and takes none.) */
-      const GLAYINLINE_Line * own = &h->layout.lines[li];
-      double above = li ? glay__inline_line_block_pos(flow, &h->layout, &h->layout.lines[li - 1]) + glay__inline_line_thickness(flow, &h->layout.lines[li - 1])
-                        : p->top;
-      double at_pos = glay__inline_line_block_pos(flow, &h->layout, own);
+    {
       GLAY_Unit gap;
-      if (at_pos - above > GLAY_UNIT_LEAST_PX / 2) {
-        if (!glay_unit_from_measure(at_pos - above, &gap, clamped)) {
-          { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline"); goto done; }
-        }
-        *top = glay_unit_add(*top, gap, clamped);
-        em->top_pre = glay_unit_add(em->top_pre, gap, clamped);
+      if (!glay__inline_line_gap(p, flow, room, li, ph, &gap, clamped)) {
+        { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline"); goto done; }
       }
+      *top = glay_unit_add(*top, gap, clamped);
+      em->top_pre = glay_unit_add(em->top_pre, gap, clamped);
     }
     if (tail) {
       /* Displaced content is not counted: where the clamp point follows the ellipsis's line, it is here; where it is

@@ -1309,9 +1309,8 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
                         : is(v, "pretty")                ? GLAYINLINE_TEXT_WRAP_PRETTY
                         : is(v, "avoid-short-last-line") ? GLAYINLINE_TEXT_WRAP_AVOID_SHORT_LAST_LINE
                                                          : GLAYINLINE_TEXT_WRAP_AUTO;
-  /* hyphenate-limit-zone, -lines and -last (CSS Text 4, 6.4), which apply to block containers: the paragraph's. No column, page or spread break ends a
-     flow of layout's yet (fragmentation, 7.B2): `column`, `page` and `spread` restrict nothing in a paragraph laid out
-     whole, and `always` its last full line. */
+  /* hyphenate-limit-zone, -lines and -last (CSS Text 4, 6.4), which apply to block containers: the paragraph's. What break ends its last line is
+     Room::fragment. */
   if (!zone_of(root(s, t->hyphenate_limit_zone), glay__used_zoom(s), &po->hyphenate_limit_zone,
           &po->hyphenate_limit_zone_fraction)) {
     po->hyphenate_limit_zone = po->hyphenate_limit_zone_fraction = 0;

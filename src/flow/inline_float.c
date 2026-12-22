@@ -90,7 +90,7 @@ static GLAY_Result find_anchors(LineFloats * f, const Para * p, GLAY_Error * err
     if (!glay__box_floats(an->box)) {
       continue;
     }
-    if (n >= f->io->count || f->io->floats[n].box != an->box || !f->io->floats[n].fragment) {
+    if (n >= f->io->count || f->io->floats[n].box != an->box || (n >= f->first && !f->io->floats[n].fragment)) {
       return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float in text its block container did not lay out", NULL);
     }
     /* The paragraph's boxes are in document order, and `begun` counts those begun before the float. */
@@ -121,7 +121,8 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->space = io->before ? glay_exclusions_ref(io->before) : NULL;
   f->ended = SIZE_MAX;
   f->under = f->under_now = SIZE_MAX;
-  f->hold = SIZE_MAX;
+  f->hold = f->barred = SIZE_MAX;
+  f->first = f->placed = f->above = f->met = f->lead = io->first;
   f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
   if ((r = find_clears(f, p, error)) != GLAY_OK || !io->count) {
     return r;
@@ -142,11 +143,13 @@ static void take_back(LineFloats * f, size_t from) {
     f->space = at->before;
     at->before = NULL;
   }
+  f->put_off = f->put_off && from > f->placed;
+  f->lead = f->lead < f->placed ? f->lead : f->placed;
 }
 
 GLAY_Result glay__inline_floats_again(LineFloats * f, const Para * p, GLAY_Error * error) {
   GLAY_Result r;
-  take_back(f, 0);
+  take_back(f, f->first);
   f->a->free_fn(f->a->ctx, f->clears);
   f->clears = NULL;
   f->clear_count = 0;
@@ -166,7 +169,7 @@ void glay__inline_floats_free(LineFloats * f) {
   if (!f->a) {
     return;
   }
-  for (size_t i = 0; i < f->placed; i++) {
+  for (size_t i = f->first; i < f->placed; i++) {
     glay_exclusions_unref(f->places[i].before);
   }
   glay_exclusions_unref(f->space);
@@ -407,8 +410,11 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   const GLAY_InlineFloat * fl = &f->io->floats[i];
   GLAY_FloatPlace p;
   GLAY_Exclusion put;
-  GLAY_Unit above, high;
+  GLAY_Unit above, high, end;
   GLAY_Result r;
+  if (f->put_off) {
+    return GLAY_OK; /* "The outer top of a floating box may not be higher than the outer top of any ... earlier" one: rule 5 of §9.5.1 */
+  }
   if (f->letter && !f->letter_ended && !under && f->letter->top < 0) {
     /* The line a raised initial letter is in begins at the letter's margin box, and a float on it there too. */
     top += f->letter->top;
@@ -451,8 +457,19 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   if (i != f->placed) {
     return glay__inline_fail(f->error, GLAY_ERR_INTERNAL, "A paragraph's floats were met out of order", "layout-inline");
   }
+  end = glay_unit_add(put.rect.offset.block_offset, put.rect.size.block_size, f->clamped);
+  if (f->io->bounded && glay_unit_cmp(end, f->io->end) > 0 && glay_unit_cmp(put.rect.offset.block_offset, f->io->begin) > 0) {
+    f->put_off = true;
+    f->asked = i;
+    f->put_sides = 0;
+    f->io->lacks = glay_unit_sub(end, f->io->end, f->clamped);
+    return GLAY_OK;
+  }
   if ((r = glay__float_add(f->io->limits, f->a, f->space, &put, &after, f->error)) != GLAY_OK) {
     return r;
+  }
+  if (!beside && !under && f->ended == SIZE_MAX) {
+    f->lead = i + 1;
   }
   f->places[i].before = f->space;
   f->places[i].box = put.rect;
@@ -461,6 +478,25 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   f->placed++;
   *placed = true;
   return GLAY_OK;
+}
+
+static unsigned side_of(const GLAY_InlineFloat * fl) {
+  return fl->side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END;
+}
+
+/* The line that starts at byte `end` clears the floats at `sides` that the text met by byte `met`: where one is put off, it goes with
+   it, and all after it. */
+static void bar(LineFloats * f, size_t met, size_t end, unsigned sides) {
+  if (!f->put_off || f->barred != SIZE_MAX) {
+    return;
+  }
+  for (; f->asked < f->io->count && f->anchors[f->asked].offset <= met; f->asked++) {
+    f->put_sides |= side_of(&f->io->floats[f->asked]);
+  }
+  if (f->put_sides & sides) {
+    f->barred = end;
+    f->owed = sides;
+  }
 }
 
 /* The line that ends at byte `end` is done: what is after a break that clears starts below the floats it clears (§9.5.2). */
@@ -489,6 +525,7 @@ static double line_ended(LineFloats * f, size_t end, double top) {
     if (glay_unit_cmp(to, in_context(f, top)) > 0) {
       f->next = in_flow(f, to);
     }
+    bar(f, f->clears[lo].start, end, f->clears[lo].sides);
   }
   return f->next;
 }
@@ -498,6 +535,9 @@ GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEve
   bool placed = false;
   GLAY_Result r = GLAY_OK;
   f->io->steps++;
+  if (event->kind == GLAYINLINE_FLOW_EVENT_MET || event->kind == GLAYINLINE_FLOW_EVENT_BELOW) {
+    f->met = f->above + event->anchor + 1;
+  }
   switch (event->kind) {
     case GLAYINLINE_FLOW_EVENT_MET:
       r = place(f, f->above + event->anchor, event->top, event->leading ? NULL : event, false, &placed);
@@ -510,6 +550,7 @@ GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEve
     case GLAYINLINE_FLOW_EVENT_DROPPED:
       f->under_now = SIZE_MAX;
       take_back(f, f->above + event->anchor);
+      f->met = f->met < f->above + event->anchor ? f->met : f->above + event->anchor;
       break;
     case GLAYINLINE_FLOW_EVENT_LINE_END:
       answer->next_top = line_ended(f, event->end, event->top);
@@ -554,10 +595,12 @@ GLAY_Unit glay__inline_floats_cleared(const LineFloats * f) {
 GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clamped, size_t cut, GLAY_FragmentBuilder * builder,
     GLAY_Error * error) {
   uint64_t pass = 0;
-  if (f->placed != f->io->count) {
+  if (f->placed != f->io->count && !f->io->bounded) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float in text was given no place", "layout-inline");
   }
-  for (size_t i = 0; i < f->placed; i++) {
+  f->io->placed = f->placed;
+  f->io->put_off = f->put_off;
+  for (size_t i = f->first; i < f->placed; i++) {
     const GLAY_InlineFloat * fl = &f->io->floats[i];
     GLAY_LogicalRect box = glay__context_to_box(&f->io->frame, f->places[i].box, f->clamped);
     GLAY_LogicalOffset at = glay__float_border_offset(box.offset, &fl->margins, f->clamped), end;
@@ -579,8 +622,8 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
     }
     end.inline_offset = glay_unit_add(box.offset.inline_offset, box.size.inline_size, f->clamped);
     end.block_offset = glay_unit_add(box.offset.block_offset, box.size.block_size, f->clamped);
-    f->io->reach.inline_offset = i ? glay_unit_max_of(f->io->reach.inline_offset, end.inline_offset) : end.inline_offset;
-    f->io->reach.block_offset = i ? glay_unit_max_of(f->io->reach.block_offset, end.block_offset) : end.block_offset;
+    f->io->reach.inline_offset = i > f->first ? glay_unit_max_of(f->io->reach.inline_offset, end.inline_offset) : end.inline_offset;
+    f->io->reach.block_offset = i > f->first ? glay_unit_max_of(f->io->reach.block_offset, end.block_offset) : end.block_offset;
     /* An inline box it is in moves it too, as it does what is on the line. */
     if ((r = glay__inline_move_child(&p->b, p->b.env->inset_owner, builder, index, &pass, error)) != GLAY_OK) {
       return r;
@@ -591,18 +634,53 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
 }
 
 GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error) {
-  take_back(f, 0);
+  take_back(f, f->first);
+  f->put_off = false;
+  f->barred = SIZE_MAX;
+  f->owed = 0;
   while (f->placed < f->above) {
     bool placed = false;
     GLAY_Result r = place(f, f->placed, 0, NULL, false, &placed);
     if (r != GLAY_OK) {
       return r;
     }
+    if (f->put_off) {
+      break;
+    }
     if (!placed) {
-      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float before an initial letter was given no place", NULL);
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float above a paragraph's lines was given no place", NULL);
     }
   }
+  f->lead = f->placed;
+  f->met = f->above;
   return GLAY_OK;
+}
+
+void glay__inline_floats_resume(LineFloats * f, size_t met, unsigned clear) {
+  f->above = f->met = met < f->io->count ? met : f->io->count;
+  f->clear = clear;
+}
+
+double glay__inline_floats_first(LineFloats * f, double top) {
+  GLAY_Unit to;
+  if (!f->clear) {
+    return top;
+  }
+  f->io->reads = true;
+  for (size_t i = f->placed; i < f->above && f->barred == SIZE_MAX; i++) {
+    if (f->clear & side_of(&f->io->floats[i])) {
+      f->barred = f->start;
+      f->owed = f->clear;
+    }
+  }
+  to = glay__exclusions_end(f->space, f->clear);
+  return glay_unit_cmp(to, in_context(f, top)) > 0 ? in_flow(f, to) : top;
+}
+
+void glay__inline_floats_alone(LineFloats * f, bool kept) {
+  take_back(f, kept ? f->lead : f->first);
+  f->met = f->above > f->placed ? f->above : f->placed;
+  f->put_off = f->put_off || (kept && f->placed < f->above);
 }
 
 GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error) {
@@ -613,7 +691,7 @@ GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double
   *down = 0;
   /* The floats before the letter are at the top; its lines are as wide as the content box, so "it is shifted ... downward until ... there
      are no more floats present". */
-  while (f->above < f->io->count && f->anchors[f->above].offset <= from) {
+  while (f->above < f->io->count && f->anchors[f->above].offset <= from) { /* (from f->first on) */
     f->above++;
   }
   if ((r = glay__inline_floats_restart(f, error)) != GLAY_OK) {

@@ -173,7 +173,8 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
   segments[0].start = room->rtl ? 0 : take;
   segments[0].width = room->width - take;
   *count = 1;
-  if (room->floats) {
+  if (room->floats && !(room->stop && !room->stop->exact && room->floats->ended != SIZE_MAX && top + height - room->floats->lift > room->stop->limit)) {
+    /* (A line past the first that does not end in the fragmentainer is not in it, nor beside its floats.) */
     bool cross = glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
     if (!(segments[0].width > 0) && hint > 0) {
       /* No room at all: layout-inline goes to the hint before it has a piece to ask a place for. */
@@ -247,7 +248,7 @@ static GLAYINLINE_Result room_lower(void * ctx, double top, double height, doubl
 /* Of the lines of `l`, how many ended at hyphenation points one after another up to its last (a line with a hyphen run;
    GLAYINLINE_ParagraphOptions::hyphenate_limit_lines): GLAYINLINE_FlowOptions::hyphenated_lines_before for a flow that
    goes on after them. */
-static size_t hyphen_run(const GLAYINLINE_Layout * l) {
+size_t glay__inline_hyphen_run(const GLAYINLINE_Layout * l) {
   size_t run = 0;
   for (size_t k = l->line_count; k-- > 0; run++) {
     bool hyphen = false;
@@ -261,6 +262,33 @@ static size_t hyphen_run(const GLAYINLINE_Layout * l) {
   return run;
 }
 
+/* What layout-inline tells of the flow: its floats, and the end of each line. */
+static GLAYINLINE_Result room_event(void * ctx, const GLAYINLINE_FlowEvent * event, GLAYINLINE_FlowAnswer * answer) {
+  Room * room = (Room *)ctx;
+  LineStop * s = room->stop;
+  if (room->floats) {
+    GLAYINLINE_Result r = glay__inline_floats_event(ctx, event, answer);
+    if (r != GLAYINLINE_OK) {
+      return r;
+    }
+  }
+  if (s && event->kind == GLAYINLINE_FLOW_EVENT_LINE_END) {
+    const size_t n = s->base + event->box;
+    if (event->box == 1) {
+      s->began = s->start;
+      s->fits = s->fits < s->base ? s->fits : s->base; /* (a flow may be laid more than once) */
+    }
+    if (s->fits + 1 == n && event->top <= s->limit && !(room->floats && s->began >= room->floats->barred)) {
+      s->fits = n;
+      s->fits_end = event->top;
+    }
+    s->began = event->end;
+    /* (One that ends the text ends the flow, which may add an empty line after a last break.) */
+    s->stopped = answer->stop = event->end < s->length && glay__inline_stops(s, n, event->top);
+  }
+  return GLAYINLINE_OK;
+}
+
 static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAYINLINE_FlowOptions fo;
   GLAYINLINE_Error ie;
@@ -272,10 +300,20 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
   fo.ctx = room;
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
+  if (room->stop) {
+    room->stop->base = room->stop->fits = 0;
+    room->stop->fits_end = top;
+    room->stop->stopped = false;
+    room->stop->start = room->from;
+    fo.on_event = room_event;
+    fo.fragment = room->fragment;
+  }
+  fo.line_ends = room->ends;
+  fo.line_end_count = room->end_count;
   if (room->floats) {
     fo.anchors = room->floats->anchors;
     fo.anchor_count = room->floats->io->count;
-    fo.on_event = glay__inline_floats_event;
+    fo.on_event = room_event;
     fo.lower = room_lower;
     room->floats->ended = SIZE_MAX;
     room->floats->start = room->from;
@@ -293,14 +331,18 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
   if (room->letter && room->letter->shape) {
     fo.lower = room_lower;
   }
-  room->first_top = top;
+  if (room->floats && room->floats->clear) {
+    fo.top = glay__inline_floats_first(room->floats, top);
+  }
+  room->first_top = fo.top;
   room->started = false;
   /* After a multi-line initial letter's lines before its last, from the letter, its last line being the first line
      (glay__inline_letter_only_make()). */
-  fo.start_byte = room->from;
-  o->start_byte = room->from;
-  o->end_byte = o->line_base = o->hyph_before = 0;
-  o->after_break = false;
+  fo.start_byte = o->start_byte = room->from;
+  fo.line_base = o->line_base = room->lines_before;
+  fo.hyphenated_lines_before = o->hyph_before = room->hyphens_before;
+  o->end_byte = 0;
+  o->after_break = room->after_break;
   o->top = top;
   if (f) {
     f->start_byte = room->from;
@@ -320,7 +362,10 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
        stops (greedy, or with the ordinary paragraph's balance or pretty), and the ordinary paragraph goes on from there
        as its second line. */
     size_t stop = 0;
-    if ((lr = glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie)) != GLAYINLINE_OK) {
+    if (room->end_count) {
+      stop = room->ends[0];
+    }
+    else if ((lr = glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie)) != GLAYINLINE_OK) {
       return flow_failed(room, lr, &ie, error);
     }
     if (stop >= f->b.length || stop <= room->from) {
@@ -333,6 +378,8 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
     else {
       GLAYINLINE_FlowOptions ff = fo;
       ff.end_byte = stop;
+      ff.line_ends = NULL;
+      ff.line_end_count = 0;
       f->end_byte = stop;
       if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
         return flow_failed(room, lr, &ie, error);
@@ -342,9 +389,20 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
       if (f->h->layout.stopped_by_budget) {
         return glay__inline_fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline");
       }
+      if (room->stop) {
+        if (room->stop->stopped) {
+          return GLAY_OK;
+        }
+        room->stop->base = f->h->layout.line_count;
+        room->stop->start = stop;
+      }
+      if (room->end_count) {
+        fo.line_ends = room->end_count > 1 ? room->ends + 1 : NULL;
+        fo.line_end_count = room->end_count - 1;
+      }
       fo.start_byte = stop;
       fo.line_base = f->h->layout.line_count;
-      fo.hyphenated_lines_before = hyphen_run(&f->h->layout);
+      fo.hyphenated_lines_before = glay__inline_hyphen_run(&f->h->layout);
       /* Below the first line's paragraph's lines: their block sizes after the top (in a column layout-inline's x is not
          the flow's block position; it is measured from the paragraph's far edge in vertical-rl). */
       fo.top = top;
@@ -403,8 +461,8 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     fh->deco_spans = h->deco_spans;
     fh->span_boxes = h->span_boxes;
     fh->span_box_count = h->span_box_count;
-    fh->base = h;
-    gcu_atomic_size_fetch_add(&h->refs, 1);
+    fh->base = h->base ? h->base : h;
+    gcu_atomic_size_fetch_add(&fh->base->refs, 1);
     if (!(fh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count, sizeof *fh->spans))) {
       glay__inline_holder_release(fh);
       return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory laying a line again at its text-fit factor", NULL);

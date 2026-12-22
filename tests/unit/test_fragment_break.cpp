@@ -18,12 +18,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Block boxes broken across fragmentainers (CSS Fragmentation 3 and 4; design.md section 16). Nothing in the library makes a
-// fragmentainer yet, so the test does: it lays a box out in one after another until there is no break token.
+// Block boxes broken across fragmentainers (CSS Fragmentation 3 and 4; design.md section 16).
 
-#include "../test_helpers.h"
-
-#include "../../src/flow/break_internal.h"
+#include "fragments.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -34,211 +31,9 @@
 #include <string>
 #include <vector>
 
+using namespace fragments;
+
 namespace {
-
-const char * const kSheet = "body{font:20px/1 Ahem} #t{display:flow-root;width:100px} .m{contain:size}";
-
-// Counts allocations, the measure of work here, and fails the `fail`th.
-struct Counter {
-  size_t count = 0, fail = SIZE_MAX, live = 0;
-  GLAY_Allocator a{};
-  Counter() {
-    a.ctx = this;
-    a.malloc_fn = [](void * c, size_t n) -> void * { return static_cast<Counter *>(c)->take(std::malloc(n ? n : 1)); };
-    a.calloc_fn = [](void * c, size_t n, size_t m) -> void * {
-      return static_cast<Counter *>(c)->take(std::calloc(n ? n : 1, m ? m : 1));
-    };
-    a.realloc_fn = [](void * c, void * p, size_t n) -> void * {
-      Counter * k = static_cast<Counter *>(c);
-      if (k->count++ == k->fail) {
-        return nullptr;
-      }
-      k->live += p == nullptr;
-      return std::realloc(p, n ? n : 1);
-    };
-    a.free_fn = [](void * c, void * p) {
-      static_cast<Counter *>(c)->live -= p != nullptr;
-      std::free(p);
-    };
-  }
-  void * take(void * p) {
-    if (count++ == fail) {
-      std::free(p);
-      return nullptr;
-    }
-    live++;
-    return p;
-  }
-};
-
-std::string px(int32_t raw) {
-  std::ostringstream o;
-  o.precision(12);
-  o << raw / 64.0;
-  return o.str();
-}
-
-// A page with the box `#t`, which is what is broken.
-struct Flow {
-  Page p;
-  Context cx;
-  GLAY_LayoutResult * whole = nullptr;
-  const GLAY_Box * root = nullptr;
-  explicit Flow(const std::string & body, const std::string & sheet = "", const std::string & style = "")
-      : p("<div id=t style=\"" + style + "\">" + body + "</div>", std::string(kSheet) + sheet), cx(p) {
-    GLAY_Environment env = viewport();
-    GLAY_Error e{};
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &whole, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
-    std::vector<const GLAY_Fragment *> todo;
-    if (whole) {
-      todo.push_back(glay_layout_result_fragment(whole));
-    }
-    while (!todo.empty() && !root) {
-      const GLAY_Fragment * f = todo.back();
-      todo.pop_back();
-      if (glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == p.el("#t")) {
-        root = glay_fragment_box(f);
-      }
-      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-        todo.push_back(glay_fragment_child(f, i));
-      }
-    }
-    EXPECT_NE(root, nullptr);
-  }
-  Flow(const Flow &) = delete;
-  Flow & operator=(const Flow &) = delete;
-  ~Flow() {
-    glay_layout_result_unref(whole);
-  }
-  std::string id(const void * node) const {
-    for (const char * n = kIds; *n; n++) {
-      if (p.el((std::string("#") + *n).c_str()) == node) {
-        return std::string(1, *n);
-      }
-    }
-    return "";
-  }
-  static constexpr const char * kIds = "sabcdefpyz";
-};
-
-struct Broken {
-  std::vector<GLAY_LayoutResult *> pieces;
-  std::vector<std::string> refused;
-  GLAY_Result result = GLAY_OK;
-  std::string field;
-  Broken() = default;
-  Broken(const Broken &) = delete;
-  Broken & operator=(const Broken &) = delete;
-  Broken(Broken && o) noexcept : pieces(std::move(o.pieces)), refused(std::move(o.refused)), result(o.result), field(o.field) {
-    o.pieces.clear();
-  }
-  ~Broken() {
-    for (GLAY_LayoutResult * r : pieces) {
-      glay_layout_result_unref(r);
-    }
-  }
-};
-
-struct Rooms {
-  std::function<int32_t(size_t)> high = [](size_t) { return 100 * 64; };
-  GLAY_FragmentationKind kind = GLAY_FRAGMENTATION_COLUMN;
-  uint8_t enclosing = 0;
-  uint64_t most = 0; // `max_fragmentainers`, 0 the default
-  const GLAY_Allocator * allocator = nullptr;
-  int32_t wide = 100 * 64;
-  std::function<int32_t(size_t)> width = nullptr;
-};
-
-GLAY_ConstraintSpace space_of(int32_t wide) {
-  GLAY_ConstraintSpace s;
-  glay_space_init(&s);
-  s.available_inline = {GLAY_SIZE_DEFINITE, glay_unit_from_raw(wide, nullptr)};
-  s.percent_inline = s.fixed_inline = s.available_inline;
-  return s;
-}
-
-Broken lay(const Flow & f, const Rooms & in = Rooms()) {
-  static const GLAY_Environment env = viewport();
-  Broken out;
-  GLAY_Limits asked{}, limits{};
-  asked.max_fragmentainers = in.most;
-  EXPECT_EQ(glay_limits_resolve(&asked, &limits, nullptr), GLAY_OK);
-  const GLAY_BreakToken * from = nullptr;
-  for (size_t i = 0;; i++) {
-    GLAY_ConstraintSpace s = space_of(in.width ? in.width(i) : in.wide);
-    GLAY_Error e{};
-    GLAY_LayoutResult * r = nullptr;
-    s.environment = &env;
-    out.result = in.kind == GLAY_FRAGMENTATION_NONE ? GLAY_OK
-        : glay__fragmentainer_enter(&s, in.kind, glay_unit_from_raw(in.high(i), nullptr), in.enclosing, i, from, &limits, &e);
-    if (out.result == GLAY_OK) {
-      out.result = from ? glay_resume(f.root, &s, from, &limits, in.allocator, &r, &e) : glay_layout(f.root, &s, &limits, in.allocator, &r, &e);
-    }
-    if (out.result != GLAY_OK) {
-      out.field = e.field ? e.field : e.message ? e.message : "";
-      return out;
-    }
-    out.pieces.push_back(r);
-    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);
-    for (size_t k = 0; k < o->refusal_count; k++) {
-      std::string what = std::string(o->refusals[k].feature) + " " + o->refusals[k].step;
-      if (std::find(out.refused.begin(), out.refused.end(), what) == out.refused.end()) {
-        out.refused.push_back(what);
-      }
-    }
-    from = glay_fragment_break_token(glay_layout_result_fragment(r));
-    if (!from) {
-      return out;
-    }
-    if (i > 5000) {
-      ADD_FAILURE() << "no end";
-      return out;
-    }
-  }
-}
-
-// Every element's rectangles, as `fragmentainer:start+height`, in the order `kIds` has them.
-std::map<std::string, std::string> rects(const Flow & f, const Broken & b) {
-  std::map<std::string, std::string> out;
-  std::map<const void *, std::string> ids;
-  for (const char * n = Flow::kIds; *n; n++) {
-    if (const void * el = f.p.el((std::string("#") + *n).c_str())) {
-      ids[el] = std::string(1, *n);
-    }
-  }
-  for (size_t i = 0; i < b.pieces.size(); i++) {
-    std::vector<std::pair<const GLAY_Fragment *, int32_t>> todo{{glay_layout_result_fragment(b.pieces[i]), 0}};
-    while (!todo.empty()) {
-      auto [g, y] = todo.back();
-      todo.pop_back();
-      auto it = glay_fragment_box(g) ? ids.find(glay_box_node(glay_fragment_box(g))) : ids.end();
-      if (it != ids.end()) {
-        std::string & s = out[it->second];
-        s += (s.empty() ? "" : " ") + std::to_string(i) + ":" + px(y) + "+" + px(glay_unit_to_raw(glay_fragment_size(g).block_size));
-      }
-      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
-        todo.push_back({glay_fragment_child(g, k), y + glay_unit_to_raw(glay_fragment_child_offset(g, k).block_offset)});
-      }
-    }
-  }
-  return out;
-}
-
-// In the order of `like`, which is written the same way.
-std::string shown(const Flow & f, const Broken & b, const std::string & like) {
-  auto all = rects(f, b);
-  std::string out;
-  std::istringstream in(like);
-  std::string word;
-  bool first = true;
-  while (in >> word) {
-    if (first) {
-      out += (out.empty() ? "" : " | ") + word + " " + all[word];
-    }
-    first = word == "|";
-  }
-  return out;
-}
 
 struct Probe {
   const char * name, * body, * want;
@@ -656,12 +451,6 @@ std::string all_of(const Flow & f, const Broken & b) {
   return out + std::to_string(b.pieces.size());
 }
 
-Rooms high_of(int32_t raw) {
-  Rooms s;
-  s.high = [raw](size_t) { return raw; };
-  return s;
-}
-
 // Self-check: with room for all of it, being in a fragmentainer changes nothing.
 TEST(FragmentBreak, OneFragmentainerTallEnoughEqualsNone) {
   Rooms none;
@@ -760,10 +549,6 @@ TEST(FragmentBreak, ProgressNeverGoesBackWhereTheSizeChanges) {
 }
 
 // ---- forced breaks ----
-
-const GLAY_BreakToken * token_of(const Broken & b, size_t i) {
-  return glay_fragment_break_token(glay_layout_result_fragment(b.pieces.at(i)));
-}
 
 TEST(FragmentBreak, AForcedBreakIsOfTheContextsTheBoxIsIn) {
   const uint8_t page = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), column = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_COLUMN);
@@ -875,7 +660,7 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
   } rows[] = {
-      {"<div id=a>a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a</div>", "fragmentation of lines 7.B2"},
+      {"<div id=a style=\"text-fit:grow\">a<br>a<br>a<br>a<br>a<br>a</div>", "text-fit in lines that break 7.B4"},
       {"<div id=a style=\"display:flex;height:150px\"></div>", "fragmentation of a flex container 7.B5"},
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<table id=a style=\"height:150px\"><td>", "fragmentation of a table 7.B7"},
@@ -884,6 +669,11 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
       {"<table id=a><caption><div class=m style=\"height:80px\"></div><div class=m style=\"height:80px\"></div></caption><td>",
           "fragmentation of a table 7.B7"},
       {"<fieldset id=a style=\"height:150px\"></fieldset>", "fragmentation of a fieldset 7.B4"},
+      // (With a clamp point past the end of the fragmentainer, trimmed or not: a break and a clamp point do not meet in one box.)
+      {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
+          "fragmentation of a line-clamp container 7.B4"},
+      {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
+          "fragmentation of a line-clamp container 7.B4"},
       {"<div id=a style=\"height:150px;-webkit-box-decoration-break:clone;box-decoration-break:clone\"></div>",
           "box-decoration-break: clone on fragments 7.B4"},
       {"<div id=a style=\"height:150px;align-content:center\"></div>", "align-content of a box that breaks 7.B4"},
@@ -925,14 +715,6 @@ size_t cost(const std::string & body, int32_t high, GLAY_FragmentationKind kind 
     }
   }
   return n;
-}
-
-std::string times(const std::string & s, size_t n) {
-  std::string out;
-  while (n--) {
-    out += s;
-  }
-  return out;
 }
 
 TEST(FragmentBreak, WorkGrowsWithTheContentAndTheFragmentainers) {
@@ -988,60 +770,8 @@ TEST(FragmentBreak, FailedAllocationsLeaveTheTokenUsable) {
   const std::string body = R"(<div id=d style="height:50px"><div id=a class=m style="height:90px"></div><div id=b class=m style="height:60px">
       </div></div><div id=c><div id=e style="border-top:5px solid"><div id=y class=m style="height:40px"></div><div id=z class=m
       style="height:70px;break-before:column"></div></div></div>)";
-  static const GLAY_Environment env = viewport();
-  GLAY_Limits limits{};
-  ASSERT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
-  size_t pieces = 1;
-  for (size_t i = 0; i < pieces; i++) {
-    size_t failed = 0;
-    bool reached = true;
-    for (size_t at = 0; reached; at++) {
-      Counter c;
-      {
-        Flow f(body); // new boxes, which keep nothing yet
-        std::vector<GLAY_LayoutResult *> laid;
-        auto ask = [&](size_t k, const GLAY_Allocator * with, GLAY_LayoutResult ** r) {
-          GLAY_Error e{};
-          GLAY_ConstraintSpace s = space_of(100 * 64);
-          const GLAY_BreakToken * from = k ? glay_fragment_break_token(glay_layout_result_fragment(laid[k - 1])) : nullptr;
-          s.environment = &env;
-          EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, k, from, &limits, &e),
-              GLAY_OK);
-          return from ? glay_resume(f.root, &s, from, &limits, with, r, &e) : glay_layout(f.root, &s, &limits, with, r, &e);
-        };
-        for (size_t k = 0; k < i; k++) {
-          GLAY_LayoutResult * r = nullptr;
-          ASSERT_EQ(ask(k, nullptr, &r), GLAY_OK);
-          laid.push_back(r);
-        }
-        GLAY_LayoutResult * r = nullptr;
-        c.fail = at;
-        const GLAY_Result got = ask(i, &c.a, &r);
-        reached = c.count > at;
-        if (got != GLAY_OK) {
-          EXPECT_EQ(got, GLAY_ERR_OOM) << i << " " << at;
-          EXPECT_EQ(r, nullptr);
-          failed++;
-          // The same token again.
-          c.fail = SIZE_MAX;
-          EXPECT_EQ(ask(i, &c.a, &r), GLAY_OK);
-        }
-        laid.push_back(r);
-        Broken all;
-        all.pieces = laid;
-        while (glay_fragment_break_token(glay_layout_result_fragment(laid.back()))) {
-          ASSERT_EQ(ask(laid.size(), nullptr, &r), GLAY_OK);
-          laid.push_back(r);
-          all.pieces.push_back(r);
-        }
-        const char * want = "d 0:0+50 1:0+0 | a 0:0+90 | b 1:0+60 | c 0:50+50 1:0+70 | e 0:50+50 1:0+70 | y 0:55+40 | z 1:0+70";
-        EXPECT_EQ(shown(f, all, want), want) << i << " " << at;
-        pieces = laid.size();
-      }
-      EXPECT_EQ(c.live, 0u) << i << " " << at;
-    }
-    EXPECT_GT(failed, 10u) << i;
-  }
+  const char * want = "d 0:0+50 1:0+0 | a 0:0+90 | b 1:0+60 | c 0:50+50 1:0+70 | e 0:50+50 1:0+70 | y 0:55+40 | z 1:0+70";
+  fail_each(body, [&](const Flow & f, const Broken & b) { return shown(f, b, want); }, want);
 }
 
 } // namespace

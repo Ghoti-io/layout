@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 154 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 294 |
+| implemented | 296 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -556,7 +556,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `offset-rotate` | motion | layout | 3,4 | 5b | implemented (not-a-length, not-a-length) |  | an offset path transforms the box, as a transform does |
 | `opacity` | css-color | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | below 1, a stacking context; drawing is layout-paint's |
 | `order` | css-display | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `orphans` | css-break | layout | 7.B2 | - | refused |  |  |
+| `orphans` | css-break | layout | 7.B2 | - | implemented (not-a-length, not-a-length) |  |  |
 | `outline` | css-ui | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `outline-color` | css-ui | paint | - | 5 |  | yes |  |
 | `outline-offset` | css-ui | paint | - | 5 |  | yes |  |
@@ -835,7 +835,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `white-space` | css-text-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `white-space-collapse` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `white-space-trim` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `widows` | css-break | layout | 7.B2 | - | refused |  |  |
+| `widows` | css-break | layout | 7.B2 | - | implemented (not-a-length, not-a-length) |  |  |
 | `width` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `will-change` | css-will-change | layout | 4 | - | implemented (not-a-length, not-a-length) |  | will-change establishes a containing block or a stacking context when it names a property that would |
 | `window-drag` | css-ui | none | - | - |  |  | the window is the caller's |

@@ -21,7 +21,6 @@ fragmentation of a grid container	7.B6
 fragmentation of a line-clamp container	7.B4
 fragmentation of a replaced element	7.B3
 fragmentation of a table	7.B7
-fragmentation of lines	7.B2
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
@@ -30,4 +29,5 @@ layout of a page	7.P1
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T9
+text-fit in lines that break	7.B4
 wrap-flow	7.Z3

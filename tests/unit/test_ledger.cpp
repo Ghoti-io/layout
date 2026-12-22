@@ -208,7 +208,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"line-grid", "7.Z7"},
       {"line-snap", "7.Z7"},
       {"margin-break", "7.B3"},
-      {"orphans", "7.B2"},
       {"page", "7.P1"},
       {"page-break-after", "7.P1"},
       {"page-break-before", "7.P1"},
@@ -217,7 +216,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"shape-inside", "7.Z8"},
       {"shape-padding", "7.Z8"},
       {"string-set", "7.P3"},
-      {"widows", "7.B2"},
       {"wrap-flow", "7.Z3"},
       {"wrap-through", "7.Z3"},
   };

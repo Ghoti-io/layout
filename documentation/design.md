@@ -2842,10 +2842,9 @@ one below 0 being 0), `hyphenate-limit-lines`
 and `hyphenate-limit-last` are the block container's, given to layout-inline
 with the paragraph. Where a paragraph is laid out by more than one call (the
 ::first-line's paragraph and then its element's, or a text-fit line laid
-again), each is told how many lines before it ended hyphenated one after
-another, so the limit counts across. No column, page or spread break ends a
-paragraph until fragmentation (7.B2), so `column`, `page` and `spread`
-restrict nothing yet and `always` its last full line. A
+again, or the part of it after a break), each is told how many lines before it
+ended hyphenated one after another, so the limit counts across. The last line
+before a break is told what it is a break of (§16), for `column` and `page`. A
 ::first-line's values of them do nothing: they apply to block containers, and a
 ::first-line takes "any typesetting properties that apply to inline elements"
 (CSS Pseudo 4, 2.4), which layout does not widen.
@@ -6683,9 +6682,9 @@ a box broke is in its token and its result (§5). A box is laid out up to the
 break and resumed after it from the token; nothing is laid out whole and cut
 afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
-block box's. Block containers of block-level boxes break. Every other content
-stays whole and is refused by name where it would cross a break, until it is
-built (§9): lines, floats and positioned boxes, fieldsets, flex and grid
+block box's. Block containers break, of block-level boxes and of lines. Every
+other content stays whole and is refused by name where it would cross a break,
+until it is built (§9): floats and positioned boxes, fieldsets, flex and grid
 containers, tables. No entry of the library makes a fragmentainer yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
@@ -6723,6 +6722,41 @@ another, what is left is that fraction of it. End borders and padding are not
 divided: where they have no room after a single child, the box moves as a whole,
 and otherwise they go on alone. Margins that reach an unforced break are cut
 there, and those after one are dropped; those after a forced break are kept.
+
+**Lines** (`inline_break.c`). The token of a box that holds lines says where in
+the paragraph's text they go on: a byte, how many lines came before, how many of
+the last were hyphenated one after another, and whether a forced break ended the
+last. That is all layout-inline needs to lay the rest as it would lay it in the
+whole, so nothing of the paragraph is kept in the token. A byte is enough, since
+what has none of its own, the edge of an inline box or a float, is on one side of
+a break by the text alone.
+
+*Which lines stay.* The lines are laid until one does not fit, and as many further
+as `widows` has to see, at most a fragmentainer of them. Of the breaks at which `orphans` and `widows` hold, the
+last one is taken. Where there is none the box begins in the next fragmentainer
+if it can. If it cannot, `orphans` is kept as far as there is room, then `widows`
+as nearly as may be: CSS Fragmentation 3 (4.5) drops the two together and leaves
+the rest to the implementation. A box counts `orphans` in each of its fragments. `widows` is dropped too where those
+lines would have no room together in a fragmentainer of the same size: it could
+only make the fragments before the last one shorter.
+So three lines of which two are asked for on either side are not divided, as the
+text says, where Chromium leaves two and one. The lines beside an initial letter
+stay with the first (CSS Inline 3, 7.9.2). Then the lines that stay are laid once
+more, to end there: what is after the break must place nothing, and the last line
+may be another one, for `hyphenate-limit-last`.
+
+*Cost.* A fragment lays at most two fragmentainers' lines, twice. The paragraph itself,
+its text shaped, is kept from one fragment to the next while one layout goes on, and
+made again where it is not at hand.
+
+*Lines chosen together.* Under `text-wrap: balance` and `pretty` the whole of what is
+left is laid, and the token says from where. A fragment of the same width follows
+those lines; in one of another width the lines that are left are chosen anew,
+from their first.
+
+*Refused by name:* `text-fit` in lines that break, floats and positioned boxes.
+Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
+say (§18): until then every page break ends a page and no spread.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that

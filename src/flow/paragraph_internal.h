@@ -122,6 +122,7 @@ typedef struct Holder {
   /* A line laid again at its `text-fit` factor (glay__inline_fit_lines()): the paragraph's holder, held, whose text, objects,
      decorations and span data this one's point into; this one owns only its paragraph, layout and spans. NULL: none. */
   struct Holder * base;
+  bool again; /* another layout of the paragraph of `base`, whose all but the layout is (inline_break.c) */
   /* For each of the paragraph's annotations (GLAYINLINE_ParagraphOptions::annotations), the index of its ruby
      annotation in Build::ruby, SIZE_MAX for an emphasis mark (glay__inline_ruby_make()); NULL when it has no ruby. */
   size_t * ruby_of;
@@ -675,8 +676,21 @@ typedef struct LineFloats {
   GLAY_ExclusionSpace * space;     /* those before it, and its own that have a place; a reference */
   GLAYINLINE_FlowAnchor * anchors; /* where the text meets its own */
   LineFloat * places;
-  size_t placed;                   /* how many of its own have a place: the first ones */
-  size_t above;                    /* how many are above the lines, before a multi-line initial letter: layout-inline is not told of them */
+  size_t placed;                   /* how many of its own have a place, here or in a fragment before: the first ones */
+  size_t met;                      /* how many the lines so far have met, with or without a place */
+  size_t lead;                     /* those of them that the first line met with nothing before them, or that are above it */
+  /* The next one, which has none here, is put off to the next fragmentainer, as all after it are then (CSS 2 §9.5.1, rule 5).
+     Of these, those up to `asked` were looked at for a break that clears them, and are at `put_sides`. */
+  bool put_off;
+  size_t asked;
+  unsigned put_sides;
+  /* The byte from which on no line may be in this fragment, since it clears one put off (SIZE_MAX: none), and what it clears. */
+  size_t barred;
+  unsigned owed;
+  unsigned clear;                  /* what the lines clear before the first of them: owed by the fragment before */
+  size_t first;                    /* how many are in fragments before this one */
+  size_t above;                    /* how many are above the lines, before a multi-line initial letter or from before the break the lines go on
+                                      after, and those in fragments before: layout-inline is not told of them */
   BreakClear * clears;             /* in the order of the text */
   size_t clear_count;
   double lift;
@@ -704,6 +718,23 @@ typedef struct LineFloats {
   double letter_top, letter_at, letter_indent, text_indent;
 } LineFloats;
 
+/** Where the lines of a paragraph stop short of its text (inline_break.c), counted as they are laid. */
+typedef struct LineStop {
+  size_t exact;     /* after this many lines; 0: once enough is known to choose, as the rest says */
+  double limit;     /* px in the flow: a line that ends lower does not fit */
+  size_t least;     /* lay at least that many */
+  size_t widows;    /* of the lines after the last that fits, how many are asked about */
+  size_t more;      /* that many of them, whatever is asked */
+  double full;      /* a whole fragmentainer, px */
+  size_t length;    /* of the text */
+  size_t base;      /* lines of the flow before this one (the ::first-line's) */
+  size_t fits;      /* how many so far fit, and where the last of them ends */
+  double fits_end;
+  size_t start;     /* where this flow starts, */
+  size_t began;     /* and the line in progress */
+  bool stopped;
+} LineStop;
+
 /** The line boxes a paragraph is laid into: the content box's inline size, less what floats take of it, or an initial
     letter's exclusion beside the lines its margin box reaches after the first (the first holds the letter itself). Block positions are layout-inline's,
     the first line box's top being `first_top`. */
@@ -716,7 +747,14 @@ typedef struct Room {
   double first_top;
   bool started; /* the first line box has been asked for, and `first_top` is its top as layout-inline holds it */
   bool rtl;
-  size_t from; /* where the paragraphs' lines begin: a multi-line initial letter's start (Letter::from), else 0 */
+  size_t from; /* where the paragraphs' lines begin: a multi-line initial letter's start (Letter::from), where the fragment before
+                  this one ended, else 0 */
+  size_t lines_before, hyphens_before; /* of the lines in fragments before: how many, and how many of the last end at hyphenation points */
+  bool after_break;                    /* the last of them ended at a forced break */
+  LineStop * stop;                     /* NULL: the lines go on to the text's end */
+  GLAYINLINE_FragmentBreak fragment;   /* with LineStop::exact: the break after them */
+  const size_t * ends;                 /* where the lines end, chosen before (GLAYINLINE_FlowOptions::line_ends); NULL: anywhere */
+  size_t end_count;
   /* What lines give up at their line-right side to have their alignment character on their column's axis
      (glay__inline_character_shifts()): the lines at block positions from `top` to `bottom`. In order; freed with
      glay__inline_character_free(). */
@@ -1037,6 +1075,17 @@ GLAY_Result glay__inline_floats_letter(LineFloats * f, GLAY_Error * error);
 
 /** Take every float's place back, and give those above the lines theirs again. */
 GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error);
+
+/** The lines go on after a break before which they met `met` floats: those of them that have no place yet are above the lines, which
+    clear the floats at `clear` first. (Which floats those are is layout-inline's to say: one at the byte of the break may be on
+    either side of it.) */
+void glay__inline_floats_resume(LineFloats * f, size_t met, unsigned clear);
+
+/** Where the first line starts, at `top` but for what it clears, once those above it have a place. */
+double glay__inline_floats_first(LineFloats * f, double top);
+
+/** No line is in this fragment. The floats stay that a gap parts the first line from (`kept`), or none. */
+void glay__inline_floats_alone(LineFloats * f, bool kept);
 /** Place the floats before the character at byte `from`, where a multi-line initial letter's lines `height` high begin: `*down` is how far
     below the first line's place those lines go to be clear of every float. */
 GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error);
@@ -1058,10 +1107,6 @@ GLAY_Unit glay__inline_floats_cleared(const LineFloats * f);
 GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clamped, size_t cut, GLAY_FragmentBuilder * builder,
     GLAY_Error * error);
 
-/* ---- inline_room.c ---- */
-
-/** Lay `o` (and `f`, the first line's twin, when given) out into `room` from `top`; the first line's paragraph's line ends
-    at byte `stop` when that is not 0 (the block overflow ellipsis on it, glay__inline_ellipsis_make()). */
 struct GLAY_InlineEnv;
 
 /* CSS Text 4, "Character-based Alignment in a Table Column" (inline_character.c). */
@@ -1083,6 +1128,57 @@ GLAY_Result glay__inline_character_shifts(struct GLAY_InlineEnv * env, const GMA
     const Laid * laid, Room * room, bool * clamped, GLAY_Error * error);
 void glay__inline_character_free(const GLAY_Allocator * a, Room * room);
 
+/** The lines of one fragment being chosen (inline_break.c). */
+typedef struct LineBreaking {
+  const GLAY_Allocator * a;
+  GLAY_LineBreaks * io;
+  LineStop stop;
+  size_t orphans, widows;
+  size_t beside;         /* the first lines, beside an initial letter */
+  int32_t width;         /* the content box's inline size */
+  bool chosen, followed; /* `text-wrap` chooses the lines together; they were chosen with those before the break */
+  size_t * set;          /* where those chosen together end, in the flow from byte `set_byte` */
+  size_t set_count, set_byte;
+  bool settled;          /* where they end is known */
+  bool gap;              /* floats keep the first line off the start of its box */
+  bool none;             /* no line stays, but the box does: with the floats before the first line where there is a gap */
+  size_t count;          /* of the lines laid: where each ends, in the text and in the content box */
+  size_t * ends;
+  GLAY_Unit * bottoms;
+  size_t end_cap, bottom_cap;
+  size_t next;           /* where the last one that stays ended when it was chosen */
+} LineBreaking;
+
+/** Set `room` to lay lines from where they go on. */
+GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,
+    const GLAY_Allocator * a, GLAY_Error * error);
+/** Of the lines laid from `top`, choose those that stay. `*again`: they are to be laid once more, in `room` as it now is. */
+GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, const GMARK_CSS_Flow * flow, Room * room, GLAY_Unit top,
+    GLAY_Unit trim_end, bool * again, bool * clamped, GLAY_Error * error);
+/** Those that stay are laid: say where the rest goes on. */
+GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const Room * room, GLAY_Error * error);
+void glay__inline_breaking_free(LineBreaking * k);
+
+/** The paragraph `box` was laid out from in the last fragment, as glay__inline_paragraphs_make() would make it; or `*taken` false. */
+GLAY_Result glay__inline_kept_take(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, const GLAY_Unit * content_inline,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, FirstLine * first, Para * p,
+    Para * q, bool * twin, LineBreaking * lines, bool * taken, bool * clamped, GLAY_Error * error);
+/** Keep it, where it can be: the paragraphs are then empty. */
+void glay__inline_kept_put(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, const FirstLine * first,
+    Para * p, Para * q, bool twin, LineBreaking * lines, bool clamped);
+
+/** Whether line `n` is the last to lay. */
+bool glay__inline_stops(const LineStop * s, size_t n, double end);
+/** How many successive lines of `l`, its last and those before it, end at hyphenation points. */
+size_t glay__inline_hyphen_run(const GLAYINLINE_Layout * l);
+/** Take back the lines of `laid`. */
+void glay__inline_unlay(const Laid * laid);
+
+/* ---- inline_room.c ---- */
+
+/** Lay `o` (and `f`, the first line's twin, when given) out into `room` from `top`; the first line's paragraph's line ends
+    at byte `stop` when that is not 0 (the block overflow ellipsis on it, glay__inline_ellipsis_make()). */
 GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error);
 
 /** CSS Text 5 `text-fit` on the block container `cs` of the lines `laid` holds: its first line's paragraph, when it has a
@@ -1214,6 +1310,11 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
 /** Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
     (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured
     is (Emit). */
+/** What the lines of `p` are stacked with before line `li`: a line beside a float or an initial letter that left it no room was moved
+    past it toward the block end (room_box()), and one after a break that clears is below what it clears. A phantom line is nowhere,
+    and takes none. False: not a number. */
+bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Room * room, size_t li, bool phantom, GLAY_Unit * gap,
+    bool * clamped);
 GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
     const Room * room, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_Unit * top, Emit * em, GLAY_InlineOut * out,
     bool * clamped, GLAY_Error * error);

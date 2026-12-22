@@ -140,6 +140,7 @@ typedef struct BlockFloats {
   GLAY_InlineFloat * text;
   GLAY_LayoutResult ** held;
   size_t count, at;
+  size_t first;                /* how many are in fragments before this one */
 } BlockFloats;
 
 /** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
@@ -149,12 +150,21 @@ typedef struct BlockBreakData {
   uint32_t past_first; /* BlockLocal::past_first */
 } BlockBreakData;
 
+/** And what one that holds lines does. */
+typedef struct LinesBreakData {
+  BlockBreakData box;
+  GLAY_LinesData lines;
+} LinesBreakData;
+
 /** What a block box knows of the fragmentainer it is in (fragment_break.c; design.md section 16). */
 typedef struct BlockBreak {
   bool on;                      /* it is in one: nothing else here is read where it is not */
   const GLAY_BreakToken * from; /* where it goes on; the step's. NULL: it begins */
   size_t at;                    /* the next of that token's children to go on with */
   BlockBreakData was;           /* the token's */
+  GLAY_LinesData lines_were;    /* and its lines, where it is a box that holds some */
+  GLAY_LineBreaks lines;        /* what they did in this fragment */
+  GLAY_Unit tallest_float;      /* of the monolithic floats in them */
   GLAY_Unit whole[3];           /* the height, min-height and max-height whole, of which the box's own then hold the rest */
   GLAY_Unit origin;             /* where in the fragmentainer the block offset 0 of its formatting context lies */
   GLAY_Unit end;                /* where in that context the fragmentainer ends */
@@ -688,6 +698,14 @@ void glay__block_atom_column_next(const GLAY_BlockModeData * data, BlockLocal * 
 GLAY_Result glay__block_columns_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit width, int pass,
     GLAY_Error * error);
 
+/** The fragmentainer for the lines of `l`, a box that holds some, in BlockBreak::lines; false: they are all laid. */
+bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l);
+/** And for the floats in them. */
+void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
+/** What it takes that the floats before `floats->placed` are in it, and the others not. */
+GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
+/** And what they say of how they broke. `out->best_break` is the caller's to drop. */
+GLAY_Result glay__block_break_lines_outputs(BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Error * error);
 /** Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
     collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
@@ -748,8 +766,8 @@ GLAY_Result glay__block_text_floats_find(const GLAY_BlockModeData * data, BlockL
 /** What the paragraph is told of the floats round it and in it. */
 GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l);
 
-/** The out-of-flow boxes in its floats, which are the last children of the builder. */
-GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, GLAY_Error * error);
+/** The out-of-flow boxes in its floats, which are the last children of the builder: those before `placed`. */
+GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, size_t placed, GLAY_Error * error);
 
 /** And what it did with them; `size` is its lines' height, zero for none. The box may be `floats.stopped` after it. */
 void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size);

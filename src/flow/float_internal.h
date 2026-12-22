@@ -156,12 +156,20 @@ typedef struct GLAY_InlineFloats {
   const GLAY_InlineFloat * floats;    ///< Its own, in glay__inline_next_float() order.
   size_t count;
   const GLAY_Limits * limits;         ///< Their `max_floats`.
+  size_t first;                       ///< How many of them fragments before this one hold; only their `box` is read.
+  /** The box is in a fragmentainer, which begins and ends at these block offsets of the context. A float that does not end in it
+      goes to the next one, and those after it, unless it is at its very start. */
+  bool bounded;
+  GLAY_Unit begin, end;
   /* What the paragraph answers. */
   GLAY_ExclusionSpace * after;        ///< Every float now: a reference, the caller's; `before` itself where none was added.
   bool reads;                         ///< What `before` holds placed a line or a float.
   /** With `count`: the furthest ends of their margin boxes, before any relative positioning, in the block container's border
       box: content that a scroll container has its padding after. */
   GLAY_LogicalOffset reach;
+  size_t placed;                      ///< The first of its own that has no place here: `count` where all have.
+  bool put_off;                       ///< The text met that one here, but it goes to the next fragmentainer.
+  GLAY_Unit lacks;                    ///< The room more that would have let it stay.
   /** The paragraph is after a clamp point (CSS Overflow 4), where nothing is shown: its initial letter keeps no room below it. */
   bool suppressed;
   size_t steps;                       ///< Work counted: events of its lines, and nodes of the space and parts of shapes looked at.

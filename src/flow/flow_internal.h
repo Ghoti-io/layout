@@ -59,7 +59,7 @@ typedef struct GLAY_ShapeProps {
 typedef struct GLAY_FlowProps {
   GLAY_ShapeProps shape;
   GMARK_CSS_Property_Id display;
-  GMARK_CSS_Property_Id break_before, break_after, box_decoration_break;
+  GMARK_CSS_Property_Id break_before, break_after, box_decoration_break, orphans, widows;
   GMARK_CSS_Property_Id math_style, math_shift;
   GMARK_CSS_Property_Id content;
   GMARK_CSS_Property_Id white_space_collapse;
