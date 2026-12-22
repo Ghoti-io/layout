@@ -752,8 +752,8 @@ const GLAY_Box * glay__gen_next_in(const GLAY_Box * b, const GLAY_Box * top);
 GLAY_Result glay__gen_line_twins(GLAY_Context * c, const GLAY_Box * a, GLAY_Error * error);
 
 /** What a ::first-line kept for the layout cannot style, found once the boxes are known (CSS Pseudo 4, 2.3 and 2.4):
-    a block on the line in another font, and on the line an atomic inline or a box that sets what it sets. A block whose first formatted line is an ancestor's is
-    checked with that ancestor's, the outermost, which nests every ::first-line on the line (first_line_nested()). */
+    a block on the line in another font, and on the line an atomic inline or a box that sets what it sets. The ::first-line
+    of a block whose first formatted line is that of a block inside it with one of its own styles nothing. */
 GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLAY_Error * error);
 
 /* ---- gen_marker.c ---- */

@@ -587,14 +587,13 @@ typedef struct AnnEdges {
   double mbs, mbe;      /* block-start and block-end margins */
 } AnnEdges;
 
-/** The ::first-lines on an inline formatting context's first line: those box generation kept of the boxes whose first
-    formatted line it is (CSS Pseudo 4, 2.3), up the chain glay__inline_first_line_child() walks down from the outermost,
-    `top`. They nest inside the innermost block, `inner` (the formatting context's box or the block it is anonymous in):
-    "the same order as their originating elements", the line's contents "within the innermost". `style` is the nearest's;
-    `decorates`, whether any of them decorates. */
+/** The ::first-line on an inline formatting context's first line: of those box generation kept of the boxes whose first
+    formatted line it is (CSS Pseudo 4, 2.3), up the chain glay__inline_first_line_child() walks down, the innermost, `of`
+    (both pinned browsers: the others do nothing). It is inside the innermost block, `inner` (the formatting context's box
+    or the block it is anonymous in). `decorates`: whether it does. */
 typedef struct FirstLine {
   const GMARK_CSS_Computed_Style * style; /* NULL: none */
-  const GLAY_Box * inner, * top;
+  const GLAY_Box * inner, * of;
   bool decorates;
 } FirstLine;
 

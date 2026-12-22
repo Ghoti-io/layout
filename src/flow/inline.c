@@ -2498,9 +2498,10 @@ void glay__inline_first_line_of(const GLAY_InlineEnv * env, const GLAY_Box * x, 
       out->inner = a;
     }
     if (f) {
-      out->style = out->style ? out->style : f;
-      out->top = a;
-      out->decorates = out->decorates || glay__inline_decorates(env, f);
+      out->style = f;
+      out->of = a;
+      out->decorates = glay__inline_decorates(env, f);
+      break;
     }
     if (!parent || glay__inline_first_line_child(env, parent) != a) {
       break;
@@ -2579,8 +2580,8 @@ Holder * glay__inline_holder_new(const GLAY_Allocator * a) {
    containers it is in, each whose `text-decoration-line` is not `none` (CSS Text Decoration 4, 2.1: a decoration
    propagates to all in-flow children and through inline boxes), to the nearest atomic inline, whose ancestors' do not
    reach its content. An anonymous box shares its parent's style and a text run's box its element's, which are counted
-   at their own boxes. On the first formatted line each ::first-line that decorates is one, inside the innermost block
-   (glay__inline_first_line_of()), innermost first. */
+   at their own boxes. On the first formatted line its ::first-line, where that decorates, is one, inside the innermost block
+   (glay__inline_first_line_of()). */
 static GLAY_Result deco_add(const GLAY_Allocator * a, Holder * h, size_t * total, size_t * cap, GLAY_InlineDecoration d,
     GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
@@ -2613,20 +2614,12 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
       const GMARK_CSS_Computed_Style * ks = (const GMARK_CSS_Computed_Style *)glay_box_style(k);
       GLAY_InlineDecoration d;
       if (b->first && b->first->decorates && k == b->first->inner) {
-        for (const GLAY_Box * f = k;; f = glay_box_parent(f)) {
-          const GMARK_CSS_Computed_Style * fs = glay_box_anonymous(f) ? NULL : glay__inline_first_line_get(b->env, f);
-          if (fs && glay__inline_decorates(b->env, fs)) {
-            GLAY_Result r;
-            d.box = f;
-            d.style = fs;
-            d.first_line = true;
-            if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
-              return r;
-            }
-          }
-          if (f == b->first->top) {
-            break;
-          }
+        GLAY_Result r;
+        d.box = b->first->of;
+        d.style = b->first->style;
+        d.first_line = true;
+        if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
+          return r;
         }
       }
       if (!glay_box_anonymous(k) && !glay__inline_text(b->env, k) && glay__inline_decorates(b->env, ks)) {

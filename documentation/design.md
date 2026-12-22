@@ -3064,16 +3064,13 @@ zero width and at the wider of the two max-content widths.
 
 Where the first formatted line of a block is an ancestor's too and both have
 a `::first-line`, §2.3 nests them "in the same order as their originating
-elements", the line's contents and its root inline box "within the innermost",
-all inside the innermost block. So the outermost block on the line makes the
-line: each `::first-line` is computed, outermost first, with the innermost
-block's style as its parent and the one around it as its first-line parent,
-and the innermost of them is the root inline box's style (markup's recipe for
-nested first lines). What an ancestor's `::first-line` does not set is the
-inner block's, not the ancestor's. What the nested ones leave the line is
-checked against the block as one `::first-line` is against its element. Each
-that decorates is a decorating box inside the innermost block, innermost
-first.
+elements". Both pinned browsers have the innermost of them alone: it is made as
+if it were the only one, and nothing of the others styles, sizes or decorates
+the line. `layout` does the same (`first-line-innermost`), and the block whose
+rule it is makes the line. A block without a `::first-line` between the line
+and an ancestor that has one changes nothing: the nearest that has one is the
+line's, as above. A `::first-line` that decorates is a decorating box inside
+the innermost block.
 
 An atomic inline on the first line is one fragment of a child there ("the
 fragment of a child that occurs on the first line inherits any standard

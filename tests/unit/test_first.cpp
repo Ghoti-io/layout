@@ -373,9 +373,6 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
       {"<div id=a><span id=s>XX</span></div>", "#a::first-letter{color:red} #s{letter-spacing:2px}",
           "::first-letter inside a box whose font or line height is not its element's (the styled tree has no "
           "style_with_parents to inherit from that box) (-)"},
-      {"<div id=a><div id=b>X</div></div>", "#a::first-line{color:red} #b::first-line{color:blue}",
-          "::first-line on the first line of another block's ::first-line (the styled tree has no style_with_parents to "
-          "nest them) (-)"},
       {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{display:inline-block}",
           "an atomic inline under a ::first-line that changes what its content inherits (the styled tree has no "
           "style_with_parents to make its content's style there) (-)"},
@@ -393,21 +390,22 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
   }
 }
 
-// CSS Pseudo 4, 2.3: the ::first-lines of #a and #b are both on #b's first line, nested outermost first inside #b; what
-// #b's does not set it takes from #a's, which takes from #b what it does not set. The innermost's own wins.
-TEST(FirstLine, NestedOutermostFirst) {
+// CSS Pseudo 4, 2.3 nests the ::first-lines of #a and #b, both on #b's first line. Both pinned browsers have #b's alone, as
+// if #a had none, whatever either sets; where #b has none, #a's is the line's.
+TEST(FirstLine, TheInnermostOfTwoIsAlone) {
   struct N {
     const char * sheet;
     Rect s;
   } cases[] = {
-      // #a's font size, #b's letter spacing: 2 x (30 + 5).
-      {"#a::first-line{font-size:30px} #b::first-line{letter-spacing:5px}", R(0, 0, 70, 30)},
+      {"#a::first-line{font-size:30px} #b::first-line{letter-spacing:5px}", R(0, 0, 50, 20)},
+      {"#a::first-line{font-size:30px} #b::first-line{font-size:2em}", R(0, 0, 80, 40)},
+      {"#a::first-line{font-size:30px} #b::first-line{letter-spacing:inherit}", R(0, 0, 40, 20)},
       // #b's own size wins over #a's.
       {"#a::first-line{font-size:30px} #b::first-line{font-size:10px}", R(0, 0, 20, 10)},
-      // #a's ::first-line sets no letter spacing: the line takes #b's (made with #b as its parent), not #a's 0.
-      {"#b{letter-spacing:3px} #a::first-line{font-size:30px} #b::first-line{color:red}", R(0, 0, 66, 30)},
+      {"#b{letter-spacing:3px} #a::first-line{font-size:30px} #b::first-line{color:red}", R(0, 0, 46, 20)},
+      {"#b{letter-spacing:3px} #a::first-line{font-size:30px}", R(0, 0, 66, 30)},
       // #a's ::first-line changes nothing of #a, but the line is #b's, whose size it does change.
-      {"#a{font-size:30px} #a::first-line{font-size:30px} #b{font-size:20px} #b::first-line{color:red}", R(0, 0, 60, 30)},
+      {"#a{font-size:30px} #a::first-line{font-size:30px} #b{font-size:20px}", R(0, 0, 60, 30)},
   };
   for (const N & k : cases) {
     Page p("<div id=a><div id=b><span id=s>XX</span> XX XX</div></div>", std::string(kBase) + "#a{width:400px} " + k.sheet);
@@ -605,7 +603,7 @@ TEST(FirstLine, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-line{color:red}", nullptr},
       {"<div id=a>X</div>", "#a::first-line{font-size:30px}", nullptr},
-      // A ::first-line on the first line of another's: the two nest (FirstLine.NestedOutermostFirst).
+      // A ::first-line on the first line of another's: the inner is alone (FirstLine.TheInnermostOfTwoIsAlone).
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b::first-line{font-size:10px}", nullptr},
       // The first formatted line inside a flow root is the outer block's too (FirstLine.IntoAFlowRoot).
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{display:flow-root}", nullptr},
@@ -2289,9 +2287,9 @@ TEST(Decorations, TheFirstLinesOnTheFirstLine) {
   }
 }
 
-// Nested ::first-lines that decorate are decorating boxes inside the innermost block, innermost first, and the blocks'
-// own outside them (CSS Pseudo 4, 2.3: all are nested inside the innermost block).
-TEST(Decorations, NestedFirstLinesInsideTheInnermostBlock) {
+// The ::first-line that is the line's is a decorating box inside the innermost block, and the blocks' own are outside it (CSS
+// Pseudo 4, 2.3). An outer ::first-line's decoration is not drawn, as the rest of it is not.
+TEST(Decorations, TheFirstLineInsideTheInnermostBlock) {
   Page p("<div id=a><div id=b>AA <span id=s>BB</span> CC DD</div></div>",
       std::string(kBase) +
           "#a{width:200px;text-decoration:overline} #a::first-line{text-decoration:underline} #b::first-line{text-decoration:line-through}");
@@ -2303,8 +2301,8 @@ TEST(Decorations, NestedFirstLinesInsideTheInnermostBlock) {
   ASSERT_EQ(l.line_fragments[p.el("#b")].size(), 2u);
   auto first = decorations(l.line_fragments[p.el("#b")][0], names);
   auto second = decorations(l.line_fragments[p.el("#b")][1], names);
-  EXPECT_EQ(first["AA "], (std::vector<std::string>{"b*", "a*", "a"}));
-  EXPECT_EQ(first["BB"], (std::vector<std::string>{"b*", "a*", "a"}));
+  EXPECT_EQ(first["AA "], (std::vector<std::string>{"b*", "a"}));
+  EXPECT_EQ(first["BB"], (std::vector<std::string>{"b*", "a"}));
   for (const auto & kv : second) {
     EXPECT_EQ(kv.second, (std::vector<std::string>{"a"})) << kv.first;
   }

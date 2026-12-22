@@ -387,20 +387,16 @@ TEST(Details, TheSlotsFirstLineRefusesAsTheSlots) {
   EXPECT_EQ(cx.refused.nodes[0], p.el("#d"));
   EXPECT_EQ(cx.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
   {
-    // The same where a block in the slot has a ::first-line of its own, which nests in the slot's: what the two leave the
-    // line is checked again, as the slot's, and found again, which is still one refusal, reported once.
+    // Where a block in the slot has a ::first-line of its own, that one alone is the line's, and nothing is refused.
     Page q("<details open id=d><summary id=s></summary><div id=k>k</div></details>",
         sheet("#d::details-content::first-line{text-autospace:punctuation} #k::first-line{color:blue}"));
     Context cq(q, false);
     Laid m;
     lay(m, cq);
-    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
-    EXPECT_EQ(cq.refused.features[0], "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)");
-    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
-    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+    EXPECT_TRUE(cq.refused.features.empty()) << all(cq.refused);
   }
   {
-    // The slot's first line is an outer block's too, and the styled tree cannot nest the two.
+    // The slot's first line is an outer block's too: the slot's alone is its, which needs nothing to nest the two.
     Page q("<div id=o><details open id=d><summary id=s style=display:none></summary>k</details></div>",
         sheet("#o::first-line{color:red} #d::details-content::first-line{color:blue}"));
     GLAY_StyledTree t = *q.t();
@@ -409,11 +405,7 @@ TEST(Details, TheSlotsFirstLineRefusesAsTheSlots) {
     Context cq(q, false);
     Laid m;
     lay(m, cq);
-    ASSERT_EQ(cq.refused.features.size(), 1u) << all(cq.refused);
-    EXPECT_EQ(cq.refused.features[0], "::first-line on the first line of another block's ::first-line (the styled tree has "
-                                      "no style_with_parents to nest them) (-)");
-    EXPECT_EQ(cq.refused.nodes[0], q.el("#d"));
-    EXPECT_EQ(cq.refused.pseudos[0], GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LINE);
+    EXPECT_TRUE(cq.refused.features.empty()) << all(cq.refused);
   }
 }
 

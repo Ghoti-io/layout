@@ -166,38 +166,24 @@ static GLAY_Result style_through(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo p
    `a` as its parent. CSS Pseudo 4, 2.3: the line's inline-level contents, "including its root inline box fragment",
    are nested within the innermost ::first-line, and the ::first-lines are nested inside `a` (the fictional tag
    sequence there: `<P><DIV::first-line><P::first-line>`), so what the ::first-line does not set is inherited from `a`
-   and what it sets wins over what `a` and the blocks between set (where several blocks' ::first-lines are on the line,
-   they nest outermost first, first_line_nested()). Then each inline-level box in `a`'s inline content is made with its parent's. An
+   and what it sets wins over what `a` and the blocks between set (where several blocks have a ::first-line, `b` is the
+   innermost of them and the others do nothing, glay__gen_first_line_check()). Then each inline-level box in `a`'s inline content is made with its parent's. An
    anonymous box and a text run share their parent's; a `display: contents` element between a box and the box it is in
    has its own made on the way (it generates no box, but what is in it inherits from it, style_through()); a ::first-letter is made from
    the box it is in, both ways; a marker and an atomic inline keep their own (an atomic inline's content inherits from its
    style on the line through a twin of its subtree, line_twin()). The paragraph of the first line is
    made in these styles for the whole of `a`'s content, of which it keeps the first line. Without the styled tree's
    style_with_parents (`parents` false) `a`'s is `fls` itself, which glay__gen_first_line_check() has found to be that style, and
-   only a text run and an anonymous box take it from there: an element's box on the line is refused. Where more than one
-   block's ::first-line is on the line, `nested` is the innermost's as first_line_nested() made it, which `a` takes (a new
-   reference, given up here). */
+   only a text run and an anonymous box take it from there: an element's box on the line is refused. `made_in` is the
+   ::first-line made with the element `a` is of as its parent, where that is not `b` (taken). */
 static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const GLAY_Box * a, const GMARK_CSS_Computed_Style * fls,
-    bool parents, GMARK_CSS_Computed_Style * nested, GLAY_Error * error) {
+    bool parents, GMARK_CSS_Computed_Style * made_in, GLAY_Error * error) {
   GLAY_Result r;
-  if (nested) {
-    glay__box_set_line_style((GLAY_Box *)glay__mutable(a), nested);
-  }
-  else if (a == b || !parents) {
-    line_style_keep(a, fls);
+  if (made_in) {
+    glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made_in);
   }
   else {
-    /* An anonymous block inherits all it has that the ::first-line could take from the element it is in. */
-    const GLAY_Box * in = a;
-    GMARK_CSS_Computed_Style * made = NULL;
-    while (glay_box_anonymous(in)) {
-      in = glay_box_parent(in);
-    }
-    if ((r = glay__gen_parented_style(c, glay_box_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)), (const GMARK_CSS_Computed_Style *)glay_box_style(in),
-             NULL, &made, error)) != GLAY_OK) {
-      return r;
-    }
-    glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made);
+    line_style_keep(a, fls);
   }
   /* The text on the line is set in these styles: each is checked as the text of its box is, where the line changes it
      (the root inline box's for the ::first-line). */
@@ -224,10 +210,7 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
       continue;
     }
     if (glay__pseudo_first_letter(glay_box_pseudo(q))) {
-      /* Made from the box it is in, on the line from that box's line style. For a ::first-letter nested in another
-         block's, markup's recipe has the outer one's line style as its parent and no first-line parent: the same style,
-         as a first-line parent gives all it inherits but `writing-mode`, `direction`, `text-orientation` and the
-         custom properties, which the line does not change. */
+      /* Made from the box it is in, on the line from that box's line style. */
       r = glay__gen_parented_style(c, glay_box_node(q), glay_box_pseudo(q), (const GMARK_CSS_Computed_Style *)glay_box_style(parent), up,
           &made, error);
     }
@@ -249,56 +232,6 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
     }
     q = glay__gen_next_in(q, a);
   }
-  return GLAY_OK;
-}
-
-/* The style of the root inline box on a first formatted line that the ::first-lines of more than one block are on, `b`
-   the outermost of them and `a` the block container the line is in (CSS Pseudo 4, 2.3: "When a first formatted line is
-   represented by multiple ::first-line pseudo-elements, they are nested in the same order as their originating
-   elements. The inline-level contents of this line-- including its root inline box fragment-- are nested within the
-   innermost ::first-line pseudo-element"; its fictional tag sequence puts them inside the innermost block,
-   <P><DIV::first-line><P::first-line>). So each is made, outermost first, with that block's style as its parent and
-   the one around it as its first-line parent, and the innermost is the root inline box's. `*out` NULL: one or none. */
-static GLAY_Result first_line_nested(GLAY_Context * c, const GLAY_Box * b, const GLAY_Box * a, bool parents,
-    GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
-  const GLAY_Box * in = a, * k = b;
-  GMARK_CSS_Computed_Style * held = NULL;
-  size_t n = 0;
-  *out = NULL;
-  for (k = b;; k = glay__inline_first_line_child(&c->inl, k)) {
-    n += !glay_box_anonymous(k) && glay__inline_first_line_get(&c->inl, k) ? 1 : 0;
-    if (k == a) {
-      break;
-    }
-  }
-  if (n < 2) {
-    return GLAY_OK;
-  }
-  if (!parents) {
-    return glay__gen_refuse(c, glay_box_node(a), glay__gen_line_pseudo_of(glay_box_pseudo(a)),
-        "::first-line on the first line of another block's ::first-line (the styled tree has no style_with_parents to "
-        "nest them)",
-        "-", error);
-  }
-  while (glay_box_anonymous(in)) {
-    in = glay_box_parent(in);
-  }
-  for (k = b;; k = glay__inline_first_line_child(&c->inl, k)) {
-    if (!glay_box_anonymous(k) && glay__inline_first_line_get(&c->inl, k)) {
-      GMARK_CSS_Computed_Style * made = NULL;
-      GLAY_Result r = glay__gen_parented_style(c, glay_box_node(k), glay__gen_line_pseudo_of(glay_box_pseudo(k)), (const GMARK_CSS_Computed_Style *)glay_box_style(in),
-          held, &made, error);
-      gmark_css_computed_free(held);
-      if (r != GLAY_OK) {
-        return r;
-      }
-      held = made;
-    }
-    if (k == a) {
-      break;
-    }
-  }
-  *out = held;
   return GLAY_OK;
 }
 
@@ -510,14 +443,12 @@ GLAY_Result glay__gen_line_twins(GLAY_Context * c, const GLAY_Box * a, GLAY_Erro
   return GLAY_OK;
 }
 
-/* Whether the first formatted line of block `b` is an ancestor's too, whose ::first-line was kept: that block's check
-   makes the line (glay__gen_first_line_check()). */
-static bool first_line_of_ancestor(GLAY_Context * c, const GLAY_Box * b) {
-  for (const GLAY_Box * k = b, * up = glay_box_parent(b); up; k = up, up = glay_box_parent(up)) {
-    if (glay__inline_first_line_child(&c->inl, up) != k) {
-      return false;
-    }
-    if (!glay_box_anonymous(up) && glay__inline_first_line_get(&c->inl, up)) {
+/* Whether the first formatted line of block `b` is that of a block inside it too that has a ::first-line of its own. CSS
+   Pseudo 4, 2.3 nests the two, the inner inheriting from the outer; both pinned browsers have the innermost alone, made as
+   if it were the only one, and nothing of the others. */
+static bool first_line_of_inner(GLAY_Context * c, const GLAY_Box * b) {
+  for (const GLAY_Box * k = b; (k = glay__inline_first_line_child(&c->inl, k)) != NULL;) {
+    if (!glay_box_anonymous(k) && glay__inline_first_line_get(&c->inl, k)) {
       return true;
     }
   }
@@ -528,12 +459,13 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
   const GMARK_CSS_Computed_Style * fls = glay__inline_first_line_get(&c->inl, b);
   const GMARK_CSS_Computed_Style * x = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS], other[GLAY_FIRST_LINE_PROPS];
-  GMARK_CSS_Computed_Style * nested = NULL;
   const GLAY_Box * a = b, * k;
   bool parents = glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_WITH_PARENTS);
+  GMARK_CSS_Computed_Style * made = NULL; /* the ::first-line in the innermost block, where that is not `b` */
+  const GLAY_Box * in;
   size_t d;
   GLAY_Result r;
-  if (!fls || first_line_of_ancestor(c, b)) {
+  if (!fls || first_line_of_inner(c, b)) {
     return GLAY_OK;
   }
   d = glay__inline_first_line_props(&c->inl, fls, x, ids);
@@ -576,16 +508,16 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
        exists, it has no first formatted line", CSS Pseudo 4, 2.3), and a block after that child is not on it. */
     return GLAY_OK;
   }
-  if ((r = first_line_nested(c, b, a, parents, &nested, error)) != GLAY_OK) {
-    return r;
+  /* An anonymous block inherits all it has that the ::first-line could take from the element it is in. */
+  for (in = a; glay_box_anonymous(in); in = glay_box_parent(in)) {
   }
-  if (nested) {
-    /* What the nested ::first-lines leave the line, over the block the line is in. */
-    const GLAY_Box * in = a;
-    while (glay_box_anonymous(in)) {
-      in = glay_box_parent(in);
+  if (parents && in != b) {
+    /* What it changes is over the block the line is in, which may differ where `b` does not. */
+    if ((r = glay__gen_parented_style(c, glay_box_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)),
+             (const GMARK_CSS_Computed_Style *)glay_box_style(in), NULL, &made, error)) != GLAY_OK) {
+      return r;
     }
-    d = glay__inline_first_line_props(&c->inl, nested, (const GMARK_CSS_Computed_Style *)glay_box_style(in), ids);
+    d = glay__inline_first_line_props(&c->inl, made, (const GMARK_CSS_Computed_Style *)glay_box_style(in), ids);
   }
   for (const GLAY_Box * q = glay_box_first_child(a); q;
        q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : glay__gen_next_in(q, a)) {
@@ -601,7 +533,6 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
                            "an atomic inline under a ::first-line that changes what its content inherits (the styled tree has "
                            "no style_with_parents to make its content's style there)",
                            "-", error)) != GLAY_OK) {
-        gmark_css_computed_free(nested);
         return r;
       }
       continue;
@@ -611,15 +542,14 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
              "an inline box on the line of a ::first-line that changes its font, line height or spacing (the styled tree "
              "has no style_with_parents to make its style there)",
              "-", error)) != GLAY_OK) {
-      gmark_css_computed_free(nested);
       return r;
     }
   }
   if (!d) {
-    gmark_css_computed_free(nested);
+    gmark_css_computed_free(made);
     return GLAY_OK;
   }
-  if ((r = first_line_styles(c, b, a, fls, parents, nested, error)) != GLAY_OK) {
+  if ((r = first_line_styles(c, b, a, fls, parents, made, error)) != GLAY_OK) {
     return r;
   }
   if (parents && c->twin_count == c->twin_cap) {
