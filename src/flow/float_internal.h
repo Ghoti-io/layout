@@ -39,13 +39,41 @@ extern "C" {
 #endif
 
 /**
- * The side a `float` value puts a box on, in its containing block's flow `cb`: `left` and `right` are the line-left and
- * line-right sides in every writing mode (CSS Writing Modes 4). False, with `*side` untouched, for `none` and for the
- * values CSS Page Floats adds (`top`, `block-start`, `footnote`, ...).
+ * Where a box lies in its block formatting context: the way from offsets in the box, which run with its `direction`, to
+ * the context's, which run from line-left in every box (space.h), and back. The boxes of one context share a writing mode,
+ * since a block container with another one starts a context of its own (CSS Writing Modes 4, 3.2).
+ */
+typedef struct GLAY_ContextFrame {
+  GLAY_LogicalOffset at; ///< The box's border box in the context: its line-left and block-start edges (GLAY_ConstraintSpace::bfc_offset).
+  GLAY_Unit inline_size; ///< The border box's inline size.
+  bool mirrored;         ///< The box's inline start is line-right.
+} GLAY_ContextFrame;
+
+/** The frame of a box whose own flow is `flow`. A box that starts a context lies at 0, 0 of it. */
+GLAY_ContextFrame glay__context_frame(const GMARK_CSS_Flow * flow, GLAY_LogicalOffset bfc_offset, GLAY_Unit inline_size);
+
+/**
+ * A rectangle of the box (from its border box's start corner, in its own flow) as one of the context. Of a child's border
+ * box the offset is the child's `bfc_offset`; of the content box the inline edges are those a float is placed between.
+ */
+GLAY_LogicalRect glay__context_from_box(const GLAY_ContextFrame * frame, GLAY_LogicalRect rect, bool * clamped);
+
+/** The other way: a rectangle of the context, such as a placed float's margin box, in the box's own flow. */
+GLAY_LogicalRect glay__context_to_box(const GLAY_ContextFrame * frame, GLAY_LogicalRect rect, bool * clamped);
+
+/**
+ * The side of the exclusion space a `float` value puts a box on, `cb` being its containing block's flow: `left` and
+ * `right` are line-left and line-right in every writing mode (CSS Writing Modes 4), and `inline-start` and `inline-end` go
+ * by the containing block's direction (CSS Logical 1). False, with `*side` untouched, for `none` and for the values CSS
+ * Page Floats adds (`top`, `block-start`, `footnote`, ...), which are 7.Z4's.
  */
 bool glay__float_side(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, GLAY_ExclusionSide * side);
 
-/** The same for a `clear` value: a set of GLAY_EXCLUSION_SIDE_*, 0 for `none`. False for the values that name no inline side. */
+/**
+ * The sides a `clear` value clears for a block-level box or a float that is no page float: a set of GLAY_EXCLUSION_SIDE_*,
+ * 0 for `none`. The block sides are there the inline ones, `block-start` as `inline-start` and `block-end` as `inline-end`
+ * (CSS Page Floats 3, 'clear'), and `top` and `bottom` the logical side at that edge. False for no value of `clear`.
+ */
 bool glay__clear_sides(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, unsigned * sides);
 
 /**
@@ -68,7 +96,8 @@ GLAY_Result glay__float_margins(const GLAY_FlowProps * props, const GLAY_Box * b
 /** The size of the margin box round a border box: below zero in an axis whose margins are negative enough. */
 GLAY_LogicalSize glay__float_margin_box(GLAY_LogicalSize border_box, const GLAY_Edges * margins, bool * clamped);
 
-/** Where a border box starts whose margin box starts at `margin_box`. */
+/** Where a border box starts whose margin box starts at `margin_box`, both in the flow of the margins (so after
+    glay__context_to_box()). */
 GLAY_LogicalOffset glay__float_border_offset(GLAY_LogicalOffset margin_box, const GLAY_Edges * margins, bool * clamped);
 
 /** What decides where a float goes, besides the floats before it. Offsets are in the block formatting context. */

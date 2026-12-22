@@ -373,59 +373,71 @@ GMARK_CSS_Property_Id Id(const char * name) {
   return gmark_css_registry_find_property(registry(), name, std::strlen(name));
 }
 
-// A float to the left is on the same physical side of its containing block whatever its direction, and `left` is the
-// line-left side in vertical text: the same floats laid out in each direction are the same rectangles.
+const GMARK_CSS_Writing_Mode kModes[] = {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_WRITING_MODE_VERTICAL_RL,
+    GMARK_CSS_WRITING_MODE_VERTICAL_LR, GMARK_CSS_WRITING_MODE_SIDEWAYS_RL, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR};
+
+GMARK_CSS_Flow FlowOf(GMARK_CSS_Writing_Mode mode, bool rtl, bool upright = false) {
+  GMARK_CSS_Flow flow{};
+  flow.writing_mode = mode;
+  flow.direction = rtl ? GMARK_CSS_DIRECTION_RTL : GMARK_CSS_DIRECTION_LTR;
+  flow.text_orientation = upright ? GMARK_CSS_TEXT_ORIENTATION_UPRIGHT : GMARK_CSS_TEXT_ORIENTATION_MIXED;
+  return flow;
+}
+
+GLAY_LogicalRect Logical(int64_t x, int64_t y, int64_t w, int64_t h) {
+  GLAY_LogicalRect r;
+  r.offset.inline_offset = Units(x);
+  r.offset.block_offset = Units(y);
+  r.size.inline_size = Units(w);
+  r.size.block_size = Units(h);
+  return r;
+}
+
+GLAY_PhysicalRect Physical(const GMARK_CSS_Flow & flow, int64_t inline_size, int64_t block_size, const GLAY_LogicalRect & r) {
+  bool across = flow.writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
+  GLAY_PhysicalRect out{};
+  EXPECT_EQ(glay_logical_to_physical(&flow, Units(across ? inline_size : block_size), Units(across ? block_size : inline_size),
+                &r, &out, nullptr), GLAY_OK);
+  return out;
+}
+
+// `left` and `right` are the line-left and line-right sides in every mode, and the logical values go by the containing
+// block's direction; the same floats laid out in each direction are the same physical rectangles.
 TEST(Float, SidesFollowTheContainingBlocksLines) {
-  Page p("<div id=l></div><div id=r></div><div id=s></div><div id=e></div><div id=n></div><div id=b></div>",
-      "#l{float:left;clear:left} #r{float:right;clear:right} #s{float:inline-start;clear:inline-start}"
-      "#e{float:inline-end;clear:inline-end} #b{clear:both}");
-  GMARK_CSS_Property_Id float_ = Id("float"), clear = Id("clear");
-  const GMARK_CSS_Writing_Mode modes[] = {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_WRITING_MODE_VERTICAL_RL,
-      GMARK_CSS_WRITING_MODE_VERTICAL_LR, GMARK_CSS_WRITING_MODE_SIDEWAYS_RL, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR};
-  for (GMARK_CSS_Writing_Mode mode : modes) {
+  Page p("<div id=l></div><div id=r></div><div id=s></div><div id=e></div><div id=n></div>",
+      "#l{float:left} #r{float:right} #s{float:inline-start} #e{float:inline-end}");
+  GMARK_CSS_Property_Id float_ = Id("float");
+  for (GMARK_CSS_Writing_Mode mode : kModes) {
     for (int upright = 0; upright < 2; upright++) {
       std::vector<GLAY_PhysicalRect> rects[2];
       for (int rtl = 0; rtl < 2; rtl++) {
         SCOPED_TRACE(testing::Message() << "mode " << mode << " rtl " << rtl << " upright " << upright);
-        GMARK_CSS_Flow flow;
-        flow.writing_mode = mode;
-        flow.direction = rtl ? GMARK_CSS_DIRECTION_RTL : GMARK_CSS_DIRECTION_LTR;
-        flow.text_orientation = upright ? GMARK_CSS_TEXT_ORIENTATION_UPRIGHT : GMARK_CSS_TEXT_ORIENTATION_MIXED;
+        GMARK_CSS_Flow flow = FlowOf(mode, rtl, upright);
         bool vertical = mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR;
-        GLAY_ExclusionSide left = rtl && !(upright && vertical) ? kEnd : kStart;
+        GLAY_ExclusionSide start = rtl && !(upright && vertical) ? kEnd : kStart;
         struct {
           const char * id;
           GLAY_ExclusionSide side;
-        } const sides[] = {{"#l", left}, {"#r", left == kStart ? kEnd : kStart}, {"#s", kStart}, {"#e", kEnd}};
+        } const sides[] = {{"#l", kStart}, {"#r", kEnd}, {"#s", start}, {"#e", start == kStart ? kEnd : kStart}};
         GLAY_ExclusionSide side[4];
         for (int i = 0; i < 4; i++) {
           Style s(p, sides[i].id);
-          unsigned set = 9;
           ASSERT_TRUE(glay__float_side(gmark_css_computed_root(s.s, float_), &flow, &side[i]));
           EXPECT_EQ(side[i], sides[i].side) << sides[i].id;
-          ASSERT_TRUE(glay__clear_sides(gmark_css_computed_root(s.s, clear), &flow, &set));
-          EXPECT_EQ(set, sides[i].side == kStart ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END) << sides[i].id;
         }
-        Style none(p, "#n"), both(p, "#b");
+        Style none(p, "#n");
         GLAY_ExclusionSide untouched = kEnd;
-        unsigned set = 9;
         EXPECT_FALSE(glay__float_side(gmark_css_computed_root(none.s, float_), &flow, &untouched));
         EXPECT_EQ(untouched, kEnd);
-        EXPECT_TRUE(glay__clear_sides(gmark_css_computed_root(none.s, clear), &flow, &set));
-        EXPECT_EQ(set, 0u);
-        EXPECT_TRUE(glay__clear_sides(gmark_css_computed_root(both.s, clear), &flow, &set));
-        EXPECT_EQ(set, 3u);
+        // Placed in the context, read back in the block's own flow, and then on the page.
+        GLAY_ContextFrame frame = glay__context_frame(&flow, GLAY_LogicalOffset{}, Units(100));
         Floats f;
         const int which[] = {0, 0, 1, 1, 0, 1, 0};
         const int64_t w[] = {30, 25, 20, 40, 60, 10, 110}, h[] = {10, 30, 15, 8, 20, 5, 4};
         for (int i = 0; i < 7; i++) {
           GLAY_Exclusion e = f.at(side[which[i]], w[i], h[i]);
           f.add(e);
-          GLAY_PhysicalRect r;
-          bool across = mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
-          ASSERT_EQ(glay_logical_to_physical(&flow, Units(across ? 100 : 500), Units(across ? 500 : 100), &e.rect, &r, nullptr),
-              GLAY_OK);
-          rects[rtl].push_back(r);
+          rects[rtl].push_back(Physical(flow, 100, 500, glay__context_to_box(&frame, e.rect, nullptr)));
         }
       }
       for (size_t i = 0; i < rects[0].size(); i++) {
@@ -433,6 +445,111 @@ TEST(Float, SidesFollowTheContainingBlocksLines) {
         EXPECT_EQ(Raw(a.x), Raw(b.x)) << "mode " << mode << ", float " << i;
         EXPECT_EQ(Raw(a.y), Raw(b.y)) << "mode " << mode << ", float " << i;
       }
+    }
+  }
+}
+
+// Every value of `clear` (CSS 2 9.5.2, CSS Logical 1, CSS Page Floats 3) by hand: the sides in the context, 1 line-left
+// and 2 line-right. In vertical text `top` and `bottom` are inline sides, and line-left is the bottom in sideways-lr.
+TEST(Float, ClearNamesTheSidesInEveryFlow) {
+  const char * const values[] = {"none", "left", "right", "both", "both-inline", "both-block", "inline-start", "inline-end",
+      "block-start", "block-end", "top", "bottom"};
+  struct {
+    GMARK_CSS_Writing_Mode mode;
+    bool rtl, upright;
+    unsigned sides[12];
+  } const rows[] = {
+      {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, false, false, {0, 1, 2, 3, 3, 3, 1, 2, 1, 2, 1, 2}},
+      {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, true, false, {0, 1, 2, 3, 3, 3, 2, 1, 2, 1, 2, 1}},
+      {GMARK_CSS_WRITING_MODE_VERTICAL_RL, false, false, {0, 1, 2, 3, 3, 3, 1, 2, 1, 2, 1, 2}},
+      {GMARK_CSS_WRITING_MODE_VERTICAL_RL, true, false, {0, 1, 2, 3, 3, 3, 2, 1, 2, 1, 1, 2}},
+      {GMARK_CSS_WRITING_MODE_VERTICAL_LR, true, true, {0, 1, 2, 3, 3, 3, 1, 2, 1, 2, 1, 2}},
+      {GMARK_CSS_WRITING_MODE_SIDEWAYS_LR, false, false, {0, 1, 2, 3, 3, 3, 1, 2, 1, 2, 2, 1}},
+      {GMARK_CSS_WRITING_MODE_SIDEWAYS_LR, true, false, {0, 1, 2, 3, 3, 3, 2, 1, 2, 1, 2, 1}},
+  };
+  GMARK_CSS_Property_Id clear = Id("clear");
+  for (int i = 0; i < 12; i++) {
+    Page p("<div id=c></div>", std::string("#c{clear:") + values[i] + "}");
+    Style s(p, "#c");
+    for (const auto & row : rows) {
+      GMARK_CSS_Flow flow = FlowOf(row.mode, row.rtl, row.upright);
+      unsigned set = 9;
+      ASSERT_TRUE(glay__clear_sides(gmark_css_computed_root(s.s, clear), &flow, &set)) << values[i];
+      EXPECT_EQ(set, row.sides[i]) << values[i] << ", mode " << row.mode << " rtl " << row.rtl;
+    }
+  }
+  Page p("<div id=c></div>", "#c{float:left}"); // no value of `clear`
+  Style s(p, "#c");
+  GMARK_CSS_Flow flow = FlowOf(GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, false);
+  unsigned set = 9;
+  EXPECT_FALSE(glay__clear_sides(gmark_css_computed_root(s.s, Id("display")), &flow, &set));
+  EXPECT_EQ(set, 9u);
+}
+
+// A right-to-left block in a left-to-right formatting context: its floats and those round it are in one space.
+TEST(Float, ABlockOfTheOtherDirectionSharesTheSpace) {
+  GMARK_CSS_Flow rtl = FlowOf(GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, true);
+  Floats f; // the context: 100 wide, left to right
+  EXPECT_EQ(f.put(kStart, 25, 50), At(0, 0));
+  // Inside, a block over [10, 90) whose content box is 5 in from its (right) start edge and 15 from its end.
+  GLAY_LogicalOffset at{};
+  at.inline_offset = Units(10);
+  at.block_offset = Units(20);
+  GLAY_ContextFrame frame = glay__context_frame(&rtl, at, Units(80));
+  GLAY_LogicalRect content = glay__context_from_box(&frame, Logical(5, 3, 60, 40), nullptr);
+  EXPECT_EQ(Raw(content.offset.inline_offset), 25);
+  EXPECT_EQ(Raw(content.offset.block_offset), 23);
+  f.from = 25;
+  f.to = 85;
+  Page p("<div id=s></div>", "#s{float:inline-start}");
+  Style s(p, "#s");
+  GLAY_ExclusionSide side = kStart;
+  ASSERT_TRUE(glay__float_side(gmark_css_computed_root(s.s, Id("float")), &rtl, &side));
+  EXPECT_EQ(side, kEnd);
+  GLAY_Exclusion e = f.at(side, 10, 10, 23);
+  EXPECT_EQ(Raw(e.rect.offset.inline_offset), 75);
+  f.add(e);
+  GLAY_LogicalRect own = glay__context_to_box(&frame, e.rect, nullptr); // back in the block: at its content's start
+  EXPECT_EQ(Raw(own.offset.inline_offset), 5);
+  EXPECT_EQ(Raw(own.offset.block_offset), 3);
+  // What follows in the context, left to right again, finds it on its right.
+  f.from = 0;
+  f.to = 100;
+  EXPECT_EQ(f.put(kEnd, 20, 10, 23), At(55, 23));
+}
+
+// Blocks in blocks, each with a direction of its own: a rectangle of the innermost one is at the same place on the page
+// through the context's coordinates as through each block's in turn.
+TEST(Float, FramesComposeThroughNestedDirections) {
+  std::mt19937 g(7);
+  auto in = [&g](int64_t lo, int64_t hi) {
+    return std::uniform_int_distribution<int64_t>(lo, hi)(g);
+  };
+  for (int round = 0; round < 2000; round++) {
+    GMARK_CSS_Writing_Mode mode = kModes[in(0, 4)];
+    int64_t w = 1000, h = 700;
+    GMARK_CSS_Flow flow = FlowOf(mode, in(0, 1), in(0, 1)), context = FlowOf(mode, false);
+    GLAY_ContextFrame frame = glay__context_frame(&flow, GLAY_LogicalOffset{}, Units(w));
+    int64_t x = 0, y = 0;
+    for (int64_t depth = in(1, 6);; depth--) {
+      GLAY_LogicalRect r = Logical(in(-50, 50), in(-50, 50), in(0, 1100), in(0, 800));
+      GLAY_PhysicalRect here = Physical(flow, w, h, r);
+      GLAY_LogicalRect there = glay__context_from_box(&frame, r, nullptr);
+      GLAY_LogicalRect back = glay__context_to_box(&frame, there, nullptr);
+      ASSERT_EQ(Raw(back.offset.inline_offset), Raw(r.offset.inline_offset));
+      ASSERT_EQ(Raw(back.offset.block_offset), Raw(r.offset.block_offset));
+      GLAY_PhysicalRect page = Physical(context, 1000, 700, there);
+      x += Raw(here.x);
+      y += Raw(here.y);
+      ASSERT_EQ(Raw(page.x), x) << "round " << round << ", mode " << mode;
+      ASSERT_EQ(Raw(page.y), y) << "round " << round << ", mode " << mode;
+      if (depth == 0) {
+        break;
+      }
+      w = Raw(r.size.inline_size);
+      h = Raw(r.size.block_size);
+      flow = FlowOf(mode, in(0, 1), in(0, 1));
+      frame = glay__context_frame(&flow, there.offset, r.size.inline_size);
     }
   }
 }

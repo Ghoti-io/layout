@@ -1555,6 +1555,14 @@ mode calls yet.
   does not, and each question reads the whole list. An exclusion may hold the
   float's outline, which spaces share by reference and compare by identity.
   Those of `wrap-flow` are refused (7.Z3).
+- *Its coordinates* run along the block axis and from line-left, in every box.
+  The boxes of a block formatting context share a writing mode, because a block
+  container with another one starts a context of its own (Writing Modes 4, 3.2),
+  but not a `direction`: "inline start" would name different sides in a block
+  and in the block around it, and neither knows the other's. Line-left is one
+  side for all of them. A box's `bfc_offset` is likewise its block-start,
+  line-left corner, and `GLAY_ContextFrame` (`float_internal.h`) turns the box's
+  own logical rectangles into the context's and back.
 - *Placement* (`float.c`) keeps the nine rules of §9.5.1 and the one `clear`
   adds. By rule 5 no float starts above an earlier one, so what is beside a
   float's top is all that is ever beside it, and its block size does not matter
@@ -1564,10 +1572,14 @@ mode calls yet.
   bottom not included. One whose margin box has no block size, or a negative
   one, takes up none and constrains later floats by its top and `clear` by its
   bottom alone.
-- `left` and `right` are the line-left and line-right sides of the containing
-  block (CSS Writing Modes 4). A float's `auto` width is shrink-to-fit
-  (§10.3.5) in the whole containing block: the floats beside it move it and do
-  not narrow it.
+- `left` and `right` are the line-left and line-right sides (CSS Writing
+  Modes 4), and `inline-start` and `inline-end` go by the containing block's
+  direction. `clear` takes every value of CSS Page Floats 3: for blocks and for
+  floats that are no page floats, `block-start` and `block-end` are
+  `inline-start` and `inline-end`, `both-inline` and `both-block` are `both`, and
+  `top` and `bottom` are the logical side at that edge.
+- A float's `auto` width is shrink-to-fit (§10.3.5) in the whole containing
+  block: the floats beside it move it and do not narrow it.
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`

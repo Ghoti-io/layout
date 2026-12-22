@@ -27,28 +27,59 @@
 #include "float_internal.h"
 #include "../core/error_internal.h"
 
-/* The side `left` names: the inline start of a left-to-right flow in every writing mode, and upright vertical text is
-   left to right whatever its `direction` (CSS Writing Modes 4, 5.1). */
-static GLAY_ExclusionSide line_left(const GMARK_CSS_Flow * cb) {
-  bool vertical = cb->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || cb->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR;
-  bool ltr = cb->direction == GMARK_CSS_DIRECTION_LTR ||
-      (vertical && cb->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT);
-  return ltr ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
+/* Whether a flow's inline start is line-right. Upright vertical text is left to right whatever its `direction` (CSS
+   Writing Modes 4, 5.1). */
+static bool runs_leftward(const GMARK_CSS_Flow * flow) {
+  return gmark_css_flow_used_direction(flow) == GMARK_CSS_DIRECTION_RTL;
+}
+
+GLAY_ContextFrame glay__context_frame(const GMARK_CSS_Flow * flow, GLAY_LogicalOffset bfc_offset, GLAY_Unit inline_size) {
+  GLAY_ContextFrame f;
+  f.at = bfc_offset;
+  f.inline_size = inline_size;
+  f.mirrored = runs_leftward(flow);
+  return f;
+}
+
+/* An inline offset counted from the box's other edge: its own inverse. */
+static void turn(const GLAY_ContextFrame * frame, GLAY_LogicalRect * rect, bool * clamped) {
+  if (frame->mirrored) {
+    rect->offset.inline_offset = glay_unit_sub(glay_unit_sub(frame->inline_size, rect->offset.inline_offset, clamped),
+        rect->size.inline_size, clamped);
+  }
+}
+
+GLAY_LogicalRect glay__context_from_box(const GLAY_ContextFrame * frame, GLAY_LogicalRect rect, bool * clamped) {
+  turn(frame, &rect, clamped);
+  rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, frame->at.inline_offset, clamped);
+  rect.offset.block_offset = glay_unit_add(rect.offset.block_offset, frame->at.block_offset, clamped);
+  return rect;
+}
+
+GLAY_LogicalRect glay__context_to_box(const GLAY_ContextFrame * frame, GLAY_LogicalRect rect, bool * clamped) {
+  rect.offset.inline_offset = glay_unit_sub(rect.offset.inline_offset, frame->at.inline_offset, clamped);
+  rect.offset.block_offset = glay_unit_sub(rect.offset.block_offset, frame->at.block_offset, clamped);
+  turn(frame, &rect, clamped);
+  return rect;
+}
+
+static GLAY_ExclusionSide other(GLAY_ExclusionSide side) {
+  return side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
 }
 
 bool glay__float_side(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, GLAY_ExclusionSide * side) {
-  GLAY_ExclusionSide left = line_left(cb);
+  GLAY_ExclusionSide start = runs_leftward(cb) ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
   if (glay__is_keyword(value, "left")) {
-    *side = left;
-  }
-  else if (glay__is_keyword(value, "right")) {
-    *side = left == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
-  }
-  else if (glay__is_keyword(value, "inline-start")) {
     *side = GLAY_EXCLUSION_INLINE_START;
   }
-  else if (glay__is_keyword(value, "inline-end")) {
+  else if (glay__is_keyword(value, "right")) {
     *side = GLAY_EXCLUSION_INLINE_END;
+  }
+  else if (glay__is_keyword(value, "inline-start")) {
+    *side = start;
+  }
+  else if (glay__is_keyword(value, "inline-end")) {
+    *side = other(start);
   }
   else {
     return false;
@@ -56,20 +87,30 @@ bool glay__float_side(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, 
   return true;
 }
 
+/* Whether the physical `side` is one of the flow's two end sides. */
+static bool at_end(const GMARK_CSS_Flow * flow, GMARK_CSS_Side side) {
+  return gmark_css_flow_block_side(flow, true) == side || gmark_css_flow_inline_side(flow, true) == side;
+}
+
 bool glay__clear_sides(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, unsigned * sides) {
-  GLAY_ExclusionSide side;
+  GLAY_ExclusionSide side = runs_leftward(cb) ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
   if (glay__is_keyword(value, "none")) {
     *sides = 0;
+    return true;
   }
-  else if (glay__is_keyword(value, "both")) {
+  if (glay__is_keyword(value, "both") || glay__is_keyword(value, "both-inline") || glay__is_keyword(value, "both-block")) {
     *sides = GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END;
+    return true;
   }
-  else if (glay__float_side(value, cb, &side)) {
-    *sides = side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END;
+  if (glay__is_keyword(value, "block-end") || (glay__is_keyword(value, "top") && at_end(cb, GMARK_CSS_SIDE_TOP)) ||
+      (glay__is_keyword(value, "bottom") && at_end(cb, GMARK_CSS_SIDE_BOTTOM))) {
+    side = other(side);
   }
-  else {
+  else if (!glay__is_keyword(value, "block-start") && !glay__is_keyword(value, "top") && !glay__is_keyword(value, "bottom") &&
+      !glay__float_side(value, cb, &side)) {
     return false;
   }
+  *sides = side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END;
   return true;
 }
 

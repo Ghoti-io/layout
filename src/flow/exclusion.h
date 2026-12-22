@@ -28,8 +28,8 @@
  * tried may add floats to its own copy: the cost is of the order of the logarithm of the number of floats, in time and
  * in memory, and the space it started from is untouched, also when the memory for the new one runs out.
  *
- * Every position is a logical offset in the block formatting context, so nothing here knows a writing mode or a
- * direction. A float takes up the block positions from its outer top to its outer bottom, the bottom itself not
+ * Every position is an offset in the block formatting context, along its block axis and from line-left, so nothing here
+ * knows a writing mode or a direction; float_internal.h has the way there and back from a box in it. A float takes up the block positions from its outer top to its outer bottom, the bottom itself not
  * included; one whose margin box has no block size, or a negative one, takes up none and still counts for the last top
  * and the end (CSS 2 §9.5: "floats with zero outer height or negative outer height do not shorten line boxes").
  *

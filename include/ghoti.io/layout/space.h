@@ -91,8 +91,10 @@ GLAY_API GLAY_Unit glay_margin_strut_sum(const GLAY_MarginStrut * strut);
 
 /** @brief Which side of the line an exclusion is on. */
 typedef enum GLAY_ExclusionSide {
-  GLAY_EXCLUSION_INLINE_START = 0, ///< A float to the inline-start side (`float: inline-start`, or `left` in an LTR horizontal flow).
-  GLAY_EXCLUSION_INLINE_END,       ///< A float to the inline-end side.
+  /* An exclusion space is read from line-left to line-right, whatever the `direction` of any box in it is: the boxes of a
+     block formatting context share a writing mode and not a direction (CSS Writing Modes 4, 3.2). */
+  GLAY_EXCLUSION_INLINE_START = 0, ///< A float to the line-left side: `float: left`, or `inline-start` in an LTR containing block.
+  GLAY_EXCLUSION_INLINE_END,       ///< A float to the line-right side.
   /* What an element with `wrap-flow` leaves to a line (CSS Exclusions 1), refused by name until it is built. `start` and
      `end` are the two above: an area that leaves the start side is one on the end side. */
   GLAY_EXCLUSION_BOTH,    ///< `both`: the room before it and the room after it.
@@ -105,7 +107,8 @@ typedef enum GLAY_ExclusionSide {
  * made by layout alone. */
 typedef struct GLAY_ShapeContour GLAY_ShapeContour;
 
-/** @brief One excluded area: a float's margin box, in the block formatting context's logical coordinates. */
+/** @brief One excluded area: a float's margin box, in the block formatting context's coordinates, whose inline axis runs
+ * from line-left (::GLAY_ExclusionSide). */
 typedef struct GLAY_Exclusion {
   GLAY_LogicalRect rect;
   GLAY_ExclusionSide side;
@@ -399,7 +402,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Size percent_block;           ///< What a block-axis percentage resolves against.
   GLAY_Size fixed_inline;            ///< A used inline size the parent imposes (flex, grid, stretch), or indefinite for none.
   GLAY_Size fixed_block;             ///< A used block size the parent imposes, or indefinite for none.
-  GLAY_LogicalOffset bfc_offset;     ///< Where the box's border-box start lies in its block formatting context, as far as the parent knows.
+  GLAY_LogicalOffset bfc_offset;     ///< Where the box's border box starts in its block formatting context, as far as the parent knows: its block-start edge, and its line-left edge whatever its direction is.
   /**
    * `bfc_offset` is where the box lies whatever its content is, `margin_strut` counted in. Unset, it is the parent's
    * estimate: a box whose own margins, content or clearance settle another returns it
