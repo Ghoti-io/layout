@@ -113,7 +113,7 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
 }
 
 void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline) {
-  glay__measure_space(&l->flow, cb_inline, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
+  glay__measure_space(&l->flow, cb_inline, &l->child_percent_block, &l->child_available_block, glay_step_space(step)->environment, &l->scrollport,
       &l->child_space);
   if (l->flex_measure && !l->flex_sum) {
     /* A column's items' inline sizes are cross sizes: their main-axis (block) sizes do not reach them through a ratio (flex.c). */
@@ -258,7 +258,7 @@ static GLAY_ReplacedSpace replaced_space(const BlockLocal * l) {
   sp.percent_inline.value = l->content_inline;
   sp.percent_block = l->child_percent_block;
   sp.available_inline = sp.percent_inline;
-  sp.available_block = l->content_block;
+  sp.available_block = l->child_available_block;
   return sp;
 }
 
@@ -300,7 +300,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   l->child_used_end = glay__block_end_margin(at, l->content_inline, is, ie, used.inline_size, ms, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
       &l->clamped);
-  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, used.inline_size,
+  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, used.inline_size,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   if (sp.stretch_inline) {
     /* Its own layout cannot know it was stretched: it is given the block size too. */
@@ -334,7 +334,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     l->child_margin_end = glay_unit_zero();
     l->child_margin_inline_end = glay_unit_zero();
     l->child_inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
-    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, l->content_inline,
+    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, l->content_inline,
         glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     clamp_child_space(l, &l->child_space);
     l->child_space.text_group = l->group;
@@ -370,7 +370,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       l->child_margin_start = bs.value;
       l->child_margin_end = be.value;
       l->child_margin_inline_end = l->child_me.value;
-      glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, own_inline,
+      glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, own_inline,
           glay_step_space(step)->environment, &l->scrollport, &l->child_space);
       /* The space is in this box's flow: the child's own inline size is its block-axis size here. A stretch that
          applies fills this box's inline axis with the child's block size, which its own layout sizes: a fixed size in
@@ -397,7 +397,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   }
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
-  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit,
+  if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, fit,
            l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -421,11 +421,11 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
       used.margin_start, &l->clamped);
   {
-    /* The body element fills this box's content box (§3.7); every other child is offered the content box as it is. */
+    /* The body element fills the html element's content box (§3.7), whose other children are offered it as it is. */
     const GLAY_Mode * m = glay_box_mode(l->child);
     bool body = m && m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->fill == GLAY_FILL_BODY;
     glay__child_space(&l->flow, l->content_inline, &l->child_percent_block,
-        body ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment, &l->scrollport,
+        body || l->data->fill != GLAY_FILL_HTML ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment, &l->scrollport,
         &l->child_space);
   }
   clamp_child_space(l, &l->child_space);
@@ -637,7 +637,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
     }
     needs = asked;
   }
-  else if ((r = glay__fit_inline_size(props, NULL, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->content_block,
+  else if ((r = glay__fit_inline_size(props, NULL, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->child_available_block,
                 &letter, NULL, cb_inline.value,
                 l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -649,7 +649,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
     *glay_step_state(step) = 4;
     return GLAY_OK;
   }
-  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, bb,
+  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, bb,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
   if (orthogonal) {

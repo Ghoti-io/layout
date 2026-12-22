@@ -1,0 +1,11 @@
+<html id="html">
+<meta charset="utf-8">
+<title>quirks-fill-stretch</title>
+<meta name="spec" content="quirks §3.7; css-sizing-3 §stretch-fit-sizing">
+<meta name="assert" content="A stretch height in a body element that fills the viewport is of the filled height. (No doctype: the document is in quirks mode.)">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html { overflow: hidden; } body { margin: 10px 0; font: 10px/10px Ahem; } .s { height: stretch; width: 10px; vertical-align: top; }
+</style>
+<body id="body"><span class=s style="display:inline-block" id=a></span><img class=s id=b src="/images/png-40x20.png"><div class=s id=c></div><span class=s style="display:inline-block" id=d></span></body>
+</html>

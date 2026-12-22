@@ -131,7 +131,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
       if ((r = glay__block_orthogonal_child_size(props, step, l, cs, &indefinite, NULL, false, &own_inline, asked, error)) != GLAY_OK || *asked) {
         return r;
       }
-      glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
+      glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, glay_step_space(step)->environment, &l->scrollport,
           &l->child_space);
       l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
       l->child_space.fixed_block.value = own_inline;
@@ -247,7 +247,7 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
       *glay_step_state(step) = 6;
       return GLAY_OK;
     }
-    glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
+    glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, glay_step_space(step)->environment, &l->scrollport,
         &l->child_space);
     l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
     l->child_space.fixed_block.value = own_inline;

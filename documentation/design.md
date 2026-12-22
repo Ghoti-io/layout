@@ -3830,6 +3830,10 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
   max-content constraint giving that size); `fit-content(L)` fits them into L
   (CSS Sizing 4); `stretch` is the stretch-fit size, whose margin box fills the
   available space with `auto` margins as zero, and `stretch(L)` fits into L.
+  Its room in the block axis is the containing block's: an anonymous block box
+  passes on its own, and a body that fills the viewport in quirks mode offers
+  the filled height, which stays `auto` to a percentage. A definite one goes
+  through a preferred aspect ratio as a length does.
   Under a min-content or max-content constraint, which is how a contribution
   is found, `stretch` is the property's initial value. A preferred size is
   clamped by the max and then the min, which wins, and every one of them may be

@@ -308,7 +308,7 @@ static void marker_ask(GLAY_ModeStep * step, BlockLocal * l) {
   GLAY_Size indefinite;
   indefinite.kind = GLAY_SIZE_INDEFINITE;
   indefinite.value = glay_unit_zero();
-  glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->content_block, glay_step_space(step)->environment, &l->scrollport,
+  glay__measure_space(&l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, glay_step_space(step)->environment, &l->scrollport,
       &l->child_space);
   *glay_step_state(step) = 8;
   glay_step_measure(step, l->marker, &l->child_space);
@@ -475,6 +475,34 @@ static bool wrapping_row(const GLAY_BlockModeData * data, const GMARK_CSS_Comput
   return wrap && !glay__is_keyword(wrap, "nowrap") && !column && !glay__legacy_box(data->props, style);
 }
 
+/* Whether the containing block of `box` is an html or body element that fills the viewport (Quirks Mode Standard §3.6, §3.7):
+   its height is offered as room, which `stretch` reads, and stays `auto` to a percentage (CSS 2 §10.5). */
+static GLAY_Result in_filled(const GLAY_Box * box, bool * out, GLAY_Error * error) {
+  const GLAY_Box * p = glay_box_parent(box);
+  const GLAY_Mode * m;
+  const GLAY_BlockModeData * d;
+  GLAY_SizeValue size;
+  GLAY_Result r;
+  *out = false;
+  while (p && glay_box_anonymous(p)) {
+    p = glay_box_parent(p);
+  }
+  m = p ? glay_box_mode(p) : NULL;
+  if (!m || m->step != glay__block_step) {
+    return GLAY_OK;
+  }
+  d = (const GLAY_BlockModeData *)m->ctx;
+  if (d->fill == GLAY_FILL_NONE || d->flex) {
+    return GLAY_OK;
+  }
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(p));
+  if ((r = glay__box_read_size(p, glay__block_style_of(p), glay__axis_property(d->props, &flow, false, 0), &size, error)) != GLAY_OK) {
+    return r;
+  }
+  *out = size.kind == GLAY_SV_AUTO;
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
     GLAY_Error * error) {
   const GLAY_FlowProps * props = data->props;
@@ -632,7 +660,11 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     const GLAY_Size * ablock = l->orthogonal ? &space->available_inline : &space->available_block;
     basis = pblock->kind == GLAY_SIZE_DEFINITE ? &pblock->value : NULL;
     if (data->quirks && !needs_basis(&size) && !out_of_flow) {
-      basis = ablock->kind == GLAY_SIZE_DEFINITE ? &ablock->value : NULL;
+      bool filled = false;
+      if ((r = in_filled(glay_step_box(step), &filled, error)) != GLAY_OK) {
+        return r;
+      }
+      basis = ablock->kind == GLAY_SIZE_DEFINITE && !filled ? &ablock->value : NULL;
       l->reads_available = true;
     }
   }
@@ -799,6 +831,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       /* "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1): its content's basis is
          its containing block's. */
       l->child_percent_block = space->percent_block;
+      /* So is the room of a `stretch` in the block axis, which is where percentages resolve. */
+      l->child_available_block = space->available_block;
+      l->reads_available = true;
     }
     if (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_INDEFINITE && imposed->kind == GLAY_SIZE_DEFINITE) {
       /* Its flex container imposes this block size without making it definite (CSS Flexbox 1, 9.8): the percentages of
@@ -2169,7 +2204,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     }
     glay__block_absorb(l, glay_measure_result_deps(res));
     l->clamped = l->clamped || glay_measure_result_clamped(res);
-    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block,
+    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block,
         glay_measure_result_max_content(res), glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     *state = 9;
     glay_step_layout(step, l->marker, &l->child_space);

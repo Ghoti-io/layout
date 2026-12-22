@@ -1439,8 +1439,8 @@ typedef struct Transfer {
    (`letter_block`, its border box's; NULL or indefinite: none) is definite (CSS Inline 3, Sizing the Initial Letter
    Box), and stands for an automatic preferred size. */
 static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, const GLAY_Size * letter_block, GLAY_Unit pb_inline,
-    GLAY_Unit pb_block, Transfer * out, bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * flow, const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit block_margins,
+    const GLAY_Size * letter_block, GLAY_Unit pb_inline, GLAY_Unit pb_block, Transfer * out, bool * clamped, GLAY_Error * error) {
   GLAY_Ratio ratio;
   bool ratio_border = false;
   GLAY_SizeValue sv[3];
@@ -1459,14 +1459,21 @@ static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GLAY_Box *
     letter_block = NULL; /* a keyword is not an automatic size, which alone the letter's stands for */
   }
   for (int i = 0; i < 3; i++) {
-    if (sv[i].kind != GLAY_SV_LENGTH) {
+    /* A stretch-fit size is definite where its room is (CSS Sizing 3, "Stretch-fit Sizing"). */
+    if (sv[i].kind != GLAY_SV_LENGTH && sv[i].kind != GLAY_SV_STRETCH && sv[i].kind != GLAY_SV_STRETCH_FN) {
       memset(&sv[i], 0, sizeof sv[i]);
       sv[i].kind = i == 2 ? GLAY_SV_NONE : GLAY_SV_AUTO;
     }
   }
   memset(&x, 0, sizeof x);
   x.basis = block_basis;
-  x.available.kind = GLAY_SIZE_INDEFINITE;
+  if (block_avail) {
+    x.available = *block_avail;
+  }
+  else {
+    x.available.kind = GLAY_SIZE_INDEFINITE;
+  }
+  x.margins = block_margins;
   x.pb = pb_block;
   x.border_box = glay__border_box(props, style);
   x.clamped = clamped;
@@ -1711,8 +1718,8 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
     t.size.has = through->kind == GLAY_SIZE_DEFINITE;
     t.size.value = through->value;
   }
-  else if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, x.pb, block_pb(&padding, &border, clamped), &t,
-                clamped, error)) != GLAY_OK) {
+  else if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), NULL,
+                x.pb, block_pb(&padding, &border, clamped), &t, clamped, error)) != GLAY_OK) {
     return r;
   }
   if ((r = ratio_axis(&x, sv, &t, lim, error)) != GLAY_OK) {
@@ -1838,8 +1845,8 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
   x.border_box = glay__border_box(props, style);
   x.sizes = sizes;
   x.clamped = clamped;
-  if ((r = ratio_transfer(props, box, style, flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &t,
-           clamped, error)) != GLAY_OK ||
+  if ((r = ratio_transfer(props, box, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), letter_block,
+           x.pb, block_pb(&padding, &border, clamped), &t, clamped, error)) != GLAY_OK ||
       (r = ratio_axis(&x, sv, &t, lim, error)) != GLAY_OK) {
     return r;
   }
@@ -1968,8 +1975,8 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
   x.sizes = sizes;
   x.clamped = clamped;
   compress = compressed(props, style, sv);
-  if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, letter_block, x.pb, block_pb(&padding, &border, clamped), &t,
-           clamped, error)) != GLAY_OK) {
+  if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, NULL, glay_unit_add(bs.value, be.value, clamped), letter_block, x.pb,
+           block_pb(&padding, &border, clamped), &t, clamped, error)) != GLAY_OK) {
     return r;
   }
   for (int c = 0; c < 2; c++) {

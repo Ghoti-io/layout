@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>stretch-through-anonymous-block</title>
+<meta name="spec" content="css-sizing-3 §stretch-fit-sizing; css2 §9.2.1.1">
+<meta name="assert" content="A stretch height of inline content among block-level boxes fills the containing block and not the anonymous block box around it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { height: 100px; width: 200px; } .s { height: stretch; vertical-align: top; } .i { display: inline-block; width: 10px; }
+</style>
+<body id="body">
+<div class=c id=a><div id=a1></div><span class="s i" id=a2></span><img class=s id=a3 src="/images/png-40x20.png"></div>
+<div class=c id=b><div id=b1></div><span class=i id=b2 style="min-height:stretch"></span><img id=b3 src="/images/png-40x20.png" style="max-height:stretch;height:300px;vertical-align:top"></div>
+<div style="width:200px" id=d><div id=d1></div><span class="s i" id=d2></span></div>
+<div class=c id=e><span class="s i" id=e2 style="margin:5px 0"></span></div>
+<div class=c id=f><div id=f1></div><span class="s i" id=f2 style="margin:5px 0"></span></div>
+<div class=c id=g style="padding:5px 0"><div id=g1 style="height:stretch;aspect-ratio:1/2;width:auto;display:inline-block"></div><div id=g2 style="height:stretch;aspect-ratio:1/2;float:none;width:fit-content"></div></div>
