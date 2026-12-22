@@ -6369,6 +6369,14 @@ Where a rule is not the text's, or the text leaves it open:
 - `border-image` is ignored on every part, and so is `border-radius` (both
   browsers), although CSS Tables 3 would have a cell with a `border-image-source`
   keep its own borders.
+- **Pieces.** A border is one piece from crossing to crossing: another border cuts
+  it also where it wins, which shows in the bands of a groove, in the ends of
+  dashes and through a color that is not opaque. A dashed or dotted one is cut at
+  every line, and its pattern begins anew there. Where neither side of one box wins
+  a crossing, being as wide and of one style, one has it, and the other says how far
+  it would reach (`start_lap`, `end_lap`): Chromium draws both, so a translucent
+  border is darker there. The pieces are in the order it draws them in, from row to
+  row and in each from column to column.
 
 The tables both browsers were asked about are in `tests/data/tables/collapsed.txt`
 and `collapsed_vertical.txt`: geometry, and samples of the picture.

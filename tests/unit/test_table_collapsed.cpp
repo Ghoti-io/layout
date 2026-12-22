@@ -322,15 +322,24 @@ TEST(TableCollapsed, ThePiecesNameTheirBorders) {
   Page page(table, kSheet);
   Laid laid(page);
   EXPECT_EQ(pieces(laid.at.grids[page.el("#t")]),
-      (std::vector<std::string>{"t.top 0,0,49,5", "b.bottom 0,25,49,6", "c.left 0,5,3,20", "y.left 23,5,2,20",
-          "g.right 45,5,4,20"}));
+      (std::vector<std::string>{"c.left 0,5,3,20", "t.top 0,0,25,5", "y.left 23,5,2,20", "t.top 25,0,24,5",
+          "g.right 45,5,4,20", "b.bottom 0,25,25,6", "b.bottom 25,25,24,6"}));
   // A crossing that reaches back over a merged column is taken off the piece before it: a translucent border is not painted twice.
   Page merged("<table id=t><col id=c style='border:4px solid'><col id=d style='border:10px solid'><col id=e style='border:2px solid'>"
               "<tr><td colspan=2><i style='width:30px;height:10px'></i><td><i style='width:20px;height:10px'></i></table>", kSheet);
   Laid over(merged);
   EXPECT_EQ(pieces(over.at.grids[merged.el("#t")]),
-      (std::vector<std::string>{"c.top 0,3,39,4", "e.top 44,4,20,2", "c.bottom 0,23,34,4", "d.bottom 34,20,10,10", "e.bottom 44,24,22,2",
-          "c.left 0,7,4,16", "d.right 34,0,10,20", "e.right 64,4,2,20"}));
+      (std::vector<std::string>{"c.left 0,7,4,16", "c.top 0,3,39,4", "d.right 34,0,10,20", "e.top 44,4,20,2", "e.right 64,4,2,20",
+          "c.bottom 0,23,34,4", "d.bottom 34,20,10,10", "e.bottom 44,24,22,2"}));
+  // Two sides of one box that tie: how far each would go on through the corners that the other has.
+  Page corners("<table id=t><tr><td id=x style='border:4px solid'><i style='width:20px;height:10px'></i></table>", kSheet);
+  Laid tied(corners);
+  std::string laps;
+  for (const Piece & p : tied.at.grids[corners.el("#t")].pieces) {
+    laps += std::string(kSides[p.piece->side]) + " " + std::to_string(glay_unit_to_raw(p.piece->start_lap) / 64) + "," +
+        std::to_string(glay_unit_to_raw(p.piece->end_lap) / 64) + " ";
+  }
+  EXPECT_EQ(laps, "left 4,4 top 0,4 right 0,4 bottom 0,0 ");
   for (const char * mode : {"horizontal-tb;direction:rtl", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr;direction:rtl"}) {
     Page turned("<div style='writing-mode:" + std::string(mode) + "'>" + table + "</div>", kSheet);
     Laid at(turned);
@@ -357,14 +366,14 @@ TEST(TableCollapsed, ThePiecesAroundACollapsedTrack) {
               "<tr><td id=c style='border:4px solid'>" + i + "</table>", kSheet);
   Laid r(rows);
   EXPECT_EQ(pieces(r.at.grids[rows.el("#t")]),
-      (std::vector<std::string>{"a.top 0,0,18,4", "a.bottom 0,18,22,4", "b.bottom 0,18,22,4", "c.bottom 0,36,22,4", "a.left 0,4,4,14",
-          "c.left 0,22,4,14", "a.right 18,0,4,18", "c.right 18,22,4,14"}));
+      (std::vector<std::string>{"a.left 0,4,4,14", "a.top 0,0,18,4", "a.right 18,0,4,18", "a.bottom 0,18,22,4", "c.left 0,22,4,14",
+          "b.bottom 0,18,22,4", "c.right 18,22,4,14", "c.bottom 0,36,22,4"}));
   Page columns("<table id=t><col><col style='" + gone + "'><col><tr><td id=a style='border:4px solid'>" + i + "<td id=b style='border:8px "
                  "solid'>" + i + "<td id=c style='border:4px solid'>" + i + "</table>", kSheet);
   Laid c(columns);
   EXPECT_EQ(pieces(c.at.grids[columns.el("#t")]),
-      (std::vector<std::string>{"a.top 0,2,18,4", "c.top 26,2,14,4", "a.bottom 0,24,18,4", "b.bottom 18,22,8,8", "c.bottom 26,24,18,4",
-          "a.left 0,6,4,18", "b.left 18,8,8,14", "b.right 18,0,8,22", "c.right 40,2,4,22"}));
+      (std::vector<std::string>{"a.left 0,6,4,18", "a.top 0,2,18,4", "b.left 18,8,8,14", "b.right 18,0,8,22", "c.top 26,2,14,4",
+          "c.right 40,2,4,22", "a.bottom 0,24,18,4", "b.bottom 18,22,8,8", "c.bottom 26,24,18,4"}));
 }
 
 // A cell is left with half of each border around it, half a pixel of an odd one too, in every writing mode and direction.

@@ -33,6 +33,7 @@
 
 #include "table_internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static GLAY_Result oom(GLAY_Error * error) {
@@ -304,6 +305,26 @@ typedef struct Record {
   GLAY_TableBorderPiece pieces[];
 } Record;
 
+/* The order the pieces are drawn in, a later one over an earlier: from row to row, in each from column to column, and what goes down
+   from a crossing before what goes across. Chromium's, seen where borders that are not opaque tie for a crossing and where they are
+   too wide for their tracks. */
+typedef struct Turn {
+  uint32_t row, column;
+  bool across;
+  size_t piece;
+} Turn;
+
+static int by_turn(const void * a, const void * b) {
+  const Turn * x = (const Turn *)a, * y = (const Turn *)b;
+  if (x->row != y->row) {
+    return x->row < y->row ? -1 : 1;
+  }
+  if (x->column != y->column) {
+    return x->column < y->column ? -1 : 1;
+  }
+  return x->across != y->across ? (x->across ? 1 : -1) : x->piece < y->piece ? -1 : x->piece > y->piece;
+}
+
 GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns * c, const GLAY_Box * grid,
     const GLAY_TableTrack * rows, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error) {
   const GLAY_TableCollapsed * b = &c->borders;
@@ -313,12 +334,14 @@ GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns
   }
   Record * t = (Record *)a->calloc_fn(a->ctx, 1, sizeof *t + b->edge_count * sizeof *t->pieces);
   uint32_t * groups = (uint32_t *)a->calloc_fn(a->ctx, c->boxes.column_count + 1, sizeof *groups);
-  if (!t || !groups) {
-    if (t) {
-      a->free_fn(a->ctx, t);
-    }
-    if (groups) {
-      a->free_fn(a->ctx, groups);
+  GLAY_TableBorderPiece * made = (GLAY_TableBorderPiece *)a->calloc_fn(a->ctx, b->edge_count + 1, sizeof *made);
+  Turn * turns = (Turn *)a->calloc_fn(a->ctx, b->edge_count + 1, sizeof *turns);
+  if (!t || !groups || !made || !turns) {
+    void * const taken[] = {t, groups, made, turns};
+    for (size_t i = 0; i < sizeof taken / sizeof *taken; i++) {
+      if (taken[i]) {
+        a->free_fn(a->ctx, taken[i]);
+      }
     }
     return oom(error);
   }
@@ -343,7 +366,7 @@ GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns
       line = n;
     }
     for (; n > line; n--) {
-      GLAY_TableBorderPiece * p = &t->pieces[n - 1];
+      GLAY_TableBorderPiece * p = &made[n - 1];
       const GLAY_Unit start = on_row ? p->rect.offset.inline_offset : p->rect.offset.block_offset;
       GLAY_Unit * size = on_row ? &p->rect.size.inline_size : &p->rect.size.block_size;
       if (glay_unit_cmp(e->from_offset, glay_unit_zero()) >= 0 && glay_unit_cmp(e->to_offset, glay_unit_zero()) <= 0) {
@@ -358,15 +381,31 @@ GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns
       continue; /* between crossings that leave nothing */
     }
     const GLAY_Unit length = glay_unit_sub(to, from, clamped);
-    GLAY_TableBorderPiece * p = &t->pieces[n++];
+    turns[n] = (Turn){on_row ? e->line : e->from, on_row ? e->from : e->line, on_row, n};
+    GLAY_TableBorderPiece * p = &made[n++];
     p->rect.offset.inline_offset = on_row ? from : at;
     p->rect.offset.block_offset = on_row ? at : from;
     p->rect.size.inline_size = on_row ? length : e->width;
     p->rect.size.block_size = on_row ? e->width : length;
     p->box = owner(c, grid, groups, e);
     p->side = physical(&c->flow, e->side);
+    /* (They are counted from where it is drawn, which may be further from the crossing than it was cut.) */
+    if (glay_unit_cmp(e->from_lap, glay_unit_zero()) > 0) {
+      p->start_lap = glay_unit_sub(from, glay_unit_sub(glay_unit_add(first, e->from_offset, clamped), e->from_lap, clamped), clamped);
+    }
+    if (glay_unit_cmp(e->to_lap, glay_unit_zero()) > 0) {
+      p->end_lap = e->to_lap;
+    }
+  }
+  if (n) {
+    qsort(turns, n, sizeof *turns, by_turn);
+  }
+  for (size_t i = 0; i < n; i++) {
+    t->pieces[i] = made[turns[i].piece];
   }
   a->free_fn(a->ctx, groups);
+  a->free_fn(a->ctx, made);
+  a->free_fn(a->ctx, turns);
   t->table.collapsed = t->table.has_border = true;
   for (int s = 0; s < 4; s++) {
     t->table.border[physical(&c->flow, (GLAY_TableSide)s)] = b->table.width[s];

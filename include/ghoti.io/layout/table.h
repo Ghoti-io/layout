@@ -49,21 +49,36 @@ typedef struct GLAY_TableBorderPiece {
   GLAY_LogicalRect rect; ///< In the fragment's border box and flow. Half of a border at the table's edge lies in it.
   const GLAY_Box * box;  ///< The cell, row, row group, column, column group or table whose border it is.
   GMARK_CSS_Side side;   ///< The physical side of that box.
+  /** How far the border also goes beyond the start and the end of `rect`, through a crossing that another piece has and that this
+      one, of the same box and as wide and of the same style, would have as well. It lies over the pieces before it there and under
+      those after it, so that it is seen only through a color that is not opaque. */
+  GLAY_Unit start_lap, end_lap;
 } GLAY_TableBorderPiece;
+
+/** @brief One of the cells a row, a row group, a column or a column group shows its background in. */
+typedef struct GLAY_TablePartCell {
+  const GLAY_Box * box;
+  GLAY_Unit border[4]; ///< In the collapsed model, its halves of the borders around it by ::GMARK_CSS_Side; zero in the separated one.
+  bool empty;          ///< GLAY_FragmentTable::empty_cell of its own fragment.
+} GLAY_TablePartCell;
 
 /** @brief What the fragment of a table's grid, or of a part of it, records. Everything it points to is the fragment's. */
 typedef struct GLAY_FragmentTable {
   /** Of a row, a row group, a column or a column group: the border boxes of the cells that originate in it, in its own
       border box and flow. Its background is painted in them and nowhere else, a cell that spans out of it whole (CSS
-      Tables 3, "Drawing backgrounds and borders"). */
+      Tables 3, "Drawing backgrounds and borders"). Each is where relative positioning moves it, and the row and the row group
+      it is in, within the part. */
   const GLAY_LogicalRect * cells;
+  const GLAY_TablePartCell * cell_parts; ///< Of each of them, whose it is.
   size_t cell_count;
+  bool column; ///< The part is a column or a column group, which has a background and nothing else to draw.
   /** Of the grid in the collapsed model: its borders. The boxes of such a table draw none of their own. */
   const GLAY_TableBorderPiece * borders;
   size_t border_count;
   bool collapsed; ///< Of the grid: `border-collapse` is `collapse`. A table without any border has this and no piece.
-  /** Of a cell: `empty-cells: hide` keeps its background and borders from being drawn (CSS 2, 17.6.1.1). */
-  bool hidden_cell;
+  /** Of a cell in the separated model: it is empty, so that `empty-cells: hide` keeps its background and borders, and in its place
+      those of the parts it is in, from being drawn (CSS 2, 17.5.1 and 17.6.1.1). Whether its style says so is for the painter to read. */
+  bool empty_cell;
   /** Of the grid and of a cell in the collapsed model: the used widths of its borders, by ::GMARK_CSS_Side, which are its
       halves of the pieces and not those of its style. Its padding box begins inside them. */
   bool has_border;

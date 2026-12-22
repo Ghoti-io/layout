@@ -138,13 +138,16 @@ typedef struct GLAY_TableUsedBorders {
   GLAY_Unit width[4];
 } GLAY_TableUsedBorders;
 
-/** A piece of border. */
+/** A piece of border. A border ends at each crossing, and a dashed or dotted one at each line, where its pattern begins anew. */
 typedef struct GLAY_TableEdge {
   uint32_t line;     ///< The grid line it lies on: a row line, or a column line.
   uint32_t from, to; ///< The lines it goes from and to, across: column lines for one on a row line.
   /** How far past those it begins and ends, towards the end; negative towards the start. This is where the crossings
       are given to one border: a piece that has one goes to its far side, and the others stop at its near side. */
   GLAY_Unit from_offset, to_offset;
+  /** The width of the crossing before its beginning and after its end, where the border that has it is one of the same box (or this
+      same border, up to the crossing), as wide and of the same style, so that neither wins; else zero. */
+  GLAY_Unit from_lap, to_lap;
   GLAY_Unit width;   ///< More than 0; half of it before the line, rounded down to a unit.
   GLAY_TableBorderStyle style; ///< Never `none` or `hidden`.
   GLAY_TableOrigin origin;

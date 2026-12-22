@@ -31,9 +31,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <random>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -513,19 +515,29 @@ TEST(TableBorder, Pieces) {
   auto list = [](const Table & t) {
     std::string s;
     for (const GLAY_TableEdge & e : t) {
-      char b[120];
-      std::snprintf(b, sizeof b, "%s%u %u%+g..%u%+g %s %g", t.on_row(e) ? "R" : "C", e.line, e.from, glay_unit_to_px(e.from_offset), e.to,
-          glay_unit_to_px(e.to_offset), Table::name(e).c_str(), glay_unit_to_px(e.width));
+      char b[160], laps[80] = "";
+      if (glay_unit_to_raw(e.from_lap) || glay_unit_to_raw(e.to_lap)) {
+        std::snprintf(laps, sizeof laps, " (%g %g)", glay_unit_to_px(e.from_lap), glay_unit_to_px(e.to_lap));
+      }
+      std::snprintf(b, sizeof b, "%s%u %u%+g..%u%+g %s %g%s", t.on_row(e) ? "R" : "C", e.line, e.from, glay_unit_to_px(e.from_offset), e.to,
+          glay_unit_to_px(e.to_offset), Table::name(e).c_str(), glay_unit_to_px(e.width), laps);
       s += (s.empty() ? "" : "; ") + std::string(b);
     }
     return s;
   };
-  EXPECT_EQ(list(Table("R:b10 .:r4 .:r4 . | . . .")), "R1 0+0..3+0 r0.b 10; C1 0+0..1-5 c0.r 4; C2 0+0..1-5 c1.r 4");
-  EXPECT_EQ(list(Table("C:r10 C: R:b4 . . | . .")), "R1 0+0..1-5 r0.b 4; R1 1+5..2+0 r0.b 4; C1 0+0..2+0 C0.r 10");
+  // Every border ends where another crosses it. The winner has the crossing, and its next piece says that it ties with it.
+  EXPECT_EQ(list(Table("R:b10 .:r4 .:r4 . | . . .")),
+      "R1 0+0..1+2 r0.b 10; R1 1+2..2+2 r0.b 10 (4 0); R1 2+2..3+0 r0.b 10 (4 0); C1 0+0..1-5 c0.r 4; C2 0+0..1-5 c1.r 4");
+  EXPECT_EQ(list(Table("C:r10 C: R:b4 . . | . .")),
+      "R1 0+0..1-5 r0.b 4; R1 1+5..2+0 r0.b 4; C1 0+0..1+2 C0.r 10; C1 1+2..2+0 C0.r 10 (4 0)");
   EXPECT_EQ(list(Table("C:r4 C: R:b10 . . | . . | R:t10 . .")),
-      "R1 0+0..2+0 r0.b 10; R2 0+0..2+0 r2.t 10; C1 0+0..1-5 C0.r 4; C1 1+5..2-5 C0.r 4; C1 2+5..3+0 C0.r 4");
+      "R1 0+0..1+2 r0.b 10; R1 1+2..2+0 r0.b 10 (4 0); R2 0+0..1+2 r2.t 10; R2 1+2..2+0 r2.t 10 (4 0); C1 0+0..1-5 C0.r 4; C1 1+5..2-5 C0.r 4; C1 2+5..3+0 C0.r 4");
+  // Four alike borders of one box tie at a corner: the one that has it and the other, which would.
   EXPECT_EQ(list(Table(". .", "3")),
-      "R0 0-1.5..2-1.5 t0.t 3; R1 0-1.5..2+1.5 t0.b 3; C0 0+1.5..1-1.5 t0.l 3; C2 0-1.5..1-1.5 t0.r 3");
+      "R0 0-1.5..2-1.5 t0.t 3 (0 3); R1 0-1.5..2+1.5 t0.b 3; C0 0+1.5..1-1.5 t0.l 3 (3 3); C2 0-1.5..1-1.5 t0.r 3 (0 3)");
+  // Dashes and dots begin anew at every line, solid ones go on where nothing crosses them.
+  EXPECT_EQ(list(Table("R:b4 . . . | . . .")), "R1 0+0..3+0 r0.b 4");
+  EXPECT_EQ(list(Table("R:b4dashed . . . | . . .")), "R1 0+0..1+0 r0.b 4; R1 1+0..2+0 r0.b 4; R1 2+0..3+0 r0.b 4");
 }
 
 // Every border at a place, by its rank.
@@ -550,7 +562,7 @@ bool beats(const Say & a, const Say & b) {
 TEST(TableBorder, AgainstEveryBorder) {
   std::mt19937 rng(17);
   auto pick = [&](uint32_t n) { return static_cast<uint32_t>(rng() % n); };
-  size_t pieces = 0, cuts = 0, overlaps = 0, crossings = 0;
+  size_t pieces = 0, cuts = 0, overlaps = 0, crossings = 0, laps = 0;
   for (int round = 0; round < 3000; round++) {
     Table t;
     auto borders = [&](uint32_t rare) {
@@ -671,7 +683,7 @@ TEST(TableBorder, AgainstEveryBorder) {
           std::vector<uint32_t> sides;
           Say s = winner(row, line, p, sides);
           say[row][line].push_back(s);
-          std::string expected = s.b.style == GLAY_TABLE_BORDER_NONE ? "" : Table::name({0, 0, 0, {}, {}, {}, s.b.style, s.origin, s.index, s.side});
+          std::string expected = s.b.style == GLAY_TABLE_BORDER_NONE ? "" : Table::name({0, 0, 0, {}, {}, {}, {}, {}, s.b.style, s.origin, s.index, s.side});
           std::string found;
           for (const GLAY_TableEdge & e : t) {
             if (t.on_row(e) == (row == 1) && e.line == line && e.from <= p && p < e.to) {
@@ -715,6 +727,7 @@ TEST(TableBorder, AgainstEveryBorder) {
       pieces++;
     }
     // Every crossing is whole, and its winner's.
+    std::map<std::pair<uint32_t, uint32_t>, std::tuple<Say, int64_t, int64_t>> won;
     for (uint32_t y = 0; y <= rows; y++) {
       for (uint32_t x = 0; x <= columns; x++) {
         Say best{{glay_unit_zero(), GLAY_TABLE_BORDER_NONE}, GLAY_TABLE_OF_TABLE, 9, GLAY_TABLE_BLOCK_START, 9};
@@ -733,7 +746,8 @@ TEST(TableBorder, AgainstEveryBorder) {
           continue;
         }
         crossings++;
-        const std::string expected = Table::name({0, 0, 0, {}, {}, {}, best.b.style, best.origin, best.index, best.side});
+        won[{x, y}] = {best, wide, tall};
+        const std::string expected = Table::name({0, 0, 0, {}, {}, {}, {}, {}, best.b.style, best.origin, best.index, best.side});
         double x0 = x * 100.0 - static_cast<double>(wide / 2) / 64, y0 = y * 100.0 - static_cast<double>(tall / 2) / 64;
         for (double dx : {0.0, static_cast<double>(wide - 1) / 64}) {
           for (double dy : {0.0, static_cast<double>(tall - 1) / 64}) {
@@ -742,7 +756,26 @@ TEST(TableBorder, AgainstEveryBorder) {
         }
       }
     }
+    // A piece says of a crossing it does not have when the border that has it is no better, but of the same box: another side of it, or
+    // the same one before the crossing.
+    for (const GLAY_TableEdge & e : t) {
+      for (uint32_t at : {e.from, e.to}) {
+        auto found = won.find(t.on_row(e) ? std::pair{at, e.line} : std::pair{e.line, at});
+        const bool has = at == e.from ? glay_unit_to_raw(e.from_offset) <= 0 : glay_unit_to_raw(e.to_offset) > 0;
+        int64_t expected = 0;
+        if (found != won.end()) {
+          const auto & [best, wide, tall] = found->second;
+          if (best.origin == e.origin && best.index == e.index && !has && best.b.style == e.style &&
+              !glay_unit_cmp(best.b.width, e.width)) {
+            expected = t.on_row(e) ? wide : tall;
+            laps++;
+          }
+        }
+        ASSERT_EQ(glay_unit_to_raw(at == e.from ? e.from_lap : e.to_lap), expected) << round << " " << Table::name(e) << " at " << at;
+      }
+    }
   }
+  EXPECT_GT(laps, 1000u);
   EXPECT_GT(pieces, 30000u);
   EXPECT_GT(cuts, 1000u);
   EXPECT_GT(overlaps, 100u);

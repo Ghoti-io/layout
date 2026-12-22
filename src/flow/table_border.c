@@ -300,18 +300,21 @@ static GLAY_Result walk_line(Work * w, Line * l, GLAY_TableSlots * covered, Edge
     if (outer) {
       widen(&w->outer[l->at ? end : start], best.width);
     }
-    Edge * run = runs->count ? &runs->at[runs->count - 1] : NULL;
+    const bool broken = best.style == GLAY_TABLE_BORDER_DASHED || best.style == GLAY_TABLE_BORDER_DOTTED;
+    Edge * run = runs->count && !broken ? &runs->at[runs->count - 1] : NULL;
     if (run && run->line == l->at && run->to == p && run->origin == best.origin && run->index == best.index &&
         run->side == best.side) {
       run->to = next;
       continue;
     }
     best.line = l->at;
-    best.from = p;
-    best.to = next;
-    GLAY_Result r = push(w, runs, &best, others);
-    if (r != GLAY_OK) {
-      return r;
+    for (uint32_t from = p; from < next; from = best.to) {
+      best.from = from;
+      best.to = broken ? from + 1 : next;
+      GLAY_Result r = push(w, runs, &best, others);
+      if (r != GLAY_OK) {
+        return r;
+      }
     }
   }
   return GLAY_OK;
@@ -445,68 +448,68 @@ static GLAY_Result push_column(Work * w, const Edge * e, uint32_t owner) {
   return r;
 }
 
-/* The two arms that lie on one line give way to the crossing one, which reaches `before` and `after` of the point. */
-static void give_way(Edge * first, Edge * second, GLAY_Unit before, GLAY_Unit after) {
-  if (first) {
-    first->to_offset = glay_unit_neg(before);
-  }
-  if (second) {
-    second->from_offset = after;
-  }
+/* Whether neither of two borders wins a crossing: they are of one box, as wide and of one style. */
+static bool tie(const Edge * a, const Edge * b) {
+  const GLAY_TableBorder x = {a->width, a->style}, y = {b->width, b->style};
+  return a->origin == b->origin && a->index == b->index && !compare(&x, &y);
 }
 
-/* The arms on the winner's line: the winner takes the crossing, and the other begins or ends beyond it. */
-static void take_crossing(Edge * first, Edge * second, bool first_wins, GLAY_Unit before, GLAY_Unit after) {
-  GLAY_Unit where = first_wins ? after : glay_unit_neg(before);
+/* The arms on one line at a crossing, which reaches `before` and `after` of the point. `won`: the crossing is of the border
+   `winner` on this line, which `first_wins` says is the first; else it is of one on the other, and both give way. */
+typedef struct Arms {
+  Edge * first, * second; /* NULL: none. The same: one run that goes on through the point */
+  GLAY_Unit before, after;
+  const Edge * winner;
+  bool won, first_wins;
+} Arms;
+
+/* Where the first ends and the second begins. For one run, `*piece` is set to what of it is before the point and the run goes on
+   with the rest: the caller has the piece put where it belongs. */
+static bool part_arms(const Arms * m, uint32_t at, Edge * piece) {
+  const GLAY_Unit width = glay_unit_add(m->before, m->after, NULL);
+  const GLAY_Unit beyond = m->after, short_of = glay_unit_neg(m->before);
+  const bool one = m->first && m->first == m->second;
+  /* (The winner is read before it is changed.) */
+  const bool first_ties = m->first && tie(m->first, m->winner), second_ties = m->second && tie(m->second, m->winner);
+  Edge * first = m->first, * second = m->second;
+  if (one) {
+    *piece = *first;
+    piece->to = at;
+    first = piece;
+    second->from = at;
+  }
   if (first) {
-    first->to_offset = where;
+    const bool has = m->won && m->first_wins;
+    first->to_offset = has ? beyond : short_of;
+    first->to_lap = !has && first_ties ? width : glay_unit_zero();
   }
   if (second) {
-    second->from_offset = where;
+    const bool has = m->won && !m->first_wins;
+    second->from_offset = has ? short_of : beyond;
+    second->from_lap = !has && second_ties ? width : glay_unit_zero();
   }
+  return one;
 }
 
 /* Where the row run `row` meets a column run at `x`. `next` is the row run after it if that goes on from there. */
 static GLAY_Result cross(Work * w, Edge * row, Edge * next, uint32_t x, uint32_t up_run, uint32_t down_run) {
-  const uint32_t y = row->line;
   Edge * left = x > row->from ? row : NULL, * right = x < row->to ? row : next;
   Edge * up = up_run == GLAY_TABLE_NONE ? NULL : &w->column_runs.at[up_run];
   Edge * down = down_run == GLAY_TABLE_NONE ? NULL : &w->column_runs.at[down_run];
-  GLAY_Unit tall = glay_unit_max_of(left ? left->width : glay_unit_zero(), right ? right->width : glay_unit_zero());
-  GLAY_Unit wide = glay_unit_max_of(up ? up->width : glay_unit_zero(), down ? down->width : glay_unit_zero());
-  bool left_wins = !paints(right, left), up_wins = !paints(down, up);
-  bool row_wins = !paints(up_wins ? up : down, left_wins ? left : right);
+  const GLAY_Unit tall = glay_unit_max_of(left ? left->width : glay_unit_zero(), right ? right->width : glay_unit_zero());
+  const GLAY_Unit wide = glay_unit_max_of(up ? up->width : glay_unit_zero(), down ? down->width : glay_unit_zero());
+  const bool left_wins = !paints(right, left), up_wins = !paints(down, up);
+  const bool row_wins = !paints(up_wins ? up : down, left_wins ? left : right);
+  const Edge winner = row_wins ? *(left_wins ? left : right) : *(up_wins ? up : down);
+  const Arms lying = {left, right, glay__table_half_before(wide), half_after(wide), &winner, row_wins, left_wins};
+  const Arms upright = {up, down, glay__table_half_before(tall), half_after(tall), &winner, !row_wins, up_wins};
+  Edge piece;
   GLAY_Result r = GLAY_OK;
-  if (row_wins) {
-    if (up == down) { /* cut in two */
-      Edge piece = *up;
-      piece.to = y;
-      piece.to_offset = glay_unit_neg(glay__table_half_before(tall));
-      r = push_column(w, &piece, up_run);
-      up->from = y;
-      up->from_offset = half_after(tall);
-    }
-    else {
-      give_way(up, down, glay__table_half_before(tall), half_after(tall));
-    }
-    if (left != right) {
-      take_crossing(left, right, left_wins, glay__table_half_before(wide), half_after(wide));
-    }
-    return r;
+  if (part_arms(&upright, row->line, &piece)) {
+    r = push_column(w, &piece, up_run);
   }
-  if (left == right) {
-    Edge piece = *row;
-    piece.to = x;
-    piece.to_offset = glay_unit_neg(glay__table_half_before(wide));
+  if (part_arms(&lying, x, &piece) && r == GLAY_OK) {
     r = push(w, &w->row_edges, &piece, w->column_edges.count);
-    row->from = x;
-    row->from_offset = half_after(wide);
-  }
-  else {
-    give_way(left, right, glay__table_half_before(wide), half_after(wide));
-  }
-  if (up != down) {
-    take_crossing(up, down, up_wins, glay__table_half_before(tall), half_after(tall));
   }
   return r;
 }
