@@ -140,7 +140,7 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_TRUE(Find("width")->implemented);
   EXPECT_TRUE(Find("margin-block-start")->implemented);
   EXPECT_TRUE(Find("display")->implemented);
-  EXPECT_FALSE(Find("float")->implemented);
+  EXPECT_FALSE(Find("fit-tolerance")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");

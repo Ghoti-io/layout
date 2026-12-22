@@ -679,7 +679,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
-      {"content:'';display:table", "display: table (7.T3)"},
+      {"content:'';display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
       {"content:'';display:block;float:footnote", "float: footnote (7.Z5)"},
   };
   for (const Case & k : cases) {
@@ -1434,21 +1434,20 @@ TEST(Refusal, MathMLDisplaysGoToTheirSlices) {
 
 TEST(Refusal, TheReportingFormLaysOutTheRest) {
   Page p("<div id=a>X</div><span id=s>Y</span><div id=b></div>",
-      "#a{height:20px;float:left;text-align:'.'} #s{text-autospace:punctuation} #b{height:5px}");
+      "#a{height:20px;text-align:'.'} #s{text-autospace:punctuation} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // A refused property is laid out as its initial value: text-align as start and text-autospace as normal. The text beside
-  // the float is laid out as if it were not there: the span's line (16px of the test font at line-height: normal, its
-  // anonymous block's) is the first.
-  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 16, 20));
-  EXPECT_EQ(boxes[p.el("#s")], R(0, 0, 16, 16));
-  EXPECT_EQ(boxes[p.el("#b")].y, px(16));
+  // A refused property is laid out as its initial value: text-align as start and text-autospace as normal. The span's line is
+  // 16px of the test font at line-height: normal, its anonymous block's.
+  EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
+  EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
+  EXPECT_EQ(boxes[p.el("#b")].y, px(36));
   std::vector<std::string> want = {"text-align: a string (character alignment in a table column) (7.T7)",
-      "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)", "text beside a float (7.F3)"};
+      "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.
   layout(cx, viewport(1000));
-  EXPECT_EQ(cx.refused.features.size(), 6u);
+  EXPECT_EQ(cx.refused.features.size(), 4u);
 }
 
 // A context in one document mode over a page (the reporting form, its refusals kept).

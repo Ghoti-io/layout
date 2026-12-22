@@ -276,9 +276,9 @@ TEST(ContainerSize, TheLayoutsAgainAreBoundedByMaxRestarts) {
 }
 
 TEST(ContainerSize, ARefusalOfAStyleTheLayoutDoesNotEndWithIsNotMade) {
-  // Before #c is laid out the query is unknown, so #a is display: table (refused); after, it is a block box.
+  // Before #c is laid out the query is unknown, so #a is display: grid-lanes (refused); after, it is a block box.
   Page p("<div id=c><div id=a></div></div>",
-      "#c{container-type:inline-size;width:300px} #a{display:table;height:4px} @container (width > 100px) { #a { display: block } }");
+      "#c{container-type:inline-size;width:300px} #a{display:grid-lanes;height:4px} @container (width > 100px) { #a { display: block } }");
   {
     Context strict(p);
     auto boxes = layout(strict, viewport());
@@ -291,12 +291,12 @@ TEST(ContainerSize, ARefusalOfAStyleTheLayoutDoesNotEndWithIsNotMade) {
 
 TEST(ContainerSize, ARefusalOfTheStyleTheLayoutEndsWithFailsTheStrictForm) {
   Page p("<div id=c><div id=a></div></div>",
-      "#c{container-type:inline-size;width:300px} @container (width > 100px) { #a { display: table } }");
+      "#c{container-type:inline-size;width:300px} @container (width > 100px) { #a { display: grid-lanes } }");
   Context strict(p);
   GLAY_Error e{};
   layout(strict, viewport(), GLAY_ERR_UNSUPPORTED, &e);
   ASSERT_NE(e.field, nullptr);
-  EXPECT_STREQ(e.field, "display: table");
+  EXPECT_STREQ(e.field, "display: grid-lanes (grid lanes are not implemented)");
   Context reporting(p, false);
   layout(reporting, viewport());
   EXPECT_EQ(reporting.refused.features.size(), 1u) << all(reporting.refused);
