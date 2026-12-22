@@ -241,7 +241,14 @@ typedef struct BlockLocal {
   struct GLAY_MathKid * kids;
   GLAY_MathMetrics math_content;
   BlockFloats floats;
-  bool intrinsic_float; /* a size of the content that something here used leaves a float out (GLAY_Dependencies::intrinsic_float) */
+  /* While a block container is measured: the widths of the floats on each line-relative side since the last box that holds
+     none beside it, and whether there is any float to sum (block_measure.c). */
+  GLAY_Unit float_sum[2];
+  bool sums_floats;
+  bool text_floats; /* the box's paragraph is past its atomic inlines, at its floats: `float_sizes`, of which there are `float_count` */
+  struct GLAY_FloatSize * float_sizes;
+  size_t float_count, float_cap;
+  GLAY_Unit float_least; /* the largest of their min-content contributions */
   /* A row, and what puts scripts under or over a base, lays its stretchy operators out after what they stretch to (glay__math_next()): which part of that it is at, what
      they are stretched to, and the refusals there were before a part that is laid out again. */
   uint8_t math_shape; /* a GLAY_MathShape: how its children are placed */
@@ -639,6 +646,9 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, const GLAY_InlineFloats
 
 /** And what it did with them; `size` is its lines' height, zero for none. The box may be `floats.stopped` after it. */
 GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size, GLAY_Error * error);
+
+/** Whether `box` is laid out in its parent's block formatting context: a block container that starts none of its own. */
+bool glay__block_shares_context(const GLAY_Box * box);
 
 /** Whether `box` has a float among its children, or in its paragraph where it has one (`text`). */
 bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box, bool text);

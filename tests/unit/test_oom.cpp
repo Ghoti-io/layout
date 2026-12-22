@@ -81,6 +81,8 @@ const Sample kPages[] = {
     {"<div id=a><div id=b>XXXX XX XXXX</div></div><div class=ov><div style='transform:translateX(3px)'>XXXXXXXXXX</div></div>",
         "#a{line-clamp:1} .ov{overflow:scroll;width:60px;height:20px;text-overflow:ellipsis}"},
     {"<div id=a><i></i><div id=b>XXXX XX XXXX</div>XX XX<i></i> XX<i style=height:9px></i><br clear=all>X</div>", "i{float:left;width:90px;height:20px}"},
+    {"<div id=a><div id=b>XXXX XX XXXX</div><div class=m>XX<i></i>X<i class=c></i><br>XX</div><div class=m><i></i><i></i><div>X</div></div></div>",
+        ".m{width:max-content}i{float:left;width:30px;height:9px}.c{clear:left}"},
     {"<div id=a><div id=b>XXXX XX XXXX</div></div><details open><summary>X</summary>XX</details>", ""},
 };
 

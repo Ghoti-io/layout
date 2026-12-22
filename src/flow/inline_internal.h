@@ -524,11 +524,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
  * box's, in its used `flow` (CSS Sizing 3, intrinsic sizes): the widest unbreakable stretch and the widest line between
  * forced breaks, inline box edges and text-indent counted on the lines they are on, rounded up (design.md §2, rule 2).
  * `atoms` are its atomic inlines, measured (their contributions), each one unbreakable item. `percent_block` is as for
- * glay__inline_layout(); inline-axis percentages are cyclic here (CSS Sizing 3, 5.2.1).
+ * glay__inline_layout(); inline-axis percentages are cyclic here (CSS Sizing 3, 5.2.1). `floats` are the `float_count` floats in
+ * it, in glay__inline_next_float() order: between two forced breaks they lie beside the text and one another in the
+ * max-content size, and the min-content one leaves them to the caller.
  */
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped,
-    GLAY_Error * error);
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_FloatSize * floats, size_t float_count,
+    const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
 
 /** What a block container judges its lines' `text-overflow` again with (glay__inline_judge_overflow()): the perspective it
  * gives its children (NULL: none) and its element's box, whose children alone it reaches (CSS Transforms 2, 6). */

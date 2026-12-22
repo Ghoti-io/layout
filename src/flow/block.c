@@ -170,6 +170,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->held);
     a->free_fn(a->ctx, l->kids);
     a->free_fn(a->ctx, l->flex_sizes);
+    a->free_fn(a->ctx, l->float_sizes);
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);
@@ -290,7 +291,6 @@ void glay__block_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   if (glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT)) {
     l->reads_environment = true;
   }
-  l->intrinsic_float = l->intrinsic_float || deps->intrinsic_float;
   /* The scrollport its children's spaces carry is the space's, passed on, unless this box is a scroll container, whose
      own is of its style alone (lengths, its padding, border and gutters). */
   if (glay_deps_has(deps, GLAY_FIELD_SCROLLPORT) && !l->ov.scroll) {
@@ -1942,12 +1942,6 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   r = glay_fragment_builder_finish(l->builder, &frag, error);
   l->builder = NULL;
   if (r != GLAY_OK) {
-    a->free_fn(a->ctx, escaped);
-    return r;
-  }
-  if (l->intrinsic_float &&
-      (r = glay__block_refusal_add(a, l, l->box, "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) {
-    glay_fragment_unref(frag);
     a->free_fn(a->ctx, escaped);
     return r;
   }

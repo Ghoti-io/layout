@@ -389,7 +389,8 @@ GLAY_Result glay__math_operator_measure(const GLAY_BlockModeData * data, BlockLo
    wide as its text. */
 static GLAY_Result as_text(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   GLAY_Intrinsic text = {{0}, {0}};
-  GLAY_Result r = glay__inline_measure(data->inl, l->box, &l->flow, &l->child_percent_block, NULL, 0, l->allocator, &text, &l->clamped, error);
+  GLAY_Result r = glay__inline_measure(data->inl, l->box, &l->flow, &l->child_percent_block, NULL, 0, NULL, 0, l->allocator, &text,
+      &l->clamped, error);
   return r == GLAY_OK ? glay__math_resize(data, step, l, text.max_content, false, error) : r;
 }
 

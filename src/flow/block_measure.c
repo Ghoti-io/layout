@@ -36,8 +36,10 @@
 #include "grid.h"
 #include "flow_internal.h"
 #include "block_internal.h"
+#include "float_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
+#include "paragraph_internal.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -51,13 +53,89 @@ static bool flex_item_collapsed(const BlockLocal * l, const GLAY_Box * b) {
   return vis && glay__is_keyword(vis, "collapse");
 }
 
-/* The next child the measure takes into account: in flow, and for a row flex container not collapsed. */
+/* The next child the measure takes into account: in flow, or a float where floats are summed, and for a row flex container not
+   collapsed. */
 static const GLAY_Box * measured_child(const BlockLocal * l, const GLAY_Box * b) {
+  if (l->sums_floats) {
+    while (b && !glay__box_floats(b) && glay__block_in_flow(b) != b) {
+      b = glay_box_next_sibling(b);
+    }
+    return b;
+  }
   b = glay__block_in_flow(b);
   while (l->flex_sum && b && flex_item_collapsed(l, b)) {
     b = glay__block_in_flow(glay_box_next_sibling(b));
   }
   return b;
+}
+
+/* What the margin `margin` of a formatting context root leaves of the room beside floats of `sum` on its side: it lies over
+   them, so the larger counts, and a negative one draws the root in over them. */
+static GLAY_Unit beside_floats(GLAY_Unit sum, GLAY_Unit margin, bool * clamped) {
+  return glay_unit_cmp(margin, glay_unit_zero()) > 0 ? glay_unit_max_of(sum, margin) : glay_unit_add(sum, margin, clamped);
+}
+
+/* Take the contributions `c` of a child of a block container that holds floats into the box's max-content size. CSS leaves the
+   sizes of floats open (CSS Sizing 3, 5.1; CSS 2, 10.3.5: "the preferred width by formatting the content without breaking
+   lines other than where explicit line breaks occur"). Floats that follow one another lie side by side with no limit on the
+   width, those of a side that is cleared aside; a formatting context root lies beside them; any other block has them before
+   it end, whether or not anything of it would come beside them. Its min-content size is the largest of all, since each float
+   goes below the others where there is no room. */
+static GLAY_Result contribute_beside(BlockLocal * l, GLAY_Intrinsic c, GLAY_Error * error) {
+  const GLAY_BlockModeData * data = l->data;
+  const GMARK_CSS_Computed_Style * cs = glay_box_anonymous(l->child) ? NULL : glay__block_style_of(l->child);
+  GLAY_Unit * sum = l->float_sum, all, zero = glay_unit_zero();
+  GLAY_ExclusionSide side;
+  unsigned clear = 0;
+  GLAY_Result r = GLAY_OK;
+  if (cs) {
+    (void)glay__clear_sides(gmark_css_computed_root(cs, data->props->clear), &l->flow, &clear);
+  }
+  if (l->text_floats) {
+    /* (The paragraph's own sizes are found with them, and only then the box's.) */
+    GLAY_FloatSize * f = (GLAY_FloatSize *)glay__inline_grow(l->allocator, l->float_sizes, &l->float_cap, l->float_count + 1, sizeof *f, &r, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    l->float_sizes = f;
+    f += l->float_count++;
+    f->width = glay_unit_max_of(c.max_content, zero);
+    f->clear = clear;
+    l->float_least = glay_unit_max_of(l->float_least, c.min_content);
+    return glay__float_side(gmark_css_computed_root(cs, data->inl->p.float_), &l->flow, &f->side)
+        ? GLAY_OK : glay__block_fail(error, GLAY_ERR_INTERNAL, "A float goes to no side", "float");
+  }
+  l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
+  all = glay_unit_add(sum[0], sum[1], &l->clamped);
+  l->acc.max_content = glay_unit_max_of(l->acc.max_content, all);
+  if (clear & GLAY_EXCLUSION_SIDE_START) {
+    sum[0] = zero;
+  }
+  if (clear & GLAY_EXCLUSION_SIDE_END) {
+    sum[1] = zero;
+  }
+  if (glay__box_floats(l->child)) {
+    if (!data->inl || !glay__float_side(gmark_css_computed_root(cs, data->inl->p.float_), &l->flow, &side)) {
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "A float goes to no side", "float");
+    }
+    const int k = side == GLAY_EXCLUSION_INLINE_START ? 0 : 1;
+    sum[k] = glay_unit_add(sum[k], glay_unit_max_of(c.max_content, zero), &l->clamped);
+    l->acc.max_content = glay_unit_max_of(l->acc.max_content, glay_unit_add(sum[0], sum[1], &l->clamped));
+    return GLAY_OK;
+  }
+  if (!glay__block_shares_context(l->child)) {
+    GLAY_Margin is = {false, zero}, ie = is, bs, be;
+    if (cs && (r = glay__read_margins(data->props, cs, &l->flow, zero, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    const bool rtl = gmark_css_flow_used_direction(&l->flow) == GMARK_CSS_DIRECTION_RTL;
+    c.max_content = glay_unit_sub(c.max_content, glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped);
+    c.max_content = glay_unit_add(c.max_content, beside_floats(sum[0], rtl ? ie.value : is.value, &l->clamped), &l->clamped);
+    c.max_content = glay_unit_add(c.max_content, beside_floats(sum[1], rtl ? is.value : ie.value, &l->clamped), &l->clamped);
+  }
+  l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
+  sum[0] = sum[1] = zero;
+  return GLAY_OK;
 }
 
 /* Take a child's contributions into the box's. */
@@ -91,6 +169,9 @@ static GLAY_Result flex_contribute(BlockLocal * l, GLAY_Intrinsic c, const GLAY_
     if (r != GLAY_OK) {
       return r;
     }
+  }
+  if (l->sums_floats) {
+    return contribute_beside(l, c, error);
   }
   contribute(l, c);
   return GLAY_OK;
@@ -230,8 +311,7 @@ static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLo
     own.max_content = glay_unit_max_of(glay_unit_sub(c.max_content, margins, &l->clamped), glay_unit_zero());
     return flex_contribute(l, c, &own, error);
   }
-  contribute(l, c);
-  return GLAY_OK;
+  return flex_contribute(l, c, NULL, error);
 }
 
 /* Find the current atomic inline's contributions (CSS Sizing 3, 5.1), asking for what they need, as measure_child() does
@@ -476,7 +556,6 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (data->wrapper) {
     glay__table_wrap_reads(l, space, &deps);
   }
-  deps.intrinsic_float = l->intrinsic_float;
   const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
   if (r == GLAY_OK && data->wrapper) {
     glay__measure_result_set_table_automatic(*out, l->captions); /* (the grid's own among them) */
@@ -614,12 +693,34 @@ static GLAY_Result flex_balanced_width(GLAY_ModeStep * step, BlockLocal * l, GLA
   return r;
 }
 
+/* The child to measure after the current one. */
+static const GLAY_Box * next_measured(const BlockLocal * l) {
+  return l->on_legend  ? NULL
+      : l->text_floats ? glay__inline_next_float(l->data->inl, l->box, l->child)
+                       : measured_child(l, glay_box_next_sibling(l->child));
+}
+
+/* Measure the current child and those after it, until one has to be asked for (`*asked`). */
+static GLAY_Result measure_children(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * asked,
+    GLAY_Error * error) {
+  *asked = false;
+  while (l->child) {
+    GLAY_Result r = measure_child(data->props, step, l, asked, error);
+    if (r != GLAY_OK || *asked) {
+      return r;
+    }
+    l->child_sized = false;
+    l->child = next_measured(l);
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   void ** local = glay_step_local(step);
   uint32_t * state = glay_step_state(step);
   BlockLocal * l = (BlockLocal *)*local;
-  bool glyph = false;
+  bool glyph = false, asked_child;
   GLAY_Result r;
   if (*state == 0) {
     l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
@@ -692,15 +793,14 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
-      l->intrinsic_float = glay__block_has_float(data, glay_step_box(step), true);
       if ((r = glay__block_atoms_find(data, step, l, error)) != GLAY_OK) {
         return r;
       }
       l->child = NULL;
     }
     else {
-      l->intrinsic_float = glay__block_has_float(data, glay_step_box(step), false);
-      l->child = glay__block_in_flow(glay_box_first_child(glay_step_box(step)));
+      l->sums_floats = glay__block_has_float(data, glay_step_box(step), false);
+      l->child = measured_child(l, glay_box_first_child(glay_step_box(step)));
     }
   }
   else if (*state == 20) {
@@ -810,7 +910,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
       return r;
     }
     l->child_sized = false;
-    l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
+    l->child = next_measured(l);
   }
   if (l->math) {
     while (l->atom < l->atom_count) {
@@ -834,7 +934,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
         return r;
       }
     }
-    if (l->reads_columns) {
+    if (l->reads_columns && !l->text_floats) {
       if (!l->columns_laying) {
         l->columns_laying = true;
         l->child_sized = false;
@@ -853,22 +953,26 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
         }
       }
     }
-    l->child = NULL;
+    if (!l->text_floats) {
+      l->text_floats = l->sums_floats = true;
+      l->child_sized = false;
+      l->child = glay__inline_next_float(data->inl, l->box, NULL);
+    }
+    if ((r = measure_children(data, step, l, &asked_child, error)) != GLAY_OK || asked_child) {
+      return r;
+    }
     data->inl->columns = l->reads_columns ? &l->columns : NULL;
-    r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, a, &l->acc,
-        &l->clamped, error);
+    r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, l->float_sizes,
+        l->float_count, a, &l->acc, &l->clamped, error);
     data->inl->columns = NULL;
+    l->acc.min_content = glay_unit_max_of(l->acc.min_content, l->float_least);
+    l->text_floats = l->sums_floats = false; /* (a legend measured after it is no float) */
     if (r != GLAY_OK) {
       return r;
     }
   }
-  while (l->child) {
-    bool asked;
-    if ((r = measure_child(data->props, step, l, &asked, error)) != GLAY_OK || asked) {
-      return r;
-    }
-    l->child_sized = false;
-    l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
+  if ((r = measure_children(data, step, l, &asked_child, error)) != GLAY_OK || asked_child) {
+    return r;
   }
   if (l->flex_sizes && !l->on_legend) {
     GLAY_Result r2 = flex_balanced_width(step, l, error);
@@ -909,6 +1013,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (!l->on_legend) {
       l->on_legend = true;
       l->flex_sum = false;
+      l->sums_floats = false;
       l->child = l->legend;
       l->child_sized = false;
     }

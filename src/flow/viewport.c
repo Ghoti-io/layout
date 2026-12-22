@@ -53,7 +53,6 @@ typedef struct ViewportLocal {
   /* The viewport's overflow (CSS Overflow 3, 3.3), its scrollbars shown and their gutters, and the initial containing
      block, which is its scrollport: the viewport less the gutters. */
   GLAY_OverflowUsed ov;
-  bool intrinsic_float; /* as BlockLocal has it: of the root, and of what the initial containing block lays out */
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
   GLAY_LogicalSize icb;
@@ -89,8 +88,8 @@ static GLAY_Result viewport_refuse(void * user, const GLAY_Box * box, const char
 
 /* The viewport's answer reads the whole environment and the flow, which every space below it is made from. */
 static void viewport_absorb(void * user, const GLAY_Dependencies * deps) {
-  ViewportLocal * l = (ViewportLocal *)user;
-  l->intrinsic_float = l->intrinsic_float || deps->intrinsic_float;
+  (void)user;
+  (void)deps;
 }
 
 static GLAY_Result viewport_took(void * user, const GLAY_LayoutResult * res, GLAY_Error * error) {
@@ -602,12 +601,6 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
-    }
-    if (l->intrinsic_float && (r = viewport_refuse(l, root, "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) {
-      glay_fragment_unref(frag);
-      viewport_free(l);
-      *local = NULL;
-      return r;
     }
     outputs.refusals = l->refusals;
     outputs.refusal_count = l->refusal_count;

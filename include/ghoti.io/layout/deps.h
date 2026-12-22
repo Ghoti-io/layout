@@ -72,7 +72,6 @@ typedef struct GLAY_Dependencies {
   GLAY_Unit room;
   GLAY_Unit clear_from;
   GLAY_Unit clear_to;
-  bool intrinsic_float; ///< Not an input: the answer is of intrinsic sizes that leave out a float, which a layout that uses them refuses.
 } GLAY_Dependencies;
 
 /** @brief A report that depends on nothing. */

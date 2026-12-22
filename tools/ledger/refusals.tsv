@@ -3,7 +3,6 @@
 ::first-letter: float	7.F5
 a float beside an initial letter	7.F5
 a float in a line clamp	7.F5
-a float in an intrinsic size	7.F4
 a formatting context beside a float	7.F4
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9

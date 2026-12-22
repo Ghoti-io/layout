@@ -4550,9 +4550,48 @@ static double line_need(const GLAYINLINE_Line * l, bool first, bool after_break,
   return need > 0 ? need : 0;
 }
 
+/* Whether line `l` of `text` has the forced break that ends it: a preserved newline, or a `<br>`. */
+static bool ends_at_break(const char * text, const GLAYINLINE_Line * l) {
+  const size_t n = l->end - l->start;
+  return (n && text[l->end - 1] == '\n') ||
+         (n >= FORCED_BREAK_BYTES && memcmp(text + l->end - FORCED_BREAK_BYTES, FORCED_BREAK, FORCED_BREAK_BYTES) == 0);
+}
+
+/* The floats of a paragraph as its max-content size meets them, line by line. */
+typedef struct LineSums {
+  const GLAY_FloatSize * floats;
+  size_t count, next; /* `next`: how many of them lines have had */
+  size_t anchor;      /* where in Build::oofs the next one is looked for */
+} LineSums;
+
+/* The most room the floats of `p` that the text meets before byte `end` take side by side, after those of the lines before: all
+   that are left for SIZE_MAX. A float with `clear` goes below those it clears, which leave it their room. */
+static double line_floats(LineSums * s, const Para * p, size_t end) {
+  double side[2] = {0, 0}, most = 0;
+  for (; s->next < s->count && s->anchor < p->b.oof_count; s->anchor++) {
+    const OofAnchor * an = &p->b.oofs[s->anchor];
+    if (!glay__box_floats(an->box)) {
+      continue;
+    }
+    if (an->at >= end) {
+      break;
+    }
+    const GLAY_FloatSize * f = &s->floats[s->next++];
+    if (f->clear & GLAY_EXCLUSION_SIDE_START) {
+      side[0] = 0;
+    }
+    if (f->clear & GLAY_EXCLUSION_SIDE_END) {
+      side[1] = 0;
+    }
+    side[f->side == GLAY_EXCLUSION_INLINE_START ? 0 : 1] += glay_unit_to_px(f->width);
+    most = side[0] + side[1] > most ? side[0] + side[1] : most;
+  }
+  return most;
+}
+
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, GLAY_Intrinsic * out,
-    bool * clamped, GLAY_Error * error) {
+    const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_FloatSize * floats, size_t float_count,
+    const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
   Para p, q;
   FirstLine fl;
   bool twin = false;
@@ -4591,7 +4630,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
     const Letter * L = twin ? &q.b.letter : &p.b.letter;
     /* The widest stretch after the first line's (the letter's own), which an initial letter's lines hold beside it. */
     double rest = 0;
-    if (!twin && p.po.text_indent == 0 && !(k == 0 && L->on)) {
+    if (!twin && p.po.text_indent == 0 && !(k == 0 && L->on) && !(k == 1 && float_count)) {
       /* layout-inline's own: the widest unbreakable stretch, and the widest line between forced breaks, inline box
          edges and objects counted where they fall. */
       if ((k == 0 ? glayinline_paragraph_min_content(p.h->paragraph, &px[0])
@@ -4609,6 +4648,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       Laid laid;
       const GLAYINLINE_Line * prev = NULL;
       bool first = true;
+      LineSums sums = {floats, k == 1 ? float_count : 0, 0, 0};
       memset(&room, 0, sizeof room);
       memset(&laid, 0, sizeof laid);
       room.width = k == 0 ? 0.0 : GLAYINLINE_UNBOUNDED;
@@ -4645,6 +4685,10 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
         for (size_t i = 0; pp && i < pp->h->layout.line_count; i++) {
           const GLAYINLINE_Line * l = &pp->h->layout.lines[i];
           double need = line_need(l, first, prev && prev->last, &p.po);
+          /* (At max-content each line ends at a forced break, and the last where the text does. What follows a break that ends
+             the text is on no line.) */
+          const bool open = l->end == p.h->text_length && !ends_at_break(p.h->text, l);
+          need += line_floats(&sums, &p, open ? SIZE_MAX : l->end);
           px[k] = need > px[k] ? need : px[k];
           if (!first) {
             rest = need > rest ? need : rest;
@@ -4652,6 +4696,10 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
           prev = l;
           first = false;
         }
+      }
+      {
+        const double after = line_floats(&sums, &p, SIZE_MAX);
+        px[k] = after > px[k] ? after : px[k];
       }
       if (laid.first) {
         glayinline_layout_free(&laid.first->h->layout);

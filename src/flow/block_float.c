@@ -167,7 +167,7 @@ static bool narrowed(BlockLocal * l, GLAY_Unit from, GLAY_Unit size, const GLAY_
 /* ---- a child's place among the floats ---- */
 
 /* Whether `box`'s content is in this box's block formatting context. */
-static bool shares_context(const GLAY_Box * box) {
+bool glay__block_shares_context(const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
   return m && m->step == glay__block_step && !glay__box_replaced(box) && !((const GLAY_BlockModeData *)m->ctx)->independent;
 }
@@ -361,7 +361,7 @@ GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * 
   if (l->leading) {
     ask->at = glay_unit_zero(); /* (this box starts where the child does) */
   }
-  if (!shares_context(l->child)) {
+  if (!glay__block_shares_context(l->child)) {
     GLAY_LogicalRect box;
     box.size = glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow);
     box.offset.inline_offset = l->child_inline_offset;

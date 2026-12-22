@@ -269,7 +269,6 @@ void glay_deps_init(GLAY_Dependencies * deps) {
   int f;
   deps->fields = deps->loose = 0;
   deps->room = deps->clear_from = deps->clear_to = glay_unit_zero();
-  deps->intrinsic_float = false;
   for (f = 0; f < GLAY_FIELD_SIZE_COUNT; f++) {
     deps->lo[f] = glay_unit_min();
     deps->hi[f] = glay_unit_max();
@@ -390,7 +389,6 @@ void glay_deps_merge(GLAY_Dependencies * into, const GLAY_Dependencies * from) {
       glay_deps_clear_band(into, from->clear_from, from->clear_to);
     }
   }
-  into->intrinsic_float = into->intrinsic_float || from->intrinsic_float;
   into->fields |= from->fields & ~ALL_FIELDS; /* keep a malformed bit visible to glay_deps_check() */
   into->loose |= from->loose & ~(ROOM_BIT | BAND_BIT);
 }

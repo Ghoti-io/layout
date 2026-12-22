@@ -274,7 +274,6 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
     std::vector<std::string> refused;
   };
   const char * const bfc = "a formatting context beside a float (7.F4)";
-  const char * const intrinsic = "a float in an intrinsic size (7.F4)";
   const Case cases[] = {
       {"<div class=l></div><div style='display:flow-root;height:5px'></div>", {bfc}},
       {"<div class=l></div><div style='display:flex;height:5px'></div>", {bfc}},
@@ -294,11 +293,6 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
       {"<div class=l></div><div class=x>XX</div>", {"a float beside an initial letter (7.F5)"}},
       {"<div class=l></div><div style='height:40px'></div><div class=x>XX</div>", {}},
       {"<div class=l></div><div style='clear:left'>X</div>", {}},
-      {"<div style='float:left'><div class=l></div></div>", {intrinsic}},
-      {"<div style='float:left;width:50px'><div class=l></div></div>", {}},
-      {"<div style='position:absolute'><div><div class=l></div></div></div>", {intrinsic}},
-      {"<div style='width:max-content'><div class=l></div></div>", {intrinsic}},
-      {"<div style='display:flex'><div><div class=l></div></div></div>", {intrinsic}},
       {"<div style='line-clamp:2'><div class=l></div></div>", {"a float in a line clamp (7.F5)"}},
   };
   for (const Case & k : cases) {
@@ -308,6 +302,59 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
     LayOut(cx);
     EXPECT_EQ(cx.refused.features, k.refused);
     EXPECT_TRUE(cx.refused.once());
+  }
+}
+
+// Floats in the intrinsic sizes of a block container, which CSS leaves open: as both pinned browsers have them. In max-content
+// floats lie side by side, a formatting context root beside them, and any other block ends them; `clear` lets the room of the
+// floats it clears go; a forced line break ends those of its line. In min-content each float stands alone.
+TEST(FloatLayout, FloatsCountInIntrinsicSizes) {
+  const auto f = [](const char * side, int width, const char * more = "") {
+    return "<div style='float:" + std::string(side) + ";height:10px;width:" + std::to_string(width) + "px;" + more + "'></div>";
+  };
+  const auto b = [](int width, const char * more = "") {
+    return "<div style='height:10px;width:" + std::to_string(width) + "px;" + more + "'></div>";
+  };
+  const std::string l30 = f("left", 30), r40 = f("right", 40), l20 = f("left", 20);
+  const struct {
+    std::string body;
+    int most, least; // max-content and min-content, px
+  } cases[] = {
+      {l30, 30, 30},
+      {l30 + f("left", 40), 70, 40},
+      {l30 + r40, 70, 40},
+      {l30 + r40 + f("left", 50, "clear:left"), 90, 50},
+      {l30 + r40 + f("left", 50, "clear:right"), 80, 50},
+      {l30 + r40 + f("left", 50, "clear:both"), 70, 50},
+      {l30 + b(50), 50, 50},
+      {l30 + "<div></div>" + l20, 30, 30}, // a block of no size ends them too
+      {l30 + b(0, "clear:right") + l20, 30, 30},
+      {l30 + "<div>" + f("left", 40, "margin-left:5px") + "</div>", 45, 45},
+      {l30 + f("left", 50, "margin-right:-40px"), 40, 30},
+      {f("left", 30, "margin-right:-40px") + f("left", 50) + f("left", 60), 110, 60}, // (never less than nothing)
+      // A percentage is cyclic, and a replaced element's max-width compresses it.
+      {"<div style='float:left;width:50%'><div style='width:80px'></div></div>" + l30, 110, 80},
+      // In text: with the line they are on.
+      {l30 + "XX", 50, 30},
+      {"XX" + l30 + "<br>XXX", 50, 30},
+      {"XX<br>" + l30 + "XXX", 60, 30},
+      {"X<br>" + l30 + r40, 70, 40}, // after the last break, on no line
+      {l30 + "X<br style='clear:left'>" + f("left", 40) + "X", 50, 40},
+      {"X" + l30 + f("left", 50, "clear:left") + "X", 70, 50},
+      {"<div style='white-space:pre'>X\n" + l30 + "XXX</div>", 60, 30},
+      {"<div style='text-indent:15px'>" + l30 + "XX</div>", 65, 35},
+      {"<span style='padding:0 5px'>X" + l30 + "X</span>", 60, 30},
+  };
+  for (const auto & k : cases) {
+    for (bool most : {true, false}) {
+      SCOPED_TRACE((most ? "max-content " : "min-content ") + k.body);
+      Page p("<div id=t style='font-size:10px;width:" + std::string(most ? "max" : "min") + "-content'>" + k.body + "</div>", kSheet);
+      Context cx(p, false);
+      const std::map<const void *, Rect> at = LayOut(cx);
+      EXPECT_TRUE(cx.refused.features.empty());
+      ASSERT_TRUE(at.count(p.el("#t")));
+      EXPECT_EQ(at.at(p.el("#t")).w, (most ? k.most : k.least) * 64);
+    }
   }
 }
 

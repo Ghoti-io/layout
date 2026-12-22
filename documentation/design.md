@@ -1669,9 +1669,20 @@ float's place depends on the top of every one, and `clear` on every bottom.
   exactly. Any other says only that no float may reach its block positions
   (`glay_deps_clear_band()`), and keeps its layout wherever that holds: a page
   without floats lays out no more than it did before there were any.
-- *Refused by name*: a formatting context root beside a float, and a float in an
-  intrinsic size (7.F4); a float in a line clamp, and one in or beside a paragraph
-  with an initial letter (7.F5).
+- *In the intrinsic sizes* (`block_measure.c`, `glay__inline_measure()`). "CSS 2 does
+  not define the exact algorithm" (§10.3.5), and CSS Sizing 3 leaves it there. In
+  the min-content size each float stands alone. In the max-content one floats
+  that follow one another lie side by side, with a formatting context root after
+  them or with the text of their line, up to a forced line break. Any other block
+  ends them, also an empty one: it lies under them, and is as wide as it is
+  without them. `clear` lets go of the width of the floats it clears, one side at
+  a time, and keeps the largest sum met. A root's margin lies over the floats of
+  its side, so the larger of the two counts. This is what Chromium and Firefox
+  both do, but for two details: Firefox adds a root's margin to the floats, and
+  Chromium sums otherwise in text where floats of both sides are there and one
+  side is cleared, unlike in a block.
+- *Refused by name*: a formatting context root beside a float (7.F4); a float in
+  a line clamp, and one in or beside a paragraph with an initial letter (7.F5).
 
 **Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
 floats that stand in a paragraph before the paragraph itself, since what is in a

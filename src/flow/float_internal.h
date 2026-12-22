@@ -136,6 +136,13 @@ typedef struct GLAY_InlineFloat {
   GLAY_ShapeContour * shape;      ///< Its float area (glay__block_float_shape()), a reference; NULL: its margin box.
 } GLAY_InlineFloat;
 
+/** One float in a paragraph's text as its intrinsic sizes count it (glay__inline_measure()). */
+typedef struct GLAY_FloatSize {
+  GLAY_Unit width;                ///< Its max-content contribution, its margins in it, and no less than zero.
+  GLAY_ExclusionSide side;        ///< glay__float_side().
+  unsigned clear;                 ///< glay__clear_sides().
+} GLAY_FloatSize;
+
 /**
  * The floats round a paragraph and in it. The paragraph adds each of its floats' fragments to the builder, after its lines
  * and in order, and names none among the out-of-flow boxes; a float is no line and no content of the block container.

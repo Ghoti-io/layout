@@ -73,7 +73,6 @@ typedef struct GridLocal {
   bool orthogonal;                    /* to the space it is given */
   GLAY_Scrollport scrollport;         /* in its own flow */
   bool reads_environment, reads_scrollport, reads_available, clamped;
-  bool intrinsic_float; /* as BlockLocal has it */
   size_t measured;                    /* how many cells are to be measured, */
   bool only_across;                   /* and of those the ones across the table alone */
   size_t cell;                        /* the one being measured or laid out */
@@ -183,7 +182,6 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
 static void absorb(GridLocal * l, const GLAY_Dependencies * deps) {
   l->reads_environment = l->reads_environment || glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT);
   l->reads_scrollport = l->reads_scrollport || glay_deps_has(deps, GLAY_FIELD_SCROLLPORT);
-  l->intrinsic_float = l->intrinsic_float || deps->intrinsic_float;
 }
 
 static bool across(const GridLocal * l, const GLAY_Box * cell) {
@@ -296,7 +294,6 @@ static GLAY_Result answer_measure(const GLAY_FlowProps * props, GLAY_ModeStep * 
   if (l->reads_scrollport) {
     glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
   }
-  deps.intrinsic_float = l->intrinsic_float;
   if ((r = glay_measure_result_create(l->allocator, own.sizes.min_content, own.sizes.max_content, l->clamped, &deps, space, &out,
            error)) != GLAY_OK) {
     return r;
@@ -1281,8 +1278,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
   memset(&baselines, 0, sizeof baselines);
   if (!grid->builder) {
     grid->basis = (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
-    if ((l->intrinsic_float && (r = refuse(l, glay_step_box(step), "a float in an intrinsic size", "7.F4", error)) != GLAY_OK) ||
-        (r = part_begin(l, glay_step_box(step), lies(glay_unit_zero(), glay_unit_zero(), size.inline_size, size.block_size), grid,
+    if ((r = part_begin(l, glay_step_box(step), lies(glay_unit_zero(), glay_unit_zero(), size.inline_size, size.block_size), grid,
              error)) != GLAY_OK ||
         (r = make_columns(props, step, l, grid, error)) != GLAY_OK) {
       return r;

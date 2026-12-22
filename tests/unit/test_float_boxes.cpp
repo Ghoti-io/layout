@@ -154,7 +154,7 @@ TEST(FloatBoxes, WhatDoesNotFloat) {
       {"<div id=a><div id=f class=f></div></div>", "#f{display:none}", "a", {}},
       {"<div id=a><div id=f class=f><div id=b></div></div></div>", "#f{display:contents}", "a(b)", {}},
       {"<div id=a><div id=f class=f></div></div>", "#f{position:relative}", "a(~f)", {}},
-      {"<div id=a><div id=b><div id=f class=f></div></div></div>", "#a{display:flex}", "a(b(~f))", {"a float in an intrinsic size (7.F4)"}},
+      {"<div id=a><div id=b><div id=f class=f></div></div></div>", "#a{display:flex}", "a(b(~f))", {}},
   });
 }
 

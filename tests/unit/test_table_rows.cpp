@@ -134,7 +134,7 @@ TEST(TableRows, RefusesWhatIsNotBuilt) {
            {"<table><tbody style='transform:scale(2)'><tr><td>x<b style='position:absolute'></b></table>", ""},
            {"<table><col style='visibility:collapse'><tr style='visibility:collapse'><td>x</table>", ""},
            {"<table style='position:absolute'><tr><td>x</table>", ""},
-           {"<table><tr><td><b style='float:left'></b></table>", "a float in an intrinsic size (7.F4)"}}) {
+           {"<table><tr><td><b style='float:left'></b></table>", ""}}) {
     Page page(body + "<p id=after>x</p>", kSheet);
     Laid laid(page);
     EXPECT_EQ(laid.result, GLAY_OK) << body << laid.said;

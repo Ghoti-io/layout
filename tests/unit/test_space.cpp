@@ -664,21 +664,6 @@ TEST(Deps, AClearBandHoldsWhereNoFloatReachesIt) {
 }
 
 // Only two fields have a loose form, and a report is loose only of what it read.
-// What a set of intrinsic sizes leaves out is known to whatever read them, however far up.
-TEST(Deps, AMergeKeepsThatAFloatWasLeftOutOfAnIntrinsicSize) {
-  GLAY_Dependencies a, b;
-  glay_deps_init(&a);
-  glay_deps_init(&b);
-  glay_deps_merge(&a, &b);
-  EXPECT_FALSE(a.intrinsic_float);
-  b.intrinsic_float = true;
-  glay_deps_merge(&a, &b);
-  EXPECT_TRUE(a.intrinsic_float);
-  glay_deps_init(&b);
-  glay_deps_merge(&a, &b);
-  EXPECT_TRUE(a.intrinsic_float);
-}
-
 TEST(Deps, AMalformedLooseReportAdmitsNothing) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
