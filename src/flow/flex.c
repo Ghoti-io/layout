@@ -2487,12 +2487,11 @@ size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last
     const FlexLine * ln = &f->lines[last != f->wrap_reverse ? f->line_count - 1 : 0];
     first = ln->first;
     end = ln->first + ln->count;
-    for (int pass = 0; pass < 3; pass++) {
+    for (int pass = 0; pass < 2; pass++) {
       for (size_t k = 0; k < ln->count; k++) {
         size_t i = (last != f->reverse) ? end - 1 - k : first + k;
         const FlexItem * it = &f->items[i];
-        /* Pass 0: the items that take part in baseline alignment of the wanted kind; pass 1: of the other; pass 2: the first
-           (last) item that has a baseline of its own. */
+        /* Pass 0: the items that take part in baseline alignment of the wanted kind; pass 1: of the other. */
         if (pass == 0 && it->cbase == (last ? 2 : 1)) {
           *item_last = last;
           return i;
@@ -2501,15 +2500,10 @@ size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last
           *item_last = !last;
           return i;
         }
-        if (pass == 2) {
-          GLAY_Baselines b = item_own_baselines(f, it);
-          if (last ? b.has_last : b.has_first) {
-            return i;
-          }
-        }
       }
     }
-    /* None has one: one is synthesized from the startmost (endmost) item of the line. */
+    /* Then the startmost (endmost) item of the line, from which one is synthesized where it has none. The text takes the
+       first (last) item that has one; both pinned browsers do this, and csswg-drafts 7641 resolved for it. */
     return (last != f->reverse) ? end - 1 : first;
   }
 }

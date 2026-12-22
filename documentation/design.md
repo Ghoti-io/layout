@@ -5416,8 +5416,10 @@ box.
 
 A flex container's own baselines follow css-flexbox-1: in a row, those of the
 startmost (endmost) line, taken from the items that are aligned by baseline, else
-the first (last) item that has a baseline, else synthesized from the startmost
-(endmost) item; in a column those of the startmost (endmost) item.
+from the line's first (last) item, synthesized from its border box where it has
+none; in a column those of the startmost (endmost) item. The text goes on to an
+item that has a baseline before it synthesizes one; both pinned browsers do not,
+and csswg-drafts 7641 is resolved that way.
 `baseline-source` chooses whether an item's first or last baseline is the one
 reported. A baseline-aligned item whose block direction is the opposite of its
 container's is measured from the other edge of its border box, and forms a group

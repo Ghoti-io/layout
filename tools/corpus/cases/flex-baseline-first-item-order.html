@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-first-item-order</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines">
+<meta name="assert" content="The first item is the first in order-modified document order, from the end side in a reversed row, and an item that takes part in baseline alignment goes before it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.l{height:90px} .m{display:inline-block;width:5px;height:5px} .e{width:10px;height:7px} .t{font-size:20px}
+</style>
+<div class=l><i class=m id=o1></i><div style="display:inline-flex;align-items:flex-end;height:60px"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o2></i><div style="display:inline-flex;align-items:flex-end;height:60px"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o3></i><div style="display:inline-flex;align-items:center;height:60px"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o4></i><div style="display:inline-flex;align-items:center;height:60px"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o5></i><div style="display:inline-flex;align-items:baseline"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o6></i><div style="display:inline-flex;align-items:baseline"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o7></i><div style="display:inline-flex;flex-direction:column-reverse"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o8></i><div style="display:inline-flex;flex-direction:column-reverse"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o9></i><div style="display:inline-flex;flex-direction:row-reverse"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o10></i><div style="display:inline-flex;flex-direction:row-reverse"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o11></i><div style="display:inline-flex;flex-wrap:wrap-reverse;width:15px;height:60px"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o12></i><div style="display:inline-flex;flex-wrap:wrap-reverse;width:15px;height:60px"><div class=e style="order:1"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=o13></i><div style="display:inline-flex;height:60px"><div class=e></div><div class=t style="align-self:baseline">X</div></div></div>
+<div class=l><i class=m id=o14></i><div style="display:inline-flex;height:60px"><div class=e></div><div class=t style="align-self:last baseline">X</div></div></div>

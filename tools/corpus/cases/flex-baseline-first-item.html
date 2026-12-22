@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-baseline-first-item</title>
+<meta name="spec" content="css-flexbox-1 #flex-baselines">
+<meta name="assert" content="The first and last baselines of a row flex container none of whose items takes part in baseline alignment are those of its first and last item, synthesized where that item has none.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.l{height:90px} .m{display:inline-block;width:5px;height:5px} .e{width:10px;height:7px} .t{font-size:20px} table{border-spacing:0}
+</style>
+<div class=l><i class=m id=f1></i><div style="display:inline-flex"><div class=e></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f2></i><div style="display:flex"><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f3></i><div style="display:inline-flex"><div class=e style="margin:3px 0 4px;padding:2px 0;border:1px solid"></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f4></i><div style="display:flex"><div class=e style="margin:3px 0 4px;padding:2px 0;border:1px solid"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f5></i><div style="display:inline-flex"><img src="/images/png-10x10.png"><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f6></i><div style="display:flex"><img src="/images/png-10x10.png"><div class=t>X</div></div></div>
+<div class=l><i class=m id=f7></i><div style="display:inline-flex"><div class=e style="display:grid"></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f8></i><div style="display:flex"><div class=e style="display:grid"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f9></i><div style="display:inline-flex"><div class=e style="display:flex"></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f10></i><div style="display:flex"><div class=e style="display:flex"></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f11></i><div style="display:inline-flex"><div class=t style="overflow:hidden;height:30px">X</div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f12></i><div style="display:flex"><div class=t style="overflow:hidden;height:30px">X</div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f13></i><div style="display:inline-flex"><div style="position:absolute">X</div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f14></i><div style="display:flex"><div style="position:absolute">X</div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f15></i><div style="display:inline-flex"><div class=e><div style="height:3px"></div><div>X</div></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f16></i><div style="display:flex"><div class=e><div style="height:3px"></div><div>X</div></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f19></i><div style="display:inline-flex"><div class=t style="contain:layout">X</div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f20></i><div style="display:flex"><div class=t style="contain:layout">X</div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f21></i><div style="display:inline-flex"><input type=checkbox style="margin:0"><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f22></i><div style="display:flex"><input type=checkbox style="margin:0"><div class=t>X</div></div></div>
+<div class=l><i class=m id=f23></i><div style="display:inline-flex"><div class=e></div><div class=e></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f24></i><div style="display:flex"><div class=e></div><div class=e></div><div class=t>X</div></div></div>
+<div class=l><i class=m id=f25></i><div style="display:inline-flex"><div class=t>X</div><div class=e></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f26></i><div style="display:flex"><div class=t>X</div><div class=e></div></div></div>
+<div class=l><i class=m id=f27></i><div style="display:inline-flex"><div class=e></div><div class=e style="display:grid"></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f28></i><div style="display:flex"><div class=e></div><div class=e style="display:grid"></div></div></div>
+<div class=l><i class=m id=f29></i><div style="display:inline-flex"><div class=e></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f30></i><div style="display:flex"><div class=e></div></div></div>
+<div class=l><i class=m id=f31></i><div style="display:inline-flex"><div style="position:absolute">X</div><div class=e></div><div class=t>X</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=f32></i><div style="display:flex"><div style="position:absolute">X</div><div class=e></div><div class=t>X</div></div></div>
