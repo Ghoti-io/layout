@@ -28,7 +28,8 @@
 
 namespace {
 
-// Lay `p` out in a context with the given limits, expecting `want`, into an error that starts as garbage.
+// Lay `p` out in a context with the given limits, expecting `want`, into an error that starts as garbage. An error with no field
+// is a failure here, and has an empty one for the caller to compare.
 GLAY_Error fails(const Page & p, GLAY_Result want, uint64_t max_text_bytes = 0) {
   GLAY_ContextOptions o = glay_context_options_default();
   o.fonts = glay_test_fonts(true);
@@ -45,7 +46,12 @@ GLAY_Error fails(const Page & p, GLAY_Result want, uint64_t max_text_bytes = 0) 
   std::memset(&e, 0xA5, sizeof e);
   EXPECT_EQ(glay_context_layout(c, &env, &res, &e), want) << (e.message ? e.message : "");
   EXPECT_EQ(res, nullptr);
+  glay_layout_result_unref(res);
   glay_context_destroy(c);
+  if (!e.field) {
+    ADD_FAILURE() << "the layout named no field: is what this page asks for built now?";
+    e.field = "";
+  }
   return e;
 }
 
@@ -54,10 +60,11 @@ const char * const kBase = "body{font:20px Ahem}";
 } // namespace
 
 TEST(Errors, ARefusedPropertyNamesItsElement) {
-  Page p("<div>X</div><div id=a style='float:left'>X</div>", kBase);
+  // Grid lanes are out of scope, so this stays refused.
+  Page p("<div>X</div><div id=a style='fit-tolerance:10px'>X</div>", kBase);
   GLAY_Error e = fails(p, GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "float");
+  EXPECT_STREQ(e.field, "fit-tolerance");
   EXPECT_EQ(e.node, p.el("#a"));
   EXPECT_EQ(e.layout_inline.result, GLAYINLINE_OK);
   EXPECT_EQ(e.layout_inline.message, nullptr);
