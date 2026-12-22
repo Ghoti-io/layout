@@ -101,7 +101,7 @@ typedef struct GLAY_TableCellHeight {
   bool empty; ///< It has no content but white space, and so is not aligned at the baseline. Floats are content, positioned boxes are not.
   GLAY_Unit height;      ///< The border box with `height: auto`.
   GLAY_Unit baseline;    ///< Of its first line or table row in flow, or else `content_end`. It may lie past the box.
-  GLAY_Unit content_end; ///< The bottom edge of its content box.
+  GLAY_Unit content_start, content_end; ///< The top and bottom edges of its content box.
   GLAY_TableHeight specified;
 } GLAY_TableCellHeight;
 
@@ -161,14 +161,19 @@ void glay__table_level_rows(const GLAY_TableGrid * grid, const GLAY_TableCellHei
 GLAY_Unit glay__table_cell_shift(const GLAY_TableCellHeight * cell, const GLAY_TableRowHeight * row, GLAY_Unit extent);
 
 /**
- * The baseline of row `y` once the rows have their heights: its own, or without a cell aligned there the lowest bottom
- * content edge of its cells, each stretched to its extent, wherever its content was moved. (The text's "bottom content
- * edge of the lowest cell in the row" would be that of the content.) `extents` has the final height of each of the grid's
- * cells. A row in which no cell originates has it at its top.
+ * Where the baseline of row `y` is once the rows have their heights: both edges are its own, or without a cell aligned there
+ * the highest top and the lowest bottom content edge of its cells, from which it is synthesized (CSS Align 3, 9.1). Each cell is
+ * stretched to its extent, wherever its content was moved. (CSS 2's "bottom content edge of the lowest cell in the row" would be
+ * that of the content.) `extents` has the final height of each of the grid's cells. A row in which no cell originates has it at
+ * its top.
  *
  * The baseline of the first row is the table's; a table without rows has its at the bottom.
  */
-GLAY_Unit glay__table_row_baseline(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells,
+typedef struct GLAY_TableRowEdges {
+  GLAY_Unit high, low;
+} GLAY_TableRowEdges;
+
+GLAY_TableRowEdges glay__table_row_baseline(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells,
     const GLAY_TableRowHeight * rows, const GLAY_Unit * extents, uint32_t y);
 
 #ifdef __cplusplus

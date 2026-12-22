@@ -408,9 +408,9 @@ static GLAY_Unit row_width(GridLocal * l) {
   return glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->content, spacing, &l->clamped), spacing, &l->clamped), glay_unit_zero());
 }
 
-/* A cell's padding, percentages of `basis`, and borders in the table's block axis: at both its edges, and at the last alone. Its layout has the same
+/* A cell's padding, percentages of `basis`, and borders in the table's block axis: at each of its edges. Its layout has the same
    (block.c, of the space's `cell_borders` in the collapsed model). */
-static GLAY_Result cell_edges(const GLAY_FlowProps * props, GridLocal * l, size_t cell, GLAY_Unit basis, GLAY_Unit * both,
+static GLAY_Result cell_edges(const GLAY_FlowProps * props, GridLocal * l, size_t cell, GLAY_Unit basis, GLAY_Unit * start,
     GLAY_Unit * end, GLAY_Error * error) {
   const GLAY_Box * box = l->columns.boxes.cells[cell];
   const GLAY_CellBorders borders = glay__table_cell_borders(&l->columns, cell);
@@ -424,7 +424,7 @@ static GLAY_Result cell_edges(const GLAY_FlowProps * props, GridLocal * l, size_
   }
   glay__take_cell_borders(&borders, &l->columns.flow, &border);
   *end = glay_unit_add(padding.block_end, border.block_end, &l->clamped);
-  *both = glay_unit_add(*end, glay_unit_add(padding.block_start, border.block_start, &l->clamped), &l->clamped);
+  *start = glay_unit_add(padding.block_start, border.block_start, &l->clamped);
   return GLAY_OK;
 }
 
@@ -442,15 +442,18 @@ static GLAY_Result read_heights(const GLAY_FlowProps * props, GridLocal * l, GLA
   for (size_t i = 0; r == GLAY_OK && i < b->cell_count; i++) {
     GLAY_TableCellHeight * c = &l->cells[i];
     GLAY_AlignSafety safety;
-    GLAY_Unit edges;
     c->align = across(l, b->cells[i]) ? GLAY_TABLE_ALIGN_TOP : glay__table_cell_align(props, b->cells[i], &safety);
     c->empty = glay__table_cell_empty(b->cells[i]);
-    if ((r = cell_edges(props, l, i, row_width(l), &edges, &c->content_end, error)) == GLAY_OK &&
-        (r = read_height(props, l, b->cells[i], edges, &c->specified, error)) == GLAY_OK && across(l, b->cells[i])) {
+    if ((r = cell_edges(props, l, i, row_width(l), &c->content_start, &c->content_end, error)) != GLAY_OK) {
+      break;
+    }
+    const GLAY_Unit edges = glay_unit_add(c->content_start, c->content_end, &l->clamped);
+    if ((r = read_height(props, l, b->cells[i], edges, &c->specified, error)) == GLAY_OK && across(l, b->cells[i])) {
       /* Its own inline size was found while percentages of its padding were 0. */
       GLAY_Unit * length = &l->lengths[i];
-      GLAY_Unit without, unused;
-      if ((r = cell_edges(props, l, i, glay_unit_zero(), &without, &unused, error)) == GLAY_OK) {
+      GLAY_Unit start, end;
+      if ((r = cell_edges(props, l, i, glay_unit_zero(), &start, &end, error)) == GLAY_OK) {
+        const GLAY_Unit without = glay_unit_add(start, end, &l->clamped);
         *length = c->specified.kind == GLAY_TABLE_SIZE_LENGTH && cell_border_box(props, l, b->cells[i])
             ? glay_unit_max_of(*length, edges)
             : glay_unit_add(*length, glay_unit_sub(edges, without, &l->clamped), &l->clamped);
@@ -1129,9 +1132,14 @@ static GLAY_Result part_end(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   return r;
 }
 
-/* A collapsed row has its baseline where it is (both browsers). */
-static GLAY_Unit row_baseline(const GridLocal * l, uint32_t y) {
-  return l->tracks[y].collapsed ? glay_unit_zero() : glay__table_row_baseline(&l->columns.grid, l->cells, l->rows, l->extents, y);
+/* A collapsed row has its baseline where it is (both browsers). One synthesized is of the dominant baseline of the table's lines, the middle
+   between the edges in most vertical ones (CSS Align 3, 9.1; Firefox, but by each cell's middle. Chromium: always the lowest edge). */
+static GLAY_Unit row_baseline(GridLocal * l, uint32_t y) {
+  if (l->tracks[y].collapsed) {
+    return glay_unit_zero();
+  }
+  const GLAY_TableRowEdges e = glay__table_row_baseline(&l->columns.grid, l->cells, l->rows, l->extents, y);
+  return glay_unit_add(e.high, glay__synthesized_item_baseline(&l->columns.flow, glay_unit_sub(e.low, e.high, &l->clamped), &l->clamped), &l->clamped);
 }
 
 /* Row `y` with its cells, as far as the positioned boxes it contains. */

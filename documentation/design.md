@@ -6405,8 +6405,10 @@ Where they disagree, the text, or Chromium where it says nothing:
 - a column in which no cell begins is where the first cell of the table is, with no
   width (Chromium).
 
-The baseline of a table is that of its first row, or the bottom of its first cells
-where they give none; for the last baseline of an inline block it is the same first
+The baseline of a table is that of its first row, or where its cells give none, one
+synthesized from the highest and the lowest edge of their contents (CSS Box Alignment 3,
+9.1): the lowest, or in a vertical table the middle between them, and with
+`text-orientation: sideways` in `vertical-lr` the highest. For the last baseline of an inline block it is the same first
 one (CSS 2, 10.8.1), so a table's fragment says that it is one
 (`GLAY_BaselineSource`).
 

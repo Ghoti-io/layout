@@ -384,14 +384,16 @@ GLAY_Unit glay__table_cell_shift(const GLAY_TableCellHeight * cell, const GLAY_T
   return cell->align == GLAY_TABLE_ALIGN_BOTTOM ? rest : glay_unit_zero();
 }
 
-GLAY_Unit glay__table_row_baseline(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells,
+GLAY_TableRowEdges glay__table_row_baseline(const GLAY_TableGrid * grid, const GLAY_TableCellHeight * cells,
     const GLAY_TableRowHeight * rows, const GLAY_Unit * extents, uint32_t y) {
+  GLAY_TableRowEdges edges = {rows[y].baseline, rows[y].baseline};
   if (rows[y].has_baseline) {
-    return rows[y].baseline;
+    return edges;
   }
-  GLAY_Unit baseline = glay_unit_zero();
+  edges.high = edges.low = glay_unit_zero();
   for (uint32_t i = grid->first_cell[y]; i < grid->first_cell[y + 1]; i++) {
-    baseline = larger(baseline, glay_unit_sub(extents[i], glay_unit_sub(cells[i].height, cells[i].content_end, NULL), NULL));
+    edges.high = i > grid->first_cell[y] ? glay_unit_min_of(edges.high, cells[i].content_start) : cells[i].content_start;
+    edges.low = larger(edges.low, glay_unit_sub(extents[i], glay_unit_sub(cells[i].height, cells[i].content_end, NULL), NULL));
   }
-  return baseline;
+  return edges;
 }

@@ -85,6 +85,7 @@ struct Cell {
   char align; // b t m e, and B for one at the baseline without content
   double height, baseline = 0, content_end = 0, specified = 0;
   uint32_t rows = 1;
+  double content_start = 0;
 };
 
 struct Table {
@@ -105,7 +106,7 @@ struct Table {
         spans.push_back({1, c.rows});
         GLAY_TableCellAlign align = c.align == 'b' || c.align == 'B' ? GLAY_TABLE_ALIGN_BASELINE : c.align == 't' ? GLAY_TABLE_ALIGN_TOP :
             c.align == 'm' ? GLAY_TABLE_ALIGN_MIDDLE : GLAY_TABLE_ALIGN_BOTTOM;
-        cells.push_back({align, c.align == 'B', px(c.height), px(c.baseline), px(c.content_end),
+        cells.push_back({align, c.align == 'B', px(c.height), px(c.baseline), px(c.content_start), px(c.content_end),
             c.specified > 0 ? GLAY_TableHeight{GLAY_TABLE_SIZE_LENGTH, px(c.specified), 0} : height("")});
       }
     }
@@ -169,7 +170,7 @@ struct Table {
         word = word.substr(0, times);
         size_t asks = word.find(':');
         GLAY_Unit h = px(std::stod(word));
-        cells.push_back({GLAY_TABLE_ALIGN_TOP, false, h, h, h, height(asks == std::string::npos ? "" : word.substr(asks + 1))});
+        cells.push_back({GLAY_TABLE_ALIGN_TOP, false, h, h, h, h, height(asks == std::string::npos ? "" : word.substr(asks + 1))});
         list.back().cells++;
       }
     }
@@ -219,7 +220,11 @@ struct Table {
   }
   double baseline(uint32_t y, double extent) const {
     std::vector<GLAY_Unit> extents(cells.size(), px(extent));
-    return glay_unit_to_px(glay__table_row_baseline(&grid, cells.data(), rows.data(), extents.data(), y));
+    return glay_unit_to_px(glay__table_row_baseline(&grid, cells.data(), rows.data(), extents.data(), y).low);
+  }
+  double highest(uint32_t y, double extent) const {
+    std::vector<GLAY_Unit> extents(cells.size(), px(extent));
+    return glay_unit_to_px(glay__table_row_baseline(&grid, cells.data(), rows.data(), extents.data(), y).high);
   }
 };
 
@@ -283,8 +288,9 @@ TEST(TableHeight, ARowWithoutABaseline) {
     EXPECT_EQ(Table({{{align, 30, 25, 25}}}).baseline(0, 60), 55) << align;
     EXPECT_EQ(Table({{{align, 35, 20, 20}}}).baseline(0, 60), 45) << align;
   }
-  Table t({{{'t', 45, 30, 30}, {'e', 35, 10, 10}}}); // t8
+  Table t({{{'t', 45, 30, 30, 0, 1, 12}, {'e', 35, 10, 10, 0, 1, 7}}}); // t8
   EXPECT_EQ(t.baseline(0, 60), 45);
+  EXPECT_EQ(t.highest(0, 60), 7);
   EXPECT_EQ(Table({{{'e', 35, 10, 10}, {'t', 45, 30, 30}}}).baseline(0, 60), 45);
   // t10 and t11: a row without cells has it at its top, whatever its height.
   EXPECT_EQ(Table({{}}, {30}).baseline(0, 30), 0);

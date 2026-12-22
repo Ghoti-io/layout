@@ -57,6 +57,9 @@ TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet
 // Tables as grid items, in fixed and automatic tracks, aligned, collapsed and across the grid's writing mode.
 TEST(TablePlaces, GridItems) { compare_file("tests/data/tables/grid.txt", kSheet, false, 590); }
 
+// The baseline synthesized for a table that has none.
+TEST(TablePlaces, Baselines) { compare_file("tests/data/tables/baselines.txt", kSheet, false, 138); }
+
 // Content that does not fit its cell, whose rows are collapsed.
 TEST(TablePlaces, ContentThatDoesNotFit) { compare_file("tests/data/tables/unfit.txt", kSheet, false, 32); }
 
