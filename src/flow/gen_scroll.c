@@ -1,0 +1,216 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The scroll markers, their groups and the scroll buttons of a scroll container (CSS Overflow 5; design.md §12).
+ */
+
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/context.h>
+#include <ghoti.io/layout/run.h>
+
+#include "../core/fragment_internal.h"
+#include "flow_internal.h"
+#include "gen_internal.h"
+#include "inline_internal.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+/* ---- scroll markers and scroll buttons (CSS Overflow 5) ---- */
+
+const GLAY_Pseudo glay__gen_scroll_boxes[5] = {GLAY_PSEUDO_SCROLL_MARKER_GROUP, GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+    GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START, GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END, GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END};
+
+int glay__gen_group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.scroll_marker_group);
+  if (!v || glay__is_keyword(v, "none")) {
+    return 0;
+  }
+  return glay__gen_display_has(v, "before") ? 1 : 2;
+}
+
+bool glay__gen_scroll_container_made(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo owner, const Made * made) {
+  return (owner == GLAY_PSEUDO_NONE || owner == GLAY_PSEUDO_DETAILS_CONTENT) && made->makes_box && !made->replaced &&
+      !(made->inline_level && !made->atomic) && glay__gen_scrolls_here(c, n, made->style);
+}
+
+GLAY_Result glay__gen_scroll_boxes_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const Place * place, bool * mixed,
+    GLAY_Error * error) {
+  for (int i = glay__gen_group_wanted(c, style) ? 0 : 1; i < 5 && !*mixed; i++) {
+    Made m;
+    GLAY_Result r = glay__gen_element(c, at, glay__gen_pseudo_of(owner, glay__gen_scroll_boxes[i]), flow, false, GLAY_FILL_NONE, place, &m, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    *mixed = m.makes_box && !m.inline_level && !m.oof;
+    gmark_css_computed_free(m.style);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__gen_scroll_group(GLAY_Context * c, size_t count, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, bool following, Frame * into, GLAY_Error * error) {
+  GLAY_Result r;
+  c->group_following = following;
+  r = glay__gen_generated_for(c, count, origin, style, glay__gen_pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER_GROUP), false, error);
+  c->group_following = false;
+  if (r == GLAY_OK) {
+    into->group = c->made_box;
+    into->group_pseudo = glay__gen_pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER_GROUP);
+    into->group_after = following && c->made_box != NULL;
+  }
+  return r;
+}
+
+GLAY_Result glay__gen_scroll_buttons(GLAY_Context * c, size_t count, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (int i = 1; i < 5 && r == GLAY_OK; i++) {
+    r = glay__gen_generated_for(c, count, origin, style, glay__gen_pseudo_of(owner, glay__gen_scroll_boxes[i]), false, error);
+  }
+  return r;
+}
+
+GLAY_Result glay__gen_scroll_group_left(GLAY_Context * c, const Frame * f, GLAY_Error * error) {
+  GLAY_GenContent g;
+  bool nonempty = false;
+  memset(&g, 0, sizeof g);
+  g.node = f->node;
+  g.pseudo = f->group_pseudo;
+  g.originating = f->style;
+  g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(f->group);
+  g.applies = true;
+  g.refuse = glay__gen_content_refuse;
+  g.user = c;
+  return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+}
+
+/* How a position chooses the containing blocks it is scrolled with: 0 in flow, 1 absolute, 2 fixed. */
+static int marker_class(GLAY_Position at) {
+  return at == GLAY_POSITION_ABSOLUTE ? 1 : at == GLAY_POSITION_FIXED ? 2 : 0;
+}
+
+/* One step of marker_scroller(), at frame `i` for a box of class `*cls`: true with the answer in `*found` (SIZE_MAX for
+   none), or false with the class to go on with. */
+static bool marker_step(const GLAY_Context * c, size_t i, int * cls, size_t * found) {
+  const Frame * f = &c->frames[i];
+  bool absolute = false, fixed = false;
+  if (!f->box) {
+    return false; /* `display: contents` */
+  }
+  if (*cls) {
+    if (i) {
+      glay__oof_contains(&c->props, f->box, f->kind == FRAME_INLINE, &absolute, &fixed);
+      if (!(*cls == 1 ? absolute : fixed)) {
+        return false;
+      }
+    }
+    else if (*cls == 2) {
+      *found = SIZE_MAX; /* fixed to the viewport, which does not scroll it */
+      return true;
+    }
+  }
+  if (f->scroller) {
+    *found = i;
+    return true;
+  }
+  *cls = marker_class(glay__position(&c->props, f->style));
+  return false;
+}
+
+/* The frame, below `below`, of the nearest ancestor scroll container of an element positioned `at` (in the top layer:
+   `top`), along its chain of containing blocks, which is what scrolls it; SIZE_MAX for none. Each frame the walk passes
+   keeps the answer, so that the walks of a deep tree's elements end at their parents. */
+static size_t marker_scroller(GLAY_Context * c, size_t below, GLAY_Position at, bool top) {
+  int cls = marker_class(at);
+  size_t found = SIZE_MAX, i = below, end;
+  if (top && cls) {
+    /* Its containing block is the initial one or the viewport. */
+    return cls == 1 && c->frames[0].box && c->frames[0].scroller ? 0 : SIZE_MAX;
+  }
+  while (i) {
+    const Frame * f = &c->frames[i - 1];
+    if (f->marker[cls]) {
+      found = f->marker[cls] == 1 ? SIZE_MAX : f->marker[cls] - 2;
+      break;
+    }
+    if (marker_step(c, --i, &cls, &found)) {
+      break;
+    }
+  }
+  end = i;
+  cls = marker_class(at);
+  for (i = below; i > end; i--) {
+    size_t ignored;
+    c->frames[i - 1].marker[cls] = found == SIZE_MAX ? 1 : found + 2;
+    if (marker_step(c, i - 1, &cls, &ignored)) {
+      break;
+    }
+  }
+  return found;
+}
+
+GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, GLAY_Position position, bool top, GLAY_Error * error) {
+  GLAY_Pseudo pseudo = glay__gen_pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER);
+  struct FlState * saved = NULL;
+  Frame fr;
+  size_t at;
+  GLAY_Result r;
+  if (!below || (owner != GLAY_PSEUDO_NONE && owner != GLAY_PSEUDO_DETAILS_CONTENT)) {
+    return GLAY_OK; /* the root has no ancestor, and a default summary no selector */
+  }
+  at = marker_scroller(c, below, position, top);
+  if (at == SIZE_MAX || !c->frames[at].group) {
+    return GLAY_OK;
+  }
+  memset(&fr, 0, sizeof fr);
+  fr.node = c->frames[at].node;
+  fr.pseudo = c->frames[at].group_pseudo;
+  fr.kind = FRAME_BLOCK;
+  fr.box = c->frames[at].group;
+  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(fr.box);
+  fr.block = count;
+  fr.mixed = true; /* a marker may be of any display, known only as it comes */
+  fr.flex = glay__box_flex_container(fr.box);
+  fr.legacy = fr.flex && glay__legacy_box(&c->props, fr.style);
+  fr.anon = c->frames[at].group_anon;
+  fr.anon_gen = c->frames[at].group_anon_gen;
+  fr.ifc = c->frames[at].group_ifc;
+  fr.any_inline = c->frames[at].group_any_inline;
+  if ((r = glay__gen_fl_suspend(c, &saved, error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = glay__gen_push(c, count, &fr, error)) == GLAY_OK) {
+    r = glay__gen_generated_for(c, count + 1, origin, style, pseudo, false, error);
+    c->frames[at].group_anon = c->frames[count].anon;
+    c->frames[at].group_anon_gen = c->frames[count].anon_gen;
+    c->frames[at].group_ifc = c->frames[count].ifc;
+    c->frames[at].group_any_inline = c->frames[count].any_inline;
+  }
+  glay__gen_fl_resume(c, saved);
+  return r;
+}

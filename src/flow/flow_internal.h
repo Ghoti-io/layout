@@ -849,7 +849,7 @@ GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * value);
 /** The counters, quote depth and generated text of one box generation (counters.c). */
 typedef struct GLAY_Counters GLAY_Counters;
 
-/** How a refusal found in generated content is reported: the context's own (context.c). */
+/** How a refusal found in generated content is reported: the context's own (gen_marker.c). */
 typedef GLAY_Result (*GLAY_GenRefuseFn)(void * user, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step,
     GLAY_Error * error);
 
@@ -875,7 +875,7 @@ typedef struct GLAY_GenContent {
       text so far; `*made` false for a string of line breaks alone, which makes none. */
   GLAY_Result (*leader)(void * user, const char * text, size_t length, bool * made, GLAY_Error * error);
   /** Its text goes to text runs in `box` (`segment`), as with images, never to `box` itself: a ::first-letter waits for
-      it, and is made in a run (context.c). */
+      it, and is made in a run (gen_marker.c). */
   bool runs;
   /** Its text makes anonymous flex or grid items: with `runs`, text that is empty makes no run, and so no item. */
   bool items;

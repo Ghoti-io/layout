@@ -2351,7 +2351,7 @@ static const GMARK_CSS_Computed_Style * box_style(const GLAY_Box * b) {
   return (const GMARK_CSS_Computed_Style *)glay_box_style(b);
 }
 
-/* A ruby box's style: on the first formatted line (`line`), its style there as box generation made it (context.c,
+/* A ruby box's style: on the first formatted line (`line`), its style there as box generation made it (gen_line.c,
    first_line_styles(): inherited from the ::first-line), where it has one (set_in()); else its own. */
 static const GMARK_CSS_Computed_Style * style_on(bool line, const GLAY_Box * b) {
   const void * l = line ? glay__box_line_style(b) : NULL;
@@ -4099,7 +4099,7 @@ static double used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
 }
 
 /* The style `box` is set in: in the first line's paragraph (b->first), its style on that line as box generation made it
-   (context.c, first_line_styles(): inherited from the ::first-line), where it has one; else its own. */
+   (gen_line.c, first_line_styles(): inherited from the ::first-line), where it has one; else its own. */
 static const GMARK_CSS_Computed_Style * set_in(const Build * b, const GLAY_Box * box) {
   const void * l = b->first ? glay__box_line_style(box) : NULL;
   return (const GMARK_CSS_Computed_Style *)(l ? l : glay_box_style(box));
@@ -4436,7 +4436,7 @@ typedef struct RubyBox {
 } RubyBox;
 
 /* The atomic inlines of annotation `a` and the annotations nested in it, and their twins restyled for the first line
-   (context.c, line_twin()), added to b->ann_atoms. */
+   (gen_line.c, line_twin()), added to b->ann_atoms. */
 static GLAY_Result ann_atoms_put(Build * b, const RubyAnn * a, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   for (size_t i = 0; i < a->span_count && r == GLAY_OK; i++) {
@@ -4936,7 +4936,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       if (wrap != SIZE_MAX) {
         b->anon[wrap].se = b->count;
       }
-      /* On the first formatted line, its twin restyled for it (context.c, line_twin()); on the others, itself. */
+      /* On the first formatted line, its twin restyled for it (gen_line.c, line_twin()); on the others, itself. */
       b->atom_next += twin ? 2 : 1;
       b->info[b->count - 1].atom = twin && b->first ? use + 1 : use;
       if (glay__box_atomic_letter(k) && !b->letter.on) {
