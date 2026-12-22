@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-shape-radius</title>
+<meta name="spec" content="css-shapes-1 #basic-shape-functions; motion-1 #offset-path-property">
+<meta name="assert" content="A percentage of the rounding of inset(), rect() and xywh() is of the reference box, not of the rectangle they cut out.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c > div:first-child { offset-path: ray(90deg); }
+.c { width: 200px; height: 100px; margin-left: 60px; } .c div { width: 20px; height: 10px; offset-rotate: 0deg; offset-anchor: 0 0; }
+</style>
+<div class=c><div></div><div id=p0 style="offset-path:inset(20px 60px 20px 40px round 20%);offset-distance:0px"></div><div id=p1 style="offset-path:inset(20px 60px 20px 40px round 20%);offset-distance:15px"></div><div id=p3 style="offset-path:rect(10px 180px 80px 20px round 10% / 30%);offset-distance:0px"></div><div id=p4 style="offset-path:rect(10px 180px 80px 20px round 10% / 30%);offset-distance:15px"></div><div id=p6 style="offset-path:xywh(20px 10px 100px 60px round 10px 20%);offset-distance:0px"></div><div id=p7 style="offset-path:xywh(20px 10px 100px 60px round 10px 20%);offset-distance:15px"></div></div>

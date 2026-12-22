@@ -507,6 +507,9 @@ GLAY_Result glay__outline_path_data(
     GLAY_Outline * p, const char * s, size_t n, double ox, double oy, double zoom, GLAY_Error * error) {
   Lex x = {s, n, 0};
   GLAY_Result r = GLAY_OK;
+  /* A relative moveto that begins the data is from its origin (SVG 2, 9.3.3: "treated as a pair of absolute coordinates"). */
+  p->cur_x = ox;
+  p->cur_y = oy;
   skip_wsp(&x);
   while (x.i < x.n && r == GLAY_OK) {
     char c = x.s[x.i];
@@ -898,7 +901,8 @@ static GLAY_Result inset_shape(
     right = glay__outline_greater(right, left);
     bottom = glay__outline_greater(bottom, top);
   }
-  if ((r = corner_radii(at, (const GMARK_CSS_Value * const(*)[4])rad, nr, right - left, bottom - top, radii, error)) !=
+  /* "All the lengths expressed in percentages are resolved from the used dimensions of the reference box" (CSS Shapes 1). */
+  if ((r = corner_radii(at, (const GMARK_CSS_Value * const(*)[4])rad, nr, at->rb.w, at->rb.h, radii, error)) !=
       GLAY_OK) {
     return r;
   }

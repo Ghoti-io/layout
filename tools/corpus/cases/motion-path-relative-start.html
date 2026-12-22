@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-path-relative-start</title>
+<meta name="spec" content="css-shapes-1 #supported-shapes; svg2 9.3.3">
+<meta name="assert" content="A path() that begins with a relative moveto begins at the same place as with an absolute one, whatever box it is in, and so do the pairs after it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { width: 200px; height: 100px; margin-left: 60px; } .c div { width: 20px; height: 10px; offset-rotate: 0deg; offset-anchor: 0 0; }
+</style>
+<div class=c><div id=p0 style="offset-path:path('m 5 5 h 40');offset-distance:10px"></div><div id=p1 style="offset-path:path('M 5 5 h 40');offset-distance:10px"></div><div id=p2 style="offset-path:path('m 5 5 20 0 0 20');offset-distance:30px"></div><div id=p3 style="offset-path:path('m 0 0 v 50 z');offset-distance:60px"></div><div id=p4 style="position:absolute;left:30px;top:20px;offset-path:path('m 5 5 h 40');offset-distance:10px"></div><div id=p5 style="position:absolute;offset-path:path('m 5 5 h 40');offset-distance:10px"></div></div>
