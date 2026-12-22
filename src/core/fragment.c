@@ -76,18 +76,39 @@ struct GLAY_BreakToken {
   size_t data_size;
   size_t child_count;
   GLAY_BreakToken * next_free;
+  bool before, finished;
+  GLAY_BreakCause cause;
+  GLAY_BreakWish wish;
+  const GLAY_Box * page;
+  void * record;
+  void (*record_unref)(void * record);
   unsigned char * data;
   GLAY_BreakToken * children[]; /* then the data bytes */
 };
 
-GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_Box * box,
-    GLAY_Unit consumed_block_size, const void * data, size_t data_size, GLAY_BreakToken * const * children,
-    size_t child_count, GLAY_BreakToken ** out, GLAY_Error * error) {
+GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_BreakTokenInit * init,
+    GLAY_BreakToken ** out, GLAY_Error * error) {
   GLAY_BreakToken * t;
   size_t i;
   size_t bytes;
-  if (!box || !out || (data_size && !data) || (child_count && !children) || negative(consumed_block_size)) {
+  size_t data_size = init ? init->data_size : 0;
+  size_t child_count = init ? init->child_count : 0;
+  GLAY_BreakToken * const * children = init ? init->children : NULL;
+  if (!init || !init->box || !out || (data_size && !init->data) || (child_count && !children) ||
+      negative(init->consumed_block_size)) {
     fail(error, GLAY_ERR_INVALID, "A break token needs a box, somewhere to go, a non-negative consumed size, and its data and children when it has sizes for them", NULL);
+    return GLAY_ERR_INVALID;
+  }
+  if (init->before && glay_unit_cmp(init->consumed_block_size, glay_unit_zero()) != 0) {
+    fail(error, GLAY_ERR_INVALID, "A box that broke before it started has consumed nothing", "before");
+    return GLAY_ERR_INVALID;
+  }
+  if ((int)init->cause < (int)GLAY_BREAK_CAUSE_ROOM || (int)init->cause > (int)GLAY_BREAK_CAUSE_SPANNER) {
+    fail(error, GLAY_ERR_INVALID, "A break token's cause is outside the enumeration", "cause");
+    return GLAY_ERR_INVALID;
+  }
+  if (init->record && (!init->record_ref || !init->record_unref)) {
+    fail(error, GLAY_ERR_INVALID, "A break token's record needs the functions that count it", "record");
     return GLAY_ERR_INVALID;
   }
   for (i = 0; i < child_count; i++) {
@@ -110,8 +131,21 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   }
   gcu_atomic_size_init(&t->refs, 1);
   t->allocator = allocator;
-  t->box = box;
-  t->consumed = consumed_block_size;
+  t->box = init->box;
+  t->consumed = init->consumed_block_size;
+  t->before = init->before;
+  t->finished = init->finished;
+  t->cause = init->cause;
+  memset(&t->wish, 0, sizeof t->wish);
+  if (init->cause == GLAY_BREAK_CAUSE_FORCED) {
+    t->wish = init->wish;
+  }
+  t->page = init->page;
+  t->record = init->record;
+  t->record_unref = init->record_unref;
+  if (t->record) {
+    init->record_ref(t->record);
+  }
   t->data_size = data_size;
   t->child_count = child_count;
   t->next_free = NULL;
@@ -120,7 +154,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
     t->children[i] = glay_break_token_ref(children[i]);
   }
   if (data_size) {
-    memcpy(t->data, data, data_size);
+    memcpy(t->data, init->data, data_size);
   }
   *out = t;
   return GLAY_OK;
@@ -151,6 +185,9 @@ void glay_break_token_unref(GLAY_BreakToken * token) {
         list = c;
       }
     }
+    if (t->record) {
+      t->record_unref(t->record);
+    }
     t->allocator->free_fn(t->allocator->ctx, t);
   }
 }
@@ -176,6 +213,92 @@ size_t glay_break_token_child_count(const GLAY_BreakToken * token) {
 
 const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * token, size_t index) {
   return index < token->child_count ? token->children[index] : NULL;
+}
+
+bool glay_break_token_before(const GLAY_BreakToken * token) {
+  return token->before;
+}
+
+bool glay_break_token_finished(const GLAY_BreakToken * token) {
+  return token->finished;
+}
+
+GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token) {
+  return token->cause;
+}
+
+GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token) {
+  return token->wish;
+}
+
+const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token) {
+  return token->page;
+}
+
+const void * glay_break_token_record(const GLAY_BreakToken * token) {
+  return token->record;
+}
+
+/* Two tokens, all but their children. */
+static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  return a->box == b->box && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before &&
+      a->finished == b->finished && a->cause == b->cause && a->wish.force == b->wish.force &&
+      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record &&
+      a->child_count == b->child_count && a->data_size == b->data_size &&
+      (a->data_size == 0 || memcmp(a->data, b->data, a->data_size) == 0);
+}
+
+bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  typedef struct Pair {
+    const GLAY_BreakToken * a;
+    const GLAY_BreakToken * b;
+  } Pair;
+  const GLAY_Allocator * allocator = a ? a->allocator : NULL;
+  Pair * stack = NULL;
+  size_t count = 0, capacity = 0;
+  bool same = true;
+  if (!a || !b) {
+    return a == b;
+  }
+  /* The last child is gone on with in place and the others wait on the stack, so a chain of single children takes none. */
+  for (;;) {
+    if (a != b) {
+      size_t n = a->child_count;
+      if (!token_same(a, b)) {
+        same = false;
+        break;
+      }
+      if (n > 1 && n - 1 > capacity - count) {
+        size_t want = count + (n - 1) > capacity * 2 ? count + (n - 1) : capacity * 2;
+        Pair * grown = want > SIZE_MAX / sizeof *stack ? NULL :
+            (Pair *)allocator->realloc_fn(allocator->ctx, stack, want * sizeof *stack);
+        if (!grown) {
+          same = false;
+          break;
+        }
+        stack = grown;
+        capacity = want;
+      }
+      for (size_t i = 0; i + 1 < n; i++) {
+        stack[count].a = a->children[i];
+        stack[count++].b = b->children[i];
+      }
+      if (n) {
+        const GLAY_BreakToken * last = b->children[n - 1];
+        a = a->children[n - 1];
+        b = last;
+        continue;
+      }
+    }
+    if (!count) {
+      break;
+    }
+    count--;
+    a = stack[count].a;
+    b = stack[count].b;
+  }
+  allocator->free_fn(allocator->ctx, stack);
+  return same;
 }
 
 /* ---- fragment ---- */
@@ -287,6 +410,8 @@ struct GLAY_Fragment {
   bool has_bare;           /* a line's own extent, without its children (glay__fragment_builder_set_bare()) */
   GLAY_LogicalRect bare;
   bool clamped;
+  GLAY_FragmentPart part;
+  GLAY_Unit consumed; /* the block size of the box before it */
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
   void (*release)(void * attachment);
@@ -331,6 +456,8 @@ struct GLAY_FragmentBuilder {
   bool has_bare;
   GLAY_LogicalRect bare;
   bool clamped;
+  GLAY_FragmentPart part;
+  GLAY_Unit consumed;
   GLAY_BreakToken * break_token;
   void * attachment;
   void (*release)(void * attachment);
@@ -1250,6 +1377,18 @@ void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clam
   builder->clamped = clamped;
 }
 
+GLAY_Result glay_fragment_builder_set_part(GLAY_FragmentBuilder * builder, GLAY_FragmentPart part, GLAY_Unit consumed,
+    GLAY_Error * error) {
+  if ((int)part < (int)GLAY_FRAGMENT_FIRST || (int)part > (int)GLAY_FRAGMENT_REPEATED || negative(consumed) ||
+      (part != GLAY_FRAGMENT_CONTINUED && glay_unit_cmp(consumed, glay_unit_zero()) != 0)) {
+    fail(error, GLAY_ERR_INVALID, "A fragment's part is outside the enumeration, or its consumed size is negative or not a continued one's", "part");
+    return GLAY_ERR_INVALID;
+  }
+  builder->part = part;
+  builder->consumed = consumed;
+  return GLAY_OK;
+}
+
 void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * builder, GLAY_BreakToken * token) {
   GLAY_BreakToken * old = builder->break_token;
   builder->break_token = glay_break_token_ref(token);
@@ -1347,6 +1486,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
       return r;
     }
   }
+  f->part = builder->part;
+  f->consumed = builder->consumed;
   f->break_token = builder->break_token; /* the builder's reference moves */
   f->attachment = builder->attachment;   /* and so does its attachment */
   f->release = builder->release;
@@ -1902,6 +2043,14 @@ const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment
   return fragment->break_token;
 }
 
+GLAY_FragmentPart glay_fragment_part(const GLAY_Fragment * fragment) {
+  return fragment->part;
+}
+
+GLAY_Unit glay_fragment_consumed_block_size(const GLAY_Fragment * fragment) {
+  return fragment->consumed;
+}
+
 /* ---- results ---- */
 
 /** The space a result was made for, owned by the result: its exclusions referenced, its environment copied. */
@@ -1992,6 +2141,11 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
     fail(error, GLAY_ERR_INVALID, "The end margin strut's positive part is negative or its negative part positive", "end_margin_strut");
     return GLAY_ERR_INVALID;
   }
+  if (outputs && ((outputs->has_shortage && glay_unit_cmp(outputs->shortage, glay_unit_zero()) <= 0) ||
+                     negative(outputs->tallest_unbreakable))) {
+    fail(error, GLAY_ERR_INVALID, "The shortage is not greater than zero, or the tallest unbreakable size is negative", "shortage");
+    return GLAY_ERR_INVALID;
+  }
   status = check_key(deps, key, error);
   if (status != GLAY_OK) {
     return status;
@@ -2016,6 +2170,7 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   if (outputs) {
     r->outputs = *outputs;
     r->outputs.exclusions = glay_exclusions_ref(outputs->exclusions);
+    r->outputs.best_break = glay_break_point_ref(outputs->best_break);
   }
   if (n) {
     memcpy(r->out_of_flow, outputs->out_of_flow, n * sizeof(GLAY_OutOfFlow));
@@ -2050,6 +2205,7 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   }
   glay_fragment_unref(result->fragment);
   glay_exclusions_unref(result->outputs.exclusions);
+  glay_break_point_unref(result->outputs.best_break);
   key_drop(&result->key);
   result->allocator->free_fn(result->allocator->ctx, result->diagnostics);
   result->allocator->free_fn(result->allocator->ctx, result);

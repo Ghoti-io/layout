@@ -164,9 +164,30 @@ read from any thread with no lock.
 
 A **break token** says where a box that did not finish stopped: the block size
 consumed so far, the mode's own resume state (for inline content, the byte and
-the line count), and the break tokens of the children that broke. Resuming
-continues in a new fragmentainer of any size; pages, columns and regions are
-fragmentation contexts of the same contract, not special cases.
+the line count), and the break tokens of the children that broke, one for each
+parallel flow. It also says whether the box broke before it started or has only
+its children's rest left, and why it broke: no room, a forced break (and of
+what, with the page to go on on), or a box that spans the columns. What a mode
+finds once for all of a box's fragments (a grid's tracks, a table's columns) is
+a record its tokens share. Resuming continues in a new fragmentainer of any
+size; pages, columns and regions are fragmentation contexts of the same
+contract, not special cases. Two tokens that `glay_break_token_equal()` finds
+equal resume alike, which is how a relayout finds the fragmentainer after which
+nothing changed. No mode of this version breaks a box yet.
+
+The **break contract** (`break.h`) is what a box tells its parent beside its
+fragment and token: what the point before and after it asks for, its own values
+and those propagated from its content (`GLAY_BreakWish`); how good the break it
+took is, by which rules of CSS Fragmentation 4 it breaks (`GLAY_BreakAppeal`),
+and the best one it passed (`GLAY_BreakPoint`), where a parent that finds it
+better lays the box out once more, told to stop there; the least room more that
+would have changed the break (the shortage), and the tallest piece no break may
+divide, both for balancing columns; and the boxes whose `page` its content
+starts and ends on.
+
+A fragment says which of its box's fragments it is (`glay_fragment_part()`): the
+first, one continued after so much of the box, or the box repeated whole on a
+later page, which has no part in the box's own geometry.
 
 A **layout result** gathers the fragment, the propagated outputs, the dependency
 report, and a copy of the space it was made for (its exclusion space referenced,

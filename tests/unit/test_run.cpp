@@ -59,6 +59,19 @@ void CFree(void *, void * p) {
 }
 const GLAY_Allocator kCounting = {nullptr, CMalloc, CCalloc, CRealloc, CFree};
 
+// A token with a consumed size, data and children, and nothing else said.
+GLAY_Result MakeToken(const GLAY_Allocator * a, const GLAY_Box * box, GLAY_Unit consumed, const void * data, size_t size,
+    GLAY_BreakToken * const * children, size_t count, GLAY_BreakToken ** out, GLAY_Error * error) {
+  GLAY_BreakTokenInit init{};
+  init.box = box;
+  init.consumed_block_size = consumed;
+  init.data = data;
+  init.data_size = size;
+  init.children = children;
+  init.child_count = count;
+  return glay_break_token_create(a, &init, out, error);
+}
+
 // ---- the toy modes ----
 
 struct ToyStyle {
@@ -163,7 +176,7 @@ GLAY_Result StackStep(const GLAY_Mode * mode, GLAY_ModeStep * s, GLAY_Error * er
         glay_unit_cmp(glay_unit_add(glay_unit_add(fr.block_offset, l->cursor, nullptr), h, nullptr), fr.block_size) > 0) {
       // Break before this child: the answer is dropped and the next fragment starts with it.
       GLAY_BreakToken * t = nullptr;
-      GLAY_Result r = glay_break_token_create(a, glay_step_box(s), l->cursor, &l->index, sizeof(l->index), nullptr, 0, &t, error);
+      GLAY_Result r = MakeToken(a, glay_step_box(s), l->cursor, &l->index, sizeof(l->index), nullptr, 0, &t, error);
       if (r != GLAY_OK) return r;
       glay_fragment_builder_set_break_token(l->builder, t);
       glay_break_token_unref(t);
@@ -422,7 +435,7 @@ GLAY_Result BreachStep(const GLAY_Mode * mode, GLAY_ModeStep * s, GLAY_Error * e
       return GLAY_OK;
     case RESUME_NO_TOKEN: glay_step_resume(s, kid, glay_step_space(s), nullptr); return GLAY_OK;
     case RESUME_WRONG_TOKEN: {
-      glay_break_token_create(glay_step_allocator(s), box, U(0), nullptr, 0, nullptr, 0, &g_wrong_token, nullptr);
+      MakeToken(glay_step_allocator(s), box, U(0), nullptr, 0, nullptr, 0, &g_wrong_token, nullptr);
       glay_step_resume(s, kid, glay_step_space(s), g_wrong_token); // a token of the parent, not the child
       return GLAY_OK;
     }

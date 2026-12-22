@@ -39,6 +39,7 @@
 #define GHOTI_IO_GLAY_FRAGMENT_H
 
 #include <ghoti.io/layout/allocator.h>
+#include <ghoti.io/layout/break.h>
 #include <ghoti.io/layout/core.h>
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/error.h>
@@ -62,19 +63,47 @@ typedef struct GLAY_Box GLAY_Box;
 /** @brief Where a layout that did not finish stopped (design.md §5): immutable, reference-counted. */
 typedef struct GLAY_BreakToken GLAY_BreakToken;
 
+/** @brief Why a box stopped. */
+typedef enum GLAY_BreakCause {
+  GLAY_BREAK_CAUSE_ROOM = 0, ///< It ran out of room: an unforced break.
+  GLAY_BREAK_CAUSE_FORCED,   ///< A forced break: ::GLAY_BreakTokenInit::wish says of what.
+  /** A box that spans the columns (`column-span`) comes next, which ends the row of columns: the token's last descendant
+      is that box's, with ::GLAY_BreakTokenInit::before set. */
+  GLAY_BREAK_CAUSE_SPANNER
+} GLAY_BreakCause;
+
+/** @brief What a break token holds. Start from a zeroed one; only `box` has to be set. */
+typedef struct GLAY_BreakTokenInit {
+  const GLAY_Box * box;
+  GLAY_Unit consumed_block_size; ///< The block size laid out before the break, over every fragment so far.
+  /** The mode's own resume state (for inline content, the byte and line count), copied; NULL when `data_size` is 0. Tokens
+      are compared by these bytes, so padding in it is zeroed. */
+  const void * data;
+  size_t data_size;
+  /** The break tokens of the children that broke, in order, one for each parallel flow; each gains a reference. */
+  GLAY_BreakToken * const * children;
+  size_t child_count;
+  bool before;        ///< The box broke before it started: it has no fragment yet, and resuming it lays it out from its start.
+  bool finished;      ///< Its own content is all laid out, and only what is in `children`, or the rest of its own block size, is left.
+  GLAY_BreakCause cause;
+  GLAY_BreakWish wish;   ///< With ::GLAY_BREAK_CAUSE_FORCED: what was to break, and the page to go on on.
+  const GLAY_Box * page; ///< The box whose `page` value names the page to go on on, or NULL for `auto`.
+  /** What the mode found once for all the box's fragments (a flex container's main sizes, a grid's tracks, a table's
+      columns), shared by its tokens: immutable, and counted by the mode through the two functions. NULL: none. */
+  void * record;
+  void (*record_ref)(void * record);
+  void (*record_unref)(void * record);
+} GLAY_BreakTokenInit;
+
 /**
- * @brief Make a break token for `box`.
+ * @brief Make a break token. Its reference count is 1.
  *
- * @param consumed_block_size The block size laid out before the break, over every fragment so far.
- * @param data The mode's own resume state (for inline content, the byte and line count), copied;
- *   NULL when `data_size` is 0.
- * @param children The break tokens of the children that broke, in order; each gains a reference.
- * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no box or `out`, NULL data or children with a size, a
- *   NULL child, a negative consumed size), or ::GLAY_ERR_OOM.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `init`, box or `out`, NULL data or children with a size, a NULL child, a
+ *   negative consumed size, one that is not zero with `before`, a cause outside the enumeration, a record without its
+ *   two functions), or ::GLAY_ERR_OOM.
  */
-GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_Box * box,
-    GLAY_Unit consumed_block_size, const void * data, size_t data_size, GLAY_BreakToken * const * children,
-    size_t child_count, GLAY_BreakToken ** out, GLAY_Error * error);
+GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_BreakTokenInit * init,
+    GLAY_BreakToken ** out, GLAY_Error * error);
 GLAY_API GLAY_BreakToken * glay_break_token_ref(GLAY_BreakToken * token);
 GLAY_API void glay_break_token_unref(GLAY_BreakToken * token);
 GLAY_API const GLAY_Box * glay_break_token_box(const GLAY_BreakToken * token);
@@ -83,6 +112,24 @@ GLAY_API GLAY_Unit glay_break_token_consumed_block_size(const GLAY_BreakToken * 
 GLAY_API const void * glay_break_token_data(const GLAY_BreakToken * token, size_t * size);
 GLAY_API size_t glay_break_token_child_count(const GLAY_BreakToken * token);
 GLAY_API const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * token, size_t index);
+/** @brief Whether the box broke before it started (::GLAY_BreakTokenInit::before). */
+GLAY_API bool glay_break_token_before(const GLAY_BreakToken * token);
+/** @brief Whether the box's own content is all laid out (::GLAY_BreakTokenInit::finished). */
+GLAY_API bool glay_break_token_finished(const GLAY_BreakToken * token);
+GLAY_API GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token);
+/** @brief What a forced break was to break; zeroed for any other cause. */
+GLAY_API GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token);
+/** @brief The box whose `page` value names the page to go on on, or NULL for `auto`. */
+GLAY_API const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token);
+/** @brief The mode's shared record, or NULL. It lives as long as the token. */
+GLAY_API const void * glay_break_token_record(const GLAY_BreakToken * token);
+/**
+ * @brief Whether resuming from either token gives the same layout: every member the same, the data by its bytes, the
+ * boxes and the record by identity, and the children in turn. NULL equals only NULL.
+ *
+ * It also answers false when there is no memory to compare with: a caller that then lays out again is still right.
+ */
+GLAY_API bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b);
 
 /* ---- fragment ---- */
 
@@ -212,6 +259,24 @@ GLAY_API void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, 
 /** @brief The break token, when the box did not finish; it gains a reference. NULL clears it. */
 GLAY_API void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * builder, GLAY_BreakToken * token);
 
+/** @brief Which of its box's fragments a fragment is (glay_fragment_part()). */
+typedef enum GLAY_FragmentPart {
+  GLAY_FRAGMENT_FIRST = 0, ///< The first, or the only one.
+  GLAY_FRAGMENT_CONTINUED, ///< One that goes on from an earlier one.
+  /** The whole box over again, in a later fragmentainer: a table's repeated header or footer, a fixed box on another
+      page. It has no part in the box's size or its client rectangles, which are those of the box's other fragments. */
+  GLAY_FRAGMENT_REPEATED
+} GLAY_FragmentPart;
+
+/**
+ * @brief Say which of its box's fragments this is; unset, the first. `consumed` is the block size of the box in the
+ * fragments before a continued one, and zero for any other.
+ * @return ::GLAY_OK, or ::GLAY_ERR_INVALID for a part outside the enumeration, or a consumed size that is negative or
+ *   does not belong.
+ */
+GLAY_API GLAY_Result glay_fragment_builder_set_part(GLAY_FragmentBuilder * builder, GLAY_FragmentPart part, GLAY_Unit consumed,
+    GLAY_Error * error);
+
 /**
  * @brief Seal the fragment: `*out` receives it with one reference, and the builder is freed whatever happens.
  *
@@ -308,6 +373,10 @@ typedef struct GLAY_StickyShift {
 GLAY_API GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GLAY_ScrollState * scroll,
     GLAY_StickyShift * out, size_t capacity, size_t * count, GLAY_Error * error);
 GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment);
+/** @brief Which of its box's fragments it is. The box has another one after it when it has a break token. */
+GLAY_API GLAY_FragmentPart glay_fragment_part(const GLAY_Fragment * fragment);
+/** @brief The block size of the box in the fragments before this one (zero for a first or repeated one). */
+GLAY_API GLAY_Unit glay_fragment_consumed_block_size(const GLAY_Fragment * fragment);
 
 /* ---- results ---- */
 
@@ -375,6 +444,23 @@ typedef struct GLAY_LayoutOutputs {
   GLAY_MarginStrut start_margin_strut; ///< The margins of its content that collapse through the box's block-start edge (its own margins are its parent's to add).
   GLAY_MarginStrut end_margin_strut;   ///< The margins of its content that collapse through the box's block-end edge (its own excluded, as above).
   bool collapsed_through;              ///< Whether the box's own block-start and block-end margins collapsed together; its content's margins are then all in `start_margin_strut`.
+  /**
+   * With `has_bfc_block_offset`: where the box's border-box start lies in its block formatting context, as the box itself
+   * settled it (by its border or padding, its content or clearance). Its space's offset is an estimate until then, and a
+   * parent that gave another one lays the box out again where the box, or a float in it, read it.
+   */
+  bool has_bfc_block_offset;
+  GLAY_Unit bfc_block_offset;
+  GLAY_BreakWish break_before; ///< What it asks of the point before it: its own value and those propagated from the start of its content.
+  GLAY_BreakWish break_after;  ///< The same of the point after it.
+  const GLAY_Box * start_page; ///< The box whose `page` value names the page its content starts on, or NULL for `auto`.
+  const GLAY_Box * end_page;   ///< And the page its content ends on.
+  GLAY_BreakAppeal break_appeal; ///< With a break token: how good the break is that it took.
+  GLAY_BreakPoint * best_break;  ///< The best possible break it passed, where that is better than the one it took (NULL: none); gains a reference.
+  /** With `has_shortage`: the least room more, in the fragmentainer, that would have let something further in before the break. */
+  bool has_shortage;
+  GLAY_Unit shortage;            ///< Greater than zero.
+  GLAY_Unit tallest_unbreakable; ///< The block size of the tallest piece in it that no break may divide; never negative.
 } GLAY_LayoutOutputs;
 
 /** @brief A layout's whole answer: fragment, outputs, dependency report and the space it was made for. */
@@ -386,7 +472,7 @@ typedef struct GLAY_LayoutResult GLAY_LayoutResult;
  * `key` is copied (its exclusion space gains a reference and its environment is copied), so the
  * result can be compared against a later space on its own (glay_layout_result_admits()).
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no fragment, key or `out`; a key glay_space_check() refuses;
- *   NULL out-of-flow entries with a count, or one with no box), ::GLAY_ERR_INTERNAL (a report
+ *   NULL out-of-flow entries with a count, or one with no box; a shortage or an unbreakable size out of its range), ::GLAY_ERR_INTERNAL (a report
  *   glay_deps_check() refuses against `key`: the mode under-reported), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fragment * fragment,

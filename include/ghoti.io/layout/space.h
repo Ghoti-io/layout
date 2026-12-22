@@ -137,6 +137,9 @@ typedef enum GLAY_FragmentationKind {
   GLAY_FRAGMENTATION_REGION
 } GLAY_FragmentationKind;
 
+/** @brief The bit of a ::GLAY_FragmentationKind in a set of them; ::GLAY_FRAGMENTATION_NONE has none. */
+#define GLAY_FRAGMENTATION_BIT(kind) ((uint8_t)((1u << (unsigned)(kind)) & 0xeu))
+
 /** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. */
 typedef struct GLAY_Fragmentainer {
   GLAY_FragmentationKind kind;

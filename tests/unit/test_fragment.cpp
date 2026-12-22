@@ -10,6 +10,7 @@
  * Copyright 2026 by Corey Pennycuff
  */
 
+#include <functional>
 #include <gtest/gtest.h>
 
 #include <ghoti.io/layout/layout.h>
@@ -60,6 +61,19 @@ void CFree(void *, void * p) {
 }
 const GLAY_Allocator kCounting = {nullptr, CMalloc, CCalloc, CRealloc, CFree};
 
+// A token with a consumed size, data and children, and nothing else said.
+GLAY_Result MakeToken(const GLAY_Allocator * a, const GLAY_Box * box, GLAY_Unit consumed, const void * data, size_t size,
+    GLAY_BreakToken * const * children, size_t count, GLAY_BreakToken ** out, GLAY_Error * error) {
+  GLAY_BreakTokenInit init{};
+  init.box = box;
+  init.consumed_block_size = consumed;
+  init.data = data;
+  init.data_size = size;
+  init.children = children;
+  init.child_count = count;
+  return glay_break_token_create(a, &init, out, error);
+}
+
 // Boxes are opaque here and belong to no tree. The builder asks a box what kind it is, so each is zeroed room for a
 // whole one (more than a box takes; a read past it is one AddressSanitizer reports): a named box with no node.
 struct FakeBox {
@@ -91,10 +105,10 @@ TEST(BreakToken, KeepsItsBoxConsumedSizeDataAndChildren) {
   Counter & c = Fresh();
   {
     GLAY_BreakToken * kid = nullptr;
-    ASSERT_EQ(glay_break_token_create(&kCounting, Box(1), U(5), nullptr, 0, nullptr, 0, &kid, nullptr), GLAY_OK);
+    ASSERT_EQ(MakeToken(&kCounting, Box(1), U(5), nullptr, 0, nullptr, 0, &kid, nullptr), GLAY_OK);
     uint32_t resume[2] = {1234, 7}; // a byte and a line count, say
     GLAY_BreakToken * t = nullptr;
-    ASSERT_EQ(glay_break_token_create(&kCounting, Box(0), U(300), resume, sizeof(resume), &kid, 1, &t, nullptr), GLAY_OK);
+    ASSERT_EQ(MakeToken(&kCounting, Box(0), U(300), resume, sizeof(resume), &kid, 1, &t, nullptr), GLAY_OK);
     resume[0] = 0; // the token copied it
     glay_break_token_unref(kid); // the token holds its own reference
     EXPECT_EQ(glay_break_token_box(t), Box(0));
@@ -121,17 +135,250 @@ TEST(BreakToken, RefusesBadArgumentsAndEveryAllocationFailure) {
   GLAY_BreakToken * t = nullptr;
   GLAY_BreakToken * null_kid = nullptr;
   int x = 0;
-  EXPECT_EQ(glay_break_token_create(nullptr, nullptr, U(0), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_break_token_create(nullptr, Box(0), U(0), nullptr, 0, nullptr, 0, nullptr, nullptr), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_break_token_create(nullptr, Box(0), U(-1), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_break_token_create(nullptr, Box(0), U(0), nullptr, 4, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_break_token_create(nullptr, Box(0), U(0), &x, 4, nullptr, 1, &t, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, nullptr, U(0), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, Box(0), U(0), nullptr, 0, nullptr, 0, nullptr, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, Box(0), U(-1), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, Box(0), U(0), nullptr, 4, nullptr, 0, &t, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, Box(0), U(0), &x, 4, nullptr, 1, &t, nullptr), GLAY_ERR_INVALID);
   GLAY_Error e{};
-  EXPECT_EQ(glay_break_token_create(nullptr, Box(0), U(0), nullptr, 0, &null_kid, 1, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(MakeToken(nullptr, Box(0), U(0), nullptr, 0, &null_kid, 1, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "children");
   Counter & c = Fresh();
   c.fail_at = 0;
-  EXPECT_EQ(glay_break_token_create(&kCounting, Box(0), U(0), &x, 4, nullptr, 0, &t, &e), GLAY_ERR_OOM);
+  EXPECT_EQ(MakeToken(&kCounting, Box(0), U(0), &x, 4, nullptr, 0, &t, &e), GLAY_ERR_OOM);
+  EXPECT_EQ(c.live, 0);
+}
+
+// A zeroed init is today's token: an unforced break, its box started and not finished.
+TEST(BreakToken, SaysHowItsBoxBroke) {
+  GLAY_BreakTokenInit init{};
+  init.box = Box(0);
+  GLAY_BreakToken * t = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_break_token_create(nullptr, nullptr, &t, nullptr), GLAY_ERR_INVALID);
+  init.wish.force = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_FALSE(glay_break_token_before(t));
+  EXPECT_FALSE(glay_break_token_finished(t));
+  EXPECT_EQ(glay_break_token_cause(t), GLAY_BREAK_CAUSE_ROOM);
+  EXPECT_EQ(glay_break_token_wish(t).force, 0); // a wish belongs to a forced break
+  EXPECT_EQ(glay_break_token_page(t), nullptr);
+  EXPECT_EQ(glay_break_token_record(t), nullptr);
+  glay_break_token_unref(t);
+  init.cause = GLAY_BREAK_CAUSE_FORCED;
+  init.wish.side = GLAY_BREAK_SIDE_RECTO;
+  init.before = true;
+  init.finished = true;
+  init.page = Box(2);
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_TRUE(glay_break_token_before(t));
+  EXPECT_TRUE(glay_break_token_finished(t));
+  EXPECT_EQ(glay_break_token_cause(t), GLAY_BREAK_CAUSE_FORCED);
+  EXPECT_EQ(glay_break_token_wish(t).force, GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
+  EXPECT_EQ(glay_break_token_wish(t).side, GLAY_BREAK_SIDE_RECTO);
+  EXPECT_EQ(glay_break_token_page(t), Box(2));
+  glay_break_token_unref(t);
+  init.consumed_block_size = U(1);
+  EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "before");
+  init.before = false;
+  init.cause = (GLAY_BreakCause)3;
+  EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "cause");
+  init.cause = GLAY_BREAK_CAUSE_SPANNER;
+  int record = 0;
+  init.record = &record;
+  EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "record");
+}
+
+int g_records = 0;
+void RecordRef(void * record) { ++*(int *)record; }
+void RecordUnref(void * record) { --*(int *)record; }
+
+TEST(BreakToken, SharesARecordItsModeCounts) {
+  g_records = 0;
+  GLAY_BreakTokenInit init{};
+  init.box = Box(0);
+  init.record = &g_records;
+  init.record_ref = RecordRef;
+  init.record_unref = RecordUnref;
+  GLAY_BreakToken * t[2] = {};
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t[0], nullptr), GLAY_OK);
+  init.children = t;
+  init.child_count = 1;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t[1], nullptr), GLAY_OK);
+  EXPECT_EQ(g_records, 2);
+  EXPECT_EQ(glay_break_token_record(t[1]), &g_records);
+  glay_break_token_unref(t[0]);
+  EXPECT_EQ(g_records, 2); // the parent holds it
+  glay_break_token_unref(t[1]);
+  EXPECT_EQ(g_records, 0);
+}
+
+TEST(BreakToken, EqualTokensResumeAlikeAndEveryMemberCounts) {
+  auto make = [](const GLAY_BreakTokenInit & init) {
+    GLAY_BreakToken * t = nullptr;
+    EXPECT_EQ(glay_break_token_create(&kCounting, &init, &t, nullptr), GLAY_OK);
+    return t;
+  };
+  Counter & c = Fresh();
+  int record = 0, other = 0;
+  uint32_t data[2] = {3, 4}, changed[2] = {3, 5};
+  GLAY_BreakTokenInit leaf{};
+  leaf.box = Box(1);
+  leaf.consumed_block_size = U(7);
+  GLAY_BreakToken * kid = make(leaf);
+  GLAY_BreakToken * twin = make(leaf);
+  leaf.consumed_block_size = U(8);
+  GLAY_BreakToken * odd = make(leaf);
+  GLAY_BreakToken * kids[3] = {kid, kid, kid};
+  GLAY_BreakToken * twins[3] = {twin, kid, twin};
+  GLAY_BreakToken * first[3] = {odd, kid, kid};
+  GLAY_BreakToken * last[3] = {kid, kid, odd};
+  GLAY_BreakTokenInit base{};
+  base.box = Box(0);
+  base.data = data;
+  base.data_size = sizeof data;
+  base.children = kids;
+  base.child_count = 3;
+  base.cause = GLAY_BREAK_CAUSE_FORCED;
+  base.wish.force = 1;
+  base.record = &record;
+  base.record_ref = RecordRef;
+  base.record_unref = RecordUnref;
+  GLAY_BreakToken * t = make(base);
+  GLAY_BreakTokenInit same = base;
+  same.children = twins;
+  GLAY_BreakToken * u = make(same);
+  EXPECT_TRUE(glay_break_token_equal(t, t));
+  EXPECT_TRUE(glay_break_token_equal(t, u));
+  EXPECT_TRUE(glay_break_token_equal(nullptr, nullptr));
+  EXPECT_FALSE(glay_break_token_equal(t, nullptr));
+  EXPECT_FALSE(glay_break_token_equal(nullptr, t));
+  // With no memory for what waits it says no, and holds nothing.
+  c.calls = 0;
+  c.fail_at = 0;
+  EXPECT_FALSE(glay_break_token_equal(t, u));
+  c.fail_at = -1;
+  glay_break_token_unref(u);
+  const std::function<void(GLAY_BreakTokenInit &)> changes[] = {
+      [](GLAY_BreakTokenInit & i) { i.box = Box(2); },
+      [](GLAY_BreakTokenInit & i) { i.consumed_block_size = U(1); },
+      [&](GLAY_BreakTokenInit & i) { i.data = changed; },
+      [](GLAY_BreakTokenInit & i) { i.data_size = 4; },
+      [&](GLAY_BreakTokenInit & i) { i.children = first; },
+      [&](GLAY_BreakTokenInit & i) { i.children = last; },
+      [](GLAY_BreakTokenInit & i) { i.child_count = 2; },
+      [](GLAY_BreakTokenInit & i) { i.before = true; },
+      [](GLAY_BreakTokenInit & i) { i.finished = true; },
+      [](GLAY_BreakTokenInit & i) { i.cause = GLAY_BREAK_CAUSE_SPANNER; },
+      [](GLAY_BreakTokenInit & i) { i.wish.force = 2; },
+      [](GLAY_BreakTokenInit & i) { i.wish.avoid = 2; },
+      [](GLAY_BreakTokenInit & i) { i.wish.side = GLAY_BREAK_SIDE_LEFT; },
+      [](GLAY_BreakTokenInit & i) { i.page = Box(3); },
+      [&](GLAY_BreakTokenInit & i) { i.record = &other; },
+  };
+  size_t at = 0;
+  for (const auto & change : changes) {
+    GLAY_BreakTokenInit init = base;
+    change(init);
+    u = make(init);
+    EXPECT_FALSE(glay_break_token_equal(t, u)) << "change " << at++;
+    glay_break_token_unref(u);
+  }
+  for (GLAY_BreakToken * k : {t, kid, twin, odd}) glay_break_token_unref(k);
+  EXPECT_EQ(c.live, 0);
+}
+
+TEST(BreakPoint, IsAChainOfPlacesFreedWithItsLastReference) {
+  Counter & c = Fresh();
+  GLAY_BreakPoint * p = nullptr;
+  GLAY_Error e{};
+  auto make = [&](const GLAY_Box * box, GLAY_BreakPlace place, size_t index, GLAY_BreakAppeal appeal, GLAY_BreakPoint * inner) {
+    GLAY_BreakPoint * out = nullptr;
+    EXPECT_EQ(glay_break_point_create(&kCounting, box, place, index, appeal, inner, &out, nullptr), GLAY_OK);
+    return out;
+  };
+  EXPECT_EQ(glay_break_point_create(nullptr, nullptr, GLAY_BREAK_BEFORE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), (GLAY_BreakPlace)4, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_BEFORE_ROW, 0, (GLAY_BreakAppeal)4, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_INSIDE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "inner");
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_AFTER_LINES, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "index");
+  GLAY_BreakPoint * line = make(Box(1), GLAY_BREAK_AFTER_LINES, 2, GLAY_BREAK_APPEAL_ORPHANS, nullptr);
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_BEFORE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, line, &p, &e), GLAY_ERR_INVALID);
+  GLAY_BreakPoint * outer = make(Box(0), GLAY_BREAK_INSIDE_CHILD, 3, GLAY_BREAK_APPEAL_AVOIDED, line);
+  glay_break_point_unref(line);
+  EXPECT_EQ(glay_break_point_box(outer), Box(0));
+  EXPECT_EQ(glay_break_point_place(outer), GLAY_BREAK_INSIDE_CHILD);
+  EXPECT_EQ(glay_break_point_index(outer), 3u);
+  EXPECT_EQ(glay_break_point_appeal(outer), GLAY_BREAK_APPEAL_AVOIDED);
+  EXPECT_EQ(glay_break_point_index(glay_break_point_inner(outer)), 2u);
+  EXPECT_GT(GLAY_BREAK_APPEAL_ORPHANS, GLAY_BREAK_APPEAL_AVOIDED); // rule 3 is dropped before the others
+  // The same place, whatever its appeal; not one a line further.
+  GLAY_BreakPoint * line2 = make(Box(1), GLAY_BREAK_AFTER_LINES, 2, GLAY_BREAK_APPEAL_PERFECT, nullptr);
+  GLAY_BreakPoint * line3 = make(Box(1), GLAY_BREAK_AFTER_LINES, 3, GLAY_BREAK_APPEAL_ORPHANS, nullptr);
+  GLAY_BreakPoint * same = make(Box(0), GLAY_BREAK_INSIDE_CHILD, 3, GLAY_BREAK_APPEAL_PERFECT, line2);
+  GLAY_BreakPoint * off = make(Box(0), GLAY_BREAK_INSIDE_CHILD, 3, GLAY_BREAK_APPEAL_AVOIDED, line3);
+  EXPECT_TRUE(glay_break_point_equal(outer, same));
+  EXPECT_FALSE(glay_break_point_equal(outer, off));
+  EXPECT_FALSE(glay_break_point_equal(outer, nullptr));
+  EXPECT_TRUE(glay_break_point_equal(nullptr, nullptr));
+  for (GLAY_BreakPoint * k : {line2, line3, same, off, outer}) glay_break_point_unref(k);
+  c.calls = 0;
+  c.fail_at = 0;
+  EXPECT_EQ(glay_break_point_create(&kCounting, Box(0), GLAY_BREAK_BEFORE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_OOM);
+  EXPECT_EQ(c.live, 0);
+}
+
+TEST(Fragment, SaysWhichOfItsBoxsFragmentsItIs) {
+  GMARK_CSS_Flow flow = Horizontal();
+  GLAY_FragmentBuilder * b = nullptr;
+  GLAY_Fragment * f = Leaf(nullptr, 1, 1);
+  GLAY_Error e{};
+  EXPECT_EQ(glay_fragment_part(f), GLAY_FRAGMENT_FIRST);
+  EXPECT_EQ(Raw(glay_fragment_consumed_block_size(f)), 0);
+  glay_fragment_unref(f);
+  ASSERT_EQ(glay_fragment_builder_create(nullptr, Box(0), &flow, &b, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_fragment_builder_set_part(b, (GLAY_FragmentPart)3, U(0), &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_REPEATED, U(1), &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_CONTINUED, U(-1), &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "part");
+  EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_REPEATED, U(0), &e), GLAY_OK);
+  EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_CONTINUED, U(40), &e), GLAY_OK);
+  ASSERT_EQ(glay_fragment_builder_finish(b, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_fragment_part(f), GLAY_FRAGMENT_CONTINUED);
+  EXPECT_EQ(Raw(glay_fragment_consumed_block_size(f)), Raw(U(40)));
+  glay_fragment_unref(f);
+}
+
+// A result keeps the best break it was given, and refuses a shortage of nothing.
+TEST(LayoutResult, KeepsWhatItSaysOfBreaks) {
+  Counter & c = Fresh();
+  GLAY_Fragment * f = Leaf(&kCounting, 1, 1);
+  GLAY_ConstraintSpace key;
+  glay_space_init(&key);
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  GLAY_LayoutOutputs out{};
+  GLAY_LayoutResult * r = nullptr;
+  GLAY_Error e{};
+  out.has_shortage = true;
+  EXPECT_EQ(glay_layout_result_create(&kCounting, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "shortage");
+  out.shortage = U(2);
+  out.tallest_unbreakable = U(-1);
+  EXPECT_EQ(glay_layout_result_create(&kCounting, f, &out, &d, &key, &r, &e), GLAY_ERR_INVALID);
+  out.tallest_unbreakable = U(9);
+  ASSERT_EQ(glay_break_point_create(&kCounting, Box(0), GLAY_BREAK_BEFORE_CHILD, 1, GLAY_BREAK_APPEAL_PERFECT, nullptr, &out.best_break, nullptr), GLAY_OK);
+  ASSERT_EQ(glay_layout_result_create(&kCounting, f, &out, &d, &key, &r, &e), GLAY_OK);
+  glay_break_point_unref(out.best_break);
+  glay_fragment_unref(f);
+  EXPECT_EQ(glay_break_point_index(glay_layout_result_outputs(r)->best_break), 1u);
+  EXPECT_EQ(Raw(glay_layout_result_outputs(r)->shortage), Raw(U(2)));
+  glay_layout_result_unref(r);
   EXPECT_EQ(c.live, 0);
 }
 
@@ -141,7 +388,7 @@ TEST(Fragment, KeepsWhatTheBuilderWasGiven) {
     GLAY_Fragment * kid = Leaf(&kCounting, 40, 10);
     ASSERT_NE(kid, nullptr);
     GLAY_BreakToken * t = nullptr;
-    ASSERT_EQ(glay_break_token_create(&kCounting, Box(0), U(10), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_OK);
+    ASSERT_EQ(MakeToken(&kCounting, Box(0), U(10), nullptr, 0, nullptr, 0, &t, nullptr), GLAY_OK);
     GMARK_CSS_Flow flow = Horizontal();
     GLAY_FragmentBuilder * b = nullptr;
     ASSERT_EQ(glay_fragment_builder_create(&kCounting, Box(2), &flow, &b, nullptr), GLAY_OK);
@@ -194,8 +441,8 @@ TEST(Fragment, OverflowIsKeptAndABreakTokenCanBeReplacedOrCleared) {
     EXPECT_EQ(glay_fragment_builder_set_overflow(b, bad, nullptr), GLAY_ERR_INVALID);
     GLAY_BreakToken * t1 = nullptr;
     GLAY_BreakToken * t2 = nullptr;
-    glay_break_token_create(&kCounting, Box(0), U(1), nullptr, 0, nullptr, 0, &t1, nullptr);
-    glay_break_token_create(&kCounting, Box(0), U(2), nullptr, 0, nullptr, 0, &t2, nullptr);
+    MakeToken(&kCounting, Box(0), U(1), nullptr, 0, nullptr, 0, &t1, nullptr);
+    MakeToken(&kCounting, Box(0), U(2), nullptr, 0, nullptr, 0, &t2, nullptr);
     glay_fragment_builder_set_break_token(b, t1);
     glay_fragment_builder_set_break_token(b, t2); // t1's reference is dropped
     glay_fragment_builder_set_break_token(b, nullptr);
@@ -238,7 +485,7 @@ TEST(Fragment, BuilderRefusesBadInputAndDiscardReleasesEverything) {
   {
     GLAY_Fragment * kid = Leaf(&kCounting, 1, 1);
     GLAY_BreakToken * t = nullptr;
-    glay_break_token_create(&kCounting, Box(0), U(0), nullptr, 0, nullptr, 0, &t, nullptr);
+    MakeToken(&kCounting, Box(0), U(0), nullptr, 0, nullptr, 0, &t, nullptr);
     ASSERT_EQ(glay_fragment_builder_create(&kCounting, nullptr, &flow, &b, nullptr), GLAY_OK);
     EXPECT_EQ(glay_fragment_builder_set_size(b, {U(-1), U(0)}, nullptr), GLAY_ERR_INVALID);
     EXPECT_EQ(glay_fragment_builder_set_size(b, {U(0), U(-1)}, nullptr), GLAY_ERR_INVALID);
@@ -342,10 +589,10 @@ TEST(BreakToken, AMillionDeepChainIsFreedOnA256KiBCStack) {
   bool ok = RunOnSmallStack(256 * 1024, [] {
     Counter & c = Fresh();
     GLAY_BreakToken * t = nullptr;
-    if (glay_break_token_create(&kCounting, Box(0), U(0), nullptr, 0, nullptr, 0, &t, nullptr) != GLAY_OK) return false;
+    if (MakeToken(&kCounting, Box(0), U(0), nullptr, 0, nullptr, 0, &t, nullptr) != GLAY_OK) return false;
     for (size_t i = 1; i < kDepth; i++) {
       GLAY_BreakToken * p = nullptr;
-      if (glay_break_token_create(&kCounting, Box(0), U(0), nullptr, 0, &t, 1, &p, nullptr) != GLAY_OK) return false;
+      if (MakeToken(&kCounting, Box(0), U(0), nullptr, 0, &t, 1, &p, nullptr) != GLAY_OK) return false;
       glay_break_token_unref(t);
       t = p;
     }
