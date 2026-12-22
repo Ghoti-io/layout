@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-abspos-baseline-size</title>
+<meta name="spec" content="css-position-3 §abspos-auto-size; css-align-3 §baseline-values">
+<meta name="assert" content="An absolutely positioned child of a grid container with no auto inset and a baseline self-alignment has its fit-content size, not the stretch fit, and is placed by its fallback alignment.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; position: relative; width: 96px; height: 80px; margin-bottom: 4px; }
+.b { display: block; }
+.g > div { position: absolute; left: 0; right: 0; height: 10px; }
+.v { writing-mode: vertical-rl; }
+.t > div { left: auto; right: auto; width: 10px; height: auto; top: 0; bottom: 0; }
+</style>
+<div class="g"><div id="a" style="justify-self: baseline">X</div></div>
+<div class="g"><div id="b" class="v" style="justify-self: baseline">X</div></div>
+<div class="g"><div id="c" style="justify-self: last baseline">X</div></div>
+<div class="g"><div id="d" class="v" style="justify-self: last baseline">X</div></div>
+<div class="g"><div id="e">X</div></div>
+<div class="g t"><div id="f" style="align-self: baseline">X</div></div>
+<div class="g t"><div id="h" style="align-self: last baseline">X</div></div>
+<div class="g b"><div id="i" class="v" style="justify-self: baseline">X</div></div>
+<div class="g b"><div id="j" style="justify-self: last baseline">X</div></div>
