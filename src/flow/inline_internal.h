@@ -147,6 +147,10 @@ typedef struct GLAY_InlineEnv {
   GLAY_Result presentation_failed;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
   GLAY_TextGroup group;
+  /* Set by the block container of a table cell alone. In a layout, where the alignment axis of its column lies, from the line-right
+     edge of its content box; `character_sides`, in a measure, receives what its lines have beside it (inline_character.c). */
+  GLAY_CharacterAxis character_axis;
+  GLAY_CharacterSides * character_sides;
   /* The inter-character columns of the paragraph being made (glay__inline_column_heights()); NULL otherwise. */
   GLAY_InlineColumns * columns;
   /* The text properties (text.c): their ids, the hyphenators of the context's patterns, and the styled tree whose

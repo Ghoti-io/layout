@@ -75,7 +75,7 @@ typedef struct GridLocal {
   bool reads_environment, reads_scrollport, reads_available, clamped;
   bool reads_captions;                /* columns have collapsed: how wide the captions need the table counts */
   size_t measured;                    /* how many cells are to be measured, */
-  bool only_across;                   /* and of those the ones across the table alone */
+  bool only_across;                   /* and of those the ones across the table, or that align a character, alone */
   size_t cell;                        /* the one being measured or laid out */
   GLAY_Unit * lengths;                /* of each cell across the table's inline axis, its own inline size; 0 for the others.
                                          Made with the first */
@@ -189,7 +189,8 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
   }
   l->measured = glay__table_columns_measured(&l->columns);
   if (glay_step_op(step) == GLAY_OP_LAYOUT && l->columns.fixed) {
-    /* No width of fixed mode is read off a cell, but one across the table has an inline size to be found. */
+    /* No width of fixed mode is read off a cell, but one across the table has an inline size to be found, and one that aligns a
+       character a place for it. */
     l->measured = l->columns.grid.cells;
     l->only_across = true;
   }
@@ -289,7 +290,8 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
 /* Ask for what is not known yet of the cells from `cell` on; `*asked` false once there is nothing. */
 static GLAY_Result measure_next(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, bool * asked,
     GLAY_Error * error) {
-  while (l->only_across && l->cell < l->measured && !across(l, l->columns.boxes.cells[l->cell])) {
+  while (l->only_across && l->cell < l->measured && !across(l, l->columns.boxes.cells[l->cell]) &&
+         !(l->columns.characters.asks && l->columns.characters.asks[l->cell])) {
     l->cell++;
   }
   *asked = l->cell < l->measured;
@@ -554,6 +556,7 @@ static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
     sp->flex_block = GLAY_FLEX_BLOCK_CONTENT;
   }
   sp->cell_borders = glay__table_cell_borders(&l->columns, l->cell);
+  sp->character_axis = glay__table_character_axis(&l->columns, l->cell);
   *glay_step_state(step) = l->pass;
   glay_step_layout(step, box, sp);
 }
@@ -1524,6 +1527,9 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     if (across(l, l->columns.boxes.cells[l->cell])) {
       const GLAY_Intrinsic sizes = {glay_measure_result_min_content(res), glay_measure_result_max_content(res)};
       return try_across(props, step, l, &sizes, error);
+    }
+    if (l->columns.characters.asks) {
+      l->columns.characters.sides[l->cell] = glay__measure_result_character_sides(res);
     }
     cell_contents(l, glay_measure_result_min_content(res), glay_measure_result_max_content(res));
     break;

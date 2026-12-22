@@ -959,7 +959,10 @@ Verdict glay__inline_read_align(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
      and `right` by the parent's direction, and `justify-all` sets `justify` on both longhands; what is left is the
      `<string>` of table character alignment. */
   if (!found && all && all->kind == GMARK_CSS_VAL_STRING) {
-    return refused("text-align: a string (character alignment in a table column)", "7.T7");
+    /* "if it is not given, it defaults to `right`", and the grammar leaves no keyword to give. What of a cell's lines stands on its
+       column's axis is moved there from the right (inline_character.c). */
+    *align = GLAYINLINE_ALIGN_RIGHT;
+    found = true;
   }
   if (!found) {
     return glay__inline_impossible("markup gave a text-align-all that is not a keyword of it or a string", "text-align-all");
@@ -4449,6 +4452,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   LineFloats lf;
   GLAY_Result r;
   memset(&lf, 0, sizeof lf);
+  memset(&room, 0, sizeof room);
   memset(out, 0, sizeof *out);
   memset(&q, 0, sizeof q);
   memset(&em, 0, sizeof em);
@@ -4534,6 +4538,18 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     const Para * fp = laid.first ? laid.first : laid.rest;
     if (fp && fp->h->layout.line_count && glay__inline_line_far(flow, &p.po, &fp->h->layout.lines[0]) != room.rtl) {
       room.rtl = !room.rtl;
+      unlay(&laid);
+      if ((r = glay__inline_lay_paragraphs(&p, twin ? &q : NULL, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+  }
+  if (env->character_axis.active) {
+    const GMARK_CSS_Computed_Style * own = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+    if ((r = glay__inline_character_shifts(env, own, flow, &laid, &room, clamped, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (room.shift_count) {
       unlay(&laid);
       if ((r = glay__inline_lay_paragraphs(&p, twin ? &q : NULL, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
         goto done;
@@ -4744,6 +4760,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   r = GLAY_OK;
 done:
+  glay__inline_character_free(a, &room);
   memset(&env->group, 0, sizeof env->group);
   for (int k = 0; k < GLAY_OVERFLOW_MARK_SLOTS; k++) {
     glay__inline_overflow_mark_release(em.marks[k][0]);
@@ -4809,6 +4826,40 @@ static double line_floats(LineSums * s, const Para * p, size_t end) {
     most = side[0] + side[1] > most ? side[0] + side[1] : most;
   }
   return most;
+}
+
+/* What a cell's text, the paragraphs `p` and with a ::first-line `q`, has to the sides of its column's alignment axis: laid with no limit,
+   where every line ends at a forced break. */
+static GLAY_Result character_sides(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, Para * p, Para * q,
+    bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  Room room;
+  Laid laid;
+  double w[2] = {0, 0};
+  size_t length;
+  GLAY_Result r;
+  if (!glay__inline_character(env, style, &length)) {
+    return GLAY_OK;
+  }
+  GLAYINLINE_Result lr = glayinline_paragraph_max_content(p->h->paragraph, &w[0]);
+  if (lr == GLAYINLINE_OK && q) {
+    lr = glayinline_paragraph_max_content(q->h->paragraph, &w[1]);
+  }
+  if (lr != GLAYINLINE_OK) {
+    GLAYINLINE_Error ie;
+    memset(&ie, 0, sizeof ie);
+    return glay__inline_to_glay(lr, &ie, error);
+  }
+  memset(&room, 0, sizeof room);
+  memset(&laid, 0, sizeof laid);
+  room.width = (w[1] > w[0] ? w[1] : w[0]) + 1 + (p->po.text_indent > 0 ? p->po.text_indent : 0);
+  room.rtl = glay__inline_far_start(flow);
+  if ((r = glay__inline_lay_paragraphs(p, q, &room, 0, &laid, error)) != GLAY_OK) {
+    return r;
+  }
+  r = glay__inline_character_sides(env, style, flow, &laid, env->character_sides, clamped, error);
+  unlay(&laid);
+  return r;
 }
 
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
@@ -4945,6 +4996,9 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       /* A multi-line initial letter's lines before its last, each on a line box of its own (letter_lines()). */
       px[k] = L->need > px[k] ? L->need : px[k];
     }
+  }
+  if (env->character_sides && (r = character_sides(env, box, flow, &p, twin ? &q : NULL, clamped, error)) != GLAY_OK) {
+    goto done;
   }
   /* design.md §2, rule 2: a measured size rounds up, so the text it was measured from fits in it. */
   if (!glay_unit_from_measure(px[0], &out->min_content, clamped) || !glay_unit_from_measure(px[1], &out->max_content, clamped)) {

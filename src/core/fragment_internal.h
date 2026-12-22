@@ -86,6 +86,15 @@ GLAY_Unit glay__measure_result_table_automatic(const GLAY_MeasureResult * result
 void glay__measure_result_set_table_captions(GLAY_MeasureResult * result, GLAY_Unit captions);
 GLAY_Unit glay__measure_result_table_captions(const GLAY_MeasureResult * result);
 
+/** How far the lines of a cell whose `text-align` is a string reach to the two sides of the alignment axis, the most any does: its
+    max-content size, split (CSS Text 4, "Character-based Alignment in a Table Column"). */
+typedef struct GLAY_CharacterSides {
+  bool aligned;           ///< False: no string, or no line of text.
+  GLAY_Unit left, right;  ///< Of the content box, line-relative. `right` may be negative.
+} GLAY_CharacterSides;
+void glay__measure_result_set_character_sides(GLAY_MeasureResult * result, GLAY_CharacterSides sides);
+GLAY_CharacterSides glay__measure_result_character_sides(const GLAY_MeasureResult * result);
+
 /** What a table in the collapsed model has between its border box and its content box, in its own flow: its halves of the
     borders at its edges, which only its grid can tell, in place of its style's borders and padding. */
 typedef struct GLAY_TableEdges {

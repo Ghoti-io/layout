@@ -77,6 +77,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"box-sizing", &p->box_sizing},
       {"table-layout", &p->table_layout},
       {"border-spacing", &p->border_spacing},
+      {"text-align-all", &p->text_align_all},
       {"caption-side", &p->caption_side},
       {"border-collapse", &p->border_collapse},
       {"alignment-baseline", &p->alignment_baseline},

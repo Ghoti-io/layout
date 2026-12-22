@@ -618,6 +618,9 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
     glay__measure_result_set_table_captions(*out, l->caption_least);
     glay__measure_result_set_table_edges(*out, l->grid_edges);
   }
+  if (r == GLAY_OK) {
+    glay__measure_result_set_character_sides(*out, l->character_sides);
+  }
   if (r == GLAY_OK && l->grid) {
     glay__measure_result_set_asks(*out, glay__subgrid_asks_ref(glay__grid_asks(l->grid)));
   }
@@ -1009,9 +1012,11 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (glay_box_anonymous(l->box)) {
       lead_read(glay_step_space(step), lead, &l->clamped);
     }
+    data->inl->character_sides = glay__box_table(glay_step_box(step))->part == GLAY_TABLE_BOX_CELL ? &l->character_sides : NULL;
     r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, l->float_sizes,
         l->float_count, lead, a, &l->acc, &l->clamped, error);
     data->inl->columns = NULL;
+    data->inl->character_sides = NULL;
     l->acc.min_content = glay_unit_max_of(l->acc.min_content, l->float_least);
     l->text_floats = l->sums_floats = false; /* (a legend measured after it is no float) */
     if (r != GLAY_OK) {

@@ -1002,7 +1002,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:hanging}", nullptr},
       {"<div id=a>X<span>Y</span></div>", "#a{dominant-baseline:mathematical}", nullptr},
-      {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7.T7)"},
+      {"<div id=a>X</div>", "#a{text-align:'.'}", nullptr},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
       {"<div id=a>X</div>", "#a{text-transform:math-auto}", nullptr},
@@ -1791,7 +1791,7 @@ TEST(Br, Display) {
 TEST(Cache, TextAndInlineEditsEqualScratch) {
   Page live("<div id=a>XX <span id=s>YY</span> ZZ</div><div id=b>Q</div>",
       std::string(kBase) + "#a{width:100px} .p{padding:0 9px} .c{text-align:center} .f{font-size:10px}"
-                           " .u{unicode-bidi:bidi-override;direction:rtl} .q{text-align:'.'} .v{writing-mode:vertical-rl}"
+                           " .u{unicode-bidi:bidi-override;direction:rtl} .q{text-autospace:punctuation} .v{writing-mode:vertical-rl}"
                            " .i{unicode-bidi:isolate;direction:rtl} .k{font-feature-settings:'kern' 0;font-variant-ligatures:none}"
                            " .t{text-transform:uppercase} .h{hyphens:auto}");
   static const char kX[] = "x1x"; // Liang's patterns: a break between any two x
@@ -1845,7 +1845,8 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
     EXPECT_EQ(std::vector<std::string>(inc.refused.features.begin() + before, inc.refused.features.end()),
         scratch.refused.features) << ed.selector << " " << (ed.cls ? ed.cls : ed.text);
     if (ed.cls && std::strcmp(ed.cls, "q") == 0) {
-      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{"text-align: a string (character alignment in a table column) (7.T7)"}));
+      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>(2, // the block's style, and that of what is in it
+          "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)")));
     }
     if (ed.cls && (std::strcmp(ed.cls, "u") == 0 || std::strcmp(ed.cls, "v") == 0 || std::strcmp(ed.cls, "i") == 0)) {
       EXPECT_EQ(scratch.refused.features, std::vector<std::string>{}) << ed.cls;

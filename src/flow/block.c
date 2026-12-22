@@ -1863,6 +1863,7 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     glay_deps_exact(deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
   }
   if (l->cell) {
+    glay_deps_exact(deps, GLAY_FIELD_CHARACTER_AXIS, glay_unit_zero());
     glay_deps_exact(deps, GLAY_FIELD_CELL_BORDERS, glay_unit_zero());
   }
   if (glay__box_abspos(glay_step_box(step))) {

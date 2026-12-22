@@ -2384,6 +2384,7 @@ struct GLAY_MeasureResult {
   GLAY_Unit table_automatic; /* a table's preferred size under `width: auto` */
   GLAY_Unit table_captions;  /* and the widest min-content contribution of its captions */
   GLAY_TableEdges table_edges;
+  GLAY_CharacterSides character_sides;
 };
 
 GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Unit min_content,
@@ -2447,6 +2448,14 @@ void glay__measure_result_set_table_edges(GLAY_MeasureResult * result, GLAY_Tabl
 
 GLAY_TableEdges glay__measure_result_table_edges(const GLAY_MeasureResult * result) {
   return result->table_edges;
+}
+
+void glay__measure_result_set_character_sides(GLAY_MeasureResult * result, GLAY_CharacterSides sides) {
+  result->character_sides = sides;
+}
+
+GLAY_CharacterSides glay__measure_result_character_sides(const GLAY_MeasureResult * result) {
+  return result->character_sides;
 }
 
 GLAY_MeasureResult * glay_measure_result_ref(GLAY_MeasureResult * result) {

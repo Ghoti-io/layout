@@ -1424,15 +1424,15 @@ TEST(Refusal, EveryDisplayOfMathMLIsBuilt) {
 
 TEST(Refusal, TheReportingFormLaysOutTheRest) {
   Page p("<div id=a>X</div><span id=s>Y</span><div id=b></div>",
-      "#a{height:20px;text-align:'.'} #s{text-autospace:punctuation} #b{height:5px}");
+      "#a{height:20px;text-autospace:punctuation} #s{text-autospace:punctuation} #b{height:5px}");
   Context cx(p, false);
   auto boxes = layout(cx, viewport());
-  // A refused property is laid out as its initial value: text-align as start and text-autospace as normal. The span's line is
+  // A refused property is laid out as its initial value: text-autospace as normal. The span's line is
   // 16px of the test font at line-height: normal, its anonymous block's.
   EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
   EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
   EXPECT_EQ(boxes[p.el("#b")].y, px(36));
-  std::vector<std::string> want = {"text-align: a string (character alignment in a table column) (7.T7)",
+  std::vector<std::string> want = {"text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)",
       "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.

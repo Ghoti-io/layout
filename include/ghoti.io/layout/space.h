@@ -380,6 +380,15 @@ typedef struct GLAY_CellBorders {
 } GLAY_CellBorders;
 
 /**
+ * @brief Where the alignment axis of a table's column lies in a cell of it whose `text-align` is a string (CSS Text 4,
+ * "Character-based Alignment in a Table Column"), as its table found it. Zeroed: none, and the cell's lines are set to the right.
+ */
+typedef struct GLAY_CharacterAxis {
+  bool active;
+  GLAY_Unit distance; ///< From the line-right edge of the cell's border box; negative past it.
+} GLAY_CharacterAxis;
+
+/**
  * @brief The line grid a box is in (CSS Line Grid 1, `line-grid`), as the block container that has it made it from its
  * own font and line height: what `line-snap` and `box-snap` move lines and boxes to. Zeroed: none.
  */
@@ -465,6 +474,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_BreakPoint * stop_at;         ///< Where the box is to break, a point in it, or NULL for where it has to. Borrowed, as `exclusions` is.
   GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
+  GLAY_CharacterAxis character_axis; ///< Where a cell's column aligns characters (zeroed: nowhere).
   GLAY_MathStretch math_stretch;     ///< What an operator is to be stretched to (zeroed: nothing).
   GLAY_FloatState float_state;       ///< With `bfc_offset`: how the box settles it.
   /**
@@ -519,6 +529,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_STRETCH_JOINED,       ///< Compared for equality.
   GLAY_FIELD_CELL_LENGTH,          ///< Compared for equality: the kind, and the value where definite.
   GLAY_FIELD_TABLE_CAPTIONS,       ///< Compared for equality.
+  GLAY_FIELD_CHARACTER_AXIS,       ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

@@ -85,6 +85,7 @@ const Sample kPages[] = {
         ".m{width:max-content}i{float:left;width:30px;height:9px}.c{clear:left}"},
     {"<div id=a><div id=b>XXXX XX XXXX</div><i></i><i class=c></i><div class=r>X</div><div><div class='r w'>X</div></div><div class=m><i></i>XX<div>X</div></div></div>",
         ".r{display:flow-root;height:12px}.w{width:90%;margin-top:3px}.m{width:max-content}i{float:left;width:30px;height:9px}.c{clear:left;width:50px}"},
+    {"<div id=a><table><tr><td id=b>XXXX XX XXXX<tr><td>X.XX<tr><td>XX</table></div>", "td{text-align:'.'}"},
     {"<div id=a><div id=b>XXXX XX XXXX</div></div><details open><summary>X</summary>XX</details>", ""},
 };
 

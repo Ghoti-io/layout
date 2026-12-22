@@ -140,6 +140,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "stretch_joined",
   "cell_length",
   "table_captions",
+  "character_axis",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -579,6 +580,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
           if (glay_unit_cmp(key->cell_borders.width[s], space->cell_borders.width[s]) != 0) {
             return false;
           }
+        }
+        break;
+      case GLAY_FIELD_CHARACTER_AXIS:
+        if (key->character_axis.active != space->character_axis.active ||
+            glay_unit_cmp(key->character_axis.distance, space->character_axis.distance) != 0) {
+          return false;
         }
         break;
       case GLAY_FIELD_LINE_GRID:

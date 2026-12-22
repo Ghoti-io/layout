@@ -193,6 +193,7 @@ typedef struct BlockLocal {
      content (GLAY_FLEX_BLOCK_CONTENT), then as tall as its rows. `align` is its `vertical-align` where `align-content`
      leaves that to it. */
   bool cell;
+  GLAY_CharacterSides character_sides; /* of a cell, measured (inline_character.c) */
   bool cell_baseline;               /* its content goes where its baseline meets the row's, the space's `baseline_shim.start` */
   GLAY_Unit cell_first;             /* and that baseline, once it is there */
   GLAY_Size cell_length;            /* its `height`, a length: what a replaced child's percentages are of, in both passes */

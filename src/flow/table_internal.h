@@ -89,6 +89,13 @@ GLAY_Result glay__table_boxes_grid(const GLAY_Allocator * allocator, const GLAY_
 /** Whether a cell holds nothing but white space that collapsed away and positioned boxes (GLAY_TableCellHeight::empty, `empty-cells`). */
 bool glay__table_cell_empty(const GLAY_Box * cell);
 
+/** The cells whose `text-align` is a string, and the axes of the columns they align in (table_character.c). Zeroed: no cell has one. */
+typedef struct GLAY_TableCharacters {
+  bool * asks;                 ///< By cell: whether it has a string and lies along the table's inline axis. NULL: none has.
+  GLAY_CharacterSides * sides; ///< By cell, as the caller measured it.
+  GLAY_CharacterSides * most;  ///< By column, from its two edges to the axis; `right` is where the axis lies.
+} GLAY_TableCharacters;
+
 /** A table's columns: its boxes, their slots and what they ask of the widths (table_columns.c). */
 typedef struct GLAY_TableColumns {
   GMARK_CSS_Flow flow;            ///< The table's own, which its cells' widths are measured along.
@@ -104,6 +111,7 @@ typedef struct GLAY_TableColumns {
   GLAY_TableColumnMeasure * measures; ///< By column, as the rest.
   GLAY_Unit * widths;
   GLAY_TableTrack * tracks;
+  GLAY_TableCharacters characters;
 } GLAY_TableColumns;
 
 /** List what is in the box `grid` and read all that the widths of its columns need, but the contents of the cells.
@@ -112,6 +120,17 @@ typedef struct GLAY_TableColumns {
 GLAY_Result glay__table_columns_read(const GLAY_Allocator * allocator, const GLAY_FlowProps * props, const GLAY_Box * grid,
     const GMARK_CSS_Flow * flow, const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error);
 void glay__table_columns_free(const GLAY_Allocator * allocator, GLAY_TableColumns * columns);
+
+/** Find the cells that align characters (GLAY_TableColumns::characters), once the table's cells and slots are known. */
+GLAY_Result glay__table_characters_read(const GLAY_Allocator * allocator, const GLAY_FlowProps * props, GLAY_TableColumns * columns,
+    GLAY_Error * error);
+void glay__table_characters_free(const GLAY_Allocator * allocator, GLAY_TableCharacters * characters);
+
+/** Find the axes from what the cells measured, and have the cells ask for the room that being on them takes. Twice does nothing more. */
+void glay__table_characters_align(GLAY_TableColumns * columns);
+
+/** What to give cell `cell` as GLAY_ConstraintSpace::character_axis when it is laid out. */
+GLAY_CharacterAxis glay__table_character_axis(const GLAY_TableColumns * columns, size_t cell);
 
 /** How many cells are to be measured: all, and in fixed mode, which reads no contents, none. */
 size_t glay__table_columns_measured(const GLAY_TableColumns * columns);

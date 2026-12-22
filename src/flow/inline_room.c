@@ -190,6 +190,16 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       }
     }
   }
+  for (size_t i = 0; *count && i < room->shift_count; i++) {
+    const LineShift * s = &room->shifts[i];
+    const double half = GLAY_UNIT_LEAST_PX / 2;
+    if (top >= s->top - half && top < s->bottom - half) {
+      const double by = s->by < segments[0].width ? s->by : segments[0].width;
+      segments[0].width -= by;
+      segments[0].start += room->upward ? by : 0;
+      break;
+    }
+  }
   *next_top = hint;
   return GLAYINLINE_OK;
 }

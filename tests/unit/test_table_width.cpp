@@ -122,7 +122,7 @@ struct Table {
         rows.push_back({0, 0});
         continue;
       }
-      GLAY_TableCellWidth cell{no_size(), false, glay_unit_zero(), glay_unit_zero(), glay_unit_zero(), false, false};
+      GLAY_TableCellWidth cell{no_size(), false, glay_unit_zero(), glay_unit_zero(), glay_unit_zero(), glay_unit_zero(), false, false};
       uint32_t span = 1;
       size_t star = word.find('*');
       if (star != std::string::npos) {
@@ -792,7 +792,7 @@ TEST(TableWidth, WhatSpansCost) {
       t.spans.push_back({span, 1});
     }
     for (size_t i = 0; i < t.spans.size(); i++) {
-      t.cells.push_back({no_size(), false, px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1), false, false});
+      t.cells.push_back({no_size(), false, px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1), glay_unit_zero(), false, false});
     }
     t.form(false);
     size_t n = 0;

@@ -715,7 +715,17 @@ typedef struct Room {
   bool started; /* the first line box has been asked for, and `first_top` is its top as layout-inline holds it */
   bool rtl;
   size_t from; /* where the paragraphs' lines begin: a multi-line initial letter's start (Letter::from), else 0 */
+  /* What lines give up at their line-right side to have their alignment character on their column's axis
+     (glay__inline_character_shifts()): the lines at block positions from `top` to `bottom`. In order; freed with
+     glay__inline_character_free(). */
+  struct LineShift * shifts;
+  size_t shift_count;
+  bool upward; /* sideways-lr, whose lines read upward: their right is where positions are low */
 } Room;
+
+typedef struct LineShift {
+  double top, bottom, by;
+} LineShift;
 
 /** The lines of a block container's inline formatting context, as layout-inline laid them out: one paragraph, or with a
     ::first-line the first line's (`first`, its one line) and the ordinary one's from where it stopped. */
@@ -1050,6 +1060,23 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
 
 /** Lay `o` (and `f`, the first line's twin, when given) out into `room` from `top`; the first line's paragraph's line ends
     at byte `stop` when that is not 0 (the block overflow ellipsis on it, glay__inline_ellipsis_make()). */
+struct GLAY_InlineEnv;
+
+/* CSS Text 4, "Character-based Alignment in a Table Column" (inline_character.c). */
+
+/** The string of `text-align` in style `s`, or NULL where it is a keyword. */
+const char * glay__inline_character(const struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, size_t * length);
+
+/** What the lines `laid` of a cell of style `s`, each as long as its text between two forced breaks, have to the two sides of the
+    alignment axis: their most in `*out`. */
+GLAY_Result glay__inline_character_sides(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,
+    const Laid * laid, GLAY_CharacterSides * out, bool * clamped, GLAY_Error * error);
+
+/** Find Room::shifts for the lines `laid`, set to the right in it. None (`shift_count` 0) where every line stands right. */
+GLAY_Result glay__inline_character_shifts(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,
+    const Laid * laid, Room * room, bool * clamped, GLAY_Error * error);
+void glay__inline_character_free(const GLAY_Allocator * a, Room * room);
+
 GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error);
 
 /** CSS Text 5 `text-fit` on the block container `cs` of the lines `laid` holds: its first line's paragraph, when it has a

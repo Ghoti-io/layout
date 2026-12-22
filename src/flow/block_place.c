@@ -1670,10 +1670,17 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   data->inl->inset.flow = &l->flow;
   data->inl->inset.inline_size = l->content_inline;
   data->inl->inset.block_size = l->inset_block;
+  if (l->cell && glay_step_space(step)->character_axis.active) {
+    const bool rtl = l->flow.direction == GMARK_CSS_DIRECTION_RTL;
+    const GLAY_Unit edges = rtl ? origin.inline_offset : glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped);
+    data->inl->character_axis.active = true;
+    data->inl->character_axis.distance = glay_unit_sub(glay_step_space(step)->character_axis.distance, edges, &l->clamped);
+  }
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats, glay_step_allocator(step),
            &io, &l->clamped, error);
   data->inl->columns = NULL;
+  memset(&data->inl->character_axis, 0, sizeof data->inl->character_axis);
   if (r != GLAY_OK) {
     return r;
   }

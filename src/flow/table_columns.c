@@ -166,12 +166,14 @@ static GLAY_Result read_size(const GLAY_FlowProps * props, const GLAY_Box * box,
 static GLAY_Result read_cell(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_CellBorders * borders, GLAY_TableCellWidth * out, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
+  const bool rtl = flow->direction == GMARK_CSS_DIRECTION_RTL;
   GLAY_Result r;
   if (glay_box_anonymous(box)) {
     out->size = automatic_size();
     memset(&border, 0, sizeof border);
     glay__take_cell_borders(borders, flow, &border);
     out->offsets = glay_unit_add(border.inline_start, border.inline_end, clamped);
+    out->line_right = rtl ? border.inline_start : border.inline_end;
     return GLAY_OK;
   }
   if ((r = glay__read_padding_border(props, style_of(box), flow, glay_unit_zero(), &padding, &border, clamped, error)) !=
@@ -181,6 +183,8 @@ static GLAY_Result read_cell(const GLAY_FlowProps * props, const GLAY_Box * box,
   glay__take_cell_borders(borders, flow, &border);
   out->offsets = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
       glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
+  out->line_right = rtl ? glay_unit_add(padding.inline_start, border.inline_start, clamped)
+                        : glay_unit_add(padding.inline_end, border.inline_end, clamped);
   out->border_box = glay__border_box(props, style_of(box));
   out->nowrap = glay__box_html(box)->nowrap;
   for (int i = 0; i < 3; i += 2) {
@@ -284,13 +288,19 @@ GLAY_Result glay__table_columns_read(const GLAY_Allocator * a, const GLAY_FlowPr
   if (b->cell_count && !(out->cells = (GLAY_TableCellWidth *)a->calloc_fn(a->ctx, b->cell_count, sizeof *out->cells))) {
     return oom(error);
   }
+  if ((r = glay__table_characters_read(a, props, out, error)) != GLAY_OK) {
+    return r;
+  }
   const size_t read = !out->fixed ? b->cell_count : out->grid.rows ? out->grid.first_cell[1] : 0;
-  for (size_t i = 0; i < read; i++) {
+  for (size_t i = 0; i < (out->characters.asks ? b->cell_count : read); i++) {
+    if (i >= read && !out->characters.asks[i]) {
+      continue;
+    }
     const GLAY_CellBorders borders = glay__table_cell_borders(out, i);
     if ((r = read_cell(props, b->cells[i], &out->flow, &borders, &out->cells[i], clamped, error)) != GLAY_OK) {
       return r;
     }
-    steps += out->grid.areas[i].columns > 1 ? out->grid.areas[i].columns : 0;
+    steps += i < read && out->grid.areas[i].columns > 1 ? out->grid.areas[i].columns : 0;
   }
   if (steps > limits->max_table_steps) {
     glay__error_set(error, GLAY_ERR_LIMIT, "The cells of a table span too many columns together", "max_table_steps");
@@ -312,6 +322,7 @@ void glay__table_columns_free(const GLAY_Allocator * a, GLAY_TableColumns * c) {
       a->free_fn(a->ctx, taken[i]);
     }
   }
+  glay__table_characters_free(a, &c->characters);
   glay__table_collapsed_free(a, &c->borders);
   glay__table_grid_free(a, &c->grid);
   glay__table_boxes_free(a, &c->boxes);
@@ -332,6 +343,7 @@ static GLAY_Result measure(const GLAY_Allocator * a, GLAY_TableColumns * c, GLAY
   if (!c->grid.columns) {
     return GLAY_OK;
   }
+  glay__table_characters_align(c);
   if (c->fixed) {
     glay__table_measure_fixed(&in, c->measures);
     return GLAY_OK;

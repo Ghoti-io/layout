@@ -519,7 +519,6 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.T1 | table boxes: the `display` values, the anonymous boxes, spans |
 | 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
 | 7.T6 | quirks, tables as items and beside floats |
-| 7.T7 | `text-align` by a string in a column |
 | 7.B1, 7.B2, 7.B3 | break tokens and forced breaks; breaks between lines, `orphans` and `widows`; choosing a break, `break-inside`, unbreakable boxes, `margin-break` |
 | 7.B4 | one box with many fragments, wherever geometry is read |
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
@@ -1953,7 +1952,8 @@ computation cannot hold (a `line-height` that is not `normal`, a number or a
 length; a `baseline-shift` that is not a keyword or a length-percentage; a
 `white-space-collapse` or `text-wrap-mode` that is not one of its keywords; a
 `text-indent` without a length-percentage; a `text-align-all` or
-`text-align-last` that is not one of its keywords, or a string for the first)
+`text-align-last` that is not one of its keywords, or a string for the first,
+which is `right` but in a table's cell: §15)
 is `GLAY_ERR_INTERNAL`, not a refusal. The content box's inline size is the
 line width; layout breaks no line and measures no advance itself.
 
@@ -4032,7 +4032,6 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- A `text-align` string, character alignment in a table column (7.T7).
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
@@ -6334,6 +6333,38 @@ Where the browsers disagree the text decides, or Chromium where it is silent:
   `min-content` and `max-content`; the text says nothing of keywords there);
 - the percentage padding of a cell whose writing mode crosses the table's counts in
   its own inline size (the text, Firefox).
+
+### Characters aligned in a column
+
+`text-align: "."` puts the first `.` of each cell of a column on one axis (CSS Text
+4, "Character-based Alignment in a Table Column"). No browser has it and
+web-platform-tests has no page on it, so every value in its tests is worked by hand.
+Each cell answers its measure with what its lines have to the two sides of the
+character's center (`inline_character.c`, `GLAY_CharacterSides`): its max-content
+size, split. `table_character.c` finds each column's axis from them and has the cells
+ask for the most to the left beside the most to the right; the cell is told how far
+the axis lies from its line-right edge (`GLAY_ConstraintSpace::character_axis`), lays
+its lines to the right, and lays them again with what each is to stand off from it
+taken from its line box. Fixed mode measures the cells that have a string, for the
+axis alone.
+
+The text leaves most of the details open, in issues of its own. What was read into it:
+
+- **The keyword is `right`.** A keyword "may be specified in conjunction with the
+  string", but the grammar has none. So a wide column has the aligned contents at its
+  right edge together, a spanning cell aligns in the rightmost of its columns, and
+  text in other boxes than cells is set to the right.
+- **What is searched** is the cell's own inline formatting context. A block in the cell
+  is a box that is no cell.
+- **A line** is the text between two forced breaks, each aligned by itself, by the first
+  instance in it. One that wraps is set to the right, and the cell's others still align.
+- **Without the character** a line is aligned as if it stood at the end in the cell's
+  own font, and its room is left empty at the right.
+- **The min-content width** knows nothing of the axis. In a column narrower than its
+  max-content width a line goes to the axis as far as its cell has room.
+- **A spanning cell** asks for its own part to the left and the column's to the right.
+- **A cell whose lines run across the table's**, or up beside lines that run down, has no
+  place on the axis.
 
 ### The rows of a table
 
