@@ -31,47 +31,25 @@
  */
 
 #include "balance.h"
+#include "share.h"
 
 #include <string.h>
 
-/* An unsigned 128-bit value: the sum of squares of lengths, and the prices of lines. */
-typedef struct Big {
-  uint64_t hi, lo;
-} Big;
+/* The sums of squares of lengths, and the prices of lines, are 128-bit (share.h). */
 
-static Big big_add(Big a, Big b) {
-  Big s;
-  s.lo = a.lo + b.lo;
-  s.hi = a.hi + b.hi + (s.lo < a.lo);
-  return s;
+static int wide_cmp(GLAY_Wide a, GLAY_Wide b) {
+  return !glay__wide_ge(a, b) ? -1 : !glay__wide_ge(b, a);
 }
 
-static Big big_sub(Big a, Big b) {
-  Big d;
-  d.lo = a.lo - b.lo;
-  d.hi = a.hi - b.hi - (a.lo < b.lo);
-  return d;
-}
-
-static int big_cmp(Big a, Big b) {
-  if (a.hi != b.hi) {
-    return a.hi < b.hi ? -1 : 1;
-  }
-  return a.lo < b.lo ? -1 : (a.lo > b.lo ? 1 : 0);
-}
-
-static Big big_half(Big a) {
-  Big h = {a.hi >> 1, (a.lo >> 1) | (a.hi << 63)};
+static GLAY_Wide wide_half(GLAY_Wide a) {
+  GLAY_Wide h;
+  h.hi = a.hi >> 1;
+  h.lo = (a.lo >> 1) | (a.hi << 63);
   return h;
 }
 
-static Big big_square(uint64_t a) {
-  uint64_t l = a & 0xffffffffu, h = a >> 32, ll = l * l, lh = l * h, hh = h * h;
-  uint64_t mid = (ll >> 32) + 2 * (lh & 0xffffffffu);
-  Big p;
-  p.lo = (mid << 32) | (ll & 0xffffffffu);
-  p.hi = hh + 2 * (lh >> 32) + (mid >> 32);
-  return p;
+static GLAY_Wide wide_square(uint64_t a) {
+  return glay__wide_mul(a, a);
 }
 
 /* One entry of the queue: the next break `k`, the best for every start up to `top`. */
@@ -90,23 +68,23 @@ typedef struct Paths {
 /* A priced solution: for each break position the cheapest cost from it to the end, its number of lines, and the furthest
    next break of a cheapest path. */
 typedef struct Solution {
-  Big * f;
+  GLAY_Wide * f;
   uint32_t * count;
   uint32_t * far_next;
 } Solution;
 
-static Big path_value(const Paths * p, const Solution * s, Big price, size_t i, size_t k) {
-  return big_add(big_add(big_square(p->p[k] - p->p[i] - p->gap), price), s->f[k]);
+static GLAY_Wide path_value(const Paths * p, const Solution * s, GLAY_Wide price, size_t i, size_t k) {
+  return glay__wide_add(glay__wide_add(wide_square(p->p[k] - p->p[i] - p->gap), price), s->f[k]);
 }
 
 /* Whether next break `j` (< `k`) is strictly better than `k` from start `i`. It is, where `k` is out of reach: that makes the
    set of starts for which it holds a run from 0 up. */
-static bool beats(const Paths * p, const Solution * s, Big price, bool most, size_t j, size_t k, size_t i) {
+static bool beats(const Paths * p, const Solution * s, GLAY_Wide price, bool most, size_t j, size_t k, size_t i) {
   int c;
   if (i < p->lim[k]) {
     return true;
   }
-  c = big_cmp(path_value(p, s, price, i, j), path_value(p, s, price, i, k));
+  c = wide_cmp(path_value(p, s, price, i, j), path_value(p, s, price, i, k));
   if (c) {
     return c < 0;
   }
@@ -114,7 +92,7 @@ static bool beats(const Paths * p, const Solution * s, Big price, bool most, siz
 }
 
 /* Solve with each line priced `price`; of equally cheap paths the fewest lines, or the most where `most`. */
-static void solve(const Paths * p, Solution * s, Big price, bool most) {
+static void solve(const Paths * p, Solution * s, GLAY_Wide price, bool most) {
   size_t head = 0, tail = 0;
   Cand * q = p->queue;
   memset(&s->f[p->m], 0, sizeof s->f[p->m]);
@@ -217,7 +195,7 @@ bool glay__balance(const GLAY_Allocator * a, size_t n, const int64_t * size, con
   unsigned shift = 0;
   uint64_t total = 0;
   bool ok = false;
-  Big lo = {0, 0}, hi = {0, 0}, one = {0, 1};
+  GLAY_Wide lo = {0, 0}, hi = {0, 0}, one = {0, 1};
   if (lines <= 1 || lines >= n) {
     for (size_t k = 0; k < lines; k++) {
       starts[k] = k;
@@ -235,10 +213,10 @@ bool glay__balance(const GLAY_Allocator * a, size_t n, const int64_t * size, con
   p = (uint64_t *)a->calloc_fn(a->ctx, n + 1, sizeof *p);
   lim = (uint32_t *)a->calloc_fn(a->ctx, n + 1, sizeof *lim);
   paths.queue = (Cand *)a->calloc_fn(a->ctx, n + 1, sizeof *paths.queue);
-  few.f = (Big *)a->calloc_fn(a->ctx, n + 1, sizeof *few.f);
+  few.f = (GLAY_Wide *)a->calloc_fn(a->ctx, n + 1, sizeof *few.f);
   few.count = (uint32_t *)a->calloc_fn(a->ctx, n + 1, sizeof *few.count);
   few.far_next = (uint32_t *)a->calloc_fn(a->ctx, n + 1, sizeof *few.far_next);
-  many.f = (Big *)a->calloc_fn(a->ctx, n + 1, sizeof *many.f);
+  many.f = (GLAY_Wide *)a->calloc_fn(a->ctx, n + 1, sizeof *many.f);
   many.count = (uint32_t *)a->calloc_fn(a->ctx, n + 1, sizeof *many.count);
   many.far_next = (uint32_t *)a->calloc_fn(a->ctx, n + 1, sizeof *many.far_next);
   if (!q || !p || !lim || !paths.queue || !few.f || !few.count || !few.far_next || !many.f || !many.count || !many.far_next) {
@@ -253,23 +231,23 @@ bool glay__balance(const GLAY_Allocator * a, size_t n, const int64_t * size, con
   }
   /* The least price at which the cheapest division has no more than `lines` lines. Start at the square of the mean length,
      which is near it, and bracket it from there. */
-  hi = big_square((total >> shift) / lines + 1);
+  hi = wide_square((total >> shift) / lines + 1);
   for (;;) {
     solve(&paths, &few, hi, false);
     if (few.count[0] <= lines) {
       break;
     }
-    lo = big_add(hi, one);
-    hi = big_add(hi, hi);
+    lo = glay__wide_add(hi, one);
+    hi = glay__wide_add(hi, hi);
   }
-  while (big_cmp(lo, hi) < 0) {
-    Big mid = big_add(lo, big_half(big_sub(hi, lo)));
+  while (wide_cmp(lo, hi) < 0) {
+    GLAY_Wide mid = glay__wide_add(lo, wide_half(glay__wide_sub(hi, lo)));
     solve(&paths, &few, mid, false);
     if (few.count[0] <= lines) {
       hi = mid;
     }
     else {
-      lo = big_add(mid, one);
+      lo = glay__wide_add(mid, one);
     }
   }
   solve(&paths, &few, hi, false);
@@ -293,7 +271,7 @@ bool glay__balance(const GLAY_Allocator * a, size_t n, const int64_t * size, con
       }
       j = few.far_next[i] < low ? few.far_next[i] : low;
       while (j > i + 1 && !(j <= paths.m && i >= lim[j] && few.count[j] <= rest && many.count[j] >= rest &&
-                                big_cmp(path_value(&paths, &few, hi, i, j), few.f[i]) == 0)) {
+                                wide_cmp(path_value(&paths, &few, hi, i, j), few.f[i]) == 0)) {
         j--;
       }
       i = j;
