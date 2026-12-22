@@ -348,3 +348,46 @@
 <div id=@w style='width:200px;display:flow-root'><div style='float:left;width:20px;height:20px'></div><table id=@t style='float:left;clear:left'><tr id=@r><td id=@a>XX XXX<td id=@b>X</table><table id=@zt style='float:right'><tr id=@zr><td id=@za>XX XXX<td id=@zb>X</table></div>	w:0+200,0+30 t:0+70,20+10 r:0+70,20+10 a:0+60,20+10 b:60+10,20+10 zt:130+70,20+10 zr:130+70,20+10 za:130+60,20+10 zb:190+10,20+10
 <div id=@w style='width:100px;display:flow-root'><div style='float:left;width:50px;height:20px'></div><table id=@t style='float:left'><tr id=@r><td id=@a>XX XXX<td id=@b>X</table></div>	w:0+100,0+30 t:0+70,20+10 r:0+70,20+10 a:0+60,20+10 b:60+10,20+10
 <div id=@w style='width:100px;position:relative'>XX<table id=@t style='display:inline-table'><tr id=@r><td id=@a>XX XXX<td id=@b>X</table><b id=@o style='position:absolute;width:3px;height:3px'></b></div>	w:0+100,0+12 t:20+70,0+10 r:20+70,0+10 a:20+60,0+10 b:80+10,0+10 o:0+3,12+3
+!body{margin:0;font:10px/10px Ahem}.t{width:300px;margin:0 0 4px}table{border-spacing:0;box-sizing:content-box}td{padding:0;vertical-align:top}i{display:block;width:20px;height:20px}b{display:block;width:20px}s{display:inline-block;width:10px;height:10px;text-decoration:none}
+# tbody vertical-rl <div @d>XX X (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-rl'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60 d:10+10,0+60
+# tbody vertical-rl XX XXX (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-rl'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60
+# tbody vertical-rl <div @d styl
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-rl'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+40,0+10 g:0+40,0+10 r:0+40,0+10 c:0+10,0+10 d:10+30,0+10
+# tbody vertical-lr <div @d>XX X (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-lr'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60 d:10+10,0+60
+# tbody vertical-lr XX XXX (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-lr'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60
+# tbody vertical-lr <div @d styl
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-lr'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+40,0+10 g:0+40,0+10 r:0+40,0+10 c:0+10,0+10 d:10+30,0+10
+# tbody no row (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;writing-mode:vertical-rl'><div id=@d>XX XXX</div></div></div>	t:0+10,0+60 g:0+10,0+60 d:0+10,0+60
+# tr vertical-rl <div @d>XX X (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-rl'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60 d:10+10,0+60
+# tr vertical-rl XX XXX (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-rl'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60
+# tr vertical-rl <div @d styl
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-rl'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+40,0+10 g:0+40,0+10 r:0+40,0+10 c:0+10,0+10 d:10+30,0+10
+# tr vertical-lr <div @d>XX X (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-lr'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60 d:10+10,0+60
+# tr vertical-lr XX XXX (Firefox)
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-lr'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+20,0+60 g:0+20,0+60 r:0+20,0+60 c:0+10,0+60
+# tr vertical-lr <div @d styl
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;writing-mode:vertical-lr'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+40,0+10 g:0+40,0+10 r:0+40,0+10 c:0+10,0+10 d:10+30,0+10
+# tr no row
+<div id=@t style='display:table;'><div id=@g style='display:table-row-group;'><div id=@d>XX XXX</div></div></div>	t:0+60,0+10 g:0+60,0+10 d:0+60,0+10
+# table vertical-rl <div @d>XX X
+<div id=@t style='display:table;writing-mode:vertical-rl'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+10,0+70 g:0+10,0+70 r:0+10,0+70 c:0+10,0+10 d:0+10,10+60
+# table vertical-rl XX XXX
+<div id=@t style='display:table;writing-mode:vertical-rl'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+10,0+70 g:0+10,0+70 r:0+10,0+70 c:0+10,0+10
+# table vertical-rl <div @d styl
+<div id=@t style='display:table;writing-mode:vertical-rl'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+30,0+20 g:0+30,0+20 r:0+30,0+20 c:0+30,0+10 d:0+30,10+10
+# table vertical-lr <div @d>XX X
+<div id=@t style='display:table;writing-mode:vertical-lr'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d>XX XXX</div></div></div></div>	t:0+10,0+70 g:0+10,0+70 r:0+10,0+70 c:0+10,0+10 d:0+10,10+60
+# table vertical-lr XX XXX
+<div id=@t style='display:table;writing-mode:vertical-lr'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div>XX XXX</div></div></div>	t:0+10,0+70 g:0+10,0+70 r:0+10,0+70 c:0+10,0+10
+# table vertical-lr <div @d styl
+<div id=@t style='display:table;writing-mode:vertical-lr'><div id=@g style='display:table-row-group;'><div id=@r style='display:table-row;'><div id=@c style='display:table-cell'>X</div><div id=@d style='width:30px'>X</div></div></div></div>	t:0+30,0+20 g:0+30,0+20 r:0+30,0+20 c:0+30,0+10 d:0+30,10+10
+# table no row
+<div id=@t style='display:table;writing-mode:vertical-rl'><div id=@g style='display:table-row-group;'><div id=@d>XX XXX</div></div></div>	t:0+10,0+60 g:0+10,0+60 d:0+10,0+60

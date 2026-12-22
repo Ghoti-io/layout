@@ -110,7 +110,7 @@ typedef struct GLAY_TableColumns {
     ::GLAY_ERR_LIMIT past `max_table_cells`, `max_table_span` or `max_table_steps`. Freed with glay__table_columns_free(),
     after a failure too. */
 GLAY_Result glay__table_columns_read(const GLAY_Allocator * allocator, const GLAY_FlowProps * props, const GLAY_Box * grid,
-    const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * flow, const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error);
 void glay__table_columns_free(const GLAY_Allocator * allocator, GLAY_TableColumns * columns);
 
 /** How many cells are to be measured: all, and in fixed mode, which reads no contents, none. */

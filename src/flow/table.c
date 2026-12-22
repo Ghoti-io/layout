@@ -154,7 +154,10 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_Box * box = glay_step_box(step);
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Unit basis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
-  GLAY_Result r = glay__table_columns_read(l->allocator, props, box, glay_step_limits(step), &l->columns, &l->clamped, error);
+  /* The root's used writing mode and direction are the principal ones, which are the space's. */
+  const GLAY_Box * wrapper = glay_box_parent(box);
+  const GMARK_CSS_Flow own = wrapper && glay__table_root(wrapper) ? space->flow : gmark_css_computed_flow(glay__block_style_of(box));
+  GLAY_Result r = glay__table_columns_read(l->allocator, props, box, &own, glay_step_limits(step), &l->columns, &l->clamped, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -186,8 +189,21 @@ static void absorb(GridLocal * l, const GLAY_Dependencies * deps) {
   l->reads_scrollport = l->reads_scrollport || glay_deps_has(deps, GLAY_FIELD_SCROLLPORT);
 }
 
+bool glay__table_root(const GLAY_Box * box) {
+  const GLAY_Box * parent = glay_box_parent(box);
+  return !parent || (!glay_box_parent(parent) && glay_box_first_child(parent) == box);
+}
+
+GMARK_CSS_Flow glay__table_cell_flow(const GLAY_Box * cell, const GMARK_CSS_Flow * table) {
+  const GLAY_Box * p = cell;
+  while (p && glay_box_anonymous(p)) {
+    p = glay_box_parent(p);
+  }
+  return p && glay__table_root(p) ? *table : gmark_css_computed_flow(glay__block_style_of(cell));
+}
+
 static bool across(const GridLocal * l, const GLAY_Box * cell) {
-  const GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(cell));
+  const GMARK_CSS_Flow flow = glay__table_cell_flow(cell, &l->columns.flow);
   return gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(&l->columns.flow, true);
 }
 
@@ -222,7 +238,7 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_Box * cell = l->columns.boxes.cells[l->cell];
   const GLAY_Allocator * a = l->allocator;
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
-  const GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(cell));
+  const GMARK_CSS_Flow flow = glay__table_cell_flow(cell, &l->columns.flow);
   GLAY_Unit room, length;
   bool needs = false;
   GLAY_Result r;

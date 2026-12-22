@@ -45,7 +45,7 @@ TEST(TablePlaces, FloatsAndLines) {
     }
     return;
   }
-  compare_file("tests/data/tables/places.txt", kSheet, false, 340);
+  compare_file("tests/data/tables/places.txt", kSheet, false, 361);
 }
 
 // Tables beside floats go below those they do not fit beside, and are as wide as what is left beside those they do.
@@ -94,6 +94,15 @@ TEST(TablePlaces, Root) {
     const std::vector<Table> one = {{"<div id=@w style='width:150px;height:20px'>XX XX XX XX</div><b id=@o style='position:absolute;left:0;top:0;width:1px;height:1px'></b>",
         std::string("w:0+150,0+20 o:") + p.at}};
     EXPECT_EQ(compare(one, sheet, false, 12), 0u) << p.sheet;
+  }
+  // Its body's writing mode is the principal one, so the root's: of all of the table, and of the anonymous cell round a block body.
+  for (const char * display : {"block", "table-cell"}) {
+    for (bool rl : {true, false}) {
+      const std::string sheet = std::string("html{display:table}body{margin:0;font:10px/10px Ahem;display:") + display +
+                                ";writing-mode:" + (rl ? "vertical-rl" : "vertical-lr") + "}";
+      const std::vector<Table> one = {{"<div id=@w style='width:150px;height:20px'>XX XX XX XX</div>XX XX", rl ? "w:10+150,0+20" : "w:0+150,0+20"}};
+      EXPECT_EQ(compare(one, sheet, false, 12), 0u) << sheet;
+    }
   }
 }
 

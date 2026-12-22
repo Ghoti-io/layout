@@ -238,11 +238,11 @@ static GLAY_Result read_mode(const GLAY_FlowProps * props, const GLAY_Box * grid
 }
 
 GLAY_Result glay__table_columns_read(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_Box * grid,
-    const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error) {
+    const GMARK_CSS_Flow * flow, const GLAY_Limits * limits, GLAY_TableColumns * out, bool * clamped, GLAY_Error * error) {
   GLAY_Result r;
   uint64_t steps = 0;
   memset(out, 0, sizeof *out);
-  out->flow = gmark_css_computed_flow(style_of(grid));
+  out->flow = *flow;
   if ((r = read_mode(props, grid, out, error)) != GLAY_OK || (r = read_spacing(props, grid, out, clamped, error)) != GLAY_OK ||
       (r = glay__table_boxes(a, grid, limits->max_table_cells, &out->boxes, error)) != GLAY_OK) {
     return r;

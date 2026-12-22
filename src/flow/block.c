@@ -578,9 +578,13 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box has no style", NULL);
   }
   /* The root's used writing mode and direction are the principal writing mode, which is the space's; an anonymous
-     block box's are its parent's used ones. */
+     block box's are its parent's used ones, but a cell's are those that its row or row group hands on, which the table that
+     lays it out does not have. */
   l->flow = gmark_css_computed_flow(style);
-  if (data->principal || (data->anonymous && !data->wrapper)) {
+  if (data->anonymous && glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) {
+    l->flow = glay__table_cell_flow(box, &space->flow);
+  }
+  else if (data->principal || (data->anonymous && !data->wrapper) || (data->wrapper && glay__table_root(box))) {
     l->flow.writing_mode = space->flow.writing_mode;
     l->flow.direction = space->flow.direction;
   }

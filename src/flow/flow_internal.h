@@ -509,6 +509,14 @@ typedef struct GLAY_TableIntrinsic {
     an anonymous one, which has its parent's style, has no width, margin, padding or border. */
 bool glay__table_wrapper(const GLAY_Box * box);
 
+/** Whether `box` is the root element's: in the initial containing block before what is in the top layer, or without one in an
+    embedded layout. */
+bool glay__table_root(const GLAY_Box * box);
+
+/** The writing mode and direction of a cell in a table of `table`: its own, or for an anonymous one what it inherits, which is
+    the table's where that comes from the root element, whose used ones are the principal ones. */
+GMARK_CSS_Flow glay__table_cell_flow(const GLAY_Box * cell, const GMARK_CSS_Flow * table);
+
 /** How much higher than its grid the wrapper is, in its own flow: its captions with their margins. */
 GLAY_Unit glay__table_captions_size(const GLAY_Fragment * wrapper, bool * clamped);
 
