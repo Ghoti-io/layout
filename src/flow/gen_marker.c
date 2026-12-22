@@ -70,6 +70,14 @@ static GLAY_Result gen_target(GLAY_Context * c, GLAY_Box ** out, GLAY_Error * er
   if (c->gen_frame != SIZE_MAX) {
     return glay__gen_inline_target(c, c->gen_frame, out, error);
   }
+  if (c->gen_part) {
+    /* The content of a part of a table is in an anonymous cell of it, and there is no cell when there is none. */
+    if (!c->gen_anon) {
+      r = glay__gen_table_gen_cell(c, &c->gen_anon, error);
+    }
+    *out = c->gen_anon;
+    return r;
+  }
   if (c->gen_flex && !c->gen_anon) {
     r = glay__gen_append_sharing(c, c->gen_box, NULL, GLAY_PSEUDO_NONE, &c->anon_mode, c->gen_style, c->gen_version, 0, &c->gen_anon, error);
   }
@@ -249,6 +257,7 @@ void glay__gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uint
   c->gen_box = box;
   c->gen_images = 0;
   c->gen_flex = c->gen_split = false;
+  c->gen_part = GLAY_TABLE_BOX_NONE;
   c->gen_anon = NULL;
   c->gen_frame = SIZE_MAX;
   c->gen_node = g->node;

@@ -669,16 +669,16 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out", GLAY_TABLE_ROLE_NONE},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
-      {"table", "display: table", "7.T1", GLAY_TABLE_ROLE_TABLE},
-      {"inline-table", "display: inline-table", "7.T1", GLAY_TABLE_ROLE_INLINE_TABLE},
-      {"table-row-group", "display: table-row-group", "7.T1", GLAY_TABLE_ROLE_ROW_GROUP},
-      {"table-header-group", "display: table-header-group", "7.T1", GLAY_TABLE_ROLE_HEADER_GROUP},
-      {"table-footer-group", "display: table-footer-group", "7.T1", GLAY_TABLE_ROLE_FOOTER_GROUP},
-      {"table-row", "display: table-row", "7.T1", GLAY_TABLE_ROLE_ROW},
-      {"table-cell", "display: table-cell", "7.T1", GLAY_TABLE_ROLE_CELL},
-      {"table-column-group", "display: table-column-group", "7.T1", GLAY_TABLE_ROLE_COLUMN_GROUP},
-      {"table-column", "display: table-column", "7.T1", GLAY_TABLE_ROLE_COLUMN},
-      {"table-caption", "display: table-caption", "7.T1", GLAY_TABLE_ROLE_CAPTION},
+      {"table", "display: table", "7.T3", GLAY_TABLE_ROLE_TABLE},
+      {"inline-table", "display: inline-table", "7.T3", GLAY_TABLE_ROLE_INLINE_TABLE},
+      {"table-row-group", "display: table-row-group", "7.T3", GLAY_TABLE_ROLE_ROW_GROUP},
+      {"table-header-group", "display: table-header-group", "7.T3", GLAY_TABLE_ROLE_HEADER_GROUP},
+      {"table-footer-group", "display: table-footer-group", "7.T3", GLAY_TABLE_ROLE_FOOTER_GROUP},
+      {"table-row", "display: table-row", "7.T3", GLAY_TABLE_ROLE_ROW},
+      {"table-cell", "display: table-cell", "7.T3", GLAY_TABLE_ROLE_CELL},
+      {"table-column-group", "display: table-column-group", "7.T3", GLAY_TABLE_ROLE_COLUMN_GROUP},
+      {"table-column", "display: table-column", "7.T3", GLAY_TABLE_ROLE_COLUMN},
+      {"table-caption", "display: table-caption", "7.T3", GLAY_TABLE_ROLE_CAPTION},
       {"math", "display: inline math", "8.7", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
   };
   const GMARK_CSS_Value * v;
@@ -863,7 +863,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
         out->feature = "display: grid-lanes (grid lanes are not implemented)";
       }
       else if (glay__is_keyword(c, "table")) {
-        out->step = "7.T1";
+        out->step = "7.T3";
         out->table = glay__is_keyword(&v->children[0], "inline") ? GLAY_TABLE_ROLE_INLINE_TABLE : GLAY_TABLE_ROLE_TABLE;
       }
       else if (glay__is_keyword(c, "math")) {

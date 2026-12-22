@@ -345,7 +345,7 @@
 {"cy", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},
 {"d", "SVG", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's"},
 {"direction", "css-writing-modes", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
-{"display", "css-display", GLAY_PROPERTY_LAYOUT, "3,6,7.T1", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "flex and grid (6); tables (7.T1)"},
+{"display", "css-display", GLAY_PROPERTY_LAYOUT, "3,6,7.T3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "flex and grid (6); tables (7.T3)"},
 {"dominant-baseline", "css-inline", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "the baseline model: each box's dominant baseline, from layout-inline's baseline tables"},
 {"dynamic-range-limit", "css-color-hdr", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"empty-cells", "css-tables", GLAY_PROPERTY_PAINT, "-", "7.PT2", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},

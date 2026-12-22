@@ -207,7 +207,7 @@ property	order	layout	6	-
 property	reading-flow	none	-	-	navigation and reading order; no geometry
 property	reading-order	none	-	-	navigation and reading order; no geometry
 property	visibility	layout	3,6,7.T5	5	collapse removes a flex line's item (6) and a table row or column (7.T5); hidden still lays out
-property	display	layout	3,6,7.T1	-	flex and grid (6); tables (7.T1)
+property	display	layout	3,6,7.T3	-	flex and grid (6); tables (7.T3)
 property	bookmark-label	none	-	-	document outline for an output format; no geometry
 property	bookmark-level	none	-	-	document outline for an output format; no geometry
 property	bookmark-state	none	-	-	document outline for an output format; no geometry

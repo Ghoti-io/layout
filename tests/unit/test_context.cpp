@@ -679,7 +679,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
-      {"content:'';display:table", "display: table (7.T1)"},
+      {"content:'';display:table", "display: table (7.T3)"},
       {"content:'';display:block;float:left", "float (7.F2)"},
   };
   for (const Case & k : cases) {
@@ -1375,19 +1375,19 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
       {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:layout(x)", "display: layout() (custom layout is not implemented) (out)"},
       {"display:inline layout(x)", "display: layout() (custom layout is not implemented) (out)"},
-      {"display:table", "display: table (7.T1)"},
-      {"display:inline-table", "display: inline-table (7.T1)"},
-      {"display:table-row-group", "display: table-row-group (7.T1)"},
-      {"display:table-header-group", "display: table-header-group (7.T1)"},
-      {"display:table-footer-group", "display: table-footer-group (7.T1)"},
-      {"display:table-row", "display: table-row (7.T1)"},
-      {"display:table-cell", "display: table-cell (7.T1)"},
-      {"display:table-column-group", "display: table-column-group (7.T1)"},
-      {"display:table-column", "display: table-column (7.T1)"},
-      {"display:table-caption", "display: table-caption (7.T1)"},
+      {"display:table", "display: table (7.T3)"},
+      {"display:inline-table", "display: inline-table (7.T3)"},
+      {"display:table-row-group", "display: table-row-group (7.T3)"},
+      {"display:table-header-group", "display: table-header-group (7.T3)"},
+      {"display:table-footer-group", "display: table-footer-group (7.T3)"},
+      {"display:table-row", "display: table-row (7.T3)"},
+      {"display:table-cell", "display: table-cell (7.T3)"},
+      {"display:table-column-group", "display: table-column-group (7.T3)"},
+      {"display:table-column", "display: table-column (7.T3)"},
+      {"display:table-caption", "display: table-caption (7.T3)"},
       {"display:run-in flex", "display: a multi-keyword value (6)"},
       {"display:run-in grid", "display: a multi-keyword value (6)"},
-      {"display:run-in table", "display: a multi-keyword value (7.T1)"},
+      {"display:run-in table", "display: a multi-keyword value (7.T3)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{") + k.declaration + "}", false, true);

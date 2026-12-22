@@ -219,6 +219,12 @@ struct GLAY_Context {
   /* prescan()'s stack: one entry per box whose children it is in. */
   struct Scan * scan;
   size_t scan_cap;
+  bool tables; /* tables make boxes (glay__context_make_tables()) */
+  /* White space among the children of the frame being walked (gen_table.c). */
+  struct TableSpace * spaces;
+  size_t space_count, space_cap;
+  bool spaces_out; /* it is being given to its box now */
+  GLAY_TableBoxPart gen_part; /* gen_box is this part of a table: its content is in an anonymous cell, gen_anon */
 
   /* A ::first-letter waiting for the first text of its element's first formatted line (CSS Pseudo 4, 3.1): its style
      (a reference; NULL for none), its element, and the frame of the block container that line is now looked for in
@@ -298,7 +304,7 @@ struct GLAY_Context {
   size_t name_count;
 };
 
-/* LEDGER_UNFLOATED: of a box that `float` and `clear` do not apply to: a flex or grid item, and an inline-level box but a `br` (a
+/* LEDGER_UNFLOATED: of a box that `float` and `clear` do not apply to: a flex or grid item, a row or cell, and an inline-level box but a `br` (a
    float is block-level, and `clear` applies to block-level boxes: CSS 2 §9.5.2). */
 enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2, LEDGER_UNFLOATED = 4 };
 
@@ -338,6 +344,7 @@ typedef struct Made {
   bool flex;       /* a flex container: the boxes in it are its items */
   bool fieldset;   /* an HTML fieldset's box, and its rendered legend (box_internal.h) */
   bool legend;
+  GLAY_TableBoxPart part; /* what it is of a table; a table's element is the WRAPPER, whose grid is made with it */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -394,6 +401,21 @@ typedef struct Frame {
   uint32_t group_anon_gen;
   int group_ifc;
   bool group_any_inline;
+  /* Tables (gen_table.c). A box that only parts of a table may be children of (a grid, a row group, a row, a column
+     group) has two frames, one on the other: its own, with `part`, and its slot, a block container's, whose box is the
+     anonymous cell open now, where everything that is no part goes. Both are of the same children, and are pushed and
+     left together. What follows is of the slot, or of a block or inline frame. */
+  GLAY_TableBoxPart part;
+  size_t base;       /* the nearest frame from this one down that is no `display: contents` element's */
+  bool slot;
+  bool cell;         /* a slot's: the anonymous cell is open, and is its box; else its box is the one it is the slot of */
+  GLAY_Box * row;    /* a slot's: the anonymous row open in the grid or the row group, or NULL */
+  GLAY_Box * grid;   /* the grid of the anonymous table open among its children, or NULL */
+  GLAY_Box * grid_row; /* and the anonymous row open in that */
+  unsigned groups;   /* a grid's frame: the table has a header group (1), a footer group (2); of its own children */
+  unsigned grid_groups; /* and of the anonymous table's */
+  bool item;         /* a child of it has made a box, or is text that is not white space */
+  bool after_part;   /* and the last such is a part of a table */
 } Frame;
 
 /** What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -437,7 +459,15 @@ typedef struct Scan {
   Kids kids;
   GLAY_Node at;
   GLAY_Pseudo at_pseudo;
+  int stage;      /* at its ::before, its kids, its ::after, or past them (glay__gen_run_mixed()) */
+  bool in_inline; /* an inline box is around the kids */
 } Scan;
+
+/** White space that waits for the box after it, on which it depends whether it makes one (gen_table.c). */
+typedef struct TableSpace {
+  GLAY_Node node;
+  GMARK_CSS_Computed_Style * style; /* of its text (a reference) */
+} TableSpace;
 
 /* ---- context.c ---- */
 
@@ -493,9 +523,40 @@ bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word);
 GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error);
 
-/** Make the box of an element or pseudo-element whose `display` is a table's or one of its parts' (gen_table.c): `display`
-    has the role. ::GLAY_OK after a refusal that was reported, and then there is no box. */
-GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
+/* ---- gen_table.c ---- */
+
+/** What the `display` of a table or one of its parts makes of an element or pseudo-element, `display->table` being its
+    role: `display->kind` and `out->part` are set. The kind stays ::GLAY_DISPLAY_REFUSED after a refusal that was
+    reported, and then there is no box. `replaced`: it is a replaced element. */
+GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool replaced,
+    const Place * place, GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
+
+/** Whether a box of `part` is laid out by its table, and what is in it are parts too: all but a cell's and a caption's. */
+static inline bool glay__gen_tabular(GLAY_TableBoxPart part) {
+  return part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_CELL && part != GLAY_TABLE_BOX_CAPTION;
+}
+
+/** Whether a box of `part` is one of a table's rows, columns, groups and cells, which are not block-level. */
+static inline bool glay__gen_table_inner(GLAY_TableBoxPart part) {
+  return part >= GLAY_TABLE_BOX_ROW_GROUP && part != GLAY_TABLE_BOX_CAPTION;
+}
+
+/** Whether a box of `part` may be a child of one of `parent`: with a cell anywhere but in a row, it cannot. */
+bool glay__gen_table_proper(GLAY_TableBoxPart parent, GLAY_TableBoxPart part);
+
+/** The mode of a box of `part`. */
+const GLAY_Mode * glay__gen_table_mode(const GLAY_Context * c, GLAY_TableBoxPart part);
+
+/** Whether frame `fi`'s children are a column group's, of which only columns make boxes. */
+bool glay__gen_table_columns_only(const GLAY_Context * c, size_t fi);
+
+/** Where the scan of the children of a frame begins (glay__gen_run_mixed()). */
+enum { SCAN_BEFORE = 0, SCAN_KIDS, SCAN_AFTER, SCAN_END };
+
+/** A box is about to be made of `n` (`pseudo`), among the children of frame `fi`: the anonymous boxes of a table that go
+    around it are opened, those it ends are closed, and the white space before it goes to its box or is dropped. For a
+    part of a table `*parent` is the box it goes into, else NULL: its frame says where, as always. */
+GLAY_Result glay__gen_table_item(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Pseudo pseudo, Made * made, GLAY_Box ** parent,
     GLAY_Error * error);
 
 /** The local name of an element of the MathML namespace; NULL for any other, and where the tree names none (gen_math.c). */
@@ -504,6 +565,42 @@ const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n);
 /** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part. */
 GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
     GLAY_Error * error);
+
+/** The same of text: `*taken` when it makes no box, or waits for the one after it. */
+GLAY_Result glay__gen_table_text(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, bool * taken, GLAY_Error * error);
+
+/** The same of the content of a `display: contents` pseudo-element. */
+GLAY_Result glay__gen_table_content(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_Error * error);
+
+/** The children of frame `fi` are at their end. */
+GLAY_Result glay__gen_table_end(GLAY_Context * c, size_t fi, GLAY_Error * error);
+
+/** Box `b` is `made`'s: what it is of its table is written in it, and a table's grid is made in it. `*in`: the box its
+    children go into. */
+GLAY_Result glay__gen_table_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const Made * made, GLAY_Box * b,
+    GLAY_Box ** in, GLAY_Error * error);
+
+/** Push the slot of frame `count - 1`, a part's (Frame::slot). */
+GLAY_Result glay__gen_table_slot(GLAY_Context * c, size_t count, GLAY_Error * error);
+
+/** The anonymous cell for the content of a pseudo-element that is the part `gen_part` of a table. */
+GLAY_Result glay__gen_table_gen_cell(GLAY_Context * c, GLAY_Box ** out, GLAY_Error * error);
+
+/** Drop the white space that waits. */
+void glay__gen_table_clear(GLAY_Context * c);
+
+/** Whether the run of children of frame `fi` that go into one anonymous cell in a part `in`, from `stage` on (from `n`,
+    with SCAN_KIDS), has a block-level box in it, by the predicate prescan() asks. Asked quietly. */
+GLAY_Result glay__gen_run_mixed(GLAY_Context * c, size_t fi, int stage, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_TableBoxPart in,
+    bool * mixed, GLAY_Error * error);
+
+/** Text node `n` as text of frame `fi` in `style`. */
+GLAY_Result glay__gen_text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error);
+
+/** Whether an element is the HTML element of a local name. */
+bool glay__gen_html_named(const GLAY_Context * c, GLAY_Node n, const char * name);
 
 /** The same of an HTML `frameset` (frameset.c). */
 GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GLAY_Error * error);

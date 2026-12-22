@@ -45,5 +45,13 @@ void glay__table_modes_init(GLAY_TableModes * modes, const GLAY_BlockModeData * 
   modes->data = *base;
   modes->wrapper = (GLAY_Mode){.name = "table wrapper", .step = glay__table_wrap_step, .ctx = &modes->data};
   modes->grid = (GLAY_Mode){.name = "table", .step = grid_step, .ctx = &modes->data};
+  modes->cell = (GLAY_Mode){.name = "table cell", .step = glay__block_step, .release = glay__block_release, .ctx = &modes->data};
+  modes->caption = modes->cell;
+  modes->caption.name = "table caption";
+  modes->anonymous_data = *base;
+  modes->anonymous_data.anonymous = true;
+  modes->anonymous_cell = modes->cell;
+  modes->anonymous_cell.name = "anonymous table cell";
+  modes->anonymous_cell.ctx = &modes->anonymous_data;
   modes->part = (GLAY_Mode){.name = "part of a table", .step = part_step, .ctx = &modes->data};
 }

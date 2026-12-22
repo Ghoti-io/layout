@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-display-no-table</title>
+<meta name="spec" content="css-tables-3 #table-structure; css-display-3 #blockify; html #button-layout; html #the-fieldset-and-legend-elements">
+<meta name="assert" content="Where a table's display makes no table box: a replaced element is a block for `table` and inline for the other nine (#a to #j); a button is an inline-block for all but `table` with its native appearance, which makes it one, and for `inline-table` alone without (#k to #o1); a part in a flex or grid container, a pseudo-element there and a rendered legend are blockified (#p to #t).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}div,fieldset{width:200px;height:40px;margin:0;padding:0;border:0;min-width:0}b{font-weight:normal}img{vertical-align:baseline}button{font:inherit;margin:0;padding:0;border:0;min-width:0}</style>
+<div>X<img id=a src=/images/png-40x20.png style="display:table">X</div>
+<div>X<img id=b src=/images/png-40x20.png style="display:inline-table">X</div>
+<div>X<img id=c src=/images/png-40x20.png style="display:table-cell">X</div>
+<div>X<img id=d src=/images/png-40x20.png style="display:table-row">X</div>
+<div>X<img id=e src=/images/png-40x20.png style="display:table-row-group">X</div>
+<div>X<img id=f src=/images/png-40x20.png style="display:table-header-group">X</div>
+<div>X<img id=g src=/images/png-40x20.png style="display:table-footer-group">X</div>
+<div>X<img id=h src=/images/png-40x20.png style="display:table-caption">X</div>
+<div>X<img id=i src=/images/png-40x20.png style="display:table-column">X</div>
+<div>X<img id=j src=/images/png-40x20.png style="display:table-column-group">X</div>
+<div>X<button id=k style="display:table">XX</button>X</div>
+<div>X<button id=l style="display:inline-table">XX</button>X</div>
+<div>X<button id=m style="display:table-cell">XX</button>X</div>
+<div>X<button id=n style="display:table-row">XX</button>X</div>
+<div>X<button id=o style="appearance:none;display:table-row">XX</button>X</div>
+<div>X<button id=o1 style="appearance:none;display:inline-table">XX</button>X</div>
+<div id=p style="display:flex"><b id=p1 style="height:10px;display:table-cell">XX</b> <b id=p2 style="height:10px;display:table-row">XXX</b></div>
+<style>#q::before,#r::before{content:"XX";display:table-cell}#r::before{display:table-caption}</style>
+<div id=q style="display:flex"><b id=q1 style="flex:1">X</b></div>
+<div id=r style="display:grid"><b id=r1>X</b></div>
+<fieldset id=s style="border:4px solid"><legend id=s1 style="display:table-cell;padding:0">XX</legend><b id=s2>X</b></fieldset>
+<fieldset id=t style="border:4px solid"><legend id=t1 style="display:table-row;padding:0">XX</legend><b id=t2>X</b></fieldset>
+<div id=z>X</div>

@@ -103,11 +103,15 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
       return GLAY_OK;
     }
   }
+  if (glay__box_table(box)->part != GLAY_TABLE_BOX_NONE) {
+    *rebuild = true; /* a table's element has two boxes, and those around a part are made of what is beside it */
+    return GLAY_OK;
+  }
   parent = glay_box_parent(box);
   /* Inline content is generated again whole: an inline box, a box in an anonymous block, and a block container with
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
-  if (glay_box_mode(box) == &c->inl.inline_mode || glay_box_mode(box) == &c->inl.atomic_mode || glay_box_mode(box) == &c->inl.atomic_flex_mode || glay_box_mode(box) == &c->inl.atomic_grid_mode ||
+  if (glay_box_mode(box) == &c->inl.inline_mode || glay__inline_atomic(&c->inl, box) ||
       (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box)) {
     /* A replaced element too: its style decides what its content is (`content`, `appearance`). */
     *rebuild = true;

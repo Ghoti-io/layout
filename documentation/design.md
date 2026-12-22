@@ -1313,7 +1313,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7.T1); `inline math` and `block math` on a MathML element, by the element (8.7 to 8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element, by the element (8.7 to 8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -5713,9 +5713,80 @@ The paint list has an item for the collapsed borders
 (`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and under what
 the cells hold.
 
-Box generation, the two boxes a table is and the modes that lay them out have
-their files (`gen_table.c`, `table_wrap.c`, `table.c`) and refuse until they are
-built.
+### The boxes of a table
+
+Box generation makes them (`gen_table.c`), and laying them out is refused by
+name until its slices are built (`table_wrap.c`, `table.c`). Until then no table
+makes a box in a layout either: `glay__context_make_tables()` turns that on, for
+the tests and for those slices.
+
+Each part's box says what it is (`GLAY_BoxTable`), with a cell's columns and
+rows and a column's or column group's columns. A table's element has two boxes of
+its style: the wrapper, an anonymous table's too, and in it the grid, then the
+captions in the order of the tree. The grid holds the row groups, rows, column
+groups and columns as the tree has them; `glay__table_boxes()` lists them in the
+order they are laid out, the header group first and the footer group last, with
+the row groups that have no rows, and `glay__table_boxes_grid()` gives their slots
+(`table_grid.h`), in memory that follows the number of cells and not their spans.
+
+**The fix-up** (CSS Tables 3, "Fixup") is written as passes over a finished tree.
+Here each child settles, as the walk meets it, which anonymous boxes are open:
+
+- among the children of a part, what may not be there goes into an anonymous
+  cell, in an anonymous row where the part is not a row, up to the next child that
+  may be there or is a cell;
+- elsewhere a part goes into an anonymous table, an inline-table in an inline box,
+  and a cell into an anonymous row of that, up to the next child that is no part;
+- white space of a text node waits for the box after it. Between two parts, or
+  between a part and either end of a part's children, it makes no box, whatever
+  `white-space` is;
+- `display: contents` is looked through, and a column group's children that are no
+  columns, and all of a column's, make no box.
+
+A part with children has two frames in the walk, its own and a slot whose box is
+the anonymous cell that is open, so that all else in the walk sees a block
+container. An anonymous cell looks ahead over its own run only, for whether it
+holds block-level boxes.
+
+The rules were taken from the text and checked in both pinned browsers on 4,000
+generated trees, each beside the same tree with its anonymous boxes written as
+elements. Firefox lays the two out alike in all but 14, where writing the boxes
+out joined two text nodes into one. Chromium differs in 67 more: it drops preserved white space at the start of a part's children beside
+inline content, and white space at the end of an inline box after an anonymous
+table. 600 of the trees are the unit test's (`tests/data/tables/fixup.txt`).
+
+What the text leaves open or the browsers do otherwise:
+
+- **Generated content.** White space in `content` is content: it makes a row and a
+  cell, as in both browsers, where the text drops an "anonymous inline box" of
+  white space. An empty string makes neither (the text and Firefox; Chromium makes
+  a cell).
+- **A pseudo-element whose content is one image** is a replaced element, and a
+  replaced element is never a part. Both browsers make the table's boxes with the
+  image in a cell, and so does this.
+- **Replaced elements:** a part is `inline`, `table` is a block and `inline-table`
+  is inline (the text, Firefox).
+- **`br` and `wbr`** are breaks whatever part they are given (Chromium).
+- **Form controls.** With its native appearance a `button` is a replaced element
+  (CSS UI 4, 7.1), so a part is an inline-block, as in both browsers. With
+  `appearance: none` a `button`, `input`, `select` or `textarea` is an inline-block for
+  `inline-table` and a block for the rest (the HTML Standard's rendering; Chromium,
+  but for a checkbox, which both browsers make a part). The automatic inline size of a
+  block-level `button` is its fit-content size ("Button layout"), as in both. A rendered legend is a block for a
+  part and a table for the other two.
+- **MathML:** an element of its namespace that is a table or a part, `mtable` or by an
+  author's `display`, never gets these boxes: it is refused before them (8.12).
+- **Items:** a table in a flex or grid container is one, a part is a block; in a
+  `-webkit-box` a part is wrapped in an anonymous table (both browsers).
+- **Spans** count where the box is what the element is: `colspan` and `rowspan` of
+  a `td` or `th` on a cell, `span` of a `col` or `colgroup` on a column or a column
+  group (both browsers).
+- **Containment** has no effect on a table or its parts but for a cell's and a
+  caption's; `content-visibility: hidden` skips what is in a caption and not what
+  is in a cell (the text, Firefox).
+
+A box with a part is made again with its parent when the display of an element
+changes; there is no cheaper path yet.
 
 ## 16. Breaking boxes across fragmentainers
 

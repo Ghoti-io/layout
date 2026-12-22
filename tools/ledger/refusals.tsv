@@ -1,6 +1,6 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
--	7.T1
+-	7.T3
 -	8.7
 ::first-letter: float	7.F5
 MathML mfrac	8.9
@@ -22,16 +22,16 @@ clear of page floats	7.Z4
 clear on a br	7.F3
 continue: discard	7.R1
 display: inline math	8.7
-display: inline-table	7.T1
-display: table	7.T1
-display: table-caption	7.T1
-display: table-cell	7.T1
-display: table-column	7.T1
-display: table-column-group	7.T1
-display: table-footer-group	7.T1
-display: table-header-group	7.T1
-display: table-row	7.T1
-display: table-row-group	7.T1
+display: inline-table	7.T3
+display: table	7.T3
+display: table-caption	7.T3
+display: table-cell	7.T3
+display: table-column	7.T3
+display: table-column-group	7.T3
+display: table-footer-group	7.T3
+display: table-header-group	7.T3
+display: table-row	7.T3
+display: table-row-group	7.T3
 float	7.F2
 float in text	7.F3
 float on a box inside a ruby box	7.F5
@@ -59,5 +59,6 @@ layout of a table with its captions	7.T5
 layout of a token of a formula	8.7
 layout of scripts	8.10
 position: running()	7.P3
+scroll buttons or a marker group of a root element that is a table	7.T3
 text-align: a string (character alignment in a table column)	7.T7
 wrap-flow	7.Z3

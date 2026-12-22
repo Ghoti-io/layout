@@ -4412,3 +4412,21 @@ grid-percent-height-kinds	w3	y	firefox	css-grid-2 #column-align: an item whose s
 grid-percent-height-kinds	w4	y	chromium	css-grid-2 #subgrid-item-contribution: a subgrid's items "participate in the sizing of its parent grid ... and are aligned to it", so they share the baseline groups of the parent's tracks; Firefox aligns the subgrid's items apart from the parent's
 grid-percent-height-kinds	x3	y	firefox	css-grid-2 #column-align: an item whose size depends on the tracks its items size "does not participate in baseline alignment"; Chromium aligns an empty one in a subgrid and not in a grid of its own
 grid-percent-height-kinds	x4	y	chromium	css-grid-2 #subgrid-item-contribution: a subgrid's items "participate in the sizing of its parent grid ... and are aligned to it", so they share the baseline groups of the parent's tracks; Firefox aligns the subgrid's items apart from the parent's
+table-display-no-table	c	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	c	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	d	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	d	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	e	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	e	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	f	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	f	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	g	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	g	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	h	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	h	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	i	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	i	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	j	x	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	j	y	firefox	css-tables-3 #table-structure: on a replaced element an internal table display is treated as `inline` (csswg-drafts 508); Chromium makes a block
+table-display-no-table	o	x	chromium	html #button-layout: a button is an inline-block where its "outer display type is 'inline'", which an internal table display does not have, and "Otherwise, behave as 'flow-root'"; Firefox makes an inline-block
+table-display-no-table	o	y	chromium	html #button-layout: a button is an inline-block where its "outer display type is 'inline'", which an internal table display does not have, and "Otherwise, behave as 'flow-root'"; Firefox makes an inline-block

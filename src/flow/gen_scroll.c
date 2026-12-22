@@ -53,7 +53,7 @@ int glay__gen_group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Styl
 
 bool glay__gen_scroll_container_made(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo owner, const Made * made) {
   return (owner == GLAY_PSEUDO_NONE || owner == GLAY_PSEUDO_DETAILS_CONTENT) && made->makes_box && !made->replaced &&
-      !(made->inline_level && !made->atomic) && glay__gen_scrolls_here(c, n, made->style);
+      !glay__gen_tabular(made->part) && !(made->inline_level && !made->atomic) && glay__gen_scrolls_here(c, n, made->style);
 }
 
 GLAY_Result glay__gen_scroll_boxes_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo owner,

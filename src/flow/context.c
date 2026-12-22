@@ -677,6 +677,7 @@ static void free_boxes(GLAY_Context * c) {
   seen_clear(c->a, &c->typo);
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
+  glay__gen_table_clear(c);
   c->fl_punct = NULL;
   c->fl_more = NULL;
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(c->viewport_data.style));
@@ -819,6 +820,8 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   }
   glay__table_modes_init(&c->table, &c->block_data[GLAY_FILL_NONE][1]);
   glay__math_modes_init(&c->math, &c->block_data[GLAY_FILL_NONE][1]);
+  c->inl.atomic_table_mode = c->table.wrapper;
+  c->inl.atomic_table_mode.name = "inline-table";
   glay__multicol_modes_init(&c->multicol, &c->block_data[GLAY_FILL_NONE][1]);
   glay__frameset_modes_init(&c->frameset, &c->block_data[GLAY_FILL_NONE][1]);
   glay__page_modes_init(&c->page, &c->block_data[GLAY_FILL_NONE][1]);
@@ -902,6 +905,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->fl_nest);
   c->a->free_fn(c->a->ctx, c->frames);
   c->a->free_fn(c->a->ctx, c->scan);
+  c->a->free_fn(c->a->ctx, c->spaces);
   c->a->free_fn(c->a->ctx, c->summary_text);
   c->a->free_fn(c->a->ctx, c->refusals);
   c->a->free_fn(c->a->ctx, c->reported);
@@ -1534,6 +1538,10 @@ static bool html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
          strcmp(got, name) == 0;
 }
 
+bool glay__gen_html_named(const GLAY_Context * c, GLAY_Node n, const char * name) {
+  return html_named(c, n, name);
+}
+
 /* Whether an element is SVG's `svg` (the tree's `element_name`; a tree without it has none). */
 static bool svg_root_element(const GLAY_Context * c, GLAY_Node n) {
   const char * ns = NULL, * name;
@@ -1798,6 +1806,28 @@ static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLA
   return GLAY_OK;
 }
 
+/* Whether an element whose display is a table's or a part's is a replaced element, asked before its other properties are
+   (element_in() asks again for what it measures, and says then what is to be said of it). */
+static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const GLAY_DisplayRead * display,
+    bool * replaced, GLAY_Error * error) {
+  bool was = c->quiet;
+  Made m;
+  GLAY_Result r = GLAY_OK;
+  memset(&m, 0, sizeof m);
+  *replaced = false;
+  c->quiet = true;
+  if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
+    m.html.size = sizeof m.html;
+    m.html.frameset_border_width = -1;
+    r = c->tree->html_rendering(c->tree->user, n, &m.html, error);
+  }
+  if (r == GLAY_OK) {
+    r = replaced_of(c, n, GLAY_PSEUDO_NONE, style, display, &m, replaced, error);
+  }
+  c->quiet = was;
+  return r;
+}
+
 /* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
    (flex.c). */
 static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_FillQuirk fill,
@@ -1920,9 +1950,15 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     r = glay__gen_math(c, n, pseudo, &display, error);
     goto done;
   }
+  if (display.kind == GLAY_DISPLAY_REFUSED && display.table != GLAY_TABLE_ROLE_NONE) {
+    bool replaced = false; /* (a pseudo-element is none: its one image is in its box, as both pinned browsers have it) */
+    if ((pseudo == GLAY_PSEUDO_NONE && (r = table_replaced(c, n, style, &display, &replaced, error)) != GLAY_OK) ||
+        (r = glay__gen_table(c, n, pseudo, style, replaced, place, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
+      goto done;
+    }
+  }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
-    r = display.table != GLAY_TABLE_ROLE_NONE ? glay__gen_table(c, n, pseudo, &display, error)
-                                              : glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);
+    r = glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);
     goto done;
   }
   if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS &&
@@ -1939,7 +1975,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       legacy_place.item = false;
       place = &legacy_place;
     }
-    else if (!place->item && !inline_level && place->parent) {
+    else if (!place->item && !inline_level && place->parent && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
       r = glay__gen_refuse(c, n, pseudo, "a block-level box inside an inline box in a -webkit-box", "6", error);
       goto done;
     }
@@ -2000,8 +2036,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     goto done;
   }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
-      display.kind != GLAY_DISPLAY_CONTENTS) {
-    /* CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
+      display.kind != GLAY_DISPLAY_CONTENTS && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
+    /* (Inlinification "has no effect on layout-internal boxes", CSS Display 3, 2.7: an anonymous inline-table goes around
+       a part of a table.) CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
        inlinifies its own in-flow children in turn (CSS Display 3, 2.7), which markup computes: no in-flow box inside a
        ruby box is block-level. One that is, is out of flow, a float or an absolutely positioned box, which make no box
        here (their steps, 7 and 4, are not built). */
@@ -2048,7 +2085,7 @@ placed:
     r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a float or an absolutely positioned box", "display");
     goto done;
   }
-  if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP && !glay__pseudo_scroll_group(pseudo)) { /* `content` replaces nothing of these */
+  if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP && !glay__pseudo_scroll_group(pseudo) && !out->part) { /* `content` replaces nothing of these */
     bool replaced = false;
     if ((r = replaced_of(c, n, pseudo, style, &display, out, &replaced, error)) != GLAY_OK) {
       goto done;
@@ -2164,23 +2201,43 @@ placed:
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && place->item) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK ||
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && place->item) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK ||
       (display.flex && (r = flex_container_check(c, n, pseudo, fill, error)) != GLAY_OK)) {
     goto done;
   }
-  overflow_check(c, n, pseudo, style, &scroll);
-  {
+  if (glay__gen_tabular(out->part) && out->part != GLAY_TABLE_BOX_WRAPPER) {
+    /* `overflow` does not apply to a table's tracks and groups, nor do the kinds of containment but style containment
+       (CSS Containment 2, 3: they have no effect on "an internal table box"). */
+    GLAY_Containment k;
+    glay__containment_read(&c->props, style, &k);
+    out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
+    if ((r = transform_check(c, n, pseudo, style, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  else {
     bool contained;
+    overflow_check(c, n, pseudo, style, &scroll);
     if ((r = containment_check(c, n, pseudo, style, false, &contained, &out->skips, &out->skip, &out->style_contain, error)) != GLAY_OK ||
         (!embedded_root && (r = transform_check(c, n, pseudo, style, error)) != GLAY_OK)) {
       goto done;
     }
     independent = independent || scroll || contained;
+    if (out->part == GLAY_TABLE_BOX_WRAPPER || out->part == GLAY_TABLE_BOX_CELL) {
+      /* Nothing with an inner display type of `table`, and no internal table box, can skip its contents: size containment
+         has no effect on it (CSS Containment 2, 3.1 and 4). */
+      GLAY_Containment k;
+      glay__containment_read(&c->props, style, &k);
+      out->skips = false;
+      memset(&out->skip, 0, sizeof out->skip);
+      out->style_contain = k.contain_style && pseudo == GLAY_PSEUDO_NONE;
+    }
   }
   /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
      above): `discard` makes the box a fragmentation container (7.R1); `collapse`, and `-webkit-legacy` on a vertical
      legacy box, a line-clamp container, which "must establish an independent formatting context". */
-  if (glay__continue_discard(&c->props, style) && (r = glay__gen_refuse(c, n, pseudo, "continue: discard", "7.R1", error)) != GLAY_OK) {
+  if (!glay__gen_tabular(out->part) && glay__continue_discard(&c->props, style) &&
+      (r = glay__gen_refuse(c, n, pseudo, "continue: discard", "7.R1", error)) != GLAY_OK) {
     goto done;
   }
   independent = independent || glay__line_clamp_container(&c->props, style);
@@ -2198,7 +2255,8 @@ placed:
   if (out->atomic) {
     out->inline_level = true;
     out->flex = display.flex;
-    out->mode = display.grid   ? &c->inl.atomic_grid_mode
+    out->mode = out->part      ? &c->inl.atomic_table_mode
+                : display.grid ? &c->inl.atomic_grid_mode
                 : display.flex ? &c->inl.atomic_flex_mode
                                : &c->inl.atomic_mode;
     out->style = style;
@@ -2216,6 +2274,7 @@ placed:
   /* A float and an absolutely positioned box establish an independent formatting context (CSS 2 §9.4.1). */
   out->flex = display.flex;
   out->mode = embedded_root ? &c->embedded_mode
+              : out->part    ? glay__gen_table_mode(c, out->part)
               : display.grid ? &c->grid_modes[fill][is_root ? 2 : 1]
               : display.flex ? &c->flex_modes[fill][is_root ? 2 : 1]
                              : &c->block_modes[fill][is_root ? 2
@@ -2363,6 +2422,7 @@ GLAY_Result glay__gen_push(GLAY_Context * c, size_t count, const Frame * frame, 
     c->frame_cap = cap;
   }
   c->frames[count] = *frame;
+  c->frames[count].base = frame->kind == FRAME_CONTENTS ? c->frames[count - 1].base : count;
   frame_place(c, count, &c->frames[count]);
   return GLAY_OK;
 }
@@ -2778,11 +2838,8 @@ GLAY_Result glay__gen_text_append(GLAY_Context * c, size_t fi, GLAY_Node n, cons
 /* A text node in frame `fi` (CSS 2 §9.2.2.1: an anonymous inline box of its parent's style). All white space that
    collapses generates nothing where nothing inline has gone into its block container yet, or between block-level boxes
    (CSS Text 3, 4.1.1 removes it at a line's start; §9.2.1.1 lets white space between blocks make no anonymous block). */
-static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
-    GLAY_Error * error);
-
 static GLAY_Result text(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Error * error) {
-  return text_styled(c, fi, n, c->frames[fi].style, error);
+  return glay__gen_text_styled(c, fi, n, c->frames[fi].style, error);
 }
 
 static GLAY_Result loose_text_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo,
@@ -2792,7 +2849,7 @@ static GLAY_Result loose_text_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseud
 static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error);
 
-static GLAY_Result text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
+GLAY_Result glay__gen_text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
     GLAY_Error * error) {
   const char * s = NULL;
   size_t len = 0;
@@ -2824,6 +2881,10 @@ static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const
 static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error) {
   GLAY_Result r;
+  bool taken = false;
+  if ((r = glay__gen_table_text(c, fi, n, style, s, len, &taken, error)) != GLAY_OK || taken) {
+    return r;
+  }
   /* The boxes it makes of the data of a text node say where in it their text is (glay_box_text_source()); the text of an
      element's own (an `img`'s alternative text, a default summary's) is no node's data. */
   if (c->tree->kind(c->tree->user, n) == GLAY_NODE_TEXT) {
@@ -2977,6 +3038,46 @@ static GLAY_Result quietly_settable(GLAY_Context * c, size_t fi, const GMARK_CSS
   return r;
 }
 
+/* Whether the content of a pseudo-element of `style` is empty strings alone. */
+static bool no_content(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.content), * list;
+  size_t n;
+  if (!v || v->kind != GMARK_CSS_VAL_LIST || !v->child_count) {
+    return false;
+  }
+  list = &v->children[0];
+  n = list->kind == GMARK_CSS_VAL_LIST ? list->child_count : 1;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = list->kind == GMARK_CSS_VAL_LIST ? &list->children[i] : list;
+    if (k->kind != GMARK_CSS_VAL_STRING || k->text.length) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Whether element `n` (`np`), among the children of a column group, makes no box there because it is no column (CSS
+   Tables 3, "Remove irrelevant boxes": "as if they were display:none"); `*descend`: it has `display: contents`, and its
+   children stand for it. Asked quietly: what is refused of a box that is never made is not said. */
+static GLAY_Result drops_in_columns(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo np, const GMARK_CSS_Flow * flow, const Place * place,
+    bool * dropped, bool * descend, GLAY_Error * error) {
+  bool was = c->quiet;
+  Place quiet = *place;
+  Made m;
+  GLAY_Result r;
+  quiet.block = SIZE_MAX;
+  c->quiet = true;
+  r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, &quiet, &m, error);
+  c->quiet = was;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  gmark_css_computed_free(m.style);
+  *descend = m.contents;
+  *dropped = !m.contents && m.part != GLAY_TABLE_BOX_COLUMN;
+  return GLAY_OK;
+}
+
 /* The ::marker, ::before or ::after of the element of frame `count - 1`: a box at the start or end of the box that frame's
    children go into (CSS Display 3, box generation). A pseudo-element's content is inline, so nothing is walked inside its
    box; its text is resolved here, with its counters (counters.c), and set when the walk ends. A block-level one with
@@ -3002,8 +3103,9 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
   GLAY_GenContent g;
   GLAY_Box * b = NULL, * ran_in = NULL; /* the last box of the run-in sequence generated in `b` */
   GMARK_CSS_Flow pf;
-  bool nonempty = false, ok = false, letter = false;
+  bool nonempty = false, ok = false, letter = false, dropped = false, descend = false;
   size_t from = 0;
+  GLAY_Box * part_parent = NULL;
   Made made;
   Place place = glay__gen_place_of(c, fi);
   Place in = place;
@@ -3016,8 +3118,23 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
   g.refuse = glay__gen_content_refuse;
   g.user = c;
   pf = glay__gen_box_flow(c, c->frames[f->block].box);
+  if (glay__gen_table_columns_only(c, fi)) {
+    if ((r = drops_in_columns(c, origin, pseudo, &pf, &place, &dropped, &descend, error)) != GLAY_OK || dropped || descend) {
+      return r; /* nothing but a column makes a box in a column group: no content of `display: contents` does */
+    }
+  }
   if ((r = glay__gen_element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
     return r;
+  }
+  if (made.contents && (c->frames[f->base].slot || c->frames[f->base].after_part)) {
+    if (no_content(c, made.style)) {
+      gmark_css_computed_free(made.style);
+      return GLAY_OK;
+    }
+    if ((r = glay__gen_table_content(c, fi, origin, pseudo, error)) != GLAY_OK) {
+      gmark_css_computed_free(made.style);
+      return r;
+    }
   }
   if (made.contents) {
     /* `display: contents` on the pseudo-element: no box, so its counter properties take no effect (CSS Lists 3, 4.4.3),
@@ -3084,6 +3201,10 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     if ((r = glay__gen_element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
       return r;
     }
+  }
+  if ((r = glay__gen_table_item(c, fi, origin, pseudo, &made, &part_parent, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
+    return r;
   }
   if (made.replaced) {
     /* Replaced by its one image (CSS Generated Content 3, 2, `<content-replacement>`): a replaced element of its own
@@ -3156,10 +3277,10 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
       }
     }
     else {
-      if (made.flex && c->fl_style && c->fl_frame == f->block) {
+      if ((made.flex || made.part == GLAY_TABLE_BOX_WRAPPER) && c->fl_style && c->fl_frame == f->block) {
         glay__gen_fl_cancel(c); /* a flex container has no first formatted line, and its ancestor's is not after it (walk_loop()) */
       }
-      parent = glay__gen_block_target(c, fi);
+      parent = part_parent ? part_parent : glay__gen_block_target(c, fi);
     }
     r = glay__gen_append(c, parent, origin, pseudo, &made, &b, error);
     /* A block container whose inline content is its text: asked quietly now, and aloud once it is known to be text. */
@@ -3180,6 +3301,9 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     return r;
   }
   c->made_box = b;
+  if (made.part && (r = glay__gen_table_box(c, origin, pseudo, &made, b, &part_parent, error)) != GLAY_OK) {
+    return r;
+  }
   if (scroll_pseudo(pseudo) && !seen_add(c->a, &c->typo, origin, 4)) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a scroll marker's element", NULL);
   }
@@ -3196,6 +3320,15 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
   if (made.flex) {
     c->gen_flex = g.runs = g.items = true;
     c->gen_split = !glay__legacy_box(&c->props, g.style);
+  }
+  if (glay__gen_tabular(made.part)) {
+    /* Its content is in an anonymous cell, made when some is found. A column has none. */
+    c->gen_part = glay__box_table(part_parent)->part;
+    c->gen_box = part_parent;
+    g.runs = g.items = true;
+    if (made.part == GLAY_TABLE_BOX_COLUMN || made.part == GLAY_TABLE_BOX_COLUMN_GROUP) {
+      g.box = NULL;
+    }
   }
   /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
      begins the first formatted line, as a block child's does (glay__gen_element()), its text then being the block's first line. */
@@ -3292,24 +3425,7 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
              : GLAY_OK;
 }
 
-/* Whether the ::before or ::after of element `at`'s box of pseudo-element `owner` (its own, or its slot) is a
-   block-level box. Asked quietly, of the predicate the walk uses. */
-static GLAY_Result pseudos_block(GLAY_Context * c, GLAY_Node at, GLAY_Pseudo owner, const GMARK_CSS_Flow * flow, const Place * place,
-    bool * mixed, GLAY_Error * error) {
-  for (int i = 0; i < 2 && !*mixed && glay__gen_pseudo_of(owner, GLAY_PSEUDO_BEFORE) != GLAY_PSEUDO_NONE; i++) {
-    Made m;
-    GLAY_Result r = glay__gen_element(c, at, glay__gen_pseudo_of(owner, i ? GLAY_PSEUDO_AFTER : GLAY_PSEUDO_BEFORE), flow, false, GLAY_FILL_NONE, place,
-        &m, error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-    *mixed = m.makes_box && !m.inline_level && !m.oof;
-    gmark_css_computed_free(m.style);
-  }
-  return GLAY_OK;
-}
-
-static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, GLAY_Error * error) {
+static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, bool in_inline, GLAY_Error * error) {
   if ((uint64_t)depth + 2 > c->limits.max_depth) {
     return glay__gen_fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
   }
@@ -3323,8 +3439,86 @@ static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, GLA
     c->scan_cap = cap;
   }
   c->scan[depth].kids = *k;
+  c->scan[depth].stage = SCAN_BEFORE;
+  c->scan[depth].in_inline = in_inline;
   kids_first(c, k, &c->scan[depth].at, &c->scan[depth].at_pseudo);
   return GLAY_OK;
+}
+
+/* The one scan under prescan() and glay__gen_run_mixed(): from the entry at the bottom of the scan's stack on, a ::before,
+   the kids, an ::after, and those of each `display: contents` element and inline box among them, until one is block-level
+   (`*mixed`) or, with `in` not NONE, is a part that ends a run of what is no part of `in` (`*ended`). A part of a table
+   is block-level through the anonymous table that goes round it; in an inline box, that is an inline-table. */
+static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Place * place, GLAY_TableBoxPart in, bool * mixed, bool * ended,
+    GLAY_Error * error) {
+  const GLAY_StyledTree * t = c->tree;
+  size_t depth = 1;
+  GLAY_Result r = GLAY_OK;
+  while (r == GLAY_OK && depth && !*mixed && !*ended) {
+    Scan * sc = &c->scan[depth - 1];
+    const bool in_inline = sc->in_inline;
+    GLAY_Node n = sc->kids.node;
+    GLAY_Pseudo np = GLAY_PSEUDO_NONE;
+    bool kid = false;
+    Made m;
+    if (sc->stage == SCAN_KIDS) {
+      n = sc->at;
+      np = sc->at_pseudo;
+      if (!n) {
+        sc->stage = SCAN_AFTER;
+        continue;
+      }
+      kids_next(c, &sc->kids, n, np, &sc->at, &sc->at_pseudo);
+      if (t->kind(t->user, n) != GLAY_NODE_ELEMENT) {
+        continue;
+      }
+      kid = true;
+    }
+    else if (sc->stage == SCAN_END) {
+      depth--;
+      continue;
+    }
+    else {
+      np = glay__gen_pseudo_of(sc->kids.pseudo, sc->stage == SCAN_BEFORE ? GLAY_PSEUDO_BEFORE : GLAY_PSEUDO_AFTER);
+      sc->stage++;
+      if (np == GLAY_PSEUDO_NONE) {
+        continue;
+      }
+    }
+    if ((r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, place, &m, error)) != GLAY_OK) {
+      break;
+    }
+    if (m.part && m.part != GLAY_TABLE_BOX_WRAPPER) {
+      gmark_css_computed_free(m.style);
+      if (!in_inline) {
+        *ended = in && (m.part == GLAY_TABLE_BOX_CELL || glay__gen_table_proper(in, m.part));
+        *mixed = !*ended;
+      }
+      continue;
+    }
+    *mixed = m.makes_box && !m.inline_level && !m.oof;
+    if (kid && !*mixed && glay__gen_scroll_container_made(c, n, np, &m)) {
+      r = glay__gen_scroll_boxes_block(c, n, np, m.style, flow, place, mixed, error);
+    }
+    gmark_css_computed_free(m.style);
+    if (r == GLAY_OK && kid && !*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
+      /* Into it: an element's pseudo-elements and its kids. */
+      Kids into;
+      if (np == GLAY_PSEUDO_NONE) {
+        into = element_kids(c, n);
+      }
+      else {
+        Kids up = element_kids(c, n);
+        into = np == GLAY_PSEUDO_DETAILS_CONTENT ? slot_kids(&up) : up;
+        into.pseudo = np;
+        into.details = false;
+      }
+      if ((r = scan_push(c, depth, &into, in_inline || m.inline_level, error)) == GLAY_OK) {
+        depth++;
+      }
+    }
+  }
+  return r;
 }
 
 /* Whether the box of `kids` (a block container of flow `flow` and style `style`) has a block-level box among its
@@ -3332,64 +3526,49 @@ static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, GLA
    inside an inline box, in the order kids_first() and kids_next() give. Asked quietly, of the predicate the walk uses. */
 static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     bool * mixed, GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
   Place place;
-  size_t depth = 0;
-  bool was = c->quiet;
-  GLAY_Result r = GLAY_OK;
+  bool was = c->quiet, ended = false;
+  GLAY_Result r;
+  memset(&place, 0, sizeof place);
   place.container = style;
-  place.parent = NULL;
   place.block = SIZE_MAX;
-  place.shifted = NULL;
-  place.ruby = false;
-  place.annotation = false;
-  place.item = false;
+  *mixed = false;
+  if ((r = scan_push(c, 0, kids, false, error)) != GLAY_OK) {
+    return r;
+  }
+  c->quiet = true;
+  r = scan(c, flow, &place, GLAY_TABLE_BOX_NONE, mixed, &ended, error);
+  c->quiet = was;
+  return r;
+}
+
+GLAY_Result glay__gen_run_mixed(GLAY_Context * c, size_t fi, int stage, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_TableBoxPart in,
+    bool * mixed, GLAY_Error * error) {
+  GMARK_CSS_Flow pf = glay__gen_box_flow(c, c->frames[c->frames[fi].block].box);
+  Place place = glay__gen_place_of(c, fi);
+  bool was = c->quiet, ended = false;
+  GLAY_Result r = GLAY_OK;
+  place.block = SIZE_MAX;
   *mixed = false;
   c->quiet = true;
-  r = pseudos_block(c, kids->node, kids->pseudo, flow, &place, mixed, error);
-  if (r == GLAY_OK && !*mixed && (r = scan_push(c, depth, kids, error)) == GLAY_OK) {
-    depth = 1;
-  }
-  while (r == GLAY_OK && depth && !*mixed) {
-    Scan * sc = &c->scan[depth - 1];
-    GLAY_Node n = sc->at;
-    GLAY_Pseudo np = sc->at_pseudo;
-    Made m;
-    if (!n) {
-      depth--;
-      continue;
-    }
-    kids_next(c, &sc->kids, n, np, &sc->at, &sc->at_pseudo);
-    if (t->kind(t->user, n) != GLAY_NODE_ELEMENT) {
-      continue;
-    }
-    if ((r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
+  for (size_t j = fi; r == GLAY_OK; j--) {
+    Kids kids = frame_kids(&c->frames[j]);
+    if ((r = scan_push(c, 0, &kids, false, error)) != GLAY_OK) {
       break;
     }
-    *mixed = m.makes_box && !m.inline_level && !m.oof;
-    if (!*mixed && glay__gen_scroll_container_made(c, n, np, &m)) {
-      r = glay__gen_scroll_boxes_block(c, n, np, m.style, flow, &place, mixed, error);
+    if (stage != SCAN_BEFORE) {
+      c->scan[0].at = n;
+      c->scan[0].at_pseudo = pseudo;
+      c->scan[0].stage = stage;
     }
-    gmark_css_computed_free(m.style);
-    if (r == GLAY_OK && !*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
-      /* Into it: an element's pseudo-elements, then its kids. */
-      Kids in;
-      if ((r = pseudos_block(c, n, np, flow, &place, mixed, error)) != GLAY_OK) {
-        break;
-      }
-      if (np == GLAY_PSEUDO_NONE) {
-        in = element_kids(c, n);
-      }
-      else {
-        Kids up = element_kids(c, n);
-        in = np == GLAY_PSEUDO_DETAILS_CONTENT ? slot_kids(&up) : up;
-        in.pseudo = np;
-        in.details = false;
-      }
-      if (!*mixed && (r = scan_push(c, depth, &in, error)) == GLAY_OK) {
-        depth++;
-      }
+    r = scan(c, &pf, &place, in, mixed, &ended, error);
+    if (r != GLAY_OK || *mixed || ended || c->frames[j].kind != FRAME_CONTENTS) {
+      break;
     }
+    /* On after the `display: contents` element. */
+    kids = frame_kids(&c->frames[j - 1]);
+    kids_next(c, &kids, c->frames[j].node, c->frames[j].pseudo, &n, &pseudo);
+    stage = SCAN_KIDS;
   }
   c->quiet = was;
   return r;
@@ -3589,7 +3768,7 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
   for (size_t i = 0; i < k && r == GLAY_OK; i++) {
     size_t at = count;
     if (styles[i]) {
-      r = text_styled(c, count - 1, list[i], styles[i], error);
+      r = glay__gen_text_styled(c, count - 1, list[i], styles[i], error);
       continue;
     }
     if (before[i] != GLAY_PSEUDO_NONE) {
@@ -3795,6 +3974,14 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           (r = generated(c, count, glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER), error)) != GLAY_OK) {
         goto fail;
       }
+      if ((r = glay__gen_table_end(c, fi, error)) != GLAY_OK) {
+        goto fail;
+      }
+      if (c->frames[fi].slot) {
+        /* A part's slot and the part are left together (Frame::slot). */
+        count--;
+        fi--;
+      }
       f = &c->frames[fi];
       if (f->kind == FRAME_INLINE && f->split &&
           (f->gen != c->frames[f->block].anon_gen || !c->frames[f->block].anon)) {
@@ -3860,8 +4047,23 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       GMARK_CSS_Flow pf = glay__gen_box_flow(c, c->frames[f->block].box);
       Place place = glay__gen_place_of(c, fi);
       bool deferred = false;
+      GLAY_Box * part_parent = NULL;
+      if (glay__gen_table_columns_only(c, fi)) {
+        bool dropped = false, descend = false;
+        if ((r = drops_in_columns(c, n, np, &pf, &place, &dropped, &descend, error)) != GLAY_OK) {
+          goto fail;
+        }
+        if (dropped) {
+          WALK_NEXT(n, np);
+          break;
+        }
+      }
       if ((r = glay__gen_element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place,
                &made, error)) != GLAY_OK) {
+        goto fail;
+      }
+      if ((r = glay__gen_table_item(c, fi, n, np, &made, &part_parent, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
         goto fail;
       }
       if (made.br) {
@@ -4010,6 +4212,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         r = glay__gen_fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
         goto fail;
       }
+      const bool tabular = glay__gen_tabular(made.part);
       fr.scroller = glay__gen_scroll_container_made(c, n, np, &made);
       if (fr.scroller) {
         /* The boxes before it: a group that precedes it, then its buttons (CSS Overflow 5). */
@@ -4041,7 +4244,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           fr.block = count;
           pf = glay__gen_box_flow(c, b);
           fr.flex = fr.mixed = made.flex; /* an inline-flex container's text is in anonymous items */
-          if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          if (!made.skips && !fr.flex && !tabular && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -4069,14 +4272,14 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         pf = glay__gen_box_flow(c, b);
         kids = frame_kids(&fr);
         fr.flex = fr.mixed = made.flex; /* a flex container's text is in anonymous items */
-        if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+        if (!made.skips && !fr.flex && !tabular && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
           glay__gen_fl_resume(c, fr.fl_saved);
           goto fail;
         }
       }
       else {
-        if (made.flex && c->fl_style && c->fl_frame == f->block) {
-          /* A flex container takes no part in the block formatting context its ancestor's first line is in. */
+        if ((made.flex || made.part == GLAY_TABLE_BOX_WRAPPER) && c->fl_style && c->fl_frame == f->block) {
+          /* A flex container or a table takes no part in the block formatting context its ancestor's first line is in. */
           glay__gen_fl_cancel(c);
         }
         if (!made.legend && c->fl_style && c->fl_frame == f->block) {
@@ -4093,7 +4296,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           gmark_css_computed_free(made.style);
           goto fail;
         }
-        if ((r = glay__gen_append(c, made.legend ? c->frames[f->block].box : glay__gen_block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
+        if ((r = glay__gen_append(c, part_parent ? part_parent : made.legend ? c->frames[f->block].box : glay__gen_block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
           glay__gen_fl_resume(c, fr.fl_saved);
           goto fail;
         }
@@ -4103,7 +4306,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         {
           Kids kids = frame_kids(&fr);
           fr.flex = fr.mixed = made.flex; /* a flex container's text is in anonymous items */
-          if (!made.skips && !fr.flex && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
+          if (!made.skips && !fr.flex && !tabular && (r = prescan(c, &kids, made.style, &pf, &fr.mixed, error)) != GLAY_OK) {
             goto fail;
           }
         }
@@ -4131,14 +4334,28 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         bh.button = np == GLAY_PSEUDO_NONE && html_named(c, n, "button");
         glay__box_set_html(b, &bh);
       }
+      if (made.part) {
+        if ((r = glay__gen_table_box(c, n, np, &made, b, &fr.box, error)) != GLAY_OK) {
+          glay__gen_fl_resume(c, fr.fl_saved);
+          goto fail;
+        }
+        fr.part = glay__box_table(fr.box)->part;
+        fr.skips = fr.skips || fr.part == GLAY_TABLE_BOX_COLUMN; /* what is in a column makes no box */
+      }
       if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
       }
       count++;
+      if (tabular && !fr.skips) {
+        if ((r = glay__gen_table_slot(c, count, error)) != GLAY_OK) {
+          goto fail;
+        }
+        count++;
+      }
       /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. Its slot
          has the slot's. */
-      if ((fr.kind == FRAME_BLOCK && !fr.skips && !fr.flex && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && !fr.flex && !tabular && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
               (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
@@ -4201,6 +4418,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   size_t count = 0;
   Frame fr;
   GLAY_Result r;
+  const bool tabular = glay__gen_tabular(root_made->part);
   c->runin_count = 0;
   c->runin_target = c->runin_emitting = NULL;
   c->runin_target_pseudo = GLAY_PSEUDO_NONE;
@@ -4218,14 +4436,22 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     Kids kids = frame_kids(&fr);
     fr.flex = fr.mixed = root_made->flex;
     fr.legacy = fr.flex && glay__legacy_box(&c->props, fr.style);
-    if ((!fr.skips && !fr.flex && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
-        (!fr.skips && !fr.mixed && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
+    if ((root_made->part && (r = glay__gen_table_box(c, root, GLAY_PSEUDO_NONE, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
+        (!fr.skips && !fr.flex && !tabular && (r = prescan(c, &kids, fr.style, &c->icb_flow, &fr.mixed, error)) != GLAY_OK) ||
+        (!fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
         (r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
       return r;
     }
   }
   count = 1;
+  if (tabular) {
+    c->frames[0].part = GLAY_TABLE_BOX_GRID;
+    if ((r = glay__gen_table_slot(c, count, error)) != GLAY_OK) {
+      return r;
+    }
+    count++;
+  }
   c->frames[0].scroller = !c->embedded || glay__gen_scrolls_here(c, root, fr.style);
   if (c->frames[0].scroller) {
     /* The root's group and buttons are its own children: a group before its content, the buttons after that, and a
@@ -4241,10 +4467,15 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     if ((r = glay__gen_scroll_buttons(c, count, root, GLAY_PSEUDO_NONE, fr.style, error)) != GLAY_OK) {
       return r;
     }
+    if (tabular && c->frames[1].cell &&
+        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T3",
+             error)) != GLAY_OK) {
+      return r; /* they are the viewport's, and have no place among the parts of a table */
+    }
   }
   if ((root_made->top &&
           (r = glay__gen_generated_for(c, count, root, fr.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) ||
-      (!fr.skips && !fr.flex && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
+      (!fr.skips && !fr.flex && !tabular && (r = block_pseudos(c, 0, error)) != GLAY_OK) || (r = enter(c, count, error)) != GLAY_OK) {
     glay__gen_fl_cancel(c);
     gmark_css_computed_free(c->frames[0].contents);
     return r;
