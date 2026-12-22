@@ -4128,6 +4128,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         memset(&bh, 0, sizeof bh);
         bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
         bh.vertical_marquee = made.html.vertical_marquee;
+        bh.button = np == GLAY_PSEUDO_NONE && html_named(c, n, "button");
         glay__box_set_html(b, &bh);
       }
       if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {

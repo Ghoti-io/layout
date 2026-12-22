@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>button-block-width</title>
+<meta name="spec" content="html #button-layout">
+<meta name="assert" content="The automatic inline size of a block-level button is its fit-content size, whatever its appearance (#a to #e); a definite one, a minimum and a grid button's are as any box's (#f to #h), and auto margins center the button (#i).">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}div{width:100px}button{font:inherit;display:block;margin:0;padding:0;border:0;min-width:0}</style>
+<div><button id=a>XX</button></div>
+<div><button id=b style="appearance:none">XX</button></div>
+<div><button id=c>XXXXXX XXXXXX XX</button></div>
+<div><button id=d style="display:flow-root;border:2px solid;padding:0 3px;margin:0 7px">XX XX</button></div>
+<div style="direction:rtl"><button id=e>XX</button></div>
+<div><button id=f style="width:50%">XX</button></div>
+<div><button id=g style="min-width:40px">XX</button></div>
+<div><button id=h style="display:grid"><span id=h1>XX</span></button></div>
+<div><button id=i style="margin:0 auto">XX</button></div>
+<div id=z>X</div>

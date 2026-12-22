@@ -278,6 +278,7 @@ typedef struct GLAY_BoxHtml {
                               align of its own: what an over-constrained box is aligned by (block_place.c) */
   bool middle_on_baseline; /* its margin box's vertical middle is its baseline */
   bool vertical_marquee;   /* its automatic block size is 200px */
+  bool button;             /* a `button`: its automatic inline size is its fit-content size, as in no other block box */
 } GLAY_BoxHtml;
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html);

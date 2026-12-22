@@ -395,8 +395,8 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       return r;
     }
   }
-  /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13). */
-  fit = fit || l->on_legend;
+  /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
+  fit = fit || l->on_legend || glay__box_html(l->child)->button;
   if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit,
            l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
