@@ -589,6 +589,12 @@ static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_SCROLL_MARKER_GROUP || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
 }
 
+/** Whether the box of an element's pseudo-element goes beside the element's, and not in it: a marker group's or a scroll button's. */
+static inline bool glay__pseudo_beside(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_SCROLL_MARKER_GROUP ||
+         (pseudo >= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END);
+}
+
 /** Whether a pseudo-element is a ::marker: a list item's (an element, a details' slot or its default summary), or a list item ::before's or ::after's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER ||

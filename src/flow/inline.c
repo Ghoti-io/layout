@@ -1582,7 +1582,8 @@ static GLAY_Result contents_open(Build * b, GLAY_Node node, GLAY_Pseudo pseudo, 
 /* The `display: contents` elements box `k` is in inside the nearest box it is in that has a node (CSS Display 3, 2.5: in
    the flat tree, between its node and that box's), from the innermost: how many, and the `want`th of them in `out`.
    A `display: contents` pseudo-element's text run is in that pseudo-element, and a pseudo-element's box in its
-   originating element. SIZE_MAX: not known (an anonymous box, or one in a pseudo-element's box), which changes none. */
+   originating element, but for a marker group's and a scroll button's, which go beside their scroll container's (CSS Overflow 5).
+   SIZE_MAX: not known (an anonymous box, or one in a pseudo-element's box), which changes none. */
 static size_t contents_chain(const Build * b, const GLAY_Box * k, size_t want, GLAY_Node * out, GLAY_Pseudo * out_pseudo) {
   const GLAY_StyledTree * t = b->env->tree;
   const GLAY_Box * up = glay_box_parent(k);
@@ -1602,6 +1603,9 @@ static size_t contents_chain(const Build * b, const GLAY_Box * k, size_t want, G
         *out_pseudo = glay_box_pseudo(k);
       }
       count++;
+    }
+    else if (glay__pseudo_beside(glay_box_pseudo(k))) {
+      n = t->parent(t->user, n);
     }
   }
   else if (!(glay__inline_text(b->env, k) && t->kind(t->user, n) == GLAY_NODE_ELEMENT)) {

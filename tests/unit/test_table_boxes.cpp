@@ -559,6 +559,24 @@ TEST(TableBoxes, BoxesBesideAScrollContainerAreInlinified) {
   }
 }
 
+// Such a box is beside its scroll container in a line too, and in none of its white space: the container is no `display:
+// contents` element around it.
+TEST(TableBoxes, ABoxBesideAScrollContainerIsNotInItsWhiteSpace) {
+  for (const char * space : {"normal", "pre", "pre-wrap", "pre-line", "break-spaces"}) {
+    for (const char * group : {"none", "before", "after"}) {
+      for (const char * display : {"inline", "inline-block", "ruby-base", "ruby-text"}) {
+        const std::string sheet = std::string("#S{display:inline-block;overflow:auto;height:10px;white-space:") + space +
+            ";scroll-marker-group:" + group + "}#S::scroll-button(down){content:'v';display:" + display + "}";
+        for (const char * body : {"<ruby>x<x-y id=S>a</x-y>y<rt>t</rt></ruby>", "<ruby><rb>x<x-y id=S>a</x-y>y</rb><rt>t</rt></ruby>",
+                 "x<x-y id=S>a</x-y>y", "x<x-y style='display:contents;white-space:pre'><x-y id=S>a</x-y></x-y>y"}) {
+          Page page(body, sheet, false, true);
+          EXPECT_EQ(Boxes(page).result, GLAY_OK) << space << " " << group << " " << display << " " << body;
+        }
+      }
+    }
+  }
+}
+
 // A formula's boxes are inlinified through a `math` that is an inline box, which markup does not take it through (both
 // pinned browsers).
 TEST(TableBoxes, AFormulaInAnInlineMathInARuby) {
