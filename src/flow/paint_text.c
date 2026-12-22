@@ -104,7 +104,7 @@ bool glay_text_run(const GLAY_Fragment * fragment, size_t index, GLAY_TextRun * 
   out->index = index;
   out->run = v.run;
   out->kind = (GLAY_TextRunKind)v.kind;
-  out->box = v.box;
+  out->box = v.kind == GLAY_INLINE_SPAN_HYPHEN ? NULL : v.box;
   out->style = v.style ? (const void *)v.style : style_of(v.box, lv.first_line);
   out->zoom = zoom_of(out->style);
   out->span_start = v.span_start;

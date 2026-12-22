@@ -322,6 +322,48 @@ TEST(PaintText, DisplacementIsTheSumOfEveryRelativeBoxAroundTheRun) {
   }
 }
 
+// A hyphen stands for no text of a box, and is in the style of the text its hyphenation point is in, wherever in the line it stands.
+TEST(PaintText, AHyphenHasTheStyleOfTheTextItsPointIsIn) {
+  static const char * const kPages[] = {
+      "<div id=d>XX<span id=s>XX&shy;</span>XX</div>",
+      "<div id=d>XXXX<span id=s>&shy;</span>XX</div>",
+      "<div id=d style=\"direction:rtl;unicode-bidi:bidi-override\">XX<span id=s>XX&shy;</span>XX</div>",
+  };
+  for (const char * html : kPages) {
+    SCOPED_TRACE(html);
+    Page p(html, std::string(kBase) + "div{width:55px}");
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    size_t seen = 0;
+    const void * other = glay_box_style(d.texts().front()->box);   // the text of the div
+    const void * of_span = nullptr, * hyphen = nullptr;
+    for (const GLAY_PaintItem * it : d.texts()) {
+      GLAY_LineText lt;
+      ASSERT_TRUE(glay_fragment_line_text(it->fragment, &lt));
+      for (size_t j = 0; j < lt.run_count; j++) {
+        GLAY_TextRun run;
+        ASSERT_TRUE(glay_text_run(it->fragment, j, &run));
+        if (run.box && box_text(run.box) == "XX\xC2\xAD") {
+          of_span = run.style;
+        }
+        if (run.kind != GLAY_TEXT_RUN_HYPHEN) {
+          continue;
+        }
+        seen++;
+        EXPECT_EQ(run.box, nullptr);
+        ASSERT_NE(run.style, nullptr);
+        EXPECT_NE(run.style, other);
+        hyphen = run.style;
+      }
+    }
+    EXPECT_EQ(seen, 1u);
+    if (of_span) {
+      EXPECT_EQ(hyphen, of_span);
+    }
+  }
+}
+
 // A line's runs hold every text-bearing box once, and `text-overflow` and sticky positioning move nothing here.
 TEST(PaintText, TextOverflowMovesNothing) {
   Page p("<div id=d>AAAAAAAAAA</div>",

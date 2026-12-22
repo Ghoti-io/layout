@@ -314,7 +314,12 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
     out->kind = GLAY_INLINE_SPAN_TRUNCATION;
   }
   else if (run->hyphen) {
+    /* The box whose text it ends: the one its hyphenation point is in. */
     out->kind = GLAY_INLINE_SPAN_HYPHEN;
+    if (run->span < h->meta_count) {
+      out->box = h->meta[run->span].box;
+      out->style = h->meta[run->span].style;
+    }
   }
   else if (run->span < h->meta_count) {
     out->kind = (GLAY_InlineSpanKind)h->meta[run->span].kind;

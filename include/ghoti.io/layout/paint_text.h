@@ -140,7 +140,8 @@ typedef struct GLAY_TextRun {
   const GLAY_Box * box;
   /**
    * The style its text is drawn in (a `GMARK_CSS_Computed_Style`): the box's, or on a first-line paragraph (::GLAY_LineText::first_line)
-   * its style there, which inherits from the `::first-line`. NULL for a run with no box.
+   * its style there, which inherits from the `::first-line`. A hyphen's is that of the text its hyphenation point is in.
+   * NULL for any other run with no box.
    */
   const void * style;
   double zoom;               ///< The style's effective zoom (gmark_css_computed_effective_zoom()); 1 for no style.
