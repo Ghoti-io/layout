@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-rounding</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="Tracks whose exact lengths are no whole layout units.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols="*,*,*"><frame id=a0><frame id=a1><frame id=a2></frameset>
+<frameset id=b cols="700,600,500"><frame id=b0><frame id=b1><frame id=b2></frameset>
+<frameset id=c cols="1*,2*,4*"><frame id=c0><frame id=c1><frame id=c2></frameset>
+<frameset id=d cols="33.3%,*"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="33%,33%,34%"><frame id=e0><frame id=e1><frame id=e2></frameset>
+<frameset id=f cols="*,*,*,*,*,*,*"><frame id=f0><frame id=f1><frame id=f2><frame id=f3><frame id=f4><frame id=f5><frame id=f6></frameset>
+<frameset id=g cols="60%,60%,60%"><frame id=g0><frame id=g1><frame id=g2></frameset>
+<frameset id=h cols="3,*,*"><frame id=h0><frame id=h1><frame id=h2></frameset>
+</frameset>
+</html>

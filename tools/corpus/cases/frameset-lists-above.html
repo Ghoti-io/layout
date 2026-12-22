@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-above</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="Where absolute lengths ask for more than the space they are scaled into it, and percentages into what those leave.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols="960,960"><frame id=a0><frame id=a1></frameset>
+<frameset id=b cols="1500,500,560"><frame id=b0><frame id=b1><frame id=b2></frameset>
+<frameset id=c cols="80%,80%"><frame id=c0><frame id=c1></frameset>
+<frameset id=d cols="1280,50%"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="640,60%,60%"><frame id=e0><frame id=e1><frame id=e2></frameset>
+<frameset id=f cols="640,60%,60%,*"><frame id=f0><frame id=f1><frame id=f2><frame id=f3></frameset>
+<frameset id=g cols="2000,3*"><frame id=g0><frame id=g1></frameset>
+<frameset id=h cols="75%,75%,50%"><frame id=h0><frame id=h1><frame id=h2></frameset>
+</frameset>
+</html>

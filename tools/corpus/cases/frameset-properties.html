@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-properties</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="The properties that size and place a box say nothing of a frameset and its frames.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+#s { width: 50px; height: 60px; min-width: 2000px; padding: 7px; border: 3px solid; position: absolute; left: 9px; top: 5px; float: right; writing-mode: vertical-rl; direction: rtl; contain: size; box-sizing: border-box; aspect-ratio: 3; }
+#a { width: 5px; margin: 9px; padding: 3px; border: 2px solid; position: absolute; left: 50px; float: right; }
+#b { writing-mode: vertical-rl; inset: 4px; position: relative; }
+</style>
+</head>
+<frameset id=s frameborder=0 border=0 cols="320,*"><frame id=a><frame id=b></frameset>
+</html>

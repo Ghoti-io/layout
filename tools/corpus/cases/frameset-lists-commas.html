@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-commas</title>
+<meta name="spec" content="html #lists-of-dimensions">
+<meta name="assert" content="One comma at the end is dropped, and every other makes an entry.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols=""><frame id=a0></frameset>
+<frameset id=b cols=","><frame id=b0></frameset>
+<frameset id=c cols=",,"><frame id=c0></frameset>
+<frameset id=d cols="100,*,"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="100,,"><frame id=e0></frameset>
+<frameset id=f cols=",100"><frame id=f0><frame id=f1></frameset>
+<frameset id=g cols="*,"><frame id=g0></frameset>
+<frameset id=h cols="100%,,"><frame id=h0></frameset>
+</frameset>
+</html>

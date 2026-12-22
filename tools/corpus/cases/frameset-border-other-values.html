@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-border-other-values</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="A frameborder that is not 0, 1, no or yes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=1 border=0 rows="*,*,*,*">
+<frameset id=a cols="340,*,*" border=20 frameborder=''><frame id=a0><frame id=a1><frame id=a2></frameset>
+<frameset id=b cols="340,*,*" border=20 frameborder=x><frame id=b0><frame id=b1><frame id=b2></frameset>
+<frameset id=c cols="340,*,*" border=20 frameborder=2><frame id=c0><frame id=c1><frame id=c2></frameset>
+<frameset id=d cols="340,*,*" border=20 frameborder=1x><frame id=d0><frame id=d1><frame id=d2></frameset>
+</frameset>
+</html>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-malformed</title>
+<meta name="spec" content="html #lists-of-dimensions">
+<meta name="assert" content="An entry with no digits is an absolute zero, an empty one is relative, and what follows a number is passed over.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols="abc,*"><frame id=a0><frame id=a1></frameset>
+<frameset id=b cols="-100,*"><frame id=b0><frame id=b1></frameset>
+<frameset id=c cols="+100,*"><frame id=c0><frame id=c1></frameset>
+<frameset id=d cols="0x20,*"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="100px,*"><frame id=e0><frame id=e1></frameset>
+<frameset id=f cols="1 00,*"><frame id=f0><frame id=f1></frameset>
+<frameset id=g cols="100;200;*"><frame id=g0></frameset>
+<frameset id=h cols=".5,*"><frame id=h0><frame id=h1></frameset>
+</frameset>
+</html>

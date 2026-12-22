@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-border-inherited</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="A frameset with no border attribute has the used width of the frameset around it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s border=10 rows="*,*,*,*"><frameset id=a cols="*,*"><frame id=a0><frame id=a1></frameset><frameset id=b cols="*,*" frameborder=0><frame id=b0><frameset id=c cols="*,*" frameborder=1><frame id=c0><frame id=c1></frameset></frameset><frameset id=d cols="*,*" border=4><frame id=d0><frameset id=e cols="*,*"><frame id=e0><frame id=e1></frameset></frameset><frame id=g></frameset>
+</html>

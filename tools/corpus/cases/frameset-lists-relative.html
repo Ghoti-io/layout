@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-relative</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="Relative lengths share what the others leave in proportion, a relative zero counting as one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols="*,*"><frame id=a0><frame id=a1></frameset>
+<frameset id=b cols="*,3*"><frame id=b0><frame id=b1></frameset>
+<frameset id=c cols="100,*,50%"><frame id=c0><frame id=c1><frame id=c2></frameset>
+<frameset id=d cols="0*,*"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="0*"><frame id=e0></frameset>
+<frameset id=f cols="320,*,2*"><frame id=f0><frame id=f1><frame id=f2></frameset>
+<frameset id=g cols="25%,2*,*"><frame id=g0><frame id=g1><frame id=g2></frameset>
+<frameset id=h cols="0,*"><frame id=h0><frame id=h1></frameset>
+</frameset>
+</html>

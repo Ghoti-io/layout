@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-below</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="Columns that ask for less than the space, with no relative one, are as wide as they ask, and the rest is left over.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*,*,*">
+<frameset id=a cols="100,100"><frame id=a0><frame id=a1></frameset>
+<frameset id=b cols="100"><frame id=b0></frameset>
+<frameset id=c cols="20%,30%"><frame id=c0><frame id=c1></frameset>
+<frameset id=d cols="12.5%"><frame id=d0></frameset>
+<frameset id=e cols="100,10%"><frame id=e0><frame id=e1></frameset>
+<frameset id=f cols="100,0,0%"><frame id=f0><frame id=f1><frame id=f2></frameset>
+<frameset id=g cols="0,0"><frame id=g0><frame id=g1></frameset>
+<frameset id=h cols="0%,0%"><frame id=h0><frame id=h1></frameset>
+</frameset>
+</html>

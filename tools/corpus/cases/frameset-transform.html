@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-transform</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="A transform applies to a frameset and to a frame.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+#s { transform: translate(10px, 20px); }
+#b { transform: translate(5px, 6px); transform-origin: 0 0; }
+</style>
+</head>
+<frameset id=s frameborder=0 border=0 cols="320,*"><frame id=a><frame id=b></frameset>
+</html>

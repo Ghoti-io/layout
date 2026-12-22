@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-display-inline</title>
+<meta name="spec" content="html #frames-and-framesets">
+<meta name="assert" content="The display of a frameset and of its frames does not matter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+#s, #b { display: inline; }
+</style>
+</head>
+<frameset id=s frameborder=0 border=0 cols="320,*,*"><frame id=a><frame id=b><frame id=c></frameset>
+</html>

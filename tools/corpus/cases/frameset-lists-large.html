@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html id=html>
+<head>
+<meta charset="utf-8">
+<title>frameset-lists-large</title>
+<meta name="spec" content="html #lists-of-dimensions">
+<meta name="assert" content="Numbers too large for a layout unit.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+</head>
+<frameset id=s frameborder=0 border=0 rows="*,*,*,*,*,*">
+<frameset id=a cols="99999999999,*"><frame id=a0><frame id=a1></frameset>
+<frameset id=b cols="99999999999%,*"><frame id=b0><frame id=b1></frameset>
+<frameset id=c cols="99999999999*,99999999999*"><frame id=c0><frame id=c1></frameset>
+<frameset id=d cols="4294967396,*"><frame id=d0><frame id=d1></frameset>
+<frameset id=e cols="100000,100000"><frame id=e0><frame id=e1></frameset>
+<frameset id=f cols="2147483647,2147483647"><frame id=f0><frame id=f1></frameset>
+</frameset>
+</html>
