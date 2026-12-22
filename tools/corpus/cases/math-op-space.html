@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-space</title>
+<meta name="spec" content="mathml-core #layout-of-mrow; mathml-core #operator-dictionary">
+<meta name="assert" content="The children of a row that are embellished operators have the space the dictionary gives their form, or their attributes do.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mtext { font: 20px Ahem } div { height: 120px }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">X</mtext><mo id="e4">+</mo><mtext id="e5">X</mtext><mo id="e6">=</mo><mtext id="e7">X</mtext><mo id="e8">,</mo><mtext id="e9">X</mtext></math></div>
+<div id="e10"><math id="e11"><mo id="e12">+</mo><mtext id="e13">X</mtext><mo id="e14">!</mo></math></div>
+<div id="e15"><math id="e16"><mtext id="e17">X</mtext><mo id="e18" lspace="10px" rspace="2em">+</mo><mtext id="e19">X</mtext><mo id="e20" lspace="200%" rspace="-10px">+</mo><mtext id="e21">X</mtext></math></div>
+<div id="e22"><math id="e23"><mtext id="e24">X</mtext><mo id="e25" style="font-size:50px">+</mo><mtext id="e26">X</mtext><mo id="e27" form="prefix">+</mo><mtext id="e28">X</mtext></math></div>
+<div id="e29"><math id="e30"><mtext id="e31">X</mtext><mrow id="e32"><mo id="e33">+</mo></mrow><mtext id="e34">X</mtext></math></div>
+<div id="e35"><math id="e36"><mtext id="e37">X</mtext><mrow id="e38"><mo id="e39">+</mo><mtext id="e40">X</mtext></mrow><mtext id="e41">X</mtext></math></div>
+<div id="e42"><math id="e43"><mrow id="e44"><mo id="e45">+</mo></mrow></math></div>
+<div id="e46"><math id="e47"><mtext id="e48">X</mtext><mo id="e49"></mo><mtext id="e50">X</mtext><mo id="e51">&#x2062;</mo><mtext id="e52">X</mtext><mo id="e53">sin</mo><mtext id="e54">X</mtext></math></div>
+<div id="e55"><math id="e56"><mtext id="e57">X</mtext><mstyle id="e58" style="font-size:20px"><mo id="e59">+</mo></mstyle><mtext id="e60">X</mtext></math></div>

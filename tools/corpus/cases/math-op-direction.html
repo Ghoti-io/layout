@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-direction</title>
+<meta name="spec" content="mathml-core #layout-of-operators; mathml-core #layout-of-mrow">
+<meta name="assert" content="In a right-to-left formula an operator is the mirrored glyph and its space before is on the right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 160px }
+</style>
+<div id="e1"><math id="e2" dir="rtl"><mrow id="e3"><mo id="e4">(</mo><mn id="e5">X</mn></mrow><mo id="e6">+</mo><mtext id="e7">X</mtext></math></div>
+<div id="e8"><math id="e9" dir="rtl"><mtext id="e10">X</mtext><mo id="e11" lspace="10px" rspace="50px">+</mo><mtext id="e12">X</mtext></math></div>
+<div id="e13" style="writing-mode:vertical-rl"><math id="e14"><mrow id="e15"><mo id="e16">(</mo><mn id="e17">X</mn></mrow></math></div>
+<div id="e18"><math id="e19"><mrow id="e20" dir="rtl"><mo id="e21">(</mo><mn id="e22">X</mn><mo id="e23">)</mo></mrow><mtext id="e24">X</mtext></math></div>

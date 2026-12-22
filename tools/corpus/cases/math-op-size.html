@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-size</title>
+<meta name="spec" content="mathml-core #layout-of-operators; mathml-core #dictionary-based-attributes">
+<meta name="assert" content="minsize and maxsize hold the size an operator is stretched to, a percentage being of its own height, and symmetric says about what.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 300px }
+</style>
+<div id="e1"><math id="e2"><mrow id="e3"><mo id="e4" minsize="200px">(</mo><mtext id="e5">X</mtext></mrow></math></div>
+<div id="e6"><math id="e7"><mrow id="e8"><mo id="e9" maxsize="150%">(</mo><mn id="e10" style="font-size:200px">X</mn></mrow></math></div>
+<div id="e11"><math id="e12"><mrow id="e13"><mo id="e14" minsize="2.5em" maxsize="1em">(</mo><mtext id="e15">X</mtext></mrow></math></div>
+<div id="e16"><math id="e17"><mrow id="e18"><mo id="e19" minsize="-4em" maxsize="0">(</mo><mn id="e20">X</mn></mrow></math></div>
+<div id="e21"><math id="e22"><mrow id="e23"><mo id="e24" minsize="2" maxsize="zz">(</mo><mn id="e25">X</mn></mrow></math></div>
+<div id="e26"><math id="e27"><mrow id="e28"><mo id="e29" symmetric="false">(</mo><mn id="e30">X</mn></mrow></math></div>
+<div id="e31"><math id="e32"><mrow id="e33"><mo id="e34" symmetric="false" minsize="260px">(</mo><mn id="e35">X</mn></mrow></math></div>
+<div id="e36"><math id="e37"><mrow id="e38"><mo id="e39" symmetric="false" maxsize="1em">(</mo><mn id="e40">X</mn></mrow></math></div>

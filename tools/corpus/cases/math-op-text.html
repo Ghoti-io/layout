@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-text</title>
+<meta name="spec" content="mathml-core #layout-of-operators">
+<meta name="assert" content="An operator that is not one character, or whose font has nothing to stretch it with, is laid out as text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 160px }
+</style>
+<div id="e1"><math id="e2"><mrow id="e3"><mo id="e4"> ( </mo><mn id="e5">X</mn></mrow></math></div>
+<div id="e6"><math id="e7"><mrow id="e8"><mo id="e9">((</mo><mn id="e10">X</mn></mrow></math></div>
+<div id="e11"><math id="e12"><mrow id="e13"><mo id="e14">(<!-- c --></mo><mn id="e15">X</mn></mrow></math></div>
+<div id="e16"><math id="e17"><mrow id="e18"><mo id="e19" stretchy="true">+</mo><mn id="e20">X</mn></mrow></math></div>
+<div id="e21"><math id="e22"><mrow id="e23"><mo id="e24" stretchy="true">&rarr;</mo><mn id="e25">X</mn></mrow></math></div>
+<div id="e26"><math id="e27"><mrow id="e28"><mo id="e29" style="font-family:Ahem">(</mo><mn id="e30">X</mn></mrow></math></div>

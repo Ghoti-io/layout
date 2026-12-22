@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-large</title>
+<meta name="spec" content="mathml-core #layout-of-operators">
+<meta name="assert" content="A large operator is drawn large where math-style is normal, centered on the math axis where it is symmetric.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 260px }
+</style>
+<div id="e1"><math id="e2" display="block"><mo id="e3">&sum;</mo><mtext id="e4">X</mtext></math></div>
+<div id="e5"><math id="e6" display="block"><mo id="e7">&int;</mo><mtext id="e8">X</mtext><mo id="e9" symmetric="false">&int;</mo></math></div>
+<div id="e10"><math id="e11"><mo id="e12">&sum;</mo><mtext id="e13">X</mtext><mo id="e14" largeop="false">&sum;</mo></math></div>
+<div id="e15"><math id="e16" display="block"><mo id="e17" largeop="true">+</mo><mtext id="e18">X</mtext><mstyle id="e19" displaystyle="false"><mo id="e20">&sum;</mo></mstyle></math></div>
+<div id="e21"><math id="e22" display="block"><mo id="e23" stretchy="true">&int;</mo><mn id="e24">X</mn></math></div>

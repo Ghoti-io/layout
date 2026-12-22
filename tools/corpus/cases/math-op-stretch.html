@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-stretch</title>
+<meta name="spec" content="mathml-core #layout-of-operators; mathml-core #layout-of-mrow">
+<meta name="assert" content="A stretchy operator is as tall as its siblings, centered on the math axis where it is symmetric, and as wide as the glyph that is drawn.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 220px }
+</style>
+<div id="e1"><math id="e2"><mrow id="e3"><mo id="e4">(</mo><mn id="e5">X</mn><mo id="e6">)</mo></mrow><mtext id="e7">X</mtext></math></div>
+<div id="e8"><math id="e9"><mn id="e10">X</mn><mo id="e11" form="prefix">(</mo><mtext id="e12">X</mtext></math></div>
+<div id="e13"><math id="e14"><mrow id="e15"><mo id="e16">(</mo><mrow id="e17"><mo id="e18">[</mo><mtext id="e19">X</mtext><mo id="e20">]</mo></mrow><mo id="e21">)</mo></mrow><mn id="e22">X</mn></math></div>
+<div id="e23"><math id="e24"><mrow id="e25"><mstyle id="e26"><mo id="e27">(</mo></mstyle><mtext id="e28"></mtext></mrow><mn id="e29">X</mn></math></div>
+<div id="e30"><math id="e31"><mrow id="e32"><mo id="e33">(</mo><mtext id="e34" style="border-top:60px solid">X</mtext></mrow></math></div>
+<div id="e35"><math id="e36"><mrow id="e37"><mo id="e38">(</mo><mtext id="e39" style="margin-top:60px">X</mtext></mrow></math></div>
+<div id="e40"><math id="e41"><mrow id="e42"><mo id="e43" stretchy="false">(</mo><mn id="e44">X</mn></mrow></math></div>
+<div id="e45"><math id="e46"><mrow id="e47"><mo id="e48">|</mo><mtext id="e49">X</mtext><mo id="e50">|</mo></mrow></math></div>

@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-op-box</title>
+<meta name="spec" content="mathml-core #layout-of-operators; mathml-core #css-styling">
+<meta name="assert" content="The box of a stretched operator is as wide as its glyph where its width is auto, within min-width and max-width; its border and padding are around that.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+mn { font: 100px Ahem } mtext { font: 20px Ahem } div { height: 260px } p { display: inline-block; margin: 0 }
+</style>
+<div id="e1"><math id="e2"><mrow id="e3"><mo id="e4" style="width:150px">(</mo><mn id="e5">X</mn></mrow></math></div>
+<div id="e6"><math id="e7"><mrow id="e8"><mo id="e9" style="min-width:50px">(</mo><mn id="e10">X</mn><mo id="e11" style="max-width:20px">)</mo><mtext id="e12">X</mtext></mrow></math></div>
+<div id="e13"><math id="e14"><mrow id="e15"><mo id="e16" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px">(</mo><mn id="e17">X</mn></mrow></math></div>
+<div id="e18"><math id="e19"><mrow id="e20"><mo id="e21" style="height:200px">(</mo><mn id="e22">X</mn></mrow></math></div>
+<div id="e23"><math id="e24"><mrow id="e25"><mo id="e26">(</mo><mn id="e27">X</mn><mo id="e28" style="position:absolute">)</mo></mrow></math></div>
+<div id="e29"><math id="e30"><mrow id="e31"><mo id="e32" style="display:block">(</mo><mn id="e33">X</mn></mrow></math></div>
+<div id="e34"><p id="e35"><math id="e36"><mrow id="e37"><mo id="e38">(</mo><mn id="e39">X</mn></mrow></math></p></div>
