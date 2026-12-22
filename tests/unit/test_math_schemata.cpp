@@ -407,19 +407,27 @@ TEST(MathSchemata, SpacesAndPaddingAtTheEndsOfTheRange) {
   }
 }
 
-// What an element cannot be laid out by right is refused with its name, before it has a box.
-TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
-  const struct {
-    const char * body, * want;
-  } cases[] = {
-      {"<mfrac linethickness=1cqw><mi>X</mi><mi>X</mi></mfrac>", "container-relative length in a MathML attribute (-)"},
-      {"<mpadded lspace=1cqh><mi>X</mi></mpadded>", "container-relative length in a MathML attribute (-)"},
-      {"<mo minsize=1cqw>(</mo>", "container-relative length in a MathML attribute (-)"},
+// A length of an attribute that is a part of a container's size is that of the element's own container.
+TEST(MathSchemata, AnAttributeMayMeasureTheContainer) {
+  const auto laid = [](const char * thickness, const char * lspace, const char * minsize) {
+    Laid l("<div style='container-type:size;width:1000px;height:500px'><math><mfrac id=a linethickness=" + std::string(thickness) + ">" + k100 + k100 +
+           "</mfrac><mpadded id=b lspace=" + lspace + ">" + k100 + "</mpadded><mo id=c minsize=" + minsize + ">(</mo></math></div>");
+    EXPECT_TRUE(l.context.refused.features.empty()) << thickness;
+    std::vector<double> out;
+    for (const char * id : {"#a", "#c"}) {
+      for (const GLAY_MathItem & i : l.items(id)) {
+        const std::vector<double> at = rect(i);
+        out.insert(out.end(), at.begin(), at.end());
+      }
+    }
+    out.push_back(Px(glay_fragment_child_offset(l.at("#b"), 0).inline_offset));
+    return out;
   };
-  for (const auto & c : cases) {
-    Laid l("<math>" + std::string(c.body) + "</math>");
-    EXPECT_EQ(l.context.refused.features, std::vector<std::string>{c.want}) << c.body;
-  }
+  const std::vector<double> want = laid("20px", "15px", "3000px");
+  EXPECT_EQ(want.size(), 9u);
+  EXPECT_EQ(want.back(), 15);
+  EXPECT_EQ(laid("2cqw", "3cqh", "300cqw"), want);
+  EXPECT_NE(laid("3cqw", "3cqh", "300cqw"), want);
 }
 
 // The bar, the sign and an operator are read of the font the text of the element is set in: at the size that

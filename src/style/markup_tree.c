@@ -702,7 +702,8 @@ static GLAY_Result cb_math_attribute(void * user, GLAY_Node element, const char 
 }
 
 // The value is declared for `offset-distance` in the style of a child of `style`, which has the same font: the property's
-// grammar is `<length-percentage>` and no more, and nothing else reads it there.
+// grammar is `<length-percentage>` and no more, and nothing else reads it there. The document answers a container-relative
+// unit from the containers of `n`, and reports the read of them as it does a style's.
 //
 // A math function is not a length here, though the grammar has it: both pinned browsers and web-platform-tests
 // (frac-linethickness-002, "Calc() expressions are invalid in MathML Core") take the attribute as invalid.
@@ -743,16 +744,10 @@ static GLAY_Result cb_math_length(void * user, GLAY_Node element, const char * n
   GMARK_CSS_Computed_Style * s = NULL;
   if ((st = gmark_css_block_new(registry, NULL, &block)) == GMARK_CSS_OK &&
       (st = gmark_css_block_add(block, &value, false, NULL)) == GMARK_CSS_OK) {
-    st = gmark_css_compute_style(ci.compute_context, block, style, (GMARK_CSS_Element_Handle)n, false, &s, NULL);
+    st = gmark_cssom_document_block_style(a->document, n, block, style, &s);
   }
   gmark_css_block_free(block);
   gmark_css_property_value_free(&value);
-  if (st == GMARK_CSS_E_UNSUPPORTED) {
-    // The document answers container-relative units only for the styles it computes itself.
-    a->last_status = st;
-    return fail(error, GLAY_ERR_UNSUPPORTED, "markup has no call that computes a container-relative length for an attribute",
-        "container-relative length in a MathML attribute");
-  }
   if (st != GMARK_CSS_OK) {
     return markup_failed(a, st, error);
   }

@@ -61,8 +61,8 @@
  *   `colgroup` and MathML's `mtd`. The alpha of an image in `shape-outside` is the caller's (`image_alpha` in the
  *   options), as its measures are.
  * - **MathML's attributes** (`math_attribute`, `math_length`) are the tree's, in no namespace. A length is computed by
- *   markup, from the grammar and the units of CSS, with the document's environment. markup answers a container-relative unit only in the
- *   styles its document computes, so one in an attribute is ::GLAY_ERR_UNSUPPORTED.
+ *   markup, from the grammar and the units of CSS, with the document's environment and, for a container-relative
+ *   unit, the element's query containers, whose reports of who read them have the element.
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
  *   gmark_css_html_alignment(), a `marquee`'s `direction`, the attributes of frames and the
  *   `type` of an `input`. Whether an `img` represents text depends on whether its

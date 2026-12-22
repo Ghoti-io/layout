@@ -65,6 +65,11 @@ std::map<const void *, Rect> layout(Context & cx, const GLAY_Environment & env, 
   return out;
 }
 
+bool count_reader(void * user, const GLAY_ContainerRead *) {
+  ++*static_cast<size_t *>(user);
+  return true;
+}
+
 uint64_t passes(const Context & cx) {
   return glay_context_stats(cx.c).container_passes;
 }
@@ -114,31 +119,39 @@ TEST(ContainerSize, CqUnitsAreTheSameFactAsTheQuery) {
   EXPECT_EQ(boxes[p.el("#v")].h, px(8));
 }
 
-// The document computes cq units only in its own styles, so an attribute's is refused: never the viewport's in place of the
-// container's.
-TEST(ContainerSize, AContainerLengthInAMathMLAttributeIsRefused) {
-  Page p("<div id=c><div id=k a=10cqw b=1cqmin d=10vw></div></div>",
-      "#c{container-type:size;width:300px;height:40px}");
+// A container-relative length in an attribute of MathML is of the element's own containers, never the viewport's, and the read is
+// reported as one of the element's, though its style reads none.
+TEST(ContainerSize, ALengthInAMathMLAttributeIsOfTheElementsContainers) {
+  Page p("<div id=c><div id=k a=10cqw b=5cqmin d=10vw e=50% f=2em></div></div><div id=v a=10cqw></div>",
+      "#c{container-type:size;width:300px;height:40px} #k{font-size:20px}");
   Context cx(p);
   layout(cx, viewport());
   const GLAY_StyledTree * t = p.t();
-  GMARK_CSS_Computed_Style * style = nullptr;
-  uint64_t version = 0;
-  ASSERT_EQ(t->style(t->user, p.el("#k"), GLAY_PSEUDO_NONE, &style, &version, nullptr), GLAY_OK);
-  for (const char * name : {"a", "b"}) {
-    GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
-    GLAY_Unit out = glay_unit_zero();
+  auto length = [&](const char * id, const char * name) {
+    GMARK_CSS_Computed_Style * style = nullptr;
+    uint64_t version = 0;
+    EXPECT_EQ(t->style(t->user, p.el(id), GLAY_PSEUDO_NONE, &style, &version, nullptr), GLAY_OK);
+    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+    GLAY_Unit out = glay_unit_zero(), basis = glay_unit_from_px_int(80, nullptr);
     GLAY_Error e{};
-    EXPECT_EQ(t->math_length(t->user, p.el("#k"), name, style, nullptr, &kind, &out, nullptr, &e), GLAY_ERR_UNSUPPORTED);
-    EXPECT_EQ(kind, GLAY_LENGTH_NOT_LENGTH);
-    EXPECT_STREQ(e.field, "container-relative length in a MathML attribute");
-  }
-  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
-  GLAY_Unit out = glay_unit_zero();
-  EXPECT_EQ(t->math_length(t->user, p.el("#k"), "d", style, nullptr, &kind, &out, nullptr, nullptr), GLAY_OK);
-  EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED);
-  EXPECT_EQ(glay_unit_to_raw(out), px(128));
-  gmark_css_computed_free(style);
+    EXPECT_EQ(t->math_length(t->user, p.el(id), name, style, &basis, &kind, &out, nullptr, &e), GLAY_OK) << id << " " << name << ": " << e.message;
+    EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED) << id << " " << name;
+    gmark_css_computed_free(style);
+    return glay_unit_to_raw(out);
+  };
+  auto read = [&](const char * id) {
+    size_t readers = 0;
+    EXPECT_EQ(t->container_reads(t->user, p.el(id), GMARK_CSS_CONTAINER_NO_PSEUDO, GMARK_CSS_CONTAINER_READ_ALL, count_reader, &readers, nullptr), GLAY_OK);
+    return readers;
+  };
+  EXPECT_EQ(length("#k", "d"), px(128));
+  EXPECT_EQ(length("#k", "e"), px(40));
+  EXPECT_EQ(length("#k", "f"), px(40)) << "the font is the style's that is given";
+  EXPECT_EQ(read("#c"), 0u);
+  EXPECT_EQ(length("#k", "a"), px(30));
+  EXPECT_EQ(length("#k", "b"), px(2)) << "a twentieth of 40";
+  EXPECT_EQ(length("#v", "a"), px(128)) << "no container: the small viewport";
+  EXPECT_GT(read("#c"), 0u);
 }
 
 TEST(ContainerSize, ACqUnitInASizeFeatureReadsTheContainersOwnContainer) {
