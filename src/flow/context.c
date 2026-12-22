@@ -3277,7 +3277,9 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     /* `display: contents` on the pseudo-element: no box, so its counter properties take no effect (CSS Lists 3, 4.4.3),
        and its content stands in its place: a text run of its style. */
     GLAY_Box * parent = NULL;
-    /* Among the children of a flex or grid container its text and images make items as it is found (gen_target()). */
+    /* Among the children of a flex or grid container its content makes items as it is found (gen_target()): its images are in
+       its text's, as in both pinned browsers, where the text makes an item of each ("an inline anonymous replaced element", CSS
+       Generated Content 3, 2; csswg-drafts 6532, open). */
     const bool items = c->frames[f->block].flex && !f->inline_in;
     g.style = made.style;
     if ((r = quietly_settable(c, fi, made.style, false, &ok, error)) == GLAY_OK && ok &&
@@ -3294,7 +3296,6 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
       g.runs = items || c->fl_style != NULL;
       g.items = items;
       c->gen_frame = items ? fi : SIZE_MAX;
-      c->gen_split = items && !place.legacy;
       r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
     if (r == GLAY_OK && nonempty) {

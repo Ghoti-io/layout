@@ -1388,10 +1388,11 @@ pseudo-element's inherited values and the initial value of everything else, and
 image. Without the callback such an image is refused, naming the caller. A
 `-webkit-box` or `-webkit-inline-box` does not blockify inline-level children,
 so its whole content is one item (both browsers). The content of a `display:
-contents` pseudo-element among the children of a flex or grid container goes by
-the same rules: its text joins the text beside it (Chromium; Firefox starts an
-item), and its image is an item, against both browsers, which keep that content
-in one item. A `content` of one image alone makes the pseudo-element replaced,
+contents` pseudo-element among the children of a flex or grid container is in
+the anonymous item of the text beside it, or in one of its own where there is
+none (Chromium; Firefox always starts an item), and its images are in that item
+with its text, on its lines, as both pinned browsers have it (csswg-drafts 6532,
+open). A `content` of one image alone makes the pseudo-element replaced,
 whatever its `display`. A pseudo-element that is a flex or grid container has no
 first letter and no first formatted line to give its element. A scroll marker
 group that is one has the markers as its items; its box is size-contained by the

@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>content-image-pseudo-box</title>
+<meta name="spec" content="css-content-3 #content-property">
+<meta name="assert" content="A pseudo-element whose content is one image is replaced by it: its own sizes size the image, and display: contents removes it. Both pinned browsers put the image in a line of its box instead.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c{height:45px;width:300px}
+#f1::before{display:inline;content:url(/images/png-30x30.png)}
+#f2::before{display:block;content:url(/images/png-30x30.png)}
+#f3::before{display:inline-block;content:url(/images/png-30x30.png)}
+#f4::before{display:flex;content:url(/images/png-30x30.png)}
+#f5::before{display:contents;content:url(/images/png-30x30.png)}
+#f6::before{display:block;width:50px;height:12px;content:url(/images/png-30x30.png)}
+#f7::before{display:block;position:absolute;content:url(/images/png-30x30.png)}
+#f8::before{display:inline;content:url(/images/png-30x30.png)}
+#f9::before{display:block;content:url(/images/png-30x30.png)}
+#f10::before{display:inline-block;content:url(/images/png-30x30.png)}
+#f11::before{display:flex;content:url(/images/png-30x30.png)}
+#f12::before{display:contents;content:url(/images/png-30x30.png)}
+#f13::before{display:block;width:50px;height:12px;content:url(/images/png-30x30.png)}
+#f14::before{display:block;position:absolute;content:url(/images/png-30x30.png)}
+#f15::before{display:inline;content:url(/images/png-30x30.png)}
+#f16::before{display:block;content:url(/images/png-30x30.png)}
+#f17::before{display:inline-block;content:url(/images/png-30x30.png)}
+#f18::before{display:flex;content:url(/images/png-30x30.png)}
+#f19::before{display:contents;content:url(/images/png-30x30.png)}
+#f20::before{display:block;width:50px;height:12px;content:url(/images/png-30x30.png)}
+#f21::before{display:block;position:absolute;content:url(/images/png-30x30.png)}
+#f22::before{display:inline;content:url(/images/png-30x30.png)}
+#f23::before{display:block;content:url(/images/png-30x30.png)}
+#f24::before{display:inline-block;content:url(/images/png-30x30.png)}
+#f25::before{display:flex;content:url(/images/png-30x30.png)}
+#f26::before{display:contents;content:url(/images/png-30x30.png)}
+#f27::before{display:block;width:50px;height:12px;content:url(/images/png-30x30.png)}
+#f28::before{display:block;position:absolute;content:url(/images/png-30x30.png)}
+#f29::before{display:inline;content:url(/images/png-30x30.png)}
+#f30::before{display:block;content:url(/images/png-30x30.png)}
+#f31::before{display:inline-block;content:url(/images/png-30x30.png)}
+#f32::before{display:flex;content:url(/images/png-30x30.png)}
+#f33::before{display:contents;content:url(/images/png-30x30.png)}
+#f34::before{display:block;width:50px;height:12px;content:url(/images/png-30x30.png)}
+#f35::before{display:block;position:absolute;content:url(/images/png-30x30.png)}
+
+</style>
+<div class=c><div id=f1 style="display:block"></div></div>
+<div class=c><div id=f2 style="display:block"></div></div>
+<div class=c><div id=f3 style="display:block"></div></div>
+<div class=c><div id=f4 style="display:block"></div></div>
+<div class=c><div id=f5 style="display:block"></div></div>
+<div class=c><div id=f6 style="display:block"></div></div>
+<div class=c><div id=f7 style="display:block"></div></div>
+<div class=c><div id=f8 style="display:flex"></div></div>
+<div class=c><div id=f9 style="display:flex"></div></div>
+<div class=c><div id=f10 style="display:flex"></div></div>
+<div class=c><div id=f11 style="display:flex"></div></div>
+<div class=c><div id=f12 style="display:flex"></div></div>
+<div class=c><div id=f13 style="display:flex"></div></div>
+<div class=c><div id=f14 style="display:flex"></div></div>
+<div class=c><div id=f15 style="display:grid"></div></div>
+<div class=c><div id=f16 style="display:grid"></div></div>
+<div class=c><div id=f17 style="display:grid"></div></div>
+<div class=c><div id=f18 style="display:grid"></div></div>
+<div class=c><div id=f19 style="display:grid"></div></div>
+<div class=c><div id=f20 style="display:grid"></div></div>
+<div class=c><div id=f21 style="display:grid"></div></div>
+<div class=c><div id=f22 style="display:inline-block"></div></div>
+<div class=c><div id=f23 style="display:inline-block"></div></div>
+<div class=c><div id=f24 style="display:inline-block"></div></div>
+<div class=c><div id=f25 style="display:inline-block"></div></div>
+<div class=c><div id=f26 style="display:inline-block"></div></div>
+<div class=c><div id=f27 style="display:inline-block"></div></div>
+<div class=c><div id=f28 style="display:inline-block"></div></div>
+<div class=c><div id=f29 style="position:relative"></div></div>
+<div class=c><div id=f30 style="position:relative"></div></div>
+<div class=c><div id=f31 style="position:relative"></div></div>
+<div class=c><div id=f32 style="position:relative"></div></div>
+<div class=c><div id=f33 style="position:relative"></div></div>
+<div class=c><div id=f34 style="position:relative"></div></div>
+<div class=c><div id=f35 style="position:relative"></div></div>

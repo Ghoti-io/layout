@@ -1221,8 +1221,8 @@ TEST(Generated, AnImageItemHasAnAnonymousBoxsStyle) {
   EXPECT_EQ(value(f, "opacity")->number, 0.5);
 }
 
-// The text of a `display: contents` pseudo-element joins the text beside it, and an image of it is an item of the
-// element's; an empty one makes none.
+// The text of a `display: contents` pseudo-element joins the text beside it, and so does an image of it, in the same
+// anonymous item (as both pinned browsers); an empty one makes none.
 TEST(Generated, AContentsPseudoElementsImageAmongItems) {
   const struct {
     const char * body;
@@ -1230,9 +1230,9 @@ TEST(Generated, AContentsPseudoElementsImageAmongItems) {
     const char * want;
   } cases[] = {
       {"x<div></div>", "'A'", "t 0,0 40x20; b 45,0 0x20"},
-      {"x<div></div>", "'A' url(w30_h30_r1:1) 'B'", "t 0,0 20x30; i 25,0 30x30; t 60,0 40x30; b 105,0 0x30"},
+      {"x<div></div>", "'A' url(w30_h30_r1:1) 'B'", "t 0,0 90x34; b 95,0 0x34"},
       {"<div></div>", "''", "b 0,0 0x0"},
-      {"<div></div>", "url(w30_h30_r1:1) url(w10_h10_r1:1)", "i 0,0 30x30; i 35,0 10x30; b 50,0 0x30"},
+      {"<div></div>", "url(w30_h30_r1:1) url(w10_h10_r1:1)", "t 0,0 40x34; b 45,0 0x34"},
   };
   for (const auto & k : cases) {
     RPage p(std::string("<div id=a>") + k.body + "</div>",
