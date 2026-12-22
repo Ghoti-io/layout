@@ -677,6 +677,23 @@ TEST(Paint, ThePropertyClipIsInTheChainOfEveryDescendant) {
   EXPECT_EQ(rect(node("e")), (V{4, 59, 0, 0})); // the edges are the wrong way round: nothing is left
 }
 
+// CSS Viewport 1, #zoom-property: every length of the element is scaled, the offsets of `clip` with its size.
+TEST(Paint, TheOffsetsOfClipAreZoomed) {
+  Page p("<div id=a></div><div id=b><div id=c></div></div>",
+      std::string(kBase) +
+          "div{position:absolute;left:0;top:0;width:20px;height:20px}#a,#c{clip:rect(1px,9px,8px,2px)}#a,#b{zoom:2}#c{zoom:1.5}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a", "b", "c"}));
+  auto rect = [&](const char * id) {
+    const GLAY_PaintNode * n = glay_paint_list_node(d.list, d.first(id, GLAY_PAINT_DECORATIONS)->node);
+    return std::vector<double>{glay_unit_to_px(n->rect.x), glay_unit_to_px(n->rect.y), glay_unit_to_px(n->rect.width), glay_unit_to_px(n->rect.height)};
+  };
+  using V = std::vector<double>;
+  EXPECT_EQ(rect("a"), (V{4, 2, 14, 14}));
+  EXPECT_EQ(rect("c"), (V{6, 3, 21, 21}));
+}
+
 // Every group that begins ends, in order, and every item of a list is read back by its index.
 TEST(Paint, GroupsNestAndAccessorsAreBounded) {
   Page p("<div id=a><div id=b></div></div>",
