@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-sideways-lr</title>
+<meta name="spec" content="css-writing-modes-4 #line-directions; css2 #inline-formatting">
+<meta name="assert" content="In sideways-lr an atomic inline follows the text before it up the column, by its margin box, in both directions and with an orthogonal box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+main { writing-mode: sideways-lr; height: 200px; }
+span { display: inline-block; }
+</style>
+<main><div id="a">X<span id="a1" style="margin-top:7px;margin-bottom:3px;width:10px">XX</span>X</div><div id="b" dir="rtl">X<span id="b1" style="margin-top:7px;margin-bottom:3px">XX</span>X</div><div id="c">X<span id="c1" style="writing-mode:horizontal-tb">XXp</span>X</div></main>

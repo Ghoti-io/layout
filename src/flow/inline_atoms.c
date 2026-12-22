@@ -132,7 +132,8 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
     const GMARK_CSS_Value * src = glay__inline_get(s, env->p.baseline_source);
     /* `auto` takes the first baseline set of an `inline-flex` or `inline-grid` (CSS Flexbox 1, 8.5; CSS Grid 2,
        #grid-baselines; CSS Inline 3, `baseline-source`). */
-    bool flex = glay_box_mode(at->box) == &env->atomic_flex_mode || glay_box_mode(at->box) == &env->atomic_grid_mode;
+    bool flex = glay_box_mode(at->box) == &env->atomic_flex_mode || glay_box_mode(at->box) == &env->atomic_grid_mode ||
+                glay_box_mode(at->box) == &env->atomic_math_mode;
     if (glay__is_keyword(src, "first") || (flex && !glay__is_keyword(src, "last"))) {
       has = bl.has_first;
       baseline = glay_unit_to_px(bl.first);
@@ -564,6 +565,11 @@ GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const
      aligned it at, shifts and the box it is in included (GLAYINLINE_PlacedGlyph::pen_x), its ascent toward the line-over
      side (glay__inline_over_right()), and its block position is measured from the line's block-start edge. */
   left = (glay__inline_vertical_flow(b->flow) ? run->glyphs[0].y : run->glyphs[0].x) + ab.left_margin;
+  if (b->flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR) {
+    /* Its text is set up the column, so its glyph is at the bottom edge of the margin box. */
+    const AtomMargins m = atom_margins(b, at);
+    left = run->glyphs[0].y - (glay__inline_far_start(b->flow) ? m.start : m.end) - glay_unit_to_px(size.inline_size);
+  }
   right = left + glay_unit_to_px(size.inline_size);
   if (glay__inline_vertical_flow(b->flow)) {
     double pen = run->glyphs[0].pen_x;
