@@ -42,7 +42,11 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
+#include "frameset_internal.h"
 #include "inline_internal.h"
+#include "multicol_internal.h"
+#include "page_internal.h"
+#include "table_internal.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -131,6 +135,11 @@ struct GLAY_Context {
   /* And the grid containers', whose content grid.c lays out. */
   GLAY_BlockModeData grid_data[3][3];
   GLAY_Mode grid_modes[3][3];
+  /* Those of tables, multi-column containers, framesets and pages, each its own file's to set up. */
+  GLAY_TableModes table;
+  GLAY_MulticolModes multicol;
+  GLAY_FramesetModes frameset;
+  GLAY_PageModes page;
   GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */
@@ -479,6 +488,14 @@ bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word);
 /** element_in(), a failure of which is about the element. */
 GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error);
+
+/** Make the box of an element or pseudo-element whose `display` is a table's or one of its parts' (gen_table.c): `display`
+    has the role. ::GLAY_OK after a refusal that was reported, and then there is no box. */
+GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
+    GLAY_Error * error);
+
+/** The same of an HTML `frameset` (frameset.c). */
+GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GLAY_Error * error);
 
 /** Whether `n` is an HTML details, and its first summary child. */
 bool glay__gen_details_of(const GLAY_Context * c, GLAY_Node n, GLAY_Node * summary);

@@ -43,6 +43,7 @@
 
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
+#include "break_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 
@@ -1414,7 +1415,7 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     return GLAY_OK;
   }
   if (glay_step_op(step) != GLAY_OP_LAYOUT) {
-    return glay__unbuilt(error, "fragmentation of a replaced element", "7.B3");
+    return glay__monolith_resume(step, error);
   }
   if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE) {
     return fail(error, GLAY_ERR_INTERNAL, "A replaced box was laid out without its used inline size", "fixed_inline");

@@ -5668,3 +5668,44 @@ of them, and are recorded for the painter (`table.h`, `glay_fragment_table()`):
 The paint list has an item for the collapsed borders
 (`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and under what
 the cells hold.
+
+Box generation, the two boxes a table is and the modes that lay them out have
+their files (`gen_table.c`, `table_wrap.c`, `table.c`) and refuse until they are
+built.
+
+## 16. Breaking boxes across fragmentainers
+
+What a mode is told of its fragmentainer is in the constraint space (§3), and how
+a box broke is in its token and its result (§5). A box is laid out up to the
+break and resumed after it from the token; nothing is laid out whole and cut
+afterwards, which would give a wrong answer as soon as two fragmentainers differ
+in size. The parts every mode shares are in `fragment_break.c`. No mode breaks
+yet, and one asked to resume refuses.
+
+## 17. Multi-column containers
+
+A multi-column container is a mode of its own (`multicol.c`) and a fragmentation
+context: it lays its content out a column at a time by resuming it. Its gaps are
+recorded as a flex container's are (§14, "Gap decorations"). Not built yet.
+
+## 18. Pages
+
+`glay_context_layout_page()` lays out one page and gives the token the next one
+starts from, so a caller may stop after any page. A page is a box
+(`GLAY_PSEUDO_PAGE`) whose fragment holds the page area, which is a fragment of
+the document, and the margin boxes. Their styles come from the tree's
+`page_style` and `page_descriptor` (§10): they are no element's.
+
+`counter(pages)` and references to later pages need pages that are not laid out
+yet. The context remembers what it found and uses it when the document is laid
+out again; `glay_context_pages_settled()` says whether that is needed. How often
+to try is the caller's choice, because a document can be written that never
+settles. Not built yet: the entry checks its input and refuses.
+
+## 19. Framesets
+
+A `frameset` divides its box into a grid from its `cols` and `rows`
+(`frameset.c`), which the tree reports with the other HTML rendering rules, and
+the borders of frames are an item of the paint list. Not built yet: a frameset is
+refused by name and generates no box. Its `display` is `block`, so laying it out
+as one would put its frames one under the other without a word.

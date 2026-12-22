@@ -50,6 +50,7 @@
 #include "grid.h"
 #include "flow_internal.h"
 #include "block_internal.h"
+#include "break_internal.h"
 #include "inline_internal.h"
 
 #include <stdint.h>
@@ -2127,7 +2128,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     return glay__block_measure_step(data, step, error);
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
-    return glay__unbuilt(error, "fragmentation of a block box", "7.B1");
+    return glay__block_resume(data, step, error);
   }
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */

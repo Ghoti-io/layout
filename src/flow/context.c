@@ -816,6 +816,10 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->grid_modes[f][i].ctx = &c->grid_data[f][i];
     }
   }
+  glay__table_modes_init(&c->table, &c->block_data[GLAY_FILL_NONE][1]);
+  glay__multicol_modes_init(&c->multicol, &c->block_data[GLAY_FILL_NONE][1]);
+  glay__frameset_modes_init(&c->frameset, &c->block_data[GLAY_FILL_NONE][1]);
+  glay__page_modes_init(&c->page, &c->block_data[GLAY_FILL_NONE][1]);
   c->embedded_data = c->block_data[0][2];
   c->embedded_data.embedded = true;
   c->embedded_mode = c->block_modes[0][2];
@@ -1887,7 +1891,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   out->fieldset = fieldset;
   out->legend = legend;
   if (display.kind == GLAY_DISPLAY_REFUSED) {
-    r = glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);
+    r = display.table != GLAY_TABLE_ROLE_NONE ? glay__gen_table(c, n, pseudo, &display, error)
+                                              : glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);
+    goto done;
+  }
+  if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS &&
+      html_named(c, n, "frameset")) {
+    r = glay__gen_frameset(c, n, error);
     goto done;
   }
   if (place && place->legacy && display.kind != GLAY_DISPLAY_CONTENTS && !out->oof && !out->top) {

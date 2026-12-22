@@ -660,22 +660,23 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * word;
     const char * feature;
     const char * step;
+    GLAY_TableRole table;
   } later[] = {
-      {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out"},
-      {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out"},
+      {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out", GLAY_TABLE_ROLE_NONE},
+      {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out", GLAY_TABLE_ROLE_NONE},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
-      {"table", "display: table", "7.T1"},
-      {"inline-table", "display: inline-table", "7.T1"},
-      {"table-row-group", "display: table-row-group", "7.T1"},
-      {"table-header-group", "display: table-header-group", "7.T1"},
-      {"table-footer-group", "display: table-footer-group", "7.T1"},
-      {"table-row", "display: table-row", "7.T1"},
-      {"table-cell", "display: table-cell", "7.T1"},
-      {"table-column-group", "display: table-column-group", "7.T1"},
-      {"table-column", "display: table-column", "7.T1"},
-      {"table-caption", "display: table-caption", "7.T1"},
-      {"math", "display: inline math", "8"}, /* `inline math`, which markup keeps as the one keyword */
+      {"table", "display: table", "7.T1", GLAY_TABLE_ROLE_TABLE},
+      {"inline-table", "display: inline-table", "7.T1", GLAY_TABLE_ROLE_INLINE_TABLE},
+      {"table-row-group", "display: table-row-group", "7.T1", GLAY_TABLE_ROLE_ROW_GROUP},
+      {"table-header-group", "display: table-header-group", "7.T1", GLAY_TABLE_ROLE_HEADER_GROUP},
+      {"table-footer-group", "display: table-footer-group", "7.T1", GLAY_TABLE_ROLE_FOOTER_GROUP},
+      {"table-row", "display: table-row", "7.T1", GLAY_TABLE_ROLE_ROW},
+      {"table-cell", "display: table-cell", "7.T1", GLAY_TABLE_ROLE_CELL},
+      {"table-column-group", "display: table-column-group", "7.T1", GLAY_TABLE_ROLE_COLUMN_GROUP},
+      {"table-column", "display: table-column", "7.T1", GLAY_TABLE_ROLE_COLUMN},
+      {"table-caption", "display: table-caption", "7.T1", GLAY_TABLE_ROLE_CAPTION},
+      {"math", "display: inline math", "8", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
   };
   const GMARK_CSS_Value * v;
   GLAY_Result r = root(style, props->display, &v, error);
@@ -684,6 +685,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   }
   out->feature = NULL;
   out->step = NULL;
+  out->table = GLAY_TABLE_ROLE_NONE;
   out->flex = false;
   out->grid = false;
   out->list_item = false;
@@ -827,6 +829,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     if (glay__is_keyword(v, later[i].word)) {
       out->feature = later[i].feature;
       out->step = later[i].step;
+      out->table = later[i].table;
       return GLAY_OK;
     }
   }
@@ -856,6 +859,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       }
       else if (glay__is_keyword(c, "table")) {
         out->step = "7.T1";
+        out->table = glay__is_keyword(&v->children[0], "inline") ? GLAY_TABLE_ROLE_INLINE_TABLE : GLAY_TABLE_ROLE_TABLE;
       }
       else if (glay__is_keyword(c, "math")) {
         /* MathML Core's two (markup ee8dbe8e computes `block math` on every MathML element but the root, and

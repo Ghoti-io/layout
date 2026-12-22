@@ -371,6 +371,61 @@ typedef struct GLAY_ContainingBlock {
 GLAY_API GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_ContainingBlock * block,
     const GLAY_Environment * environment, GLAY_LayoutResult ** out, GLAY_Error * error);
 
+/** @brief What one page is laid out from. Zero it, then set `size` and the rest. */
+typedef struct GLAY_PageInput {
+  size_t size;     ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
+  uint32_t number; ///< The page's place in the document, from 1.
+  /** The page size where `size` is `auto`, and what `portrait` and `landscape` turn (CSS Paged Media 3, 7.1), in CSS px. */
+  GLAY_Unit width, height;
+  /** Where the page before ended (GLAY_Page::next): NULL exactly for page 1. Borrowed. */
+  const GLAY_BreakToken * after;
+} GLAY_PageInput;
+
+/** @brief One laid-out page. Zero it and set `size` before the call; glay_page_release() drops what it holds. */
+typedef struct GLAY_Page {
+  size_t size;
+  /** The page's result, one reference: its fragment is the page box's (::GLAY_PSEUDO_PAGE), and that one's children are the
+      page area, a fragment of what glay_context_layout() gives, and the margin boxes that are generated. */
+  GLAY_LayoutResult * result;
+  GLAY_BreakToken * next;    ///< Where the next page starts, one reference; NULL after the last page.
+  GLAY_Unit width, height;   ///< The page box's size, before `page-orientation` turns it.
+  int32_t rotation;          ///< `page-orientation`: a quarter turn to the right (90) or left (-90) for display, or 0.
+  /** Which `@page` rules matched. Its `name` is valid until the next call that lays the context's tree out. */
+  GMARK_CSS_Page_Context context;
+} GLAY_Page;
+
+/**
+ * @brief Lay out one page of the document (CSS Paged Media 3).
+ *
+ * A caller lays pages out in order, each from the `next` of the one before, and may stop after any. The page's size and
+ * margins and its margin boxes' styles are the tree's `page_style` and `page_descriptor` (styled.h); fixed-size media, a
+ * forced break and the names of pages decide where it ends. The environment's viewport is not the page: viewport units and
+ * media queries read it as they do in glay_context_layout().
+ *
+ * **Numbers that are only known later.** `counter(pages)` and the target functions of generated content ask about pages not
+ * laid out yet. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:
+ * after the last page, ask glay_context_pages_settled(), and lay the pages out again while it is false. A document can be
+ * written that never settles, so a caller stops after a few passes and keeps the last.
+ *
+ * A change reported to the context (glay_context_changed()) invalidates every token: start again from page 1.
+ *
+ * @return ::GLAY_OK, `*out` filled; ::GLAY_ERR_INVALID naming the field (a missing argument, a size too small, a page size
+ *   not above 0, a `number` that does not go with `after`); ::GLAY_ERR_UNSUPPORTED (a tree without `page_style`);
+ *   ::GLAY_ERR_LIMIT (`max_pages` among the others); and as glay_context_layout(). On failure `*out` is untouched. Pages are
+ *   not built yet: every other call is refused with ::GLAY_ERR_UNSUPPORTED.
+ */
+GLAY_API GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInput * input,
+    const GLAY_Environment * environment, GLAY_Page * out, GLAY_Error * error);
+
+/** @brief Drop what a page holds, which may be nothing. NULL is allowed. */
+GLAY_API void glay_page_release(GLAY_Page * page);
+
+/**
+ * @brief Whether the pages last laid out, from page 1 to the last, used the numbers of pages and targets that they turned
+ * out to have. True when nothing asked for one, and before any page.
+ */
+GLAY_API bool glay_context_pages_settled(const GLAY_Context * context);
+
 /**
  * @brief One element's last remembered size (CSS Sizing 4, 5.2.2), as the last layout found it.
  */

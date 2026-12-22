@@ -18,8 +18,16 @@ display: table-row-group	7.T1
 float on a box inside a ruby box	7.F5
 fragmentation of a block box	7.B1
 fragmentation of a replaced element	7.B3
+frameset	7.T8
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
+layout in pages	7.P1
+layout of a frameset	7.T8
+layout of a multi-column container	7.M1
+layout of a page	7.P1
+layout of a part of a table	7.T3
+layout of a table	7.T3
+layout of a table with its captions	7.T5
 position: running()	7.P3
 text-align: a string (character alignment in a table column)	7.T7
 wrap-flow	7.Z3

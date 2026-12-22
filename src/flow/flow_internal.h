@@ -257,11 +257,27 @@ typedef enum GLAY_RubyRole {
   GLAY_RUBY_PRINCIPAL
 } GLAY_RubyRole;
 
+/** The part of a table a `display` value makes a box (CSS Tables 3, "Table structure"). */
+typedef enum GLAY_TableRole {
+  GLAY_TABLE_ROLE_NONE = 0,
+  GLAY_TABLE_ROLE_TABLE, ///< The box is block-level.
+  GLAY_TABLE_ROLE_INLINE_TABLE,
+  GLAY_TABLE_ROLE_ROW_GROUP,
+  GLAY_TABLE_ROLE_HEADER_GROUP,
+  GLAY_TABLE_ROLE_FOOTER_GROUP,
+  GLAY_TABLE_ROLE_ROW,
+  GLAY_TABLE_ROLE_CELL,
+  GLAY_TABLE_ROLE_COLUMN_GROUP,
+  GLAY_TABLE_ROLE_COLUMN,
+  GLAY_TABLE_ROLE_CAPTION
+} GLAY_TableRole;
+
 typedef struct GLAY_DisplayRead {
   GLAY_DisplayKind kind;
   bool flex; ///< A ::GLAY_DISPLAY_FLOW_ROOT box whose inside is a flex or grid formatting context: its children are items.
   bool grid; ///< And that context is a grid one (grid.c).
   GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
+  GLAY_TableRole table; ///< The part of a table the box is, ::GLAY_TABLE_ROLE_NONE for none.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
