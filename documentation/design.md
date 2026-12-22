@@ -2002,8 +2002,11 @@ the range is passed unrounded. layout-inline holds lengths within 2^30 steps
 of its paragraph's grid (at most 1/1024 of the smallest em), which for Ahem at
 20px is about 10.7 million px: a saturated length beyond that, or any length
 beyond it, fails the layout with `GLAY_ERR_LIMIT`, its field `layout-inline`,
-rather than being clamped further. An inline object's size is the exception: it
-is shortened to what the grid holds, and the fragment is flagged.
+rather than being clamped further. An inline object's size and
+`text-indent` are the exceptions: each is shortened to what the grid holds
+(`text-indent: -1000000em` hides a line's text, wherever past the range it is
+put), the indent layout-inline used is what every sum here takes
+(`glayinline_paragraph_text_indent()`), and the fragment is flagged.
 
 **Font-relative lengths** (CSS Values 4 §6.1.1). markup computes `ex`, `ch`,
 `cap`, `ic` and `lh` (and `rex`, `rch`, `rcap`, `ric`, `rlh`) through two

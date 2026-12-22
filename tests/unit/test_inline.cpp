@@ -926,6 +926,29 @@ TEST(Saturation, PastLayoutInlinesRangeTheOutcomeIsTheSaturatedLengths) {
   }
 }
 
+// A `text-indent` longer than a line's grid holds hides the line's text, or puts it far off, and nothing else is changed by
+// it: a block of any width around its text, the ellipsis of a line that overflows, and the lines after the first.
+TEST(Saturation, ATextIndentPastLayoutInlinesRangeIsLaidOut) {
+  for (const char * length : {"-20000000px", "20000000px", "-1e13px", "1e13px", "calc(-infinity * 1px)", "1e13px hanging", "-1e13px each-line"}) {
+    for (const char * more : {"width:100px", "width:max-content", "width:min-content", "float:left", "width:100px;direction:rtl",
+             "width:100px;text-align:justify", "width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
+             "width:100px;writing-mode:vertical-rl", "width:100px;height:100px;writing-mode:sideways-lr"}) {
+      const std::string what = std::string("text-indent:") + length + ";" + more;
+      Page p("<div id=a>XX XX XX<br><span id=s>XX</span></div><div id=b></div>",
+          "body{font:20px/1 Ahem} #a{text-indent:" + std::string(length) + ";" + more + "}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << what;
+      EXPECT_TRUE(cx.refused.features.empty()) << what << ": " << cx.refused.features[0];
+      expect_flagged(l, {p.el("#a")}, what);
+      if (std::string(length) == "-1e13px" && std::string(more) == "width:100px") {
+        EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << "all three words are in the first line's room";
+        EXPECT_EQ(l.at(p.el("#s")), R(0, 20, 40, 20));
+      }
+    }
+  }
+}
+
 // An atomic inline is longer than a line's grid holds only by a clamped length, so it is laid out, and flagged: along the line and
 // across it, in a row and in a column, by itself and with others.
 TEST(Saturation, AnAtomicInlinePastLayoutInlinesRangeIsLaidOut) {

@@ -4112,6 +4112,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       goto done;
     }
     glay__inline_paragraph_made(&p->b, h->paragraph);
+    p->po.text_indent = glayinline_paragraph_text_indent(h->paragraph); /* what is added to a line's extent from here on */
   }
   if (env->presentation_failed != GLAY_OK) {
     r = glay__inline_fail(error, env->presentation_failed, "The fonts table could not be asked for the generic family emoji", "fonts");
