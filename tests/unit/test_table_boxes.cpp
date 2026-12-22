@@ -251,7 +251,7 @@ std::string boxes(const std::string & body, const std::string & sheet = "") {
   Boxes b(page);
   EXPECT_TRUE(b.result == GLAY_OK || of_table(b.said)) << b.said;
   for (const std::string & f : b.context.refused.features) {
-    EXPECT_TRUE(of_table(f) || f == "float (7.F2)") << f;
+    EXPECT_TRUE(of_table(f)) << f;
   }
   return b.in(page.el("#r"));
 }
