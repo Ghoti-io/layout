@@ -682,6 +682,9 @@ typedef struct LineFloats {
      shifts a line box "too small to contain any content"; csswg-drafts issue 3038 (open) would except these, whose start is no
      place to break, as both pinned browsers do. */
   bool stays;
+  /* The byte a line starts at that is not moved down either: the block overflow ellipsis's (glay__inline_ellipsis_make());
+     SIZE_MAX: none. And the byte the lines start at. */
+  size_t hold, start;
 } LineFloats;
 
 /** The line boxes a paragraph is laid into: the content box's inline size, less what floats take of it, or an initial
@@ -728,6 +731,9 @@ typedef struct Emit {
      lines of content a block overflow ellipsis displaced begin, where the content ends (`tail_cut`). */
   bool plan_found, tail_cut;
   GLAY_Unit tail_top;
+  /* Whether a line is suppressed, and the byte the first of them starts at. */
+  bool cut;
+  size_t cut_from;
   /* `text-overflow` of the box whose lines these are (CSS Overflow 4: an anonymous block's is its block container's): the
      mark of each slot (GLAY_OverflowMarkSlot), where that box clips, laid out left to right ([0]) and right to left
      ([1]), the direction of the line it marks (held; NULL: none, or not made, as a line of that direction is not laid
@@ -980,6 +986,8 @@ bool glay__inline_floats_reach(const GLAY_InlineFloats * io, GLAY_Unit size, boo
 /** Make ready to lay `p` beside the floats of `io` and with its own. glay__inline_floats_free() after it, whatever it answers. */
 GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, const Para * p, const GMARK_CSS_Flow * flow,
     const GLAY_Allocator * a, bool * clamped, GLAY_Error * error);
+/** Make ready again, for `p` made again with other text (relay()). */
+GLAY_Result glay__inline_floats_again(LineFloats * f, const Para * p, GLAY_Error * error);
 void glay__inline_floats_free(LineFloats * f);
 
 /** The room of a line `height` high at `top`: from `*start`, along the line as layout-inline measures it, `*width` long; and
@@ -1006,7 +1014,8 @@ GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim);
 GLAY_Unit glay__inline_floats_cleared(const LineFloats * f);
 
 /** The floats of `p`, all placed, as the next children of `builder`, and the answers of GLAY_InlineFloats. */
-GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, GLAY_FragmentBuilder * builder, GLAY_Error * error);
+GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clamped, size_t cut, GLAY_FragmentBuilder * builder,
+    GLAY_Error * error);
 
 /* ---- inline_room.c ---- */
 

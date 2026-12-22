@@ -140,7 +140,11 @@ typedef enum GLAY_PaintNodeKind {
    * which the caller holds.
    */
   GLAY_PAINT_NODE_SCROLL,
-  GLAY_PAINT_NODE_CLIP, ///< Clipped to `rect` in the axes `clip_x` and `clip_y` name (`overflow: clip`, paint containment).
+  /**
+   * Clipped to `rect` in the axes `clip_x` and `clip_y` name (`overflow: clip`, paint containment). Over a float in a line-clamp
+   * container it is the container's block-end content edge (CSS Overflow 4): one axis, `rect` going 1048576 px back from it.
+   */
+  GLAY_PAINT_NODE_CLIP,
   /**
    * A transform or a perspective: a point under it is mapped through `matrix`, which is in the list's coordinates.
    * Where `flattens` is set, the mapped point's z is then dropped: the parent does not preserve 3D.

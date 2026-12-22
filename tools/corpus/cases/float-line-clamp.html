@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-line-clamp</title>
+<meta name="spec" content="css-overflow-4 continue, line-clamp containers">
+<meta name="assert" content="A float in a -webkit-line-clamp container does not make it taller, whether or not there is a clamp point.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 300px; }
+</style>
+<!-- short float webkit -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c1f style="float:left;width:30px;height:30px;"></b>XXXX XXXX XXXX XXXX XXXX<i id=c1m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c1n style="height:2px"></div></div></div>
+<!-- tall float webkit -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c2f style="float:left;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX<i id=c2m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c2n style="height:2px"></div></div></div>
+<!-- tall right webkit -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c3f style="float:right;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX<i id=c3m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c3n style="height:2px"></div></div></div>
+<!-- float after clamp webkit -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px">XXXX XXXX XXXX XXXX XXXX<b id=c4f style="float:left;width:30px;height:30px;"></b><i id=c4m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c4n style="height:2px"></div></div></div>
+<!-- float in last line webkit -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px">XXXX XXXX XXXX <b id=c5f style="float:left;width:30px;height:50px;"></b>XX<i id=c5m style="display:inline-block;width:5px;height:5px;"></i> XXXX XXXX</div><div id=c5n style="height:2px"></div></div></div>
+<!-- float wide moves line webkit -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c6f style="float:left;width:190px;height:30px;"></b><i id=c6p style="display:inline-block;width:5px;height:5px;"></i>XXXX XXXX XXXX XXXX</div><div id=c6n style="height:2px"></div></div></div>
+<!-- float only then text webkit -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c7f style="float:left;width:30px;height:90px;"></b>XX<i id=c7m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c7n style="height:2px"></div></div></div>
+<!-- float only webkit -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c8f style="float:left;width:30px;height:90px;"></b></div><div id=c8n style="height:2px"></div></div></div>
+<!-- float then block webkit -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c9f style="float:left;width:30px;height:90px;"></b><div id=c9p>XX</div><div id=c9q>XX</div><div id=c9r>XX</div></div><div id=c9n style="height:2px"></div></div></div>
+<!-- float in block 1 webkit -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c10p><b id=c10f style="float:left;width:30px;height:90px;"></b>XX</div><div id=c10q>XX</div><div id=c10r>XX</div></div><div id=c10n style="height:2px"></div></div></div>
+<!-- float in block 3 webkit -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c11p>XX</div><div id=c11q>XX</div><div id=c11r><b id=c11f style="float:left;width:30px;height:90px;"></b>XX</div></div><div id=c11n style="height:2px"></div></div></div>
+<!-- float between 2 3 webkit -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c12p>XX</div><div id=c12q>XX</div><b id=c12f style="float:left;width:30px;height:90px;"></b><div id=c12r>XX</div></div><div id=c12n style="height:2px"></div></div></div>
+<!-- float at end webkit -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c13p>XX</div><div id=c13q>XX</div><b id=c13f style="float:left;width:30px;height:90px;"></b></div><div id=c13n style="height:2px"></div></div></div>
+<!-- float at end 1 webkit -->
+<div class="w"><div id=c14 class="t" style=""><div id=c14o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c14p>XX</div><b id=c14f style="float:left;width:30px;height:90px;"></b></div><div id=c14n style="height:2px"></div></div></div>
+<!-- clear after webkit -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c15p><b id=c15f style="float:left;width:30px;height:50px;"></b>XX</div><div id=c15q style="clear:left">XX</div><div id=c15r>XX</div></div><div id=c15n style="height:2px"></div></div></div>
+<!-- clear 3rd webkit -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c16p><b id=c16f style="float:left;width:30px;height:50px;"></b>XX</div><div id=c16q>XX</div><div id=c16r style="clear:left">XX</div></div><div id=c16n style="height:2px"></div></div></div>
+<!-- bfc beside webkit -->
+<div class="w"><div id=c17 class="t" style=""><div id=c17o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c17f style="float:left;width:30px;height:90px;"></b><div id=c17p style="overflow:hidden">XX</div><div id=c17q>XX</div><div id=c17r>XX</div></div><div id=c17n style="height:2px"></div></div></div>
+<!-- bfc inner float webkit -->
+<div class="w"><div id=c18 class="t" style=""><div id=c18o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><div id=c18p style="overflow:hidden"><b id=c18f style="float:left;width:30px;height:90px;"></b>XX</div><div id=c18q>XX</div><div id=c18r>XX</div></div><div id=c18n style="height:2px"></div></div></div>
+<!-- padding webkit -->
+<div class="w"><div id=c19 class="t" style=""><div id=c19o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px;padding:5px;border:1px solid"><b id=c19f style="float:left;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX<i id=c19m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c19n style="height:2px"></div></div></div>
+<!-- height webkit -->
+<div class="w"><div id=c20 class="t" style=""><div id=c20o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px;height:70px"><b id=c20f style="float:left;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX</div><div id=c20n style="height:2px"></div></div></div>
+<!-- min-height webkit -->
+<div class="w"><div id=c21 class="t" style=""><div id=c21o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px;min-height:70px"><b id=c21f style="float:left;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX</div><div id=c21n style="height:2px"></div></div></div>
+<!-- no clamp point webkit -->
+<div class="w"><div id=c22 class="t" style=""><div id=c22o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;width:200px"><b id=c22f style="float:left;width:30px;height:90px;"></b>XX</div><div id=c22n style="height:2px"></div></div></div>
+<!-- no clamp point blocks webkit -->
+<div class="w"><div id=c23 class="t" style=""><div id=c23o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;width:200px"><b id=c23f style="float:left;width:30px;height:90px;"></b><div id=c23p>XX</div><div id=c23q>XX</div></div><div id=c23n style="height:2px"></div></div></div>
+<!-- ellipsis room webkit -->
+<div class="w"><div id=c24 class="t" style=""><div id=c24o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c24f style="float:right;width:50px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX<i id=c24m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c24n style="height:2px"></div></div></div>
+<!-- hidden webkit -->
+<div class="w"><div id=c25 class="t" style=""><div id=c25o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px;overflow:hidden"><b id=c25f style="float:left;width:30px;height:90px;"></b>XXXX XXXX XXXX XXXX XXXX</div><div id=c25n style="height:2px"></div></div></div>
+<!-- first letter webkit -->
+<div class="w"><div id=c26 class="t" style=""><div id=c26o style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;width:200px"><b id=c26f style="float:left;width:30px;height:10px;"></b><div id=c26p style="clear:both">XXXX XXXX XXXX XXXX XXXX</div></div><div id=c26n style="height:2px"></div></div></div>

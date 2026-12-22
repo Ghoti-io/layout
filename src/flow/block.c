@@ -1772,6 +1772,12 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   if ((r = glay_fragment_builder_set_size(l->builder, size, error)) != GLAY_OK) {
     return r;
   }
+  if (l->clamp_root) {
+    /* What its floats are clipped at: its content box's block-end edge. */
+    GLAY_Unit edges = glay_unit_add(glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), l->gutter_block, &l->clamped);
+    glay__fragment_builder_set_clamp_edge(l->builder,
+        glay_unit_max_of(glay_unit_sub(block_size, edges, &l->clamped), glay__block_content_block_start(l)));
+  }
   l->outputs = outputs;
   l->size = size;
   l->finishing = true;
@@ -2042,7 +2048,8 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
     bool automatic = false;
     glay__max_lines(data->props, glay__block_style_of(box), &n, &automatic);
     memset(&l->clamp, 0, sizeof l->clamp);
-    l->clamp.active = n || automatic;
+    /* (With no limit there is no clamp point; its floats are clipped as any line-clamp container's.) */
+    l->clamp.active = true;
     if (l->search.phase == 0) {
       l->clamp.lines = n;
       l->clamp.skip = n ? 0 : UINT32_MAX;
@@ -2579,8 +2586,8 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     else if (!moved && (r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
       return r;
     }
-    if (l->child) {
-      /* Between two in-flow block-level siblings: a clamp opportunity. */
+    if (glay__block_in_flow(l->child)) {
+      /* Between two in-flow block-level siblings: a clamp opportunity, before the floats between them. */
       clamp_opportunity(l, glay__fragment_builder_child_count(l->builder));
     }
     }

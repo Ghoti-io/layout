@@ -1699,3 +1699,98 @@ TEST(Clamp, EllipsisOnAnInitialLettersLineUnderAFirstLine) {
   EXPECT_DOUBLE_EQ(m.line_h[1], 10);
   EXPECT_DOUBLE_EQ(m.height, 70);
 }
+
+// ---- floats ----
+
+// CSS Overflow 4: a line-clamp container's automatic block size leaves out "any clipped float", with a clamp point or without
+// one, and its scrollable overflow area does not take it into account; a float after the clamp point is suppressed.
+TEST(Clamp, AFloatDoesNotMakeTheContainerTaller) {
+  Page p("<div id=a><i id=f></i>aaaa bbbb cccc</div><div id=b><i id=g></i>aaaa</div>"
+         "<div id=c><p>aaaa</p><p>bbbb</p><i id=h></i><p>cccc</p></div>",
+      kBase + "div{width:80px}i{float:left;width:30px;height:70px}#a,#c{line-clamp:2}#b{line-clamp:3}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#b"))), 10);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#c"))), 20);
+  for (const char * id : {"#a", "#b", "#c"}) {
+    const GLAY_Fragment * f = l.find(p.el(id));
+    EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_overflow(f).size.block_size), H(f)) << id;
+  }
+  auto suppressed = [&](const char * in, const char * id) {
+    const GLAY_Fragment * f = l.find(p.el(in));
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Box * b = glay_fragment_box(glay_fragment_child(f, i));
+      if (b && glay_box_node(b) == p.el(id)) {
+        return glay_fragment_child_suppressed(f, i);
+      }
+    }
+    ADD_FAILURE() << id;
+    return false;
+  };
+  EXPECT_FALSE(suppressed("#a", "#f"));
+  EXPECT_FALSE(suppressed("#b", "#g"));
+  EXPECT_TRUE(suppressed("#c", "#h"));
+}
+
+// Nor is the clipped float part of what an ancestor scrolls, or of what the container does when it scrolls itself.
+TEST(Clamp, AFloatInAClampIsNotScrolledTo) {
+  Page p("<div id=s><div id=a><i></i>aaaa bbbb cccc</div></div><div id=b><p>aaaa</p><i></i>aaaa cccc</div>"
+         "<div id=c><div id=d><i></i>aaaa bbbb cccc</div></div><div id=e><div id=g><div id=f><i></i>aaaa bbbb cccc</div></div></div>",
+      kBase + "div{width:80px}i{float:left;width:30px;height:70px}#a,#b,#d,#f{line-clamp:2}#s,#b,#c,#e{overflow:scroll;scrollbar-width:none;height:10px}"
+              "#b{padding-bottom:3px}#c{padding-bottom:50px}#d{display:inline-block;vertical-align:top}"
+              "#g,#f{transform-style:preserve-3d;transform:translateX(1px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  auto scrolled = [&](const char * id) {
+    GLAY_LogicalRect area{};
+    EXPECT_TRUE(glay_fragment_scrolling_area(l.find(p.el(id)), &area));
+    return glay_unit_to_px(area.size.block_size);
+  };
+  EXPECT_DOUBLE_EQ(scrolled("#s"), 20);
+  EXPECT_DOUBLE_EQ(scrolled("#b"), 23);
+  EXPECT_DOUBLE_EQ(scrolled("#c"), 70);
+  EXPECT_DOUBLE_EQ(scrolled("#e"), 20);
+}
+
+// A float whose anchor is on a suppressed line is suppressed with it; one on the line before is not.
+TEST(Clamp, AFloatOnASuppressedLineIsSuppressed) {
+  Page p("<div id=a>aaaa <i id=f></i>bbbb cccc <i id=g></i>dddd</div>",
+      kBase + "div{width:50px;line-clamp:2}i{float:right;width:5px;height:5px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a"));
+  std::vector<bool> got;
+  for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+    if (glay_fragment_box(glay_fragment_child(a, i))) {
+      got.push_back(glay_fragment_child_suppressed(a, i));
+    }
+  }
+  EXPECT_EQ(got, (std::vector<bool>{false, true}));
+}
+
+// "If, after displacing content to make room for the ellipsis and inserting the ellipsis, the content would be short enough
+// for the line box to fit next to the float, the user agent must not shift the line box down": "bbbbbb" does not fit in the
+// 50px beside the float; the ellipsis alone does. Where not even the ellipsis fits, the line does go below.
+TEST(Clamp, TheEllipsisLineStaysBesideAFloatItFitsBeside) {
+  Page p("<div id=a><i></i>aa bb cccccc dd</div><div id=b><i id=w></i>aa bb cccccc dd</div>",
+      kBase + "div{width:80px;line-clamp:2}i{float:left;width:30px;height:40px}#w{width:75px;height:15px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  auto top = [&](const char * id) {
+    const GLAY_Fragment * f = l.find(p.el(id));
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      if (!glay_fragment_box(glay_fragment_child(f, i)) && ellipsis_of(glay_fragment_child(f, i)).start >= 0) {
+        return glay_unit_to_px(glay_fragment_child_offset(f, i).block_offset);
+      }
+    }
+    return -1.0;
+  };
+  EXPECT_DOUBLE_EQ(top("#a"), 10);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
+  EXPECT_DOUBLE_EQ(top("#b"), 25);
+}

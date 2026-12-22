@@ -402,7 +402,8 @@ static GLAY_Result relay(Relay * x, const Mark * mark, Para * o, Para * f, bool 
       (r = glay__inline_letter_only_make(twin2 ? &f2 : &o2, glay_unit_to_px(x->content_inline), error)) != GLAY_OK) {
     goto failed;
   }
-  if ((r = glay__inline_lay_paragraphs(&o2, twin2 ? &f2 : NULL, x->room, x->top, laid, error)) != GLAY_OK) {
+  if ((x->room->floats && (r = glay__inline_floats_again(x->room->floats, &o2, error)) != GLAY_OK) ||
+      (r = glay__inline_lay_paragraphs(&o2, twin2 ? &f2 : NULL, x->room, x->top, laid, error)) != GLAY_OK) {
     goto failed;
   }
   glay__inline_paragraph_free(x->a, o);
@@ -430,6 +431,7 @@ GLAY_Result glay__inline_ellipsis_make(Relay * x, Para * o, Para * f, bool * twi
   size_t length = 0, ncuts = 0;
   Cut * cuts = NULL;
   double advance = 0, pre, room;
+  bool hold;
   Mark mark;
   GLAY_Result r;
   if ((r = glay__inline_ellipsis_text(env, glay__inline_box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
@@ -464,6 +466,25 @@ GLAY_Result glay__inline_ellipsis_make(Relay * x, Para * o, Para * f, bool * twi
     }
     goto done;
   }
+  /* "If, after displacing content to make room for the ellipsis and inserting the ellipsis, the content would be short enough
+     for the line box to fit next to the float, the user agent must not shift the line box down, and must keep it at its
+     original position": laid there first, and where the ellipsis does not fit there, again where the line goes without. */
+  hold = x->room->floats != NULL;
+again:
+  if (x->room->floats) {
+    x->room->floats->hold = hold ? lp->h->layout.lines[li].start : SIZE_MAX;
+    memset(&mark, 0, sizeof mark);
+    mark.stable = true;
+    if ((r = relay(x, &mark, o, f, twin, laid, clamped, error)) != GLAY_OK) {
+      goto done;
+    }
+    glay__inline_clamp_plan(laid, count, follows, lpp, lip, found);
+    lp = *lpp;
+    li = *lip;
+    if (!lp) {
+      goto done;
+    }
+  }
   /* (Laid out in its line's direction, its bidi paragraph's.) */
   if ((r = glay__inline_mark_advance(a, o, lp->h->layout.lines[li].rtl ? GFNT_BIDI_RTL : GFNT_BIDI_LTR, text, length, &advance, error)) != GLAY_OK) {
     goto done;
@@ -488,6 +509,13 @@ GLAY_Result glay__inline_ellipsis_make(Relay * x, Para * o, Para * f, bool * twi
       goto done;
     }
     lp = mark.in_first ? f : o;
+    if (hold && c + 1 == ncuts && lp->h->layout.lines[li].extent > room + GLAY_UNIT_LEAST_PX / 2) {
+      hold = false;
+      a->free_fn(a->ctx, cuts);
+      cuts = NULL;
+      ncuts = 0;
+      goto again;
+    }
     if (c + 1 == ncuts || lp->h->layout.lines[li].extent <= room + GLAY_UNIT_LEAST_PX / 2) {
       break;
     }

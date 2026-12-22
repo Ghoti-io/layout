@@ -44,6 +44,9 @@
 
 #define NONE SIZE_MAX
 
+/* How far a clip with one edge reaches from it, px: past anything drawn. */
+#define CLAMP_FAR 1048576
+
 /* What a box is painted as. */
 typedef enum Unit {
   UNIT_NONE,      /* part of the unit round it */
@@ -836,7 +839,66 @@ typedef struct Pending {
   bool fixed;
   const GLAY_UsedEdges * used;
   bool unscrolled; /* glay_fragment_child_unscrolled() */
+  bool clamped;    /* glay__fragment_child_clamped() */
 } Pending;
+
+/* The chain of a float in a line-clamp container, whose parent is fragment `p`: CSS Overflow 4 clips it to the container's
+   block-end content edge, and to no other edge of it. The clip is the container's, so it stands outside what is between
+   the two (a transform, say), whose nodes are copied under it. */
+static bool clamp_chain(Make * m, size_t p, size_t * out) {
+  size_t q = p, count = 0, at, * between = NULL;
+  const GMARK_CSS_Flow * flow;
+  GLAY_LogicalRect kept;
+  GLAY_PhysicalRect r;
+  GLAY_PaintNode * n;
+  GLAY_Unit edge, far = glay_unit_from_raw((int64_t)CLAMP_FAR * GLAY_UNIT_PER_PX, NULL);
+  while (q != NONE && !glay__fragment_clamp_edge(m->frags[q].f, &edge)) {
+    q = m->frags[q].parent;
+  }
+  if (q == NONE) {
+    m->result = GLAY_ERR_INTERNAL;
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A float is clipped by a line clamp and is in none", NULL);
+    return false;
+  }
+  for (at = m->frags[p].content; at != m->frags[q].content; at = m->list->nodes[at].parent) {
+    count++;
+  }
+  if (count && !(between = (size_t *)m->a->calloc_fn(m->a->ctx, count, sizeof *between))) {
+    m->result = GLAY_ERR_OOM;
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return false;
+  }
+  at = m->frags[p].content;
+  for (size_t i = count; i-- > 0; at = m->list->nodes[at].parent) {
+    between[i] = at;
+  }
+  flow = glay_fragment_flow(m->frags[q].f);
+  kept.offset.inline_offset = glay_unit_zero();
+  kept.offset.block_offset = glay_unit_sub(edge, far, NULL);
+  kept.size.inline_size = glay_fragment_size(m->frags[q].f).inline_size;
+  kept.size.block_size = far;
+  bool ok = glay_logical_to_physical(flow, unit_of(m->frags[q].width), unit_of(m->frags[q].height), &kept, &r, NULL) == GLAY_OK;
+  if (!ok) {
+    m->result = GLAY_ERR_INTERNAL;
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A line clamp's edge does not map to physical", NULL);
+  }
+  else if ((ok = (n = node_put(m, GLAY_PAINT_NODE_CLIP, at, m->frags[q].f, out)) != NULL)) {
+    n->rect = r;
+    n->rect.x = glay_unit_add(r.x, unit_of(m->frags[q].x), NULL);
+    n->rect.y = glay_unit_add(r.y, unit_of(m->frags[q].y), NULL);
+    n->clip_y = glay_flow_inline_is_horizontal(flow);
+    n->clip_x = !n->clip_y;
+  }
+  for (size_t i = 0; ok && i < count; i++) {
+    size_t under = *out;
+    if ((ok = (n = node_put(m, GLAY_PAINT_NODE_CLIP, under, NULL, out)) != NULL)) {
+      *n = m->list->nodes[between[i]];
+      n->parent = under;
+    }
+  }
+  m->a->free_fn(m->a->ctx, between);
+  return ok;
+}
 
 /* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
 static bool read_fragments(Make * m) {
@@ -847,7 +909,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -876,7 +938,12 @@ static bool read_fragments(Make * m) {
     f->line = !box && at.parent != NONE;
     m->drawn = m->drawn || glay_fragment_math(at.f);
     f->box = box ? info_of(m, box) : NONE;
+    size_t clip = 0;
+    if (at.clamped && !clamp_chain(m, at.parent, &clip)) {
+      goto done;
+    }
     if (!chain(m, i, at.fixed || at.parent == NONE ? 0
+                     : at.clamped                   ? clip
                      : at.unscrolled                ? m->frags[at.parent].node
                                                     : m->frags[at.parent].content)) {
       goto done;
@@ -896,7 +963,7 @@ static bool read_fragments(Make * m) {
         goto done;
       }
       *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
-          glay_fragment_child_unscrolled(at.f, k)};
+          glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k)};
     }
   }
   ok = true;

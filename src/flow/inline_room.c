@@ -192,6 +192,7 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
     fo.on_event = glay__inline_floats_event;
     fo.lower = room_lower;
     room->floats->ended = SIZE_MAX;
+    room->floats->start = room->from;
   }
   if (room->letter && room->letter->on && room->letter->shape) {
     fo.lower = room_lower;

@@ -163,7 +163,7 @@ typedef struct GLAY_InlineFloats {
       box: content that a scroll container has its padding after. */
   GLAY_LogicalOffset reach;
   /** Floats where text cannot take them yet, which the block container refuses (7.F5): the paragraph placed none. */
-  enum { GLAY_INLINE_FLOATS_TAKEN, GLAY_INLINE_FLOATS_BY_LETTER, GLAY_INLINE_FLOATS_BY_CLAMP } refused;
+  enum { GLAY_INLINE_FLOATS_TAKEN, GLAY_INLINE_FLOATS_BY_LETTER } refused;
   size_t steps;                       ///< Work counted: events of its lines, and nodes of the space and parts of shapes looked at.
   size_t shape_steps;                 ///< And of those, looking for places beside shapes, which `limits->max_shape_steps` bounds.
 } GLAY_InlineFloats;

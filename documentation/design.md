@@ -1742,7 +1742,7 @@ float's place depends on the top of every one, and `clear` on every bottom.
   browsers leave these alone, since a line box moves down by a break before its
   first word, and here there is none (csswg-drafts issue 3038, open). `nowrap` on
   an inline box in a container that wraps changes nothing.
-- *Refused by name*: a table beside a float (7.T6); a float in a line clamp, and one
+- *Refused by name*: a table beside a float (7.T6); a float
   in or beside a paragraph with an initial letter (7.F5).
 
 **Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
@@ -4589,7 +4589,7 @@ automatic block size, its baselines or its scrollable overflow (CSS Overflow
 4: visually suppressed content "does not affect layout or otherwise extend the
 scrollable overflow area"; both pinned browsers count it, and the corpus
 rules the length the text gives).
-A float in a line-clamp container is refused until 7.F5, which clips it. The
+The
 automatic block size ends at the clamp point. When that is between two
 siblings the box before it is the last child that counts, and its block-end
 margin is a last child's: inside the container (CSS 2 §10.6.7), or collapsed
@@ -4600,6 +4600,25 @@ does not (`#t` of `line-clamp-webkit-blocks`). The next box's block-start margin
 is suppressed with it. When it is between two lines it ends at
 the bottom of the line before, and a box the clamp point is inside ends there
 too, with no `text-box-trim` at its end: the edge it trims is suppressed.
+
+*Floats.* A float in a line-clamp container shortens the lines beside it as
+any float does, but the container does not grow to hold it ("They do not
+introduce any clearance that would make the line-clamp container increase its
+height"), with a clamp point or without one. A block that clears it still
+moves below it. The float is no part of any scrollable overflow area, and it is
+painted "clipped to the unshaped block-end content edge of the line-clamp
+container": the container's fragment holds that edge, the float's fragment is
+marked, and its chain in the paint list has a clip of the container's in the
+block axis, outside any transform between the two. A float after the clamp
+point, between siblings or anchored on a suppressed line, is suppressed. All
+of it holds for the floats of the container's own block formatting context
+only. Of `-webkit-line-clamp` Chromium 159 has the same heights; Firefox 162
+grows a container that has no clamp point.
+
+The ellipsis's line does not go below a float it fits beside once content is
+displaced ("must keep it at its original position"). The paragraph is laid out
+again with that line held beside the floats, the content cut there, and only
+where not even the ellipsis fits is the line placed as any other.
 
 *The automatic clamp point.* With `max-lines: auto` (alone or beside a
 number) the clamp point is the last opportunity such that at it and at every

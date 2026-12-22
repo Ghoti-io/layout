@@ -1397,6 +1397,10 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
       }
     }
     suppressed = (em->clamping && em->count.found) || tail;
+    if (suppressed && !em->cut) {
+      em->cut = true;
+      em->cut_from = h->layout.lines[li].start;
+    }
     if ((r = glay_fragment_builder_create(a, NULL, flow, &lb, error)) != GLAY_OK) {
       goto done;
     }

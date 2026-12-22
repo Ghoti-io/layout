@@ -318,6 +318,7 @@ typedef struct Child {
   bool suppressed; /* visually suppressed (CSS Overflow 4): no part in the parent's overflow */
   bool fixed;      /* fixed to the viewport: it does not scroll with it */
   bool unscrolled; /* it does not scroll with its parent, nor is it clipped by it: a fieldset's rendered legend */
+  bool clamped;    /* a float in a line-clamp container (glay__fragment_builder_set_child_clamped()) */
   GLAY_UsedEdges used; /* what the parent's layout used to place it (glay__fragment_child_used()) */
 } Child;
 
@@ -407,6 +408,8 @@ struct GLAY_Fragment {
   GLAY_LogicalRect overflow;
   GLAY_LogicalRect inflow; /* the overflow before any transform (glay__fragment_inflow()) */
   bool has_content;        /* a block container's content box (glay__fragment_content()) */
+  bool has_clamp_edge;     /* a line-clamp container's (glay__fragment_clamp_edge()) */
+  GLAY_Unit clamp_edge;
   GLAY_LogicalRect content;
   bool has_padding;        /* a box's used padding (glay__fragment_padding()) */
   GLAY_Unit padding[4];
@@ -456,6 +459,8 @@ struct GLAY_FragmentBuilder {
   GLAY_LogicalRect inflow;
   bool has_inflow;
   bool has_content;
+  bool has_clamp_edge;
+  GLAY_Unit clamp_edge;
   GLAY_LogicalRect content;
   bool has_padding;
   GLAY_Unit padding[4];
@@ -557,6 +562,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].suppressed = false;
   builder->children[builder->child_count].fixed = false;
   builder->children[builder->child_count].unscrolled = false;
+  builder->children[builder->child_count].clamped = false;
   memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
   builder->child_count++;
   return GLAY_OK;
@@ -1091,7 +1097,7 @@ static bool collect_tree(const GLAY_Fragment * k, GLAY_LogicalOffset at, const G
   while (walk.n && !walk.oom) {
     Work3D w = walk.items[--walk.n]; /* a copy: the children it adds may move the stack */
     for (size_t i = 0; i < w.f->child_count; i++) {
-      if (!w.f->children[i].suppressed) {
+      if (!w.f->children[i].suppressed && !w.f->children[i].clamped) {
         collect_child(w.f->children[i].fragment, w.f->children[i].offset, &w.f->flow, w.f->size, w.b, w.has_p ? w.p : NULL,
             w.owner, acc, &walk, clamped);
       }
@@ -1297,6 +1303,26 @@ bool glay_fragment_child_unscrolled(const GLAY_Fragment * fragment, size_t index
   return fragment && index < fragment->child_count && fragment->children[index].unscrolled;
 }
 
+void glay__fragment_builder_set_child_clamped(GLAY_FragmentBuilder * builder, size_t index) {
+  if (index < builder->child_count) {
+    builder->children[index].clamped = true;
+  }
+}
+
+bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index) {
+  return index < fragment->child_count && fragment->children[index].clamped;
+}
+
+void glay__fragment_builder_set_clamp_edge(GLAY_FragmentBuilder * builder, GLAY_Unit edge) {
+  builder->clamp_edge = edge;
+  builder->has_clamp_edge = true;
+}
+
+bool glay__fragment_clamp_edge(const GLAY_Fragment * fragment, GLAY_Unit * edge) {
+  *edge = fragment->clamp_edge;
+  return fragment->has_clamp_edge;
+}
+
 void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks) {
   builder->allocator->free_fn(builder->allocator->ctx, builder->tracks);
   builder->tracks = tracks;
@@ -1385,7 +1411,7 @@ static void children_overflow(const Child * children, size_t count, const GLAY_B
   for (size_t i = 0; i < count; i++) {
     const Child * c = &children[i];
     GLAY_LogicalRect r;
-    if (c->suppressed || (c->unscrolled && origin) || unreachable(c->fragment, c->offset, flow, size, perspective, origin, end, clamped)) {
+    if (c->suppressed || c->clamped || (c->unscrolled && origin) || unreachable(c->fragment, c->offset, flow, size, perspective, origin, end, clamped)) {
       continue;
     }
     if (transparent(c->fragment) && (perspective || preserve_3d)) {
@@ -1515,6 +1541,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->baselines = builder->baselines;
   f->baseline_source = builder->baseline_source;
   f->has_content = builder->has_content;
+  f->has_clamp_edge = builder->has_clamp_edge;
+  f->clamp_edge = builder->clamp_edge;
   f->content = builder->content;
   f->has_padding = builder->has_padding;
   memcpy(f->padding, builder->padding, sizeof f->padding);

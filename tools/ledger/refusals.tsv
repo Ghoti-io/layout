@@ -2,7 +2,6 @@
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 a float beside an initial letter	7.F5
 a float in a fragmentainer	7.B4
-a float in a line clamp	7.F5
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9

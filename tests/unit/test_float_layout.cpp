@@ -411,12 +411,12 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
   const Case cases[] = {
       {"<div class=l></div><div>X</div>", {}},
       {"<div>X<i class=l></i>X</div>", {}},
-      {"<div style='line-clamp:2'>X<i class=l></i>X</div>", {"a float in a line clamp (7.F5)"}},
+      {"<div style='line-clamp:2'>X<i class=l></i>X</div>", {}},
       {"<div class=x>X<i class=l></i>X</div>", {"a float beside an initial letter (7.F5)"}},
       {"<div class=l></div><div class=x>XX</div>", {"a float beside an initial letter (7.F5)"}},
       {"<div class=l></div><div style='height:40px'></div><div class=x>XX</div>", {}},
       {"<div class=l></div><div style='clear:left'>X</div>", {}},
-      {"<div style='line-clamp:2'><div class=l></div></div>", {"a float in a line clamp (7.F5)"}},
+      {"<div style='line-clamp:2'><div class=l></div></div>", {}},
   };
   for (const Case & k : cases) {
     SCOPED_TRACE(k.body);

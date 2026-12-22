@@ -560,6 +560,32 @@ TEST(Paint, ItemsAreDrawnThroughTheirAncestorsChains) {
   EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
 }
 
+// A float in a line-clamp container is clipped at the container's block-end content edge and at no other (CSS Overflow 4): a
+// node of the container's, outside a transform between the two; the container's own text is not clipped.
+TEST(Paint, AFloatInALineClampIsClippedAtTheContainersContentEdge) {
+  Page p("<div id=a><div id=t><i id=f></i>x x x</div></div><div id=v><i id=g></i>x x x</div>",
+      std::string(kBase) + "#a,#v{line-clamp:1;width:10px;padding:3px;font:10px/10px Ahem}#t{transform:translateX(5px)}"
+                           "i{float:left;width:4px;height:60px;background:red}#v{writing-mode:vertical-lr;height:10px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a", "t", "f", "v", "g"}));
+  EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "scroll clip transform");
+  EXPECT_EQ(d.chain(d.first("t", GLAY_PAINT_DECORATIONS)), "scroll transform");
+  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_DECORATIONS)), "scroll clip");
+  const GLAY_PaintItem * a = d.first("a", GLAY_PAINT_DECORATIONS), * v = d.first("v", GLAY_PAINT_DECORATIONS);
+  const GLAY_PaintNode * n = glay_paint_list_node(d.list, d.first("f", GLAY_PAINT_DECORATIONS)->node);
+  n = glay_paint_list_node(d.list, n->parent);
+  EXPECT_FALSE(n->clip_x);
+  EXPECT_TRUE(n->clip_y);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(n->rect.y) + glay_unit_to_px(n->rect.height),
+      glay_unit_to_px(a->rect.y) + glay_unit_to_px(a->rect.height) - 3);
+  n = glay_paint_list_node(d.list, d.first("g", GLAY_PAINT_DECORATIONS)->node);
+  EXPECT_TRUE(n->clip_x);
+  EXPECT_FALSE(n->clip_y);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(n->rect.x) + glay_unit_to_px(n->rect.width),
+      glay_unit_to_px(v->rect.x) + glay_unit_to_px(v->rect.width) - 3);
+}
+
 // A preserve-3d box with no transform has a node where a plane of its own is needed: under its parent's perspective, and as
 // the root of a context under a chain that does not flatten. Elsewhere it has none.
 TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {

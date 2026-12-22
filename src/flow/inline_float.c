@@ -130,6 +130,7 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->space = io->before ? glay_exclusions_ref(io->before) : NULL;
   f->ended = SIZE_MAX;
   f->under = f->under_now = SIZE_MAX;
+  f->hold = SIZE_MAX;
   f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
   if ((r = find_clears(f, p, error)) != GLAY_OK || !io->count) {
     return r;
@@ -150,6 +151,24 @@ static void take_back(LineFloats * f, size_t from) {
     f->space = at->before;
     at->before = NULL;
   }
+}
+
+GLAY_Result glay__inline_floats_again(LineFloats * f, const Para * p, GLAY_Error * error) {
+  GLAY_Result r;
+  take_back(f, 0);
+  f->a->free_fn(f->a->ctx, f->clears);
+  f->clears = NULL;
+  f->clear_count = 0;
+  f->under = f->under_now = SIZE_MAX;
+  if ((r = find_clears(f, p, error)) != GLAY_OK || !f->io->count) {
+    return r;
+  }
+  return find_anchors(f, p, error);
+}
+
+/* Whether the line being laid stays beside the floats whatever its content takes. */
+static bool line_stays(const LineFloats * f) {
+  return f->stays || (f->hold != SIZE_MAX && (f->ended == SIZE_MAX ? f->start : f->ended) == f->hold);
 }
 
 void glay__inline_floats_free(LineFloats * f) {
@@ -174,7 +193,7 @@ GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double h
   GLAY_Unit from = in_context(f, top), next;
   size_t steps = 0;
   bool found;
-  if (f->stays) {
+  if (line_stays(f)) {
     return GLAYINLINE_OK;
   }
   if (!glay_unit_from_measure(height, &line.block_size, f->clamped) || !glay_unit_from_measure(width, &line.inline_size, f->clamped)) {
@@ -199,17 +218,17 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   GLAY_Unit from = f->io->content.offset.inline_offset, to = content_end(f), size = glay_unit_zero();
   GLAY_ExclusionRoom room;
   double full = glay_unit_to_px(f->io->content.size.inline_size), lo = 0, hi = full;
-  bool cross;
+  bool cross, stays = line_stays(f);
   if (!glay_unit_from_measure(height, &size, f->clamped)) {
     *f->clamped = true;
   }
   glay__exclusions_line_room(f->space, in_context(f, top), size, &room, &f->io->steps);
   if (glay_unit_cmp(room.start, from) > 0) {
-    lo = glay_unit_to_px(glay_unit_sub(f->stays ? room.start : glay_unit_min_of(room.start, to), from, f->clamped));
+    lo = glay_unit_to_px(glay_unit_sub(stays ? room.start : glay_unit_min_of(room.start, to), from, f->clamped));
     f->io->reads = true;
   }
   if (glay_unit_cmp(room.end, to) < 0) {
-    hi = glay_unit_to_px(glay_unit_sub(f->stays ? room.end : glay_unit_max_of(room.end, from), from, f->clamped));
+    hi = glay_unit_to_px(glay_unit_sub(stays ? room.end : glay_unit_max_of(room.end, from), from, f->clamped));
     f->io->reads = true;
   }
   if (f->far != f->io->frame.mirrored) {
@@ -219,7 +238,7 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
     hi = full - was;
   }
   cross = hi < lo;
-  if (cross && f->stays) {
+  if (cross && stays) {
     /* Where the floats at the line's start end, however far that is. */
     if (f->far) {
       lo = hi;
@@ -236,7 +255,7 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   *start = lo;
   *width = hi - lo;
   /* Where the room is another: what does not fit here is tried there (CSS 2 §9.5). */
-  *below = !f->stays && (lo > 0 || hi < full) && glay_unit_cmp(room.same_to, glay_unit_max()) < 0
+  *below = !stays && (lo > 0 || hi < full) && glay_unit_cmp(room.same_to, glay_unit_max()) < 0
                ? in_flow(f, room.same_to) + GLAY_UNIT_LEAST_PX
                : 0;
   return cross;
@@ -373,7 +392,8 @@ GLAY_Unit glay__inline_floats_cleared(const LineFloats * f) {
              : glay_unit_min();
 }
 
-GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, GLAY_FragmentBuilder * builder, GLAY_Error * error) {
+GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clamped, size_t cut, GLAY_FragmentBuilder * builder,
+    GLAY_Error * error) {
   uint64_t pass = 0;
   if (f->placed != f->io->count) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float in text was given no place", "layout-inline");
@@ -390,6 +410,14 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, GLAY_Fragme
     }
     glay__physical_edges(f->flow, fl->margins.inline_start, fl->margins.inline_end, fl->margins.block_start, fl->margins.block_end, margin);
     glay__fragment_builder_set_child_margins(builder, index, margin);
+    /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4): "any out-of-flow
+       boxes in between are considered to be after the clamp opportunity", so one where a suppressed line starts too. */
+    if (clamped) {
+      glay__fragment_builder_set_child_clamped(builder, index);
+    }
+    if (f->anchors[i].offset >= cut && (r = glay_fragment_builder_suppress_child(builder, index, error)) != GLAY_OK) {
+      return r;
+    }
     end.inline_offset = glay_unit_add(box.offset.inline_offset, box.size.inline_size, f->clamped);
     end.block_offset = glay_unit_add(box.offset.block_offset, box.size.block_size, f->clamped);
     f->io->reach.inline_offset = i ? glay_unit_max_of(f->io->reach.inline_offset, end.inline_offset) : end.inline_offset;

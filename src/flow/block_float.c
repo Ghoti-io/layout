@@ -799,9 +799,6 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   size_t index;
   GLAY_Result r;
   f->reads = true;
-  if (l->clamp.active && (r = glay__block_refusal_add(l->allocator, l, fl->box, "a float in a line clamp", "7.F5", error)) != GLAY_OK) {
-    return r;
-  }
   memset(&place, 0, sizeof place);
   place.side = fl->side;
   place.clear = fl->clear;
@@ -829,7 +826,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     }
   }
   box = glay__context_to_box(&f->frame, put.rect, &l->clamped);
-  {
+  if (!l->clamp.active) { /* (In a line-clamp container it is no part of the scrollable overflow.) */
     /* Its margin box, before any relative positioning, is content of this box that a scroll container has its padding after
        (CSS Overflow 3, 2.2), as an in-flow child's is. */
     GLAY_Unit end = glay_unit_add(box.offset.block_offset, box.size.block_size, &l->clamped);
@@ -844,6 +841,13 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   index = glay__fragment_builder_child_count(l->builder) - 1;
   glay__physical_edges(&l->flow, fl->margins.inline_start, fl->margins.inline_end, fl->margins.block_start, fl->margins.block_end, margin);
   glay__fragment_builder_set_child_margins(l->builder, index, margin);
+  /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4). */
+  if (l->clamp.active) {
+    glay__fragment_builder_set_child_clamped(l->builder, index);
+  }
+  if (l->clamp_found && (r = glay_fragment_builder_suppress_child(l->builder, index, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = glay__used_relative_insets(l->data->props, glay__block_style_of(fl->box), &basis, &sides, inset, &l->clamped, error)) !=
       GLAY_OK) {
     return r;
@@ -942,14 +946,12 @@ GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats
     f->space = floats->after;
   }
   if (floats->refused) {
-    r = floats->refused == GLAY_INLINE_FLOATS_BY_LETTER
-            ? glay__block_refusal_add(l->allocator, l, l->box, "a float beside an initial letter", "7.F5", error)
-            : glay__block_refusal_add(l->allocator, l, l->box, "a float in a line clamp", "7.F5", error);
+    r = glay__block_refusal_add(l->allocator, l, l->box, "a float beside an initial letter", "7.F5", error);
     if (r != GLAY_OK) {
       return r;
     }
   }
-  if (f->count && !floats->refused) {
+  if (f->count && !floats->refused && !l->clamp.active) {
     glay__block_inflow_reach(l, floats->reach.inline_offset, floats->reach.block_offset);
   }
   if (has_lines) {
@@ -1018,7 +1020,9 @@ GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * star
 
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {
   GLAY_Unit end = glay__exclusions_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END);
-  if (!l->independent || glay_unit_cmp(end, glay_unit_min()) == 0) {
+  /* (A line-clamp container does not grow to hold its floats: CSS Overflow 4, they "do not introduce any clearance that
+     would make the line-clamp container increase its height", and its automatic block size leaves out "any clipped float".) */
+  if (!l->independent || l->clamp_root || glay_unit_cmp(end, glay_unit_min()) == 0) {
     return content;
   }
   return glay_unit_max_of(content, glay_unit_sub(end, glay__block_content_block_start(l), &l->clamped));

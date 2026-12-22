@@ -4368,9 +4368,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     pre = letter->lines - 1;
     pre_height = (double)pre * letter->step;
   }
-  if (floats && (letter->on || (clamp && clamp->active))) {
+  if (floats && letter->on) {
     /* Not placed, and refused where they would count: below, once the lines' height is known. */
-    floats->refused = !floats->count ? GLAY_INLINE_FLOATS_TAKEN : letter->on ? GLAY_INLINE_FLOATS_BY_LETTER : GLAY_INLINE_FLOATS_BY_CLAMP;
+    floats->refused = !floats->count ? GLAY_INLINE_FLOATS_TAKEN : GLAY_INLINE_FLOATS_BY_LETTER;
   }
   else if (floats) {
     if ((r = glay__inline_floats_begin(&lf, floats, &p, flow, a, clamped, error)) != GLAY_OK) {
@@ -4563,12 +4563,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   if (room.floats) {
     top = glay_unit_max_of(top, glay__inline_floats_cleared(&lf));
-    if ((r = glay__inline_floats_emit(laid.rest ? laid.rest : laid.first, &lf, builder, error)) != GLAY_OK) {
+    if ((r = glay__inline_floats_emit(laid.rest ? laid.rest : laid.first, &lf, em.clamping, em.cut ? em.cut_from : SIZE_MAX, builder,
+             error)) != GLAY_OK) {
       goto done;
     }
   }
-  else if (floats && !floats->refused && (letter->on || em.clamping) && glay__inline_floats_reach(floats, top, clamped)) {
-    floats->refused = letter->on ? GLAY_INLINE_FLOATS_BY_LETTER : GLAY_INLINE_FLOATS_BY_CLAMP;
+  else if (floats && !floats->refused && letter->on && glay__inline_floats_reach(floats, top, clamped)) {
+    floats->refused = GLAY_INLINE_FLOATS_BY_LETTER;
     floats->reads = true;
   }
   out->block_size = top;

@@ -157,6 +157,14 @@ void glay__fragment_builder_children_overflow(GLAY_FragmentBuilder * builder, GL
 /* Mark child `index` as one that does not scroll with the fragment (glay_fragment_child_unscrolled()), and record the
    fragment as a fieldset with a rendered legend (glay_fragment_fieldset()). */
 void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder, size_t index);
+
+/* Mark child `index` as a float in a line-clamp container (CSS Overflow 4: "visually clipped to the unshaped block-end
+   content edge of the line-clamp container", and no part of "the scrollable overflow area"); and that edge, of the
+   container's own fragment, from its border box's block-start edge. */
+void glay__fragment_builder_set_child_clamped(GLAY_FragmentBuilder * builder, size_t index);
+bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index);
+void glay__fragment_builder_set_clamp_edge(GLAY_FragmentBuilder * builder, GLAY_Unit edge);
+bool glay__fragment_clamp_edge(const GLAY_Fragment * fragment, GLAY_Unit * edge);
 void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset);
 
 /** Give the fragment its gaps (glay_fragment_gaps()): one allocation of the builder's allocator, which it takes, in place
