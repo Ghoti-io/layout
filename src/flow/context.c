@@ -1369,12 +1369,14 @@ static bool view_relevant(const GLAY_ViewSource * v, GLAY_Node n, GLAY_Pseudo ps
       v->relevant(v->user, n, (int)pseudo);
 }
 
-static bool view_remembered(const GLAY_ViewSource * v, GLAY_Node n, GLAY_Unit * width, GLAY_Unit * height) {
+/* The size is the caller's, in CSS px, as it was given to it (remember_size()): it outlives a change of the ratio. */
+static bool view_remembered(const GLAY_Context * c, GLAY_Node n, GLAY_Unit * width, GLAY_Unit * height) {
+  const GLAY_ViewSource * v = c->view;
   *width = *height = glay_unit_zero();
   if (v && v->size >= offsetof(GLAY_ViewSource, remembered) + sizeof v->remembered && v->remembered &&
       v->remembered(v->user, n, width, height)) {
-    *width = glay_unit_max_of(*width, glay_unit_zero());
-    *height = glay_unit_max_of(*height, glay_unit_zero());
+    *width = glay__device(glay_unit_max_of(*width, glay_unit_zero()), c->dpr);
+    *height = glay__device(glay_unit_max_of(*height, glay_unit_zero()), c->dpr);
     return true;
   }
   *width = *height = glay_unit_zero();
@@ -1405,7 +1407,7 @@ static bool view_changed(const GLAY_Context * c) {
     const ViewAsk * q = &c->asked[i];
     if (q->remembered) {
       GLAY_Unit w, h;
-      bool has = view_remembered(c->view, q->node, &w, &h);
+      bool has = view_remembered(c, q->node, &w, &h);
       if (has != q->answer || glay_unit_cmp(w, q->width) != 0 || glay_unit_cmp(h, q->height) != 0) {
         return true;
       }
@@ -1465,7 +1467,7 @@ static GLAY_Result containment_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
       q.node = n;
       q.pseudo = pseudo;
       q.remembered = true;
-      q.answer = view_remembered(c->view, n, &q.width, &q.height);
+      q.answer = view_remembered(c, n, &q.width, &q.height);
       if ((r = view_note(c, &q, error)) != GLAY_OK) {
         return r;
       }
@@ -1582,17 +1584,13 @@ static GLAY_Result query_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pse
   return GLAY_OK;
 }
 
-GLAY_Result glay__gen_take_replaced(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const GLAY_Replaced * given,
+GLAY_Result glay__gen_take_replaced(const GLAY_Replaced * given,
     bool anonymous, GLAY_BoxReplaced * out, GLAY_Error * error) {
   GLAY_Result r = glay_replaced_check(given, error);
   if (r != GLAY_OK) {
     return r;
   }
   memset(out, 0, sizeof *out);
-  out->device_pixel_ratio = c->dpr;
-  if (glay__replaced_snaps(&c->props, style)) {
-    c->dpr_read = true;
-  }
   glay__replaced_read(given, &out->content);
   out->anonymous = anonymous;
   out->default_width = glay_unit_from_px_int(300, NULL);
@@ -1662,7 +1660,7 @@ static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo
     }
   }
   if (*replaced) {
-    if ((r = glay__gen_take_replaced(c, style, &m, false, &out->rep, error)) != GLAY_OK) {
+    if ((r = glay__gen_take_replaced(&m, false, &out->rep, error)) != GLAY_OK) {
       return r;
     }
     out->rep.svg_root = pseudo == GLAY_PSEUDO_NONE && svg_root_element(c, n);
@@ -5038,7 +5036,6 @@ static GLAY_Result build_asking(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
   c->asked_n = 0;
   c->asking = true;
-  c->dpr_read = false;
   c->dpr_built = c->dpr;
   r = build(c, error);
   c->asking = false;
@@ -5079,8 +5076,8 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = now != was;
     }
   }
-  if (!c->rebuild && c->boxes && c->dpr_read && c->dpr != c->dpr_built) {
-    /* A replaced element's natural size under `image-resolution: snap` is of the device pixel ratio. */
+  if (!c->rebuild && c->boxes && c->dpr != c->dpr_built) {
+    /* Every length a box or a paragraph keeps is in device pixels: another ratio is a first layout. */
     c->rebuild = true;
   }
   if (!c->rebuild && c->boxes && view_changed(c)) {
@@ -5124,6 +5121,17 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = true;
       return r;
     }
+    {
+      /* A border width of a style is whole device pixels at the ratio the style was computed at, and at no other. */
+      const GLAY_Box * root = glay_box_first_child(glay_box_tree_root(c->boxes));
+      const GMARK_CSS_Computed_Style * style = root ? (const GMARK_CSS_Computed_Style *)glay_box_style(root) : NULL;
+      if (style && gmark_css_computed_device_pixel_ratio(style) != c->dpr) {
+        free_boxes(c);
+        c->rebuild = true;
+        return glay__gen_fail(error, GLAY_ERR_INVALID, "The environment's device pixel ratio is not the one the styles were computed at",
+            "device_pixel_ratio");
+      }
+    }
     c->rebuild = false;
   }
   glay__box_tree_set_outdated(c->boxes, false);
@@ -5135,8 +5143,8 @@ static GLAY_Result lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_
   GLAY_ConstraintSpace space;
   GLAY_LayoutResult * hit;
   GLAY_Box * icb = glay_box_tree_root(c->boxes);
-  GLAY_Unit width = c->embedded ? c->embed_width : env->viewport_width;
-  GLAY_Unit height = c->embedded ? c->embed_height : env->viewport_height;
+  GLAY_Unit width = c->embedded ? c->embed_width : glay__viewport_width(env);
+  GLAY_Unit height = c->embedded ? c->embed_height : glay__viewport_height(env);
   glay_space_init(&space);
   space.flow = c->icb_flow;
   space.environment = env;
@@ -5354,8 +5362,8 @@ static GLAY_Result remember_size(GLAY_Context * c, const GLAY_Fragment * f, GLAY
       }
       e = &c->remember[c->remember_n++];
       e->element = glay_box_node(b);
-      e->width = horizontal ? content.size.inline_size : content.size.block_size;
-      e->height = horizontal ? content.size.block_size : content.size.inline_size;
+      e->width = glay_unit_from_css_px(glay_unit_to_css_px(horizontal ? content.size.inline_size : content.size.block_size, c->dpr), 1.0, NULL);
+      e->height = glay_unit_from_css_px(glay_unit_to_css_px(horizontal ? content.size.block_size : content.size.inline_size, c->dpr), 1.0, NULL);
     }
   }
   return GLAY_OK;
@@ -5555,12 +5563,13 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     c->rebuild = true;
   }
   if (block) {
-    c->embed_width = block->width;
-    c->embed_height = block->height;
+    c->embed_width = glay__device(block->width, glay__device_pixel_ratio(env));
+    c->embed_height = glay__device(block->height, glay__device_pixel_ratio(env));
   }
   c->view = env->view;
   c->dpr = glay__device_pixel_ratio(env);
-  c->inl.dpr = c->dpr;
+  c->inl.ratio = c->dpr;
+  c->inl.grid = 1.0;
   c->remember_n = 0;
   c->scrolls.count = 0;
   c->choice_count = 0;

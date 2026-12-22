@@ -29,6 +29,8 @@
  * result sound (design.md §4) and a subtree movable to a worker. Each field the answer depended
  * on is named in the answer's dependency report (deps.h), keyed by ::GLAY_SpaceField.
  *
+ * Its lengths are in device px (unit.h); those of the environment, which a caller fills, are in CSS px.
+ *
  * A space is a plain value. Its two pointers, the exclusion space and the environment,
  * are borrowed for as long as the space is in use; the exclusion space is immutable and
  * reference-counted, so a result that keeps one takes a reference.
@@ -224,7 +226,9 @@ typedef struct GLAY_LineClamp {
  *
  * Layout keeps no scroll offsets; it computes a scroll container's scrolling area and scrollport, and the caller says
  * where in that area it is. The offsets are logical, in the scroll container's own writing mode, from its initial scroll
- * position (its start edges, CSS Overflow 3, 2.2) toward its end edges, in CSS px: an offset outside 0 to the
+ * position (its start edges, CSS Overflow 3, 2.2) toward its end edges, in device px as a fragment's lengths are (a caller
+ * that keeps CSS px has them from glay_unit_to_css_px() and gives them back with glay_unit_from_css_px(), which moves
+ * nothing): an offset outside 0 to the
  * scrolling area's size less the scrollport's is taken as the nearer of the two. Where the initial
  * position is `inline_start_reach` or `block_start_reach` (GLAY_FragmentScroll) past the start of the scrolling area,
  * both ends of that offset's range are that much lower: a negative one goes back toward the start.
@@ -274,7 +278,7 @@ typedef struct GLAY_ViewSource {
   /** The remembered scroll offset (CSS Anchor Positioning 1, "Taking Scroll Into Account") of `anchor` (a ::GLAY_Node,
       with `anchor_pseudo` as for `state`) for the anchor-positioned box of `element` (with `pseudo`), as the caller
       recorded it from glay_context_remembered_scrolls(). False when it has none, and then layout takes the offset as it
-      is now: an anchor recalculation point, which the draft has when the element begins to generate boxes (so a caller
+      is now, in device px as it was given: an anchor recalculation point, which the draft has when the element begins to generate boxes (so a caller
       forgets the offsets of an element that stopped). NULL: false for every one. */
   bool (*anchor_scroll)(void * user, const void * element, int pseudo, const void * anchor, int anchor_pseudo,
       GLAY_Unit * x, GLAY_Unit * y);
@@ -292,6 +296,8 @@ typedef struct GLAY_ViewSource {
  * The caller bumps `version` whenever any field changes, or any answer of its `view`; two environments
  * are the same input only when their versions and every field are equal, so a caller that forgets
  * to bump the version still never gets a stale result for a changed size.
+ *
+ * The lengths here are in CSS px (unit.h), at any `device_pixel_ratio`.
  */
 typedef struct GLAY_Environment {
   uint64_t version;
@@ -314,9 +320,13 @@ typedef struct GLAY_Environment {
   uint32_t scrollbar_placement;
   const GLAY_ViewSource * view;  ///< What the caller knows of how the document is viewed; NULL for nothing (::GLAY_ViewSource). It outlives the layout call.
   /**
-   * Device pixels per CSS px, which `image-resolution: snap` rounds to (CSS Images 4, 6.1: "rounded to the nearest
-   * value that would map one image pixel to an integer number of device pixels"), and on whole ones of which a font's
-   * ascent, descent and line gap and the half-leading over its text are. 0, or anything not finite and positive, for 1.
+   * Device pixels per CSS px. Everything is laid out in device px, so another ratio is another first layout: nothing
+   * kept from a layout at the ratio before is used. On whole device px are a font's ascent, descent and line gap and the
+   * half-leading over its text, and `image-resolution: snap` rounds to them (CSS Images 4, 6.1: "rounded to the nearest
+   * value that would map one image pixel to an integer number of device pixels"). The styles have to be computed at the
+   * same ratio (markup's GMARK_CSS_Environment::device_pixel_ratio), since a computed border width is a whole number of
+   * device px: a layout whose root's style has another is refused (::GLAY_ERR_INVALID, `device_pixel_ratio`). 0, or
+   * anything not finite and positive, for 1.
    */
   double device_pixel_ratio;
 } GLAY_Environment;

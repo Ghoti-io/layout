@@ -309,6 +309,7 @@
 #define glay_layout_result_diagnostics GHOTIIO_LAYOUT(glay_layout_result_diagnostics)
 #define glay_layout_result_create GHOTIIO_LAYOUT(glay_layout_result_create)
 #define glay_layout_result_deps GHOTIIO_LAYOUT(glay_layout_result_deps)
+#define glay_layout_result_device_pixel_ratio GHOTIIO_LAYOUT(glay_layout_result_device_pixel_ratio)
 #define glay_layout_result_fragment GHOTIIO_LAYOUT(glay_layout_result_fragment)
 #define glay_layout_result_key GHOTIIO_LAYOUT(glay_layout_result_key)
 #define glay_layout_result_outputs GHOTIIO_LAYOUT(glay_layout_result_outputs)

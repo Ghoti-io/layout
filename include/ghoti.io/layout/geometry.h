@@ -23,6 +23,8 @@
  *
  * Logical sizes, offsets and rectangles, and the one conversion to physical ones.
  *
+ * The lengths are in the px of whatever holds them: device px in all that layout lays out (unit.h).
+ *
  * Layout works in the inline and block axes of a writing mode and never in x and y. A
  * rectangle becomes physical only at the edge (painting, hit testing, `foreignObject`),
  * through glay_logical_to_physical(), which takes the writing mode as `markup`'s

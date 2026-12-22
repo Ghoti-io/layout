@@ -2400,6 +2400,10 @@ const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * resu
   return result->fragment;
 }
 
+double glay_layout_result_device_pixel_ratio(const GLAY_LayoutResult * result) {
+  return glay__device_pixel_ratio(result->key.space.environment);
+}
+
 const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result) {
   return &result->outputs;
 }

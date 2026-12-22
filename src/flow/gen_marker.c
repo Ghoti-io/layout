@@ -142,7 +142,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
   if (!valid) {
     return GLAY_OK;
   }
-  if ((r = glay__gen_take_replaced(c, c->gen_style, &m, true, &rep, error)) != GLAY_OK) {
+  if ((r = glay__gen_take_replaced(&m, true, &rep, error)) != GLAY_OK) {
     return r;
   }
   rep.content_image = c->gen_images;
@@ -196,7 +196,7 @@ GLAY_Result glay__gen_counter_images(void * user, GLAY_Box * run, const GMARK_CS
     r = c->tree->image(c->tree->user, node, pseudo, glay__value_single(gmark_css_value_set_root(parsed.set)), &valid, &m,
         error);
     gmark_css_property_value_free(&parsed);
-    if (r == GLAY_OK && valid && (r = glay__gen_take_replaced(c, style, &m, true, &rep, error)) == GLAY_OK) {
+    if (r == GLAY_OK && valid && (r = glay__gen_take_replaced(&m, true, &rep, error)) == GLAY_OK) {
       rep.default_width = rep.default_height = font_size_of(c, style);
       rep.object_sized = true;
       if ((r = glay__gen_append_sharing(c, parent, node, pseudo, &c->inl.atomic_mode, style, version, 0, &b, error)) == GLAY_OK &&

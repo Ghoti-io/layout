@@ -454,7 +454,7 @@ typedef struct GLAY_Page {
       page area, a fragment of what glay_context_layout() gives, and the margin boxes that are generated. */
   GLAY_LayoutResult * result;
   GLAY_BreakToken * next;    ///< Where the next page starts, one reference; NULL after the last page.
-  GLAY_Unit width, height;   ///< The page box's size, before `page-orientation` turns it.
+  GLAY_Unit width, height;   ///< The page box's size in device px, as its fragment's, before `page-orientation` turns it.
   int32_t rotation;          ///< `page-orientation`: a quarter turn to the right (90) or left (-90) for display, or 0.
   /** Which `@page` rules matched. Its `name` is valid until the next call that lays the context's tree out. */
   GMARK_CSS_Page_Context context;
@@ -493,7 +493,8 @@ GLAY_API void glay_page_release(GLAY_Page * page);
 GLAY_API bool glay_context_pages_settled(const GLAY_Context * context);
 
 /**
- * @brief One element's last remembered size (CSS Sizing 4, 5.2.2), as the last layout found it.
+ * @brief One element's last remembered size (CSS Sizing 4, 5.2.2), as the last layout found it: in CSS px, so that it is
+ * kept over a change of the device pixel ratio.
  */
 typedef struct GLAY_RememberedSize {
   GLAY_Node element; ///< The element.
@@ -521,7 +522,7 @@ GLAY_API const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Co
 /**
  * @brief One anchor's remembered scroll offset (CSS Anchor Positioning 1, "Taking Scroll Into Account"), as the last
  * layout used it: what the scroll containers above the anchor, up to the positioned box's containing block, had moved it
- * by, with the sticky shifts, in CSS px. Positive is toward the top and left, as a scroll offset of a horizontal
+ * by, with the sticky shifts, in device px (unit.h). Positive is toward the top and left, as a scroll offset of a horizontal
  * left-to-right container is: an anchor seen at its laid-out place less (x, y).
  */
 typedef struct GLAY_RememberedScroll {

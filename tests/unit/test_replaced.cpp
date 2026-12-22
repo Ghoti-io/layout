@@ -533,23 +533,17 @@ TEST(Replaced, ImageResolutionSnapsToDevicePixels) {
       {"data-m='w40 h20 r2:1'", "image-resolution:0.4dppx snap", 1, R(0, 0, 40, 20)},          // not raster
   };
   for (const K & k : cases) {
+    const double ratio = k.dpr > 0 ? k.dpr : 1;
+    const AtRatio at(ratio);
     RPage p(std::string("<img id=i ") + k.attrs + ">", kBase + " #i{display:block;" + k.style + "}");
     Context cx(p.p);
     Laid l;
     GLAY_Environment e = viewport();
     e.device_pixel_ratio = k.dpr;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx, e));
-    EXPECT_EQ(l.at(p.el("#i")), k.want) << k.style << " at " << k.dpr;
-  }
-  // The same context at another ratio lays the image out again at it.
-  RPage p("<img id=i data-m='w40 h20 r2:1 raster'>", kBase + " #i{display:block;image-resolution:3dppx snap}");
-  Context cx(p.p);
-  for (double dpr : {1.0, 2.0, 1.0}) {
-    Laid l;
-    GLAY_Environment e = viewport();
-    e.device_pixel_ratio = dpr;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx, e));
-    EXPECT_EQ(l.at(p.el("#i")), dpr == 2.0 ? R(0, 0, 20, 10) : R(0, 0, 40, 20)) << dpr;
+    const Rect got = l.at(p.el("#i"));
+    EXPECT_EQ(got.w, k.want.w * ratio) << k.style << " at " << k.dpr;
+    EXPECT_EQ(got.h, k.want.h * ratio) << k.style << " at " << k.dpr;
   }
 }
 

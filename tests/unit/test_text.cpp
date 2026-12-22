@@ -1628,6 +1628,32 @@ TEST(Refusals, BuiltValuesAreNotRefused) {
   }
 }
 
+// The optical size of a font is its size in CSS px (CSS Fonts 4, "Optical sizing"), so the ratio chooses no other design of it.
+TEST(TextProperties, TheOpticalSizeIsInCssPxAtAnyRatio) {
+  static GLAY_Fonts variable;
+  variable = *named_fonts();
+  variable.match = [](void *, const GFNT_FontQuery *, GLAY_FontMatch * out, GLAY_Error *) {
+    static const GFNT_Face * face;
+    face = pinned("RobotoExtremo-VF.subset.ttf");
+    *out = GLAY_FontMatch{};
+    out->faces = &face;
+    out->count = face ? 1 : 0;
+    return GLAY_OK;
+  };
+  for (double ratio : {1.0, 1.5, 2.0}) {
+    const AtRatio at(ratio);
+    const auto width = [](const char * more) {
+      Page p("<div><span id=s>eeeeeeeeee</span></div>", std::string("body{font:20px/1 R} span{") + more + "}");
+      TextContext cx(p, {}, false, &variable);
+      Laid l;
+      lay(cx, l);
+      return l.at(p.el("#s")).w;
+    };
+    EXPECT_EQ(width(""), width("font-variation-settings:'opsz' 20")) << ratio;
+    EXPECT_NE(width(""), width("font-variation-settings:'opsz' 40")) << "the axis is seen in the widths";
+  }
+}
+
 // ---- font-variant-alternates through @font-feature-values (CSS Fonts 4, 6.8 and 6.9) ----
 
 namespace {

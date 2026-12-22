@@ -23,7 +23,8 @@
  *
  * What a painter needs of a table that no one box says: which cells the background of a row, a column or a group of
  * them shows through, and the borders of the collapsed model, which belong to the table as a whole. Everything else of a
- * table is its fragments': the grid, the row groups, rows, columns, column groups and cells each have one.
+ * table is its fragments': the grid, the row groups, rows, columns, column groups and cells each have one. Lengths are in
+ * device px, as every length of a fragment.
  */
 
 #ifndef GHOTI_IO_GLAY_TABLE_H

@@ -484,9 +484,9 @@ GLAY_Result glay__inline_leader_object(Build * b, size_t span, const GLAYINLINE_
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A leader whose font matches no face was generated", "font-family");
   }
   lh = glay__inline_used_line_height(env, s, fe, size, clamped);
-  asc = glay__font_line(fe, size, env->dpr).ascent;
-  desc = glay__font_line(fe, size, env->dpr).descent;
-  half = glay__leading_over(lh - (asc + desc), env->dpr);
+  asc = glay__font_line(fe, size, env->grid).ascent;
+  desc = glay__font_line(fe, size, env->grid).descent;
+  half = glay__leading_over(lh - (asc + desc), env->grid);
   sf = gmark_css_computed_flow(s);
   if ((r = glay__inline_baseline_height(env->a, ts, glay__inline_writing_mode(b->flow), glay__inline_text_orientation_of(&sf), glay__inline_resolved_kind(glay__inline_dominant_of(env, s), &sf),
            &kh, error)) != GLAY_OK) {
@@ -531,9 +531,9 @@ GLAY_Result glay__inline_marker_object(Build * b, size_t span, GLAYINLINE_TextSt
   }
   glay__inline_read_size(b->env, s, &size, b->clamped);
   lh = glay__inline_used_line_height(b->env, s, f, size, b->clamped);
-  asc = glay__font_line(f, size, b->env->dpr).ascent;
-  desc = glay__font_line(f, size, b->env->dpr).descent;
-  half = glay__leading_over(lh - (asc + desc), b->env->dpr);
+  asc = glay__font_line(f, size, b->env->grid).ascent;
+  desc = glay__font_line(f, size, b->env->grid).descent;
+  half = glay__leading_over(lh - (asc + desc), b->env->grid);
   {
     /* The object is aligned by its parent's dominant baseline (CSS Inline 3, 4.2.2), which layout-inline puts on the
        line's: the extent is measured from the marker's baseline of that kind, `kh` above its alphabetic one in its first

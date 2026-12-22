@@ -70,8 +70,9 @@ typedef enum GLAY_LengthKind {
  *
  * @param value A computed value, as gmark_css_computed_root() gives it. Not NULL.
  * @param basis The length a percentage is of, or NULL when the basis is indefinite.
- * @param zoom The effective zoom of the element whose value it is
- *   (gmark_css_computed_effective_zoom()); 1 for none. Positive and finite.
+ * @param zoom What a computed length is multiplied by: the effective zoom of the element whose value it is
+ *   (gmark_css_computed_effective_zoom()) times the device pixel ratio (gmark_css_computed_device_pixel_ratio()) for a
+ *   length in device px, as `basis` then is; 1 for none. Positive and finite.
  * @param out Receives the length; written only with ::GLAY_LENGTH_RESOLVED. Not NULL.
  * @param kind Receives what the value was; written on success. Not NULL.
  * @param clamped Set to true when the length saturated; never cleared. NULL is allowed.

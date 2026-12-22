@@ -128,6 +128,19 @@ struct TopLayer {
   }
 };
 
+// While one lives, a Page's styles are computed at this device pixel ratio and viewport() gives it: what is laid out is then in device px.
+struct AtRatio {
+  static double & now() {
+    static double ratio = 1;
+    return ratio;
+  }
+  explicit AtRatio(double ratio) : before(now()) { now() = ratio; }
+  ~AtRatio() { now() = before; }
+  AtRatio(const AtRatio &) = delete;
+  AtRatio & operator=(const AtRatio &) = delete;
+  double before;
+};
+
 struct Page {
   GMARK_CSS_Element_Interface elements{}; // markup's, with the top layer's when there is one
   GMARK_Tree_Document * markup = nullptr;
@@ -186,10 +199,11 @@ struct Page {
     c.element_state = &all_rendered;
     c.layout = layout_interface;
     GMARK_CSS_Environment env = gmark_css_environment_default();
+    env.device_pixel_ratio = AtRatio::now();
+    c.environment = &env;
     if (metric_fonts) {
       EXPECT_EQ(glay_font_metrics_create(metric_fonts, nullptr, &metrics, nullptr), GLAY_OK);
       EXPECT_EQ(glay_font_metrics_environment(metrics, &env, nullptr), GLAY_OK);
-      c.environment = &env;
     }
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     if (user_agent) {
@@ -250,6 +264,7 @@ inline GLAY_Environment viewport(double w = 1280, double h = 800, uint64_t versi
   e.version = version;
   e.viewport_width = U(w);
   e.viewport_height = U(h);
+  e.device_pixel_ratio = AtRatio::now();
   return e;
 }
 

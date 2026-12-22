@@ -77,7 +77,7 @@ GLAY_Result glay__block_column_available(BlockLocal * l, const GLAY_ConstraintSp
     return glay__block_fail(error, GLAY_ERR_INVALID, "An orthogonal flow's automatic inline size needs the environment's viewport",
         "environment");
   }
-  *out = env->viewport_width;
+  *out = glay__viewport_width(env);
   l->reads_environment = true;
   l->reads_scrollport = true;
   if (l->scrollport.inline_size.kind == GLAY_SIZE_DEFINITE) {
@@ -109,7 +109,7 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
         "environment");
   }
   {
-    GLAY_Unit icb = gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? env->viewport_width : env->viewport_height;
+    GLAY_Unit icb = gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? glay__viewport_width(env) : glay__viewport_height(env);
     *out = have ? glay_unit_min_of(*out, icb) : icb;
     l->reads_environment = true;
   }

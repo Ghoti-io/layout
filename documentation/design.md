@@ -51,7 +51,7 @@ built. A feature that is not built is refused by name
 
 ## 2. The length unit
 
-A length is a `GLAY_Unit`: a signed 32-bit integer of 1/64 CSS pixel, wrapped in
+A length is a `GLAY_Unit`: a signed 32-bit integer of 1/64 device pixel, wrapped in
 a struct so that a raw `+` does not compile. Every operation saturates at
 +/- (2^25 - 1/64) px and reports that it did through a `clamped` flag, which a
 fragment carries (§5), and the layout result for all of its fragments
@@ -59,9 +59,30 @@ fragment carries (§5), and the layout result for all of its fragments
 length, and both widely used engines do; saturating deterministically and saying
 so is preferred to refusing a page.
 
+**Device pixels.** What is laid out is in device px: every length of a constraint
+space, a fragment, a paint list and a scroll offset. A computed length is in CSS
+px, and is multiplied by the device pixel ratio with the element's zoom, once,
+where it is read. So a page at a ratio is laid out as the page with that ratio
+for the `zoom` of its root is at a ratio of 1, apart from what reads the
+viewport, and a border, a line and a font's metrics that have to be on whole
+device px are on whole px. In 1/64 CSS px they could not be: at a ratio of 1.1 no
+device px but each eleventh is a multiple of it. The range is then of device px
+too, and 2^25 / ratio CSS px is the most a length can be.
+
+What the caller says and is told of a style is in CSS px: the sizes in an
+environment, an embedding rectangle and a page's size, an element's remembered
+size, the CSSOM's answers, and the media and container queries'.
+`glay_unit_from_css_px()` and `glay_unit_to_css_px()` are the one way across, the
+second a `double`, so that a scroll offset that is read in CSS px and set again
+is the same unit and moves nothing. The ratio is the environment's; the styles
+say the one they were computed at (a computed border width is a whole number of
+device px), and a layout where the two differ is refused. A result says its own
+(`glay_layout_result_device_pixel_ratio()`). No length kept from a layout at one
+ratio is of use at another, so a change of it lays the document out anew.
+
 Rounding is a property of where a length comes from:
 
-1. A **computed length** (a `double` of px from the cascade) is snapped to a
+1. A **computed length** (a `double` of px from the cascade, scaled) is snapped to a
    multiple of 2^-20 px (round half away from zero) and then truncated toward
    zero to 1/64. The snap absorbs the few ulps of error a `double` computation
    leaves, so a length that is mathematically a multiple of 1/64 is not
@@ -109,7 +130,9 @@ What a computed length is multiplied by before use, and a used length divided by
 where it is answered, is asked of one function, `glay__used_zoom()`
 (`src/core/scale.h`); how many units a pixel has is `GLAY_UNIT_PER_PX`, reached
 through `unit.h`. `tools/check-scale.sh` fails on any other read of an effective
-zoom and on any 64 written as a scale, so that either can change in one place.
+zoom or a style's device pixel ratio, on a length read out of the environment
+anywhere but in `src/core/space.c`, which gives it in device px, and on any 64
+written as a scale, so that each can change in one place.
 
 ## 3. The constraint space: what crosses a subtree's boundary
 
@@ -2349,7 +2372,8 @@ registry lacks reads as its initial value:
   the feature indices `font-variant-alternates`' functions name, then
   `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
   a nonzero `letter-spacing` turns the optional ligatures off), the variation
-  coordinates (`font-optical-sizing: auto` sets `opsz` to the size in px, then
+  coordinates (`font-optical-sizing: auto` sets `opsz` to the size in CSS px,
+  whatever the device pixel ratio, then
   `font-variation-settings`, over the place the match gives the face on its axes,
   normalized as one where `GLAY_FontMatch::axes` says it. An `opsz` that the
   face's `@font-face` rule sets, `optical_size_set`, is left by automatic sizing:
@@ -3415,7 +3439,7 @@ that block's text were part of its own containing block". So a paragraph adds
 its letter to the exclusion space it hands on
 (`glay__inline_floats_letter()`), marked `GLAY_Exclusion::letter`: a rectangle,
 the letter's margin box, and under `initial-letter-wrap: all` a contour, the
-letter's `shape-outside` or its glyphs' outline in bands a CSS px high. What
+letter's `shape-outside` or its glyphs' outline in bands a device px high. What
 reads the space treats it as a float but for these:
 
 - An independent formatting context holds it, as it holds a float. "The margin
@@ -4696,7 +4720,7 @@ top, nor where it only touches an edge of a `polygon()`. A
 two corners' cuts overlap, what is left is outside both.
 
 *An image* (`shape_image.c`) is the alpha the caller's `image_alpha` draws, one
-pixel to a CSS px of the float's content box, or fewer, larger ones where that
+pixel to a device px of the float's content box, or fewer, larger ones where that
 would be more than `max_shape_pixels`. The pixels above `shape-image-threshold`
 are the shape. Only the first and last of each row are kept, and equal rows
 once. `shape-margin` counts from pixel center to pixel center, as both browsers
@@ -4710,7 +4734,7 @@ and formatting context roots go by the margin box; only lines and static
 positions ask the contour (`glay__exclusions_line_room()`), over the whole height
 of the line. A line that does not fit goes down: beside a contour the room may be
 another at every position, so `glay__exclusions_line_fit()` looks for the first
-whole number of CSS px down where the piece has room over the line's height. The
+whole number of device px down where the piece has room over the line's height. The
 text names no step, and whole px is what both browsers take (csswg-drafts 2949
 asks for the algorithm). It does not try each: a contour that leaves too
 little room at the middle of a line does so for every position whose line holds

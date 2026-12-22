@@ -432,7 +432,7 @@ static GLAY_Result across_room(GridLocal * l, const GLAY_ConstraintSpace * space
     return fail(error, GLAY_ERR_INVALID, "An orthogonal cell's automatic inline size needs the environment's viewport");
   }
   l->reads_environment = l->reads_scrollport = true;
-  *out = gmark_css_flow_axis(&l->columns.flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? env->viewport_width : env->viewport_height;
+  *out = gmark_css_flow_axis(&l->columns.flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? glay__viewport_width(env) : glay__viewport_height(env);
   if (l->scrollport.block_size.kind == GLAY_SIZE_DEFINITE) {
     *out = glay_unit_min_of(*out, l->scrollport.block_size.value);
   }

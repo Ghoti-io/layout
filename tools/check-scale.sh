@@ -5,7 +5,9 @@
 #
 # Both are questions with one answer each. What a computed length is multiplied by is
 # glay__used_zoom() (src/core/scale.h), so nothing else calls
-# gmark_css_computed_effective_zoom(). Units per pixel is GLAY_UNIT_PER_PX, reached
+# gmark_css_computed_effective_zoom() or gmark_css_computed_device_pixel_ratio(). The
+# lengths of an environment are in CSS px and what is laid out in device px, so nothing
+# but src/core/space.c reads them out of it (glay__viewport_width() and its neighbors). Units per pixel is GLAY_UNIT_PER_PX, reached
 # through the functions of <ghoti.io/layout/unit.h>, so nothing multiplies or divides
 # by a 64 it wrote itself, or by the 128 of half a unit. A place that passes either by keeps the old scale when the
 # answer changes, and at a scale of 1 nothing shows it.
@@ -21,12 +23,15 @@
 
 set -u
 
-PATTERNS='gmark_css_computed_effective_zoom[[:space:]]*\(
+PATTERNS='gmark_css_computed_(effective_zoom|device_pixel_ratio)[[:space:]]*\(
+(->|\.)[[:space:]]*(viewport_(width|height)|scrollbar_(thin_)?thickness)([^A-Za-z0-9_]|$)
 [*/][[:space:]]*(64|128)(\.0*)?[fFlL]?([^0-9.xXA-Za-z_]|$)
 (^|[^0-9.xXA-Za-z_])(64|128)(\.0*)?[fFlL]?[[:space:]]*[*/]'
 
 # file<TAB>text of the line
-ALLOWED='font.c	box.y_max / 64.0
+ALLOWED='context.c	gmark_css_computed_device_pixel_ratio(style) != c->dpr
+context.c	glay_unit_cmp(env->viewport_width, glay_unit_zero()) < 0
+font.c	box.y_max / 64.0
 font.c	box.y_min / 64.0
 grid_place.c	(width + 63) / 64
 grid_place.c	base = (int64_t)i * 64
@@ -74,7 +79,7 @@ strip_comments() {
 # read (an empty population), 2 when there is a hit or a stale entry, 0 when clean.
 scan() {
   allowed=$1
-  files=$(find "$2" -type f \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) ! -path '*/core/scale.h' 2>/dev/null)
+  files=$(find "$2" -type f \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) ! -path '*/core/scale.h' ! -path '*/core/space.c' 2>/dev/null)
   [ -n "$files" ] || return 1
   for f in $files; do
     # Numbered by grep, not before it: "64<TAB>*p = 1;" on line 64 is no product.
@@ -113,6 +118,7 @@ self_test() {
     'int w(int n) { return bits64 * n; }' > "$fx/control/ok.c"
   printf '%s\n' 'int words(int n) { return (n + 63) / 64; }' > "$fx/control/bits.c"
   printf '%s\n' 'double z(const S * s) { return gmark_css_computed_effective_zoom(s); }' > "$fx/control/core/scale.h"
+  printf '%s\n' 'GLAY_Unit w(const E * env) { return scaled(env->viewport_width); }' > "$fx/control/core/space.c"
   ok="bits.c$TAB(n + 63) / 64"
   scan "$ok" "$fx/control" > /dev/null || { echo "check-scale: SELF-TEST FAILED: the clean control was refused" >&2; return 1; }
   scan "$ok
@@ -122,7 +128,9 @@ ok.c${TAB}n / 64" "$fx/control" > /dev/null; rc=$?
   for plant in 'double f(const S * s) { return gmark_css_computed_effective_zoom(s); }' \
       'double f(GLAY_Unit u) { return glay_unit_to_raw(u) / 64.0; }' 'double f(double p) { return p*64; }' \
       'double f(double p) { return 64 * p; }' 'double f(void) { return 1.0 / 64; }' \
-      'float f(float p) { return p / 64.0f; }' 'double f(double p) { return p + 1.0 / 128; }' '  x = p * 64'; do
+      'float f(float p) { return p / 64.0f; }' 'double f(double p) { return p + 1.0 / 128; }' '  x = p * 64' \
+      'double f(const S * s) { return gmark_css_computed_device_pixel_ratio(s); }' 'GLAY_Unit f(const E * env) { return env->viewport_height; }' \
+      'GLAY_Unit f(E env) { return env.scrollbar_thin_thickness; }' 'GLAY_Unit f(const E * e) { return e->scrollbar_thickness; }'; do
     n=$((n + 1))
     mkdir -p "$fx/p$n"
     printf '%s\n' "$plant" > "$fx/p$n/bad.c"

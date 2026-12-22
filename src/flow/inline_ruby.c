@@ -1452,7 +1452,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
            ruby annotations' margin boxes", which inter-annotation white space is not. */
         /* (The marks at half its size in its first face, emphasis_make(); beside a nested ruby's annotations, which
            layout-inline sets them outside of.) */
-        const GLAY_FontLine al = glay__font_line(afe, asize, env->dpr);
+        const GLAY_FontLine al = glay__font_line(afe, asize, env->grid);
         double e = (al.ascent + al.descent) * (emphasis ? 1.5 : 1) + nested;
         level_extent = e > level_extent ? e : level_extent;
       }
@@ -2800,7 +2800,7 @@ static GLAY_Result ann_style(Para * p, const GMARK_CSS_Computed_Style * s, GLAY_
     glay__text_size_adjust(NULL, &ts->size_adjust);
   }
   ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
-  ts->line_height.value = glay__inline_line_side(fe, ts->size, b->env->dpr, true) + glay__inline_line_side(fe, ts->size, b->env->dpr, false);
+  ts->line_height.value = glay__inline_line_side(fe, ts->size, b->env->grid, true) + glay__inline_line_side(fe, ts->size, b->env->grid, false);
   ts->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   ts->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   ts->baseline_shift_value = 0;
@@ -3029,7 +3029,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   }
   x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
   /* Inter-annotation white space takes no room across its level (ruby_verdict()). */
-  x->style.line_height.value = a->white_space ? 0 : glay__inline_line_side(fe, size, env->dpr, true) + glay__inline_line_side(fe, size, env->dpr, false);
+  x->style.line_height.value = a->white_space ? 0 : glay__inline_line_side(fe, size, env->grid, true) + glay__inline_line_side(fe, size, env->grid, false);
   /* The annotation container's strut, on its track's baseline; the annotation's own vertical-align is its box's,
      which holds its text (ann_desc()). */
   x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;

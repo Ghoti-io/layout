@@ -23,7 +23,7 @@
  * What a math box draws besides its text (MathML Core's "extra graphical items"): the bar of a fraction, the sign and
  * the overbar of a root, a stretched or large operator, the strokes of an enclosure. A painter draws them after the box's
  * text and background, where the paint list has a ::GLAY_PAINT_MODE item for each. They are in the color of the
- * box's element.
+ * box's element. Lengths are in device px, as every length of a fragment.
  */
 
 #ifndef GHOTI_IO_GLAY_MATH_H

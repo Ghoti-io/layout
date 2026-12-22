@@ -918,12 +918,15 @@ void glay__text_size_adjust(const GMARK_CSS_Value * v, GLAYINLINE_SizeAdjust * o
 }
 
 /* The location of face `i` of `ts`, whose faces are `match`'s, in the style. An `opsz` the face's rule sets stands before automatic optical
-   sizing: CSS Fonts 4, "Feature and variation precedence", has the sizing after the rule's settings, and both browsers do not. */
+   sizing: CSS Fonts 4, "Feature and variation precedence", has the sizing after the rule's settings, and both browsers do not. The
+   optical size is in CSS px, and the text is set in device px: at a device pixel ratio of 2 a font of 16px is set at 32 and is still
+   one of 16px to its `opsz` axis (both browsers). */
 static GLAY_Result located(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts,
     const GLAY_FontMatch * match, size_t i, GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
   const bool own = match->faces == ts->faces, fixed = own && match->optical_size_set && match->optical_size_set[i];
   return locate(ts->faces[i], ts->face_variations ? ts->face_variations[i] : ts->variation, own && match->axes ? match->axes[i] : NULL,
-      root(s, t->font_variation_settings), !fixed && is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1, store, out, error);
+      root(s, t->font_variation_settings), !fixed && is(root(s, t->font_optical_sizing), "auto") ? glay__in_css_px(ts->size, s) : -1,
+      store, out, error);
 }
 
 GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts,

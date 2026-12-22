@@ -25,7 +25,8 @@
  * Appendix E): the stacking contexts of the document and, in each, the backgrounds and borders, the text and the
  * replaced content in the order they are drawn, each with where it is and what clips, scrolls, transforms and sticks
  * it. Painting draws the list from its start to its end; hit testing walks it from its end. The document's contexts come
- * first and then each box of the top layer, its `::backdrop` before it, as a context of its own.
+ * first and then each box of the top layer, its `::backdrop` before it, as a context of its own. Every length is in device
+ * px, as the fragments' are (unit.h).
  *
  * Layout says only that a box makes a stacking context. What an effect looks like (opacity, filters, masks, clip
  * paths, blending) is the painter's, read from the item's box's style.

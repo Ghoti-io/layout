@@ -347,6 +347,39 @@ TEST(UnitFromMeasure, NeverNarrowerThanTheMeasureBeyondTheSnapAndNeverMoreThanAU
   }
 }
 
+TEST(UnitCssPx, WhatIsReadIsWhatSettingItGives) {
+  for (double ratio : {0.5, 1.0, 1.1, 1.25, 4.0 / 3, 1.5, 1.75, 2.25, 3.0, 64.0}) {
+    uint64_t state = 0x9E3779B97F4A7C15ull;
+    for (int i = -70000; i < 70000; i++) {
+      state = state * 6364136223846793005ull + 1442695040888963407ull;
+      for (int32_t raw : {(int32_t)i, (int32_t)(state >> 33), -(int32_t)(state >> 33)}) {
+        bool c = false;
+        ASSERT_EQ(R(glay_unit_from_css_px(glay_unit_to_css_px(U(raw), ratio), ratio, &c)), raw) << ratio;
+        ASSERT_FALSE(c);
+      }
+    }
+  }
+}
+
+TEST(UnitCssPx, TheNearestUnitAndTheBounds) {
+  bool c = false;
+  EXPECT_EQ(R(glay_unit_from_css_px(10, 1.5, &c)), 15 * 64);
+  EXPECT_EQ(R(glay_unit_from_css_px(1.0 / 64, 1.5, &c)), 2) << "a half is away from zero";
+  EXPECT_EQ(R(glay_unit_from_css_px(-1.0 / 64, 1.5, &c)), -2);
+  EXPECT_EQ(R(glay_unit_from_css_px(1.0 / 64, 1.25, &c)), 1);
+  EXPECT_EQ(R(glay_unit_from_css_px(std::nan(""), 1.5, &c)), 0);
+  EXPECT_FALSE(c);
+  // The largest length is 2^25 device px: 2^25 / ratio CSS px.
+  for (double ratio : {1.0, 1.5, 3.0}) {
+    c = false;
+    EXPECT_LT(R(glay_unit_from_css_px(33554431 / ratio, ratio, &c)), GLAY_UNIT_MAX_RAW);
+    EXPECT_FALSE(c);
+    EXPECT_EQ(R(glay_unit_from_css_px(33554433 / ratio, ratio, &c)), GLAY_UNIT_MAX_RAW);
+    EXPECT_TRUE(c);
+    EXPECT_EQ(R(glay_unit_from_css_px(-1e300, ratio, &c)), -GLAY_UNIT_MAX_RAW);
+  }
+}
+
 TEST(UnitCompare, OrderAndExtremes) {
   EXPECT_EQ(glay_unit_cmp(U(1), U(2)), -1);
   EXPECT_EQ(glay_unit_cmp(U(2), U(2)), 0);

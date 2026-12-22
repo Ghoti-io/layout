@@ -393,7 +393,7 @@ static bool along(const GLAY_CSSOMSnapshot * s, uint32_t scroller, int axis, Alo
       (axis == GMARK_CSS_ANIM_AXIS_X && glay_flow_inline_is_horizontal(flow)) ||
       (axis == GMARK_CSS_ANIM_AXIS_Y && !glay_flow_inline_is_horizontal(flow));
   out->zoom = GLAY_UNIT_PER_PX *
-      (out->container && out->container->style ? glay__cssom_zoom(out->container->style) : 1);
+      (out->container && out->container->style ? glay__cssom_zoom(out->container->style) : glay_layout_result_device_pixel_ratio(s->result));
   /* The scroll position now (GLAY_ViewSource::state), from the initial one the fragments are at. */
   memset(&state, 0, sizeof state);
   state.size = sizeof state;

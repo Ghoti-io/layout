@@ -1622,7 +1622,7 @@ double glay__inline_used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS
   if (lh.kind == GLAYINLINE_LINE_HEIGHT_LENGTH) {
     return lh.value;
   }
-  const GLAY_FontLine l = glay__font_line(f, size, env->dpr);
+  const GLAY_FontLine l = glay__font_line(f, size, env->grid);
   return saturate_px(l.ascent + l.descent + l.gap, clamped);
 }
 
@@ -2249,7 +2249,7 @@ GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Comput
     out->face_features = f->match.features; /* the rules' alone, until glay__text_span() adds the style's */
     out->face_feature_counts = f->match.feature_counts;
   }
-  out->metrics_step = 1.0 / env->dpr; /* as glay__font_line() has them (design.md §12, "Font metrics on device pixels") */
+  out->metrics_step = 1.0 / env->grid; /* as glay__font_line() has them (design.md §12, "Font metrics on device pixels") */
   glay__inline_read_size(env, s, &out->size, clamped);
   read_line_height(env, s, out->size, &out->line_height, clamped);
   glay__inline_read_spacing(env, s, env->p.letter_spacing, out->size, &out->letter_spacing, clamped);
@@ -4068,7 +4068,8 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   /* CSS Writing Modes 4, 3 and 5.1: the block container's writing mode and text orientation (the latter only matters in
      a vertical mode; a span's own is set on the span above). */
   p->po.writing_mode = glay__inline_writing_mode(flow);
-  p->po.device_pixel_ratio = env->dpr;
+  p->po.css_px_per_unit = 1.0 / env->ratio;
+  p->po.device_pixel_ratio = env->ratio * env->grid;
   /* css-ruby-1: `line-height` does not apply to an annotation, and the browsers hold it and the base it stands over each to
      the em box, where the face's content area is more (GLAYINLINE_ParagraphOptions::ruby_em_leading). */
   p->po.ruby_em_leading = true;

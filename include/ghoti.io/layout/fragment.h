@@ -32,7 +32,8 @@
  *
  * Offsets are logical, in the parent fragment's writing mode; a fragment's size is in its
  * own (glay_fragment_size_in() reads it in another); physical rectangles are derived at the
- * edge (geometry.h).
+ * edge (geometry.h). Every length is in 1/64 device px (unit.h), and glay_layout_result_device_pixel_ratio() says how many
+ * of those px a CSS px has.
  */
 
 #ifndef GHOTI_IO_GLAY_FRAGMENT_H
@@ -193,7 +194,7 @@ typedef struct GLAY_FragmentScroll {
 
 /**
  * @brief A 3D transformation matrix (CSS Transforms 2): sixteen numbers, column by column as `matrix3d()` lists them, that
- * map a point (x, y, z, 1) of a fragment's own physical coordinate space, in px, with x to the right, y down and the
+ * map a point (x, y, z, 1) of a fragment's own physical coordinate space, in device px, with x to the right, y down and the
  * origin at the fragment's border box's top-left corner, to the homogeneous point it is drawn at in the same space.
  */
 typedef struct GLAY_FragmentTransform {
@@ -524,6 +525,11 @@ GLAY_API GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator,
 GLAY_API GLAY_LayoutResult * glay_layout_result_ref(GLAY_LayoutResult * result);
 GLAY_API void glay_layout_result_unref(GLAY_LayoutResult * result);
 GLAY_API const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * result);
+/**
+ * @brief The device pixels in a CSS px of a result's fragment tree, whose lengths are all in 1/64 device px (unit.h): the
+ * environment's ratio it was laid out at (::GLAY_Environment::device_pixel_ratio), 1 where it was given none.
+ */
+GLAY_API double glay_layout_result_device_pixel_ratio(const GLAY_LayoutResult * result);
 /** @brief What a layout says of its input beside the fragments it made (glay_layout_result_diagnostics()). */
 typedef enum {
   /**

@@ -357,6 +357,72 @@ TEST(Anchor, AScrollOffsetIsTakenWhenTheBoxIsFirstPlacedAndThenRemembered) {
   EXPECT_EQ(lay(fresh), "5");
 }
 
+// A caller keeps offsets as CSS px, in a double: setting back what it read moves nothing, on whole device px and between them.
+TEST(Anchor, AnOffsetReadInCssPxAndSetBackMovesNothing) {
+  for (double ratio : {1.25, 1.5, 2.25, 3.0}) {
+    const AtRatio at(ratio);
+    Page page(kScrollBody, std::string(kBase) + kScrollSheet, false, true);
+    Context cx(page);
+    struct Kept {
+      const void * scroller;
+      double ratio, offset; // CSS px
+      double remembered = 0;
+      bool has = false;
+    } kept{page.el("#s"), ratio, 0};
+    GLAY_ViewSource source{};
+    source.size = sizeof source;
+    source.user = &kept;
+    source.state = [](void * user, const void * node, int, GLAY_ScrollState * out) {
+      const Kept * k = static_cast<Kept *>(user);
+      out->block_offset = glay_unit_from_css_px(k->offset, k->ratio, nullptr);
+      return node == k->scroller;
+    };
+    source.anchor_scroll = [](void * user, const void *, int, const void *, int, GLAY_Unit * x, GLAY_Unit * y) {
+      const Kept * k = static_cast<Kept *>(user);
+      *x = glay_unit_zero();
+      *y = glay_unit_from_css_px(k->remembered, k->ratio, nullptr);
+      return k->has;
+    };
+    uint64_t version = 0;
+    const auto top = [&] {
+      GLAY_Environment env = viewport(800, 600);
+      env.view = &source;
+      env.version = ++version;
+      int32_t y = INT32_MIN;
+      GLAY_LayoutResult * result = nullptr;
+      GLAY_PaintList * list = nullptr;
+      EXPECT_EQ(glay_context_layout(cx.c, &env, &result, nullptr), GLAY_OK);
+      EXPECT_EQ(glay_context_paint_list(cx.c, result, &list, nullptr), GLAY_OK);
+      for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+        const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+        if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == page.el("#p")) {
+          y = glay_unit_to_raw(it->rect.y);
+        }
+      }
+      glay_paint_list_destroy(list);
+      glay_layout_result_unref(result);
+      return y;
+    };
+    for (int32_t raw : {1, 63, 64, 7 * 64, 31 * 64, 1000, 1001, 2333}) {
+      SCOPED_TRACE(::testing::Message() << raw << " units at " << ratio);
+      kept.has = false;
+      kept.offset = glay_unit_to_css_px(U(raw / 64.0), ratio);
+      const int32_t first = top();
+      size_t n = 0;
+      const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(cx.c, &n);
+      ASSERT_EQ(n, 1u);
+      EXPECT_EQ(glay_unit_to_raw(list[0].y), raw) << "the offset layout took is the one that was set, to the unit";
+      EXPECT_EQ(first, static_cast<int32_t>(50 * 64 * ratio) - raw);
+      kept.remembered = glay_unit_to_css_px(list[0].y, ratio);
+      kept.has = true;
+      EXPECT_EQ(top(), first);
+      list = glay_context_remembered_scrolls(cx.c, &n);
+      ASSERT_EQ(n, 1u);
+      EXPECT_EQ(glay_unit_to_raw(list[0].y), raw);
+    }
+  }
+}
+
 TEST(Anchor, AStickyAnchorIsFollowedWhereItSticks) {
   Page page("<div id=cb><div id=s><div id=a></div><div style='height:500px'></div></div><div id=p></div></div>",
       std::string(kBase) + "#s{overflow:hidden;width:200px;height:100px}"

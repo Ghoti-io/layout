@@ -28,6 +28,7 @@
  */
 
 #include "../core/scale.h"
+#include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/length.h>
@@ -103,8 +104,7 @@ static void scrollbars(const GLAY_FlowProps * props, const GMARK_CSS_Computed_St
   out->none = glay__is_keyword(w, "none");
   out->thickness = glay_unit_zero();
   if (env && !out->none) {
-    out->thickness = glay_unit_max_of(glay__is_keyword(w, "thin") ? env->scrollbar_thin_thickness : env->scrollbar_thickness,
-        glay_unit_zero());
+    out->thickness = glay__scrollbar_thickness(env, glay__is_keyword(w, "thin"));
   }
   /* `scrollbar-gutter: auto | stable && both-edges?`: markup gives the keywords as a list, or one keyword alone. */
   out->stable = out->both_edges = false;

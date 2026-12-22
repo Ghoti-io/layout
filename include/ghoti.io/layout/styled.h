@@ -91,7 +91,8 @@ typedef enum GLAY_NodeKind {
  *
  * The natural dimensions are the content's own, before CSS changes them: layout applies `image-orientation` (with
  * `orientation_swaps`), `image-resolution` (with `raster` and `resolution`) and `frame-sizing` (with the frame
- * fields) itself, so that a change of those properties is a style change and not a new measurement.
+ * fields) itself, so that a change of those properties is a style change and not a new measurement. They are in CSS px at
+ * any device pixel ratio.
  */
 typedef struct GLAY_Replaced {
   size_t size;               ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
@@ -583,7 +584,7 @@ typedef struct GLAY_StyledTree {
   /**
    * The alpha of the `<image>` that `shape-outside` or `shape-inside` of `element` (or of its pseudo-element `pseudo`)
    * names, drawn `width` by `height` pixels large (CSS Shapes 1, "Shapes from Image"; at least 1 each). That is one pixel to a
-   * CSS px of the float's content box, whatever the device pixel ratio, or fewer where that would be more than
+   * device px of the float's content box, or fewer where that would be more than
    * GLAY_Limits::max_shape_pixels. The image is "sized and positioned as if it were a replaced element whose specified width
    * and height are the same as the element's used content box size": it fills the box, its natural size and `object-fit`
    * aside, except as an SVG image keeps its own ratio in the size it is given; one with no natural size (a gradient) is drawn
@@ -638,7 +639,7 @@ typedef struct GLAY_StyledTree {
    * length is of the font of `style`, the element's computed style as layout has it, and a container-relative one of the
    * element's containers. `*kind` is ::GLAY_LENGTH_NOT_LENGTH (as on entry) where the attribute is absent or its value is
    * not valid, a CSS-wide keyword, `var()`, and `calc()` and the other math functions among those, and ::GLAY_LENGTH_NEEDS_BASIS for a percentage with `basis` NULL.
-   * Else `*out` is the length, percentages being of `basis`, with `clamped` as for glay_length_resolve().
+   * Else `*out` is the length as used, zoomed and in device px, percentages being of `basis`, with `clamped` as for glay_length_resolve().
    * ::GLAY_ERR_UNSUPPORTED is a valid value the caller cannot compute: layout then refuses the element, by `error->field`
    * (step `-`), and lays the rest out. Any other failure fails the layout. Changes are
    * reported as for `math_attribute`. The two callbacks go together: a table with one of them has both.

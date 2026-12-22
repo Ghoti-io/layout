@@ -21,8 +21,18 @@
 /**
  * @file unit.h
  *
- * The unit layout computes in: integers of 1/64 CSS pixel in a signed 32-bit
+ * The unit layout computes in: integers of 1/64 device pixel in a signed 32-bit
  * value, saturating at the 32-bit range and saying so.
+ *
+ * What layout is told by its caller and answers about styles is in CSS pixels: the
+ * sizes of an environment, of an embedding rectangle and of a page, and an
+ * element's remembered size. What it lays out
+ * is in device pixels: every length of a constraint space, a fragment, a paint list
+ * and a scroll offset. A header says which where it takes or gives a length. The two
+ * are the same at a device pixel ratio of 1; glay_unit_from_css_px() and
+ * glay_unit_to_css_px() are the way from one to the other, and
+ * glay_layout_result_device_pixel_ratio() has the ratio of a fragment tree. "px" below is the
+ * pixel of whichever the length is in.
  *
  * A length is a ::GLAY_Unit, a struct and not a bare integer, so that a raw
  * `+` on two lengths does not compile; every operation that produces a length
@@ -52,14 +62,14 @@
 extern "C" {
 #endif
 
-/** @brief A length in 1/64 CSS pixel. Use the functions below; do not read `raw` elsewhere. */
+/** @brief A length in 1/64 pixel, a device pixel but where its use says CSS px. Use the functions below; do not read `raw` elsewhere. */
 typedef struct GLAY_Unit {
   int32_t raw; ///< Units of 1/64 px, never INT32_MIN.
 } GLAY_Unit;
 
-/** @brief Units per CSS pixel. */
+/** @brief Units per pixel. */
 #define GLAY_UNIT_PER_PX 64
-/** @brief The least length above zero, as a `double` of CSS pixels. */
+/** @brief The least length above zero, as a `double` of pixels. */
 #define GLAY_UNIT_LEAST_PX (1.0 / GLAY_UNIT_PER_PX)
 /** @brief The largest length, 2^25 - 1/64 px. */
 #define GLAY_UNIT_MAX_RAW INT32_MAX
@@ -163,6 +173,27 @@ GLAY_UNIT_INLINE GLAY_Unit glay_unit_from_px_int(int32_t px, bool * clamped) {
 /** @brief The length as a `double` of pixels; exact, since a multiple of 1/64 is representable. */
 GLAY_UNIT_INLINE double glay_unit_to_px(GLAY_Unit u) {
   return (double)u.raw / (double)GLAY_UNIT_PER_PX;
+}
+
+/**
+ * @brief A length in device px as CSS px, with `ratio` (positive and finite) device px in a CSS px.
+ *
+ * glay_unit_from_css_px() gives back the length it came from, at any ratio: a caller that reads a scroll offset and sets it again moves nothing.
+ */
+GLAY_UNIT_INLINE double glay_unit_to_css_px(GLAY_Unit device, double ratio) {
+  return glay_unit_to_px(device) / ratio;
+}
+
+/** @brief CSS px as a length in device px, `ratio` (positive and finite) of them to a CSS px: the nearest unit, a half away from zero, saturated; 0 for a NaN. */
+GLAY_UNIT_INLINE GLAY_Unit glay_unit_from_css_px(double css, double ratio, bool * clamped) {
+  double v = css * ratio * GLAY_UNIT_PER_PX;
+  if (v >= (double)GLAY_UNIT_MAX_RAW + 0.5) {
+    return glay_unit_saturate_(INT64_MAX, clamped);
+  }
+  if (v <= -(double)GLAY_UNIT_MAX_RAW - 0.5) {
+    return glay_unit_saturate_(-INT64_MAX, clamped);
+  }
+  return glay_unit_saturate_(v == v ? (int64_t)(v < 0 ? v - 0.5 : v + 0.5) : 0, clamped);
 }
 
 /** @brief -1, 0 or 1 as `a` is less than, equal to or greater than `b`. */

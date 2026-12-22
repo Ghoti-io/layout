@@ -29,7 +29,7 @@
  *
  * A line is the fragment ::GLAY_PAINT_TEXT items name (glay_paint_item::fragment): a child of a block container's
  * fragment with no box. Everything here is read from that fragment, without copying, and is valid as long as the
- * fragment (the layout result) is. Coordinates are the fragment's own, in physical px with y down and the origin at the
+ * fragment (the layout result) is. Coordinates are the fragment's own, in physical device px with y down and the origin at the
  * line's top left, which is where the glyphs of ::GLAYINLINE_PlacedGlyph are not (they are in the paragraph's):
  * ::GLAY_TextRun::origin_x and ::GLAY_TextRun::origin_y are what to subtract. Every length here is unscaled: the
  * element's effective zoom (::GLAY_TextRun::zoom) multiplies them as it does any computed length.

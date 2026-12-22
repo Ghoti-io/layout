@@ -294,8 +294,6 @@ typedef struct GLAY_BoxReplaced {
                                               image's 1em square (CSS Lists 3, 3.3) */
   bool object_sized;      /* sized by CSS Images 3's default sizing algorithm alone (a marker image): a ratio with no
                              natural size is contained in the default object size, never stretched to its container */
-  double device_pixel_ratio; /* the environment's when the box was made (glay__device_pixel_ratio()), which
-                                `image-resolution: snap` rounds to; box generation makes the boxes again when it changes */
   size_t content_image;    /* which image of a pseudo-element's content the box is for, from 1 (glay_box_content_image()) */
   const void * content_style; /* the style whose `content` the image is among, where the box's own is not it (an image that is a
                                  flex or grid item); a reference the layout context owns (glay_box_content_style()) */
@@ -305,6 +303,17 @@ typedef struct GLAY_BoxReplaced {
 
 /* The environment's device pixel ratio as layout uses it: 1 for a value that is not finite and positive (or NULL). */
 double glay__device_pixel_ratio(const GLAY_Environment * env);
+
+/* A length a caller gives in CSS px, in device px. */
+static inline GLAY_Unit glay__device(GLAY_Unit css, double ratio) {
+  return glay_unit_from_css_px(glay_unit_to_px(css), ratio, NULL);
+}
+
+/* The environment's lengths as layout uses them: given in CSS px, used in device px (<ghoti.io/layout/unit.h>). Nothing
+   else reads the fields (tools/check-scale.sh). */
+GLAY_Unit glay__viewport_width(const GLAY_Environment * env);
+GLAY_Unit glay__viewport_height(const GLAY_Environment * env);
+GLAY_Unit glay__scrollbar_thickness(const GLAY_Environment * env, bool thin); /* never negative */
 
 /* Keep a copy of `replaced` as the box's: the box is a replaced element. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error);

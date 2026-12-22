@@ -22,7 +22,7 @@
  *
  * The gaps of a container (CSS Gap Decorations 1): where each gutter between a flex or grid container's items lies,
  * which other gutters it meets, and what is on either side of it. A painter draws the rules in them; layout says
- * nothing of how a rule looks.
+ * nothing of how a rule looks. Lengths are in device px, as every length of a fragment.
  *
  * A container has gaps recorded only where its style gives one of its rules a style that draws, so that no other
  * container pays for them. The record is linear in the tracks, the items and the tracks the items span: a grid of

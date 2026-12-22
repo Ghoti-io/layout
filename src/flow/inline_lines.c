@@ -736,7 +736,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     }
     if (!piece) {
       y = tree_baseline(b, ei, v);
-      const GLAY_FontLine fl = glay__font_line(e->font, e->size * v->scale, b->env->dpr);
+      const GLAY_FontLine fl = glay__font_line(e->font, e->size * v->scale, b->env->grid);
       top = y - fl.ascent - e->block_before;
       bottom = y + fl.descent + e->block_after;
     }

@@ -64,8 +64,8 @@ typedef struct GLAY_Limits {
   uint64_t max_table_steps;  ///< Rows and columns visited for the spanning cells of one table: each different range of rows or columns that a cell spans costs its length, so a small table can ask for much. Default 2^28, hard 2^31.
   uint64_t max_math_glyphs;  ///< Glyphs one stretched operator or radical sign is drawn with, and the parts of a font's assembly for it. One that would need more is drawn with this many and is shorter than asked, as one is whose font has nothing larger. Default 2^14, hard 2^24.
   uint64_t max_floats;       ///< Floats in one formatting context. Default 2^20, hard 2^26.
-  uint64_t max_shape_pixels; ///< Pixels an image in `shape-outside` is drawn with for its alpha. One whose content box holds more CSS px is drawn with fewer, each standing for more of it, so its outline is coarser. Default 2^24, hard 2^30.
-  uint64_t max_shape_steps;  ///< The work of finding where the lines of one paragraph go that do not fit beside `shape-outside`, in parts of a shape looked at: a line is tried at each CSS px down. Default 2^26, hard 2^31.
+  uint64_t max_shape_pixels; ///< Pixels an image in `shape-outside` is drawn with for its alpha. One whose content box holds more device px is drawn with fewer, each standing for more of it, so its outline is coarser. Default 2^24, hard 2^30.
+  uint64_t max_shape_steps;  ///< The work of finding where the lines of one paragraph go that do not fit beside `shape-outside`, in parts of a shape looked at: a line is tried at each device px down. Default 2^26, hard 2^31.
   uint64_t max_float_steps;  ///< Steps taken in one layout to find where formatting context roots fit beside floats: a root moved back up by a negative margin searches past the same floats again, so a small document can ask for much. Default 2^28, hard 2^31.
   uint64_t max_columns;      ///< Columns in a multicol container. Default 2^12, hard 2^20.
   uint64_t max_fragmentainers; ///< Fragmentainers one flow is broken into: columns, those that overflow a multicol container included, and regions. Default 2^20, hard 2^28.

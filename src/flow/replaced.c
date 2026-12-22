@@ -467,8 +467,8 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
     if (glay__replaced_snaps(props, style)) {
       /* The computed resolution, or "if the resolution is taken from the image, then the used natural resolution is
          the image's native resolution similarly adjusted"; the default 1dppx is a computed one too. */
-      /* The element's device pixels: the device pixel ratio times its effective zoom, as a border width's are. */
-      dppx = snap_dppx(dppx, (rep->device_pixel_ratio > 0 ? rep->device_pixel_ratio : 1.0) * zoom);
+      /* The element's device pixels, as a border width's are: its used zoom has the device pixel ratio in it. */
+      dppx = snap_dppx(dppx, zoom);
     }
     if (dppx != 1.0) {
       out->w = scale_by(out->w, dppx, clamped);

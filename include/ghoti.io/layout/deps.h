@@ -25,6 +25,8 @@
  * size field the interval over which the answer would not change (design.md §4: the
  * cache key).
  *
+ * Its lengths are in device px, as the space's are.
+ *
  * A mode records each field it reads. A size field read only to compare against a
  * threshold is recorded as an interval ("the available inline size, anywhere at or above
  * 412 px"); any other read of a size is the exact value. The room left in a fragmentainer and

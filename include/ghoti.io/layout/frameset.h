@@ -22,7 +22,7 @@
  * @file
  *
  * What the fragment of a `frameset` records of its grid (HTML, Rendering, "Frames and framesets"), for a painter to draw
- * the borders of its frames with. The frames, and the framesets nested in it, are its children.
+ * the borders of its frames with, in device px as every length of a fragment. The frames, and the framesets nested in it, are its children.
  */
 
 #ifndef GHOTI_IO_GLAY_FRAMESET_H

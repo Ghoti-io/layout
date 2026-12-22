@@ -293,11 +293,9 @@ struct GLAY_Context {
   ViewAsk * asked;
   size_t asked_n, asked_cap;
   bool asking;
-  /* The environment's device pixel ratio (glay__device_pixel_ratio()), which `image-resolution: snap` rounds a replaced
-     element's natural size to (GLAY_BoxReplaced): the layout call's, the one the boxes were made with, and whether any
-     box read it, so that boxes are made again when it changes. */
+  /* The environment's device pixel ratio (glay__device_pixel_ratio()): the layout call's, and the one the boxes were
+     made with. Every length a box keeps is in device pixels, so boxes are made again when it changes. */
   double dpr, dpr_built;
-  bool dpr_read;
   /* The last remembered sizes the last layout found (glay_context_remembered_sizes()). */
   GLAY_RememberedSize * remember;
   size_t remember_n, remember_cap;
@@ -519,7 +517,7 @@ bool glay__gen_scrolls_here(const GLAY_Context * c, GLAY_Node n, const GMARK_CSS
 
 /** What the caller measured, checked and kept whole, with the default object size of CSS Images 3, 4.3 (300px by 150px, the
     size CSS 2 §10.3.2 and §10.6.2 end on). */
-GLAY_Result glay__gen_take_replaced(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const GLAY_Replaced * given,
+GLAY_Result glay__gen_take_replaced(const GLAY_Replaced * given,
     bool anonymous, GLAY_BoxReplaced * out, GLAY_Error * error);
 
 /** Whether a keyword of `v`, a display value, is `word`. */

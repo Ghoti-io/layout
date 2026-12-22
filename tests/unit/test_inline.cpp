@@ -180,16 +180,16 @@ TEST(Lines, TextMakesLineFragmentsAndTheHeight) {
 TEST(Lines, TheHalfLeadingIsRoundedToDevicePixelsAtTheEnvironmentsRatio) {
   struct Row { double ratio; double baseline; };
   for (const Row & row : {Row{1.0, 18}, Row{2.0, 19}, Row{4.0, 19}}) {
+    const AtRatio at(row.ratio);
     Page p("<div id=a>XXX</div>", "body{font:13px/30px Ahem}");
     Context cx(p);
     GLAY_Environment env = viewport();
-    env.device_pixel_ratio = row.ratio;
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
     GLAY_Baselines bl = l.baselines[p.el("#a")];
     ASSERT_TRUE(bl.has_first);
-    EXPECT_NEAR(glay_unit_to_px(bl.first), row.baseline, 0.02) << row.ratio;
-    EXPECT_EQ(l.at(p.el("#a")).h, px(30)) << row.ratio;
+    EXPECT_EQ(glay_unit_to_css_px(bl.first, row.ratio), row.baseline) << row.ratio;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(30) * row.ratio) << row.ratio;
   }
 }
 
@@ -198,21 +198,21 @@ TEST(Lines, TheHalfLeadingIsRoundedToDevicePixelsAtTheEnvironmentsRatio) {
 TEST(Lines, AscentAndDescentAreOnDevicePixelsAtTheEnvironmentsRatio) {
   struct Row { double ratio, ascent, descent; };
   for (const Row & row : {Row{1.0, 10, 3}, Row{2.0, 10, 2.5}, Row{1.25, 10.4, 2.4}}) { // Ahem at 12.5px: 10px and 2.5px
+    const AtRatio at(row.ratio);
     Page p("<div id=a><span id=s>X</span></div><div id=b>X<span id=t></span></div>"
            "<div id=f><div id=g>X</div><div id=h></div></div>",
         "body{font:12.5px/normal Ahem} #t{display:inline-block;width:5px;height:4px;vertical-align:text-bottom}"
         "#f{display:flex;align-items:baseline} #h{width:5px;height:20px}");
     Context cx(p);
     GLAY_Environment env = viewport();
-    env.device_pixel_ratio = row.ratio;
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
-    const double line = row.ascent + row.descent;
-    EXPECT_NEAR(l.at(p.el("#a")).h / 64.0, line, 0.02) << row.ratio;
-    EXPECT_NEAR(l.at(p.el("#s")).h / 64.0, line, 0.02) << row.ratio;
-    EXPECT_NEAR(glay_unit_to_px(l.baselines[p.el("#a")].first), row.ascent, 0.02) << row.ratio;
-    EXPECT_NEAR((l.at(p.el("#t")).y - l.at(p.el("#b")).y) / 64.0, line - 4, 0.02) << row.ratio;
-    EXPECT_NEAR((l.at(p.el("#g")).y - l.at(p.el("#f")).y) / 64.0, 20 - row.ascent, 0.02) << row.ratio;
+    const double line = row.ascent + row.descent, unit = 64.0 * row.ratio;
+    EXPECT_NEAR(l.at(p.el("#a")).h / unit, line, 0.02) << row.ratio;
+    EXPECT_NEAR(l.at(p.el("#s")).h / unit, line, 0.02) << row.ratio;
+    EXPECT_NEAR(glay_unit_to_css_px(l.baselines[p.el("#a")].first, row.ratio), row.ascent, 0.02) << row.ratio;
+    EXPECT_NEAR((l.at(p.el("#t")).y - l.at(p.el("#b")).y) / unit, line - 4, 0.02) << row.ratio;
+    EXPECT_NEAR((l.at(p.el("#g")).y - l.at(p.el("#f")).y) / unit, 20 - row.ascent, 0.02) << row.ratio;
   }
 }
 

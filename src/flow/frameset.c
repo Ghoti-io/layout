@@ -346,8 +346,8 @@ static bool on_line(const GLAY_Mode * mode, const GLAY_ConstraintSpace * s, GLAY
   glay_deps_init(deps);
   glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
   glay_deps_exact(deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
-  *width = s->environment->viewport_width;
-  *height = s->environment->viewport_height;
+  *width = glay__viewport_width(s->environment);
+  *height = glay__viewport_height(s->environment);
   return true;
 }
 
@@ -537,7 +537,7 @@ static GLAY_Result holder_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLA
     }
     l->allocator = a;
     *glay_step_local(step) = l;
-    impose(&s->flow, s->environment->viewport_width, s->environment->viewport_height, s->environment, &l->space);
+    impose(&s->flow, glay__viewport_width(s->environment), glay__viewport_height(s->environment), s->environment, &l->space);
     glay_step_layout(step, child, &l->space);
     return GLAY_OK;
   }

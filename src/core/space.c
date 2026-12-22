@@ -113,6 +113,19 @@ double glay__device_pixel_ratio(const GLAY_Environment * env) {
   return d > 0 && d <= 1e6 ? d : 1.0; /* NaN fails both */
 }
 
+GLAY_Unit glay__viewport_width(const GLAY_Environment * env) {
+  return glay__device(env->viewport_width, glay__device_pixel_ratio(env));
+}
+
+GLAY_Unit glay__viewport_height(const GLAY_Environment * env) {
+  return glay__device(env->viewport_height, glay__device_pixel_ratio(env));
+}
+
+GLAY_Unit glay__scrollbar_thickness(const GLAY_Environment * env, bool thin) {
+  const GLAY_Unit css = thin ? env->scrollbar_thin_thickness : env->scrollbar_thickness;
+  return glay__device(glay_unit_max_of(css, glay_unit_zero()), glay__device_pixel_ratio(env));
+}
+
 bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b) {
   if (a == b) {
     return true;
