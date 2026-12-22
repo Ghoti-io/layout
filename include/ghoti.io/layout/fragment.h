@@ -455,7 +455,12 @@ typedef struct GLAY_LayoutOutputs {
   /** Whether its block formatting context has an in-flow line box in the box, none where the box begins one of its own. */
   bool has_line_room;
   GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those line boxes before alignment, never negative.
-  GLAY_ExclusionSpace * exclusions;    ///< The floats that extend past the box's end (NULL: none); gains a reference.
+  /**
+   * The whole exclusion space after the box, its own floats added to those its space gave: the same space, by identity,
+   * where it added none. NULL where the answer did not read the space (it holds for any whose floats are clear of the
+   * box, so the parent goes on with its own), and where there is no float. Gains a reference.
+   */
+  GLAY_ExclusionSpace * exclusions;
   GLAY_MarginStrut start_margin_strut; ///< The margins of its content that collapse through the box's block-start edge (its own margins are its parent's to add).
   GLAY_MarginStrut end_margin_strut;   ///< The margins of its content that collapse through the box's block-end edge (its own excluded, as above).
   bool collapsed_through;              ///< Whether the box's own block-start and block-end margins collapsed together; its content's margins are then all in `start_margin_strut`.
@@ -466,6 +471,15 @@ typedef struct GLAY_LayoutOutputs {
    */
   bool has_bfc_block_offset;
   GLAY_Unit bfc_block_offset;
+  /** The box settled its offset and stopped there: its content is not laid out, and `start_margin_strut` holds the margins
+      met until then. Its space asked for that (::GLAY_FloatState::settle_only), or a float it had placed at the estimate
+      moves. The parent lays it out again with the offset settled. */
+  bool settled_only;
+  uint8_t adjoining_floats;     ///< With `collapsed_through`: ::GLAY_FloatState::adjoining after the box.
+  /** With `collapsed_through` and no settled offset: the box start its floats were placed for, right only if the box is
+      settled there; and whether they were placed for more than one. */
+  bool has_float_estimate, float_estimates_differ;
+  GLAY_Unit float_estimate;
   GLAY_BreakWish break_before; ///< What it asks of the point before it: its own value and those propagated from the start of its content.
   GLAY_BreakWish break_after;  ///< The same of the point after it.
   const GLAY_Box * start_page; ///< The box whose `page` value names the page its content starts on, or NULL for `auto`.

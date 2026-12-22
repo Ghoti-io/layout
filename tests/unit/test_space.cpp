@@ -457,6 +457,10 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_BASELINE_SHIM, [](GLAY_ConstraintSpace * p, void *) { p->baseline_shim.end = U(1); }, nullptr},
     {GLAY_FIELD_CONTENT_INLINE, [](GLAY_ConstraintSpace * p, void *) { p->content_inline = true; }, nullptr},
     {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->bfc_settled = true; }, nullptr},
+    {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.margin_base = U(1); }, nullptr},
+    {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.has_clear = true; }, nullptr},
+    {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.settle_only = true; }, nullptr},
+    {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.adjoining = 1; }, nullptr},
     {GLAY_FIELD_FRAGMENTAINER_START, [](GLAY_ConstraintSpace * p, void *) { p->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST; }, nullptr},
     {GLAY_FIELD_STOP_AT, [](GLAY_ConstraintSpace * p, void * a) { p->stop_at = (GLAY_BreakPoint *)a; }, point},
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.collapsed = true; }, nullptr},
@@ -609,6 +613,16 @@ TEST(Deps, AClearBandHoldsWhereNoFloatReachesIt) {
     s.bfc_offset.block_offset = U(c.at);
     EXPECT_EQ(glay_deps_admits(&d, &key, &s), c.holds) << c.at;
   }
+  // Clearance may start the box lower than its estimate, and the band reaches down from there.
+  s.bfc_offset.block_offset = U(0);
+  s.float_state.has_clear = true;
+  s.float_state.clear_to = U(71);
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
+  s.bfc_settled = true; // (it starts where it is told, whatever is cleared)
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  s.bfc_settled = false;
+  s.float_state.has_clear = false; // (what it would clear to is then not read)
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   GLAY_Error e{};
   s.bfc_offset.block_offset = U(120);
   EXPECT_EQ(glay_deps_check(&d, &s, &e), GLAY_ERR_INTERNAL);
@@ -630,6 +644,21 @@ TEST(Deps, AClearBandHoldsWhereNoFloatReachesIt) {
 }
 
 // Only two fields have a loose form, and a report is loose only of what it read.
+// What a set of intrinsic sizes leaves out is known to whatever read them, however far up.
+TEST(Deps, AMergeKeepsThatAFloatWasLeftOutOfAnIntrinsicSize) {
+  GLAY_Dependencies a, b;
+  glay_deps_init(&a);
+  glay_deps_init(&b);
+  glay_deps_merge(&a, &b);
+  EXPECT_FALSE(a.intrinsic_float);
+  b.intrinsic_float = true;
+  glay_deps_merge(&a, &b);
+  EXPECT_TRUE(a.intrinsic_float);
+  glay_deps_init(&b);
+  glay_deps_merge(&a, &b);
+  EXPECT_TRUE(a.intrinsic_float);
+}
+
 TEST(Deps, AMalformedLooseReportAdmitsNothing) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);

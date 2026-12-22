@@ -257,6 +257,7 @@ void glay_deps_init(GLAY_Dependencies * deps) {
   int f;
   deps->fields = deps->loose = 0;
   deps->room = deps->clear_from = deps->clear_to = glay_unit_zero();
+  deps->intrinsic_float = false;
   for (f = 0; f < GLAY_FIELD_SIZE_COUNT; f++) {
     deps->lo[f] = glay_unit_min();
     deps->hi[f] = glay_unit_max();
@@ -344,7 +345,10 @@ static bool room_left(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
 
 static bool band_clear(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
   GLAY_Unit from = glay_unit_add(space->bfc_offset.block_offset, deps->clear_from, NULL);
-  GLAY_Unit to = glay_unit_add(space->bfc_offset.block_offset, deps->clear_to, NULL);
+  /* Clearance may start the box lower than the estimate. */
+  GLAY_Unit lowest = space->float_state.has_clear && !space->bfc_settled
+      ? glay_unit_max_of(space->bfc_offset.block_offset, space->float_state.clear_to) : space->bfc_offset.block_offset;
+  GLAY_Unit to = glay_unit_add(lowest, deps->clear_to, NULL);
   return !space->exclusions ||
       glay__exclusions_in_band(space->exclusions, 0, from, glay_unit_sub(to, from, NULL), NULL) ==
       glay_exclusions_count(space->exclusions);
@@ -374,6 +378,7 @@ void glay_deps_merge(GLAY_Dependencies * into, const GLAY_Dependencies * from) {
       glay_deps_clear_band(into, from->clear_from, from->clear_to);
     }
   }
+  into->intrinsic_float = into->intrinsic_float || from->intrinsic_float;
   into->fields |= from->fields & ~ALL_FIELDS; /* keep a malformed bit visible to glay_deps_check() */
   into->loose |= from->loose & ~(ROOM_BIT | BAND_BIT);
 }
@@ -418,6 +423,11 @@ static bool size_equal(const GLAY_Size * a, const GLAY_Size * b) {
   return a->kind == b->kind && (a->kind != GLAY_SIZE_DEFINITE || glay_unit_cmp(a->value, b->value) == 0);
 }
 
+static bool float_state_equal(const GLAY_FloatState * a, const GLAY_FloatState * b) {
+  return glay_unit_cmp(a->margin_base, b->margin_base) == 0 && a->has_clear == b->has_clear &&
+      (!a->has_clear || glay_unit_cmp(a->clear_to, b->clear_to) == 0) && a->settle_only == b->settle_only && a->adjoining == b->adjoining;
+}
+
 bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
     const GLAY_ConstraintSpace * space) {
   int f;
@@ -450,7 +460,8 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_BFC_OFFSET:
         if (key->bfc_settled != space->bfc_settled ||
             glay_unit_cmp(key->bfc_offset.inline_offset, space->bfc_offset.inline_offset) != 0 ||
-            glay_unit_cmp(key->bfc_offset.block_offset, space->bfc_offset.block_offset) != 0) {
+            glay_unit_cmp(key->bfc_offset.block_offset, space->bfc_offset.block_offset) != 0 ||
+            !float_state_equal(&key->float_state, &space->float_state)) {
           return false;
         }
         break;

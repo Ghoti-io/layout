@@ -414,6 +414,18 @@ typedef struct GLAY_MathStretch {
  * alone. */
 typedef struct GLAY_Subgrid GLAY_Subgrid;
 
+/**
+ * @brief How a box settles where it starts among the floats of its block formatting context, where its space's
+ * `bfc_offset` is an estimate (design.md §12, "Floats"). Zeroed: nothing to add to `bfc_offset`.
+ */
+typedef struct GLAY_FloatState {
+  GLAY_Unit margin_base;  ///< The block offset the margins of `margin_strut` start at, and those of the box's content that join them.
+  bool has_clear;         ///< Clearance above the box, or above a box it starts: it starts no higher than `clear_to`.
+  GLAY_Unit clear_to;     ///< With `has_clear`: the outer bottom of the floats to clear.
+  bool settle_only;       ///< Only where the box starts is asked for: one that settles it returns before its content is laid out (::GLAY_LayoutOutputs::settled_only).
+  uint8_t adjoining;      ///< The sides with a float placed since `margin_base`, which moves with the margins (bit 0 line-left, bit 1 line-right).
+} GLAY_FloatState;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -447,6 +459,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
   GLAY_MathStretch math_stretch;     ///< What an operator is to be stretched to (zeroed: nothing).
+  GLAY_FloatState float_state;       ///< With `bfc_offset`: how the box settles it.
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -471,7 +484,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_FIXED_INLINE,         ///< A size field.
   GLAY_FIELD_FIXED_BLOCK,          ///< A size field. The size fields come first and are GLAY_FIELD_SIZE_COUNT in number.
   GLAY_FIELD_FLOW,                 ///< Compared for equality.
-  GLAY_FIELD_BFC_OFFSET,           ///< Compared for equality, with `bfc_settled`.
+  GLAY_FIELD_BFC_OFFSET,           ///< Compared for equality, with `bfc_settled` and `float_state`.
   GLAY_FIELD_EXCLUSIONS,           ///< Compared for equality of contents, or by whether any reaches a band (glay_deps_clear_band()).
   GLAY_FIELD_MARGIN_STRUT,         ///< Compared for equality.
   GLAY_FIELD_FRAGMENTAINER,        ///< Compared for equality, every member; or by the room left (glay_deps_room()).
