@@ -902,7 +902,8 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
       const GLAY_TableIntrinsic table = {s->sizes, s->automatic, s->edges};
       needs = !s->sized;
       if (!needs && (r = glay__table_inline_size(props, box, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, 0,
-                         margin_box_room(g, i, s->clamped), g->stretch[i], &table, &used, s->clamped, error)) != GLAY_OK) {
+                         margin_box_room(g, i, s->clamped),
+                         glay_unit_min_of(margin_box_room(g, i, s->clamped), glay_unit_max_of(g->cb_size[i], glay_unit_zero())), g->stretch[i], &table, &used, s->clamped, error)) != GLAY_OK) {
         return r;
       }
     }

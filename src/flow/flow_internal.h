@@ -516,12 +516,13 @@ GLAY_Result glay__table_margins(const GLAY_FlowProps * props, const GLAY_Box * b
 /**
  * A table's used inline size, border box, in its own flow `flow` (CSS Tables 3, "Computing the table width"): its `width`,
  * or for `auto` its shrink-to-fit width, `stretch` it all the same, in `available`; then `max-width` and `min-width`; and
- * never less than its min-content size. The bases are glay__fit_inline_size()'s.
+ * never less than its min-content size. The bases are glay__fit_inline_size()'s. `fitted` is what the keyword `fit-content`
+ * fits it into: `available`, but for a positioned one no more than its containing block (both browsers).
  */
 GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    uint8_t joined, GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
-    GLAY_Error * error);
+    uint8_t joined, GLAY_Unit available, GLAY_Unit fitted, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box,
+    bool * clamped, GLAY_Error * error);
 
 /** What it contributes to the size of a box around it whose inline axis is its own (glay__inline_contribution()). */
 GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,

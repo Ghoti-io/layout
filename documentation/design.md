@@ -6434,7 +6434,9 @@ Found by changing one property at a time (`tests/data/tables/positioned.txt`).
   insets leave. Under `normal` alignment two insets do not stretch it, as they do another
   box; an explicit `stretch` does (css-position-3, "Automatic Sizes"). The room may be more
   than the containing block, and is used (the text, Firefox; Chromium stops at the
-  containing block, for tables alone).
+  containing block, for tables alone). `fit-content` alone stops there, in any of the three
+  width properties, with the margins taken from that (both browsers where the room is the
+  larger, Chromium where it is not: `glay__table_inline_size()`'s `fitted`).
 - **A sticky part** stays in the content box of the grid; a sticky table or caption stays
   where any block does, a caption in the wrapper.
 - **The static position** of a box among the parts of a table is where the anonymous cell

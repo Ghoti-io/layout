@@ -1091,6 +1091,7 @@ typedef struct Axis {
                                    and the cyclic case of CSS Sizing 3, 5.2.1) */
   GLAY_Size available;          /* what stretch-fit sizing fits the margin box into (CSS Sizing 3, "stretch-fit size"):
                                    definite, a min-content or max-content constraint, or indefinite */
+  GLAY_Size fitted;             /* definite: what the keyword `fit-content` fits it into instead */
   GLAY_Unit joined;             /* what glay__stretch_room() adds to a definite one for the keywords `stretch` and `contain`: an
                                    automatic size and `fit-content` fit the margin box with all its margins */
   GLAY_Unit pb;                 /* the padding and border in the axis */
@@ -1217,7 +1218,7 @@ static GLAY_Result limit_basis(Axis * x, const GLAY_SizeValue * sv, int which, L
     }
     return GLAY_OK;
   case GLAY_SV_FIT_CONTENT:
-    out->has = fit(x, x->available, &out->value);
+    out->has = fit(x, x->fitted.kind == GLAY_SIZE_DEFINITE ? x->fitted : x->available, &out->value);
     return GLAY_OK;
   case GLAY_SV_FIT_CONTENT_FN:
     if ((r = resolve_lp(sv->value, basis_of(x->basis), sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
@@ -2247,8 +2248,8 @@ static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box
 
 GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    uint8_t joined, GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
-    GLAY_Error * error) {
+    uint8_t joined, GLAY_Unit available, GLAY_Unit fitted, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box,
+    bool * clamped, GLAY_Error * error) {
   TableAxis t;
   GLAY_Result r = table_axis(props, box, flow, cb_inline, basis, block_avail, table, joined, &t, clamped, error);
   if (r != GLAY_OK) {
@@ -2259,6 +2260,8 @@ GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box
   }
   t.x.available.kind = GLAY_SIZE_DEFINITE;
   t.x.available.value = available;
+  t.x.fitted.kind = GLAY_SIZE_DEFINITE;
+  t.x.fitted.value = fitted;
   return table_size(props, box, flow, block_basis, table, true, &t, border_box, clamped, error);
 }
 

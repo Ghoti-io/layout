@@ -52,7 +52,7 @@ TEST(TableRows, Captions) {
 
 // Positioned tables, and tables and parts of tables that contain positioned boxes.
 TEST(TableRows, Positioned) {
-  compare_file("tests/data/tables/positioned.txt", kSheet, false, 830);
+  compare_file("tests/data/tables/positioned.txt", kSheet, false, 886);
 }
 
 // Rows and columns that are `visibility: collapse`, what spans them, and what is around the table.
