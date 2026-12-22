@@ -82,6 +82,19 @@ static GLAY_Result advance_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Sty
   return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
 }
 
+GLAY_Result glay__inline_character_half(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  size_t length;
+  double advance = 0;
+  const char * text = glay__inline_character(env, s, &length);
+  GLAY_Result r = text ? advance_of(env, s, flow, text, length, &advance, clamped, error) : GLAY_OK;
+  *out = glay_unit_zero();
+  if (r == GLAY_OK && !glay_unit_from_measure(advance / 2, out, clamped)) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline measured a character as not a number", "layout-inline");
+  }
+  return r;
+}
+
 /* A line to be aligned: what it has from the axis to its two ends, the room of a character that is not there counted. */
 typedef struct Aligned {
   double left, right;

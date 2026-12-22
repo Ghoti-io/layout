@@ -166,8 +166,7 @@ GLAY_Result glay__gen_math_table(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_
   out->math_cell = out->part == GLAY_TABLE_BOX_CELL && strcmp(name, "mtd") == 0;
   if (out->math_cell && gmark_css_computed_root(style, c->inl.p.text_align_all) &&
       gmark_css_computed_root(style, c->inl.p.text_align_all)->kind == GMARK_CSS_VAL_STRING) {
-    *ok = false; /* (it places the row, and no text need be there to say so) */
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "text-align: a string (character alignment in a table column)", "7.T7", error);
+    return readable(c, n, style, GLAY_MATH_ELEMENT_TABLE, ok, error); /* the room of the character is of the cell's font */
   }
   return GLAY_OK;
 }

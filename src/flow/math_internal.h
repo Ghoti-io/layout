@@ -161,6 +161,21 @@ GLAY_Result glay__math_table_baseline(struct GLAY_InlineEnv * inl, const GLAY_Al
 GLAY_Unit glay__math_cell_offset(const struct GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, bool rtl, GLAY_Unit room,
     GLAY_Unit content, bool * clamped);
 
+/** Whether `box` is the anonymous row in an `mtd` that is a cell. */
+bool glay__math_cell_row(const GLAY_Box * box);
+
+/**
+ * What an `mtd` whose `text-align` is a string has to the two sides of its column's alignment axis: its row, `content` wide, "as
+ * if the alignment character had been inserted at the end of its contents" (CSS Text 4, "Character-based Alignment in a Table
+ * Column"; math_table.c). Not aligned with a keyword, or with nothing in the row.
+ */
+GLAY_Result glay__math_cell_sides(struct GLAY_InlineEnv * inl, const GLAY_Box * cell, const GMARK_CSS_Flow * flow, GLAY_Unit content,
+    GLAY_CharacterSides * out, bool * clamped, GLAY_Error * error);
+
+/** glay__math_cell_offset() of such a row, `axis` from the line-right edge of its cell's content box. */
+GLAY_Result glay__math_cell_on_axis(struct GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_Unit axis, GLAY_Unit room, GLAY_Unit content, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+
 /** The rectangle of something at `inline_offset` whose line-over edge is `rise` above the baseline, in the border box:
     `m->content` is set. */
 GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inline_offset, GLAY_Unit rise, GLAY_Unit inline_size,

@@ -314,9 +314,24 @@ GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l) {
   return sp;
 }
 
+/* Where a cell's alignment axis is, from the line-right edge of its content box. */
+static GLAY_CharacterAxis content_axis(const GLAY_ModeStep * step, BlockLocal * l) {
+  GLAY_CharacterAxis out = glay_step_space(step)->character_axis;
+  if (out.active) {
+    const GLAY_Unit edges = l->flow.direction == GMARK_CSS_DIRECTION_RTL
+        ? glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped)
+        : glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped);
+    out.distance = glay_unit_sub(out.distance, edges, &l->clamped);
+  }
+  return out;
+}
+
 /* Ask for the child, told of the floats, unless that shows this box that it goes no further. */
 static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
   l->child_space.stretch_joined = glay__block_child_joined(l);
+  if (l->cell && glay__math_cell_row(l->child)) {
+    l->child_space.character_axis = content_axis(step, l);
+  }
   if (glay__rhythm_probes(l)) {
     glay_step_layout(step, l->child, &l->child_space);
     return;
@@ -1670,11 +1685,8 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   data->inl->inset.flow = &l->flow;
   data->inl->inset.inline_size = l->content_inline;
   data->inl->inset.block_size = l->inset_block;
-  if (l->cell && glay_step_space(step)->character_axis.active) {
-    const bool rtl = l->flow.direction == GMARK_CSS_DIRECTION_RTL;
-    const GLAY_Unit edges = rtl ? origin.inline_offset : glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped);
-    data->inl->character_axis.active = true;
-    data->inl->character_axis.distance = glay_unit_sub(glay_step_space(step)->character_axis.distance, edges, &l->clamped);
+  if (l->cell) {
+    data->inl->character_axis = content_axis(step, l);
   }
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats, glay_step_allocator(step),

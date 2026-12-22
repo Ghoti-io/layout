@@ -1067,6 +1067,10 @@ struct GLAY_InlineEnv;
 /** The string of `text-align` in style `s`, or NULL where it is a keyword. */
 const char * glay__inline_character(const struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, size_t * length);
 
+/** Half the length of that string alone on a line of style `s`, which is what it has to each side of its center; 0 with none. */
+GLAY_Result glay__inline_character_half(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,
+    GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+
 /** What the lines `laid` of a cell of style `s`, each as long as its text between two forced breaks, have to the two sides of the
     alignment axis: their most in `*out`. */
 GLAY_Result glay__inline_character_sides(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Flow * flow,

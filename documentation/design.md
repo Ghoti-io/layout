@@ -6363,6 +6363,12 @@ The text leaves most of the details open, in issues of its own. What was read in
 - **The min-content width** knows nothing of the axis. In a column narrower than its
   max-content width a line goes to the axis as far as its cell has room.
 - **A spanning cell** asks for its own part to the left and the column's to the right.
+- **An `mtd`** has no text of its own: its content is one anonymous row, and the point of
+  a number is in an `mn` in that. MathML Core does not say whether the row continues the
+  cell's block formatting context; it is taken not to, since it is laid out as an `mrow`
+  and not as a block. So the cell is one without the character, and its row ends where the
+  character would begin (`math_table.c`): numbers are in line at their ends and not at
+  their points.
 - **A cell whose lines run across the table's**, or up beside lines that run down, has no
   place on the axis.
 

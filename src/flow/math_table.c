@@ -32,6 +32,7 @@
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
+#include "../core/box_internal.h"
 #include "block_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
@@ -80,4 +81,48 @@ GLAY_Unit glay__math_cell_offset(const GLAY_InlineEnv * inl, const GMARK_CSS_Com
   case GLAYINLINE_ALIGN_RIGHT: return rtl ? glay_unit_zero() : free;
   default: return glay_unit_zero();
   }
+}
+
+bool glay__math_cell_row(const GLAY_Box * box) {
+  const GLAY_Box * cell = glay_box_parent(box);
+  return cell && glay_box_anonymous(box) && glay__box_math(box) && glay__box_table(cell)->part == GLAY_TABLE_BOX_CELL;
+}
+
+/* CSS Text 4 leaves open which text is searched for the character: the cell's own, or that "within any in-flow descendants in the
+   block formatting context established by the cell" too. An `mtd` has none of its own, only a row. MathML Core does not say whether
+   the row continues the cell's formatting context; laid out as an `mrow` and not as a block, it is taken not to. So the row is a
+   string without the character. */
+GLAY_Result glay__math_cell_sides(GLAY_InlineEnv * inl, const GLAY_Box * cell, const GMARK_CSS_Flow * flow, GLAY_Unit content,
+    GLAY_CharacterSides * out, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(cell);
+  const GLAY_Box * k = glay_box_first_child(cell);
+  size_t length;
+  GLAY_Result r;
+  if (!k || !glay__math_cell_row(k) || !glay__inline_character(inl, style, &length)) {
+    return GLAY_OK;
+  }
+  for (k = glay_box_first_child(k); k && glay__box_out_of_flow(k) != GLAY_IN_FLOW;) {
+    k = glay_box_next_sibling(k);
+  }
+  if (!k) {
+    return GLAY_OK; /* as a cell without a line of text */
+  }
+  if ((r = glay__inline_character_half(inl, style, flow, &out->right, clamped, error)) == GLAY_OK) {
+    out->left = glay_unit_add(content, out->right, clamped);
+    out->aligned = true;
+  }
+  return r;
+}
+
+GLAY_Result glay__math_cell_on_axis(GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_Unit axis, GLAY_Unit room, GLAY_Unit content, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  const GLAY_Unit free = glay_unit_max_of(glay_unit_sub(room, content, clamped), glay_unit_zero());
+  GLAY_Unit half, by;
+  GLAY_Result r = glay__inline_character_half(inl, style, flow, &half, clamped, error);
+  if (r == GLAY_OK) {
+    /* Moved from the right as far as the row stays in its cell, as a line of text is (inline_character.c). */
+    by = glay_unit_min_of(glay_unit_max_of(glay_unit_add(axis, half, clamped), glay_unit_zero()), free);
+    *out = flow->direction == GMARK_CSS_DIRECTION_RTL ? by : glay_unit_sub(free, by, clamped);
+  }
+  return r;
 }

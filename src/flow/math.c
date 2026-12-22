@@ -616,9 +616,19 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_centered(l->content_inline, content.inline_size, &l->clamped),
         &l->clamped);
   }
-  if (glay_box_parent(l->box) && glay__box_table(glay_box_parent(l->box))->part == GLAY_TABLE_BOX_CELL && glay_box_anonymous(l->box)) {
-    origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_cell_offset(data->inl, glay__block_style_of(l->box),
-        l->flow.direction == GMARK_CSS_DIRECTION_RTL, l->content_inline, content.inline_size, &l->clamped), &l->clamped);
+  if (glay__math_cell_row(l->box)) {
+    const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+    const GLAY_CharacterAxis * axis = &glay_step_space(step)->character_axis;
+    GLAY_Unit offset;
+    if (!axis->active) {
+      offset = glay__math_cell_offset(data->inl, style, l->flow.direction == GMARK_CSS_DIRECTION_RTL, l->content_inline, content.inline_size,
+          &l->clamped);
+    }
+    else if ((r = glay__math_cell_on_axis(data->inl, style, &l->flow, axis->distance, l->content_inline, content.inline_size, &offset,
+                  &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    origin.inline_offset = glay_unit_add(origin.inline_offset, offset, &l->clamped);
   }
   for (size_t i = 0; i < l->atom_count; i++) {
     const GLAY_MathKid * k = &l->kids[i];

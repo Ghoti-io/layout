@@ -260,9 +260,59 @@ TEST(MathTable, TextAlignPlacesTheRowOfACell) {
   EXPECT_EQ(Px(glay_fragment_child_offset(glay_fragment_child(f.at("#d"), 0), 0).inline_offset), 0);
 }
 
+// A string aligns the cells of a column by a character in their text (CSS Text 4). An `mtd` has no text of its own, whatever its
+// tokens have, so its row ends where the character would begin: in Ahem at 10px, 10px before its end and 5px before its center.
+// No browser has it; the values are worked by hand.
+TEST(MathTable, AStringAlignsTheRowOfACellByItsEnd) {
+  const std::string sheet = std::string(kFont) + "mtd{font:10px/1 Ahem;text-align:'X'}";
+  const auto x = [](const Fragments & f, const char * cell) {
+    const GLAY_Fragment * row = glay_fragment_child(f.at(cell), 0);
+    return Px(glay_fragment_child_offset(f.at(cell), 0).inline_offset) + Px(glay_fragment_child_offset(row, 0).inline_offset);
+  };
+  const struct {
+    const char * table, * a, * b;
+    double width, xa, xb;
+  } cases[] = {{"", "", "", 110, 80, 0}, // each row ends on the axis, and the character's 10px stay empty
+      {"width:200px", "", "", 200, 170, 90},
+      {"width:60px;table-layout:fixed", "", "", 60, 30, 0},  // no further than its cell goes
+      {"width:105px;table-layout:fixed", "", "", 105, 75, 0},
+      {"", "padding-right:7px", "", 117, 80, 0}, // the axis is 12px from the right for both
+      {"", "", "padding-left:7px", 117, 87, 7},
+      {"", "text-align:right", "", 110, 90, 0},
+      {"", "text-align:''", "", 110, 85, 0},                 // of no width: it ends on the axis itself
+      {"direction:rtl", "", "", 110, 10, 10}};
+  for (const auto & c : cases) {
+    Fragments f("<math><mtable id=t style='" + std::string(c.table) + "'><mtr><mtd id=a style=\"" + c.a + "\">" + space(20, 10) + "</mtd></mtr><mtr><mtd id=b style=\"" + c.b +
+            "\">" + space(100, 10) + "</mtd></mtr></mtable></math>",
+        sheet);
+    const std::string what = std::string(c.table) + "|" + c.a + "|" + c.b;
+    EXPECT_TRUE(f.context.refused.features.empty()) << what;
+    EXPECT_EQ(Px(glay_fragment_size(f.at("#a")).inline_size), c.width) << what;
+    EXPECT_EQ(x(f, "#a"), c.xa) << what;
+    EXPECT_EQ(x(f, "#b"), c.xb) << what;
+  }
+  // The character in a token is not looked for, and a cell with nothing in it asks for no room.
+  Fragments token("<math><mtable><mtr><mtd id=a><mtext id=n style='font:10px/1 Ahem'>1X22</mtext></mtd></mtr><mtr><mtd id=b></mtd></mtr></mtable></math>", sheet);
+  EXPECT_EQ(Px(glay_fragment_size(token.at("#a")).inline_size), 50);
+  EXPECT_EQ(x(token, "#a"), 0);
+  Fragments empty("<math><mtable><mtr><mtd id=b></mtd></mtr></mtable></math>", sheet);
+  EXPECT_EQ(Px(glay_fragment_size(empty.at("#b")).inline_size), 0);
+  // Beside a cell that has text, the row ends where that text's character begins, and is moved when the axis is: the block in the
+  // inline-block is restyled in place, so every box is kept.
+  const std::string cell = "<mtext id=c style=\"display:table-cell;padding:0;font:10px/1 Ahem;text-align:'X'\">1X<span style='display:inline-block'><div id=w style='width:20px;height:5px'></div></span></mtext>";
+  Fragments mixed("<math><mtable style='table-layout:fixed;width:100px'><mtr><mtd id=a>" + space(20, 10) + "</mtd></mtr><mtr>" + cell + "</mtr></mtable></math>", sheet);
+  EXPECT_TRUE(mixed.context.refused.features.empty());
+  EXPECT_EQ(x(mixed, "#a"), 50); // the center is 25px from the right
+  GMARK_Tree_Node * w = mixed.page.el("#w");
+  ASSERT_EQ(gmark_tree_element_set_attribute(w, nullptr, nullptr, "style", "width:40px;height:5px", 21), GMARK_TREE_OK);
+  mixed.page.sync();
+  const GLAY_Change change{w, GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(mixed.context.c, &change, 1, nullptr), GLAY_OK);
+  mixed.again();
+  EXPECT_EQ(x(mixed, "#a"), 30);
+}
+
 TEST(MathTable, WhatIsNotBuiltIsRefusedByName) {
-  Fragments align("<math id=m><mtable><mtr><mtd style='text-align:\".\"'>" + space(10, 10) + "</mtd></mtr></mtable></math>", kFont);
-  EXPECT_EQ(align.context.refused.features, std::vector<std::string>{"text-align: a string (character alignment in a table column) (7.T7)"});
   // The table needs a font for its axis; without one the formula is refused and no table made.
   Page p("<math style='display:block'><mtable id=t><mtr><mtd></mtd></mtr></mtable></math>", "", false, true);
   Context bare(p, false, GLAY_DOCUMENT_NO_QUIRKS, nullptr);
@@ -277,7 +327,7 @@ TEST(MathTable, WhatIsNotBuiltIsRefusedByName) {
 TEST(MathTable, ChangesGiveWhatALayoutFromScratchDoes) {
   const std::string body = "<math id=e0>" + space(5, 5, "id=e1") + "<mtable id=e2><mtr id=e3><mtd id=e4>" + space(20, 10, "id=e5") + "<mo id=e6>(</mo></mtd><mtd id=e7>" +
       space(30, 60, "id=e8") + "</mtd></mtr><mtr id=e9><mtd id=e10 columnspan=2>" + space(150, 20, "id=e11") + "</mtd></mtr></mtable></math>";
-  const char * const styles[] = {"", "text-align:right", "text-align:left", "font-size:100px", "padding:7px 3px", "display:none", "display:inline-table", "display:block",
+  const char * const styles[] = {"", "text-align:right", "text-align:left", "text-align:'X'", "text-align:'YY'", "font-size:100px", "padding:7px 3px", "display:none", "display:inline-table", "display:block",
       "display:table-cell", "position:relative;top:5px", "vertical-align:top", "contain:layout", "width:200px", "direction:rtl", "border:3px solid"};
   std::mt19937 random(12);
   Fragments live(body, kFont);

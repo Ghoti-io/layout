@@ -612,7 +612,12 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (data->wrapper) {
     glay__table_wrap_reads(l, space, &deps);
   }
-  const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
+  GLAY_Result r = GLAY_OK;
+  if (glay__box_table(l->box)->part == GLAY_TABLE_BOX_CELL && (r = glay__math_cell_sides(data->inl, l->box, &l->flow,
+          glay_unit_max_of(l->acc.max_content, l->acc.min_content), &l->character_sides, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
   if (r == GLAY_OK && data->wrapper) {
     glay__measure_result_set_table_automatic(*out, l->captions); /* (the grid's own among them) */
     glay__measure_result_set_table_captions(*out, l->caption_least);
