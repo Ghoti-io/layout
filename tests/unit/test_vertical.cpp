@@ -483,6 +483,20 @@ TEST(Columns, TextFit) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
+// An inline box of nothing but the white space collapsed at a soft wrap has one fragment, in a column as in a row: none on
+// the line where only the space of it is.
+TEST(Columns, ABoxOfCollapsedSpaceAtAWrap) {
+  for (const char * mode : {"horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"}) {
+    SCOPED_TRACE(mode);
+    Page p("<div>XX <b> </b> XX</div>", std::string("body{font:20px/20px Ahem} div{width:50px;height:50px;writing-mode:") + mode + "}");
+    Context cx(p);
+    Laid out;
+    lay(out, cx);
+    EXPECT_EQ(out.rects[p.el("b")].size(), 1u);
+    EXPECT_EQ(out.lines[p.el("div")].size(), 2u);
+  }
+}
+
 // A ::first-line that changes the line height of vertical text changes its first column only (CSS Pseudo 4, 2.3).
 TEST(Columns, FirstLineLineHeight) {
   Page p("<div class=v id=a>XX XX</div>",

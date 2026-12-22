@@ -618,7 +618,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
       left_x = own->baseline - own->descent;
     }
     if (!piece) {
-      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An inline box in a column has no piece on a line it is on", "layout-inline");
+      return GLAY_OK; /* nothing of it but white space that a soft wrap collapsed: no fragment here, as in a row */
     }
     if (gmark_css_flow_block_side(flow, false) == GMARK_CSS_SIDE_LEFT) {
       top = left_x - l->box.x - e->block_before;
