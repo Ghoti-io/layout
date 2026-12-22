@@ -64,6 +64,8 @@ typedef struct GridItem {
   bool ratio_border;
   bool limits_itself;          /* a `min-height` or `max-height` is a keyword or a calc-size(), which only its own layout
                                   knows the size of */
+  bool content_column;         /* it `shares` a column's baseline group by its content, not itself, */
+  GLAY_Unit column_shim;       /* and what that adds to its own block padding */
   uint8_t content_share;       /* `align-content` baseline alignment with others of its row: 1 first, 2 last */
   GLAY_Unit content_shim;      /* and the padding that adds to it */
   int64_t base_start[2], base_end[2]; /* its baseline's distance to its margin box's start and end edges, */
@@ -116,6 +118,7 @@ struct GLAY_Grid {
   GLAY_Unit block_extent; /* what the rows give an automatic block size */
   GLAY_Unit content[2]; /* a measure's answer: min-content and max-content */
   uint8_t phase;
+  bool columns_shared;  /* the columns' baseline groups are known, and the items whose content they move laid out again */
   bool shimming;        /* the rows' pass is laying out again the items whose content baseline alignment moves */
   bool turns;           /* a non-replaced item is orthogonal, or a subgrid in the rows, and these are not another grid's: a
                            measure runs the whole algorithm, */
@@ -1843,11 +1846,9 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
         if (!pass) {
           ++*n;
         }
-        else if (*n > 1 && content) {
-          refuse_grid(g, "align-content: baseline on orthogonal grid items that share a column", "6");
-        }
         else if (*n > 1 || g->mixed || g->sub[0]) {
           it->shares = end ? 2 : 1;
+          it->content_column = content != 0;
           it->shares_last = last;
         }
       }
@@ -2634,7 +2635,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
   }
   /* An orthogonal item not stretched across has the width its content gives, and is placed once it is known. */
   const bool fitted_width = turned && it->fit;
-  if (!contribution && !fitted_width && !it->shares) {
+  if (!contribution && !fitted_width && (!it->shares || it->content_column)) {
     const GLAY_Unit shift = align_item(g, in, it, 0, it->area_inline, box.border_box);
     it->offset_inline = glay_unit_add(glay_unit_add(it->offset_inline, shift, in->clamped), it->margin[0], in->clamped);
   }
@@ -2664,6 +2665,12 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
   }
   else if (it->content_share) {
     g->space.baseline_shim.start = it->content_shim;
+  }
+  if (it->shares_last) {
+    g->space.baseline_shim.end = glay_unit_add(g->space.baseline_shim.end, it->column_shim, in->clamped);
+  }
+  else {
+    g->space.baseline_shim.start = glay_unit_add(g->space.baseline_shim.start, it->column_shim, in->clamped);
   }
   if ((r = tell(g, step, in, g->next, contribution ? 1 : -1, error)) != GLAY_OK) {
     return r;
@@ -3385,7 +3392,8 @@ GLAY_Result glay__grid_measure(GLAY_Grid ** state, GLAY_ModeStep * step, const G
 
 /* Every item laid out: each placed in its area's block axis, by its margins, its baseline group or `align-self`. */
 /* The items that share a column's baseline group placed in it: their baselines in one line, the group flush with the
-   column's start (first baselines) or end (last). */
+   column's start (first baselines) or end (last). One that shares by its content keeps its place, and is laid out again
+   with what its baseline lacks added to its padding. */
 static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in,
     GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -3431,6 +3439,10 @@ static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, con
         *slot = distance > *slot ? distance : *slot;
         continue;
       }
+      if (it->content_column) {
+        it->column_shim = glay_unit_from_raw(*slot - distance, in->clamped);
+        continue;
+      }
       GLAY_Unit from, extent;
       item_area(g, in, i, 0, &from, &extent);
       const int64_t shift = last ? glay_unit_to_raw(extent) - (*slot - distance) - outer : *slot - distance;
@@ -3444,9 +3456,6 @@ static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, con
 
 static GLAY_Result position_items(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
   GLAY_Result r;
-  if ((r = place_shared_columns(g, step, in, error)) != GLAY_OK) {
-    return r;
-  }
   for (size_t i = 0; i < g->count; i++) {
     GridItem * it = &g->items[i];
     if (it->baseline || it->content_share) {
@@ -3461,7 +3470,7 @@ static GLAY_Result position_items(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     const GLAY_Unit size =
         glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
     GLAY_Unit from, extent, shift;
-    if (it->ortho && !it->replaced && it->fit && !it->shares) {
+    if (it->ortho && !it->replaced && it->fit && (!it->shares || it->content_column)) {
       const GLAY_Unit width = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).inline_size;
       item_area(g, in, i, 0, &from, &extent);
       shift = align_item(g, in, it, 0, it->area_inline, width);
@@ -3512,12 +3521,21 @@ GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_
       return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item answered with no layout", NULL);
     }
     in->absorb(in->user, glay_layout_result_deps(res));
+    glay_layout_result_unref(it->result);
     it->result = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
     g->asked = false;
     g->next++;
-    {
-      it->baselines = item_baselines(in, it, glay_layout_result_fragment(res));
+    it->baselines = item_baselines(in, it, glay_layout_result_fragment(res));
+  }
+  if (g->next == g->count && !g->columns_shared) {
+    if ((r = place_shared_columns(g, step, in, error)) != GLAY_OK) {
+      return r;
     }
+    g->columns_shared = true;
+    g->next = 0;
+  }
+  while (g->columns_shared && g->next < g->count && glay_unit_to_raw(g->items[g->next].column_shim) == 0) {
+    g->next++;
   }
   if (g->next < g->count && !g->refused) {
     if ((r = ask_item(g, step, in, false, error)) != GLAY_OK) {

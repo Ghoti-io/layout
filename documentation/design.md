@@ -5360,7 +5360,9 @@ padding through the constraint space (`baseline_shim`), and the items it moves
 are laid out once more before the rows are sized. An item takes part where its
 self-alignment leaves the edge it aligns from at its area's; one with
 `align-self: baseline` is moved whole instead. Firefox does this; Chromium
-parses the value and does nothing.
+parses the value and does nothing. Orthogonal items that share a column do the
+same along it, their baselines read from their layouts in the columns as sized and
+those that move laid out once more; neither pinned browser aligns those.
 
 A stretched item whose `min-height` or `max-height` is a content keyword,
 `fit-content()` or a `calc-size()` is laid out with the area as its available
@@ -5433,9 +5435,8 @@ fallback alignment (`#row-align`), against both browsers.
 browsers let them move through the container's content box, against the text, so
 the corpus rules those values against both.
 
-Refused by name until what answers them is built:
-`align-content: baseline` on vertical items that share a column of a horizontal
-grid, or the reverse; a line number given by a calculation.
+A line's number may be a calculation: the cascade resolves it, and layout reads
+an integer.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell
@@ -5448,8 +5449,9 @@ Track sizing counts items that lie in the same tracks once, and fails by the
 limit where the spans of the distinct areas of an axis, summed, pass a quarter
 of the cell limit (some two or three seconds of sizing on such a desktop). Its
 passes ask each item at most two measures and two layouts (one more of an item
-whose content is moved to a baseline) before the grid's own layout of it, which the result cache holds to a count linear in the depth
-of a nest of grids, and at most quadratic where every level lays its items out
+whose content is moved to a baseline) before the grid's own layout of it (or two,
+where its content is moved along a column), which the result cache holds to a
+count linear in the depth of a nest of grids, and at most quadratic where every level lays its items out
 at a size they did not have.
 
 **The implicit grid is clamped** as CSS Grid 2 allows (`#overlarge-grids`),

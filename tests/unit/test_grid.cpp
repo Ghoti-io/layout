@@ -593,19 +593,61 @@ TEST(Grid, BaselineCyclesOfContainersSizedByTheirContent) {
   }
 }
 
-TEST(Grid, Refusals) {
+TEST(Grid, ALoneContentBaselineFallsBack) {
   // An item alone in its content baseline group has its fallback alignment.
   GridPage alone("<div class=g style='grid-template-columns:50px 50px;grid-template-rows:60px'><div style='align-content:"
                  "last baseline'><div id=a style='height:20px'></div></div><div></div></div>");
   ASSERT_EQ(alone.status, GLAY_OK);
   EXPECT_TRUE(alone.cx.refused.features.empty()) << alone.cx.refused.features[0];
   EXPECT_EQ(alone.at("#a").y, px(40));
-  // Vertical items align their content along the column they share.
-  GridPage turned("<div class=g style='grid-template-columns:100px'><div style='writing-mode:vertical-rl;align-content:"
-                  "baseline'>X</div><div style='writing-mode:vertical-rl;align-content:baseline'>X</div></div>");
-  ASSERT_EQ(turned.status, GLAY_OK);
-  ASSERT_FALSE(turned.cx.refused.features.empty());
-  EXPECT_EQ(turned.cx.refused.features[0], "align-content: baseline on orthogonal grid items that share a column (6)");
+}
+
+// CSS Box Alignment 3, 9.3: vertical items align their content along the column they share, from its side their own block
+// start is on (or their block end for the last baseline), and the column holds what that adds. Ahem's vertical baseline is
+// central: 10px into a 20px line and 20px into a 40px one.
+TEST(Grid, ContentBaselinesAlongAColumn) {
+  const std::string v = "writing-mode:vertical-lr;align-content:baseline", big = ";font-size:40px;padding-left:10px'>";
+  GridPage f("<div id=g class=g style='width:max-content;grid-auto-rows:40px'><div id=a style='" + v + "'><div id=b>X</div></div>"
+             "<div id=ci style='" + v + big + "<div id=c>X</div></div></div>"
+             "<div class=g style='grid-template-columns:150px;grid-auto-rows:40px'><div id=di style='writing-mode:vertical-rl;"
+             "align-content:baseline'><div id=d>X</div></div><div style='writing-mode:vertical-rl;align-content:baseline;font-size:40px'>X</div></div>"
+             "<div class=g style='grid-template-columns:60px;grid-auto-rows:40px'><div id=ei style='writing-mode:vertical-lr;"
+             "align-content:last baseline'><div id=e>X</div></div><div style='writing-mode:vertical-lr;align-content:last baseline;font-size:40px'>X</div></div>"
+             "<div class=g style='grid-template-columns:90px;grid-auto-rows:40px'><div id=hi style='" + v + "'><div id=h>X</div></div>"
+             "<div id=i style='writing-mode:vertical-lr;justify-self:baseline" + big + "X</div></div>"
+             "<div class=g style='grid-template-columns:90px;grid-auto-rows:40px'><div id=j style='justify-self:center;" + v +
+             "'>X</div><div style='" + v + big + "X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  EXPECT_EQ(f.at("#g").w, px(50));
+  EXPECT_EQ(f.at("#a").h, px(50));
+  // (an item's own block offsets, along the column, are the `y` of these rectangles)
+  EXPECT_EQ(f.at("#b").y - f.at("#a").y, px(20));
+  EXPECT_EQ(f.at("#c").y - f.at("#ci").y, px(10));
+  EXPECT_EQ(f.at("#d").y - f.at("#di").y, px(10));
+  EXPECT_EQ(f.at("#e").y - f.at("#ei").y, px(30));
+  EXPECT_EQ(f.at("#h").y - f.at("#hi").y, px(20));
+  EXPECT_EQ(f.at("#i").x, 0);
+  EXPECT_EQ(f.at("#j").x, px(35)); // centered, it is in no group
+}
+
+// A line's number and a span may be calculations, which are integers when layout reads them; a span is at least one.
+TEST(Grid, CalculatedLines) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(6,30px);position:relative'><div id=a style='grid-area:calc(1)/calc(1 + 1)'>"
+             "</div><div id=b style='grid-area:1/calc(2.5)'></div><div id=c style='grid-area:2/2/3/span calc(3 - 1)'></div>"
+             "<div id=e style='grid-area:2/span calc(-2)/3/4'></div>"
+             "<div id=h style='grid-area:2/span calc(0)/3/-1'></div><div id=i style='position:absolute;inset:0;grid-column:auto/calc(3)'></div>"
+             "<div id=j style='position:absolute;inset:0;grid-column:calc(1 + 1)/calc(5 - 1)'></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  const struct {
+    const char * id;
+    int x, w;
+  } want[] = {{"#a", 30, 30}, {"#b", 60, 30}, {"#c", 30, 60}, {"#e", 60, 30}, {"#h", 150, 30}, {"#i", 0, 60}, {"#j", 30, 60}};
+  for (const auto & w : want) {
+    EXPECT_EQ(f.at(w.id).x, px(w.x)) << w.id;
+    EXPECT_EQ(f.at(w.id).w, px(w.w)) << w.id;
+  }
 }
 
 // CSS Grid 2, 9: a box a grid container is the containing block of is positioned in the area its lines name, `auto` ones
@@ -967,7 +1009,7 @@ TEST(Subgrid, NestingIsLinearInItsDepth) {
 TEST(Subgrid, LinesNamesAndAreas) {
   GridPage f("<div class=g style='grid-template-columns:repeat(6,40px)'><div class=c style='grid-area:1/2/2/6'>"
              "<div id=a style='grid-area:1/4'></div><div id=b style='grid-area:1/7'></div>"
-             "<div id=c style='grid-area:1/2/2/9'></div><div id=d style='grid-area:1/1/2/-1'></div></div></div>"
+             "<div id=k style='grid-area:2/-9/3/-8'></div><div id=c style='grid-area:1/2/2/9'></div><div id=d style='grid-area:1/1/2/-1'></div></div></div>"
              "<div class=g style='grid-template-columns:[x] 40px [a] 50px [b] 60px [c] 70px [d]'>"
              "<div class=c style='grid-area:1/a/2/d;grid-template-columns:subgrid [q] repeat(auto-fill,[r]) [s]'>"
              "<div id=e style='grid-area:1/b/2/d'></div><div id=f style='grid-area:1/r 2'></div>"
@@ -980,7 +1022,7 @@ TEST(Subgrid, LinesNamesAndAreas) {
   const struct {
     const char * id;
     int x, w;
-  } want[] = {{"#a", 160, 40}, {"#b", 160, 40}, {"#c", 80, 120}, {"#d", 40, 160}, {"#e", 90, 130}, {"#f", 150, 70},
+  } want[] = {{"#a", 160, 40}, {"#b", 160, 40}, {"#k", 40, 40}, {"#c", 80, 120}, {"#d", 40, 160}, {"#e", 90, 130}, {"#f", 150, 70},
       {"#h", 40, 180}, {"#i", 40, 50}, {"#j", 90, 60}};
   for (const auto & w : want) {
     EXPECT_EQ(f.at(w.id).x, px(w.x)) << w.id;
@@ -1065,13 +1107,16 @@ TEST(Subgrid, SharedBaselines) {
              "<div id=b>X</div><div id=c style='padding-top:30px'>X</div></div>"
              "<div class=g style='grid-template-rows:auto auto;grid-template-columns:100px 100px'><div class=r style='grid-row:1/3'>"
              "<div id=d style='align-content:baseline;padding-top:10px'><div id=e>X</div></div><div></div></div>"
-             "<div style='align-content:baseline;font-size:40px'>X</div></div>",
+             "<div style='align-content:baseline;font-size:40px'>X</div></div>"
+             "<div class=g style='grid-template-rows:auto auto;grid-template-columns:100px 100px;align-items:baseline'><div id=h>X</div>"
+             "<div id=s class=r style='grid-row:1/3;align-items:baseline'><div style='font-size:40px;padding-top:5px'>X</div><div>X</div></div></div>",
       kSubgrid);
   ASSERT_EQ(f.status, GLAY_OK);
   EXPECT_EQ(f.at("#a").y, px(14));
   EXPECT_EQ(f.at("#b").y, px(30));
   EXPECT_EQ(f.at("#c").y, 0);
   EXPECT_EQ(f.at("#e").y - f.at("#d").y, px(16));
+  EXPECT_EQ(f.at("#h").y - f.at("#s").y, px(21)); // the subgrid's item leads the group
 }
 
 // A subgrid whose own axes run the other way, or across its parent's, has the same tracks from its own sides.
@@ -1080,7 +1125,11 @@ TEST(Subgrid, OtherDirections) {
              "direction:rtl;padding:0 2px 0 7px'><div id=a>X</div><div>X</div><div id=c>X</div></div></div>"
              "<div class=g style='grid-template:auto auto/auto auto;justify-content:start'><div class='c r' style='grid-area:1/1/3/3;"
              "writing-mode:vertical-rl'><div>XX</div><div>XXX</div><div>XXXX</div><div>X</div></div><div id=t style='grid-area:1/1'></div>"
-             "<div id=u style='grid-area:2/2'></div></div>",
+             "<div id=u style='grid-area:2/2'></div></div>"
+             "<div class=g style='grid-template-columns:[a] 30px [b] 40px [c] 50px [d]'><div class=c style='grid-column:1/4;direction:rtl'>"
+             "<div id=v style='grid-column:b'></div><div id=w style='grid-column:c'></div></div></div>"
+             "<div class=g style='grid-template-columns:50px 50px'><div class=c style='grid-column:1/3;column-gap:0.015625px'><div></div>"
+             "<div id=x></div></div><div class=c style='grid-column:1/3;column-gap:0.015625px;direction:rtl'><div id=y></div></div></div>",
       kSubgrid);
   ASSERT_EQ(f.status, GLAY_OK);
   EXPECT_TRUE(f.cx.refused.features.empty());
@@ -1089,6 +1138,33 @@ TEST(Subgrid, OtherDirections) {
   EXPECT_EQ(f.at("#t").w, px(20));
   EXPECT_EQ(f.at("#t").h, px(80));
   EXPECT_EQ(f.at("#u").h, px(60));
+  EXPECT_EQ(f.at("#v").w, px(30));
+  EXPECT_EQ(f.at("#w").w, px(40));
+  EXPECT_EQ(f.at("#x").w, f.at("#y").w); // the odd unit of a gutter is on the same side whichever way the subgrid runs
+}
+
+// What a parent tells its subgrid is part of what the subgrid's layout is kept by: an edit that moves a line's name alone,
+// no size, lays the subgrid out again.
+TEST(Subgrid, FollowsItsParentsEdits) {
+  GridPage f("<div id=g class=g style='grid-template-columns:[a] 40px 40px'><div class=c style='grid-column:1/3'><div id=a style="
+             "'grid-column:a'>X</div></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").x, 0);
+  const char * styles[] = {"grid-template-columns:40px [a] 40px", "grid-template-columns:[a] 40px 40px"};
+  for (int i = 0; i < 2; i++) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(f.p.el("#g"), nullptr, nullptr, "style", styles[i], std::strlen(styles[i])), GMARK_TREE_OK);
+    f.p.sync();
+    const GLAY_Change change = {f.p.el("#g"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(f.cx.c, &change, 1, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport();
+    glay_layout_result_unref(f.result);
+    f.result = nullptr;
+    ASSERT_EQ(glay_context_layout(f.cx.c, &env, &f.result, nullptr), GLAY_OK);
+    f.rects.clear();
+    f.collect(glay_layout_result_fragment(f.result), 0, 0);
+    EXPECT_EQ(f.at("#a").x, i ? 0 : px(40)) << styles[i];
+  }
 }
 
 // #subgrid-listing: with no parent grid, or made an independent formatting context, an axis has no tracks of another's.

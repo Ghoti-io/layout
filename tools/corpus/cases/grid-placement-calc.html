@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-placement-calc</title>
+<meta name="spec" content="css-grid-2 #typedef-grid-row-start-grid-line; css-grid-2 #subgrid-implicit">
+<meta name="assert" content="a grid line's integer may be a calculation, rounded to the nearest integer, and a span at least one">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(6,30px)"><div id="a1" style="grid-column:calc(1 + 1)">X</div><div id="a2" style="grid-column:calc(2.5)">X</div><div id="a3" style="grid-column:span calc(1 + 1)">X</div><div id="a4" style="grid-column:calc(-1 - 1)">X</div><div id="a5" style="grid-column:calc(1 + sign(1em - 5px) * 2)">X</div><div id="a6" style="grid-column:max(1,2)/span min(3,2)">X</div></div>
+<div id="b" class="g" style="grid-template-columns:repeat(3,[a] 30px [b])"><div id="b1" style="grid-column:a calc(1 + 1)">X</div><div id="b2" style="grid-column:span a calc(3 - 1)/4">X</div><div id="b3" style="grid-row:calc(2)/calc(4)">X</div></div>
+<div id="c" class="g" style="grid-template-columns:repeat(6,30px)"><div id="c1" style="grid-column:span calc(0)">X</div><div id="c2" style="grid-column:span calc(-3)">X</div><div id="c3" style="grid-column:sibling-index()">X</div><div id="c4" style="grid-column:calc(sibling-index() - 1)/span 2">X</div></div>
+<div id="d" class="g" style="grid-template-columns:repeat(6,30px);position:relative;height:20px"><div id="d1" style="position:absolute;inset:0;grid-column:calc(1 + 1)/calc(5 - 1)">X</div><div id="d2" style="position:absolute;inset:0;grid-column:sibling-index()/span calc(2)">X</div></div>
+<div id="e" class="g" style="grid-template-columns:repeat(4,[a] 30px)"><div id="e1">X</div><div id="e2" style="grid-column:span calc(-2)/3">X</div><div id="e3" style="grid-column:span a calc(0)/4">X</div></div>
+<div id="f" class="g" style="grid-template-columns:repeat(4,30px);position:relative;height:20px"><div id="f1" style="position:absolute;inset:0;grid-column:2/span calc(0)">X</div></div>
+<div id="g" class="g" style="grid-template-columns:repeat(4,30px)"><div id="g1" style="grid-column:calc(1 + sign(1rem - 1px))">X</div><div id="g2" style="grid-column:round(2.6,1)">X</div><div id="g3" style="grid-column:clamp(1,7,3)">X</div></div>
