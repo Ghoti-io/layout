@@ -1892,12 +1892,102 @@ typedef struct RubyLine {
   bool vert, left;
   double origin, content_px;
   GLAY_FragmentBuilder * lb;
-  struct {
+  struct RubyContainer {
     const GLAY_Box * box;
     double lo, hi, top, bottom;
+    size_t seq; /* its place among them as they were met */
   } * cs;
   size_t cn, ccap;
+  /* What an annotation is found over without a look at the whole line: its runs by span, its box pieces by box, and
+     its ruby annotations, or their parts, by the spans of their bases (ruby_line_index()). */
+  struct RubyAt {
+    size_t at, end, i, part; /* what it is found by (`end` the spans' for an annotation), and which it is */
+  } * runs, * pieces, * anns;
+  size_t run_count, piece_count, ann_count;
+  ColumnCuts cuts;
 } RubyLine;
+
+static int ruby_at_order(const void * x, const void * y) {
+  const struct RubyAt * a = (const struct RubyAt *)x, * b = (const struct RubyAt *)y;
+  if (a->at != b->at) {
+    return a->at < b->at ? -1 : 1;
+  }
+  if (a->end != b->end) {
+    return a->end < b->end ? -1 : 1;
+  }
+  if (a->i != b->i) {
+    return a->i < b->i ? -1 : 1;
+  }
+  return a->part < b->part ? -1 : a->part > b->part;
+}
+
+/* The first of `list` that is not before (`at`, `end`). */
+static size_t ruby_at_find(const struct RubyAt * list, size_t count, size_t at, size_t end) {
+  size_t lo = 0;
+  while (lo < count) {
+    const size_t mid = lo + (count - lo) / 2;
+    if (list[mid].at < at || (list[mid].at == at && list[mid].end < end)) {
+      lo = mid + 1;
+    }
+    else {
+      count = mid;
+    }
+  }
+  return lo;
+}
+
+static void ruby_line_free(RubyLine * o) {
+  const GLAY_Allocator * a = o->b->a;
+  a->free_fn(a->ctx, o->cs);
+  a->free_fn(a->ctx, o->runs);
+  a->free_fn(a->ctx, o->pieces);
+  a->free_fn(a->ctx, o->anns);
+  a->free_fn(a->ctx, o->cuts.at);
+}
+
+static GLAY_Result ruby_line_index(RubyLine * o, const Holder * h, GLAY_Error * error) {
+  const GLAY_Allocator * a = o->b->a;
+  const GLAYINLINE_Line * l = o->l;
+  size_t parts = 0;
+  for (size_t j = 0; j < l->annotation_count; j++) {
+    parts += l->annotations[j].part_count ? l->annotations[j].part_count : 1;
+  }
+  o->runs = (struct RubyAt *)a->calloc_fn(a->ctx, l->run_count + 1, sizeof *o->runs);
+  o->pieces = (struct RubyAt *)a->calloc_fn(a->ctx, l->box_count + 1, sizeof *o->pieces);
+  o->anns = (struct RubyAt *)a->calloc_fn(a->ctx, parts + 1, sizeof *o->anns);
+  if (!o->runs || !o->pieces || !o->anns) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's ruby", NULL);
+  }
+  for (size_t k = 0; k < l->run_count; k++) {
+    if (!l->runs[k].hanging) {
+      o->runs[o->run_count].at = l->runs[k].span;
+      o->runs[o->run_count++].i = k;
+    }
+  }
+  for (size_t k = 0; k < l->box_count; k++) {
+    o->pieces[o->piece_count].at = l->boxes[k].box + 1;
+    o->pieces[o->piece_count++].i = k;
+  }
+  for (size_t j = 0; j < l->annotation_count; j++) {
+    const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
+    for (size_t q = 0; q < (lj->part_count ? lj->part_count : 1); q++) {
+      const size_t index = lj->part_count ? lj->parts[q].annotation_index : lj->annotation_index;
+      struct RubyAt * at = &o->anns[o->ann_count];
+      if (lj->kind != GLAYINLINE_ANNOTATION_RUBY || index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
+        continue;
+      }
+      at->at = o->b->ruby[h->ruby_of[index]].span_first;
+      at->end = o->b->ruby[h->ruby_of[index]].span_end;
+      at->i = j;
+      at->part = q;
+      o->ann_count++;
+    }
+  }
+  qsort(o->runs, o->run_count, sizeof *o->runs, ruby_at_order);
+  qsort(o->pieces, o->piece_count, sizeof *o->pieces, ruby_at_order);
+  qsort(o->anns, o->ann_count, sizeof *o->anns, ruby_at_order);
+  return glay__inline_column_cuts(o->b, l, &o->cuts, error);
+}
 
 /* An annotation's physical box as along the line (`lo` to `hi`) and across it, from the line's block-start side in a
    column (box_on_line()). */
@@ -1973,12 +2063,9 @@ static void inter_character_container(const RubyLine * o, const RubyAnn * a, dou
     double * bottom) {
   const GLAYINLINE_Line * l = o->l;
   bool found = false;
-  for (size_t k = 0; k < l->run_count; k++) {
-    const GLAYINLINE_LineRun * run = &l->runs[k];
+  for (size_t k = ruby_at_find(o->runs, o->run_count, a->span_first, 0); k < o->run_count && o->runs[k].at < a->span_end; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[o->runs[k].i];
     double y;
-    if (run->span < a->span_first || run->span >= a->span_end || run->hanging) {
-      continue;
-    }
     *lo = run->pos < *lo ? run->pos : *lo;
     *hi = run->pos + run->advance > *hi ? run->pos + run->advance : *hi;
     if (!found) {
@@ -2005,29 +2092,55 @@ static GLAY_Result ann_container_add(RubyLine * o, const GLAYINLINE_LineAnnotati
 
 static GLAY_Result container_add(RubyLine * o, const GLAY_Box * box, double lo, double hi, double top, double bottom,
     GLAY_Error * error) {
-  size_t c = 0;
   GLAY_Result r = GLAY_OK;
-  while (c < o->cn && o->cs[c].box != box) {
-    c++;
+  o->cs = glay__inline_grow(o->b->a, o->cs, &o->ccap, o->cn + 1, sizeof *o->cs, &r, error);
+  if (r != GLAY_OK) {
+    return r;
   }
-  if (c == o->cn) {
-    o->cs = glay__inline_grow(o->b->a, o->cs, &o->ccap, o->cn + 1, sizeof *o->cs, &r, error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-    o->cs[c].box = box;
-    o->cs[c].lo = lo;
-    o->cs[c].hi = hi;
-    o->cs[c].top = top;
-    o->cs[c].bottom = bottom;
-    o->cn++;
-    return GLAY_OK;
-  }
-  o->cs[c].lo = lo < o->cs[c].lo ? lo : o->cs[c].lo;
-  o->cs[c].hi = hi > o->cs[c].hi ? hi : o->cs[c].hi;
-  o->cs[c].top = top < o->cs[c].top ? top : o->cs[c].top;
-  o->cs[c].bottom = bottom > o->cs[c].bottom ? bottom : o->cs[c].bottom;
+  o->cs[o->cn].box = box;
+  o->cs[o->cn].lo = lo;
+  o->cs[o->cn].hi = hi;
+  o->cs[o->cn].top = top;
+  o->cs[o->cn].bottom = bottom;
+  o->cs[o->cn].seq = o->cn;
+  o->cn++;
   return GLAY_OK;
+}
+
+static int container_box_order(const void * x, const void * y) {
+  const struct RubyContainer * a = (const struct RubyContainer *)x, * b = (const struct RubyContainer *)y;
+  const uintptr_t p = (uintptr_t)a->box, q = (uintptr_t)b->box;
+  if (p != q) {
+    return p < q ? -1 : 1;
+  }
+  return a->seq < b->seq ? -1 : a->seq > b->seq;
+}
+
+static int container_seq_order(const void * x, const void * y) {
+  const struct RubyContainer * a = (const struct RubyContainer *)x, * b = (const struct RubyContainer *)y;
+  return a->seq < b->seq ? -1 : a->seq > b->seq;
+}
+
+/* Each container once, as wide as all that was added to it, in the order they were first met. */
+static void containers_unite(RubyLine * o) {
+  size_t n = 0;
+  if (o->cn < 2) {
+    return;
+  }
+  qsort(o->cs, o->cn, sizeof *o->cs, container_box_order);
+  for (size_t c = 1; c < o->cn; c++) {
+    struct RubyContainer * into = &o->cs[n], * x = &o->cs[c];
+    if (into->box != x->box) {
+      o->cs[++n] = *x;
+      continue;
+    }
+    into->lo = x->lo < into->lo ? x->lo : into->lo;
+    into->hi = x->hi > into->hi ? x->hi : into->hi;
+    into->top = x->top < into->top ? x->top : into->top;
+    into->bottom = x->bottom > into->bottom ? x->bottom : into->bottom;
+  }
+  o->cn = n + 1;
+  qsort(o->cs, o->cn, sizeof *o->cs, container_seq_order);
 }
 
 /* The extent along annotation `la`'s text of its glyphs that set bytes `start` to `end` of its text (a run may set more
@@ -2223,10 +2336,10 @@ static GLAY_Result own_along(RubyLine * o, const GLAYINLINE_LineAnnotation * la,
 /* Where the text of annotation `anns[i]` begins in the text of the merged annotation it is a part of: layout-inline
    sets a level's annotations as one text, each sibling's after those before it (merge_levels() lists them in order).
    A line's runs and nested annotations give their bytes in that whole text, on a divided annotation's later lines
-   too. */
-static size_t merged_start(const RubyAnn * anns, size_t i) {
+   too. `from` is not after the first of its ruby's. */
+static size_t merged_start(const RubyAnn * anns, size_t from, size_t i) {
   size_t at = 0;
-  for (size_t k = 0; k < i; k++) {
+  for (size_t k = from; k < i; k++) {
     if (anns[k].plan == anns[i].plan && anns[k].segment == anns[i].segment && anns[k].level == anns[i].level) {
       at += anns[k].length;
     }
@@ -2367,41 +2480,31 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
       }
       if (r == GLAY_OK) {
         r = nested_on_line(o, lc, ca, part ? pf : 0, part ? pn : lc->box_count,
-            part ? merged_start(a->children, index) : 0, own_top, own_bottom, error);
+            part ? merged_start(a->children, 0, index) : 0, own_top, own_bottom, error);
       }
     }
   }
   return r;
 }
 
-/* Whether annotation `a` and the line's annotation `lj` (or one of its parts, where it is merged) are over the same
-   bases. */
-static bool same_bases(const Build * b, const Holder * h, const GLAYINLINE_LineAnnotation * lj, const RubyAnn * a) {
-  size_t parts = lj->part_count ? lj->part_count : 1;
-  for (size_t q = 0; q < parts; q++) {
-    size_t index = lj->part_count ? lj->parts[q].annotation_index : lj->annotation_index;
-    const RubyAnn * aj;
-    if (index >= h->ruby_of_count || h->ruby_of[index] == SIZE_MAX) {
-      continue;
-    }
-    aj = &b->ruby[h->ruby_of[index]];
-    if (aj != a && aj->span_first == a->span_first && aj->span_end == a->span_end) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /* The margin box of annotation `a`'s base's box along the line, over all its pieces: false where it has none here. */
 static bool base_margin_box(const RubyLine * o, const RubyAnn * a, double * lo, double * hi) {
   const Build * b = o->b;
-  const GLAYINLINE_Line * l = o->l;
+  size_t trees[4] = {0, 0, 0, 0};
   bool found = false;
-  for (size_t k = 0; k < l->box_count; k++) {
-    const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
-    if ((a->base_elem != SIZE_MAX && (pc->box + 1 == b->elems[a->base_elem].tree || pc->box + 1 == b->elems[a->base_elem].tree2)) ||
-        (a->base_anon != SIZE_MAX && (pc->box + 1 == b->anon[a->base_anon].tree || pc->box + 1 == b->anon[a->base_anon].tree2))) {
-      double rl = pc->pos, rh = o->vert ? pc->pos + pc->size : glay__inline_column_cut(l, rl, pc->pos + pc->size);
+  if (a->base_elem != SIZE_MAX) {
+    trees[0] = b->elems[a->base_elem].tree;
+    trees[1] = b->elems[a->base_elem].tree2;
+  }
+  if (a->base_anon != SIZE_MAX) {
+    trees[2] = b->anon[a->base_anon].tree;
+    trees[3] = b->anon[a->base_anon].tree2;
+  }
+  for (size_t t = 0; t < 4; t++) {
+    for (size_t k = trees[t] ? ruby_at_find(o->pieces, o->piece_count, trees[t], 0) : o->piece_count;
+         k < o->piece_count && o->pieces[k].at == trees[t]; k++) {
+      const GLAYINLINE_BoxPiece * pc = &o->l->boxes[o->pieces[k].i];
+      double rl = pc->pos, rh = o->vert ? pc->pos + pc->size : glay__inline_column_cut(&o->cuts, rl, pc->pos + pc->size);
       *lo = !found || rl < *lo ? rl : *lo;
       *hi = !found || rh > *hi ? rh : *hi;
       found = true;
@@ -2434,13 +2537,14 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
   text_hi = hi;
   /* An inter-character annotation is a column of its own beside its base (CSS Ruby 1, 4.1.1: not "part of the same
      column as the base"): its box is the one layout-inline gives it. */
-  for (size_t k = 0; !(la->vertical && !o->vert) && k < l->run_count; k++) {
-    const GLAYINLINE_LineRun * run = &l->runs[k];
+  for (size_t k = la->vertical && !o->vert ? o->run_count : ruby_at_find(o->runs, o->run_count, a->span_first, 0);
+       k < o->run_count && o->runs[k].at < a->span_end; k++) {
+    const GLAYINLINE_LineRun * run = &l->runs[o->runs[k].i];
     /* (Not the block overflow ellipsis, which goes between a divided base's pieces and is no base's.) */
-    if (run->span >= a->span_first && run->span < a->span_end && !run->hanging && !b->info[run->span].mark) {
+    if (!b->info[run->span].mark) {
       /* (Its bases' runs without the inter-character columns spliced in after them: "An interlinear level on the same
          base is placed over the base without the columns", layout-inline.) */
-      double rl = run->pos, rh = o->vert ? run->pos + run->advance : glay__inline_column_cut(l, rl, run->pos + run->advance);
+      double rl = run->pos, rh = o->vert ? run->pos + run->advance : glay__inline_column_cut(&o->cuts, rl, run->pos + run->advance);
       lo = rl < lo ? rl : lo;
       hi = rh > hi ? rh : hi;
     }
@@ -2455,24 +2559,22 @@ static GLAY_Result ann_on_line(RubyLine * o, const Holder * h, const GLAYINLINE_
   }
   /* And the other annotations of the same bases: an annotation of another level that hangs past the runs widens the
      column this one spans too. */
-  for (size_t j = 0; j < l->annotation_count; j++) {
-    const GLAYINLINE_LineAnnotation * lj = &l->annotations[j];
-    if (lj == la || (la->vertical && !o->vert) || (lj->vertical && !o->vert) || lj->kind != GLAYINLINE_ANNOTATION_RUBY ||
-        !same_bases(b, h, lj, a) || outer_column(o, h, lj, a)) {
+  for (size_t k = la->vertical && !o->vert ? o->ann_count : ruby_at_find(o->anns, o->ann_count, a->span_first, a->span_end), to;
+       k < o->ann_count && o->anns[k].at == a->span_first && o->anns[k].end == a->span_end; k = to) {
+    /* (Those of one annotation, its parts, are together.) */
+    const GLAYINLINE_LineAnnotation * lj = &l->annotations[o->anns[k].i];
+    bool other = false;
+    for (to = k; to < o->ann_count && o->anns[to].i == o->anns[k].i && o->anns[to].at == a->span_first &&
+                 o->anns[to].end == a->span_end; to++) {
+      const size_t index = lj->part_count ? lj->parts[o->anns[to].part].annotation_index : lj->annotation_index;
+      other = other || &b->ruby[h->ruby_of[index]] != a;
+    }
+    if (lj == la || (lj->vertical && !o->vert) || !other || outer_column(o, h, lj, a)) {
       continue;
     }
-    for (size_t q = 0; q < (lj->part_count ? lj->part_count : 1); q++) {
+    for (size_t q = k; q < to; q++) {
       double jl, jh, jt, jb;
-      if (lj->part_count) {
-        const RubyAnn * aj = lj->parts[q].annotation_index < h->ruby_of_count &&
-                                     h->ruby_of[lj->parts[q].annotation_index] != SIZE_MAX
-                                 ? &b->ruby[h->ruby_of[lj->parts[q].annotation_index]]
-                                 : NULL;
-        if (!aj || aj->span_first != a->span_first || aj->span_end != a->span_end) {
-          continue;
-        }
-      }
-      ann_rect(o, lj->part_count ? &lj->parts[q].box : &lj->box, &jl, &jh, &jt, &jb);
+      ann_rect(o, lj->part_count ? &lj->parts[o->anns[q].part].box : &lj->box, &jl, &jh, &jt, &jb);
       lo = jl < lo ? jl : lo;
       hi = jh > hi ? jh : hi;
     }
@@ -2539,7 +2641,7 @@ GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineVie
   const GLAYINLINE_Line * l = v->line;
   RubyLine o;
   GLAY_Result r = GLAY_OK;
-  if (!b->ruby_count || !h->ruby_of || v->phantom) {
+  if (!b->ruby_count || !h->ruby_of || v->phantom || !l->annotation_count) {
     return GLAY_OK;
   }
   memset(&o, 0, sizeof o);
@@ -2550,6 +2652,7 @@ GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineVie
   o.origin = o.vert ? 0 : l->box.y;
   o.content_px = content_px;
   o.lb = lb;
+  r = ruby_line_index(&o, h, error);
   for (size_t i = 0; i < l->annotation_count && r == GLAY_OK; i++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[i];
     if (la->vertical && !o.vert && la->annotation_index < h->ruby_of_count && h->ruby_of[la->annotation_index] != SIZE_MAX) {
@@ -2571,13 +2674,14 @@ GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineVie
       }
       r = ann_on_line(&o, h, la, box, &b->ruby[h->ruby_of[index]], la->part_count != 0,
           la->part_count ? la->parts[q].box_first : 0, la->part_count ? la->parts[q].box_count : la->box_count,
-          la->part_count ? merged_start(b->ruby, h->ruby_of[index]) : 0, error);
+          la->part_count ? merged_start(b->ruby, b->ruby[h->ruby_of[index]].plan, h->ruby_of[index]) : 0, error);
     }
   }
+  containers_unite(&o);
   for (size_t c = 0; c < o.cn && r == GLAY_OK; c++) {
     r = glay__inline_frag_of(b, o.cs[c].box, o.cs[c].lo, o.cs[c].hi, o.cs[c].top, o.cs[c].bottom, o.origin, content_px, lb, error);
   }
-  b->a->free_fn(b->a->ctx, o.cs);
+  ruby_line_free(&o);
   return r;
 }
 

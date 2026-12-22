@@ -583,7 +583,16 @@ typedef struct LineView {
      the next piece of piece k's box, in the line's order. Made by glay__inline_boxes_on_line(); NULL in other views. */
   const size_t * piece_first;
   const size_t * piece_next;
+  const struct ColumnCuts * cuts; /* the same function's, for glay__inline_column_cut(); NULL in other views */
 } LineView;
+
+/** The inter-character columns on a line, in order along it: the left edge and the right one of each. */
+typedef struct ColumnCuts {
+  struct ColumnCut {
+    double left, right;
+  } * at;
+  size_t count;
+} ColumnCuts;
 
 /** An inline box's inline-axis margins, border and padding, and its block-axis border and padding, in its own writing mode
     and direction (CSS 2 §8.6), px; percentages of the block container's content box's inline size, as glay__inline_enter() reads
@@ -1092,13 +1101,16 @@ bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_L
     direction names the side (CSS 2 §8.6), as layout-inline places its edges (GLAYINLINE_InlineBox::direction). */
 bool glay__inline_box_far_start(const Elem * e);
 
-/** Where a stretch from `lo` to `hi` along horizontal line `l` ends before the first inter-character annotation column
-    layout-inline spliced into it; and (inter_character_cut()) where a piece of inline box `e` there does. CSS Ruby 1,
+/** The inter-character columns on line `l`, `out->at` to be freed. */
+GLAY_Result glay__inline_column_cuts(const Build * b, const GLAYINLINE_Line * l, ColumnCuts * out, GLAY_Error * error);
+
+/** Where a stretch from `lo` to `hi` along a horizontal line of columns `cuts` ends before the first inter-character annotation
+    column layout-inline spliced into it; and (inter_character_cut()) where a piece of inline box `e` there does. CSS Ruby 1,
     "Inter-character Ruby Layout": each such annotation "is placed immediately to the right of the relevant ruby base",
     into the base level, so a ruby container and a base container hold it, and a base and the boxes in it do not;
     layout-inline puts the column after its base's rightmost unit, in that unit's room, which the boxes of that unit take
     in. */
-double glay__inline_column_cut(const GLAYINLINE_Line * l, double lo, double hi);
+double glay__inline_column_cut(const ColumnCuts * cuts, double lo, double hi);
 
 /** Give the builder of the fragment of inline box `box` its used padding, and get its used margins (CSS 2 §10.3.1: an
     `auto` one is 0; percentages of the containing block's inline size), by physical side. */

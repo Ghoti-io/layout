@@ -569,22 +569,57 @@ bool glay__inline_box_far_start(const Elem * e) {
   return glay__inline_far_start(&f);
 }
 
-double glay__inline_column_cut(const GLAYINLINE_Line * l, double lo, double hi) {
-  double cut = hi;
-  for (size_t j = 0; j < l->annotation_count; j++) {
-    const GLAYINLINE_LineAnnotation * la = &l->annotations[j];
-    double c = la->box.x;
-    if (la->kind == GLAYINLINE_ANNOTATION_RUBY && la->vertical && c > lo + GLAY_UNIT_LEAST_PX / 2 && c < cut &&
-        la->box.x + la->box.width <= hi + GLAY_UNIT_LEAST_PX / 2) {
-      cut = c;
-    }
-  }
-  return cut;
+static int cut_order(const void * x, const void * y) {
+  const struct ColumnCut * a = (const struct ColumnCut *)x, * b = (const struct ColumnCut *)y;
+  return a->left < b->left ? -1 : a->left > b->left;
 }
 
-static double inter_character_cut(const Build * b, const Elem * e, const GLAYINLINE_Line * l, double lo, double hi) {
+GLAY_Result glay__inline_column_cuts(const Build * b, const GLAYINLINE_Line * l, ColumnCuts * out, GLAY_Error * error) {
+  size_t n = 0;
+  memset(out, 0, sizeof *out);
+  for (size_t j = 0; j < l->annotation_count; j++) {
+    n += l->annotations[j].kind == GLAYINLINE_ANNOTATION_RUBY && l->annotations[j].vertical;
+  }
+  if (!n) {
+    return GLAY_OK;
+  }
+  out->at = (struct ColumnCut *)b->a->calloc_fn(b->a->ctx, n, sizeof *out->at);
+  if (!out->at) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's ruby", NULL);
+  }
+  for (size_t j = 0; j < l->annotation_count; j++) {
+    const GLAYINLINE_LineAnnotation * la = &l->annotations[j];
+    if (la->kind == GLAYINLINE_ANNOTATION_RUBY && la->vertical) {
+      out->at[out->count].left = la->box.x;
+      out->at[out->count++].right = la->box.x + la->box.width;
+    }
+  }
+  qsort(out->at, out->count, sizeof *out->at, cut_order);
+  return GLAY_OK;
+}
+
+double glay__inline_column_cut(const ColumnCuts * cuts, double lo, double hi) {
+  size_t at = 0, to = cuts->count;
+  while (at < to) {
+    const size_t mid = at + (to - at) / 2;
+    if (cuts->at[mid].left > lo + GLAY_UNIT_LEAST_PX / 2) {
+      to = mid;
+    }
+    else {
+      at = mid + 1;
+    }
+  }
+  for (; at < cuts->count && cuts->at[at].left < hi; at++) {
+    if (cuts->at[at].right <= hi + GLAY_UNIT_LEAST_PX / 2) {
+      return cuts->at[at].left;
+    }
+  }
+  return hi;
+}
+
+static double inter_character_cut(const Build * b, const Elem * e, const ColumnCuts * cuts, double lo, double hi) {
   GLAY_RubyRole role = glay__ruby_role_of(b->env->flow, e->style);
-  return role == GLAY_RUBY_CONTAINER || role == GLAY_RUBY_BASE_CONTAINER ? hi : glay__inline_column_cut(l, lo, hi);
+  return role == GLAY_RUBY_CONTAINER || role == GLAY_RUBY_BASE_CONTAINER ? hi : glay__inline_column_cut(cuts, lo, hi);
 }
 
 /* The fragments of inline box `e` on line `v` (its runs rf and rl found, or its pieces on the line), added to
@@ -675,7 +710,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     double lo = pc->pos, hi = pc->pos + pc->size;
     *first = v->piece_next[*first - 1];
     if (!vert) {
-      hi = inter_character_cut(b, e, l, lo, hi);
+      hi = inter_character_cut(b, e, v->cuts, lo, hi);
     }
     /* (an edge narrower than nothing, a negative margin, adds nothing to a piece's extent: the piece ends at the
        content there, the border and padding inside its border box) */
@@ -790,6 +825,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
   LineView indexed = *v;
   size_t * first, * next = NULL, * met;
   size_t met_count = 0;
+  ColumnCuts cuts;
   if (!b->ecount) {
     return GLAY_OK;
   }
@@ -798,6 +834,10 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
               !(b->line_room = (size_t *)b->a->calloc_fn(b->a->ctx, b->tree_count + b->ecount, sizeof *b->line_room)))) ||
       (l->box_count && !(next = (size_t *)b->a->calloc_fn(b->a->ctx, l->box_count, sizeof *next)))) {
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's inline boxes", NULL);
+  }
+  if ((r = glay__inline_column_cuts(b, l, &cuts, error)) != GLAY_OK) {
+    b->a->free_fn(b->a->ctx, next);
+    return r;
   }
   first = b->line_room;
   met = first + b->tree_count;
@@ -833,6 +873,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
   }
   indexed.piece_first = first;
   indexed.piece_next = next;
+  indexed.cuts = &cuts;
   if (met_count > 1) {
     qsort(met, met_count, sizeof *met, index_order);
   }
@@ -850,6 +891,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
       first[l->boxes[k].box] = 0;
     }
   }
+  b->a->free_fn(b->a->ctx, cuts.at);
   b->a->free_fn(b->a->ctx, next);
   return r;
 }
