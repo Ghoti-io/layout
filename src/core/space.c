@@ -231,6 +231,11 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     fail(error, GLAY_ERR_INVALID, "What precedes the box in its fragmentainer is unknown, or it is in none", "fragmentainer_start");
     return GLAY_ERR_INVALID;
   }
+  if (space->fragmentainer_held.kind > GLAY_SIZE_DEFINITE ||
+      (space->fragmentainer_held.kind == GLAY_SIZE_DEFINITE && space->fragmentainer.kind == GLAY_FRAGMENTATION_NONE)) {
+    fail(error, GLAY_ERR_INVALID, "How a box is held in its fragmentainer is unknown, or it is in none", "fragmentainer_held");
+    return GLAY_ERR_INVALID;
+  }
   for (f = 0; f < 4; f++) {
     if (glay_unit_cmp(space->cell_borders.width[f], glay_unit_zero()) < 0) {
       fail(error, GLAY_ERR_INVALID, "A cell's collapsed border has a negative width", "cell_borders");
@@ -541,7 +546,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         }
         break;
       case GLAY_FIELD_FRAGMENTAINER_START:
-        if (key->fragmentainer_start != space->fragmentainer_start) {
+        if (key->fragmentainer_start != space->fragmentainer_start || !size_equal(&key->fragmentainer_held, &space->fragmentainer_held)) {
           return false;
         }
         break;

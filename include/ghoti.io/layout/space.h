@@ -455,6 +455,10 @@ typedef struct GLAY_ConstraintSpace {
   bool content_inline;               ///< The parent found the box's own inline size, where `auto`, from the box's content (shrink-to-fit), so it is indefinite (CSS Sizing 3).
   GLAY_Subgrid * subgrid;            ///< The parent grid's tracks, where the box is a subgrid; or NULL. Borrowed, as `exclusions` is.
   uint8_t fragmentainer_start;       ///< A ::GLAY_FragmentainerStart: what precedes the box in its fragmentainer.
+  /** Definite: the box begins one whose own block size ends in this fragmentainer, and which therefore stays in it, unless
+      the box starts further than this below `bfc_offset`. Content of the box that finds no room, and has nothing before it to
+      break after, then overflows, as there is nowhere for it to go with. */
+  GLAY_Size fragmentainer_held;
   GLAY_BreakPoint * stop_at;         ///< Where the box is to break, a point in it, or NULL for where it has to. Borrowed, as `exclusions` is.
   GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
@@ -503,7 +507,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_BASELINE_SHIM,        ///< Compared for equality, every member.
   GLAY_FIELD_CONTENT_INLINE,       ///< Compared for equality.
   GLAY_FIELD_SUBGRID,              ///< Compared for equality of contents.
-  GLAY_FIELD_FRAGMENTAINER_START,  ///< Compared for equality.
+  GLAY_FIELD_FRAGMENTAINER_START,  ///< Compared for equality, `fragmentainer_held` with it.
   GLAY_FIELD_STOP_AT,              ///< Compared by glay_break_point_equal().
   GLAY_FIELD_CELL_BORDERS,         ///< Compared for equality, every member.
   GLAY_FIELD_LINE_GRID,            ///< Compared for equality, every member.

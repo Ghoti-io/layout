@@ -260,6 +260,12 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
        p->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED + 1;
      },
         "fragmentainer_start"},
+    {[](GLAY_ConstraintSpace * p) { p->fragmentainer_held = {GLAY_SIZE_DEFINITE, U(1)}; }, "fragmentainer_held"}, // in none
+    {[](GLAY_ConstraintSpace * p) {
+       p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
+       p->fragmentainer_held.kind = GLAY_SIZE_MIN_CONTENT;
+     },
+        "fragmentainer_held"},
     {[](GLAY_ConstraintSpace * p) { p->cell_borders.width[3] = U(-1); }, "cell_borders"},
     {[](GLAY_ConstraintSpace * p) { p->cell_length = {GLAY_SIZE_DEFINITE, U(-1)}; }, "cell_length"},
     {[](GLAY_ConstraintSpace * p) { p->line_grid.active = true; }, "line_grid"},
@@ -546,6 +552,25 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   glay_exclusions_unref(ex1);
   glay_exclusions_unref(ex2);
   glay_break_point_unref(point);
+}
+
+// How far below its place a box is held is part of what precedes it.
+TEST(Deps, WhatHoldsABoxIsReadWithWhatPrecedesIt) {
+  GLAY_ConstraintSpace key;
+  glay_space_init(&key);
+  key.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(300), U(100), 0, false};
+  key.fragmentainer_held = {GLAY_SIZE_DEFINITE, U(5)};
+  EXPECT_EQ(glay_space_check(&key, nullptr), GLAY_OK);
+  GLAY_Dependencies d;
+  glay_deps_init(&d);
+  GLAY_ConstraintSpace s = key;
+  s.fragmentainer_held.value = U(4);
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  glay_deps_exact(&d, GLAY_FIELD_FRAGMENTAINER_START, U(0));
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &key));
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
+  s.fragmentainer_held = GLAY_Size{};
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
 }
 
 // An answer that reached no break holds wherever as much room is left, in a fragmentainer of any kind and in none.
