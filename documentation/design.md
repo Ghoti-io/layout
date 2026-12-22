@@ -497,7 +497,7 @@ by hand, in the same way.
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (7.T8) | 3, 7.F3, 7.T1, 7.T8 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
-| MathML Core layout | 8.7 to 8.15 | modes of its own (§20) |
+| MathML Core layout but for rows and tokens, which are built | 8.8 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -532,7 +532,6 @@ Step 8 is owned in the same way:
 
 | Slice | Builds |
 | --- | --- |
-| 8.7 | the boxes of a formula, `math` in a block and in a line, rows, tokens |
 | 8.8 | `mo`: its spacing, large operators, stretching along the block axis |
 | 8.9 | `mfrac`, `msqrt`, `mroot`, `mspace`, `mpadded` |
 | 8.10 | scripts, under and over, stretching along the inline axis |
@@ -792,7 +791,14 @@ its script reads no box, and where a font it loads is not pinned; the index says
 which and why. `capture.py verify` measures the saved documents again, and
 `capture.py check`, which needs no browser, plants each defect in turn and holds
 the files to each other. Of the 217 script pages under `mathml/`, 154 are kept,
-with 11,798 rectangles in each browser. They are not scored yet.
+with 11,798 rectangles in each browser.
+
+`capture.py score`, which `check-corpus` runs, lays each of them out and compares
+every border box. `captured/expected.tsv` holds how each stands: equal to both
+browsers, to one of them, to neither, or refused; all but the first with the
+reason. A document that stands otherwise than it says fails, for the better too.
+Most of the pages name no font, so what each browser falls back to there,
+Liberation Serif or Liberation Mono, is pinned with the math fonts.
 
 A recorded value must be the same every time the case is recorded. One browser
 behaviour is not: Chromium can place the first box on a `ray()` in a containing
@@ -1313,7 +1319,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element, by the element (8.7 to 8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element are §20's, refused by the element (8.8 to 8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -5875,14 +5881,41 @@ as one would put its frames one under the other without a word.
 
 The arithmetic is in `src/math/`, functions over numbers that see no box. The
 modes that call it are in `src/flow/math*.c`, one file for each kind of element,
-and box generation is in `gen_math.c`. None is built yet: an element is refused by
-name with the slice that builds it. A box of a formula keeps what it is there
+and box generation is in `gen_math.c`. Rows and tokens are built; any other element
+is refused by name with the slice that builds it. A box of a formula keeps what it is there
 (`box_math.h`): its element, and whether it is an embellished operator and of
 which core. Attributes and their lengths come from the styled tree (§10).
 
 A formula is laid out by modes of its own, and is told and tells what a CSS box
 does not: how far an operator is to be stretched (§3, `GLAY_MathStretch`), and the
 ink and italic correction of what was laid out (`GLAY_LayoutOutputs::math`).
+
+**The modes are block modes** (`GLAY_BlockModeData::math`): the size, edges, overflow,
+transforms and out-of-flow boxes of a math box are any block container's, and only
+its content is its own. `math.c` asks each child for its size or its fragment, and
+hands their margin boxes to the *arrange function* of the element, which places them
+and gives the content box its size. One function answers for the min-content and
+max-content sizes and for the layout, so these cannot differ.
+
+**Rows** (`math`, `mrow`, `mstyle`, `mphantom`, `merror`, `semantics`, `maction` and
+every unknown element). Each child of a row that makes a box makes one box in it: an
+element of HTML and a `::before` or `::after` too, whose inline-level `display` is
+taken as the block-level one. The text says "in-flow child boxes", Firefox does so,
+and Chromium gives them none. Text that stands directly in a row makes no box, and
+neither does a `br`: the text does not say, and Chromium gives none (Firefox shows the
+text). Nothing floats. A formula as a block has its content centered, from the start
+edge where it is wider than the box.
+
+**Tokens** (`mi`, `mn`, `mtext`, `ms`, and `annotation` and `annotation-xml`, whose
+layout is "the same as `mtext`") are block containers whose text does not wrap.
+A line break that `white-space` preserves still breaks. When a token holds only text,
+its ascent and descent are those of the ink of its glyphs, not rounded; otherwise it
+is as high as its lines. An empty token has no height.
+
+**In a line** a `math` is an atomic inline on its own baseline.
+
+**Intrinsic sizes and the italic correction.** No size and no place in a row counts an
+italic correction, though the text adds one: neither browser does.
 
 **Graphical items** (`math.h`, `glay_fragment_math()`). What a math box draws
 besides text is recorded on its fragment in one list: bars, glyphs an operator or
@@ -5895,5 +5928,12 @@ author CSS could then move or hide it.
 
 They are painted after the text and the backgrounds of the box and of what is in
 it (MathML Core, "Stacking contexts"), as items of the paint list of the kind
-`GLAY_PAINT_MODE`, each with its index in the fragment's list. A box of a formula
-is a stacking context, except a table's.
+`GLAY_PAINT_MODE`, each with its index in the fragment's list.
+
+A box of a formula is painted as a block, or in a line as an atomic inline, and is
+no stacking context. The text contradicts itself here: each element "generates a new
+stacking context", and yet "the painting order of in-flow children" is "exactly the
+same as block elements". Where two children overlap, Chromium and the web platform
+tests have every background under every text; Firefox paints each child whole. In
+both, a child with a negative `z-index` goes behind the formula, which no stacking
+context would let it.
