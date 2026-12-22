@@ -3034,6 +3034,8 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
   glay__inline_box_trim(env, e->style, b->flow, x);
   x->edge_start = e->start_on ? e->ms + e->bps : 0;
   x->edge_end = e->end_on ? e->me + e->bpe : 0;
+  x->edge_start_cancels = e->start_on && x->edge_start == 0 && e->ms != 0;
+  x->edge_end_cancels = e->end_on && x->edge_end == 0 && e->me != 0;
   x->clone = e->cloned;
   return GLAY_OK;
 }
@@ -3407,12 +3409,14 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       if (side == MARK_AROUND) {
         if (second) {
           x->edge_start = e->cloned ? x->edge_start : 0;
+          x->edge_start_cancels = e->cloned && x->edge_start_cancels;
           x->wrap_before = GLAYINLINE_WRAP_BREAK_AUTO;
           x->white_space_trim &= ~TRIM_AT_START;
         }
         else {
           x->end = b->info[m].start;
           x->edge_end = e->cloned ? x->edge_end : 0;
+          x->edge_end_cancels = e->cloned && x->edge_end_cancels;
           x->wrap_after = GLAYINLINE_WRAP_BREAK_AUTO;
           x->white_space_trim &= ~TRIM_AT_END;
         }

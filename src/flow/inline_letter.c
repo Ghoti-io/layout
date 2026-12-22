@@ -1715,7 +1715,7 @@ GLAY_Result glay__inline_oof_in_letter(const Para * p, const OofAnchor * an, con
     }
     else {
       *rect = glay__inline_oof_rect(in, glay__inline_far_start(flow) ? position - dx : position + dx, wide, high,
-          glay__inline_oof_preceded(&lp, l, flow, width, in->at, position), clamped);
+          glay__inline_oof_preceded(&lp, l, flow, width, in, position), clamped);
     }
     rect->offset.inline_offset = glay_unit_add(rect->offset.inline_offset, L->placed.inline_offset, clamped);
     rect->offset.block_offset = glay_unit_add(glay_unit_add(rect->offset.block_offset, down, clamped),
@@ -1763,7 +1763,7 @@ static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CS
         return r;
       }
       double pos = glay__inline_far_start(flow) ? width - found.position : found.position;
-      rect = glay__inline_oof_rect(an, pos, content_inline, height, glay__inline_oof_preceded(p, line, flow, width, an->at, pos), clamped);
+      rect = glay__inline_oof_rect(an, pos, content_inline, height, glay__inline_oof_preceded(p, line, flow, width, an, pos), clamped);
     }
     else {
       continue;

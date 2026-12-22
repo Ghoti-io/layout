@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-after-edge</title>
+<meta name="spec" content="CSS2 10.6.4; CSS2 9.2.1.1; css-inline-3 2.1">
+<meta name="assert" content="The static position of an absolutely positioned block in an inline box is below the line that the box's start edge makes, also where a margin and a border add up to nothing, and at the top where nothing makes a line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 20px/40px Ahem; width: 400px; }
+.w { margin-left: 100px; width: 200px; }
+i { position: absolute; display: block; width: 10px; height: 10px; }
+</style>
+<div class=w id=w1><span id=s1 style=""><i id=i1></i>X</span></div>
+<div class=w id=w2><span id=s2 style=""><i id=i2></i></span></div>
+<div class=w id=w3><span id=s3 style="margin-left:-20px;border-left:20px solid"><i id=i3></i>X</span></div>
+<div class=w id=w4><span id=s4 style="margin-left:-20px;border-left:20px solid"><i id=i4></i></span></div>
+<div class=w id=w5><span id=s5 style="margin-left:-20px;padding-left:20px"><i id=i5></i>X</span></div>
+<div class=w id=w6><span id=s6 style="margin-left:-20px;padding-left:20px"><i id=i6></i></span></div>
+<div class=w id=w7><span id=s7 style="margin-left:20px"><i id=i7></i>X</span></div>
+<div class=w id=w8><span id=s8 style="margin-left:20px"><i id=i8></i></span></div>
+<div class=w id=w9><span id=s9 style="margin-left:-20px"><i id=i9></i>X</span></div>
+<div class=w id=w10><span id=s10 style="margin-left:-20px"><i id=i10></i></span></div>
+<div class=w id=w11><span id=s11 style="border-left:20px solid"><i id=i11></i>X</span></div>
+<div class=w id=w12><span id=s12 style="border-left:20px solid"><i id=i12></i></span></div>
+<div class=w id=w13><span id=s13 style="border-right:20px solid"><i id=i13></i>X</span></div>
+<div class=w id=w14><span id=s14 style="border-right:20px solid"><i id=i14></i></span></div>
+<div class=w id=w15><span id=s15 style="margin-right:20px"><i id=i15></i>X</span></div>
+<div class=w id=w16><span id=s16 style="margin-right:20px"><i id=i16></i></span></div>
+<div class=w id=w17><span id=s17 style="margin-left:20px;margin-right:-20px"><i id=i17></i>X</span></div>
+<div class=w id=w18><span id=s18 style="margin-left:20px;margin-right:-20px"><i id=i18></i></span></div>
+<div class=w id=w19><span id=s19 style="padding-top:20px"><i id=i19></i>X</span></div>
+<div class=w id=w20><span id=s20 style="padding-top:20px"><i id=i20></i></span></div>
+<div class=w id=w21><span id=s21 style="border-top:5px solid"><i id=i21></i>X</span></div>
+<div class=w id=w22><span id=s22 style="border-top:5px solid"><i id=i22></i></span></div>
+<div class=w id=w23><span id=s23 style="margin-left:-20px;padding-left:10px;border-left:10px solid"><i id=i23></i>X</span></div>
+<div class=w id=w24><span id=s24 style="margin-left:-20px;padding-left:10px;border-left:10px solid"><i id=i24></i></span></div>
+<div class=w id=w25><span style="margin-left:-20px;border-left:20px solid"><span id=s25><i id=i25></i>X</span></span></div>
+<div class=w id=w26><span id=s26 style="margin-left:-20px;border-left:20px solid"></span><i id=i26></i>X</div>
+<div class=w id=w27><span style="margin-left:-20px">X<i id=i27></i></span></div>
+<div class=w id=w28><span style="margin-left:20px"></span><span style="margin-left:-20px"></span><i id=i28></i>X</div>

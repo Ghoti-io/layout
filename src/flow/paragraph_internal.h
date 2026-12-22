@@ -1173,9 +1173,10 @@ GLAY_Result glay__inline_oof_send(const Para * p, Emit * em, const OofAnchor * a
 GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Unit content_inline, GLAY_Unit height, bool below,
     bool * clamped);
 
-/** Whether content of line `l` comes before byte `at`, so that a block there would start below the line. */
+/** Whether something of line `l` comes before `an`, which stands at `pos` on it, so that a block there would start below the
+    line: content, or an inline box's edge that is not zero. */
 bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_CSS_Flow * flow, double width,
-    size_t at, double pos);
+    const OofAnchor * an, double pos);
 
 /** Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
     (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured

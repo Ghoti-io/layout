@@ -1381,8 +1381,34 @@ GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Un
   return rect;
 }
 
+/* Whether an edge of an inline box that is not zero is on line `l` before `an`: the start edge of a box begun before it, or
+   the end edge of an empty one that does not hold it. A line box of "no inline elements with non-zero margins, padding, or
+   borders", and of nothing else, does not exist (CSS 2, 9.4.2); so such an edge makes a line that a block after it breaks,
+   also where the margin takes back what the border and padding add. */
+static bool edge_before(const Para * p, const GLAYINLINE_Line * l, const OofAnchor * an) {
+  for (size_t i = 0; i < p->b.ecount; i++) {
+    const Elem * e = &p->b.elems[i];
+    const GLAY_Box * in = glay_box_parent(an->box);
+    size_t begins = e->empty ? e->at : p->b.info[e->first].start;
+    if (!e->tree || begins < l->start || begins > an->at || glay__box_tree_order(e->box, an->box) >= 0) {
+      continue;
+    }
+    if (e->start_on && (e->ms != 0 || e->bps != 0)) {
+      return true;
+    }
+    while (in && in != e->box) {
+      in = glay_box_parent(in);
+    }
+    if (!in && e->empty && e->end_on && (e->me != 0 || e->bpe != 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_CSS_Flow * flow, double width,
-    size_t at, double pos) {
+    const OofAnchor * an, double pos) {
+  const size_t at = an->at;
   double start = glay__inline_far_start(flow) ? width - l->offset - l->extent : l->offset;
   if (fabs(pos - start) > GLAY_UNIT_LEAST_PX / 2) {
     return true;
@@ -1393,7 +1419,7 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
       return true;
     }
   }
-  return false;
+  return edge_before(p, l, an);
 }
 
 GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
@@ -1597,7 +1623,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
       const OofPlace * pl = &places[next_oof++];
       if (pl->line == li) {
         size_t child = glay__fragment_builder_child_count(builder) - 1;
-        bool below = !ph && !pl->in_annotation && !pl->in_letter && glay__inline_oof_preceded(p, l, flow, width, an->at, pl->pos);
+        bool below = !ph && !pl->in_annotation && !pl->in_letter && glay__inline_oof_preceded(p, l, flow, width, an, pl->pos);
         GLAY_LogicalRect rect = pl->in_annotation ? pl->rect : glay__inline_oof_rect(an, pl->pos, content_inline, height, below, clamped);
         size_t on;
         if (ph && room->floats && li + 1 == n && !em->rest_follows) {
