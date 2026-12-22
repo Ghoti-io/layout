@@ -1541,6 +1541,24 @@ TEST(FragmentBreak, OneFragmentainerTallEnoughEqualsNone) {
   }
 }
 
+// The same of clamped, aligned, cloned, fitted and lettered boxes, and of lines.
+TEST(FragmentBreak, OneFragmentainerTallEnoughEqualsNoneForEveryKindOfBox) {
+  Rooms none;
+  none.kind = GLAY_FRAGMENTATION_NONE;
+  for (unsigned seed = 0; seed < 120; seed++) {
+    std::mt19937 rng(seed);
+    Parts of(rng);
+    for (std::string & c : of.cls) {
+      c = c == "ab" ? "" : c; // (a forced break)
+    }
+    const std::string body = of.body();
+    Flow f(body, Parts::sheet()), g(body, Parts::sheet());
+    const Broken a = lay(f, none), b = lay(g, high_of(100000 * 64));
+    ASSERT_EQ(b.result, GLAY_OK) << b.field;
+    ASSERT_EQ(all_of(f, a), all_of(g, b)) << seed << " " << body;
+  }
+}
+
 // What a box keeps from one layout to the next answers another fragmentainer only where that gives the same.
 TEST(FragmentBreak, KeptAnswersEqualFreshOnes) {
   size_t reused = 0, asked = 0;
@@ -1877,6 +1895,23 @@ TEST(FragmentBreak, FailedAllocationsLeaveTheTokenUsable) {
       style="height:70px;break-before:column"></div></div></div>)";
   const char * want = "d 0:0+50 1:0+0 | a 0:0+90 | b 1:0+60 | c 0:50+50 1:0+70 | e 0:50+50 1:0+70 | y 0:55+40 | z 1:0+70";
   fail_each(body, [&](const Flow & f, const Broken & b) { return shown(f, b, want); }, want);
+}
+
+TEST(FragmentBreak, FailedAllocationsInEveryKindOfBox) {
+  const char * const rows[] = {
+      R"(<div id=a style="box-decoration-break:clone;border:5px solid"><div id=b class=m style="height:70px"></div><div id=c class=m style="height:60px"></div></div>)",
+      R"(<fieldset id=a style="margin:0;padding:0;border:5px solid;height:150px"><legend id=b style="padding:0;height:20px;width:20px"></legend><div id=c class=m style="height:90px"></div></fieldset>)",
+      R"(<div id=a style="line-height:20px;continue:collapse;max-lines:7">XX XXX XX X XX XXX XX X XX XXX XX X XX XXX XX X XX XXX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>)",
+      R"(<div id=a style="line-height:20px;text-fit:grow">XX<br>XXX<br>XX<br>X<br>XX<br>XXX<br>XX</div>)",
+      R"x(<div id=a style="line-height:20px;height:180px;shape-inside:inset(10px)">XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>)x",
+  };
+  for (const char * body : rows) {
+    Flow f(body);
+    const Broken whole = lay(f);
+    ASSERT_EQ(whole.result, GLAY_OK) << whole.field;
+    ASSERT_GT(whole.pieces.size(), 1u) << body;
+    fail_each(body, all_of, all_of(f, whole));
+  }
 }
 
 } // namespace

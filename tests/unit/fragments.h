@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -289,6 +290,52 @@ inline std::string times(const std::string & s, size_t n) {
   }
   return out;
 }
+
+// Ten boxes, each with a class list and a text of its own, of what a block container that breaks may have.
+struct Parts {
+  std::string cls[10], text[10];
+  static std::string a_class(std::mt19937 & rng) {
+    static const char * const classes[] = {"", "h", "hh", "mh", "xh", "b", "p", "m", "m1", "av", "bb", "ab", "fr", "cl b", "cl p", "lc", "lc xh",
+        "ac hh", "tf", "il", "bk"};
+    return classes[rng() % (sizeof classes / sizeof *classes)];
+  }
+  static std::string a_text(std::mt19937 & rng) {
+    static const char * const words[] = {"X", "XX XX", "XX XXX XX X XX XXX XX X XX XXX XX X", "XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX"};
+    return words[rng() % (sizeof words / sizeof *words)];
+  }
+  static std::string sheet() {
+    return ".h{height:35px} .hh{height:170px} .mh{min-height:120px} .xh{max-height:90px} .b{border:5px solid} .p{padding:8px 0}"
+           ".m{margin:12px 0} .m1{margin-top:-9px} .av{break-inside:avoid} .bb{break-before:avoid} .ab{break-after:column} .fr{display:flow-root}"
+           ".cl{box-decoration-break:clone} .lc{continue:collapse;max-lines:7} .ac{align-content:end} .tf{text-fit:grow} .bk{orphans:1;widows:4}"
+           ".il::first-letter{initial-letter:3}";
+  }
+  explicit Parts(std::mt19937 & rng) {
+    for (int i = 0; i < 10; i++) {
+      cls[i] = a_class(rng);
+      text[i] = a_text(rng);
+    }
+  }
+  std::string body() const {
+    const char * const ids = "sabcdefpyz";
+    const int parent[10] = {-1, 0, 0, 2, -1, 4, 4, -1, 7, -1};
+    std::function<std::string(int)> box = [&](int i) {
+      std::string out = std::string("<div id=") + ids[i] + " class=\"" + cls[i] + "\">" + text[i];
+      for (int k = i + 1; k < 10; k++) {
+        if (parent[k] == i) {
+          out += box(k);
+        }
+      }
+      return out + "</div>";
+    };
+    std::string out;
+    for (int i = 0; i < 10; i++) {
+      if (parent[i] < 0) {
+        out += box(i);
+      }
+    }
+    return out;
+  }
+};
 
 // Lay `body` out in columns of 100px with each allocation of each fragment failing in turn, and go on from the same token
 // after it: nothing is left behind, and `read` finds `want` in the end.

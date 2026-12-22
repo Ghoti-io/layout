@@ -33,6 +33,8 @@ extern "C" {
 #include "../../src/core/fragment_internal.h"
 }
 
+#include "fragments.h"
+
 #include <algorithm>
 #include <map>
 #include <random>
@@ -704,6 +706,52 @@ TEST(Incremental, EqualsScratchOverTheOtherUsersOfFloats) {
   std::vector<const char *> classes = kFloatClasses;
   classes.insert(classes.end(), {"i3", "i3", "i3", "i1", "fl", "fl", "fr2", "lc", "lc", "lw", "rb", "ra", "ind", "ind i3", "ct", "nw", "l w h", "r w hh", "l w hs"});
   ClassesEqualScratch(body, sheet, classes, words, sizeof words / sizeof words[0], 50);
+}
+
+// ---- in fragmentainers ----
+
+using fragments::Parts;
+
+// Boxes and lines that break, changed between one layout and the next: what is laid out from the kept answers and with tokens made
+// anew is what a new context lays out, in fragmentainers of a height of their own each time.
+TEST(Incremental, EqualsScratchInFragmentainers) {
+  const char * const ids = "sabcdefpyz";
+  const std::string sheet = Parts::sheet();
+  size_t compared = 0, broken = 0;
+  for (unsigned seq = 0; seq < 40; seq++) {
+    std::mt19937 rng(seq + 77);
+    Parts now(rng);
+    fragments::Flow live(now.body(), sheet);
+    for (int step = 0; step < 12; step++) {
+      const int i = static_cast<int>(rng() % 10), k = static_cast<int>(rng() % 10);
+      std::vector<GLAY_Change> changes;
+      now.cls[i] = Parts::a_class(rng);
+      GMARK_Tree_Node * e = live.p.el((std::string("#") + ids[i]).c_str());
+      ASSERT_EQ(gmark_tree_element_set_attribute(e, nullptr, nullptr, "class", now.cls[i].data(), now.cls[i].size()), GMARK_TREE_OK);
+      changes.push_back({e, GLAY_CHANGE_STYLE});
+      if (rng() % 2) {
+        now.text[k] = Parts::a_text(rng);
+        GMARK_Tree_Node * t = gmark_tree_node_first_child(live.p.el((std::string("#") + ids[k]).c_str()));
+        ASSERT_EQ(gmark_tree_node_set_data(t, now.text[k].data(), now.text[k].size()), GMARK_TREE_OK);
+        changes.push_back({t, GLAY_CHANGE_TEXT});
+      }
+      live.p.sync();
+      ASSERT_EQ(glay_context_changed(live.cx.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+      live.refresh();
+      const int32_t high = 40 + static_cast<int32_t>(rng() % 200);
+      const std::string body = now.body();
+      fragments::Flow scratch(body, sheet);
+      const fragments::Broken a = fragments::lay(live, fragments::high_of(high * 64)), b = fragments::lay(scratch, fragments::high_of(high * 64));
+      ASSERT_EQ(a.result, GLAY_OK) << a.field << " " << high << " " << body;
+      ASSERT_EQ(b.result, GLAY_OK) << b.field << " " << high << " " << body;
+      ASSERT_EQ(fragments::rects(live, a), fragments::rects(scratch, b)) << seq << "." << step << " " << high << " " << body;
+      ASSERT_EQ(a.refused, b.refused) << body;
+      compared++;
+      broken += a.pieces.size() > 1;
+    }
+  }
+  EXPECT_EQ(compared, 480u);
+  EXPECT_GT(broken, 400u);
 }
 
 int main(int argc, char ** argv) {
