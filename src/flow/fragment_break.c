@@ -985,6 +985,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   GLAY_BreakToken * last;
   GLAY_Unit laid;
   GLAY_Result r;
+  Unbuilt why;
   if (b->from && (r = glay_fragment_builder_set_part(l->builder, GLAY_FRAGMENT_CONTINUED, before, error)) != GLAY_OK) {
     return r;
   }
@@ -1038,6 +1039,10 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   if (!own && !open) {
     return GLAY_OK;
+  }
+  /* (A box in another was asked before it broke (glay__block_break_child()): this is for the one that the caller lays out.) */
+  if (kind_of(l, l->box, &why) == LATER && (r = glay__block_refusal_add(l->allocator, l, l->box, why.feature, why.step, error)) != GLAY_OK) {
+    return r;
   }
   if (l->align != GLAY_ALIGN_NORMAL && (r = glay__block_refusal_add(l->allocator, l, l->box, "align-content of a box that breaks", "7.B4", error)) != GLAY_OK) {
     return r;

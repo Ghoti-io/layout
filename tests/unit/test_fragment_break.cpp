@@ -835,6 +835,25 @@ TEST(FragmentBreak, TheScrollbarsOfABoxThatBreaksAreRefusedByName) {
   EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"the scrollbars of a box that breaks 7.B4"});
 }
 
+// The box that is itself laid out in fragmentainers is asked what its children are asked: whether its own breaks are built.
+TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsRefusedWhereItIsNotBuilt) {
+  const struct {
+    const char * style, * refused;
+  } rows[] = {
+      {"line-height:20px;continue:collapse;max-lines:6", "fragmentation of a line-clamp container 7.B4"},
+      {"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text", "fragmentation of a line-clamp container 7.B4"},
+      {"-webkit-box-decoration-break:clone;box-decoration-break:clone", "box-decoration-break: clone on fragments 7.B4"},
+  };
+  for (const auto & row : rows) {
+    Flow f("a<br>a<br>a<br>a<br>a<br>a<br>a<br>a", std::string("#t{") + row.style + "}");
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << row.style << ": " << b.field;
+    ASSERT_FALSE(b.refused.empty()) << row.style;
+    EXPECT_EQ(b.refused[0], row.refused) << row.style;
+    EXPECT_TRUE(lay(f, high_of(5000 * 64)).refused.empty()) << row.style;
+  }
+}
+
 // `margin-break` (CSS Fragmentation 4, 5.2) is in neither browser: worked by hand from its text.
 TEST(FragmentBreak, WhichMarginsABreakTruncates) {
   const Probe rows[] = {
