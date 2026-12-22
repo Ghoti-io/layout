@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-auto-fill-orthogonal</title>
+<meta name="spec" content="css-grid-2 §auto-repeat; css-writing-modes-4 §orthogonal-auto">
+<meta name="assert" content="An auto-fill count in a grid container whose inline axis is its containing block's block axis reads a max or min width that resolves against that axis.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+.o { height: 130px; width: 400px; position: relative; } .g { display: grid; writing-mode: horizontal-tb; grid-auto-rows: 20px; grid-template-columns: repeat(auto-fill, 50px); } .g > :first-child { grid-column: 1; } .g > :last-child { grid-column: -2; }
+</style>
+<body id="body">
+<div class=o><div id=c0 style="writing-mode:vertical-rl;width:230px"><div class=g id=g0 style="max-width:stretch"><div id=i0></div><div id=j0></div></div></div></div>
+<div class=o><div id=c1 style="writing-mode:vertical-rl;width:230px"><div class=g id=g1 style="width:stretch"><div id=i1></div><div id=j1></div></div></div></div>
+<div class=o><div id=c2 style="writing-mode:vertical-rl;width:230px"><div class=g id=g2 style="min-width:stretch;width:20px"><div id=i2></div><div id=j2></div></div></div></div>
+<div class=o><div id=c3 style="writing-mode:vertical-rl;width:230px"><div class=g id=g3 style="max-width:230px"><div id=i3></div><div id=j3></div></div></div></div>
+<div class=o><div id=c4 style="writing-mode:vertical-rl;width:230px"><div class=g id=g4 style=""><div id=i4></div><div id=j4></div></div></div></div>
+<div class=o><div id=c5 style="writing-mode:vertical-rl;width:230px"><div class=g id=g5 style="max-width:fit-content"><div id=i5></div><div id=j5></div></div></div></div>
+<div class=o><div id=c6 style="writing-mode:vertical-rl;width:230px"><div class=g id=g6 style="max-width:100%"><div id=i6></div><div id=j6></div></div></div></div>
+<div class=o><div id=c7 style="writing-mode:vertical-rl;width:230px"><div class=g id=g7 style="width:100%"><div id=i7></div><div id=j7></div></div></div></div>
+<div class=o><div id=c8 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g8 style="max-width:stretch"><div id=i8></div><div id=j8></div></div></div></div>
+<div class=o><div id=c9 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g9 style="width:stretch"><div id=i9></div><div id=j9></div></div></div></div>
+<div class=o><div id=c10 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g10 style="min-width:stretch;width:20px"><div id=i10></div><div id=j10></div></div></div></div>
+<div class=o><div id=c11 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g11 style="max-width:230px"><div id=i11></div><div id=j11></div></div></div></div>
+<div class=o><div id=c12 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g12 style=""><div id=i12></div><div id=j12></div></div></div></div>
+<div class=o><div id=c13 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g13 style="max-width:fit-content"><div id=i13></div><div id=j13></div></div></div></div>
+<div class=o><div id=c14 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g14 style="max-width:100%"><div id=i14></div><div id=j14></div></div></div></div>
+<div class=o><div id=c15 style="writing-mode:vertical-rl;width:230px;height:120px"><div class=g id=g15 style="width:100%"><div id=i15></div><div id=j15></div></div></div></div>
+<div class=o><div id=c16 style="writing-mode:vertical-rl;"><div class=g id=g16 style="max-width:230px"><div id=i16></div><div id=j16></div></div></div></div>
+<div class=o><div id=c17 style="writing-mode:vertical-rl;"><div class=g id=g17 style=""><div id=i17></div><div id=j17></div></div></div></div>
+<div class=o><div id=c18 style="writing-mode:vertical-rl;"><div class=g id=g18 style="max-width:fit-content"><div id=i18></div><div id=j18></div></div></div></div>
+<div class=o><div id=c19 style="writing-mode:vertical-lr;width:230px"><div class=g id=g19 style="max-width:stretch"><div id=i19></div><div id=j19></div></div></div></div>
+<div class=o><div id=c20 style="writing-mode:vertical-lr;width:230px"><div class=g id=g20 style="width:stretch"><div id=i20></div><div id=j20></div></div></div></div>
+<div class=o><div id=c21 style="writing-mode:vertical-lr;width:230px"><div class=g id=g21 style="min-width:stretch;width:20px"><div id=i21></div><div id=j21></div></div></div></div>
+<div class=o><div id=c22 style="writing-mode:vertical-lr;width:230px"><div class=g id=g22 style="max-width:230px"><div id=i22></div><div id=j22></div></div></div></div>
+<div class=o><div id=c23 style="writing-mode:vertical-lr;width:230px"><div class=g id=g23 style=""><div id=i23></div><div id=j23></div></div></div></div>
+<div class=o><div id=c24 style="writing-mode:vertical-lr;width:230px"><div class=g id=g24 style="max-width:fit-content"><div id=i24></div><div id=j24></div></div></div></div>
+<div class=o><div id=c25 style="writing-mode:vertical-lr;width:230px"><div class=g id=g25 style="max-width:100%"><div id=i25></div><div id=j25></div></div></div></div>
+<div class=o><div id=c26 style="writing-mode:vertical-lr;width:230px"><div class=g id=g26 style="width:100%"><div id=i26></div><div id=j26></div></div></div></div>
+<div class=o><div id=c27 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g27 style="max-width:stretch"><div id=i27></div><div id=j27></div></div></div></div>
+<div class=o><div id=c28 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g28 style="width:stretch"><div id=i28></div><div id=j28></div></div></div></div>
+<div class=o><div id=c29 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g29 style="min-width:stretch;width:20px"><div id=i29></div><div id=j29></div></div></div></div>
+<div class=o><div id=c30 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g30 style="max-width:230px"><div id=i30></div><div id=j30></div></div></div></div>
+<div class=o><div id=c31 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g31 style=""><div id=i31></div><div id=j31></div></div></div></div>
+<div class=o><div id=c32 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g32 style="max-width:fit-content"><div id=i32></div><div id=j32></div></div></div></div>
+<div class=o><div id=c33 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g33 style="max-width:100%"><div id=i33></div><div id=j33></div></div></div></div>
+<div class=o><div id=c34 style="writing-mode:vertical-lr;width:230px;height:120px"><div class=g id=g34 style="width:100%"><div id=i34></div><div id=j34></div></div></div></div>
+<div class=o><div id=c35 style="writing-mode:vertical-lr;"><div class=g id=g35 style="max-width:230px"><div id=i35></div><div id=j35></div></div></div></div>
+<div class=o><div id=c36 style="writing-mode:vertical-lr;"><div class=g id=g36 style=""><div id=i36></div><div id=j36></div></div></div></div>
+<div class=o><div id=c37 style="writing-mode:vertical-lr;"><div class=g id=g37 style="max-width:fit-content"><div id=i37></div><div id=j37></div></div></div></div>

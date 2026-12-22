@@ -1661,10 +1661,24 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       if ((r = glay__read_size(style, sizes[i], &sv, error)) != GLAY_OK) {
         return r;
       }
-      if (sv.kind != GLAY_SV_LENGTH) {
+      if (sv.calc) {
         continue;
       }
-      if (sv.calc) {
+      if (sv.kind == GLAY_SV_STRETCH && in->containing_inline->kind == GLAY_SIZE_DEFINITE) {
+        /* The margin box fills the containing block where a percentage would resolve (CSS Sizing 3, "Stretch-fit Sizing"). */
+        GLAY_Margin m[4];
+        if ((r = glay__read_margins(p, style, &in->flow, in->containing_inline->value, &m[0], &m[1], &m[2], &m[3], in->clamped,
+                 error)) != GLAY_OK) {
+          return r;
+        }
+        v = glay_unit_sub(glay_unit_sub(glay_unit_sub(in->containing_inline->value, m[0].value, in->clamped), m[1].value,
+                in->clamped), in->pb_inline, in->clamped);
+        room[0].has_max = room[0].has_max || i == 0;
+        room[0].has_min = room[0].has_min || (i == 1 && glay_unit_to_raw(v) > 0);
+        *(i == 0 ? &room[0].max : &room[0].min) = glay_unit_max_of(v, glay_unit_zero());
+        continue;
+      }
+      if (sv.kind != GLAY_SV_LENGTH) {
         continue;
       }
       /* A percentage is of the containing block's size where the measure has it, else cyclic, and none (css-sizing-3,
