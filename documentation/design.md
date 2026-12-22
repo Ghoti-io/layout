@@ -6058,6 +6058,8 @@ tables made at random (`rows.txt`, `rows_vertical.txt`). Both browsers:
   `max-height`; `aspect-ratio` gives it a least height.
 - **A table with no columns** has no spacing in its own size, and its rows are as wide as
   its content box.
+- **A stretch height** counts as zero the margins of the table that could collapse with
+  its parent's, as another block's does (Chromium; Firefox has no such keyword).
 - **A row group with no rows** lies where the next row begins.
 - **A floated child is content** and an absolutely positioned one is not, when it is
   asked whether a cell is empty (`empty-cells`, and the rows a table's own height is

@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-stretch-height</title>
+<meta name="spec" content="css-sizing-3 #stretch-fit-sizing">
+<meta name="assert" content="A stretch height of a table counts as zero a margin that could collapse with its parent's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:10px/10px Ahem}
+.t{width:180px;height:140px}
+.p{height:100px;width:90px}
+table{border-spacing:0;height:stretch}
+td{padding:0;vertical-align:top}
+</style>
+<div style="display:grid;grid-template-columns:repeat(4,180px);align-items:start;align-content:start;height:2000px">
+<div class=t id=n1><div class=p style=''><table id=n2 style='margin-top:10px'><tr id=n3><td id=n4>X</table></div></div>
+<div class=t id=n5><div class=p style=''><table id=n6 style='margin-bottom:10px'><tr id=n7><td id=n8>X</table></div></div>
+<div class=t id=n9><div class=p style=''><table id=n10 style='margin:10px 0 20px'><tr id=n11><td id=n12>X</table></div></div>
+<div class=t id=n13><div class=p style=''><table id=n14 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n15><td id=n16>X</table></div></div>
+<div class=t id=n17><div class=p style='border-top:5px solid'><table id=n18 style='margin-top:10px'><tr id=n19><td id=n20>X</table></div></div>
+<div class=t id=n21><div class=p style='border-top:5px solid'><table id=n22 style='margin-bottom:10px'><tr id=n23><td id=n24>X</table></div></div>
+<div class=t id=n25><div class=p style='border-top:5px solid'><table id=n26 style='margin:10px 0 20px'><tr id=n27><td id=n28>X</table></div></div>
+<div class=t id=n29><div class=p style='border-top:5px solid'><table id=n30 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n31><td id=n32>X</table></div></div>
+<div class=t id=n33><div class=p style='border-bottom:5px solid'><table id=n34 style='margin-top:10px'><tr id=n35><td id=n36>X</table></div></div>
+<div class=t id=n37><div class=p style='border-bottom:5px solid'><table id=n38 style='margin-bottom:10px'><tr id=n39><td id=n40>X</table></div></div>
+<div class=t id=n41><div class=p style='border-bottom:5px solid'><table id=n42 style='margin:10px 0 20px'><tr id=n43><td id=n44>X</table></div></div>
+<div class=t id=n45><div class=p style='border-bottom:5px solid'><table id=n46 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n47><td id=n48>X</table></div></div>
+<div class=t id=n49><div class=p style='padding:3px 0'><table id=n50 style='margin-top:10px'><tr id=n51><td id=n52>X</table></div></div>
+<div class=t id=n53><div class=p style='padding:3px 0'><table id=n54 style='margin-bottom:10px'><tr id=n55><td id=n56>X</table></div></div>
+<div class=t id=n57><div class=p style='padding:3px 0'><table id=n58 style='margin:10px 0 20px'><tr id=n59><td id=n60>X</table></div></div>
+<div class=t id=n61><div class=p style='padding:3px 0'><table id=n62 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n63><td id=n64>X</table></div></div>
+<div class=t id=n65><div class=p style='overflow:hidden'><table id=n66 style='margin-top:10px'><tr id=n67><td id=n68>X</table></div></div>
+<div class=t id=n69><div class=p style='overflow:hidden'><table id=n70 style='margin-bottom:10px'><tr id=n71><td id=n72>X</table></div></div>
+<div class=t id=n73><div class=p style='overflow:hidden'><table id=n74 style='margin:10px 0 20px'><tr id=n75><td id=n76>X</table></div></div>
+<div class=t id=n77><div class=p style='overflow:hidden'><table id=n78 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n79><td id=n80>X</table></div></div>
+<div class=t id=n81><div class=p style='display:flow-root'><table id=n82 style='margin-top:10px'><tr id=n83><td id=n84>X</table></div></div>
+<div class=t id=n85><div class=p style='display:flow-root'><table id=n86 style='margin-bottom:10px'><tr id=n87><td id=n88>X</table></div></div>
+<div class=t id=n89><div class=p style='display:flow-root'><table id=n90 style='margin:10px 0 20px'><tr id=n91><td id=n92>X</table></div></div>
+<div class=t id=n93><div class=p style='display:flow-root'><table id=n94 style='margin:10px 0;border:2px solid;padding:3px'><tr id=n95><td id=n96>X</table></div></div>
+<div class=t id=n97><div class=p style=''><table id=n98 style=''><tr id=n99><td id=n100>X</table></div></div>
+<div class=t id=n101><div class=p style='border-top:5px solid'><table id=n102 style=''><tr id=n103><td id=n104>X</table></div></div>
+<div class=t id=n105><div class=p style=''><table id=n106 style='height:auto;min-height:stretch;margin:10px 0'><tr id=n107><td id=n108>X</table></div></div>
+<div class=t id=n109><div class=p style='border-top:5px solid'><table id=n110 style='height:auto;min-height:stretch;margin:10px 0'><tr id=n111><td id=n112>X</table></div></div>
+<div class=t id=n113><div class=p style=''><table id=n114 style='height:120px;max-height:stretch;margin:10px 0'><tr id=n115><td id=n116>X</table></div></div>
+<div class=t id=n117><div class=p style='border-top:5px solid'><table id=n118 style='height:120px;max-height:stretch;margin:10px 0'><tr id=n119><td id=n120>X</table></div></div>
+<div class=t id=n121><div class=p style=''><table id=n122 style='margin:-10px 0'><tr id=n123><td id=n124>X</table></div></div>
+<div class=t id=n125><div class=p style='border-top:5px solid'><table id=n126 style='margin:-10px 0'><tr id=n127><td id=n128>X</table></div></div>
+<div class=t id=n129><div class=p style=''><table id=n130 style='margin:10% 0'><tr id=n131><td id=n132>X</table></div></div>
+<div class=t id=n133><div class=p style='border-top:5px solid'><table id=n134 style='margin:10% 0'><tr id=n135><td id=n136>X</table></div></div>
+</div>

@@ -539,6 +539,7 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GMARK_CSS_Flow * flow = &l->columns.flow;
   const GLAY_Size * percent = l->orthogonal ? &space->percent_inline : &space->percent_block;
   const GLAY_Size * available = l->orthogonal ? &space->available_inline : &space->available_block;
+  GLAY_Size room = *available;
   const GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
   const GLAY_Unit * basis = percent->kind == GLAY_SIZE_DEFINITE ? &percent->value : NULL;
   const GLAY_Unit edges = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
@@ -562,12 +563,13 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
         return r;
       }
       margins = glay_unit_add(bs.value, be.value, &l->clamped);
+      room = glay__stretch_room(available, flow, false, bs.value, be.value, space->stretch_joined, &l->clamped);
       l->reads_available = true;
     }
   }
   for (int i = 0; i < 3; i++) {
     bool content = false; /* a content keyword: the rows' height, which is the least anyway */
-    if ((r = glay__block_axis(&sv[i], basis, available->kind == GLAY_SIZE_DEFINITE ? &available->value : NULL, margins, bb, edges,
+    if ((r = glay__block_axis(&sv[i], basis, room.kind == GLAY_SIZE_DEFINITE ? &room.value : NULL, margins, bb, edges,
              &v[i], &is[i], i ? &content : NULL, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1139,6 +1141,7 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
     glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
     if (l->reads_available) {
+      glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
       glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
           l->orthogonal ? space->available_inline.value : space->available_block.value);
     }
