@@ -1387,8 +1387,8 @@ TEST(InitialLetter, UnderPlaintextItIsAtTheFirstLinesStart) {
   // size, so it stands that far past the line's start, and the room beside it is as much wider: ב (20px) at its start,
   // then a space and גד.
   EXPECT_EQ(l.at(p.el("#s")), R(80.625, 0, 40, 20));
-  // The second line, beside the letter too, is set from the right short of it.
-  EXPECT_EQ(l.at(p.el("#u")), R(120.640625, 20, 40, 20));
+  // The second line, beside the letter too, is set from the right short of it: 40px back from 160.625.
+  EXPECT_EQ(l.at(p.el("#u")), R(120.625, 20, 40, 20));
   ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 60, 45, 45));
   EXPECT_EQ(l.at(p.el("#t")), R(85, 60, 40, 20));
