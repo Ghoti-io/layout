@@ -108,11 +108,17 @@ typedef enum GLAY_PaintKind {
    * (glay_fragment_math()), `index` its place there and `rect` what it covers. It comes after the text and backgrounds of
    * the box and of all in it that no inner stacking context holds (MathML Core, "Stacking contexts").
    */
-  GLAY_PAINT_MODE
+  GLAY_PAINT_MODE,
+  /**
+   * One row, row group, column or column group of a table, which has a ::GLAY_PAINT_DECORATIONS item of none. Its
+   * background shows in the table's cells alone, over the table's own and under theirs (CSS 2, 17.5.1), and it has no
+   * borders of its own in the separated model. `rect` is its box, in which its background is positioned.
+   */
+  GLAY_PAINT_TABLE_PART
 } GLAY_PaintKind;
 
 /** @brief The last value of ::GLAY_PaintKind. */
-#define GLAY_PAINT_LAST GLAY_PAINT_MODE
+#define GLAY_PAINT_LAST GLAY_PAINT_TABLE_PART
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
 typedef enum GLAY_PaintPhase {

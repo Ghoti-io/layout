@@ -87,7 +87,7 @@ typedef struct PFrag {
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -343,7 +343,8 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
      (CSS Flexbox 1, 4.3). */
   b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) && !glay__box_legend(box) &&
       (!style || glay__box_position(env->props, box) == GLAY_POSITION_STATIC);
-  if (b->styled) {
+  /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's.) */
+  if (b->styled && glay__box_table(box)->part != GLAY_TABLE_BOX_GRID) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
     while (element != NONE && !m->boxes[element].styled) {
@@ -908,7 +909,12 @@ static bool own_entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind ki
    frames, where it has a space to draw one in. */
 static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carrier, size_t order, size_t i) {
   const GLAY_FragmentFrameset * g = glay_fragment_frameset(m->frags[i].f);
-  if ((m->boxes[m->frags[i].box].styled && !own_entry(m, unit, phase, ENTRY_DECORATIONS, carrier, order, i)) ||
+  const BoxInfo * b = &m->boxes[m->frags[i].box];
+  const GLAY_TableBoxPart part = glay__box_table(b->box)->part;
+  const bool layer = part >= GLAY_TABLE_BOX_ROW_GROUP && part <= GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_CELL;
+  /* (A table's background and borders are its grid's, which is in the wrapper.) */
+  if ((b->styled && part != GLAY_TABLE_BOX_WRAPPER &&
+          !own_entry(m, unit, phase, layer ? ENTRY_TABLE_PART : ENTRY_DECORATIONS, carrier, order, i)) ||
       !gap_entry(m, unit, phase, carrier, order, i)) {
     return false;
   }
@@ -1189,6 +1195,7 @@ static bool used_margins(Make * m, const GLAY_UsedEdges * used) {
 
 static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
+                        : e->kind == ENTRY_TABLE_PART ? GLAY_PAINT_TABLE_PART
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
                         : e->kind == ENTRY_FRAMES    ? GLAY_PAINT_FRAME_BORDERS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT

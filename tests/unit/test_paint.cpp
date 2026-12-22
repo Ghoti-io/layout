@@ -118,6 +118,7 @@ struct Painted {
         case GLAY_PAINT_CONTAINER_BEGIN: w = "(" + n; break;
         case GLAY_PAINT_CONTAINER_END: w = n + ")"; break;
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
+        case GLAY_PAINT_TABLE_PART: w = "part-" + n; break;
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
         case GLAY_PAINT_TEXT: w = "text-" + n; break;
         case GLAY_PAINT_ANNOTATION: w = "ann-" + n; break;
@@ -268,6 +269,15 @@ TEST(Paint, AContextIsPaintedInTheSpecifiedSteps) {
                 "#under{position:relative;z-index:-1}",
                 {"up", "pos", "b", "under"}),
       "[under bg-under under] bg-b text-b (pos bg-pos pos) [up bg-up up]");
+}
+
+// A table's style makes one stacking context and is drawn once, by its grid, though the table has a wrapper; its rows, its columns and
+// their groups are listed apart from boxes that have backgrounds and borders of their own.
+TEST(Paint, ATableIsDrawnOnceAndItsPartsAreNoDecorations) {
+  EXPECT_EQ(paint("<table id=t><colgroup id=p><col id=c></colgroup><tbody id=g><tr id=r><td id=d>X</table>",
+                "#t{display:table;opacity:.5}#p{display:table-column-group}#c{display:table-column}#g{display:table-row-group}"
+                "#r{display:table-row}#d{display:table-cell}", {"t", "p", "c", "g", "r", "d"}),
+      "[t bg-t part-p part-c part-g part-r bg-d text-d t]");
 }
 
 // CSS Positioned Layout 4, "Painting order": a line's boxes and text are painted in tree order, and a ruby annotation's box is after its
