@@ -1,13 +1,42 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>first-letter-leading-space</title>
-<meta name="spec" content="css-pseudo-4 3.1; css-text-3 4.1.1">
-<meta name="assert" content="White space before the first letter is collapsed away at the line start and is not part of it.">
+<meta name="spec" content="css-pseudo-4 first-letter-pattern">
+<meta name="assert" content="White space before the first letter with no punctuation before it is in the first-letter text unless it collapses away.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
 body { font: 20px/1 Ahem; }
-#a { width: 200px; } #a::first-letter { font-size: 40px; }
+div{width:500px;height:50px} div::first-letter{font-size:40px} .n{display:contents} .q::before{content:"\201c"} .x::before{content:"X"} .s::before{content:"\a0"} i{font-style:normal}.g::before{content:"\a0 X"}
 </style>
-<div id="a">   
-  XX <span id="s">XX</span> XX XX <span id="t">XX</span></div>
+<div id=a1 style=""> X<span id=y1>Y</span></div>
+<div id=a2 style=""> X<span id=y2>Y</span></div>
+<div id=a3 style=""> X<span id=y3>Y</span></div>
+<div id=a4 style=""> X<span id=y4>Y</span></div>
+<div id=a5 style=""> “X<span id=y5>Y</span></div>
+<div id=a6 style=""> “X<span id=y6>Y</span></div>
+<div id=a7 style="">  X<span id=y7>Y</span></div>
+<div id=a8 style="">  X<span id=y8>Y</span></div>
+<div id=a9 style="">  X<span id=y9>Y</span></div>
+<div id=a10 style=""> X.<span id=y10>Y</span></div>
+<div id=a11 style=""> .X<span id=y11>Y</span></div>
+<div id=a12 style=""> “ X<span id=y12>Y</span></div>
+<div id=a13 style=""><i> X</i><span id=y13>Y</span></div>
+<div id=a14 style=""> “<span id=y14>Y</span></div>
+<div id=a15 style=""> “<i>X</i><span id=y15>Y</span></div>
+<div id=a16 style=""><i class=n> X</i><span id=y16>Y</span></div>
+<div id=a17 style=""> 1<span id=y17>Y</span></div>
+<div id=a18 style=""><i class=g>Z</i><span id=y18>Y</span></div>
+<div id=a19 style=""><i> </i> X<span id=y19>Y</span></div>
+<div id=a20 style="white-space:pre"> X<span id=y20>Y</span></div>
+<div id=a21 style="white-space:pre">  X<span id=y21>Y</span></div>
+<div id=a22 style="white-space:pre"> X<span id=y22>Y</span></div>
+<div id=a23 style="white-space:pre">  “X<span id=y23>Y</span></div>
+<div id=a24 style="white-space:pre-wrap"> X<span id=y24>Y</span></div>
+<div id=a25 style="white-space:break-spaces"> X<span id=y25>Y</span></div>
+<div id=a26 style="white-space:pre">	 X<span id=y26>Y</span></div>
+<div id=a27 style="white-space:pre">	X<span id=y27>Y</span></div>
+<div id=a28 style="">　X<span id=y28>Y</span></div>
+<div id=a29 style="">　 X<span id=y29>Y</span></div>
+<div id=a30 style=""> <span id=y30>Y</span></div>
+<div id=a31 style=""><br> X<span id=y31>Y</span></div>

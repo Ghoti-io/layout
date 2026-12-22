@@ -3106,17 +3106,19 @@ inline-block's own first letter is not the block's), carries it into a flow
 root as into any block box (the first-letter text of a block container "that
 does not participate in a block formatting context cannot be the first-letter
 text of an ancestor element", §3.2, and a flow root does), and drops it when its
-block closes. In the first text node that is not all white space, the
-white space before the letter stays outside it (collapsed away where it
-collapses). The first-letter text is §3.1's pattern over typographic character
+block closes. The first-letter text of the first text node that is not all
+white space is §3.1's pattern over typographic character
 units (grapheme clusters, each classed by its first code point):
-(P (Zs|P)*)? (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, Zs without U+3000 and,
+(Zs|P)* (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, Zs without U+3000 and,
 after the letter, without the word separators; white space that collapses is a
-space there, and a preserved tab or segment break is not. So a space with no
-punctuation before it (a no-break space, an ideographic space) is before the
-first-letter text, not of it, where both pinned browsers take it in
-(`first-letter-punctuation-classes`), and punctuation that only a U+3000 parts
-from the letter leaves no first-letter text. A Dutch content language (§3.1:
+space there, and a preserved tab or segment break is not. The text's own pattern
+takes spaces before the letter only after punctuation. A departure: a space
+before any (a no-break space, an em space, a preserved space) is taken in too, as
+both pinned browsers do and csswg-drafts 9413 says the intent is; what collapses
+away at the line's start stays before it (`first-letter-punctuation-classes`,
+`first-letter-leading-space`). An ideographic space with no punctuation is before
+the first-letter text, and punctuation that only a U+3000 parts from the letter
+leaves none; the browsers differ on both. A Dutch content language (§3.1:
 the unit is tailored to it) makes an initial "ij" one letter, with its stressed
 form "íj́". `layout` matches the pattern itself:
 `glayinline_first_letter_length()` keeps opening punctuation and dashes after
@@ -3130,26 +3132,24 @@ originating elements": a box of each, one in the other, the text in the
 innermost, each made from the one around it (markup's recipe: no first-line
 parent past the outermost).
 
-Preserved white space before the letter is text before it on its line, and
-the letter after it is the first-letter text: §3.2 asks that it be "not
-preceded by any other in-flow content (such as images or inline tables)", and
-white space is not other content but the start of the same text, as both
-pinned browsers have it (`first-letter-preserved-white-space`). A preserved
-segment break there ends the first formatted line before any letter, so there
+Preserved white space before the letter in a text node of its own is text before
+it on its line, and the letter after it is the first-letter text: §3.2 asks that
+it be "not preceded by any other in-flow content (such as images or inline
+tables)", and white space is not other content but the start of the same text, as
+both pinned browsers have it (`first-letter-preserved-white-space`). A preserved
+segment break before the letter ends the first formatted line before any letter, so there
 is none. Punctuation after the letter in
 another element stays out of it: "the user agent may create the
 ::first-letter pseudo-element ... from one of the elements" (§3.3), and it is
-made from the letter's. In the letter's own element it is one text however
-many nodes hold it (a comment between them parts none), so punctuation at the
-start of the element's next text node, with nothing that makes a box between,
-joins the box; both browsers stop at the node. Punctuation before the letter in another element is
+made from the letter's. A departure: the same goes for the text nodes of one
+element. The text's first-letter text does not stop where a comment parts two of
+them, and both browsers stop at the node (`first-letter-text-nodes`). Punctuation before the letter in another element is
 the other case of the same sentence, and the box is made from the first
 element, the punctuation's: a text whose first-letter match is punctuation (and
 the spaces between) to its end waits, as ordinary text, for the text after it;
 a letter there makes the box around the punctuation and leaves the letter out,
-as both pinned browsers do (`first-letter-punctuation-before`). In the same
-element (two text nodes of it) the punctuation and the letter are one text, and
-one box holds both. More punctuation in another element keeps it waiting
+as both pinned browsers do (`first-letter-punctuation-before`), in one element's
+next text node too. More punctuation in another text node keeps it waiting
 outside the box; anything else on the line first (an atomic inline, a forced
 break, a block, the block's end) means there is no first-letter text ("If no
 qualifying text exists, then there is no first-letter text", §3.2), where
@@ -3570,8 +3570,7 @@ Each box that holds text says where in its text node's data it is
 (`glay_box_text_source()`): a text run is the whole of the node's text, or where a
 `::first-letter` took part of it the part before the letter, the letter's box's
 and the rest after it, each with its byte offset in the node. Text that is not a
-slice of one node's data has none: generated content, an element's own text, and a
-first letter made of the end of one node and the start of the next. The
+slice of one node's data has none: generated content and an element's own text. The
 paragraph's text is the text of its spans, one after the other and uncollapsed (a
 collapsed space is a glyph of no advance, its cluster the byte of the source
 space), so a byte of the paragraph is a byte of its box's text at the offset from

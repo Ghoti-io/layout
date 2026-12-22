@@ -510,6 +510,27 @@ TEST(PaintText, FirstLetterSplitsANodeAndTheOffsetsStayTheNodes) {
   EXPECT_EQ(b, 3u);
 }
 
+// A ::first-letter made from punctuation whose letter is in the next text node is still a slice of its own node.
+TEST(PaintText, FirstLetterOfPunctuationSaysWhereItIs) {
+  Page p("<p id=p> \xE2\x80\x9C<b>Hello</b></p>", std::string(kBase) + "p{margin:0}p::first-letter{color:red}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  bool letter = false;
+  for (const GLAY_PaintItem * it : d.texts()) {
+    if (it->box && glay_box_pseudo(it->box) == GLAY_PSEUDO_FIRST_LETTER) {
+      const void * n = nullptr;
+      size_t at = 99;
+      letter = true;
+      EXPECT_EQ(box_text(it->box), "\xE2\x80\x9C");
+      ASSERT_TRUE(glay_box_text_source(it->box, &n, &at));
+      EXPECT_EQ(n, text_of(p, "#p"));
+      EXPECT_EQ(at, 1u);
+    }
+  }
+  EXPECT_TRUE(letter);
+}
+
 // Text that no node's data holds (generated content) has no node; a text run's text is a slice of its node's.
 TEST(PaintText, GeneratedTextHasNoNode) {
   Page p("<p id=p>x</p>", std::string(kBase) + "p{margin:0}p::before{content:\"gen\"}");

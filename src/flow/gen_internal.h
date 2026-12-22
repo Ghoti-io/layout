@@ -268,16 +268,11 @@ struct GLAY_Context {
   } * fl_nest;
   size_t fl_nest_count, fl_nest_cap;
   /* Punctuation that would begin the first-letter text, a whole text run's after its white space, waiting for the text
-     after it in another box (glay__gen_first_letter()): the run (NULL for none), how much white space is before it, and where its
+     node after it (glay__gen_first_letter()): the run (NULL for none), how much white space is before it, and where its
      box is. */
   GLAY_Box * fl_punct;
   size_t fl_punct_skip;
   Place fl_punct_place;
-  /* The innermost and outermost boxes of a ::first-letter whose text ran to the end of a text node, and that node's
-     style: punctuation at the start of its element's next text is the first-letter text's too (glay__gen_letter_more()). NULL for
-     none. */
-  GLAY_Box * fl_more, * fl_more_outer;
-  const void * fl_more_style;
   /* The text node whose data text_given() is making boxes of, and that data: a box made of a slice of it says where it is
      (glay_box_text_source()). NULL while no text node's is. */
   GLAY_Node text_node;
@@ -477,8 +472,6 @@ typedef struct FlState {
   GLAY_Box * punct;
   size_t punct_skip;
   Place punct_place;
-  GLAY_Box * more, * more_outer;
-  const void * more_style;
 } FlState;
 
 /** One box prescan() is in: its kids and the item it is at. */
@@ -753,12 +746,6 @@ GLAY_Result glay__gen_fl_suspend(GLAY_Context * c, FlState ** out, GLAY_Error * 
 
 /** Take up again the letter `s` set aside (NULL: none), what is pending now being the box's own, which ends with it. */
 void glay__gen_fl_resume(GLAY_Context * c, FlState * s);
-
-/** Text node `n`'s `s`, after a first letter whose text ran to the end of the text before it: punctuation at its start
-    is the first-letter text's too, where the two are one element's and nothing is between them (CSS Pseudo 4, 3.1: a
-    comment, or an element that makes no box, parts no text). What is left is returned in `*taken` bytes on. */
-GLAY_Result glay__gen_letter_more(GLAY_Context * c, size_t fi, const GMARK_CSS_Computed_Style * style, const char * s,
-    size_t len, size_t * taken, GLAY_Error * error);
 
 GLAY_Result glay__gen_first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error);

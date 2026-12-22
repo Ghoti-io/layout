@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>first-letter-text-nodes</title>
+<meta name="spec" content="css-pseudo-4 first-letter-pattern">
+<meta name="assert" content="The first-letter text ends where its text node does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div{width:500px;height:50px} div::first-letter{font-size:40px} .n{display:contents} .q::before{content:"\201c"} .x::before{content:"X"} .s::before{content:"\a0"} i{font-style:normal}
+</style>
+<div id=a1 style="">X<!-- -->.<span id=y1>Y</span></div>
+<div id=a2 style="">X<!-- -->..<span id=y2>Y</span></div>
+<div id=a3 style="">X.<!-- -->.<span id=y3>Y</span></div>
+<div id=a4 style="">“<!-- -->X<span id=y4>Y</span></div>
+<div id=a5 style="">“<!-- -->X<!-- -->.<span id=y5>Y</span></div>
+<div id=a6 style="">¿<!-- -->¿X<span id=y6>Y</span></div>
+<div id=a7 style=""><i>X<!-- -->.</i><span id=y7>Y</span></div>
+<div id=a8 style="">X<!-- --> .<span id=y8>Y</span></div>
+<div id=a9 style="">X<!-- --> .<span id=y9>Y</span></div>
+<div id=a10 style="">X <!-- -->.<span id=y10>Y</span></div>
+<div id=a11 style="">X<!-- -->!)<span id=y11>Y</span></div>
+<div id=a12 style=""> <!-- -->“<!-- -->X<span id=y12>Y</span></div>
+<div id=a13 style=""> “<!-- -->X<span id=y13>Y</span></div>
+<div id=a14 style="">X<b style="display:none">q</b>.<span id=y14>Y</span></div>
+<div id=a15 style="">I<!-- -->J<span id=y15>Y</span></div>
+<div id=a16 style=""><span lang=nl>I<!-- -->J</span><span id=y16>Y</span></div>

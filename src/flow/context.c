@@ -679,7 +679,6 @@ static void free_boxes(GLAY_Context * c) {
   c->fl_style = NULL;
   glay__gen_table_clear(c);
   c->fl_punct = NULL;
-  c->fl_more = NULL;
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(c->viewport_data.style));
   c->viewport_data.style = NULL;
   c->viewport_data.source = NULL;
@@ -3064,14 +3063,6 @@ static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const
   }
   if (c->fl_style && !glay__inline_collapsible(&c->inl, style, s, len)) {
     return glay__gen_first_letter(c, fi, n, style, s, len, version, error);
-  }
-  if (c->fl_more) {
-    size_t taken = 0;
-    if ((r = glay__gen_letter_more(c, fi, style, s, len, &taken, error)) != GLAY_OK || taken == len) {
-      return r;
-    }
-    s += taken;
-    len -= taken;
   }
   return glay__gen_text_append(c, fi, n, style, s, len, version, error);
 }

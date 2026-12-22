@@ -726,9 +726,15 @@ TEST(FirstLetter, TheSpecsPunctuationAndSpaces) {
       {"\xE2\x80\x9C\xC2\xA0XY", "\xE2\x80\x9C\xC2\xA0X"},
       {"\xE2\x80\x9C\n\tXY", "\xE2\x80\x9C\n\tX"},
       {"\xE2\x80\x9C\xE3\x80\x80XY", nullptr},
-      // A space with no punctuation before it is before the first-letter text, not of it.
+      // Spaces before any punctuation, as both pinned browsers have them, but for U+3000 and what collapses away.
       {"\xE3\x80\x80XY", "X"},
-      {"\xC2\xA0XY", "X"},
+      {"\xE3\x80\x80\xC2\xA0XY", "\xC2\xA0X"},
+      {"\xC2\xA0\xE3\x80\x80XY", "X"},
+      {"\xC2\xA0XY", "\xC2\xA0X"},
+      {" \n\xC2\xA0XY", "\xC2\xA0X"},
+      {"\xC2\xA0 X.Y", "\xC2\xA0 X."},
+      {"\xE2\x80\x83(\xC2\xA0X)Y", "\xE2\x80\x83(\xC2\xA0X)"},
+      {"\xC2\xA0(<b>X</b>Y", "\xC2\xA0("},
       // Spaces alone in a text of their own are passed over too.
       {"\xE3\x80\x80<b>X</b>Y", "X"},
       // The letter is a letter, number or symbol, with what its unit holds.
@@ -753,6 +759,12 @@ TEST(FirstLetter, TheSpecsPunctuationAndSpaces) {
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(letter_texts(l).empty());
+  // Nor is one before the letter.
+  Page q("<div id=a> \t X</div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{color:red}");
+  Context cq(q);
+  Laid lq;
+  ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
+  EXPECT_EQ(letter_texts(lq), std::vector<std::string>{" X"});
 }
 
 // The content language's typographic character unit (CSS Pseudo 4, 3.1): Dutch "ij".
@@ -780,19 +792,19 @@ TEST(FirstLetter, DutchIj) {
   }
 }
 
-// One element's text is one first-letter text, in however many text nodes it is: punctuation after the letter in the
-// next one is its too, where nothing that makes a box is between them.
+// The first-letter text ends with its text node, as in both pinned browsers: punctuation in the element's next one is not
+// the letter's, nor is a letter the punctuation's.
 TEST(FirstLetter, PunctuationInTheElementsNextTextNode) {
   struct L {
     const char * body;
     const char * text;
   } cases[] = {
-      {"<div id=a>X<!-- -->.Y</div>", "X."},
-      {"<div id=a>X<!-- -->.<!-- -->.Y</div>", "X.."},
-      {"<div id=a>X.<!-- -->\xC2\xBBY</div>", "X.\xC2\xBB"},
-      {"<div id=a>(<!-- -->X<!-- -->.Y</div>", "(X."},
-      {"<div id=a>X<b style='display:none'>q</b>.Y</div>", "X."},
-      {"<div id=a><span>X<!-- -->.Y</span></div>", "X."},
+      {"<div id=a>X<!-- -->.Y</div>", "X"},
+      {"<div id=a>X<!-- -->.<!-- -->.Y</div>", "X"},
+      {"<div id=a>X.<!-- -->\xC2\xBBY</div>", "X."},
+      {"<div id=a>(<!-- -->X<!-- -->.Y</div>", "("},
+      {"<div id=a>X<b style='display:none'>q</b>.Y</div>", "X"},
+      {"<div id=a><span>X<!-- -->.Y</span></div>", "X"},
       {"<div id=a>X<!-- -->(Y</div>", "X"},
       {"<div id=a>XY<!-- -->.</div>", "X"},
       {"<div id=a>X <!-- -->.Y</div>", "X"},
@@ -932,14 +944,14 @@ TEST(FirstLetter, AfterPreservedWhiteSpace) {
     EXPECT_EQ(l.at(p.el("#s")).x, px(40)) << sheet;
     EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << sheet;
   }
-  // White space and the letter in one text: the letter's box after the white space's text.
+  // White space and the letter in one text: it is of the letter's, as in both pinned browsers.
   {
     Page p("<div id=a>  X<span id=s>X</span></div>", std::string(kBase) + "#a{white-space:pre} #a::first-letter{font-size:40px}");
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"X"});
-    EXPECT_EQ(l.at(p.el("#s")).x, px(80));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{"  X"});
+    EXPECT_EQ(l.at(p.el("#s")).x, px(120));
   }
   const char * none[] = {"#a{white-space:pre}", "#a{white-space:pre-line}"};
   for (const char * sheet : none) {
@@ -949,6 +961,11 @@ TEST(FirstLetter, AfterPreservedWhiteSpace) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << sheet;
     EXPECT_TRUE(letter_texts(l).empty()) << sheet;
+    Page q("<div id=a>\xC2\xA0\nXX</div>", std::string(kBase) + sheet + " #a::first-letter{font-size:40px}");
+    Context cq(q);
+    Laid lq;
+    ASSERT_NO_FATAL_FAILURE(lay(lq, cq));
+    EXPECT_TRUE(letter_texts(lq).empty()) << sheet;
   }
 }
 
@@ -966,8 +983,8 @@ TEST(FirstLetter, PunctuationInAnotherBoxStaysOut) {
 // Punctuation before the letter in another element: the first-letter text is in more than one element, and CSS Pseudo 4,
 // 3.3 lets the user agent "create the ::first-letter pseudo-element ... from one of the elements, or all elements, or
 // simply not create" it. It is made from the first, the punctuation's, with the white space between and the letter
-// left out, as both pinned browsers make it. With no letter after the punctuation on the line there is no first-letter
-// text (3.2), and in one element two text nodes are one text.
+// left out, as both pinned browsers make it, from two text nodes of one element too. With no letter after the punctuation
+// on the line there is no first-letter text (3.2).
 TEST(FirstLetter, PunctuationBeforeALetterInAnotherBox) {
   struct T {
     const char * body;
@@ -979,7 +996,8 @@ TEST(FirstLetter, PunctuationBeforeALetterInAnotherBox) {
       {"<div id=a><b>(</b>X<span id=c>Y</span></div>", {"("}, 60},
       {"<div id=a>( <b>X</b><span id=c>Y</span></div>", {"( "}, 100},
       {"<div id=a>(<span></span><b> X</b><span id=c>Y</span></div>", {"("}, 80},
-      {"<div id=a>(<!-- -->X<span id=c>Y</span></div>", {"(X"}, 80},
+      {"<div id=a>(<!-- -->X<span id=c>Y</span></div>", {"("}, 60},
+      {"<div id=a>\xC2\xA0(<!-- -->X<span id=c>Y</span></div>", {"\xC2\xA0("}, 100},
       // No letter after it on the line: none.
       {"<div id=a>(<span style='display:inline-block'>X</span><span id=c>Y</span></div>", {}, 40},
       {"<div id=a>(<span id=c>Y</span><br>X</div>", {"("}, 40},
