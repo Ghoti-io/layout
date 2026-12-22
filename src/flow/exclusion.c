@@ -98,6 +98,7 @@ struct GLAY_ExclusionSpace {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * allocator;
   size_t count;
+  size_t shaped; /* of them, those with a contour */
   uint64_t hash;
   GLAY_Unit last_top;
   GLAY_Unit bottom[2]; /* by side */
@@ -677,6 +678,7 @@ static void space_put(Build * b, GLAY_ExclusionSpace * s, const GLAY_Exclusion *
   s->hash = hash_step(s->hash, e->rect.size.inline_size);
   s->hash = hash_step(s->hash, e->rect.size.block_size);
   s->count++;
+  s->shaped += e->shape != NULL;
 }
 
 /* A space with the exclusions of `from` (NULL: none), its own reference counted. */
@@ -690,6 +692,7 @@ static GLAY_ExclusionSpace * space_new(Build * b, const GLAY_ExclusionSpace * fr
   s->last_top = s->bottom[0] = s->bottom[1] = glay_unit_min();
   if (from) {
     s->count = from->count;
+    s->shaped = from->shaped;
     s->hash = from->hash;
     s->last_top = from->last_top;
     s->bottom[0] = from->bottom[0];
@@ -862,6 +865,49 @@ void glay__exclusions_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLA
   out->same_to = first.ends ? glay_unit_sub(first.to, one, NULL) : glay_unit_max();
   if (last.ends) {
     out->same_to = glay_unit_min_of(out->same_to, glay_unit_sub(glay_unit_sub(last.to, one, NULL), reach, NULL));
+  }
+}
+
+void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size,
+    GLAY_ExclusionRoom * out, size_t * visits) {
+  GLAY_Unit band = glay_unit_max_of(block_size, glay_unit_zero());
+  Room r = room_all();
+  bool shaped = false;
+  glay__exclusions_room(space, top, block_size, out, visits);
+  if (!space || !space->shaped) {
+    return;
+  }
+  for (size_t i = 0; (i = glay__exclusions_in_band(space, i, top, block_size, visits)) < space->count; i++) {
+    const GLAY_Exclusion * e = glay_exclusions_at(space, i);
+    GLAY_Unit from = e->rect.offset.inline_offset, to = glay_unit_add(from, e->rect.size.inline_size, NULL);
+    bool start = e->side == GLAY_EXCLUSION_INLINE_START;
+    shaped = shaped || e->shape;
+    if (start ? glay_unit_cmp(to, r.start) <= 0 : glay_unit_cmp(from, r.end) >= 0) {
+      continue; /* its margin box reaches no further than another one's area, so its own area does not either */
+    }
+    if (e->shape) {
+      GLAY_Unit at = glay_unit_sub(top, e->rect.offset.block_offset, NULL);
+      GLAY_ShapeRoom area = glay__shape_room(e->shape, at, glay_unit_add(at, band, NULL));
+      if (visits) {
+        *visits += area.steps;
+      }
+      if (!area.any) {
+        continue;
+      }
+      from = glay_unit_add(from, area.line_left, NULL);
+      to = glay_unit_sub(to, area.line_right, NULL);
+    }
+    if (start) {
+      r.start = glay_unit_max_of(r.start, to);
+    }
+    else {
+      r.end = glay_unit_min_of(r.end, from);
+    }
+  }
+  if (shaped) {
+    out->start = r.start;
+    out->end = r.end;
+    out->same_from = out->same_to = top;
   }
 }
 

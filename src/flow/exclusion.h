@@ -33,8 +33,8 @@
  * included; one whose margin box has no block size, or a negative one, takes up none and still counts for the last top
  * and the end (CSS 2 §9.5: "floats with zero outer height or negative outer height do not shorten line boxes").
  *
- * Every answer here is by margin boxes. A line beside an exclusion that has a contour asks the contour itself
- * (shape_outside.h); glay__exclusions_in_band() finds the exclusions to ask.
+ * Boxes and floats are placed by margin boxes, and so is every answer here but glay__exclusions_line_room(), which lines
+ * go by: that one reads the contours of the exclusions that have one (shape_outside.h).
  */
 
 #ifndef GHOTI_IO_GLAY_EXCLUSION_H
@@ -86,6 +86,15 @@ GLAY_Result glay__exclusions_add(const GLAY_Allocator * allocator, const GLAY_Ex
     has the tree nodes looked at added to it, here and below. */
 void glay__exclusions_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size, GLAY_ExclusionRoom * out,
     size_t * visits);
+
+/**
+ * The room a line has over the band (CSS Shapes 1): as glay__exclusions_room(), but an exclusion with a contour reaches
+ * only as far as its float area does in the band, and nowhere where the area is not in it. Without contours in the band it
+ * is that function's answer at its cost; with them each exclusion of the band is looked at, and each contour that could
+ * matter is asked (a bounded number of steps, counted in `visits`), and the room is known to be the same at `top` alone.
+ */
+void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size,
+    GLAY_ExclusionRoom * out, size_t * visits);
 
 /**
  * The first block offset at or below `fit->top` where the box overlaps no float over its whole block size, and, unless it

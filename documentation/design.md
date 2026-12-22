@@ -1553,8 +1553,9 @@ mode calls yet.
   themselves by block position is not enough: where long and short floats
   alternate, every subtree has one that reaches a position and a wider one that
   does not, and each question reads the whole list. An exclusion may hold the
-  float's outline, which spaces share by reference and compare by identity.
-  Those of `wrap-flow` are refused (7.Z3).
+  float's outline, which spaces share by reference and compare by identity;
+  lines go up to that outline (`glay__exclusions_line_room()`), boxes and other
+  floats to the margin box. Those of `wrap-flow` are refused (7.Z3).
 - *Its coordinates* run along the block axis and from line-left, in every box.
   The boxes of a block formatting context share a writing mode, because a block
   container with another one starts a context of its own (Writing Modes 4, 3.2),

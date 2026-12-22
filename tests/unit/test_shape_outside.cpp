@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -944,6 +945,120 @@ TEST(ShapeOutside, AnExclusionSpaceSharesTheContour) {
     s.contour = nullptr;
   }
   EXPECT_EQ(budget.live, 0);
+}
+
+// The room of a line: up to each float's area where the area is in the band, and past the float where it is not.
+TEST(ShapeOutside, ALineGoesUpToTheAreas) {
+  Shape s("shape-outside:inset(20px 30px 40px 10px)"); // of 100 by 100: 10 to 70 across, 20 to 60 down
+  ASSERT_EQ(s.result, GLAY_OK);
+  GLAY_Exclusion e[3] = {};
+  for (GLAY_Exclusion & x : e) {
+    x.rect.size.inline_size = U(100);
+    x.rect.size.block_size = U(100);
+    x.shape = s.contour;
+  }
+  e[1].side = GLAY_EXCLUSION_INLINE_END; // from 300
+  e[1].rect.offset.inline_offset = U(300);
+  e[2].rect.offset.block_offset = U(200); // a plain one further down
+  e[2].shape = nullptr;
+  GLAY_ExclusionSpace * space = nullptr;
+  ASSERT_EQ(glay_exclusions_create(nullptr, e, 3, &space, nullptr), GLAY_OK);
+  const int64_t none = -static_cast<int64_t>(GLAY_UNIT_MAX_RAW), all = GLAY_UNIT_MAX_RAW;
+  struct {
+    double top, size;
+    int64_t start, end;
+  } const cases[] = {{20, 10, px(70), px(310)}, {0, 20, none, all}, {0, 21, px(70), px(310)}, {59, 50, px(70), px(310)},
+      {60, 40, none, all}, {20, 0, px(70), px(310)}, {60, 0, none, all}, {200, 5, px(100), all}};
+  for (const auto & c : cases) {
+    GLAY_ExclusionRoom r;
+    glay__exclusions_line_room(space, U(c.top), U(c.size), &r, nullptr);
+    EXPECT_EQ(glay_unit_to_raw(r.start), c.start) << c.top << " " << c.size;
+    EXPECT_EQ(glay_unit_to_raw(r.end), c.end) << c.top << " " << c.size;
+    // The answer is known to stay only where no contour is in the band.
+    EXPECT_EQ(glay_unit_cmp(r.same_from, r.same_to) == 0, c.top < 200) << c.top;
+  }
+  // Boxes and floats go by the margin box all the same.
+  GLAY_ExclusionRoom r;
+  glay__exclusions_room(space, U(0), U(5), &r, nullptr);
+  EXPECT_EQ(glay_unit_to_raw(r.start), px(100));
+  EXPECT_EQ(glay_unit_to_raw(r.end), px(300));
+  glay_exclusions_unref(space);
+}
+
+// Random floats on both sides, some with one of a few rectangular areas: the room is the plainest search's.
+TEST(ShapeOutside, RandomLinesAmongShapesMatchAPlainSearch) {
+  const int insets[4][4] = {{0, 0, 0, 0}, {20, 30, 40, 10}, {5, 60, 5, 20}, {90, 1, 2, 3}}; // top, right, bottom, left
+  std::vector<std::unique_ptr<Shape>> shapes;
+  for (const auto & i : insets) {
+    char css[80];
+    std::snprintf(css, sizeof css, "shape-outside:inset(%dpx %dpx %dpx %dpx)", i[0], i[1], i[2], i[3]);
+    shapes.push_back(std::make_unique<Shape>(css));
+    ASSERT_EQ(shapes.back()->result, GLAY_OK);
+  }
+  std::mt19937 g(11);
+  auto in = [&g](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(g); };
+  int narrowed = 0;
+  for (int round = 0; round < 200; round++) {
+    struct Area {
+      bool start;
+      int x0, x1, y0, y1; // what holds content off, and where
+    };
+    std::vector<Area> areas;
+    GLAY_ExclusionSpace * space = nullptr;
+    bool any_shape = round % 8 != 0;
+    for (int k = in(1, 30); k > 0; k--) {
+      int shape = any_shape ? in(-1, 3) : -1, x = in(0, 300), y = in(0, 300);
+      GLAY_Exclusion e{};
+      e.side = in(0, 1) ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
+      e.rect.offset.inline_offset = U(x);
+      e.rect.offset.block_offset = U(y);
+      e.rect.size.inline_size = U(100);
+      e.rect.size.block_size = U(100);
+      Area a{e.side == GLAY_EXCLUSION_INLINE_START, x, x + 100, y, y + 100};
+      if (shape >= 0) {
+        e.shape = shapes[static_cast<size_t>(shape)]->contour;
+        a.x0 += insets[shape][3];
+        a.x1 -= insets[shape][1];
+        a.y0 += insets[shape][0];
+        a.y1 -= insets[shape][2];
+      }
+      areas.push_back(a);
+      GLAY_ExclusionSpace * next = nullptr;
+      ASSERT_EQ(glay__exclusions_add(nullptr, space, &e, &next, nullptr), GLAY_OK);
+      glay_exclusions_unref(space);
+      space = next;
+    }
+    for (int q = 0; q < 60; q++) {
+      int top = in(-20, 420), size = in(0, 60);
+      int64_t start = -static_cast<int64_t>(GLAY_UNIT_MAX_RAW), end = GLAY_UNIT_MAX_RAW;
+      for (const Area & a : areas) {
+        if (a.y0 < a.y1 && (size ? a.y0 < top + size && a.y1 > top : a.y0 <= top && a.y1 > top)) {
+          (a.start ? start : end) = a.start ? std::max<int64_t>(start, px(a.x1)) : std::min<int64_t>(end, px(a.x0));
+        }
+      }
+      GLAY_ExclusionRoom r, plain;
+      size_t visits = 0, plain_visits = 0;
+      glay__exclusions_line_room(space, U(top), U(size), &r, &visits);
+      glay__exclusions_room(space, U(top), U(size), &plain, &plain_visits);
+      ASSERT_EQ(glay_unit_to_raw(r.start), start) << "round " << round << ", " << size << " at " << top;
+      ASSERT_EQ(glay_unit_to_raw(r.end), end) << "round " << round << ", " << size << " at " << top;
+      narrowed += glay_unit_cmp(r.start, plain.start) != 0;
+      if (!any_shape) { // the same question at the same cost
+        ASSERT_EQ(visits, plain_visits);
+        ASSERT_EQ(glay_unit_cmp(r.same_to, plain.same_to), 0);
+      }
+      for (GLAY_Unit at : {r.same_from, r.same_to}) { // where the answer is said to hold, it does
+        if (glay_unit_cmp(at, glay_unit_min()) > 0 && glay_unit_cmp(at, glay_unit_max()) < 0) {
+          GLAY_ExclusionRoom same;
+          glay__exclusions_line_room(space, at, U(size), &same, nullptr);
+          ASSERT_EQ(glay_unit_cmp(same.start, r.start), 0);
+          ASSERT_EQ(glay_unit_cmp(same.end, r.end), 0);
+        }
+      }
+    }
+    glay_exclusions_unref(space);
+  }
+  EXPECT_GT(narrowed, 1000); // the population: lines a contour gave more room than the margin box
 }
 
 TEST(ShapeOutside, EveryAllocationCanFail) {
