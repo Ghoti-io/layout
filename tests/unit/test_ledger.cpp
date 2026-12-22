@@ -190,7 +190,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"block-step-round", "7.Z6"},
       {"block-step-size", "7.Z6"},
       {"border-boundary", "7.Z8"},
-      {"border-collapse", "7.T4"},
       {"box-snap", "7.Z7"},
       {"break-after", "7.B1"},
       {"break-before", "7.B1"},

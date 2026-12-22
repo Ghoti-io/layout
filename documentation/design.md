@@ -6120,6 +6120,59 @@ parts that contain positioned boxes (7.T5); a table that is not a block in flow,
 one in quirks mode (7.T6). The page is laid out all the same, with the table where
 it can be.
 
+### Collapsed borders
+
+In the collapsed model (`border-collapse: collapse`) an edge of the grid has one
+border, which up to eleven boxes ask for. The arithmetic sees no box
+(`table_border.c`: who wins along each line, the halves, the pieces);
+`table_border_boxes.c` reads the borders for it, hands each cell its halves and
+makes the record a painter reads. All of it is known before anything is
+measured, since it depends on styles and slots alone.
+
+A cell is told its borders by its parent (`GLAY_ConstraintSpace::cell_borders`),
+an anonymous one too, measured or laid out, and they stand in the place of its
+style's in every use: its content box, `box-sizing`, what its columns and rows
+are asked for. The table's own borders are halves too, it has no padding and no
+spacing, and its parent learns of the sum from the measure
+(`GLAY_TableEdges`), because `width` counts from there. A half is exact: the
+border is a whole number of pixels, half of an odd one is not, and the edges are
+rounded where they are painted, not here. `getComputedStyle()` gives a table and its
+cells the size of a content box inside the halves, and the borders and the padding
+that were computed (both browsers; Chromium takes a table's padding off its size).
+
+Where a rule is not the text's, or the text leaves it open:
+
+- **The table's own half** is that of the widest border at that edge of the table
+  over all rows, as CSS Tables 3 has it and not CSS 2, which looks at the first
+  row. Chromium also counts the end of a row's last cell where the row is short
+  and the cell is not at the edge.
+- **Styles** of one width are taken in the order the text lists. Chromium has
+  `inset` win over `groove` and `outset`.
+- **Origins that tie** go to the earlier box in the order of the grid.
+- **Cells that overlap** and have a side at one edge all have their say, and each
+  is laid out with the width of the winner (Chromium; Firefox leaves out one of
+  two on the same side; the text says nothing of an overlap).
+- **Where a row has no cell**, the borders of everything else are there still, at
+  each line, also between two columns that have no cell in that row (both
+  browsers).
+- **A column that is merged** into the one before it, because no cell begins in
+  it, is 0 wide and its borders count and are painted all the same (both
+  browsers). One after the last column that is kept is gone with its borders
+  (Chromium).
+- **A table without a row or without a column** has no borders, not its own either
+  (both browsers).
+- **Crossings.** The text leaves undefined what is painted where borders meet. The
+  border that would win a conflict among those that meet has the whole crossing, as
+  far before its line as after it if the tracks have room; over a merged column,
+  which has none, all the same. That is what both browsers show nearly always; they
+  differ, from each other too, where a tie or a row of no height is there.
+- `border-image` is ignored on every part, and so is `border-radius` (both
+  browsers), although CSS Tables 3 would have a cell with a `border-image-source`
+  keep its own borders.
+
+The tables both browsers were asked about are in `tests/data/tables/collapsed.txt`
+and `collapsed_vertical.txt`: geometry, and samples of the picture.
+
 ## 16. Breaking boxes across fragmentainers
 
 What a mode is told of its fragmentainer is in the constraint space (§3), and how

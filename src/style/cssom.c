@@ -254,6 +254,7 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
     else if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
       /* A table's sizes, padding and borders are its grid's; its margins and offsets, its wrapper's. */
       e->rect = rect;
+      e->grid = f;
       e->has_padding = glay__fragment_padding(f, e->padding);
     }
     else {

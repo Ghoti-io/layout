@@ -1848,7 +1848,16 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
   solve(cb_inline, glay_unit_zero(), &extent, ms, me, &content, used_ms, used_me, clamped);
 }
 
-GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box,
+void glay__take_cell_borders(const GLAY_CellBorders * borders, const GMARK_CSS_Flow * flow, GLAY_Edges * border) {
+  if (borders && borders->collapsed) {
+    border->inline_start = borders->width[gmark_css_flow_inline_side(flow, false)];
+    border->inline_end = borders->width[gmark_css_flow_inline_side(flow, true)];
+    border->block_start = borders->width[gmark_css_flow_block_side(flow, false)];
+    border->block_end = borders->width[gmark_css_flow_block_side(flow, true)];
+  }
+}
+
+static GLAY_Result fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_CellBorders * borders,
     const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
@@ -1878,6 +1887,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
       (r = read_axis_sizes(props, box, style, flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
+  glay__take_cell_borders(borders, flow, &border);
   held = stretch_auto && sv[0].kind == GLAY_SV_AUTO;
   if (held) {
     sv[0].kind = GLAY_SV_STRETCH;
@@ -1942,6 +1952,23 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
   }
   *border_box = clamp_size(used, lim);
   return GLAY_OK;
+}
+
+GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
+    const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
+    const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    GLAY_Error * error) {
+  return fit_inline_size(props, box, NULL, style, flow, cb_inline, basis, block_basis, block_avail, joined, letter_block,
+      letter_inline, available, sizes, stretch_auto, border_box, needs, clamped, error);
+}
+
+GLAY_Result glay__fit_cell_inline_size(const GLAY_FlowProps * props, const GLAY_CellBorders * borders,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis,
+    const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes,
+    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error) {
+  return fit_inline_size(props, NULL, borders, style, flow, cb_inline, basis, block_basis, block_avail, 0, NULL, NULL, available,
+      sizes, false, border_box, needs, clamped, error);
 }
 
 GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
@@ -2128,11 +2155,11 @@ static GLAY_Result table_axis(const GLAY_FlowProps * props, const GLAY_Box * box
       (r = read_axis_sizes(props, box, t->style, flow, true, t->sv, error)) != GLAY_OK) {
     return r;
   }
-  t->x.pb = inline_pb(&padding, &border, clamped);
+  t->x.pb = table->edges.collapsed ? table->edges.inline_edges : inline_pb(&padding, &border, clamped);
   t->x.margins = glay_unit_add(is.value, ie.value, clamped);
   t->x.joined = joined_inline(flow, is.value, ie.value, joined, clamped);
   t->x.border_box = glay__border_box(props, t->style);
-  t->pb_block = block_pb(&padding, &border, clamped);
+  t->pb_block = table->edges.collapsed ? table->edges.block_edges : block_pb(&padding, &border, clamped);
   t->block_margins = glay_unit_add(bs.value, be.value, clamped);
   t->block_room = glay__stretch_room(block_avail, flow, false, bs.value, be.value, joined, clamped);
   return GLAY_OK;

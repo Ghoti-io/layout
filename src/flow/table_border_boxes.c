@@ -1,0 +1,378 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The collapsed borders of a table as its boxes give them and take them (table_internal.h): it reads the borders of the
+ * table and its parts, hands them to the arithmetic of table_border.h, and turns what comes back into the halves the boxes
+ * are laid out with and the record a painter reads (`table.h`).
+ *
+ * The four sides are those of the table's writing mode and direction for every part, whatever a cell's own is.
+ */
+
+#include "../core/error_internal.h"
+#include <ghoti.io/layout/macros.h>
+
+#include "table_internal.h"
+
+#include <string.h>
+
+static GLAY_Result oom(GLAY_Error * error) {
+  glay__error_set(error, GLAY_ERR_OOM, "Out of memory for the borders of a table", NULL);
+  return GLAY_ERR_OOM;
+}
+
+/* The physical side of a ::GLAY_TableSide. */
+static GMARK_CSS_Side physical(const GMARK_CSS_Flow * flow, GLAY_TableSide side) {
+  switch (side) {
+  case GLAY_TABLE_BLOCK_START: return gmark_css_flow_block_side(flow, false);
+  case GLAY_TABLE_BLOCK_END: return gmark_css_flow_block_side(flow, true);
+  case GLAY_TABLE_INLINE_END: return gmark_css_flow_inline_side(flow, true);
+  default: return gmark_css_flow_inline_side(flow, false);
+  }
+}
+
+static GLAY_TableBorderStyle style_of(const GMARK_CSS_Value * v) {
+  static const char * const names[] = {
+      [GLAY_TABLE_BORDER_NONE] = "none",
+      [GLAY_TABLE_BORDER_INSET] = "inset",
+      [GLAY_TABLE_BORDER_GROOVE] = "groove",
+      [GLAY_TABLE_BORDER_OUTSET] = "outset",
+      [GLAY_TABLE_BORDER_RIDGE] = "ridge",
+      [GLAY_TABLE_BORDER_DOTTED] = "dotted",
+      [GLAY_TABLE_BORDER_DASHED] = "dashed",
+      [GLAY_TABLE_BORDER_SOLID] = "solid",
+      [GLAY_TABLE_BORDER_DOUBLE] = "double",
+      [GLAY_TABLE_BORDER_HIDDEN] = "hidden",
+  };
+  for (int i = GLAY_TABLE_BORDER_INSET; i <= GLAY_TABLE_BORDER_HIDDEN; i++) {
+    if (glay__is_keyword(v, names[i])) {
+      return (GLAY_TableBorderStyle)i;
+    }
+  }
+  return GLAY_TABLE_BORDER_NONE;
+}
+
+/* The borders of a box; those of none (NULL) and of an anonymous one are `none`. */
+static GLAY_Result read_borders(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    GLAY_TableBorders * out, bool * clamped, GLAY_Error * error) {
+  GLAY_Edges padding, border;
+  memset(out, 0, sizeof *out);
+  if (!box || glay_box_anonymous(box)) {
+    return GLAY_OK;
+  }
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  const GLAY_Result r = glay__read_padding_border(props, style, flow, glay_unit_zero(), &padding, &border, clamped, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  const GLAY_Unit width[4] = {
+      [GLAY_TABLE_BLOCK_START] = border.block_start,
+      [GLAY_TABLE_INLINE_END] = border.inline_end,
+      [GLAY_TABLE_BLOCK_END] = border.block_end,
+      [GLAY_TABLE_INLINE_START] = border.inline_start,
+  };
+  for (int s = 0; s < 4; s++) {
+    out->side[s].width = width[s];
+    out->side[s].style = style_of(gmark_css_computed_root(style, props->border_style[physical(flow, (GLAY_TableSide)s)]));
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result read_all(const GLAY_FlowProps * props, const GLAY_Box * const * boxes, size_t count,
+    const GMARK_CSS_Flow * flow, GLAY_TableBorders * out, bool * clamped, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    r = read_borders(props, boxes[i], flow, &out[i], clamped, error);
+  }
+  return r;
+}
+
+/* The column boxes and their groups. A group that holds no column has its place among the columns: it is a column without
+   borders, in a group with them. */
+static GLAY_Result read_columns(const GLAY_FlowProps * props, const GLAY_TableColumns * c, GLAY_TableBorders * columns,
+    GLAY_TableBorders * groups, uint32_t * group_of, bool * clamped, GLAY_Error * error) {
+  const GLAY_Box * last = NULL;
+  uint32_t count = 0;
+  for (size_t i = 0; i < c->boxes.column_count; i++) {
+    const GLAY_Box * box = c->boxes.columns[i];
+    const bool alone = glay__box_table(box)->part == GLAY_TABLE_BOX_COLUMN_GROUP;
+    const GLAY_Box * group = alone ? box : glay_box_parent(box);
+    GLAY_Result r;
+    group_of[i] = GLAY_TABLE_NONE;
+    if (!alone && (r = read_borders(props, box, &c->flow, &columns[i], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!group || glay__box_table(group)->part != GLAY_TABLE_BOX_COLUMN_GROUP) {
+      continue;
+    }
+    if (group != last) {
+      last = group;
+      if ((r = read_borders(props, group, &c->flow, &groups[count++], clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    group_of[i] = count - 1;
+  }
+  return GLAY_OK;
+}
+
+/* The slots as they were before columns were merged. A column merged into one before it is 0 wide, and its borders count
+   and are painted (both browsers); one after the last that is kept is none (Chromium; Firefox has its borders too).
+   `*track_line` is the line in the grid of each line there. The first cells of the rows are the grid's own. */
+static GLAY_Result unmerged(const GLAY_Allocator * a, const GLAY_TableColumns * c, GLAY_TableGrid * out, uint32_t ** track_line) {
+  const GLAY_TableGrid * g = &c->grid;
+  const uint32_t columns = g->first_column[g->columns - 1] + 1;
+  *out = *g;
+  out->columns = columns;
+  out->areas = (GLAY_TableArea *)a->calloc_fn(a->ctx, g->cells + 1, sizeof *out->areas);
+  out->column_box = (uint32_t *)a->calloc_fn(a->ctx, columns, sizeof *out->column_box);
+  *track_line = (uint32_t *)a->calloc_fn(a->ctx, (size_t)columns + 1, sizeof **track_line);
+  if (!out->areas || !out->column_box || !*track_line) {
+    return GLAY_ERR_OOM;
+  }
+  for (size_t i = 0; i < g->cells; i++) {
+    GLAY_TableArea * at = &out->areas[i];
+    *at = g->areas[i];
+    at->column = g->first_column[at->column];
+    at->columns = at->span < columns - at->column ? at->span : columns - at->column;
+  }
+  uint32_t x = 0;
+  for (size_t i = 0; i < c->boxes.column_count; i++) {
+    const uint32_t span = glay__box_table(c->boxes.columns[i])->columns;
+    for (uint32_t k = span ? span : 1; k && x < columns; k--) {
+      out->column_box[x++] = (uint32_t)i;
+    }
+  }
+  while (x < columns) {
+    out->column_box[x++] = GLAY_TABLE_NONE;
+  }
+  for (uint32_t m = 0, line = 0; line <= columns; line++) {
+    m += m < g->columns && line == g->first_column[m]; /* the columns begun by here */
+    (*track_line)[line] = line == columns ? g->columns : line == g->first_column[m - 1] ? m - 1 : m;
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__table_borders_read(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_Box * grid,
+    const GLAY_Limits * limits, GLAY_TableColumns * c, bool * clamped, GLAY_Error * error) {
+  const GLAY_TableBoxes * b = &c->boxes;
+  GLAY_TableBorderInput in;
+  GLAY_TableGrid wide;
+  uint32_t * track_line = NULL;
+  GLAY_Result r;
+  memset(&in, 0, sizeof in);
+  memset(&wide, 0, sizeof wide);
+  const size_t boxes = b->cell_count + b->row_count + b->group_count + 2 * b->column_count;
+  GLAY_TableBorders * all = (GLAY_TableBorders *)a->calloc_fn(a->ctx, boxes + 1, sizeof *all);
+  uint32_t * column_group = (uint32_t *)a->calloc_fn(a->ctx, b->column_count + 1, sizeof *column_group);
+  if (!all || !column_group) {
+    r = oom(error);
+    goto done;
+  }
+  GLAY_TableBorders * const cells = all, * const rows = cells + b->cell_count, * const groups = rows + b->row_count;
+  GLAY_TableBorders * const columns = groups + b->group_count, * const column_groups = columns + b->column_count;
+  if ((r = read_borders(props, grid, &c->flow, &in.table, clamped, error)) != GLAY_OK ||
+      (r = read_all(props, b->cells, b->cell_count, &c->flow, cells, clamped, error)) != GLAY_OK ||
+      (r = read_all(props, b->rows, b->row_count, &c->flow, rows, clamped, error)) != GLAY_OK ||
+      (r = read_all(props, b->groups, b->group_count, &c->flow, groups, clamped, error)) != GLAY_OK ||
+      (r = read_columns(props, c, columns, column_groups, column_group, clamped, error)) != GLAY_OK) {
+    goto done;
+  }
+  const uint32_t n = c->grid.columns;
+  const bool merged = n && c->grid.first_column[n - 1] + 1 > n;
+  if (merged && unmerged(a, c, &wide, &track_line) != GLAY_OK) {
+    r = oom(error);
+    goto done;
+  }
+  in.grid = merged ? &wide : &c->grid;
+  in.cells = cells;
+  in.rows = rows;
+  in.row_groups = groups;
+  in.row_group = b->group_of_row;
+  in.columns = columns;
+  in.column_groups = column_groups;
+  in.column_group = column_group;
+  in.max_steps = limits->max_table_steps;
+  in.max_edges = limits->max_table_cells < SIZE_MAX ? (size_t)limits->max_table_cells : SIZE_MAX;
+  r = glay__table_collapse(a, &in, &c->borders, NULL, error);
+  for (size_t i = 0; r == GLAY_OK && merged && i < c->borders.edge_count; i++) {
+    GLAY_TableEdge * e = &c->borders.edges[i];
+    if (i < c->borders.row_edges) {
+      e->from = track_line[e->from];
+      e->to = track_line[e->to];
+    }
+    else {
+      e->line = track_line[e->line];
+    }
+  }
+done:
+  if (wide.areas) {
+    a->free_fn(a->ctx, wide.areas);
+  }
+  if (wide.column_box) {
+    a->free_fn(a->ctx, wide.column_box);
+  }
+  if (track_line) {
+    a->free_fn(a->ctx, track_line);
+  }
+  if (all) {
+    a->free_fn(a->ctx, all);
+  }
+  if (column_group) {
+    a->free_fn(a->ctx, column_group);
+  }
+  return r;
+}
+
+GLAY_CellBorders glay__table_cell_borders(const GLAY_TableColumns * c, size_t cell) {
+  GLAY_CellBorders out;
+  memset(&out, 0, sizeof out);
+  out.collapsed = c->collapsed;
+  for (int s = 0; c->collapsed && s < 4; s++) {
+    out.width[physical(&c->flow, (GLAY_TableSide)s)] = c->borders.cells[cell].width[s];
+  }
+  return out;
+}
+
+void glay__table_take_edges(const GLAY_TableColumns * c, GLAY_Edges * padding, GLAY_Edges * border) {
+  if (c->collapsed) {
+    const GLAY_Unit * width = c->borders.table.width;
+    memset(padding, 0, sizeof *padding);
+    border->block_start = width[GLAY_TABLE_BLOCK_START];
+    border->inline_end = width[GLAY_TABLE_INLINE_END];
+    border->block_end = width[GLAY_TABLE_BLOCK_END];
+    border->inline_start = width[GLAY_TABLE_INLINE_START];
+  }
+}
+
+/* Whose border a piece is. */
+static const GLAY_Box * owner(const GLAY_TableColumns * c, const GLAY_Box * grid, const uint32_t * column_of_group,
+    const GLAY_TableEdge * e) {
+  switch (e->origin) {
+  case GLAY_TABLE_OF_CELL: return c->boxes.cells[e->index];
+  case GLAY_TABLE_OF_ROW: return c->boxes.rows[e->index];
+  case GLAY_TABLE_OF_ROW_GROUP: return c->boxes.groups[e->index];
+  case GLAY_TABLE_OF_COLUMN: return c->boxes.columns[e->index];
+  case GLAY_TABLE_OF_COLUMN_GROUP: {
+    const GLAY_Box * box = c->boxes.columns[column_of_group[e->index]];
+    return glay__box_table(box)->part == GLAY_TABLE_BOX_COLUMN_GROUP ? box : glay_box_parent(box);
+  }
+  default: return grid;
+  }
+}
+
+/* Where line `n` of `count` tracks is: the start of the track after it. */
+static GLAY_Unit line_at(const GLAY_TableTrack * tracks, uint32_t count, uint32_t n) {
+  return n < count ? tracks[n].start : glay_unit_add(tracks[count - 1].start, tracks[count - 1].size, NULL);
+}
+
+/* Of each column group read_columns() counted, its first column box. */
+static void first_columns(const GLAY_TableColumns * c, uint32_t * out) {
+  const GLAY_Box * last = NULL;
+  for (size_t i = 0; i < c->boxes.column_count; i++) {
+    const GLAY_Box * box = c->boxes.columns[i];
+    const GLAY_Box * group = glay__box_table(box)->part == GLAY_TABLE_BOX_COLUMN_GROUP ? box : glay_box_parent(box);
+    if (group && group != last && glay__box_table(group)->part == GLAY_TABLE_BOX_COLUMN_GROUP) {
+      last = group;
+      *out++ = (uint32_t)i;
+    }
+  }
+}
+
+/* A table's record and its pieces, in one allocation that is freed by the address of the first. */
+typedef struct Record {
+  GLAY_FragmentTable table;
+  GLAY_TableBorderPiece pieces[];
+} Record;
+
+GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns * c, const GLAY_Box * grid,
+    const GLAY_TableTrack * rows, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error) {
+  const GLAY_TableCollapsed * b = &c->borders;
+  *out = NULL;
+  if (!c->collapsed) {
+    return GLAY_OK;
+  }
+  Record * t = (Record *)a->calloc_fn(a->ctx, 1, sizeof *t + b->edge_count * sizeof *t->pieces);
+  uint32_t * groups = (uint32_t *)a->calloc_fn(a->ctx, c->boxes.column_count + 1, sizeof *groups);
+  if (!t || !groups) {
+    if (t) {
+      a->free_fn(a->ctx, t);
+    }
+    if (groups) {
+      a->free_fn(a->ctx, groups);
+    }
+    return oom(error);
+  }
+  size_t n = 0, line = 0; /* how many pieces, and before those of the line it is at */
+  first_columns(c, groups);
+  for (size_t i = 0; i < b->edge_count; i++) {
+    const GLAY_TableEdge * e = &b->edges[i];
+    const bool on_row = i < b->row_edges;
+    const GLAY_TableTrack * along = on_row ? c->tracks : rows, * across = on_row ? rows : c->tracks;
+    const uint32_t along_count = on_row ? c->grid.columns : c->grid.rows, across_count = on_row ? c->grid.rows : c->grid.columns;
+    const GLAY_Unit first = line_at(along, along_count, e->from), last = line_at(along, along_count, e->to);
+    const GLAY_Unit at = glay_unit_sub(line_at(across, across_count, e->line), glay__table_half_before(e->width), clamped);
+    GLAY_Unit from = glay_unit_add(first, e->from_offset, clamped);
+    const GLAY_Unit to = glay_unit_add(last, e->to_offset, clamped);
+    /* A crossing it paints is as long before its line as after it, also where the column between its lines has no width since
+       it is merged into the one before: a corner would be left open otherwise, and Chromium does so there alone. */
+    if (on_row && !glay_unit_cmp(first, last) && glay_unit_cmp(e->to_offset, glay_unit_zero()) > 0) {
+      from = glay_unit_min_of(from, glay_unit_sub(last, e->to_offset, clamped));
+    }
+    /* The one before it on the line gives way to a crossing that reaches back, and it to one that reached on. */
+    if (!i || i == b->row_edges || e[-1].line != e->line) {
+      line = n;
+    }
+    for (; n > line; n--) {
+      GLAY_TableBorderPiece * p = &t->pieces[n - 1];
+      const GLAY_Unit start = on_row ? p->rect.offset.inline_offset : p->rect.offset.block_offset;
+      GLAY_Unit * size = on_row ? &p->rect.size.inline_size : &p->rect.size.block_size;
+      if (glay_unit_cmp(e->from_offset, glay_unit_zero()) >= 0 && glay_unit_cmp(e->to_offset, glay_unit_zero()) <= 0) {
+        from = glay_unit_max_of(from, glay_unit_add(start, *size, clamped));
+      }
+      *size = glay_unit_min_of(*size, glay_unit_sub(from, start, clamped));
+      if (glay_unit_cmp(*size, glay_unit_zero()) > 0) {
+        break;
+      }
+    }
+    if (glay_unit_cmp(to, from) <= 0) {
+      continue; /* between crossings that leave nothing */
+    }
+    const GLAY_Unit length = glay_unit_sub(to, from, clamped);
+    GLAY_TableBorderPiece * p = &t->pieces[n++];
+    p->rect.offset.inline_offset = on_row ? from : at;
+    p->rect.offset.block_offset = on_row ? at : from;
+    p->rect.size.inline_size = on_row ? length : e->width;
+    p->rect.size.block_size = on_row ? e->width : length;
+    p->box = owner(c, grid, groups, e);
+    p->side = physical(&c->flow, e->side);
+  }
+  a->free_fn(a->ctx, groups);
+  t->table.collapsed = t->table.has_border = true;
+  for (int s = 0; s < 4; s++) {
+    t->table.border[physical(&c->flow, (GLAY_TableSide)s)] = b->table.width[s];
+  }
+  t->table.borders = n ? t->pieces : NULL;
+  t->table.border_count = n;
+  *out = &t->table;
+  return GLAY_OK;
+}

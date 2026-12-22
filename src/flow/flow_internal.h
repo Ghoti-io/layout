@@ -443,6 +443,7 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
 typedef struct GLAY_TableIntrinsic {
   GLAY_Intrinsic sizes;
   GLAY_Unit automatic; ///< What stands for its max-content size where its `width` is `auto`: percentages of columns enlarge it.
+  GLAY_TableEdges edges; ///< Its borders in the collapsed model.
 } GLAY_TableIntrinsic;
 
 /** Whether `box` is a table wrapper box, whose size and margins the functions below find: its parent places it by them, and
@@ -808,6 +809,15 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
     const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error);
+
+/** The same for a table's cell, whose borders are `borders` in the collapsed model (GLAY_ConstraintSpace::cell_borders). */
+GLAY_Result glay__fit_cell_inline_size(const GLAY_FlowProps * props, const GLAY_CellBorders * borders,
+    const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis,
+    const GLAY_Size * block_basis, const GLAY_Size * block_avail, GLAY_Unit available, const GLAY_Intrinsic * sizes,
+    GLAY_Unit * border_box, bool * needs, bool * clamped, GLAY_Error * error);
+
+/** Put a cell's collapsed borders `borders`, where it has any, in the place of `border`, which is of `flow`. */
+void glay__take_cell_borders(const GLAY_CellBorders * borders, const GMARK_CSS_Flow * flow, GLAY_Edges * border);
 
 /** Measure a block-level child of a containing block (design.md §12): the space its parent gives it. `cb_inline` is the
     containing block's inline size, indefinite while the containing block is itself being measured (its children's

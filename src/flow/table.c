@@ -136,6 +136,7 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
                                        &l->border, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  glay__table_take_edges(&l->columns, &l->padding, &l->border);
   l->edges = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   l->orthogonal = gmark_css_flow_axis(flow, true) != gmark_css_flow_axis(&space->flow, true);
@@ -183,6 +184,7 @@ static void ask_measure(GLAY_ModeStep * step, GridLocal * l) {
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   glay__measure_space(&l->columns.flow, &indefinite, &indefinite, &indefinite, glay_step_space(step)->environment, &l->scrollport,
       &l->child_space);
+  l->child_space.cell_borders = glay__table_cell_borders(&l->columns, l->cell);
   *glay_step_state(step) = CELL_MEASURED;
   glay_step_measure(step, l->columns.boxes.cells[l->cell], &l->child_space);
 }
@@ -201,9 +203,10 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
   if (!l->lengths && !(l->lengths = (GLAY_Unit *)a->calloc_fn(a->ctx, l->columns.boxes.cell_count, sizeof *l->lengths))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for the cells of a table");
   }
+  const GLAY_CellBorders borders = glay__table_cell_borders(&l->columns, l->cell);
   if ((r = across_room(l, glay_step_space(step), &room, error)) != GLAY_OK ||
-      (r = glay__fit_inline_size(props, NULL, glay__block_style_of(cell), &flow, &indefinite, &indefinite, &indefinite, &indefinite,
-           0, NULL, NULL, room, sizes, false, &length, &needs, &l->clamped, error)) != GLAY_OK) {
+      (r = glay__fit_cell_inline_size(props, &borders, glay__block_style_of(cell), &flow, &indefinite, &indefinite, &indefinite,
+           &indefinite, room, sizes, &length, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -215,6 +218,7 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
       &l->child_space);
   l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
   l->child_space.fixed_block.value = length;
+  l->child_space.cell_borders = borders;
   *glay_step_state(step) = CELL_TRIED;
   glay_step_layout(step, cell, &l->child_space);
   return GLAY_OK;
@@ -256,7 +260,8 @@ static GLAY_Result answer_measure(const GLAY_FlowProps * props, GLAY_ModeStep * 
   }
   glay_deps_init(&deps);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
-  if (!glay_box_anonymous(box) && glay__inline_padding_needs_basis(props, glay__block_style_of(box), &l->columns.flow)) {
+  if (!glay_box_anonymous(box) && !l->columns.collapsed &&
+      glay__inline_padding_needs_basis(props, glay__block_style_of(box), &l->columns.flow)) {
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
   }
   if (l->reads_environment) {
@@ -270,7 +275,9 @@ static GLAY_Result answer_measure(const GLAY_FlowProps * props, GLAY_ModeStep * 
            error)) != GLAY_OK) {
     return r;
   }
+  const GLAY_TableEdges edges = {l->columns.collapsed, l->edges, glay_unit_add(l->border.block_start, l->border.block_end, NULL)};
   glay__measure_result_set_table_automatic(out, own.automatic);
+  glay__measure_result_set_table_edges(out, edges);
   glay_step_answer_measure(step, out);
   return GLAY_OK;
 }
@@ -357,16 +364,16 @@ static GLAY_Unit row_width(GridLocal * l) {
 static GLAY_Result cell_edges(const GLAY_FlowProps * props, GridLocal * l, size_t cell, GLAY_Unit basis, GLAY_Unit * both,
     GLAY_Unit * end, GLAY_Error * error) {
   const GLAY_Box * box = l->columns.boxes.cells[cell];
+  const GLAY_CellBorders borders = glay__table_cell_borders(&l->columns, cell);
   GLAY_Edges padding, border;
   GLAY_Result r;
-  *both = *end = glay_unit_zero();
-  if (glay_box_anonymous(box)) {
-    return GLAY_OK;
-  }
-  if ((r = glay__read_padding_border(props, glay__block_style_of(box), &l->columns.flow, basis, &padding, &border,
-           &l->clamped, error)) != GLAY_OK) {
+  memset(&padding, 0, sizeof padding);
+  memset(&border, 0, sizeof border);
+  if (!glay_box_anonymous(box) && (r = glay__read_padding_border(props, glay__block_style_of(box), &l->columns.flow, basis,
+                                       &padding, &border, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  glay__take_cell_borders(&borders, &l->columns.flow, &border);
   *end = glay_unit_add(padding.block_end, border.block_end, &l->clamped);
   *both = glay_unit_add(*end, glay_unit_add(padding.block_start, border.block_start, &l->clamped), &l->clamped);
   return GLAY_OK;
@@ -445,8 +452,6 @@ static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * st
       (r = refuse_collapsed(props, l, b->columns, b->column_count, error)) != GLAY_OK ||
       (r = refuse_collapsed(props, l, b->rows, b->row_count, error)) != GLAY_OK ||
       (r = refuse_collapsed(props, l, b->groups, b->group_count, error)) != GLAY_OK ||
-      (glay__is_keyword(gmark_css_computed_root(glay__block_style_of(glay_step_box(step)), props->border_collapse), "collapse") &&
-          (r = refuse(l, glay_step_box(step), "border-collapse: collapse", "7.T4", error)) != GLAY_OK) ||
       (r = read_heights(props, l, error)) != GLAY_OK || (r = read_sized(props, l, glay_step_box(step), error)) != GLAY_OK) {
     return r;
   }
@@ -485,6 +490,7 @@ static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
   else {
     sp->flex_block = GLAY_FLEX_BLOCK_CONTENT;
   }
+  sp->cell_borders = glay__table_cell_borders(&l->columns, l->cell);
   *glay_step_state(step) = l->pass;
   glay_step_layout(step, box, sp);
 }
@@ -1088,6 +1094,7 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
   GLAY_LogicalRect content;
   GLAY_Baselines baselines;
   GLAY_Unit padding[4];
+  GLAY_FragmentTable * record;
   Part grid = {0};
   uint32_t y = 0;
   GLAY_Result r;
@@ -1107,7 +1114,11 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
   for (size_t i = 0; r == GLAY_OK && i < l->columns.boxes.group_count; i++) {
     r = make_group(props, step, l, i, &y, &grid, error);
   }
-  if (r == GLAY_OK && (r = set_overflow(props, step, l, size, grid.builder, error)) == GLAY_OK) {
+  if (r == GLAY_OK && (r = glay__table_record(a, &l->columns, glay_step_box(step), l->tracks, &record, &l->clamped, error)) == GLAY_OK) {
+    glay__fragment_builder_set_table(grid.builder, record);
+    r = set_overflow(props, step, l, size, grid.builder, error);
+  }
+  if (r == GLAY_OK) {
     r = glay__oof_outputs(a, &grid.oof, grid.builder, &escaped, &outputs.out_of_flow_count, &l->clamped, error);
   }
   if (r != GLAY_OK) {

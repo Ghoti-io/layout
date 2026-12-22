@@ -310,9 +310,10 @@ static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOME
     return glay__cssom_status(r);
   }
   glay__physical_edges(&flow, border.inline_start, border.inline_end, border.block_start, border.block_end, side);
+  const GLAY_FragmentTable * table = glay_fragment_table(e->grid ? e->grid : e->fragment);
   for (int i = 0; i < 4; i++) {
     /* (A frameset has no border of CSS, and its computed width is still what the style says, as in Chromium.) */
-    edge[i] = e->frameset ? 0 : glay_unit_to_raw(side[i]) / z;
+    edge[i] = e->frameset ? 0 : glay_unit_to_raw(table && table->has_border ? table->border[i] : side[i]) / z;
     pad[i] = glay_unit_to_raw(e->padding[i]) / z;
   }
   scroll = glay_fragment_scroll(e->fragment);
@@ -525,6 +526,14 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
     if (e->fragment && (is_track(e) || (margin && e->part == GLAY_TABLE_BOX_CELL))) {
       side = physical_side(e->style, what.side);
       if ((st = unapplied(computed(e->style, margin ? s->props.margin[side] : s->props.padding[side]), &px)) != GMARK_CSS_OK) {
+        return st;
+      }
+      break;
+    }
+    const GLAY_FragmentTable * grid = margin || !e->grid ? NULL : glay_fragment_table(e->grid);
+    if (grid && grid->collapsed) { /* it has none */
+      side = physical_side(e->style, what.side);
+      if ((st = unapplied(computed(e->style, s->props.padding[side]), &px)) != GMARK_CSS_OK) {
         return st;
       }
       break;

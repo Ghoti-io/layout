@@ -82,6 +82,15 @@ struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * r
 void glay__measure_result_set_table_automatic(GLAY_MeasureResult * result, GLAY_Unit automatic);
 GLAY_Unit glay__measure_result_table_automatic(const GLAY_MeasureResult * result);
 
+/** What a table in the collapsed model has between its border box and its content box, in its own flow: its halves of the
+    borders at its edges, which only its grid can tell, in place of its style's borders and padding. */
+typedef struct GLAY_TableEdges {
+  bool collapsed; ///< False: the style's.
+  GLAY_Unit inline_edges, block_edges; ///< Of both sides together.
+} GLAY_TableEdges;
+void glay__measure_result_set_table_edges(GLAY_MeasureResult * result, GLAY_TableEdges edges);
+GLAY_TableEdges glay__measure_result_table_edges(const GLAY_MeasureResult * result);
+
 /* `tracks`, of the builder's allocator, is taken over. */
 void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks);
 /* NULL for a box that is no grid container. */

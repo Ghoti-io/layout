@@ -35,6 +35,7 @@
 
 #include <ghoti.io/layout/gaps.h>
 #include <ghoti.io/layout/paint.h>
+#include <ghoti.io/layout/table.h>
 
 #include <math.h>
 #include <stdint.h>
@@ -87,7 +88,7 @@ typedef struct PFrag {
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -918,6 +919,11 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
       !gap_entry(m, unit, phase, carrier, order, i)) {
     return false;
   }
+  /* (the collapsed borders of a table: here until they are drawn, though they go over the backgrounds of its parts) */
+  const GLAY_FragmentTable * t = glay_fragment_table(m->frags[i].f);
+  if (t && t->border_count && !own_entry(m, unit, phase, ENTRY_TABLE, carrier, order, i)) {
+    return false;
+  }
   return !g || glay_unit_cmp(g->border_width, glay_unit_zero()) <= 0 || (g->column_count < 2 && g->row_count < 2) ||
          own_entry(m, unit, phase, ENTRY_FRAMES, carrier, order, i);
 }
@@ -1198,6 +1204,7 @@ static bool put_entry(Make * m, const Entry * e) {
                         : e->kind == ENTRY_TABLE_PART ? GLAY_PAINT_TABLE_PART
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
                         : e->kind == ENTRY_FRAMES    ? GLAY_PAINT_FRAME_BORDERS
+                        : e->kind == ENTRY_TABLE     ? GLAY_PAINT_TABLE_BORDERS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                         : e->kind == ENTRY_ANNOTATION ? GLAY_PAINT_ANNOTATION
                         : e->kind == ENTRY_MODE       ? GLAY_PAINT_MODE

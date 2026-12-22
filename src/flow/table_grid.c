@@ -149,12 +149,15 @@ static GLAY_Result merge_columns(const GLAY_Allocator * a, const GLAY_TableGridI
     number[x] = kept - 1;
   }
   g->columns = kept;
-  if (!(g->column_box = (uint32_t *)take(a, kept, sizeof *g->column_box))) {
+  g->column_box = (uint32_t *)take(a, kept, sizeof *g->column_box);
+  g->first_column = (uint32_t *)take(a, kept, sizeof *g->first_column);
+  if (!g->column_box || !g->first_column) {
     drop(a, number);
     return fail(error, GLAY_ERR_OOM, "Out of memory for a table's columns", NULL);
   }
   for (uint64_t x = width; x--;) {
     g->column_box[number[x]] = x < defined ? boxes[x] : GLAY_TABLE_NONE;
+    g->first_column[number[x]] = (uint32_t)x;
   }
   for (size_t i = 0; i < g->cells; i++) {
     GLAY_TableArea * area = &g->areas[i];
@@ -222,5 +225,6 @@ void glay__table_grid_free(const GLAY_Allocator * allocator, GLAY_TableGrid * gr
   drop(a, grid->areas);
   drop(a, grid->first_cell);
   drop(a, grid->column_box);
+  drop(a, grid->first_column);
   memset(grid, 0, sizeof *grid);
 }

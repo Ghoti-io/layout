@@ -15,7 +15,6 @@ a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
 a table that contains positioned boxes	7.T5
-border-collapse: collapse	7.T4
 clear of page floats	7.Z4
 continue: discard	7.R1
 float on a box inside a ruby box	7.F5

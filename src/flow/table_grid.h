@@ -108,6 +108,7 @@ typedef struct GLAY_TableGrid {
   GLAY_TableArea * areas;  ///< Of each cell, in the order given: by row, and in a row by column.
   uint32_t * first_cell;   ///< Of each row, the index of its first cell; and at `rows`, the number of cells.
   uint32_t * column_box;   ///< Of each column, the index of the column box that defines it, or ::GLAY_TABLE_NONE.
+  uint32_t * first_column; ///< Of each column, its number before any was merged: those up to the next one's are merged into it.
 } GLAY_TableGrid;
 
 /**

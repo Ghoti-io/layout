@@ -40,7 +40,7 @@
  *   borders of later rows spill into the margin.);
  * - for layout-paint, the pieces, in grid lines. Line n is where track n starts, and the last is the table's far edge:
  *   with the tracks of table_width.h, half a table border inside its border box. Every piece is a rectangle, centered on
- *   its line by the halves above. No corner is left open, and no two overlap if the tracks have room for their borders.
+ *   its line by the halves above. If the tracks have room for their borders, no corner is left open and no two overlap.
  *
  * Where the texts are silent or contradict each other:
  *

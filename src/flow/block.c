@@ -627,6 +627,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       (r = read_overflow(data, step, l, error)) != GLAY_OK) {
     return r;
   }
+  glay__take_cell_borders(&space->cell_borders, &l->flow, &l->border);
   if (l->flex_item && !l->cell) {
     /* CSS Box Alignment 3, 9.3: baseline content-alignment "effectively increases the padding on the box". */
     l->padding.block_start = glay_unit_add(l->padding.block_start, space->baseline_shim.start, &l->clamped);
@@ -651,10 +652,13 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
           l->border.inline_end, &l->clamped),
       glay_unit_zero());
   if (data->anonymous) {
-    /* Its style is its parent's, and none of its box properties apply: no padding or border, an `auto` size. */
+    /* Its style is its parent's, and none of its box properties apply: no padding or border, an `auto` size. A cell has its
+       halves of the collapsed borders around it all the same. */
     memset(&l->padding, 0, sizeof l->padding);
     memset(&l->border, 0, sizeof l->border);
-    l->content_inline = l->inline_size;
+    glay__take_cell_borders(&space->cell_borders, &l->flow, &l->border);
+    l->content_inline = glay_unit_max_of(
+        glay_unit_sub(glay_unit_sub(l->inline_size, l->border.inline_start, &l->clamped), l->border.inline_end, &l->clamped), zero);
   }
   pb_block = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
       glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
@@ -1749,6 +1753,9 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (data->embedded) {
     glay_deps_exact(deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
   }
+  if (l->cell) {
+    glay_deps_exact(deps, GLAY_FIELD_CELL_BORDERS, glay_unit_zero());
+  }
   if (glay__box_abspos(glay_step_box(step))) {
     /* Whether its containing block stretches it (glay__block_begin()). */
     glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
@@ -1888,6 +1895,17 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       glay__physical_edges(&l->flow, l->padding.inline_start, l->padding.inline_end, l->padding.block_start,
           l->padding.block_end, padding);
       glay__fragment_builder_set_padding(l->builder, padding);
+    }
+    const GLAY_CellBorders * borders = &glay_step_space(step)->cell_borders;
+    if (borders->collapsed) {
+      GLAY_FragmentTable * record = (GLAY_FragmentTable *)a->calloc_fn(a->ctx, 1, sizeof *record);
+      if (!record) {
+        glay__error_set(error, GLAY_ERR_OOM, "Out of memory for the borders of a table's cell", NULL);
+        return GLAY_ERR_OOM;
+      }
+      record->has_border = true;
+      memcpy(record->border, borders->width, sizeof record->border);
+      glay__fragment_builder_set_table(l->builder, record);
     }
     if (!data->anonymous) {
       glay__fragment_builder_set_sticky_containing(l->builder);
@@ -2442,6 +2460,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
     l->child_automatic = glay__measure_result_table_automatic(res);
+    l->child_edges = glay__measure_result_table_edges(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
     if (*state == BLOCK_FLOAT_MEASURED) {

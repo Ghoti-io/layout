@@ -29,6 +29,7 @@ border-bottom-left-radius	saturate	zero
 border-bottom-right-radius	saturate	zero
 border-bottom-style	not-a-length	not-a-length
 border-bottom-width	saturate	zero
+border-collapse	not-a-length	not-a-length
 border-end-end-radius	saturate	zero
 border-end-start-radius	saturate	zero
 border-inline-end-style	not-a-length	not-a-length

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 273 |
+| implemented | 274 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -190,7 +190,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `border-bottom-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `border-boundary` | css-round-display | layout | 7.Z8 | - | refused |  | border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `border-clip` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `border-collapse` | css-tables | layout | 7.T4 | 7.PT2 | refused |  | collapsed borders are resolved by layout and drawn by layout-paint |
+| `border-collapse` | css-tables | layout | 7.T4 | 7.PT2 | implemented (not-a-length, not-a-length) |  | collapsed borders are resolved by layout and drawn by layout-paint |
 | `border-color` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-end-end-radius` | css-borders | layout | 3,7.F6 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `border-end-start-radius` | css-borders | layout | 3,7.F6 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |

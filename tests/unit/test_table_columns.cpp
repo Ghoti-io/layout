@@ -120,7 +120,6 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
   for (const auto & [body, want] : std::vector<std::pair<std::string, std::string>>{
            {"<table></table>", ""},
            {"<table><tr><td>x</table>", ""},
-           {"<table style='border-collapse:collapse'><tr><td>x</table>", "border-collapse: collapse"},
            {"<table><caption>c</caption></table>", "layout of the caption of a table"},
            {"<table><col style='visibility:collapse'><tr><td>x</table>", "visibility: collapse of a row or a column"},
            {"<table><colgroup style='visibility:collapse'><tr><td>x</table>", "visibility: collapse of a row or a column"},

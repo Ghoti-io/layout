@@ -37,6 +37,7 @@
 
 #include "../core/box_table.h"
 #include "flow_internal.h"
+#include "table_border.h"
 #include "table_grid.h"
 #include "table_height.h"
 #include "table_width.h"
@@ -92,7 +93,9 @@ typedef struct GLAY_TableColumns {
   GMARK_CSS_Flow flow;            ///< The table's own, which its cells' widths are measured along.
   bool fixed;                     ///< "In fixed mode" (CSS Tables 3).
   bool percentage;                ///< The table's `width` is a percentage, or a calculation with one.
-  GLAY_Unit spacing, row_spacing; ///< `border-spacing` between columns and between rows.
+  GLAY_Unit spacing, row_spacing; ///< `border-spacing` between columns and between rows; 0 in the collapsed model.
+  bool collapsed;                 ///< `border-collapse: collapse`.
+  GLAY_TableCollapsed borders;    ///< In that model: the borders of its cells and its own, and the pieces to paint.
   GLAY_TableBoxes boxes;
   GLAY_TableGrid grid;
   GLAY_TableCellWidth * cells;    ///< By cell. The contents are the caller's to fill in, content box.
@@ -133,6 +136,22 @@ GLAY_TableCellAlign glay__table_cell_align(const GLAY_FlowProps * props, const G
     box is the whole of it: none of them has padding or borders. */
 GLAY_Result glay__table_set_transforms(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error);
+
+/** Resolve the borders of a table in the collapsed model into `columns->borders`, once its boxes and slots are known
+    (table_border_boxes.c). ::GLAY_ERR_LIMIT for more pieces than `max_table_cells`. */
+GLAY_Result glay__table_borders_read(const GLAY_Allocator * allocator, const GLAY_FlowProps * props, const GLAY_Box * grid,
+    const GLAY_Limits * limits, GLAY_TableColumns * columns, bool * clamped, GLAY_Error * error);
+
+/** What to give cell `cell` as GLAY_ConstraintSpace::cell_borders, measured or laid out. */
+GLAY_CellBorders glay__table_cell_borders(const GLAY_TableColumns * columns, size_t cell);
+
+/** In the collapsed model, put the table's halves of its edges in the place of its style's borders, and no padding. */
+void glay__table_take_edges(const GLAY_TableColumns * columns, GLAY_Edges * padding, GLAY_Edges * border);
+
+/** The record of a table in the collapsed model for the fragment of its grid (glay__fragment_builder_set_table(), which
+    takes it), once its columns are placed and its rows are `rows`, in the grid's border box; NULL in the separated model. */
+GLAY_Result glay__table_record(const GLAY_Allocator * allocator, const GLAY_TableColumns * columns, const GLAY_Box * grid,
+    const GLAY_TableTrack * rows, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error);
 
 /** The wrapper's step (table_wrap.c). */
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

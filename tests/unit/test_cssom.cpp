@@ -58,6 +58,28 @@ TEST(Cssom, SizesAreTheBoxBoxSizingNames) {
   EXPECT_EQ(d.read("#a", "margin-inline-start"), "305px");
 }
 
+// The used borders of a cell in the collapsed model are its halves of those around it, and not its style's.
+TEST(Cssom, TheContentBoxOfACellIsInsideItsHalvesOfTheBorders) {
+  Doc d("<table><tr><td id=a><div></div></td><td id=b><div></div></td></tr></table>",
+      "table{border-collapse:collapse} td{padding:0 1px} div{width:30px;height:10px} #a{border:10px solid} #b{border:20px solid}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "width"), "30px");
+  EXPECT_EQ(d.read("#b", "width"), "30px");
+  EXPECT_EQ(d.read("#b", "height"), "10px");
+}
+
+// The table's too. Its padding takes no room, and is answered as it was computed. (Both browsers, but that Chromium takes the
+// padding off the size all the same.)
+TEST(Cssom, TheContentBoxOfATableIsInsideItsHalvesOfTheBorders) {
+  Doc d("<table id=t><tr><td id=a><div></div></td><td id=b><div></div></td></tr></table>"
+        "<table id=u><tr><td><div></div></td></tr></table>",
+      "table{border-collapse:collapse;box-sizing:content-box;padding:10px;border:8px solid} td{padding:0 1px;height:10px}"
+      "div{width:30px;height:10px} #a{border:20px solid} #u{width:200px;height:90px}");
+  d.lay();
+  EXPECT_EQ(d.read("#t", "width") + " " + d.read("#t", "height") + " " + d.read("#t", "padding-left"), "98px 30px 10px");
+  EXPECT_EQ(d.read("#u", "width") + " " + d.read("#u", "height") + " " + d.read("#u", "padding-top"), "200px 90px 10px");
+}
+
 TEST(Cssom, AScrollbarsGutterIsNotPartOfTheContentBox) {
   Doc d("<div id=a></div>", "#a{width:100px;height:80px;overflow:scroll}");
   d.env.scrollbar_thickness = U(15);

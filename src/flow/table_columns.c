@@ -162,17 +162,21 @@ static GLAY_Result read_size(const GLAY_FlowProps * props, const GLAY_Box * box,
 
 /* A cell, but for its contents. Percentages of its padding count as 0 in its measures. */
 static GLAY_Result read_cell(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    GLAY_TableCellWidth * out, bool * clamped, GLAY_Error * error) {
+    const GLAY_CellBorders * borders, GLAY_TableCellWidth * out, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Result r;
   if (glay_box_anonymous(box)) {
     out->size = automatic_size();
+    memset(&border, 0, sizeof border);
+    glay__take_cell_borders(borders, flow, &border);
+    out->offsets = glay_unit_add(border.inline_start, border.inline_end, clamped);
     return GLAY_OK;
   }
   if ((r = glay__read_padding_border(props, style_of(box), flow, glay_unit_zero(), &padding, &border, clamped, error)) !=
       GLAY_OK) {
     return r;
   }
+  glay__take_cell_borders(borders, flow, &border);
   out->offsets = glay_unit_add(glay_unit_add(padding.inline_start, padding.inline_end, clamped),
       glay_unit_add(border.inline_start, border.inline_end, clamped), clamped);
   out->border_box = glay__border_box(props, style_of(box));
@@ -186,13 +190,17 @@ static GLAY_Result read_cell(const GLAY_FlowProps * props, const GLAY_Box * box,
   return read_size(props, box, flow, out->border_box ? out->offsets : glay_unit_zero(), &out->size, clamped, error);
 }
 
-/* `border-spacing`: one length, or the horizontal one and the vertical one; of a vertical table, whose inline axis the
-   first is of all the same (both browsers). */
+/* The border model and `border-spacing`: one length, or the horizontal one and the vertical one; of a vertical table, whose
+   inline axis the first is of all the same (both browsers). */
 static GLAY_Result read_spacing(const GLAY_FlowProps * props, const GLAY_Box * grid, GLAY_TableColumns * out, bool * clamped,
     GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = style_of(grid);
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->border_spacing);
   GLAY_Unit * const to[2] = {&out->spacing, &out->row_spacing};
+  out->collapsed = glay__is_keyword(gmark_css_computed_root(style, props->border_collapse), "collapse");
+  if (out->collapsed) {
+    return GLAY_OK; /* There is no spacing in this model (CSS 2, 17.6.2). */
+  }
   const bool two = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count > 1;
   for (size_t i = 0; v && i < 2; i++) {
     GLAY_LengthKind kind;
@@ -267,12 +275,16 @@ GLAY_Result glay__table_columns_read(const GLAY_Allocator * a, const GLAY_FlowPr
       GLAY_OK) {
     return r;
   }
+  if (out->collapsed && (r = glay__table_borders_read(a, props, grid, limits, out, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if (b->cell_count && !(out->cells = (GLAY_TableCellWidth *)a->calloc_fn(a->ctx, b->cell_count, sizeof *out->cells))) {
     return oom(error);
   }
   const size_t read = !out->fixed ? b->cell_count : out->grid.rows ? out->grid.first_cell[1] : 0;
   for (size_t i = 0; i < read; i++) {
-    if ((r = read_cell(props, b->cells[i], &out->flow, &out->cells[i], clamped, error)) != GLAY_OK) {
+    const GLAY_CellBorders borders = glay__table_cell_borders(out, i);
+    if ((r = read_cell(props, b->cells[i], &out->flow, &borders, &out->cells[i], clamped, error)) != GLAY_OK) {
       return r;
     }
     steps += out->grid.areas[i].columns > 1 ? out->grid.areas[i].columns : 0;
@@ -297,6 +309,7 @@ void glay__table_columns_free(const GLAY_Allocator * a, GLAY_TableColumns * c) {
       a->free_fn(a->ctx, taken[i]);
     }
   }
+  glay__table_collapsed_free(a, &c->borders);
   glay__table_grid_free(a, &c->grid);
   glay__table_boxes_free(a, &c->boxes);
   memset(c, 0, sizeof *c);

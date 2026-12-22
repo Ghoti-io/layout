@@ -41,8 +41,9 @@ extern "C" {
  * @brief A stretch of a collapsed border (CSS 2, 17.6.2): the winner of the conflict along one edge of the grid.
  *
  * Its color and style are those of `side` of `box`; it runs along that side, and its width is the rectangle's extent
- * across it. No two of a table's pieces overlap and no corner between them is open: where borders cross, the crossing is
- * part of the piece that would win a conflict.
+ * across it. Where borders cross, the crossing is part of the piece that would win a conflict, so no corner between a table's
+ * pieces is open. Only where a row or a column is narrower than the borders on its two sides leave room for may one be, or two
+ * pieces overlap: the later is over the earlier.
  */
 typedef struct GLAY_TableBorderPiece {
   GLAY_LogicalRect rect; ///< In the fragment's border box and flow. Half of a border at the table's edge lies in it.
@@ -63,6 +64,10 @@ typedef struct GLAY_FragmentTable {
   bool collapsed; ///< Of the grid: `border-collapse` is `collapse`. A table without any border has this and no piece.
   /** Of a cell: `empty-cells: hide` keeps its background and borders from being drawn (CSS 2, 17.6.1.1). */
   bool hidden_cell;
+  /** Of the grid and of a cell in the collapsed model: the used widths of its borders, by ::GMARK_CSS_Side, which are its
+      halves of the pieces and not those of its style. Its padding box begins inside them. */
+  bool has_border;
+  GLAY_Unit border[4];
 } GLAY_FragmentTable;
 
 /** @brief The table record of `fragment`; NULL where it is no table's, or has nothing to say. Valid while the fragment is. */

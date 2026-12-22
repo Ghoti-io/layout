@@ -154,6 +154,7 @@ typedef struct BlockLocal {
   bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
   GLAY_Intrinsic child_sizes;
   GLAY_Unit child_automatic; /* and a table's preferred size where its width is `auto` */
+  GLAY_TableEdges child_edges; /* and its borders in the collapsed model */
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
   bool flex_sum;           /* measuring a flex container whose main axis is its inline axis: contributions are summed (9.9) */
   bool flex_wrap;          /* and it wraps: its min-content is its largest min-content contribution */

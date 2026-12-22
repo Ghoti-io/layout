@@ -145,7 +145,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
     }
   }
   if (table) {
-    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
     needs = !l->child_sized;
     if (!needs && (r = glay__table_contribution(props, l->child, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block,
                        glay__block_child_joined(l), &sizes, &c,
@@ -422,6 +422,9 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   if (l->data->anonymous && !l->cell) {
     glay_deps_exact(&deps, GLAY_FIELD_CELL_LENGTH, glay_unit_zero());
+  }
+  if (glay__box_table(glay_step_box(step))->part == GLAY_TABLE_BOX_CELL) {
+    glay_deps_exact(&deps, GLAY_FIELD_CELL_BORDERS, glay_unit_zero());
   }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
@@ -768,6 +771,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
     l->child_automatic = glay__measure_result_table_automatic(res);
+    l->child_edges = glay__measure_result_table_edges(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);
   }

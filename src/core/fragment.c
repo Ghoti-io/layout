@@ -2344,6 +2344,7 @@ struct GLAY_MeasureResult {
   Key key;
   GLAY_SubgridAsks * asks; /* what a subgrid's items ask of the parent's tracks */
   GLAY_Unit table_automatic; /* a table's preferred size under `width: auto` */
+  GLAY_TableEdges table_edges;
 };
 
 GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Unit min_content,
@@ -2391,6 +2392,14 @@ void glay__measure_result_set_table_automatic(GLAY_MeasureResult * result, GLAY_
 
 GLAY_Unit glay__measure_result_table_automatic(const GLAY_MeasureResult * result) {
   return result->table_automatic;
+}
+
+void glay__measure_result_set_table_edges(GLAY_MeasureResult * result, GLAY_TableEdges edges) {
+  result->table_edges = edges;
+}
+
+GLAY_TableEdges glay__measure_result_table_edges(const GLAY_MeasureResult * result) {
+  return result->table_edges;
 }
 
 GLAY_MeasureResult * glay_measure_result_ref(GLAY_MeasureResult * result) {

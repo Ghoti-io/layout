@@ -167,7 +167,7 @@ GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY
     basis.value = available;
   }
   if (table) {
-    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
     return glay__table_inline_size(props, l->child, &cf, cb_inline, &basis, cb_inline, cb_inline, glay__block_child_joined(l),
         available, false, &sizes, own_inline, &l->clamped, error);
   }
@@ -473,7 +473,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
   if (table) {
     /* A stretch that applies fills this box, as an `auto` width of another box does. */
-    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
     if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, percent_block, &l->child_available_block,
              glay__block_child_joined(l), l->content_inline, justify_at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped,
              error)) != GLAY_OK) {
