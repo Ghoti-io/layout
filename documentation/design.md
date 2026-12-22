@@ -767,10 +767,9 @@ reads a clock to judge by. `make check-work`, a gate of `make test`, holds the
 work of a deep or long page to that of a smaller one: it links five of the test
 programs to a library that counts its basic blocks as they run
 (`-fsanitize-coverage=trace-pc`), so that a walk over all of a box's ancestors
-or siblings fails on any machine. It does not see into the other libraries, only
-how often they are called. Two such walks are there and are allowed for in
-the tests: each text asks the elements around it for its language, and the boxes
-around it for their decorations.
+or siblings fails on any machine. The bound is the growth of the page and a
+twentieth. It does not see into the other libraries, only how often they are
+called.
 
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.

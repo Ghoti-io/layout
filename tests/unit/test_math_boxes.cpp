@@ -363,8 +363,7 @@ TEST(MathBoxes, ADeepFormulaTakesNoStack) {
   }
 }
 
-// Eight times the formula is eight times the work, deep or long. The text of each `mtext` asks the elements around it for
-// the language it is in, one after another, which is 3 parts in 11 where 1200 elements are around it.
+// Eight times the formula is eight times the work, deep or long.
 TEST(MathBoxes, WorkGrowsAsTheFormulaDoes) {
   for (const std::vector<const char *> & names : {std::vector<const char *>{"mrow"}, {"mtext"}, {"mtext", "math"}}) {
     Work took[2];
@@ -373,7 +372,7 @@ TEST(MathBoxes, WorkGrowsAsTheFormulaDoes) {
       nest(p, names, i ? 1200 : 150);
       took[i] = glay_test_work(Context(p), viewport(800, 600));
     }
-    glay_test_expect_linear(took[0], took[1], 8, std::string(names[0]) + (names.size() > 1 ? " and math" : ""), names.size() > 1 ? 11.2 : 0);
+    glay_test_expect_linear(took[0], took[1], 8, std::string(names[0]) + (names.size() > 1 ? " and math" : ""));
   }
   Work took[2];
   for (int i = 0; i < 2; i++) {

@@ -532,12 +532,10 @@ TEST(MathScriptBoxes, AnEditedFormulaIsLaidOutAsFromScratch) {
 }
 
 // However deep scripts and limits are nested, a box is laid out at most twice, and a formula of twice the depth takes
-// twice the work, and what its texts ask of all that is around them.
+// twice the work.
 TEST(MathScriptBoxes, ABoxIsLaidOutTwiceAtMostAtAnyDepth) {
   enum { BRACES, BASES, TALL, SCRIPTS, MIXED, MULTI, SHAPES };
   const char * const brace = "\xE2\x8F\x9E";
-  // Each text asks the elements around it for its language, and the boxes for their decorations: 400 to 800 of them here.
-  const double kMost[SHAPES] = {2.32, 2.64, 2.63, 0, 2.43, 2.75};
   for (int shape = 0; shape < SHAPES; shape++) {
     Work took[2];
     for (int i = 0; i < 2; i++) {
@@ -581,7 +579,7 @@ TEST(MathScriptBoxes, ABoxIsLaidOutTwiceAtMostAtAnyDepth) {
       EXPECT_LE(took[i].layouts, 2 * boxes + 10) << shape << " of " << n;
       EXPECT_LE(took[i].measures, 2 * boxes + 10) << shape << " of " << n;
     }
-    glay_test_expect_linear(took[0], took[1], 2, "shape " + std::to_string(shape), kMost[shape]);
+    glay_test_expect_linear(took[0], took[1], 2, "shape " + std::to_string(shape));
   }
 }
 

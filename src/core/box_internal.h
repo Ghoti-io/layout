@@ -104,6 +104,8 @@ typedef struct GLAY_AncestorMemo {
   const GLAY_Box * named;   ///< The nearest box, itself or around it, with an `anchor-name`; NULL: none.
   uint64_t scope_epoch;     ///< The tree's epoch `scope` was found in.
   const GLAY_Box * scope;   ///< The nearest box, itself or around it, with an `anchor-scope`; NULL: none.
+  uint64_t decorated_epoch; ///< The tree's epoch `decorated` was found in.
+  const GLAY_Box * decorated; ///< The nearest box, itself or around it, that a decoration reaches it from; NULL: none.
 } GLAY_AncestorMemo;
 
 GLAY_AncestorMemo * glay__box_memo(const GLAY_Box * box);

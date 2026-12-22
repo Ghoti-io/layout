@@ -322,11 +322,10 @@ struct Work {
 Work glay_test_work(const Context & cx, const GLAY_Environment & env, bool paint = false);
 
 /**
- * Expects that `times` the input took no more than `times` the layouts and measures, and no more than `most` times the
- * blocks (0: `times`, and a twentieth over). What does not grow with the input makes it less. A test that gives `most`
- * says what grows faster.
+ * Expects that `times` the input took no more than `times` the layouts and measures, and no more than 1.05
+ * times `times` the blocks. What does not grow with the input makes it less.
  */
-void glay_test_expect_linear(const Work & small, const Work & large, unsigned times, const std::string & what, double most = 0);
+void glay_test_expect_linear(const Work & small, const Work & large, unsigned times, const std::string & what);
 
 // A box's border box in the initial containing block, physical, in 1/64 px: {x, y, width, height}.
 struct Rect {

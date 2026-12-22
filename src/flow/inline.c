@@ -2590,10 +2590,44 @@ static GLAY_Result deco_add(const GLAY_Allocator * a, Holder * h, size_t * total
   return GLAY_OK;
 }
 
+/* Whether no box round `k` decorates what is in it (CSS Text Decoration 4, 2.1). */
+static bool decorations_end(const GLAY_InlineEnv * env, const GLAY_Box * k) {
+  return glay__inline_atomic(env, k) || glay__box_out_of_flow(k);
+}
+
+/* The nearest of `box` and the boxes round it that decorates what is in it; NULL for none. Each box the walk passes keeps
+   the answer, so that asking from every text of a deep page walks it once. */
+static const GLAY_Box * decorating(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * x, * found = NULL;
+  const uint64_t epoch = glay__box_epoch(box);
+  for (x = box; x; x = glay_box_parent(x)) {
+    const GLAY_AncestorMemo * m = glay__box_memo(x);
+    if (m->decorated_epoch == epoch) {
+      found = m->decorated;
+      break;
+    }
+    if (!glay_box_anonymous(x) && !glay__inline_text(env, x) && glay__inline_decorates(env, (const GMARK_CSS_Computed_Style *)glay_box_style(x))) {
+      found = x;
+      break;
+    }
+    if (decorations_end(env, x)) {
+      x = glay_box_parent(x);
+      break;
+    }
+  }
+  for (const GLAY_Box * y = box; y && y != x; y = glay_box_parent(y)) {
+    GLAY_AncestorMemo * m = glay__box_memo(y);
+    m->decorated_epoch = epoch;
+    m->decorated = found;
+  }
+  return found;
+}
+
 static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
   const GLAY_Allocator * a = b->a;
+  const bool each = b->first && b->first->decorates;
   size_t total = 0, cap = 0;
   if (!(h->deco_start = (size_t *)a->calloc_fn(a->ctx, b->count + 2, sizeof *h->deco_start))) {
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory recording decorations", NULL);
@@ -2605,7 +2639,8 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
     if (k && !b->info[i].own) {
       k = glay_box_parent(k);
     }
-    for (; k; k = glay_box_parent(k)) {
+    /* A ::first-line that decorates is met at a box of its own, so there every box is looked at. */
+    for (; k && (each || (k = decorating(b->env, k)) != NULL); k = glay_box_parent(k)) {
       const GMARK_CSS_Computed_Style * ks = (const GMARK_CSS_Computed_Style *)glay_box_style(k);
       GLAY_InlineDecoration d;
       if (b->first && b->first->decorates && k == b->first->inner) {
@@ -2626,8 +2661,8 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
           return r;
         }
       }
-      if (glay__inline_atomic(b->env, k) || glay__box_out_of_flow(k)) {
-        break; /* decorations propagate to neither (CSS Text Decoration 4, 2.1) */
+      if (decorations_end(b->env, k)) {
+        break;
       }
     }
   }

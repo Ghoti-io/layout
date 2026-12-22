@@ -488,7 +488,7 @@ TEST(MathOperators, AnOperatorIsStretchedTwiceAtMost) {
       EXPECT_LE(took[i].layouts, 2 * boxes + 10) << shape << " of " << n;
       EXPECT_LE(took[i].measures, 2 * boxes + 10) << shape << " of " << n;
     }
-    glay_test_expect_linear(took[0], took[1], 2, "shape " + std::to_string(shape), shape == FENCES ? 2.2 : 0);
+    glay_test_expect_linear(took[0], took[1], 2, "shape " + std::to_string(shape));
   }
 }
 

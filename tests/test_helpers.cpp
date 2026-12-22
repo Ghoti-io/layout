@@ -57,10 +57,10 @@ Work glay_test_work(const Context & cx, const GLAY_Environment & env, bool paint
   return w;
 }
 
-void glay_test_expect_linear(const Work & small, const Work & large, unsigned times, const std::string & what, double most) {
+void glay_test_expect_linear(const Work & small, const Work & large, unsigned times, const std::string & what) {
   EXPECT_LE(large.layouts, times * small.layouts) << what;
   EXPECT_LE(large.measures, times * small.measures) << what;
-  EXPECT_LE(static_cast<double>(large.blocks), (most > 0 ? most : 1.05 * times) * static_cast<double>(small.blocks)) << what;
+  EXPECT_LE(static_cast<double>(large.blocks), 1.05 * times * static_cast<double>(small.blocks)) << what;
   // `make check-work` asks for the count, so there it may not be missing.
   if (std::getenv("GLAY_TEST_WORK")) {
     EXPECT_GT(small.blocks, 0u) << what << ": the library does not count its blocks";
