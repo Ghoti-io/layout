@@ -556,7 +556,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Highlight pseudo-elements (`::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::highlight()`) | 5 | the ranges are the caller's; layout answers the style (`highlight_style`) and maps a range to bytes of a line (§12, "The text accessor for painting") |
 | Used color scheme, forced colors, `print-color-adjust`, `accent-color` passed to the caller's form controls | 5 | forced colors' cascade is markup's |
 | Effects: shadows, opacity, filters and backdrop filters, masks, clip paths, blending and isolation, transforms and 3D rendering contexts, `dynamic-range-limit` | 5b | |
-| Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | with flex and grid (6) and multi-column (7.PT3) |
+| Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | drawn between flex and grid items (6); between columns with multi-column (7.PT3) |
 | Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
 | Floats' painting phase, floats in `background-clip: text` | 7.PT1 |
 | Fragments of one box: `box-decoration-break`, clips and effects, the `::first-line` background | 7.PT3 |

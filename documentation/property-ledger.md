@@ -25,14 +25,14 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | of those, unscheduled (`?`, needs a ruling) | 0 |
 
 Until a property is implemented, a style that gives it a value other than its initial one is refused by
-name (`GLAY_ERR_UNSUPPORTED`).
+name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the property it names.
 
 | Property | Module | Class | Steps | Paint | State | Length | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `--*` | css-variables-1 (supplement) | none | - | - |  |  | custom properties are substituted by markup |
-| `-webkit-align-content` | compat | layout | 3,4,6 | - | refused |  | alias of `align-content`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `-webkit-align-items` | compat | layout | 3,4,6 | - | refused |  | alias of `align-items`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
-| `-webkit-align-self` | compat | layout | 3,4,6 | - | refused |  | alias of `align-self`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `-webkit-align-content` | compat | layout | 3,4,6 | - | as `align-content` |  | alias of `align-content`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `-webkit-align-items` | compat | layout | 3,4,6 | - | as `align-items` |  | alias of `align-items`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `-webkit-align-self` | compat | layout | 3,4,6 | - | as `align-self` |  | alias of `align-self`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `-webkit-animation` | compat | shorthand | - | - |  | yes | alias of `animation`. an alias of a shorthand markup expands |
 | `-webkit-animation-delay` | compat | shorthand | - | - |  |  | alias of `animation-delay`. an alias of a shorthand markup expands |
 | `-webkit-animation-direction` | compat | none | - | - |  |  | alias of `animation-direction`. animation; markup gives the computed style at a moment |
@@ -42,16 +42,16 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-animation-name` | compat | none | - | - |  |  | alias of `animation-name`. animation; markup gives the computed style at a moment |
 | `-webkit-animation-play-state` | compat | none | - | - |  |  | alias of `animation-play-state`. animation; markup gives the computed style at a moment |
 | `-webkit-animation-timing-function` | compat | none | - | - |  | yes | alias of `animation-timing-function`. animation; markup gives the computed style at a moment |
-| `-webkit-appearance` | css-ui | layout | 3 | 5 | refused |  | alias of `appearance`. none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
-| `-webkit-backface-visibility` | compat | layout | 4 | 5b | refused |  | alias of `backface-visibility`. hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's |
+| `-webkit-appearance` | css-ui | layout | 3 | 5 | as `appearance` |  | alias of `appearance`. none turns a form control into an ordinary box; a native appearance is the caller's replaced content |
+| `-webkit-backface-visibility` | compat | layout | 4 | 5b | as `backface-visibility` |  | alias of `backface-visibility`. hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's |
 | `-webkit-background-clip` | compat | paint | - | 5 |  |  | alias of `background-clip`. |
 | `-webkit-background-origin` | compat | paint | - | 5 |  |  | alias of `background-origin`. |
 | `-webkit-background-size` | compat | paint | - | 5 |  | yes | alias of `background-size`. |
-| `-webkit-border-bottom-left-radius` | compat | layout | 3,7.F6 | 5 | refused | yes | alias of `border-bottom-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
-| `-webkit-border-bottom-right-radius` | compat | layout | 3,7.F6 | 5 | refused | yes | alias of `border-bottom-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
+| `-webkit-border-bottom-left-radius` | compat | layout | 3,7.F6 | 5 | as `border-bottom-left-radius` | yes | alias of `border-bottom-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
+| `-webkit-border-bottom-right-radius` | compat | layout | 3,7.F6 | 5 | as `border-bottom-right-radius` | yes | alias of `border-bottom-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `-webkit-border-radius` | compat | shorthand | - | - |  | yes | alias of `border-radius`. an alias of a shorthand markup expands |
-| `-webkit-border-top-left-radius` | compat | layout | 3,7.F6 | 5 | refused | yes | alias of `border-top-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
-| `-webkit-border-top-right-radius` | compat | layout | 3,7.F6 | 5 | refused | yes | alias of `border-top-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
+| `-webkit-border-top-left-radius` | compat | layout | 3,7.F6 | 5 | as `border-top-left-radius` | yes | alias of `border-top-left-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
+| `-webkit-border-top-right-radius` | compat | layout | 3,7.F6 | 5 | as `border-top-right-radius` | yes | alias of `border-top-right-radius`. a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `-webkit-box-align` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-direction` | not in the pin; as Chromium 156 and Firefox 158 take it (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | -webkit-box-direction, which the pin does not name; markup takes it as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-flex` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
@@ -59,42 +59,42 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `-webkit-box-orient` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 3,6 | - | implemented (not-a-length, not-a-length) |  | also read for line clamp at step 3: a vertical legacy box that clamps applies continue: -webkit-legacy (markup's gmark_css_computed_is_vertical_webkit_box()) |
 | `-webkit-box-pack` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-shadow` | compat | shorthand | - | - |  | yes | alias of `box-shadow`. an alias of a shorthand markup expands |
-| `-webkit-box-sizing` | compat | layout | 3 | - | refused |  | alias of `box-sizing`. |
-| `-webkit-filter` | compat | layout | 4 | 5b | refused |  | alias of `filter`. a containing block and a stacking context; drawing is layout-paint's |
+| `-webkit-box-sizing` | compat | layout | 3 | - | as `box-sizing` |  | alias of `box-sizing`. |
+| `-webkit-filter` | compat | layout | 4 | 5b | as `filter` |  | alias of `filter`. a containing block and a stacking context; drawing is layout-paint's |
 | `-webkit-flex` | compat | shorthand | - | - |  | yes | alias of `flex`. an alias of a shorthand markup expands |
-| `-webkit-flex-basis` | compat | layout | 6 | - | refused | yes | alias of `flex-basis`. |
-| `-webkit-flex-direction` | compat | layout | 6 | - | refused |  | alias of `flex-direction`. |
+| `-webkit-flex-basis` | compat | layout | 6 | - | as `flex-basis` | yes | alias of `flex-basis`. |
+| `-webkit-flex-direction` | compat | layout | 6 | - | as `flex-direction` |  | alias of `flex-direction`. |
 | `-webkit-flex-flow` | compat | shorthand | - | - |  |  | alias of `flex-flow`. an alias of a shorthand markup expands |
-| `-webkit-flex-grow` | compat | layout | 6 | - | refused |  | alias of `flex-grow`. |
-| `-webkit-flex-shrink` | compat | layout | 6 | - | refused |  | alias of `flex-shrink`. |
-| `-webkit-flex-wrap` | compat | layout | 6 | - | refused |  | alias of `flex-wrap`. |
-| `-webkit-justify-content` | compat | layout | 3,4,6 | - | refused |  | alias of `justify-content`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
+| `-webkit-flex-grow` | compat | layout | 6 | - | as `flex-grow` |  | alias of `flex-grow`. |
+| `-webkit-flex-shrink` | compat | layout | 6 | - | as `flex-shrink` |  | alias of `flex-shrink`. |
+| `-webkit-flex-wrap` | compat | layout | 6 | - | as `flex-wrap` |  | alias of `flex-wrap`. |
+| `-webkit-justify-content` | compat | layout | 3,4,6 | - | as `justify-content` |  | alias of `justify-content`. block alignment (3), the alignment of an absolutely positioned box (4), flex and grid (6) |
 | `-webkit-line-clamp` | css-overflow-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `-webkit-mask` | compat | shorthand | - | - |  | yes | alias of `mask`. an alias of a shorthand markup expands |
 | `-webkit-mask-box-image` | compat | shorthand | - | - |  | yes | alias of `mask-border`. an alias of a shorthand markup expands |
 | `-webkit-mask-box-image-outset` | compat | paint | - | 5b |  | yes | alias of `mask-border-outset`. |
 | `-webkit-mask-box-image-repeat` | compat | paint | - | 5b |  |  | alias of `mask-border-repeat`. |
 | `-webkit-mask-box-image-slice` | compat | paint | - | 5b |  | yes | alias of `mask-border-slice`. |
-| `-webkit-mask-box-image-source` | compat | layout | 4 | 5b | refused | yes | alias of `mask-border-source`. a stacking context; masking is layout-paint's |
+| `-webkit-mask-box-image-source` | compat | layout | 4 | 5b | as `mask-border-source` | yes | alias of `mask-border-source`. a stacking context; masking is layout-paint's |
 | `-webkit-mask-box-image-width` | compat | paint | - | 5b |  | yes | alias of `mask-border-width`. |
 | `-webkit-mask-clip` | compat | paint | - | 5b |  |  | alias of `mask-clip`. |
 | `-webkit-mask-composite` | compat | paint | - | 5b |  |  | alias of `mask-composite`. |
-| `-webkit-mask-image` | compat | layout | 4 | 5b | refused | yes | alias of `mask-image`. a stacking context; masking is layout-paint's |
+| `-webkit-mask-image` | compat | layout | 4 | 5b | as `mask-image` | yes | alias of `mask-image`. a stacking context; masking is layout-paint's |
 | `-webkit-mask-origin` | compat | paint | - | 5b |  |  | alias of `mask-origin`. |
 | `-webkit-mask-position` | compat | paint | - | 5b |  | yes | alias of `mask-position`. |
 | `-webkit-mask-repeat` | compat | paint | - | 5b |  |  | alias of `mask-repeat`. |
 | `-webkit-mask-size` | compat | paint | - | 5b |  | yes | alias of `mask-size`. |
-| `-webkit-order` | compat | layout | 6 | - | refused |  | alias of `order`. |
-| `-webkit-perspective` | compat | layout | 3,4 | 5b | refused | yes | alias of `perspective`. as css-transforms |
-| `-webkit-perspective-origin` | compat | layout | 3,4 | 5b | refused | yes | alias of `perspective-origin`. as css-transforms |
+| `-webkit-order` | compat | layout | 6 | - | as `order` |  | alias of `order`. |
+| `-webkit-perspective` | compat | layout | 3,4 | 5b | as `perspective` | yes | alias of `perspective`. as css-transforms |
+| `-webkit-perspective-origin` | compat | layout | 3,4 | 5b | as `perspective-origin` | yes | alias of `perspective-origin`. as css-transforms |
 | `-webkit-text-fill-color` | compat | paint | - | 5 |  | yes |  |
 | `-webkit-text-size-adjust` | compat | none | - | - |  | yes | alias of `text-size-adjust`. adjusts the computed font size, which is markup's |
 | `-webkit-text-stroke` | compat | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `-webkit-text-stroke-color` | compat | paint | - | 5b |  | yes |  |
 | `-webkit-text-stroke-width` | compat | paint | - | 5b |  | yes |  |
-| `-webkit-transform` | compat | layout | 3,4 | 5b | refused | yes | alias of `transform`. a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
-| `-webkit-transform-origin` | compat | layout | 3,4 | 5b | refused | yes | alias of `transform-origin`. a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
-| `-webkit-transform-style` | compat | layout | 3,4 | 5b | refused |  | alias of `transform-style`. as css-transforms |
+| `-webkit-transform` | compat | layout | 3,4 | 5b | as `transform` | yes | alias of `transform`. a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
+| `-webkit-transform-origin` | compat | layout | 3,4 | 5b | as `transform-origin` | yes | alias of `transform-origin`. a transform extends scrollable overflow (3) and establishes a containing block and a stacking context (4) |
+| `-webkit-transform-style` | compat | layout | 3,4 | 5b | as `transform-style` |  | alias of `transform-style`. as css-transforms |
 | `-webkit-transition` | compat | shorthand | - | - |  | yes | alias of `transition`. an alias of a shorthand markup expands |
 | `-webkit-transition-delay` | compat | none | - | - |  |  | alias of `transition-delay`. animation; markup gives the computed style at a moment |
 | `-webkit-transition-duration` | compat | none | - | - |  |  | alias of `transition-duration`. animation; markup gives the computed style at a moment |
@@ -398,7 +398,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `font-palette` | css-fonts | paint | - | 5 |  | yes | color glyphs are drawn in the chosen palette; a palette changes no advance |
 | `font-size` | css-fonts | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `font-size-adjust` | css-fonts-5 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `font-stretch` | css-fonts | inline | 3 | - | refused | yes | alias of `font-width`. |
+| `font-stretch` | css-fonts | inline | 3 | - | as `font-width` | yes | alias of `font-width`. |
 | `font-style` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-synthesis` | css-fonts | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `font-synthesis-position` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -429,12 +429,12 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `grid-auto-rows` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
 | `grid-column` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `grid-column-end` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `grid-column-gap` | css-gaps | layout | 6,7.M1 | - | refused | yes | alias of `column-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
+| `grid-column-gap` | css-gaps | layout | 6,7.M1 | - | as `column-gap` | yes | alias of `column-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
 | `grid-column-start` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-gap` | css-gaps | shorthand | - | - |  | yes | alias of `gap`. an alias of a shorthand markup expands |
 | `grid-row` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `grid-row-end` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
-| `grid-row-gap` | css-gaps | layout | 6,7.M1 | - | refused | yes | alias of `row-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
+| `grid-row-gap` | css-gaps | layout | 6,7.M1 | - | as `row-gap` | yes | alias of `row-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
 | `grid-row-start` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-template` | css-grid | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `grid-template-areas` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -842,7 +842,7 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `word-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `word-space-transform` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `word-spacing` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `word-wrap` | css-text-4 | inline | 3 | - | refused |  | alias of `overflow-wrap`. |
+| `word-wrap` | css-text-4 | inline | 3 | - | as `overflow-wrap` |  | alias of `overflow-wrap`. |
 | `wrap-after` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `wrap-before` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `wrap-flow` | css-exclusions | layout | 7.Z3 | - | refused |  |  |

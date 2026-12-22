@@ -303,13 +303,14 @@ def render_md(entries, modules, spec_count):
         "| of those, unscheduled (`?`, needs a ruling) | %d |" % sum(1 for m in modules if m["steps"] == "?"),
         "",
         "Until a property is implemented, a style that gives it a value other than its initial one is refused by",
-        "name (`GLAY_ERR_UNSUPPORTED`).",
+        "name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the property it names.",
         "",
         "| Property | Module | Class | Steps | Paint | State | Length | Note |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for e in entries:
-        state = "implemented (%s, %s)" % (e["saturation"], e["rounding"]) if e["implemented"] else (
+        # A computed style never holds an alias: markup sets the property it names, whose row says what becomes of it.
+        state = "as `%s`" % e["alias_of"] if e["alias_of"] and e["role"] in ("layout", "inline") else "implemented (%s, %s)" % (e["saturation"], e["rounding"]) if e["implemented"] else (
             "unscheduled" if e["steps"] == "?" else "out of scope" if e["steps"] == "out" else (
                 "refused" if e["role"] in ("layout", "inline") else ""))
         note = e["note"] or ""
