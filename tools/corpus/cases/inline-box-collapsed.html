@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-box-collapsed</title>
+<meta name="spec" content="css-text-3 4.1; css2 9.4.2">
+<meta name="assert" content="An inline box that holds nothing but white space collapsed at a soft wrap, in a row and in a column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 60px; }
+.t { width: 50px; height: 50px; }
+.r { writing-mode: vertical-rl; }
+.l { writing-mode: vertical-lr; }
+</style>
+<div class="w"><div id=n1 class="t h">XX <b id=n2> </b> XX</div></div>
+<div class="w"><div id=n3 class="t h">XX <b id=n4> </b>XX</div></div>
+<div class="w"><div id=n5 class="t h">XX<b id=n6> </b>XX</div></div>
+<div class="w"><div id=n7 class="t h">XX<b id=n8> </b> XX</div></div>
+<div class="w"><div id=n9 class="t r">XX <b id=n10> </b> XX</div></div>
+<div class="w"><div id=n11 class="t r">XX <b id=n12> </b>XX</div></div>
+<div class="w"><div id=n13 class="t r">XX<b id=n14> </b>XX</div></div>
+<div class="w"><div id=n15 class="t r">XX<b id=n16> </b> XX</div></div>
+<div class="w"><div id=n17 class="t l">XX <b id=n18> </b> XX</div></div>
+<div class="w"><div id=n19 class="t l">XX <b id=n20> </b>XX</div></div>
+<div class="w"><div id=n21 class="t l">XX<b id=n22> </b>XX</div></div>
+<div class="w"><div id=n23 class="t l">XX<b id=n24> </b> XX</div></div>

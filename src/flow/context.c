@@ -941,6 +941,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
     s.measure_hits = c->retired.measure_hits;
     s.sa_dictionaries = c->inl.sa_made;
     s.container_passes = c->cq_passes;
+    s.float_steps = c->inl.float_steps;
     if (c->boxes) {
       const GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
       s.layouts += n->layouts;
@@ -1160,15 +1161,14 @@ static bool floats_beside(const GMARK_CSS_Value * value) {
   return glay__float_side(value, &flow, &side);
 }
 
-/* `clear` other than `none`: refused as `feature` (NULL: built) by `step`, a value of CSS Page Floats 3's as its own. */
+/* The values CSS Page Floats 3 adds to `clear`, refused. */
 static GLAY_Result clear_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    const char * feature, const char * step, GLAY_Error * error) {
+    GLAY_Error * error) {
   static const GMARK_CSS_Flow flow;
   unsigned sides;
-  if (!glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides)) {
-    return glay__gen_refuse(c, n, pseudo, "clear of page floats", "7.Z4", error);
-  }
-  return sides && feature ? glay__gen_refuse(c, n, pseudo, feature, step, error) : GLAY_OK;
+  return glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides)
+             ? GLAY_OK
+             : glay__gen_refuse(c, n, pseudo, "clear of page floats", "7.Z4", error);
 }
 
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
@@ -1195,7 +1195,7 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
     if (strcmp(e->name, "float") == 0) {
       return true; /* read where the box is made (element_in()): the layout that would place the float refuses it */
     }
-    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, NULL, NULL, w->error);
+    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, w->error);
     return w->status == GLAY_OK;
   }
   if (w->base) {
@@ -2180,7 +2180,7 @@ placed:
        br's own margins, borders and padding belong to no box and take no room; `block` makes an ordinary empty block
        box, as in both. */
     if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK ||
-        (r = clear_refuse(c, n, pseudo, style, "clear on a br", "7.F3", error)) != GLAY_OK) {
+        (r = clear_refuse(c, n, pseudo, style, error)) != GLAY_OK) {
       goto done;
     }
     out->makes_box = true;
@@ -3116,6 +3116,12 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
       (r = glay__gen_append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.break_mode, c->frames[fi].style, glay_box_style_version(parent),
            0, &box, error)) != GLAY_OK) {
     return r;
+  }
+  {
+    GMARK_CSS_Flow flow = glay__gen_box_flow(c, c->frames[f->block].box);
+    unsigned sides = 0;
+    (void)glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides);
+    glay__box_set_break_clear(box, sides);
   }
   return glay__box_set_text(box, "\n", 1, error);
 }

@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-balance-four</title>
+<meta name="spec" content="css2 9.5; css-text-4 6">
+<meta name="assert" content="Four words balanced, pretty and wrapped beside floats before the paragraph, at its start, in it and at its end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 120px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- balance: no float -->
+<div class="w"><div id=n5 class="t" style="text-wrap:balance"><span id=n1>XX</span> <span id=n2>XX</span> <span id=n3>XX</span> <span id=n4>XX</span></div></div>
+<!-- balance: outer float 20x20 -->
+<div class="w"><div id=n11 class="t" style="text-wrap:balance"><i id=n6 style="float:left;width:20px;height:20px;"></i><div><span id=n7>XX</span> <span id=n8>XX</span> <span id=n9>XX</span> <span id=n10>XX</span></div></div></div>
+<!-- balance: outer float 20x100 -->
+<div class="w"><div id=n17 class="t" style="text-wrap:balance"><i id=n12 style="float:left;width:20px;height:100px;"></i><div><span id=n13>XX</span> <span id=n14>XX</span> <span id=n15>XX</span> <span id=n16>XX</span></div></div></div>
+<!-- balance: outer float 20x20, 40 above -->
+<div class="w"><div id=n23 class="t" style="text-wrap:balance"><div style="height:40px"><i id=n18 style="float:left;width:20px;height:20px;"></i></div><div><span id=n19>XX</span> <span id=n20>XX</span> <span id=n21>XX</span> <span id=n22>XX</span></div></div></div>
+<!-- balance: own float first 20x20 -->
+<div class="w"><div id=n29 class="t" style="text-wrap:balance"><i id=n24 style="float:left;width:20px;height:20px;"></i><span id=n25>XX</span> <span id=n26>XX</span> <span id=n27>XX</span> <span id=n28>XX</span></div></div>
+<!-- balance: own first 20x100 -->
+<div class="w"><div id=n35 class="t" style="text-wrap:balance"><i id=n30 style="float:left;width:20px;height:100px;"></i><span id=n31>XX</span> <span id=n32>XX</span> <span id=n33>XX</span> <span id=n34>XX</span></div></div>
+<!-- balance: own after a -->
+<div class="w"><div id=n41 class="t" style="text-wrap:balance"><span id=n36>XX</span><i id=n37 style="float:left;width:20px;height:20px;"></i> <span id=n38>XX</span> <span id=n39>XX</span> <span id=n40>XX</span></div></div>
+<!-- balance: own after b -->
+<div class="w"><div id=n47 class="t" style="text-wrap:balance"><span id=n42>XX</span> <span id=n43>XX</span><i id=n44 style="float:left;width:20px;height:20px;"></i> <span id=n45>XX</span> <span id=n46>XX</span></div></div>
+<!-- balance: own after c -->
+<div class="w"><div id=n53 class="t" style="text-wrap:balance"><span id=n48>XX</span> <span id=n49>XX</span> <span id=n50>XX</span><i id=n51 style="float:left;width:20px;height:20px;"></i> <span id=n52>XX</span></div></div>
+<!-- balance: own after c, 60 -->
+<div class="w"><div id=n59 class="t" style="text-wrap:balance"><span id=n54>XX</span> <span id=n55>XX</span> <span id=n56>XX</span><i id=n57 style="float:left;width:60px;height:20px;"></i> <span id=n58>XX</span></div></div>
+<!-- balance: own at the end -->
+<div class="w"><div id=n65 class="t" style="text-wrap:balance"><span id=n60>XX</span> <span id=n61>XX</span> <span id=n62>XX</span> <span id=n63>XX</span><i id=n64 style="float:left;width:20px;height:20px;"></i></div></div>
+<!-- balance: own zero-size at the end -->
+<div class="w"><div id=n71 class="t" style="text-wrap:balance"><span id=n66>XX</span> <span id=n67>XX</span> <span id=n68>XX</span> <span id=n69>XX</span><i id=n70 style="float:left;width:0px;height:0px;"></i></div></div>
+<!-- balance: right own after a, 100 high -->
+<div class="w"><div id=n77 class="t" style="text-wrap:balance"><span id=n72>XX</span><i id=n73 style="float:right;width:20px;height:100px;"></i> <span id=n74>XX</span> <span id=n75>XX</span> <span id=n76>XX</span></div></div>
+<!-- balance: a float after three lines of ten -->
+<div class="w"><div id=n92 class="t" style="text-wrap:balance"><span id=n78>XX</span> <span id=n79>XX</span> <span id=n80>XX</span> <span id=n81>XX</span> <span id=n82>XX</span> <span id=n83>XX</span> <span id=n84>XX</span> <span id=n85>XX</span> <span id=n86>XX</span> <span id=n87>XX</span> <span id=n88>XX</span> <span id=n89>XX</span><i id=n90 style="float:left;width:20px;height:40px;"></i> <span id=n91>XX</span></div></div>
+<!-- pretty: no float -->
+<div class="w"><div id=n97 class="t" style="text-wrap:pretty"><span id=n93>XX</span> <span id=n94>XX</span> <span id=n95>XX</span> <span id=n96>XX</span></div></div>
+<!-- pretty: outer float 20x20 -->
+<div class="w"><div id=n103 class="t" style="text-wrap:pretty"><i id=n98 style="float:left;width:20px;height:20px;"></i><div><span id=n99>XX</span> <span id=n100>XX</span> <span id=n101>XX</span> <span id=n102>XX</span></div></div></div>
+<!-- pretty: outer float 20x100 -->
+<div class="w"><div id=n109 class="t" style="text-wrap:pretty"><i id=n104 style="float:left;width:20px;height:100px;"></i><div><span id=n105>XX</span> <span id=n106>XX</span> <span id=n107>XX</span> <span id=n108>XX</span></div></div></div>
+<!-- pretty: outer float 20x20, 40 above -->
+<div class="w"><div id=n115 class="t" style="text-wrap:pretty"><div style="height:40px"><i id=n110 style="float:left;width:20px;height:20px;"></i></div><div><span id=n111>XX</span> <span id=n112>XX</span> <span id=n113>XX</span> <span id=n114>XX</span></div></div></div>
+<!-- pretty: own float first 20x20 -->
+<div class="w"><div id=n121 class="t" style="text-wrap:pretty"><i id=n116 style="float:left;width:20px;height:20px;"></i><span id=n117>XX</span> <span id=n118>XX</span> <span id=n119>XX</span> <span id=n120>XX</span></div></div>
+<!-- pretty: own first 20x100 -->
+<div class="w"><div id=n127 class="t" style="text-wrap:pretty"><i id=n122 style="float:left;width:20px;height:100px;"></i><span id=n123>XX</span> <span id=n124>XX</span> <span id=n125>XX</span> <span id=n126>XX</span></div></div>
+<!-- pretty: own after a -->
+<div class="w"><div id=n133 class="t" style="text-wrap:pretty"><span id=n128>XX</span><i id=n129 style="float:left;width:20px;height:20px;"></i> <span id=n130>XX</span> <span id=n131>XX</span> <span id=n132>XX</span></div></div>
+<!-- pretty: own after b -->
+<div class="w"><div id=n139 class="t" style="text-wrap:pretty"><span id=n134>XX</span> <span id=n135>XX</span><i id=n136 style="float:left;width:20px;height:20px;"></i> <span id=n137>XX</span> <span id=n138>XX</span></div></div>
+<!-- pretty: own after c -->
+<div class="w"><div id=n145 class="t" style="text-wrap:pretty"><span id=n140>XX</span> <span id=n141>XX</span> <span id=n142>XX</span><i id=n143 style="float:left;width:20px;height:20px;"></i> <span id=n144>XX</span></div></div>
+<!-- pretty: own after c, 60 -->
+<div class="w"><div id=n151 class="t" style="text-wrap:pretty"><span id=n146>XX</span> <span id=n147>XX</span> <span id=n148>XX</span><i id=n149 style="float:left;width:60px;height:20px;"></i> <span id=n150>XX</span></div></div>
+<!-- pretty: own at the end -->
+<div class="w"><div id=n157 class="t" style="text-wrap:pretty"><span id=n152>XX</span> <span id=n153>XX</span> <span id=n154>XX</span> <span id=n155>XX</span><i id=n156 style="float:left;width:20px;height:20px;"></i></div></div>
+<!-- pretty: own zero-size at the end -->
+<div class="w"><div id=n163 class="t" style="text-wrap:pretty"><span id=n158>XX</span> <span id=n159>XX</span> <span id=n160>XX</span> <span id=n161>XX</span><i id=n162 style="float:left;width:0px;height:0px;"></i></div></div>
+<!-- pretty: right own after a, 100 high -->
+<div class="w"><div id=n169 class="t" style="text-wrap:pretty"><span id=n164>XX</span><i id=n165 style="float:right;width:20px;height:100px;"></i> <span id=n166>XX</span> <span id=n167>XX</span> <span id=n168>XX</span></div></div>
+<!-- pretty: a float after three lines of ten -->
+<div class="w"><div id=n184 class="t" style="text-wrap:pretty"><span id=n170>XX</span> <span id=n171>XX</span> <span id=n172>XX</span> <span id=n173>XX</span> <span id=n174>XX</span> <span id=n175>XX</span> <span id=n176>XX</span> <span id=n177>XX</span> <span id=n178>XX</span> <span id=n179>XX</span> <span id=n180>XX</span> <span id=n181>XX</span><i id=n182 style="float:left;width:20px;height:40px;"></i> <span id=n183>XX</span></div></div>
+<!-- wrap: no float -->
+<div class="w"><div id=n189 class="t"><span id=n185>XX</span> <span id=n186>XX</span> <span id=n187>XX</span> <span id=n188>XX</span></div></div>
+<!-- wrap: outer float 20x20 -->
+<div class="w"><div id=n195 class="t"><i id=n190 style="float:left;width:20px;height:20px;"></i><div><span id=n191>XX</span> <span id=n192>XX</span> <span id=n193>XX</span> <span id=n194>XX</span></div></div></div>
+<!-- wrap: outer float 20x100 -->
+<div class="w"><div id=n201 class="t"><i id=n196 style="float:left;width:20px;height:100px;"></i><div><span id=n197>XX</span> <span id=n198>XX</span> <span id=n199>XX</span> <span id=n200>XX</span></div></div></div>
+<!-- wrap: outer float 20x20, 40 above -->
+<div class="w"><div id=n207 class="t"><div style="height:40px"><i id=n202 style="float:left;width:20px;height:20px;"></i></div><div><span id=n203>XX</span> <span id=n204>XX</span> <span id=n205>XX</span> <span id=n206>XX</span></div></div></div>
+<!-- wrap: own float first 20x20 -->
+<div class="w"><div id=n213 class="t"><i id=n208 style="float:left;width:20px;height:20px;"></i><span id=n209>XX</span> <span id=n210>XX</span> <span id=n211>XX</span> <span id=n212>XX</span></div></div>
+<!-- wrap: own first 20x100 -->
+<div class="w"><div id=n219 class="t"><i id=n214 style="float:left;width:20px;height:100px;"></i><span id=n215>XX</span> <span id=n216>XX</span> <span id=n217>XX</span> <span id=n218>XX</span></div></div>
+<!-- wrap: own after a -->
+<div class="w"><div id=n225 class="t"><span id=n220>XX</span><i id=n221 style="float:left;width:20px;height:20px;"></i> <span id=n222>XX</span> <span id=n223>XX</span> <span id=n224>XX</span></div></div>
+<!-- wrap: own after b -->
+<div class="w"><div id=n231 class="t"><span id=n226>XX</span> <span id=n227>XX</span><i id=n228 style="float:left;width:20px;height:20px;"></i> <span id=n229>XX</span> <span id=n230>XX</span></div></div>
+<!-- wrap: own after c -->
+<div class="w"><div id=n237 class="t"><span id=n232>XX</span> <span id=n233>XX</span> <span id=n234>XX</span><i id=n235 style="float:left;width:20px;height:20px;"></i> <span id=n236>XX</span></div></div>
+<!-- wrap: own after c, 60 -->
+<div class="w"><div id=n243 class="t"><span id=n238>XX</span> <span id=n239>XX</span> <span id=n240>XX</span><i id=n241 style="float:left;width:60px;height:20px;"></i> <span id=n242>XX</span></div></div>
+<!-- wrap: own at the end -->
+<div class="w"><div id=n249 class="t"><span id=n244>XX</span> <span id=n245>XX</span> <span id=n246>XX</span> <span id=n247>XX</span><i id=n248 style="float:left;width:20px;height:20px;"></i></div></div>
+<!-- wrap: own zero-size at the end -->
+<div class="w"><div id=n255 class="t"><span id=n250>XX</span> <span id=n251>XX</span> <span id=n252>XX</span> <span id=n253>XX</span><i id=n254 style="float:left;width:0px;height:0px;"></i></div></div>
+<!-- wrap: right own after a, 100 high -->
+<div class="w"><div id=n261 class="t"><span id=n256>XX</span><i id=n257 style="float:right;width:20px;height:100px;"></i> <span id=n258>XX</span> <span id=n259>XX</span> <span id=n260>XX</span></div></div>
+<!-- wrap: a float after three lines of ten -->
+<div class="w"><div id=n276 class="t"><span id=n262>XX</span> <span id=n263>XX</span> <span id=n264>XX</span> <span id=n265>XX</span> <span id=n266>XX</span> <span id=n267>XX</span> <span id=n268>XX</span> <span id=n269>XX</span> <span id=n270>XX</span> <span id=n271>XX</span> <span id=n272>XX</span> <span id=n273>XX</span><i id=n274 style="float:left;width:20px;height:40px;"></i> <span id=n275>XX</span></div></div>

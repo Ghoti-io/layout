@@ -141,6 +141,7 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_TRUE(Find("margin-block-start")->implemented);
   EXPECT_TRUE(Find("display")->implemented);
   EXPECT_FALSE(Find("fit-tolerance")->implemented);
+  EXPECT_TRUE(Find("float")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
@@ -195,7 +196,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"break-before", "7.B1"},
       {"break-inside", "7.B3"},
       {"caption-side", "7.T5"},
-      {"clear", "7.F3"},
       {"column-count", "7.M1"},
       {"column-fill", "7.M1,7.M2"},
       {"column-height", "7.M4"},
@@ -204,7 +204,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"column-wrap", "7.M4"},
       {"copy-into", "7.P3"},
       {"empty-cells", "7.PT2"},
-      {"float", "7.F3"},
       {"float-defer", "7.Z4"},
       {"float-offset", "7.Z4"},
       {"float-reference", "7.Z4"},

@@ -64,6 +64,7 @@ struct GLAY_Box {
   const void * text_node;     /* the text node whose data `text` is a slice of (box_internal.h); NULL: none */
   size_t text_offset;         /* the byte of that data it begins at */
   bool leader;                 /* a text run that is a leader() */
+  uint8_t break_clear;         /* the sides a forced break clears (box_internal.h) */
   void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
   size_t anchored_size;
   GLAY_AnchorUses * uses;      /* an anchor-positioned box's anchors (box_internal.h); NULL: none */
@@ -627,6 +628,14 @@ void glay__box_set_leader(GLAY_Box * box) {
 
 bool glay__box_leader(const GLAY_Box * box) {
   return box->leader;
+}
+
+void glay__box_set_break_clear(GLAY_Box * box, unsigned sides) {
+  box->break_clear = (uint8_t)sides;
+}
+
+unsigned glay__box_break_clear(const GLAY_Box * box) {
+  return box->break_clear;
 }
 
 void glay__box_set_html(GLAY_Box * box, const GLAY_BoxHtml * html) {

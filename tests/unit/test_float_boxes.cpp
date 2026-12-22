@@ -133,11 +133,11 @@ TEST(FloatBoxes, EverySideFloats) {
 // the anonymous block box of the inline content around it.
 TEST(FloatBoxes, AFloatIsInTheBoxItIsMetIn) {
   Check({
-      {"<div id=a>X<i id=f class=f>Y</i>Z</div>", "", "a('X' ~f('Y') 'Z')", {"float in text (7.F3)"}},
-      {"<div id=a><b id=b>X<div id=f class=f>Y</div>Z</b></div>", "", "a(b('X' ~f('Y') 'Z'))", {"float in text (7.F3)"}},
-      {"<div id=a><b id=b><i id=i>X<div id=f class=f></div></i></b></div>", "", "a(b(i('X' ~f)))", {"float in text (7.F3)"}},
+      {"<div id=a>X<i id=f class=f>Y</i>Z</div>", "", "a('X' ~f('Y') 'Z')", {}},
+      {"<div id=a><b id=b>X<div id=f class=f>Y</div>Z</b></div>", "", "a(b('X' ~f('Y') 'Z'))", {}},
+      {"<div id=a><b id=b><i id=i>X<div id=f class=f></div></i></b></div>", "", "a(b(i('X' ~f)))", {}},
       {"<div id=a><div id=f class=f></div><div id=b></div></div>", "", "a(~f b)", {}},
-      {"<div id=a><div id=b></div>X<div id=f class=f></div>Y</div>", "", "a(b _('X' ~f 'Y'))", {"float in text (7.F3)"}},
+      {"<div id=a><div id=b></div>X<div id=f class=f></div>Y</div>", "", "a(b _('X' ~f 'Y'))", {}},
       {"<div id=a><i id=f class=f></i><i id=g class=f></i></div>", "", "a(~f ~g)", {}},
   });
 }
@@ -166,7 +166,7 @@ TEST(FloatBoxes, RefusalsNameTheirSlice) {
       {"<div id=a><div id=f></div></div>", "#f{float:block-start}", "a(f)", {"float: a page float (7.Z4)"}},
       {"<div id=a></div>", "html{float:left}", "a", {}},
       {"<div id=a><div id=b></div></div>", "#b{clear:both}", "a(b)", {}},
-      {"<div id=a>X<br id=b></div>", "#b{clear:left}", "a('X' '\n')", {"clear on a br (7.F3)"}},
+      {"<div id=a>X<br id=b></div>", "#b{clear:left}", "a('X' '\n')", {}},
       {"<div id=a>X<i id=b></i></div>", "#b{clear:left}", "a('X' b)", {}},
       {"<div id=a>X<i id=b></i></div>", "#b{clear:left;display:inline-block}", "a('X' b)", {}},
       {"<div id=a><i id=b></i></div>", "#a{display:flex}#b{clear:left}", "a(b)", {}},

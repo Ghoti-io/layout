@@ -135,6 +135,7 @@ typedef struct GLAY_InlineEnv {
   GUNI_Allocator sa_alloc;
   bool sa_failed;
   uint64_t sa_made;
+  uint64_t float_steps; /* GLAY_ContextStats::float_steps */
   /* What asking for a face in a presentation failed with while a paragraph was made (presentation_face()). */
   GLAY_Result presentation_failed;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */

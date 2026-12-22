@@ -458,6 +458,7 @@ typedef struct OofAnchor {
   size_t at;              /* byte offset in the paragraph's text */
   size_t owner;           /* the innermost inline box, SIZE_MAX the root */
   bool letter;            /* it is in an inline initial letter, whose own paragraph says where it would have stood */
+  size_t elems;           /* how many of the paragraph's inline boxes (Build::elems) begin before it */
 } OofAnchor;
 
 typedef struct Build {
@@ -628,12 +629,50 @@ typedef struct ParaLetter {
   const GMARK_CSS_Computed_Style * block; /* with `edges`: the block container's style, whose alignment its lines take */
 } ParaLetter;
 
-/** The line boxes a paragraph is laid into: the content box's inline size, less an initial letter's exclusion beside the
-    lines its margin box reaches after the first (the first holds the letter itself). Block positions are layout-inline's,
+/** A paragraph's float once it has a place: its margin box in the block formatting context, and the floats before it. */
+typedef struct LineFloat {
+  GLAY_LogicalRect box;
+  GLAY_ExclusionSpace * before; /* a reference */
+} LineFloat;
+
+/** A forced break with `clear`: its bytes, and the sides it clears (GLAY_EXCLUSION_SIDE_*). */
+typedef struct BreakClear {
+  size_t start, end;
+  unsigned sides;
+} BreakClear;
+
+/** The floats round a paragraph and in it, while its lines are laid (inline_float.c). Positions in px are the flow's, whose
+    top is `lift` below the content box's: what `text-box-trim` takes off the first line. */
+typedef struct LineFloats {
+  GLAY_InlineFloats * io;
+  const GLAY_Allocator * a;
+  const GMARK_CSS_Flow * flow;
+  GLAY_ExclusionSpace * space;     /* those before it, and its own that have a place; a reference */
+  GLAYINLINE_FlowAnchor * anchors; /* where the text meets its own */
+  LineFloat * places;
+  size_t placed;                   /* how many of its own have a place: the first ones */
+  BreakClear * clears;             /* in the order of the text */
+  size_t clear_count;
+  double lift;
+  bool far;                        /* glay__inline_far_start() */
+  /* The last line that ended: the byte it ended at (SIZE_MAX: none yet), its bottom, and where the next one starts. */
+  size_t ended;
+  double bottom, next;
+  unsigned sides;                  /* what a break that ended it clears */
+  /* The first of its own that that line sent below it, and the first that the line in progress has: SIZE_MAX for none. */
+  size_t under, under_now;
+  bool * clamped;
+  GLAY_Error * error;
+  GLAY_Result failed;              /* why glay__inline_floats_event() stopped the layout */
+} LineFloats;
+
+/** The line boxes a paragraph is laid into: the content box's inline size, less what floats take of it, or an initial
+    letter's exclusion beside the lines its margin box reaches after the first (the first holds the letter itself). Block positions are layout-inline's,
     the first line box's top being `first_top`. */
 typedef struct Room {
   double width;
   const Letter * letter; /* NULL: none */
+  LineFloats * floats;   /* NULL: none, nor any break that clears */
   double first_top;
   bool started; /* the first line box has been asked for, and `first_top` is its top as layout-inline holds it */
   bool rtl;
@@ -682,6 +721,7 @@ typedef struct Emit {
   GLAY_OofList * oofs;
   bool * oof_claimed;
   bool rest_follows;
+  bool own_floats; /* the floats among the out-of-flow boxes are placed by the paragraph (LineFloats) */
 } Emit;
 
 /** What the block overflow ellipsis's layout needs of the inline layout: the inputs glay__inline_paragraphs_make() takes again, and
@@ -914,6 +954,36 @@ GLAY_Result glay__inline_paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * 
     const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, FirstLine * fl, Para * o, Para * f, bool * twin, bool * clamped,
     GLAY_Error * error);
 
+/* ---- inline_float.c ---- */
+
+/** Whether a float before the paragraph takes room beside what is `size` high at the content box's top. */
+bool glay__inline_floats_reach(const GLAY_InlineFloats * io, GLAY_Unit size, bool * clamped);
+
+/** Make ready to lay `p` beside the floats of `io` and with its own. glay__inline_floats_free() after it, whatever it answers. */
+GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, const Para * p, const GMARK_CSS_Flow * flow,
+    const GLAY_Allocator * a, bool * clamped, GLAY_Error * error);
+void glay__inline_floats_free(LineFloats * f);
+
+/** The room of a line `height` high at `top`: from `*start`, along the line as layout-inline measures it, `*width` long; and
+    where below it there is another room, 0 for nowhere. */
+void glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
+
+/** GLAYINLINE_FlowOptions::on_event, its context the Room. */
+GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEvent * event, GLAYINLINE_FlowAnswer * answer);
+
+/** Whether a float ends below the top of the lines, or the paragraph has one of its own. */
+bool glay__inline_floats_below(LineFloats * f);
+
+/** Where a break that clears and ends the text puts what is after it, as a block offset in the content box; glay_unit_min()
+    where none does. */
+/** The last line's end is `trim` higher (`text-box-trim`): the floats that wait below it are below that. */
+GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim);
+
+GLAY_Unit glay__inline_floats_cleared(const LineFloats * f);
+
+/** The floats of `p`, all placed, as the next children of `builder`, and the answers of GLAY_InlineFloats. */
+GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, GLAY_FragmentBuilder * builder, GLAY_Error * error);
+
 /* ---- inline_room.c ---- */
 
 /** Lay `o` (and `f`, the first line's twin, when given) out into `room` from `top`; the first line's paragraph's line ends
@@ -997,6 +1067,8 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
 
 /** The fragments `fb` holds that `position: relative` moves (CSS Positioned Layout 3, 3.3): each by its box's insets and
     those of the inline boxes it is in, up to `stop`. The text of a moved inline box goes with it. */
+GLAY_Result glay__inline_move_child(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, size_t i, uint64_t * pass,
+    GLAY_Error * error);
 GLAY_Result glay__inline_move_relative(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, GLAY_Error * error);
 
 /** The offsets `position: relative` gives the text of line `ref` (CSS Positioned Layout 3, 3.3), up to `stop`. */

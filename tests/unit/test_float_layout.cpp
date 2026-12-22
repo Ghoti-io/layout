@@ -36,7 +36,7 @@ extern "C" {
 
 namespace {
 
-const char * const kSheet = ".l{float:left;width:40px;height:30px}.r{float:right;width:40px;height:30px}.b{height:10px}";
+const char * const kSheet = ".l{float:left;width:40px;height:30px}.r{float:right;width:40px;height:30px}.b{height:10px}.x::first-letter{initial-letter:2}";
 
 // Every element's border box, of the last fragment it has.
 std::map<const void *, Rect> LayOut(Context & cx, double width = 200) {
@@ -222,7 +222,7 @@ TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
   const Case cases[] = {
       {"<div class=b></div><div id=x></div><div>" + bfc + "</div>", root},
       {"<div class=b></div><div id=x></div><div><div><div>" + bfc + "</div></div></div>", root},
-      {"<div class=b></div><div id=x></div><div>X</div>", "text beside a float (7.F3)"},
+      {"<div class=b></div><div id=x></div><div><span id=t>X</span></div>", nullptr}, // text goes round it
       {"<div class=b></div><div id=x></div><div style='padding-top:29px'>" + bfc + "</div>", root},
       {"<div class=b></div><div id=x></div><div style='padding-top:30px'>" + bfc + "</div>", nullptr},
       // It would start at 0, and the margin inside takes it down to 48, beside the float at 50.
@@ -243,13 +243,24 @@ TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
     GLAY_Change ch{x, GLAY_CHANGE_STYLE};
     ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
     const uint64_t hits = glay_context_stats(cx.c).cache_hits;
-    LayOut(cx);
+    const std::map<const void *, Rect> now = LayOut(cx);
     EXPECT_GT(glay_context_stats(cx.c).cache_hits, hits); // (something was kept, so the box could have been)
     std::vector<std::string> want;
     if (k.refused) {
       want.push_back(k.refused);
     }
     EXPECT_EQ(cx.refused.features, want);
+    if (GMARK_Tree_Node * text = p.el("#t")) {
+      ASSERT_TRUE(now.count(text));
+      EXPECT_EQ(now.at(text).x, 40 * 64);
+    }
+    Context fresh(p, false);
+    const std::map<const void *, Rect> scratch = LayOut(fresh);
+    ASSERT_EQ(now.size(), scratch.size());
+    for (const auto & [node, box] : scratch) {
+      ASSERT_TRUE(now.count(node));
+      EXPECT_TRUE(now.at(node).x == box.x && now.at(node).y == box.y);
+    }
   }
 }
 
@@ -273,7 +284,12 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
       {"<div><div><div class=l></div></div><div style='display:flow-root;height:5px;margin-top:90px'></div></div>", {bfc}},
       {"<div style='width:100px'><div class=r></div><div style='margin-right:40px'><div style='display:flow-root;width:100px;height:5px'></div></div></div>",
           {bfc}}, // (it is wider than the room beside the float, and than its containing block)
-      {"<div class=l></div><div>X</div>", {"text beside a float (7.F3)"}},
+      {"<div class=l></div><div>X</div>", {}},
+      {"<div>X<i class=l></i>X</div>", {}},
+      {"<div style='line-clamp:2'>X<i class=l></i>X</div>", {"a float in a line clamp (7.F5)"}},
+      {"<div class=x>X<i class=l></i>X</div>", {"a float beside an initial letter (7.F5)"}},
+      {"<div class=l></div><div class=x>XX</div>", {"a float beside an initial letter (7.F5)"}},
+      {"<div class=l></div><div style='height:40px'></div><div class=x>XX</div>", {}},
       {"<div class=l></div><div style='clear:left'>X</div>", {}},
       {"<div style='float:left'><div class=l></div></div>", {intrinsic}},
       {"<div style='float:left;width:50px'><div class=l></div></div>", {}},

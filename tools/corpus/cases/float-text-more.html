@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-more</title>
+<meta name="spec" content="css2 9.5; css-inline-3 5.1; css2 10.6.4; css-writing-modes-4 2.2">
+<meta name="assert" content="Floats in reordered text, beside a trimmed line, at the end of trimmed text, before a static position, and in lines that are justified or centered.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+i { float: left; width: 60px; height: 40px; }
+u { text-decoration: none; position: absolute; width: 5px; height: 5px; }
+
+.o { unicode-bidi: bidi-override; direction: rtl; }
+.tb { text-box: trim-both cap alphabetic; line-height: 40px; }
+</style>
+<!-- reordered: XX[60]XXX in an rtl override -->
+<div class="w"><div id=n1 class="t"><span id=n2 class="o"><span id=n3>XX</span><i id=n4></i><span id=n5>XXX</span></span></div></div>
+<!-- reordered, waits: XXXX XXX[60] XX, an rtl override after a word -->
+<div class="w"><div id=n6 class="t"><span id=n7>XXXX</span> <span id=n8 class="o"><span id=n9>XXX</span><i id=n10></i> <span id=n11>XX</span></span></div></div>
+<!-- each bidi paragraph its own side: rtl of a ltr block -->
+<div class="w"><div id=n12 class="t" dir=rtl><span id=n13 class="o">XX</span><i id=n14></i> <span id=n15 dir=ltr>XXX <span id=n16>XX</span></span></div></div>
+<!-- trimmed: [60]XX XXXX XX -->
+<div class="w"><div id=n17 class="t tb"><i id=n18></i><span id=n19>XX</span> <span id=n20>XXXX</span> <span id=n21>XX</span></div></div>
+<!-- trimmed: XX[60] XXXX XX -->
+<div class="w"><div id=n22 class="t tb"><span id=n23>XX</span><i id=n24></i> <span id=n25>XXXX</span> <span id=n26>XX</span></div></div>
+<!-- trimmed, the float waits below the first line -->
+<div class="w"><div id=n27 class="t tb"><span id=n28>XXXXXXXX</span><i id=n29></i> <span id=n30>XXXX</span></div></div>
+<!-- trimmed, the float waits below the last line -->
+<div class="w"><div id=n31 class="t tb"><span id=n32>XXXXXXXX</span><i id=n33></i></div></div>
+<!-- trimmed, in a block after a float -->
+<div class="w"><div id=n34 class="t"><i id=n35 style="height:25px"></i><div id=n36 class="tb"><span id=n37>XX</span> <span id=n38>XXXX</span> <span id=n39>XX</span></div></div></div>
+<!-- a static position after a float that waits -->
+<div class="w"><div id=n40 class="t"><span id=n41>XXXXXXXX</span><i id=n42></i><u id=n43></u></div></div>
+<!-- a static position after br clear -->
+<div class="w"><div id=n44 class="t"><span id=n45>XX</span><i id=n46></i><br style="clear:left"><u id=n47></u></div></div>
+<!-- a block-level static position in the line of a float -->
+<div class="w"><div id=n48 class="t"><span id=n49>XX</span><i id=n50></i><u id=n51 style="display:block"></u><span id=n52>XX</span></div></div>
+<!-- a static position before a float -->
+<div class="w"><div id=n53 class="t"><span id=n54>XX</span><u id=n55></u><i id=n56></i><span id=n57>XX</span></div></div>
+<!-- justified beside a right float -->
+<div class="w"><div id=n58 class="t" style="text-align:justify"><i id=n59 style="float:right"></i><span id=n60>XX</span> <span id=n61>XX</span> <span id=n62>XX</span> <span id=n63>XX</span></div></div>
+<!-- text-align-last beside a left float -->
+<div class="w"><div id=n64 class="t" style="text-align-last:center"><span id=n65>XX</span><i id=n66></i> <span id=n67>XX</span></div></div>
+<!-- hanging indent beside a float -->
+<div class="w"><div id=n68 class="t" style="text-indent:20px"><span id=n69>XX</span><i id=n70></i> <span id=n71>XXXX</span> <span id=n72>XX</span></div></div>
+<!-- a float in a line of its own with a border box -->
+<div class="w"><div id=n73 class="t" style="border:5px solid;padding:5px;width:180px"><span id=n74>XXXX</span><i id=n75 style="margin:3px"></i> <span id=n76>XX</span></div></div>
+<!-- percentages and em of a float -->
+<div class="w"><div id=n77 class="t"><span id=n78 style="font-size:10px">XX<i id=n79 style="width:50%;height:2em;margin-left:1em"></i><span id=n80>XX</span></span></div></div>
+<!-- a paragraph of only anchors -->
+<div class="w"><div id=n81 class="t"><span id=n82><i id=n83></i></span> <u id=n84></u><i id=n85 style="float:right"></i></div></div>
+<!-- text beside a float that ends after it, a block after -->
+<div class="w"><div id=n86 class="t"><div id=n87><span id=n88>XX</span><i id=n89></i></div><div id=n90><span id=n91>XX</span></div><div id=n92 style="clear:both;height:5px"></div></div></div>

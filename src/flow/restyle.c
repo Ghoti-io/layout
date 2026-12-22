@@ -112,7 +112,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
      inline content (a text run, an inline box or an anonymous block among its children), because what an inline box's
      style decides (its splits, its edges, its text's white space) reaches boxes that are not its own. */
   if (glay_box_mode(box) == &c->inl.inline_mode || glay__inline_atomic(&c->inl, box) ||
-      (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box) ||
+      glay_box_mode(box) == &c->inl.break_mode || (glay_box_anonymous(parent) && glay_box_parent(parent)) || glay__box_replaced(box) ||
       glay__frameset_mode(glay_box_mode(box))) {
     /* A replaced element too: its style decides what its content is (`content`, `appearance`). And a frameset or a frame. */
     *rebuild = true;

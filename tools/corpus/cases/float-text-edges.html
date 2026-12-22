@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-edges</title>
+<meta name="spec" content="css2 9.5; css-inline-3 5.1; css2 10.6.4; css-writing-modes-4 2.2">
+<meta name="assert" content="Where a float ends beside a trimmed or an ordinary line, floats in scrolled text, in a styled first line, after a forced break and collapsed white space, and floats that cross.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+i { float: left; width: 60px; height: 40px; }
+u { text-decoration: none; position: absolute; width: 5px; height: 5px; }
+.fl::first-line { letter-spacing: 1px; }
+.o { unicode-bidi: bidi-override; direction: rtl; }
+.tb { text-box: trim-both cap alphabetic; line-height: 40px; }
+</style>
+<!-- trimmed, one line, its float is taller -->
+<div class="w"><div id=n93 class="t tb"><i id=n94></i><span id=n95>XX</span></div></div>
+<!-- trimmed, a float 35px high: does it reach the second line, 30px down? -->
+<div class="w"><div id=n96 class="t tb"><i id=n97 style="height:35px"></i><span id=n98>XX</span> <span id=n99>XXXX</span> <span id=n100>XX</span></div></div>
+<!-- the same, 30px high -->
+<div class="w"><div id=n101 class="t tb"><i id=n102 style="height:30px"></i><span id=n103>XX</span> <span id=n104>XXXX</span> <span id=n105>XX</span></div></div>
+<!-- trimmed, the second float clears the first -->
+<div class="w"><div id=n106 class="t tb"><i id=n107 style="height:25px"></i><i id=n108 style="height:25px;clear:left"></i><span id=n109>XX</span> <span id=n110>XXXX</span> <span id=n111>XX</span></div></div>
+<!-- trimmed, a float 45px high and a block after it -->
+<div class="w"><div id=n112 class="t"><div id=n113 class="tb"><i id=n114 style="height:45px"></i><span id=n115>XX</span></div><div id=n116><span id=n117>XX</span> <span id=n118>XXXXXX</span> <span id=n119>XX</span></div></div></div>
+<!-- trimmed, a right float beside a left one that begins above -->
+<div class="w"><div id=n120 class="t"><i id=n121 style="height:20px"></i><div id=n122 class="tb"><span id=n123>XX</span><i id=n124></i> <span id=n125>XXXX</span></div></div></div>
+<!-- trimmed, a clear after it -->
+<div class="w"><div id=n126 class="t"><div id=n127 class="tb"><i id=n128></i><span id=n129>XX</span></div><div id=n130 style="clear:left;height:5px"></div></div></div>
+<!-- scrolled: a float below its text -->
+<div class="w"><div id=n131 class="t" style="overflow:auto;scrollbar-width:none;height:20px;padding-bottom:7px">XX<i id=n132></i></div></div>
+<!-- scrolled: a float wider than the block, in a line -->
+<div class="w"><div id=n133 class="t" style="overflow:auto;scrollbar-width:none;height:60px">XX<i id=n134 style="width:250px"></i> <span id=n135>XX</span></div></div>
+<!-- scrolled: a relatively positioned box moves its float -->
+<div class="w"><div id=n136 class="t" style="overflow:auto;scrollbar-width:none;height:60px"><span id=n137 style="position:relative;top:90px">XX<i id=n138></i></span></div></div>
+<!-- the first line, styled, ends at a break that clears -->
+<div class="w"><div id=n139 class="t fl"><span id=n140>XX</span><i id=n141></i><br style="clear:left"><span id=n142>XX</span></div></div>
+<!-- the first line, styled, is pushed down -->
+<div class="w"><div id=n143 class="t fl"><i id=n144 style="width:180px"></i><span id=n145>XX</span> <span id=n146>XXXXXXX XX</span></div></div>
+<!-- floats that cross leave no room: where a box of no width stands -->
+<div class="w"><div id=n147 class="t"><i id=n148 style="width:100px"></i><div style="width:50px"><i id=n149 style="float:right;width:250px"></i></div><b id=n150 style="display:inline-block;width:0;height:20px"></b></div></div>
+<!-- the same, right to left -->
+<div class="w"><div id=n151 class="t" style="direction:rtl"><i id=n152 style="float:right;width:100px"></i><div style="width:50px"><i id=n153 style="width:250px"></i></div><b id=n154 style="display:inline-block;width:0;height:20px"></b></div></div>
+<!-- a float that ends exactly where the second line starts -->
+<div class="w"><div id=n155 class="t"><i id=n156 style="height:20px"></i><span id=n157>XX</span> <span id=n158>XXXX</span> <span id=n159>XX</span></div></div>
+<!-- white space after a forced break, then a float -->
+<div class="w"><div id=n160 class="t"><span id=n161>XX</span><br>
+ <i id=n162></i> <span id=n163>XX</span></div></div>
+<!-- the same, at the end of the text -->
+<div class="w"><div id=n164 class="t"><span id=n165>XX</span><br>
+ <i id=n166></i>
+</div></div>
+<!-- the same, and the break clears -->
+<div class="w"><div id=n167 class="t"><span id=n168>XX</span><i id=n169></i><br style="clear:left">
+ <i id=n170></i>
+</div></div>

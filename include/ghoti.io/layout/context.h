@@ -511,6 +511,7 @@ typedef struct GLAY_ContextStats {
   uint64_t measure_hits; ///< Measures answered from a box's cached measure results.
   uint64_t sa_dictionaries; ///< Word-list segmenters the context made for `SA` runs: 0 or 1 (::GLAY_ContextOptions::sa_break_at).
   uint64_t container_passes; ///< Layouts done again inside a glay_context_layout() because a query container's box answered otherwise than its styles had read.
+  uint64_t float_steps;  ///< Steps taken to place the floats in text and to find the room lines have beside floats.
 } GLAY_ContextStats;
 
 /** @brief The context's counts. Zeroes for NULL. */

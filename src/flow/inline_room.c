@@ -36,6 +36,11 @@
 #include <math.h>
 #include <string.h>
 
+/* The answer layout-inline gave, in layout's terms: what stopped it while it placed a float first. */
+static GLAY_Result flow_failed(const Room * room, GLAYINLINE_Result lr, const GLAYINLINE_Error * ie, GLAY_Error * error) {
+  return room->floats && room->floats->failed != GLAY_OK ? room->floats->failed : glay__inline_to_glay(lr, ie, error);
+}
+
 static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINLINE_Segment * segments, size_t capacity,
     size_t * count, double * next_top) {
   const Room * room = (const Room *)ctx;
@@ -104,10 +109,12 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       }
     }
   }
-  /* No floats until 7.F3: every other line box is the content box's inline size. */
   segments[0].start = room->rtl ? 0 : take;
   segments[0].width = room->width - take;
   *count = 1;
+  if (room->floats) { /* (Then no letter: 7.F5.) */
+    glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
+  }
   *next_top = hint;
   return GLAYINLINE_OK;
 }
@@ -140,6 +147,12 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
   fo.ctx = room;
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
+  if (room->floats) {
+    fo.anchors = room->floats->anchors;
+    fo.anchor_count = room->floats->io->count;
+    fo.on_event = glay__inline_floats_event;
+    room->floats->ended = SIZE_MAX;
+  }
   room->first_top = top;
   room->started = false;
   /* After a multi-line initial letter's lines before its last, from the letter, its last line being the first line
@@ -157,7 +170,7 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
   }
   if (!f) {
     if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
-      return glay__inline_to_glay(lr, &ie, error);
+      return flow_failed(room, lr, &ie, error);
     }
     o->h->laid_out = true;
     out->rest = o;
@@ -168,11 +181,11 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
        as its second line. */
     size_t stop = 0;
     if ((lr = glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie)) != GLAYINLINE_OK) {
-      return glay__inline_to_glay(lr, &ie, error);
+      return flow_failed(room, lr, &ie, error);
     }
     if (stop >= f->b.length || stop <= room->from) {
       if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &fo, &f->h->layout, &ie)) != GLAYINLINE_OK) {
-        return glay__inline_to_glay(lr, &ie, error);
+        return flow_failed(room, lr, &ie, error);
       }
       f->h->laid_out = true;
       out->first = f;
@@ -182,7 +195,7 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
       ff.end_byte = stop;
       f->end_byte = stop;
       if ((lr = glayinline_paragraph_layout_boxes(f->h->paragraph, &ff, &f->h->layout, &ie)) != GLAYINLINE_OK) {
-        return glay__inline_to_glay(lr, &ie, error);
+        return flow_failed(room, lr, &ie, error);
       }
       f->h->laid_out = true;
       out->first = f;
@@ -198,13 +211,18 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
       for (size_t k = 0; k < f->h->layout.line_count; k++) {
         fo.top += glay__inline_line_thickness(o->b.flow, &f->h->layout.lines[k]);
       }
+      o->top = fo.top;
+      if (room->floats) {
+        /* (Floats may have pushed it down, and a break that ends it may clear some.) */
+        o->top = room->floats->bottom;
+        fo.top = room->floats->next;
+      }
       o->start_byte = fo.start_byte;
       o->line_base = fo.line_base;
       o->hyph_before = fo.hyphenated_lines_before;
       o->after_break = f->h->layout.line_count && f->h->layout.lines[f->h->layout.line_count - 1].last;
-      o->top = fo.top;
       if ((lr = glayinline_paragraph_layout_boxes(o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
-        return glay__inline_to_glay(lr, &ie, error);
+        return flow_failed(room, lr, &ie, error);
       }
       o->h->laid_out = true;
       out->rest = o;
@@ -310,7 +328,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
 /* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as glay__inline_lay_paragraphs() laid it:
    each line's factor from layout-inline (`p->factor`, `*on` true; false where text-fit is off), measured on the paragraph
    laid without justification in the same flow (a justified line has used its room). Off where the room depends on the
-   block position: with an initial letter (and floats, from 7.F3). */
+   block position (glay__inline_fit_lines()). */
 static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, Para * p, Room * room,
     GLAYINLINE_TextFitScope * scope_out, bool * on, GLAY_Error * error) {
   Holder * h = p->h;
@@ -327,7 +345,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
   size_t n = h->layout.line_count, count = 0;
   GLAY_Result r = GLAY_OK;
   *on = false;
-  if (!glay__text_fit(&env->t, cs, &mode, &scope, &limit) || !n || !p->b.count || room->letter) {
+  if (!glay__text_fit(&env->t, cs, &mode, &scope, &limit) || !n || !p->b.count) {
     return GLAY_OK;
   }
   *scope_out = scope;
@@ -415,8 +433,21 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
   Para * ps[2] = {laid->first, laid->rest};
   bool on[2] = {false, false};
   GLAYINLINE_TextFitScope scope = GLAYINLINE_TEXT_FIT_CONSISTENT;
-  double least = INFINITY;
+  double least = INFINITY, limit = 0;
+  GLAYINLINE_TextFitMode mode;
+  Room plain = *room;
   GLAY_Result r;
+  if (!glay__text_fit(&env->t, cs, &mode, &scope, &limit)) {
+    return GLAY_OK;
+  }
+  /* "If any feature is active that would cause the inline size of the line box to change based on its block-axis position
+     (such as float or initial-letter), scaling is disabled for the block" (CSS Text 5, `text-fit`): a float that ends below
+     the top of the lines is one, whether or not they reach it, since scaled lines reach another way. */
+  if (room->letter || (room->floats && glay__inline_floats_below(room->floats))) {
+    return GLAY_OK;
+  }
+  plain.floats = NULL;
+  room = &plain;
   for (int i = 0; i < 2; i++) {
     if (ps[i] && (r = fit_measure(env, cs, ps[i], room, &scope, &on[i], error)) != GLAY_OK) {
       return r;

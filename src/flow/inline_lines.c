@@ -875,34 +875,41 @@ static GLAY_Result mark_line_sticky(const Build * b, const GLAY_Box * stop, GLAY
             b->env->inset.inline_size, glay_box_mode(box) == &b->env->inline_mode, fb, i, NULL, b->clamped, error);
 }
 
+/* Child `i` of `fb` moved by what is relatively positioned of its box and the inline boxes it is in. */
+GLAY_Result glay__inline_move_child(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, size_t i, uint64_t * pass,
+    GLAY_Error * error) {
+  GLAY_LogicalOffset at, d = {glay_unit_zero(), glay_unit_zero()};
+  const GLAY_Box * box = glay_fragment_box(glay__fragment_builder_child(fb, i, &at));
+  GLAY_Result r;
+  if (!box) {
+    return GLAY_OK;
+  }
+  if (!*pass) {
+    *pass = glay__box_new_pass(box);
+  }
+  if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, *pass, &d, b->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__fragment_builder_move_child(fb, i, d, b->clamped);
+  if (!glay_box_anonymous(box) && glay_box_style(box)) {
+    GLAY_Unit inset[4];
+    unsigned sides = 0;
+    if ((r = glay__used_relative_insets(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box),
+             &b->env->inset, &sides, inset, b->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (sides) {
+      glay__fragment_builder_set_child_insets(fb, i, sides, inset);
+    }
+  }
+  return mark_line_sticky(b, stop, fb, i, box, *pass, error);
+}
+
 GLAY_Result glay__inline_move_relative(const Build * b, const GLAY_Box * stop, GLAY_FragmentBuilder * fb, GLAY_Error * error) {
   uint64_t pass = 0;
   for (size_t i = 0; i < glay__fragment_builder_child_count(fb); i++) {
-    GLAY_LogicalOffset at, d = {glay_unit_zero(), glay_unit_zero()};
-    const GLAY_Box * box = glay_fragment_box(glay__fragment_builder_child(fb, i, &at));
-    GLAY_Result r;
-    if (!box) {
-      continue;
-    }
-    if (!pass) {
-      pass = glay__box_new_pass(box);
-    }
-    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, pass, &d, b->clamped, error)) != GLAY_OK) {
-      return r;
-    }
-    glay__fragment_builder_move_child(fb, i, d, b->clamped);
-    if (!glay_box_anonymous(box) && glay_box_style(box)) {
-      GLAY_Unit inset[4];
-      unsigned sides = 0;
-      if ((r = glay__used_relative_insets(b->env->flow, (const GMARK_CSS_Computed_Style *)glay_box_style(box),
-               &b->env->inset, &sides, inset, b->clamped, error)) != GLAY_OK) {
-        return r;
-      }
-      if (sides) {
-        glay__fragment_builder_set_child_insets(fb, i, sides, inset);
-      }
-    }
-    if ((r = mark_line_sticky(b, stop, fb, i, box, pass, error)) != GLAY_OK) {
+    GLAY_Result r = glay__inline_move_child(b, stop, fb, i, &pass, error);
+    if (r != GLAY_OK) {
       return r;
     }
   }
@@ -1138,8 +1145,24 @@ static size_t letter_object_line(const Para * p) {
   return SIZE_MAX;
 }
 
+/* Where on a line that is not there, of `p` with no lines (`first`) or below its last, a box of no size would stand. */
+static double no_line_offset(const Para * p, const Room * room, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, bool first,
+    bool * clamped) {
+  double start, width, below;
+  GLAY_Unit left;
+  if (!room->floats) {
+    return glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, first, clamped);
+  }
+  glay__inline_floats_room(room->floats, first ? p->top : room->floats->next, 0, &start, &width, &below);
+  if (!glay_unit_from_px(width, &left, clamped)) {
+    left = content_inline;
+  }
+  return (glay__inline_far_start(flow) ? glay_unit_to_px(content_inline) - start - width : start) +
+         glay__inline_static_offset(p->b.env, p->b.root_style, flow, left, first, clamped);
+}
+
 /* Where each of `p`'s out-of-flow boxes that no paragraph before it has placed stands. */
-static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, OofPlace ** out,
+static GLAY_Result oofs_resolve(Para * p, Emit * em, const Room * room, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, OofPlace ** out,
     bool * clamped, GLAY_Error * error) {
   const Holder * h = p->h;
   size_t n = h->layout.line_count;
@@ -1162,7 +1185,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
     size_t box = glay__inline_oof_tree_box(p, an), line;
     GLAYINLINE_Anchor found;
     at[k].line = SIZE_MAX;
-    if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte)) {
+    if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte) || (em->own_floats && glay__box_floats(an->box))) {
       continue;
     }
     if (an->letter && p->b.letter.on && !p->b.letter.atomic) {
@@ -1183,7 +1206,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
     }
     else if (!n) {
       at[k].line = 0;
-      at[k].pos = glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, true, clamped);
+      at[k].pos = no_line_offset(p, room, flow, content_inline, true, clamped);
     }
     else {
       size_t before = glay__inline_oof_boxes_before(p, an, box);
@@ -1195,7 +1218,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const GMARK_CSS_Flow * flow
         if (em->rest_follows) {
           continue;
         }
-        at[k].pos = glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, false, clamped);
+        at[k].pos = no_line_offset(p, room, flow, content_inline, false, clamped);
       }
       else {
         if (p->fit && p->fit[line] && (r = glay__inline_oof_query(p->fit[line], an->at, box, before, &found, error)) != GLAY_OK) {
@@ -1279,7 +1302,8 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
   double memo = 0;
   OofPlace * places = NULL;
   size_t next_oof = 0;
-  if ((r = oofs_resolve(p, em, flow, content_inline, &places, clamped, error)) != GLAY_OK) {
+  GLAY_Unit below;
+  if ((r = oofs_resolve(p, em, room, flow, content_inline, &places, clamped, error)) != GLAY_OK) {
     goto done;
   }
   for (size_t li = 0; li < n; li++) {
@@ -1311,9 +1335,10 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
                    !glay_unit_from_measure(li == p->ellipsis_line ? p->ellipsis_pre : glay__inline_line_thickness(flow, l), &height_pre, clamped))) {
       { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline"); goto done; }
     }
-    if (room->letter) {
-      /* A line beside an initial letter that left it no room was moved past it toward the block end (room_box()): the
-         lines are stacked here, so the gap layout-inline left before it is added. Only a letter leaves one. */
+    if (room->letter || (room->floats && !ph)) {
+      /* A line beside a float or an initial letter that left it no room was moved past it toward the block end (room_box()),
+         and one after a break that clears is below what it clears: the lines are stacked here, so the gap layout-inline
+         left before it is added. (A phantom line is nowhere, and takes none.) */
       const GLAYINLINE_Line * own = &h->layout.lines[li];
       double above = li ? glay__inline_line_block_pos(flow, &h->layout, &h->layout.lines[li - 1]) + glay__inline_line_thickness(flow, &h->layout.lines[li - 1])
                         : p->top;
@@ -1324,6 +1349,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
           { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline"); goto done; }
         }
         *top = glay_unit_add(*top, gap, clamped);
+        em->top_pre = glay_unit_add(em->top_pre, gap, clamped);
       }
     }
     if (tail) {
@@ -1465,6 +1491,11 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
         bool below = !ph && !pl->in_annotation && !pl->in_letter && glay__inline_oof_preceded(p, l, flow, width, an->at, pl->pos);
         GLAY_LogicalRect rect = pl->in_annotation ? pl->rect : glay__inline_oof_rect(an, pl->pos, content_inline, height, below, clamped);
         size_t on;
+        if (ph && room->floats && li + 1 == n && !em->rest_follows) {
+          /* The empty line after a last break is below what the break clears, though no line stands there. */
+          rect.offset.block_offset = glay_unit_add(rect.offset.block_offset,
+              glay_unit_max_of(glay_unit_sub(glay__inline_floats_cleared(room->floats), *top, clamped), glay_unit_zero()), clamped);
+        }
         if (pl->in_letter && (r = glay__inline_oof_in_letter(p, an, flow, &on, &rect, clamped, error)) != GLAY_OK) {
           goto done;
         }
@@ -1501,6 +1532,10 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
     }
   }
   /* What stands below the last line, after a forced break that ends it, or on no line at all. */
+  below = *top;
+  if (room->floats && !em->rest_follows) {
+    below = glay_unit_max_of(below, glay__inline_floats_cleared(room->floats));
+  }
   for (; places && next_oof < p->b.oof_count; next_oof++) {
     const OofAnchor * an = &p->b.oofs[next_oof];
     GLAY_LogicalRect rect;
@@ -1509,7 +1544,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
     }
     rect = glay__inline_oof_rect(an, places[next_oof].pos, content_inline, glay_unit_zero(), false, clamped);
     rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, origin.inline_offset, clamped);
-    rect.offset.block_offset = glay_unit_add(origin.block_offset, *top, clamped);
+    rect.offset.block_offset = glay_unit_add(origin.block_offset, below, clamped);
     if ((r = glay__inline_oof_send(p, em, an, flow, SIZE_MAX, glay__fragment_builder_child_count(builder), rect,
              clamped, error)) != GLAY_OK) {
       goto done;

@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-boxes</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; html rendering phrasing content">
+<meta name="assert" content="Floats in text among inline boxes with edges, inline-blocks, alignment and direction; more than one on a line; clear on a float and on a br.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- three: XX[60][60 clear left][20] XX -->
+<div class="w"><div id=n6 class="t"><span id=n1>XX</span><i id=n2 style="float:left;width:60px;height:40px;"></i><i id=n3 style="float:left;width:60px;height:40px;clear:left"></i><i id=n4 style="float:left;width:20px;height:40px;"></i> <span id=n5>XX</span></div></div>
+<!-- clear:right after a left float -->
+<div class="w"><div id=n11 class="t"><span id=n7>XX</span><i id=n8 style="float:left;width:60px;height:40px;"></i><i id=n9 style="float:right;width:60px;height:40px;clear:right"></i><span id=n10>XX</span></div></div>
+<!-- clear:both after a left float -->
+<div class="w"><div id=n16 class="t"><span id=n12>XX</span><i id=n13 style="float:left;width:60px;height:40px;"></i><i id=n14 style="float:right;width:60px;height:40px;clear:both"></i><span id=n15>XX</span></div></div>
+<!-- two that wait, then words: XXXXXXXXX[60][80] XX XXXX -->
+<div class="w"><div id=n22 class="t"><span id=n17>XXXXXXXXX</span><i id=n18 style="float:left;width:60px;height:40px;"></i><i id=n19 style="float:right;width:80px;height:40px;"></i> <span id=n20>XX</span> <span id=n21>XXXX</span></div></div>
+<!-- left waits, right 20 would fit: XXXXXXXXX[60][right 20] -->
+<div class="w"><div id=n27 class="t"><span id=n23>XXXXXXXXX</span><i id=n24 style="float:left;width:60px;height:40px;"></i><i id=n25 style="float:right;width:20px;height:40px;"></i> <span id=n26>XX</span></div></div>
+<!-- taller content after the float: XX[60]{ib 40x50} -->
+<div class="w"><div id=n32 class="t"><span id=n28>XX</span><i id=n29 style="float:left;width:60px;height:40px;"></i><span id=n30 style="display:inline-block;width:40px;height:50px"></span> <span id=n31>XXXXX</span></div></div>
+<!-- float waits under a line of 50: ib, XXXXXXX[60] -->
+<div class="w"><div id=n37 class="t"><span id=n33 style="display:inline-block;width:40px;height:50px"></span><span id=n34>XXXXXXX</span><i id=n35 style="float:left;width:60px;height:40px;"></i> <span id=n36>XX</span></div></div>
+<!-- only a float in a span -->
+<div class="w"><div id=n42 class="t"><div id=n38><span id=n39><i id=n40 style="float:left;width:60px;height:40px;"></i></span></div><i id=n41 style="display:block;height:5px"></i></div></div>
+<!-- only a float between spaces -->
+<div class="w"><div id=n46 class="t"><div id=n43> <i id=n44 style="float:left;width:60px;height:40px;"></i> </div><i id=n45 style="display:block;height:5px"></i></div></div>
+<!-- a float in a span with padding 10 -->
+<div class="w"><div id=n51 class="t"><div id=n47><span id=n48 style="padding:0 10px"><i id=n49 style="float:left;width:60px;height:40px;"></i></span></div><i id=n50 style="display:block;height:5px"></i></div></div>
+<!-- empty span with padding 100 before [120]XX -->
+<div class="w"><div id=n55 class="t"><span id=n52 style="padding:0 50px"></span><i id=n53 style="float:left;width:120px;height:40px;"></i><span id=n54>XX</span></div></div>
+<!-- in padding start: {span pad 60}[150]XX -->
+<div class="w"><div id=n59 class="t"><span id=n56 style="padding-left:60px"><i id=n57 style="float:left;width:150px;height:40px;"></i><span id=n58>XX</span></span></div></div>
+<!-- in padding start 60 [120] -->
+<div class="w"><div id=n63 class="t"><span id=n60 style="padding-left:60px"><i id=n61 style="float:left;width:120px;height:40px;"></i><span id=n62>XX</span></span></div></div>
+<!-- after a box's end padding: {span pad 40}XX{/span}[100]XX -->
+<div class="w"><div id=n67 class="t"><span id=n64 style="padding:0 40px">XX</span><i id=n65 style="float:left;width:100px;height:40px;"></i><span id=n66>XX</span></div></div>
+<!-- clone, end padding: {span pad 40 clone}XX[60]XX -->
+<div class="w"><div id=n72 class="t"><span id=n68 style="padding:0 40px;box-decoration-break:clone;-webkit-box-decoration-break:clone"><span id=n69>XX</span><i id=n70 style="float:left;width:60px;height:40px;"></i><span id=n71>XX</span></span></div></div>
+<!-- clone, [100] -->
+<div class="w"><div id=n77 class="t"><span id=n73 style="padding:0 40px;box-decoration-break:clone;-webkit-box-decoration-break:clone"><span id=n74>XX</span><i id=n75 style="float:left;width:100px;height:40px;"></i><span id=n76>XX</span></span></div></div>
+<!-- relative span moved 30,10 holding a float -->
+<div class="w"><div id=n80 class="t"><span id=n78 style="position:relative;left:30px;top:10px">XX<i id=n79 style="float:left;width:60px;height:40px;"></i>XX</span></div></div>
+<!-- relative float 30,10 -->
+<div class="w"><div id=n84 class="t"><span id=n81>XX</span><i id=n82 style="float:left;width:60px;height:40px;position:relative;left:30px;top:10px"></i><span id=n83>XX</span></div></div>
+<!-- justify: XX[40] XX XXXX XX -->
+<div class="w"><div id=n90 class="t" style="text-align:justify"><span id=n85>XX</span><i id=n86 style="float:left;width:40px;height:40px;"></i> <span id=n87>XX</span> <span id=n88>XXXX</span> <span id=n89>XX</span></div></div>
+<!-- right: XX[40]XX -->
+<div class="w"><div id=n94 class="t" style="text-align:right"><span id=n91>XX</span><i id=n92 style="float:left;width:40px;height:40px;"></i><span id=n93>XX</span></div></div>
+<!-- right, right float -->
+<div class="w"><div id=n98 class="t" style="text-align:right"><span id=n95>XX</span><i id=n96 style="float:right;width:40px;height:40px;"></i><span id=n97>XX</span></div></div>
+<!-- rtl: XX[40]XX left float -->
+<div class="w"><div id=n102 class="t" style="direction:rtl"><span id=n99>XX</span><i id=n100 style="float:left;width:40px;height:40px;"></i><span id=n101>XX</span></div></div>
+<!-- rtl: XXXX XX[60]XXX left float -->
+<div class="w"><div id=n107 class="t" style="direction:rtl"><span id=n103>XXXX</span> <span id=n104>XX</span><i id=n105 style="float:left;width:60px;height:40px;"></i><span id=n106>XXX</span></div></div>
+<!-- br clear left after waiting float: XXXXXXXXX[60]{br clear}XX -->
+<div class="w"><div id=n111 class="t"><span id=n108>XXXXXXXXX</span><i id=n109 style="float:left;width:60px;height:40px;"></i><br clear=left><span id=n110>XX</span></div></div>
+<!-- br clear left, float beside: XX[60]{br clear}XX -->
+<div class="w"><div id=n115 class="t"><span id=n112>XX</span><i id=n113 style="float:left;width:60px;height:40px;"></i><br clear=left><span id=n114>XX</span></div></div>
+<!-- br clear right with a left float -->
+<div class="w"><div id=n119 class="t"><span id=n116>XX</span><i id=n117 style="float:left;width:60px;height:40px;"></i><br clear=right><span id=n118>XX</span></div></div>
+<!-- br clear, then a float: XX[60]{br clear}[60]XX -->
+<div class="w"><div id=n124 class="t"><span id=n120>XX</span><i id=n121 style="float:left;width:60px;height:40px;"></i><br clear=left><i id=n122 style="float:left;width:60px;height:40px;"></i><span id=n123>XX</span></div></div>
+<!-- br clear in a span with style clear, at the end, no line after -->
+<div class="w"><div id=n129 class="t"><div id=n125><span id=n126>XX</span><i id=n127 style="float:left;width:60px;height:40px;"></i><br style="clear:both"></div><i id=n128 style="display:block;height:5px"></i></div></div>
+<!-- br clear with a line 50 tall -->
+<div class="w"><div id=n133 class="t"><span id=n130 style="line-height:50px">XX</span><i id=n131 style="float:left;width:60px;height:40px;"></i><br clear=left><span id=n132>XX</span></div></div>
+<!-- nowrap: XXXX[60]XXXX XXXX -->
+<div class="w"><div id=n137 class="t" style="white-space:nowrap"><span id=n134>XXXX</span><i id=n135 style="float:left;width:60px;height:40px;"></i><span id=n136>XXXX XXXX</span></div></div>
+<!-- inline-block after, does not fit beside: XX[60]{ib 130} -->
+<div class="w"><div id=n141 class="t"><span id=n138>XX</span><i id=n139 style="float:left;width:60px;height:40px;"></i><span id=n140 style="display:inline-block;width:130px;height:20px"></span></div></div>
+<!-- inline-block, spaces: XX [60] {ib 130} -->
+<div class="w"><div id=n145 class="t"><span id=n142>XX</span> <i id=n143 style="float:left;width:60px;height:40px;"></i> <span id=n144 style="display:inline-block;width:130px;height:20px"></span></div></div>

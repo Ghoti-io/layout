@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-balance</title>
+<meta name="spec" content="css2 9.5; css-text-4 6">
+<meta name="assert" content="text-wrap: balance and pretty beside floats before the paragraph and in it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- no float -->
+<div class="w"><div id=n6 class="t" style="text-wrap:balance"><span id=n1>XX</span> <span id=n2>XXX</span> <span id=n3>XX</span> <span id=n4>XXXX</span> <span id=n5>XX</span></div></div>
+<!-- no float, wrap -->
+<div class="w"><div id=n12 class="t"><span id=n7>XX</span> <span id=n8>XXX</span> <span id=n9>XX</span> <span id=n10>XXXX</span> <span id=n11>XX</span></div></div>
+<!-- outer float 60x20, balance -->
+<div class="w"><div id=n19 class="t" style="text-wrap:balance"><i id=n13 style="float:left;width:60px;height:20px;"></i><div><span id=n14>XX</span> <span id=n15>XXX</span> <span id=n16>XX</span> <span id=n17>XXXX</span> <span id=n18>XX</span></div></div></div>
+<!-- outer float 60x20, wrap -->
+<div class="w"><div id=n26 class="t"><i id=n20 style="float:left;width:60px;height:20px;"></i><div><span id=n21>XX</span> <span id=n22>XXX</span> <span id=n23>XX</span> <span id=n24>XXXX</span> <span id=n25>XX</span></div></div></div>
+<!-- outer float 60x100, balance -->
+<div class="w"><div id=n33 class="t" style="text-wrap:balance"><i id=n27 style="float:left;width:60px;height:100px;"></i><div><span id=n28>XX</span> <span id=n29>XXX</span> <span id=n30>XX</span> <span id=n31>XXXX</span> <span id=n32>XX</span></div></div></div>
+<!-- outer float 60x100, wrap -->
+<div class="w"><div id=n40 class="t"><i id=n34 style="float:left;width:60px;height:100px;"></i><div><span id=n35>XX</span> <span id=n36>XXX</span> <span id=n37>XX</span> <span id=n38>XXXX</span> <span id=n39>XX</span></div></div></div>
+<!-- own float first 60x20, balance -->
+<div class="w"><div id=n47 class="t" style="text-wrap:balance"><i id=n41 style="float:left;width:60px;height:20px;"></i><span id=n42>XX</span> <span id=n43>XXX</span> <span id=n44>XX</span> <span id=n45>XXXX</span> <span id=n46>XX</span></div></div>
+<!-- own float mid 40x20, balance -->
+<div class="w"><div id=n54 class="t" style="text-wrap:balance"><span id=n48>XX</span><i id=n49 style="float:left;width:40px;height:20px;"></i> <span id=n50>XXX</span> <span id=n51>XX</span> <span id=n52>XXXX</span> <span id=n53>XX</span></div></div>
+<!-- own float mid 40x20, wrap -->
+<div class="w"><div id=n61 class="t"><span id=n55>XX</span><i id=n56 style="float:left;width:40px;height:20px;"></i> <span id=n57>XXX</span> <span id=n58>XX</span> <span id=n59>XXXX</span> <span id=n60>XX</span></div></div>
+<!-- own zero-size float at the end, balance -->
+<div class="w"><div id=n68 class="t" style="text-wrap:balance"><span id=n62>XX</span> <span id=n63>XXX</span> <span id=n64>XX</span> <span id=n65>XXXX</span> <span id=n66>XX</span><i id=n67 style="float:left;width:0px;height:0px;"></i></div></div>
+<!-- outer float above only (0 rows beside), balance -->
+<div class="w"><div id=n75 class="t" style="text-wrap:balance"><div style="height:40px"><i id=n69 style="float:left;width:60px;height:20px;"></i></div><div><span id=n70>XX</span> <span id=n71>XXX</span> <span id=n72>XX</span> <span id=n73>XXXX</span> <span id=n74>XX</span></div></div></div>
+<!-- pretty, outer 60x20 -->
+<div class="w"><div id=n82 class="t" style="text-wrap:pretty"><i id=n76 style="float:left;width:60px;height:20px;"></i><div><span id=n77>XX</span> <span id=n78>XXX</span> <span id=n79>XX</span> <span id=n80>XXXX</span> <span id=n81>XX</span></div></div></div>
+<!-- pretty, none -->
+<div class="w"><div id=n88 class="t" style="text-wrap:pretty"><span id=n83>XX</span> <span id=n84>XXX</span> <span id=n85>XX</span> <span id=n86>XXXX</span> <span id=n87>XX</span></div></div>
+<!-- pretty, own mid -->
+<div class="w"><div id=n95 class="t" style="text-wrap:pretty"><span id=n89>XX</span><i id=n90 style="float:left;width:40px;height:20px;"></i> <span id=n91>XXX</span> <span id=n92>XX</span> <span id=n93>XXXX</span> <span id=n94>XX</span></div></div>

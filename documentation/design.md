@@ -1049,7 +1049,7 @@ square", and each browser draws one of its own size: the item's content is at
 26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
 tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
 so the content is ruled at 40px (neither browser), on the line's top, and the
-list at 20px (Chromium's, both). The `br` with `clear` is refused, as `clear on a br` (7.F3).
+list at 20px (Chromium's, both). The `br` with `clear` was refused until floats were built in text.
 
 The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
 Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
@@ -1667,8 +1667,44 @@ float's place depends on the top of every one, and `clear` on every bottom.
   (`glay_deps_clear_band()`), and keeps its layout wherever that holds: a page
   without floats lays out no more than it did before there were any.
 - *Refused by name*: a formatting context root beside a float, and a float in an
-  intrinsic size (7.F4); text beside a float and in a paragraph (7.F3); a float in
-  a line clamp (7.F5).
+  intrinsic size (7.F4); a float in a line clamp, and one in or beside a paragraph
+  with an initial letter (7.F5).
+
+**Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
+floats that stand in a paragraph before the paragraph itself, since what is in a
+float does not depend on where it goes. layout-inline says when a line meets one,
+and the answer is a place in the exclusion space.
+
+- *Its line* is the one that holds its anchor, the place in the text where it
+  stands. It goes beside that line if it fits there next to what is before it on
+  the line, and the line is laid again in the room that leaves. Otherwise it waits
+  and goes below the line. A float before anything else on its line goes where it
+  fits, and the line starts beside it or below.
+- *Taken back.* A line laid again may end before the anchor. The float then has no
+  place, and the next line meets it. A word that overflows only because of the float
+  met just before it stays on its line. The text does not say so, and both browsers
+  do it.
+- *No opportunity of its own.* A float neither makes a soft wrap opportunity nor
+  removes one, and hanging and collapsible spaces beside it are as if it were not
+  there.
+- *A line's room* is asked for at its position and height, so a line that grows is
+  asked for again. A line with no room for its first word goes down to the next
+  position where the room is another, not by its own height.
+- *`clear` on a `br`* starts the next line below the floats it clears (§9.5.2). At the
+  end of a block it adds to the block's height. The break's box has the style of its
+  parent, so the value is kept on the box.
+- *`text-wrap: balance`* counts the floats in the text: one measure is tried for the
+  whole paragraph, each float is placed anew in each trial, and the narrowest that
+  makes no more lines is taken where it makes them more even.
+- *`text-fit`* scales nothing in a paragraph with a float in it or beside it (CSS Text
+  5: scaling is off where a line's size depends on its block position).
+- *`text-box-trim`* moves the first line up, and a float met on it is drawn as much
+  higher, above the content box. The room it takes begins at the content box all the
+  same, by rule 4 of §9.5.1, and lines and `clear` go by that. Both browsers do
+  both. A float that waits below the last line is below its trimmed edge.
+- *Cost.* Room, placement and taking back are each a search in the exclusion space's
+  tree, counted in `GLAY_ContextStats::float_steps`. A test holds the count to linear
+  growth, up to the tree's depth, in nine kinds of paragraph.
 
 **Writing modes** (CSS Writing Modes 4). The *principal writing mode* is the
 root's flow, except that when the root is an HTML `html` element with a `body`
@@ -2014,8 +2050,8 @@ pinned browsers agree. The HTML Standard's rendering section gives `br`
 `display-outside: newline`, a forced break that is no box, so any inline-level
 display (`inline-block`, `run-in`, `inline list-item`, `inline flow-root`)
 breaks as `inline` does, which both browsers do. `display: block` makes it an
-empty block box. Under `display: none` it breaks nothing. `clear` is refused
-with floats (7.F3).
+empty block box. Under `display: none` it breaks nothing. `clear` is under
+"Floats in text".
 
 The edges of an inline box round a forced break are layout-inline's, on the
 lines both pinned browsers draw them: a start edge before a `br` or a kept

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-mixed</title>
+<meta name="spec" content="css2 9.5; css-pseudo-4 2.4; css-position-3 3.1">
+<meta name="assert" content="Floats in text with a first line in another style, absolutely positioned boxes, lines of no height, inline-blocks and forced breaks.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+.fl::first-line { font-size: 10px; }
+</style>
+<!-- first-line in 10px, float mid -->
+<div class="w"><div id=n6 class="t"><div id=n1 class=fl><span id=n2>XXXX</span><i id=n3 style="float:left;width:60px;height:40px;"></i> <span id=n4>XXXX</span> <span id=n5>XXXX</span></div></div></div>
+<!-- first-line in 10px, float waits -->
+<div class="w"><div id=n12 class="t"><div id=n7 class=fl><span id=n8>XXXXXXXXX XXXXXXX</span><i id=n9 style="float:left;width:60px;height:40px;"></i> <span id=n10>XXXX</span> <span id=n11>XXXX</span></div></div></div>
+<!-- line-height 0 -->
+<div class="w"><div id=n16 class="t" style="line-height:0"><span id=n13>XX</span><i id=n14 style="float:left;width:60px;height:40px;"></i> <span id=n15>XXXXXX</span></div></div>
+<!-- an abspos in the line -->
+<div class="w"><div id=n21 class="t"><span id=n17>XX</span><i id=n18 style="position:absolute;width:5px;height:5px"></i><i id=n19 style="float:left;width:60px;height:40px;"></i><span id=n20>XX</span></div></div>
+<!-- static abspos after the float -->
+<div class="w"><div id=n26 class="t"><span id=n22>XX</span><i id=n23 style="float:left;width:60px;height:40px;"></i><i id=n24 style="position:absolute;width:5px;height:5px"></i><span id=n25>XX</span></div></div>
+<!-- float with an ib and word joiner -->
+<div class="w"><div id=n30 class="t"><span id=n27>XX</span>&#8288;<i id=n28 style="float:left;width:60px;height:40px;"></i>&#8288;<span id=n29>XXXXXXXX</span></div></div>
+<!-- float in a word broken by a float that waits: XXXXXXXX[60]X X -->
+<div class="w"><div id=n35 class="t"><span id=n31>XXXXXXXX</span><i id=n32 style="float:left;width:60px;height:40px;"></i><span id=n33>X</span> <span id=n34>X</span></div></div>
+<!-- in a float's line: vertical-align super 40 tall -->
+<div class="w"><div id=n39 class="t"><span id=n36>XX</span><i id=n37 style="float:left;width:60px;height:40px;"></i><span id=n38 style="display:inline-block;height:40px;width:20px;vertical-align:top"></span></div></div>
+<!-- float between two inline-blocks 100+100 -->
+<div class="w"><div id=n43 class="t"><span id=n40 style="display:inline-block;height:20px;width:100px"></span><i id=n41 style="float:left;width:20px;height:40px;"></i><span id=n42 style="display:inline-block;height:20px;width:100px"></span></div></div>
+<!-- nowrap inline-blocks -->
+<div class="w"><div id=n47 class="t" style="white-space:nowrap"><span id=n44 style="display:inline-block;height:20px;width:100px"></span><i id=n45 style="float:left;width:20px;height:40px;"></i><span id=n46 style="display:inline-block;height:20px;width:100px"></span></div></div>
+<!-- margins of the span end after the float: {span mr 100}XX[60]{/span}XX -->
+<div class="w"><div id=n52 class="t"><span id=n48 style="margin-right:100px"><span id=n49>XX</span><i id=n50 style="float:left;width:60px;height:40px;"></i></span><span id=n51>XX</span></div></div>
+<!-- line 2 text beside a waiting float and an outer float -->
+<div class="w"><div id=n58 class="t"><i id=n53 style="float:right;width:40px;height:60px;"></i><span id=n54>XXXXXXX</span><i id=n55 style="float:left;width:60px;height:40px;"></i> <span id=n56>XXXXX</span> <span id=n57>XX</span></div></div>
+<!-- float after the line's last word, space, then a br -->
+<div class="w"><div id=n62 class="t"><span id=n59>XXXX</span> <i id=n60 style="float:left;width:60px;height:40px;"></i> <br><span id=n61>XX</span></div></div>
+<!-- only br and float: {br}[60] -->
+<div class="w"><div id=n64 class="t"><br><i id=n63 style="float:left;width:60px;height:40px;"></i></div></div>
+<!-- only float and br: [60]{br} -->
+<div class="w"><div id=n67 class="t"><i id=n65 style="float:left;width:60px;height:40px;"></i><br><span id=n66>X</span></div></div>

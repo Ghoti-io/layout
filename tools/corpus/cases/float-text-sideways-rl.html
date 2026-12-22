@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-sideways-rl</title>
+<meta name="spec" content="css2 9.5; css-writing-modes-4 6">
+<meta name="assert" content="Floats in text in sideways-rl, beside and below lines, in both directions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 240px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- XX[60]XX XX -->
+<div class="w"><div id=n5 class="t" style="writing-mode:sideways-rl;width:auto;height:200px"><span id=n1>XX</span><i id=n2 style="float:left;inline-size:60px;block-size:40px"></i><span id=n3>XX</span> <span id=n4>XX</span></div></div>
+<!-- right -->
+<div class="w"><div id=n10 class="t" style="writing-mode:sideways-rl;width:auto;height:200px"><span id=n6>XX</span><i id=n7 style="float:right;inline-size:60px;block-size:40px"></i><span id=n8>XX</span> <span id=n9>XXX</span></div></div>
+<!-- waits -->
+<div class="w"><div id=n14 class="t" style="writing-mode:sideways-rl;width:auto;height:200px"><span id=n11>XXXXXXXXX</span><i id=n12 style="float:left;inline-size:60px;block-size:40px"></i> <span id=n13>XX</span></div></div>
+<!-- rtl waits -->
+<div class="w"><div id=n18 class="t" style="writing-mode:sideways-rl;width:auto;height:200px;direction:rtl"><span id=n15>XXXXXXXXX</span><i id=n16 style="float:left;inline-size:60px;block-size:40px"></i> <span id=n17>XX</span></div></div>

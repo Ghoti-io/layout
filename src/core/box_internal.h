@@ -289,6 +289,11 @@ const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box);
 void glay__box_set_leader(GLAY_Box * box);
 bool glay__box_leader(const GLAY_Box * box);
 
+/* The sides of the floats that the box of a forced break clears (`clear` on an HTML `br`, whose own style the box does not
+   have): GLAY_EXCLUSION_SIDE_*, 0 for none, as its block container's flow makes them. */
+void glay__box_set_break_clear(GLAY_Box * box, unsigned sides);
+unsigned glay__box_break_clear(const GLAY_Box * box);
+
 /* What the HTML Standard's rendering rules ask of a box (styled.h, GLAY_HtmlRendering), as box generation resolved them. */
 typedef struct GLAY_BoxHtml {
   GLAY_HtmlAlign aligned;  /* the "align descendants" of the nearest ancestor that has one, when the box has no applicable

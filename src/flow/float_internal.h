@@ -136,8 +136,8 @@ typedef struct GLAY_InlineFloat {
 } GLAY_InlineFloat;
 
 /**
- * The floats round a paragraph and in it. The paragraph adds each of its floats' fragments to the builder, where its text
- * is laid out, and names none among the out-of-flow boxes; a float is no line and no content of the block container.
+ * The floats round a paragraph and in it. The paragraph adds each of its floats' fragments to the builder, after its lines
+ * and in order, and names none among the out-of-flow boxes; a float is no line and no content of the block container.
  */
 typedef struct GLAY_InlineFloats {
   GLAY_ContextFrame frame;            ///< Of the block container's border box.
@@ -149,6 +149,12 @@ typedef struct GLAY_InlineFloats {
   /* What the paragraph answers. */
   GLAY_ExclusionSpace * after;        ///< Every float now: a reference, the caller's; `before` itself where none was added.
   bool reads;                         ///< What `before` holds placed a line or a float.
+  /** With `count`: the furthest ends of their margin boxes, before any relative positioning, in the block container's border
+      box: content that a scroll container has its padding after. */
+  GLAY_LogicalOffset reach;
+  /** Floats where text cannot take them yet, which the block container refuses (7.F5): the paragraph placed none. */
+  enum { GLAY_INLINE_FLOATS_TAKEN, GLAY_INLINE_FLOATS_BY_LETTER, GLAY_INLINE_FLOATS_BY_CLAMP } refused;
+  size_t steps;                       ///< Work counted: events of its lines, and nodes of the space looked at.
 } GLAY_InlineFloats;
 
 #ifdef __cplusplus

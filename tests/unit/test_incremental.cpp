@@ -585,14 +585,16 @@ const char * const kFloatClasses[] = {"l w h", "l w h", "r w hh", "r ww h", "s w
 
 } // namespace
 
-// Floats, clear and clearance (CSS 2 9.5): what a float reaches is laid out again when it changes, and nothing is kept
-// that it reaches.
-TEST(Incremental, EqualsScratchOverFloatsAndClear) {
+namespace {
+
+// Changes of the classes of the thirteen elements e0 to e12 of `body`, and where `words` is not NULL of the text that some of
+// them begin with: each layout is that of a new context, and at least `least_hits` boxes came from the cache.
+void FloatsEqualScratch(const char * body, const std::string & sheet, const char * const * words, size_t word_count, size_t least_hits) {
   std::mt19937 rng(20261221);
   size_t compared = 0, hits = 0, floats = 0;
   const size_t classes = sizeof kFloatClasses / sizeof kFloatClasses[0];
   for (int seq = 0; seq < 50; seq++) {
-    Page live(kFloatBody, kFloatSheet), shadow(kFloatBody, kFloatSheet);
+    Page live(body, sheet), shadow(body, sheet);
     Context inc(live, false);
     const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
     GLAY_Environment env = viewport(800, 600, 1);
@@ -608,10 +610,21 @@ TEST(Incremental, EqualsScratchOverFloatsAndClear) {
       for (const Page * p : {&live, &shadow}) {
         ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "class", cls.data(), cls.size()), GMARK_TREE_OK);
       }
+      std::vector<GLAY_Change> changes{{live.el(sel), GLAY_CHANGE_STYLE}};
+      if (words && rng() % 2) {
+        const char * other = kIds[rng() % 13];
+        const char * text = words[rng() % word_count];
+        GMARK_Tree_Node * node = gmark_tree_node_first_child(live.el(other));
+        if (node && gmark_tree_node_kind(node) == GMARK_TREE_KIND_TEXT) {
+          said += std::string(other) + " \"" + text + "\"; ";
+          ASSERT_EQ(gmark_tree_node_set_data(node, text, std::strlen(text)), GMARK_TREE_OK);
+          ASSERT_EQ(gmark_tree_node_set_data(gmark_tree_node_first_child(shadow.el(other)), text, std::strlen(text)), GMARK_TREE_OK);
+          changes.push_back({node, GLAY_CHANGE_TEXT});
+        }
+      }
       live.sync();
       shadow.sync();
-      GLAY_Change change{live.el(sel), GLAY_CHANGE_STYLE};
-      ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      ASSERT_EQ(glay_context_changed(inc.c, changes.data(), changes.size(), nullptr), GLAY_OK);
       uint64_t before = glay_context_stats(inc.c).cache_hits;
       inc.refused.features.clear();
       std::vector<double> got = flatten(inc.c, env, names);
@@ -628,8 +641,26 @@ TEST(Incremental, EqualsScratchOverFloatsAndClear) {
     }
   }
   EXPECT_EQ(compared, 1200u);
-  EXPECT_GT(hits, 400u) << "the cache answered too rarely for the comparison to measure it";
+  EXPECT_GT(hits, least_hits) << "the cache answered too rarely for the comparison to measure it";
   EXPECT_GT(floats, 150u);
+}
+
+} // namespace
+
+// Floats, clear and clearance (CSS 2 9.5): what a float reaches is laid out again when it changes, and nothing is kept
+// that it reaches.
+TEST(Incremental, EqualsScratchOverFloatsAndClear) {
+  FloatsEqualScratch(kFloatBody, kFloatSheet, nullptr, 0, 400);
+}
+
+// The same with text round the floats, in it and after it.
+TEST(Incremental, EqualsScratchOverFloatsInText) {
+  const char * body =
+      "<div id=e0>XX XXX <span id=e1>X XX</span> XXXX <i id=e2>XX</i> XX X<br>XXX</div>"
+      "<div id=e3>X<div id=e4>XXX XX <i id=e5>X</i>XX XXX<b id=e6>XX</b> X</div>XX XX</div>"
+      "<div id=e7>XXXX <span id=e8>XX <i id=e9>X</i> XX</span></div><i id=e10>XX</i><div id=e11>XXX XX XXX XXX</div>XX<p id=e12>X</p>";
+  const char * const words[] = {"X", "XXX XX XXXX XX ", "XXXXXXXXXXXXXXXXXXXXXXXX ", " ", "XX XX XX XX XX XX XX XX XX XX "};
+  FloatsEqualScratch(body, std::string("html{font:10px/10px Ahem}") + kFloatSheet, words, sizeof words / sizeof words[0], 50);
 }
 
 int main(int argc, char ** argv) {

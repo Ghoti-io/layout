@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-wrap</title>
+<meta name="spec" content="css2 9.5.1; css-text-3 5">
+<meta name="assert" content="Which line a float at a wrap is on, and a line laid again that no longer reaches its floats.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- XXXXXXXXX {span}[20]XX{/span} -->
+<div class="w"><div id=n4 class="t"><span id=n1>XXXXXXXXX</span> <span id=n2 style=""><i id=n3 style="float:left;width:20px;height:40px;"></i>XX</span></div></div>
+<!-- XXXXXXXXX {span}[40]XX{/span} -->
+<div class="w"><div id=n8 class="t"><span id=n5>XXXXXXXXX</span> <span id=n6 style=""><i id=n7 style="float:left;width:40px;height:40px;"></i>XX</span></div></div>
+<!-- XXXXXXX {span pad 20}[20]XXXX{/span} -->
+<div class="w"><div id=n12 class="t"><span id=n9>XXXXXXX</span> <span id=n10 style="padding-left:20px"><i id=n11 style="float:left;width:20px;height:40px;"></i>XXXX</span></div></div>
+<!-- XXXXXXX {span pad 20}[40]XXXX{/span} -->
+<div class="w"><div id=n16 class="t"><span id=n13>XXXXXXX</span> <span id=n14 style="padding-left:20px"><i id=n15 style="float:left;width:40px;height:40px;"></i>XXXX</span></div></div>
+<!-- XXXXXXXXX {i}{/i}[20]XX -->
+<div class="w"><div id=n21 class="t"><span id=n17>XXXXXXXXX</span> <span id=n18 style=""></span><i id=n19 style="float:left;width:20px;height:40px;"></i><span id=n20>XX</span></div></div>
+<!-- XXXXXXX {i pad 20}[20]XXXX -->
+<div class="w"><div id=n26 class="t"><span id=n22>XXXXXXX</span> <span id=n23 style="padding-left:20px"></span><i id=n24 style="float:left;width:20px;height:40px;"></i><span id=n25>XXXX</span></div></div>
+<!-- pre-wrap: XXXXXXXX _{span}[20]XX{/span} -->
+<div class="w"><div id=n30 class="t" style="white-space:pre-wrap"><span id=n27>XXXXXXXX</span> <span id=n28 style=""><i id=n29 style="float:left;width:20px;height:40px;"></i>XX</span></div></div>
+<!-- break-spaces: XXXXXXXX _[20]XX -->
+<div class="w"><div id=n34 class="t" style="white-space:break-spaces"><span id=n31>XXXXXXXX</span> <i id=n32 style="float:left;width:20px;height:40px;"></i><span id=n33>XX</span></div></div>
+<!-- pre-wrap, two spaces, [20] -->
+<div class="w"><div id=n38 class="t" style="white-space:pre-wrap"><span id=n35>XXXXXXXX</span>  <i id=n36 style="float:left;width:20px;height:40px;"></i><span id=n37>XX</span></div></div>
+<!-- pre-wrap, a space past the end, [0] -->
+<div class="w"><div id=n42 class="t" style="white-space:pre-wrap"><span id=n39>XXXXXXXXXX</span> <i id=n40 style="float:left;width:0px;height:40px;"></i><span id=n41>XX</span></div></div>
+<!-- a collapsible space past the end, [0] -->
+<div class="w"><div id=n46 class="t"><span id=n43>XXXXXXXXXX</span> <i id=n44 style="float:left;width:0px;height:40px;"></i><span id=n45>XX</span></div></div>
+<!-- line 2 after break in a word: XXXXXXXXXXXX[60]X anywhere -->
+<div class="w"><div id=n50 class="t" style="word-break:break-all"><span id=n47>XXXXXXXXXXXX</span><i id=n48 style="float:left;width:60px;height:40px;"></i><span id=n49>X</span></div></div>
+<!-- break-all exactly at the line's end: XXXXXXXXXX[60]X -->
+<div class="w"><div id=n54 class="t" style="word-break:break-all"><span id=n51>XXXXXXXXXX</span><i id=n52 style="float:left;width:60px;height:40px;"></i><span id=n53>X</span></div></div>
+<!-- break-all at the line's end, [0] -->
+<div class="w"><div id=n58 class="t" style="word-break:break-all"><span id=n55>XXXXXXXXXX</span><i id=n56 style="float:left;width:0px;height:40px;"></i><span id=n57>X</span></div></div>
+<!-- take back, text-align right: XXXX XX[60]XXX -->
+<div class="w"><div id=n63 class="t" style="text-align:right"><span id=n59>XXXX</span> <span id=n60>XX</span><i id=n61 style="float:right;width:60px;height:40px;"></i><span id=n62>XXX</span></div></div>
+<!-- take back two: XX XXX[20]XX[60]XX -->
+<div class="w"><div id=n70 class="t"><span id=n64>XX</span> <span id=n65>XXX</span><i id=n66 style="float:left;width:20px;height:40px;"></i><span id=n67>XX</span><i id=n68 style="float:left;width:60px;height:40px;"></i><span id=n69>XX</span></div></div>
+<!-- keep one, take back one: XX[20] XXX XX[60]X -->
+<div class="w"><div id=n77 class="t"><span id=n71>XX</span><i id=n72 style="float:left;width:20px;height:40px;"></i> <span id=n73>XXX</span> <span id=n74>X</span><i id=n75 style="float:left;width:40px;height:40px;"></i><span id=n76>X</span></div></div>
+<!-- take back, justify: XXXX XXX XX[60]XXX in 300 -->
+<div class="w"><div id=n83 class="t" style="width:300px;text-align:justify"><span id=n78>XXXX</span> <span id=n79>XXX</span> <span id=n80>XX</span><i id=n81 style="float:left;width:100px;height:40px;"></i><span id=n82>XXX</span></div></div>
+<!-- wrap after the float at a zero-width space: XXXXX[60]&#8203;XXXXX -->
+<div class="w"><div id=n87 class="t"><span id=n84>XXXXX</span><i id=n85 style="float:left;width:60px;height:40px;"></i>&#8203;<span id=n86>XXXXX</span></div></div>
+<!-- in front of a hanging space: XXXXXXXX[40] XX -->
+<div class="w"><div id=n91 class="t"><span id=n88>XXXXXXXX</span><i id=n89 style="float:left;width:40px;height:40px;"></i> <span id=n90>XX</span></div></div>
+<!-- letter-spacing 10 -->
+<div class="w"><div id=n95 class="t" style="letter-spacing:10px"><span id=n92>XXXX</span><i id=n93 style="float:left;width:80px;height:40px;"></i> <span id=n94>XX</span></div></div>
+<!-- clear:left on the first float after an outer one, line start -->
+<div class="w"><div id=n100 class="t"><i id=n96 style="float:left;width:50px;height:30px;"></i><span id=n97>XX</span><i id=n98 style="float:left;width:20px;height:40px;clear:left"></i><span id=n99>X</span></div></div>

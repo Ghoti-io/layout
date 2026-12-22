@@ -1397,22 +1397,6 @@ static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-/* The floats that the lines met, among the out-of-flow boxes from `from` on: refused, and taken off the list. */
-static GLAY_Result floats_in_text(BlockLocal * l, size_t from, GLAY_Error * error) {
-  size_t n = from;
-  for (size_t i = from; i < l->oof.count; i++) {
-    GLAY_Result r;
-    if (!glay__box_floats(l->oof.items[i].box)) {
-      l->oof.items[n++] = l->oof.items[i];
-    }
-    else if ((r = glay__block_refusal_add(l->allocator, l, l->oof.items[i].box, "float in text", "7.F3", error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  l->oof.count = n;
-  return GLAY_OK;
-}
-
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
@@ -1433,7 +1417,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (r != GLAY_OK) {
     return r;
   }
-  if ((r = floats_in_text(l, oofs, error)) != GLAY_OK || (r = oof_from_atoms(l, error)) != GLAY_OK) {
+  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, &floats, error)) != GLAY_OK) {
     return r;
   }
   if (l->oof.count > oofs + 1) {
@@ -1448,7 +1432,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   for (size_t i = 0; i < glay__fragment_builder_child_count(l->builder); i++) {
     GLAY_LogicalOffset at;
     const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, i, &at);
-    if (!glay__fragment_builder_child_suppressed(l->builder, i)) {
+    if (!glay__fragment_builder_child_suppressed(l->builder, i) && !glay_fragment_box(line)) { /* (a float has a box, a line none) */
       inflow_line(l, line, at);
     }
   }

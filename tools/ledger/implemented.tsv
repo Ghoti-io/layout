@@ -49,6 +49,7 @@ border-top-width	saturate	zero
 bottom	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
+clear	not-a-length	not-a-length
 clip-path	not-a-length	not-a-length
 contain	not-a-length	not-a-length
 contain-intrinsic-block-size	saturate	zero
@@ -67,6 +68,7 @@ direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
 dominant-baseline	not-a-length	not-a-length
 filter	not-a-length	not-a-length
+float	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
 font-feature-settings	not-a-length	not-a-length
 font-kerning	not-a-length	not-a-length

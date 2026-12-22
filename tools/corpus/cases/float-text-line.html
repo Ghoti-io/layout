@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-line</title>
+<meta name="spec" content="css2 9.5; css2 9.5.1; css-text-3 4.1.2">
+<meta name="assert" content="A float in a line of text: beside the line when it and what is before it fit, else below it, after soft wraps, hyphens, preserved and collapsible white space and indents; the float neither makes nor removes a break opportunity.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 120px; }
+.t { display: flow-root; position: relative; width: 200px; }
+</style>
+<!-- indent 60, float 160 first -->
+<div class="w"><div id=n3 class="t" style="text-indent:60px"><i id=n1 style="float:left;width:160px;height:40px;"></i><span id=n2>X</span></div></div>
+<!-- indent 60, float 100 first -->
+<div class="w"><div id=n7 class="t" style="text-indent:60px"><i id=n4 style="float:left;width:100px;height:40px;"></i><span id=n5>XX</span> <span id=n6>XX</span></div></div>
+<!-- indent 60, XX[120]X -->
+<div class="w"><div id=n11 class="t" style="text-indent:60px"><span id=n8>XX</span><i id=n9 style="float:left;width:120px;height:40px;"></i><span id=n10>X</span></div></div>
+<!-- indent -40, XX[190]X -->
+<div class="w"><div id=n15 class="t" style="text-indent:-40px"><span id=n12>XX</span><i id=n13 style="float:left;width:190px;height:40px;"></i><span id=n14>X</span></div></div>
+<!-- zero-width float on a full line, margin-right 0 -->
+<div class="w"><div id=n19 class="t"><span id=n16>XXXXXXXXXX</span><i id=n17 style="float:left;width:0px;height:40px;"></i> <span id=n18>XX</span></div></div>
+<!-- zero-width float on an overflowing nowrap line -->
+<div class="w"><div id=n23 class="t" style="white-space:nowrap"><span id=n20>XXXXXXXXXXXX</span><i id=n21 style="float:left;width:0px;height:40px;"></i><span id=n22>XX</span></div></div>
+<!-- float of width 40, margin-right -40, on a full line -->
+<div class="w"><div id=n27 class="t"><span id=n24>XXXXXXXXXX</span><i id=n25 style="float:left;width:40px;height:40px;margin-right:-40px"></i> <span id=n26>XX</span></div></div>
+<!-- float of width 40, margin-right -60, on an overflowing line -->
+<div class="w"><div id=n31 class="t" style="white-space:nowrap"><span id=n28>XXXXXXXXXXXX</span><i id=n29 style="float:left;width:40px;height:40px;margin-right:-60px"></i><span id=n30>XX</span></div></div>
+<!-- float of width 20, margin-left -40 (outer -20), overflowing by 20 -->
+<div class="w"><div id=n35 class="t" style="white-space:nowrap"><span id=n32>XXXXXXXXXXX</span><i id=n33 style="float:left;width:20px;height:40px;margin-left:-40px"></i><span id=n34>XX</span></div></div>
+<!-- zero-height float 60 -->
+<div class="w"><div id=n39 class="t"><span id=n36>XX</span><i id=n37 style="float:left;width:60px;height:0px;"></i><span id=n38>XX</span></div></div>
+<!-- zero-height float that does not fit, then another 20 -->
+<div class="w"><div id=n44 class="t"><span id=n40>XXXXXXXXX</span><i id=n41 style="float:left;width:60px;height:0px;"></i><i id=n42 style="float:left;width:20px;height:40px;"></i> <span id=n43>XX</span></div></div>
+<!-- pre: 8 letters, 1 space, [40]XX -->
+<div class="w"><div id=n48 class="t" style="white-space:pre"><span id=n45>XXXXXXXX</span> <i id=n46 style="float:left;width:40px;height:40px;"></i><span id=n47>XX</span></div></div>
+<!-- pre-wrap: 8 letters, 1 space, [40]XX -->
+<div class="w"><div id=n52 class="t" style="white-space:pre-wrap"><span id=n49>XXXXXXXX</span> <i id=n50 style="float:left;width:40px;height:40px;"></i><span id=n51>XX</span></div></div>
+<!-- pre-wrap: 8 letters, 1 space, [20]XX -->
+<div class="w"><div id=n56 class="t" style="white-space:pre-wrap"><span id=n53>XXXXXXXX</span> <i id=n54 style="float:left;width:20px;height:40px;"></i><span id=n55>XX</span></div></div>
+<!-- break-spaces: 8 letters, 1 space, [40]XX -->
+<div class="w"><div id=n60 class="t" style="white-space:break-spaces"><span id=n57>XXXXXXXX</span> <i id=n58 style="float:left;width:40px;height:40px;"></i><span id=n59>XX</span></div></div>
+<!-- pre-line newline before: XX\n[60]XX -->
+<div class="w"><div id=n64 class="t" style="white-space:pre-line"><span id=n61>XX</span>
+<i id=n62 style="float:left;width:60px;height:40px;"></i><span id=n63>XX</span></div></div>
+<!-- pre-line newline after: XXXXXXXXX[60]\nXX -->
+<div class="w"><div id=n68 class="t" style="white-space:pre-line"><span id=n65>XXXXXXXXX</span><i id=n66 style="float:left;width:60px;height:40px;"></i>
+<span id=n67>XX</span></div></div>
+<!-- between collapsible spaces: XX [40] XX -->
+<div class="w"><div id=n72 class="t"><span id=n69>XX</span> <i id=n70 style="float:left;width:40px;height:40px;"></i> <span id=n71>XX</span></div></div>
+<!-- first, then a space -->
+<div class="w"><div id=n75 class="t"><i id=n73 style="float:left;width:40px;height:40px;"></i> <span id=n74>XX</span></div></div>
+<!-- letters break anywhere: XXXXX[60]XXXXX -->
+<div class="w"><div id=n79 class="t" style="word-break:break-all"><span id=n76>XXXXX</span><i id=n77 style="float:left;width:60px;height:40px;"></i><span id=n78>XXXXX</span></div></div>
+<!-- overflow-wrap anywhere: XXXXX[60]XXXXX -->
+<div class="w"><div id=n83 class="t" style="overflow-wrap:anywhere"><span id=n80>XXXXX</span><i id=n81 style="float:left;width:60px;height:40px;"></i><span id=n82>XXXXX</span></div></div>
+<!-- overflow-wrap anywhere: XX XXXX[60]XXXX -->
+<div class="w"><div id=n88 class="t" style="overflow-wrap:anywhere"><span id=n84>XX</span> <span id=n85>XXXX</span><i id=n86 style="float:left;width:60px;height:40px;"></i><span id=n87>XXXX</span></div></div>
+<!-- soft hyphen: XXXXX&shy;[40]XXX -->
+<div class="w"><div id=n92 class="t"><span id=n89>XXXXX</span>&shy;<i id=n90 style="float:left;width:40px;height:40px;"></i><span id=n91>XXX</span></div></div>
+<!-- soft hyphen before the float's word part: XXX&shy;XX[60]XXX -->
+<div class="w"><div id=n97 class="t"><span id=n93>XXX</span>&shy;<span id=n94>XX</span><i id=n95 style="float:left;width:60px;height:40px;"></i><span id=n96>XXX</span></div></div>
+<!-- a hyphen, then [60]XXX: XXXXX-[60]XXX -->
+<div class="w"><div id=n101 class="t"><span id=n98>XXXXX-</span><i id=n99 style="float:left;width:60px;height:40px;"></i><span id=n100>XXX</span></div></div>
+<!-- a word 160 beside its own first float 60: [60]XXXXXXXX -->
+<div class="w"><div id=n104 class="t"><i id=n102 style="float:left;width:60px;height:40px;"></i><span id=n103>XXXXXXXX</span></div></div>
+<!-- XX[60]XXXXXXXX -->
+<div class="w"><div id=n108 class="t"><span id=n105>XX</span><i id=n106 style="float:left;width:60px;height:40px;"></i><span id=n107>XXXXXXXX</span></div></div>
+<!-- outer float 40x10 left, XXXXX[60]XXXXX -->
+<div class="w"><div id=n113 class="t"><i id=n109 style="float:left;width:40px;height:10px;"></i><span id=n110>XXXXX</span><i id=n111 style="float:right;width:60px;height:40px;"></i><span id=n112>XXXXX</span></div></div>
+<!-- outer float 40x30, word XXXXXXXXX[20] -->
+<div class="w"><div id=n118 class="t"><i id=n114 style="float:left;width:40px;height:30px;"></i><span id=n115>XXXXXXXXX</span><i id=n116 style="float:left;width:20px;height:40px;"></i> <span id=n117>XX</span></div></div>
+<!-- the line under an outer float, own float first: [100x30][60]XXXXX -->
+<div class="w"><div id=n122 class="t"><i id=n119 style="float:left;width:100px;height:30px;"></i><i id=n120 style="float:left;width:60px;height:40px;"></i><span id=n121>XXXXX</span></div></div>
+<!-- soft wrap: XXXXX XXXXX[60] XX -->
+<div class="w"><div id=n127 class="t"><span id=n123>XXXXX</span> <span id=n124>XXXXX</span><i id=n125 style="float:left;width:60px;height:40px;"></i> <span id=n126>XX</span></div></div>
+<!-- wrap opportunity: XXXXXX [60] XXXX -->
+<div class="w"><div id=n131 class="t"><span id=n128>XXXXXX</span> <i id=n129 style="float:left;width:60px;height:40px;"></i> <span id=n130>XXXX</span></div></div>
+<!-- wrap opportunity, does not fit: XXXXXX [100] XXXX -->
+<div class="w"><div id=n135 class="t"><span id=n132>XXXXXX</span> <i id=n133 style="float:left;width:100px;height:40px;"></i> <span id=n134>XXXX</span></div></div>

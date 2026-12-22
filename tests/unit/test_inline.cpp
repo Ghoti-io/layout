@@ -1406,32 +1406,27 @@ TEST(Br, AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom) {
   }
 }
 
-// What a br is refused for, by name: a clear (7.F3, floats). Its display and its own edges are not
+// A br is refused for nothing: not for what it clears, its display or its own edges
 // (Br.AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom), nor any white-space-collapse.
-TEST(Br, Refusals) {
+TEST(Br, IsNeverRefused) {
   struct Case {
     const char * body;
     const char * sheet;
-    const char * feature;
   } cases[] = {
-      {"<div>X<br>Y</div>", "", nullptr},
-      {"<div>X<br clear=all>Y</div>", "", "clear on a br (7.F3)"},
-      {"<div>X<br>Y</div>", "br{clear:left}", "clear on a br (7.F3)"},
-      {"<div>X<br>Y</div>", "br{display:inline-block}", nullptr},
-      {"<div>X<br>Y</div>", "br{margin-left:3px}", nullptr},
-      {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
+      {"<div>X<br>Y</div>", ""},
+      {"<div>X<br clear=all>Y</div>", ""},
+      {"<div>X<br>Y</div>", "br{clear:left}"},
+      {"<div>X<br>Y</div>", "br{clear:top}"},
+      {"<div>X<br>Y</div>", "br{display:inline-block}"},
+      {"<div>X<br>Y</div>", "br{margin-left:3px}"},
+      {"<div>X<br>Y</div>", "br{padding-top:3px}"}, // block-axis: a br's own box has no part in its line
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + k.sheet);
     Context cx(p, false);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    if (k.feature) {
-      ASSERT_FALSE(cx.refused.features.empty()) << k.body << k.sheet;
-      EXPECT_EQ(cx.refused.features[0], k.feature) << k.body << k.sheet;
-    } else {
-      EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
-    }
+    EXPECT_TRUE(cx.refused.features.empty()) << k.body << k.sheet << ": " << cx.refused.features[0];
   }
 }
 
