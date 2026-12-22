@@ -4878,7 +4878,8 @@ from a block-level one's).
   `transform-style: preserve-3d`, a hidden back face in a 3D rendering context,
   a filter or backdrop filter (not on the root element), layout or paint
   containment (`contain`, `content-visibility`; a `container-type` gives
-  neither), and `will-change` naming a property that would make it one. An
+  neither), and `will-change` naming a property that would make it one, except
+  `content-visibility`, whose name does nothing in both pinned browsers. An
   inline box is one by `position`, a filter or those names alone. With none, the
   initial containing block. A fixed box with none of those
   above it has the viewport's, and its fragment is marked
@@ -5143,7 +5144,8 @@ other than `auto`; has `opacity` below 1, or a `filter`, `backdrop-filter`,
 `isolation: isolate`; is transformable and has a transform of any kind,
 `perspective`, `transform-style: preserve-3d`, layout or paint containment
 (`content-visibility` included), or `backface-visibility: hidden` in a 3D
-rendering context; or names any of those in `will-change`. A non-atomic inline
+rendering context; or names any of those in `will-change`, except
+`content-visibility` (as both pinned browsers). A non-atomic inline
 box takes only those that apply to it. `container-type` alone makes none, since
 it applies no layout containment. After the root element's context comes each box of
 the top layer, in its order, its `::backdrop`'s first ("paint a document").

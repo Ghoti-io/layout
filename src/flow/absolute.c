@@ -235,7 +235,7 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
   /* CSS Will Change 1: naming a property some value of which would make the box a containing block makes it one. */
   static const char * const effects[] = {"filter", "backdrop-filter", "-webkit-filter"};
   static const char * const transforms[] = {"transform", "translate", "rotate", "scale", "offset-path", "offset",
-      "perspective", "transform-style", "contain", "content-visibility", "-webkit-transform", "-webkit-perspective",
+      "perspective", "transform-style", "contain", "-webkit-transform", "-webkit-perspective",
       "-webkit-transform-style"};
   static const char * const position[] = {"position"};
   static const char * const backface[] = {"backface-visibility", "-webkit-backface-visibility"};

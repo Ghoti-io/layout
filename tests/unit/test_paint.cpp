@@ -465,7 +465,7 @@ TEST(Paint, EveryStackingContextTriggerMakesOne) {
       {"will-change:mask-image", true},
       {"will-change:mask-border-source", true},
       {"will-change:contain", true},
-      {"will-change:content-visibility", true},
+      {"will-change:content-visibility", false}, // as both pinned browsers,
       {"will-change:position", true},
       {"will-change:z-index", false},
       {"position:relative;will-change:z-index", true},

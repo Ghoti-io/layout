@@ -275,7 +275,7 @@ static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * s
       "isolation", "clip-path", "mask", "mask-image", "-webkit-mask-image", "mask-border", "mask-border-source",
       "-webkit-mask-box-image-source", "-webkit-mask-box-image", "-webkit-mask"};
   static const char * const transformable[] = {"transform", "translate", "rotate", "scale", "offset-path", "offset",
-      "perspective", "transform-style", "contain", "content-visibility", "-webkit-transform", "-webkit-perspective",
+      "perspective", "transform-style", "contain", "-webkit-transform", "-webkit-perspective",
       "-webkit-transform-style"};
   static const char * const position[] = {"position"};
   static const char * const z_index[] = {"z-index"};
