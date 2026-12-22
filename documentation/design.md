@@ -6154,7 +6154,8 @@ box may be wider than its content.
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the
-layout and change no inline size. A percentage counts as absent.
+layout and change no inline size. A percentage counts as absent. What is in an `mspace`
+makes no box, as in both browsers, unless its `display` is not a math one.
 
 `msqrt` and `mpadded` hold their children in an anonymous row, which has no margins.
 `mfrac` and `mroot` are a row when they have not exactly two in-flow children.

@@ -322,6 +322,19 @@ TEST(MathSchemata, TheWrongNumberOfChildrenMakesARow) {
   EXPECT_EQ(rect(none.items("#b")[1])[2], 400);
 }
 
+// What is in an `mspace` makes no box, a pseudo-element neither, unless its `display` is that of another element.
+TEST(MathSchemata, ASpaceHoldsNothing) {
+  const std::string sheet = std::string(kStix) + "#a::before{content:'zz'}", kids = "text <mtext id=k>xx</mtext><mspace id=l style='position:absolute'></mspace>";
+  Laid l("<math id=m><mspace id=a width=30px height=20px>" + kids + "</mspace></math>", sheet);
+  EXPECT_EQ(size(l.at("#a")), (std::vector<double>{30, 20}));
+  EXPECT_EQ(size(l.at("#m")), (std::vector<double>{30, 20}));
+  EXPECT_EQ(glay_fragment_child_count(l.at("#a")), 0u);
+  EXPECT_EQ(l.at("#k"), nullptr);
+  EXPECT_EQ(l.at("#l"), nullptr);
+  Laid block("<math><mspace id=a style='display:block'>" + kids + "</mspace></math>", sheet);
+  EXPECT_NE(block.at("#k"), nullptr);
+}
+
 // Margins of `mpadded` and `msqrt` are theirs once, not also the row's that holds their children.
 TEST(MathSchemata, TheAnonymousRowHasNoMargins) {
   for (const char * name : {"mpadded", "msqrt"}) {
@@ -415,7 +428,7 @@ TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
 TEST(MathSchemata, AnEditIsLaidOutAsFromScratch) {
   const char * const body = "<div id=e0>XX <math id=e1><mfrac id=e2><mi id=e3>X</mi><msqrt id=e4><mi id=e5>X</mi><mspace id=e6 width=5px></mspace></msqrt></mfrac>"
                             "<mroot id=e7><mpadded id=e8><mi id=e9>X</mi></mpadded><mn id=e10>X</mn></mroot></math> XX</div>"
-                            "<math id=e11 display=block><mfrac id=e12><mspace id=e13 height=4px></mspace><mpadded id=e14><mi id=e15>X</mi></mpadded></mfrac></math>";
+                            "<math id=e11 display=block><mfrac id=e12><mspace id=e13 height=4px><mi id=e16>X</mi></mspace><mpadded id=e14><mi id=e15>X</mi></mpadded></mfrac></math>";
   const char * const sheet = "body{font:20px/1 Ahem}math{font:20px 'radical-boxes.otf'}mi,mn{font-family:Ahem}";
   const char * const styles[] = {"", "display:none", "display:contents", "display:block", "font-size:10px", "font-size:33px", "width:70px", "width:5px",
       "height:9px", "padding:3px 5px", "border:2px solid", "margin:-3px 4px 5px 6px", "direction:rtl", "position:absolute", "position:relative;left:3px",
@@ -427,9 +440,9 @@ TEST(MathSchemata, AnEditIsLaidOutAsFromScratch) {
   for (int seq = 0; seq < 12; seq++) {
     MathPage live(body, sheet), shadow(body, sheet);
     Context cx(live, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
-    std::vector<int64_t> last = flatten(live, cx.c, 16);
+    std::vector<int64_t> last = flatten(live, cx.c, 17);
     for (int step = 0; step < 16; step++) {
-      const std::string sel = "#e" + std::to_string(rng() % 16);
+      const std::string sel = "#e" + std::to_string(rng() % 17);
       const bool attribute = rng() % 3 != 0;
       const char * const name = attribute ? names[rng() % (sizeof names / sizeof names[0])] : "style";
       const char * const value = attribute ? values[rng() % (sizeof values / sizeof values[0])] : styles[rng() % (sizeof styles / sizeof styles[0])];
@@ -439,9 +452,9 @@ TEST(MathSchemata, AnEditIsLaidOutAsFromScratch) {
       }
       const GLAY_Change change{live.el(sel.c_str()), attribute ? GLAY_CHANGE_CHILDREN : GLAY_CHANGE_STYLE};
       ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
-      const std::vector<int64_t> got = flatten(live, cx.c, 16);
+      const std::vector<int64_t> got = flatten(live, cx.c, 17);
       Context fresh(shadow, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
-      ASSERT_EQ(got, flatten(shadow, fresh.c, 16)) << "sequence " << seq << " step " << step << ": " << sel << " " << name << "=" << value;
+      ASSERT_EQ(got, flatten(shadow, fresh.c, 17)) << "sequence " << seq << " step " << step << ": " << sel << " " << name << "=" << value;
       compared++;
       attributes += attribute;
       moved += attribute && got != last;

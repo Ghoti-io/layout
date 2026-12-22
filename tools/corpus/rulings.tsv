@@ -6000,6 +6000,123 @@ math-space	e89	height	chromium	mathml-core §box-model: the ink of a token is th
 math-space	e90	y	42708	mathml-core §space-mspace: the height is calc(height + depth) of the attributes, 10px here, and the ascent is what is left of it; both browsers clamp each first (WebKit follows the text), which issue 203 of the specification is to end
 math-space	e90	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
 math-space	e91	y	42708	mathml-core §space-mspace: the height is calc(height + depth) of the attributes, 10px here, and the ascent is what is left of it; both browsers clamp each first (WebKit follows the text), which issue 203 of the specification is to end
+math-space-children	e1	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e2	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e2	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e2	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e3	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e3	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e4	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e4	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e7	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e7	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e7	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e8	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e8	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e9	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e9	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e9	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e10	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e10	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e11	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e11	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e14	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e14	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e14	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e15	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e15	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e16	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e16	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e16	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e17	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e17	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e18	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e18	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e21	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e21	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e21	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e22	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e22	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e23	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e23	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e23	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e24	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e24	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e25	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e25	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e25	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e25	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e26	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e26	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e26	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e26	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e27	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e27	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e28	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e28	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e28	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e29	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e29	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e30	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e30	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e30	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e31	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e31	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e32	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e32	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e32	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e32	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e33	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e33	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e33	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e33	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e34	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e34	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e35	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e35	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e35	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e36	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e36	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e37	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e37	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e37	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e38	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e38	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e39	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e39	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e42	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e42	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e42	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e43	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e43	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e44	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e44	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e44	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e45	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e45	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e49	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e49	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e49	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e50	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e50	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e51	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e51	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e51	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e52	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e52	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e52	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e53	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e53	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e55	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e55	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e55	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e56	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e56	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e57	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e57	width	chromium	mathml-core §layout-algorithms: the width is that of the children and the edges; Firefox sizes the formula otherwise
+math-space-children	e57	height	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
+math-space-children	e58	x	chromium	css-display-3 §outer-role: a formula of display: block math is a block-level box with its content centered; Firefox 162 leaves it in a line
+math-space-children	e58	y	chromium	mathml-core §box-model: the ink of a token is that of its glyphs, and what is built of tokens is measured by it; Firefox gives a token the height of a line of its font
 math-token-break	e1	height	chromium	mathml-core §layout-of-mtext: the line-ascent and line-descent of a token of text only are its ink ascent and descent, which rows and lines are made from; Firefox gives a token the height of a line of its font
 math-token-break	e2	y	chromium	mathml-core §layout-of-mtext: the line-ascent and line-descent of a token of text only are its ink ascent and descent, which rows and lines are made from; Firefox gives a token the height of a line of its font
 math-token-break	e2	height	chromium	mathml-core §layout-of-mtext: the line-ascent and line-descent of a token of text only are its ink ascent and descent, which rows and lines are made from; Firefox gives a token the height of a line of its font

@@ -4549,6 +4549,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
       }
+      fr.skips = fr.skips || glay__gen_math_empty(&made);
       if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
@@ -4641,6 +4642,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   fr.style_contain = root_made->style_contain;
   fr.block = 0;
   fr.math = root_made->math;
+  fr.skips = fr.skips || glay__gen_math_empty(root_made);
   fr.details = glay__gen_details_of(c, root, &fr.summary);
   {
     Kids kids = frame_kids(&fr);

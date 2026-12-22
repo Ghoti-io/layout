@@ -602,6 +602,9 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     where the element's children are in one. */
 GLAY_Result glay__gen_math_box(GLAY_Context * c, const Made * made, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error);
 
+/** The element makes no box of anything in it: an `mspace`, which "represents a blank space". */
+bool glay__gen_math_empty(const Made * made);
+
 /** What `b` is to its children. */
 GenMath glay__gen_math_of(const GLAY_Box * b);
 

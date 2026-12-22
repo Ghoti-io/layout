@@ -148,6 +148,10 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   return GLAY_OK;
 }
 
+bool glay__gen_math_empty(const Made * made) {
+  return made->math && made->math_box.element == GLAY_MATH_ELEMENT_SPACE;
+}
+
 GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GLAY_Box ** out, GLAY_Error * error) {
   GLAY_BoxMath row;
   GLAY_Result r;
