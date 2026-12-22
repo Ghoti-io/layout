@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-annotation-negative-margin</title>
+<meta name="spec" content="css-ruby-1 3.3; css2 8.3">
+<meta name="assert" content="A negative margin of a ruby annotation takes no more of its side than its line has there.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 100px; }
+.t { display: flow-root; position: relative; width: 300px; }
+rt { font-size: 10px; }
+</style>
+<!-- line-height:0;margin-bottom:-2px -->
+<div class="w"><div id=c1 class="t" style=""><ruby id=c1r>XX<rt id=c1a style="line-height:0;margin-bottom:-2px">X</rt></ruby> X<i id=c1i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:0;margin-bottom:4px -->
+<div class="w"><div id=c2 class="t" style=""><ruby id=c2r>XX<rt id=c2a style="line-height:0;margin-bottom:4px">X</rt></ruby> X<i id=c2i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:0;margin-top:4px -->
+<div class="w"><div id=c3 class="t" style=""><ruby id=c3r>XX<rt id=c3a style="line-height:0;margin-top:4px">X</rt></ruby> X<i id=c3i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:20px;margin-bottom:-4px -->
+<div class="w"><div id=c4 class="t" style=""><ruby id=c4r>XX<rt id=c4a style="line-height:20px;margin-bottom:-4px">X</rt></ruby> X<i id=c4i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:20px;margin-bottom:-12px -->
+<div class="w"><div id=c5 class="t" style=""><ruby id=c5r>XX<rt id=c5a style="line-height:20px;margin-bottom:-12px">X</rt></ruby> X<i id=c5i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:20px;margin-top:-4px -->
+<div class="w"><div id=c6 class="t" style=""><ruby id=c6r>XX<rt id=c6a style="line-height:20px;margin-top:-4px">X</rt></ruby> X<i id=c6i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- line-height:20px;margin-top:-20px -->
+<div class="w"><div id=c7 class="t" style=""><ruby id=c7r>XX<rt id=c7a style="line-height:20px;margin-top:-20px">X</rt></ruby> X<i id=c7i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- margin-bottom:-4px;padding-bottom:3px -->
+<div class="w"><div id=c8 class="t" style=""><ruby id=c8r>XX<rt id=c8a style="margin-bottom:-4px;padding-bottom:3px">X</rt></ruby> X<i id=c8i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- ruby-position:under;margin-top:-4px -->
+<div class="w"><div id=c9 class="t" style=""><ruby id=c9r>XX<rt id=c9a style="ruby-position:under;margin-top:-4px">X</rt></ruby> X<i id=c9i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- ruby-position:under;margin-bottom:-4px -->
+<div class="w"><div id=c10 class="t" style=""><ruby id=c10r>XX<rt id=c10a style="ruby-position:under;margin-bottom:-4px">X</rt></ruby> X<i id=c10i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- ruby-position:under;margin-bottom:-12px -->
+<div class="w"><div id=c11 class="t" style=""><ruby id=c11r>XX<rt id=c11a style="ruby-position:under;margin-bottom:-12px">X</rt></ruby> X<i id=c11i style="display:inline-block;width:5px;height:5px"></i></div></div>
+<!-- ruby-position:under;margin-top:-12px -->
+<div class="w"><div id=c12 class="t" style=""><ruby id=c12r>XX<rt id=c12a style="ruby-position:under;margin-top:-12px">X</rt></ruby> X<i id=c12i style="display:inline-block;width:5px;height:5px"></i></div></div>

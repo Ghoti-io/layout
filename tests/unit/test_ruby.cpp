@@ -388,6 +388,22 @@ TEST(Ruby, AFloatBeforeABlockRubysContent) {
   }
 }
 
+// A negative margin of an annotation takes no more of its side than its line has there, as in both browsers under it and Chromium
+// over it; a larger one than its thickness was an error. 10px Ahem is 8px over its baseline and 2px under it.
+TEST(Ruby, ANegativeMarginTakesNoMoreThanItsSideOfTheAnnotation) {
+  struct Case { const char * css; double top; };
+  for (const Case & k : {Case{"", 10}, Case{"margin-bottom:-1px", 9}, Case{"margin-bottom:-4px", 8}, Case{"margin-bottom:-30px", 8},
+           Case{"margin-top:-4px", 6}, Case{"margin-top:-30px", 2}, Case{"margin:-30px 0", 0}}) {
+    SCOPED_TRACE(k.css);
+    Page p(std::string("<div id=a>X<ruby id=r>XX<rt style='") + k.css + "'>X</rt></ruby></div>",
+        std::string(kBase) + "#a{font:20px/1 Ahem}rt{font-size:10px}", false, true);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#r")).y - l.at(p.el("#a")).y, px(k.top));
+  }
+}
+
 // Under `ruby-merge: merge` nothing is hidden (CSS Ruby 1, 2.4), an annotation with nothing to merge with included, and
 // it is aligned by its container's ruby-align, not its own (3.1.1): "X" over "X" is shown, the line growing by its 10px
 // track, and a lone annotation that asks for `start` over a container that centers it stands centered.
