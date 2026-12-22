@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-after-empty-inline</title>
+<meta name="spec" content="css2 #floats; css-text-3 #white-space-phase-2">
+<meta name="assert" content="What an inline box with padding and no text takes of its line is counted once where a float after it is tried on the line, also with white space between that collapses.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/1 Ahem; }
+div { margin-bottom: 30px; }
+.s { float: left; clear: left; }
+.p { padding: 0 10px; }
+.f { float: left; width: 20px; height: 7px; }
+.a { position: absolute; width: 5px; height: 5px; }
+</style>
+<div id="e1" style="width:40px"><span id="e2" class="p"></span><span id="e3" class="f"></span></div>
+<div id="e4" style="width:40px"><span id="e5" class="p"></span> <span id="e6" class="f"></span></div>
+<div id="e7" style="width:39px"><span id="e8" class="p"></span> <span id="e9" class="f"></span></div>
+<div id="e10" style="width:60px"><span id="e11" class="p">x</span> <span id="e12" class="f"></span></div>
+<div id="e13" style="width:40px"><span id="e14" class="p"></span><span id="e15" class="a"></span><span id="e16" class="f"></span></div>
+<div id="e17" style="width:40px"><span id="e18" class="p"></span> <span id="e19" class="a"></span> <span id="e20" class="f"></span></div>
+<div id="e21" style="width:40px"><span id="e22" class="p"></span> <span id="e23" class="a"></span><span id="e24" class="f"></span></div>
+<div id="e25" style="width:40px"><span id="e26" class="p"></span><span id="e27" class="a"></span> <span id="e28" class="f"></span></div>
+<div id="e29" style="width:40px">x <span id="e30" class="a"></span> <span id="e31" class="f"></span></div>
+<div id="e32" style="width:40px"><span id="e33" class="p"></span><span id="e34"></span> <span id="e35" class="f"></span></div>
+<div id="e36" style="width:60px"><span id="e37" class="p"></span> <span id="e38" class="p"></span> <span id="e39" class="f"></span></div>
+<div id="e40" style="width:59px"><span id="e41" class="p"></span> <span id="e42" class="p"></span> <span id="e43" class="f"></span></div>
+<div id="e44" class="s"><span id="e45" class="p"></span><span id="e46" class="f"></span></div>
+<div id="e47" class="s"><span id="e48" class="p"></span> <span id="e49" class="f"></span></div>
+<div id="e50" class="s"><span id="e51" class="p"></span> <span id="e52" class="f"></span></div>
+<div id="e53" class="s"><span id="e54" class="p">x</span> <span id="e55" class="f"></span></div>
+<div id="e56" class="s"><span id="e57" class="p"></span><span id="e58" class="a"></span><span id="e59" class="f"></span></div>
+<div id="e60" class="s"><span id="e61" class="p"></span> <span id="e62" class="a"></span> <span id="e63" class="f"></span></div>
+<div id="e64" class="s"><span id="e65" class="p"></span> <span id="e66" class="a"></span><span id="e67" class="f"></span></div>
+<div id="e68" class="s"><span id="e69" class="p"></span><span id="e70" class="a"></span> <span id="e71" class="f"></span></div>
+<div id="e72" class="s">x <span id="e73" class="a"></span> <span id="e74" class="f"></span></div>
+<div id="e75" class="s"><span id="e76" class="p"></span><span id="e77"></span> <span id="e78" class="f"></span></div>
+<div id="e79" class="s"><span id="e80" class="p"></span> <span id="e81" class="p"></span> <span id="e82" class="f"></span></div>
+<div id="e83" class="s"><span id="e84" class="p"></span> <span id="e85" class="p"></span> <span id="e86" class="f"></span></div>
