@@ -156,6 +156,12 @@ static void put_number(Text * t, double v) {
   put_bytes(t, buf, at);
 }
 
+/* An entry of a matrix, 0 below 1e-9: the engine shows a number that small with an exponent, as one the page wrote, and
+   here it is what the arithmetic left (the cosine in `matrix(6.12323e-17, 1, -1, 6.12323e-17, 0, 0)`). */
+static void put_entry(Text * t, double v) {
+  put_number(t, v > -1e-9 && v < 1e-9 ? 0 : v);
+}
+
 static void put_px(Text * t, double v) {
   put_number(t, v);
   put(t, "px");
@@ -381,14 +387,14 @@ static GMARK_CSS_Status transform_value(const GLAY_CSSOMSnapshot * s, const GLAY
     put(t, "matrix(");
     for (int i = 0; i < 6; i++) {
       put(t, i ? ", " : "");
-      put_number(t, m[at[i]]);
+      put_entry(t, m[at[i]]);
     }
   }
   else {
     put(t, "matrix3d(");
     for (int i = 0; i < 16; i++) {
       put(t, i ? ", " : "");
-      put_number(t, m[i]);
+      put_entry(t, m[i]);
     }
   }
   put(t, ")");

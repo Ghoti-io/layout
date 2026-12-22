@@ -260,6 +260,16 @@ TEST(Cssom, ATransformIsNotRoundedBeforeItIsShown) {
   EXPECT_EQ(d.read("#a", "transform"), "matrix(100, 0, 0, 100, 0, 0)");
 }
 
+/* The entry that is 0 but for the rounding of the arithmetic is 0, though a number the page writes as small has an exponent. */
+TEST(Cssom, WhatTheArithmeticLeavesInAMatrixIsZero) {
+  Doc d("<div id=a></div><div id=b></div><div id=c></div>", "div{width:10px;height:10px} #a{transform:skewX(180deg)} "
+        "#b{transform:rotate(30deg) rotate(60deg)} #c{transform:rotate(45deg) rotate(45deg)}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "transform"), "matrix(1, 0, 0, 1, 0, 0)");
+  EXPECT_EQ(d.read("#b", "transform"), "matrix(0, 1, -1, 0, 0, 0)");
+  EXPECT_EQ(d.read("#c", "transform"), "matrix(0, 1, -1, 0, 0, 0)");
+}
+
 // Numbers past 32 bits and past 10^18 millionths, and one that rounds to zero from below, which has no sign.
 TEST(Cssom, LargeNumbersAreWrittenInFull) {
   Doc d("<div id=a></div>", "div{width:10px;height:10px} #a{transform:matrix(2000000000000,0,0,-2500000000.25,0.0000004,-0.0000004)}");
