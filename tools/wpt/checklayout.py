@@ -334,7 +334,8 @@ def _plants():
                                            "script", ""),
         "a script file of its own": (GOOD + '<script src="support/x.js"></script>', "script", ""),
         "no call": (HEAD + "<body></body>", "script", ""),
-        "a refused feature": (GOOD + '<div style="float: left">x</div>', "refused-layout", "float"),
+        # (Grid lanes are out of scope, so their property stays refused.)
+        "a refused feature": (GOOD + '<div style="fit-tolerance: 10px">x</div>', "refused-layout", "fit-tolerance"),
         "grid lanes": (GOOD + "<style>div.g { display: grid-lanes }</style>", "grid-lanes-out-of-scope", ""),
     }
 
