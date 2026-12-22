@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-item-scroller-last-baseline</title>
+<meta name="spec" content="css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="Last baseline alignment of a flex item that is or holds a block scroll container takes the last line in it, held in its border box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.l{height:60px;width:200px;font-size:10px;justify-content:start} p{margin:0} .m{width:10px;font-style:normal}
+</style>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k1>X</i><div id=k1b><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k2>X</i><div id=k2b>X<div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k3>X</i><div id=k3b><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div>X</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k4>X</i><div id=k4b><div><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k5>X</i><div id=k5b><div style="overflow:hidden;margin-bottom:3px;baseline-source:last">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k6>X</i><div id=k6b><div style="overflow:hidden;margin-bottom:3px;baseline-source:first">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k7>X</i><div id=k7b><div style="overflow:hidden;margin-bottom:3px;height:15px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k8>X</i><div id=k8b><div style="overflow:hidden;margin-bottom:3px;height:30px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k9>X</i><div id=k9b><div style="overflow:hidden;margin-bottom:3px;overflow:clip">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k11>X</i><div id=k11b><div style="overflow:hidden;margin-bottom:3px;"></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k14>X</i><div id=k14b><div style="overflow:hidden;margin-bottom:3px;"><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k15>X</i><div id=k15b><div style="overflow:hidden;margin-bottom:3px;padding:4px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k16>X</i><div id=k16b><div style="overflow:hidden;margin-bottom:3px;display:flow-root">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k17>X</i><div id=k17b><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k18>X</i><div id=k18b>X<div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k19>X</i><div id=k19b><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div>X</div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k20>X</i><div id=k20b><div><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k21>X</i><div id=k21b><div style="overflow:hidden;margin-bottom:3px;baseline-source:last">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k22>X</i><div id=k22b><div style="overflow:hidden;margin-bottom:3px;baseline-source:first">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k23>X</i><div id=k23b><div style="overflow:hidden;margin-bottom:3px;height:15px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k24>X</i><div id=k24b><div style="overflow:hidden;margin-bottom:3px;height:30px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k25>X</i><div id=k25b><div style="overflow:hidden;margin-bottom:3px;overflow:clip">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k27>X</i><div id=k27b><div style="overflow:hidden;margin-bottom:3px;"></div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k28>X</i><div id=k28b>X<div style="overflow:hidden;margin-bottom:3px;"></div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k29>X</i><div id=k29b><div style="overflow:hidden;margin-bottom:3px;"><div style="display:grid"><p>X</p><p>X</p></div></div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k30>X</i><div id=k30b><div style="overflow:hidden;margin-bottom:3px;"><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k31>X</i><div id=k31b><div style="overflow:hidden;margin-bottom:3px;padding:4px">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:baseline"><i class=m id=k32>X</i><div id=k32b><div style="overflow:hidden;margin-bottom:3px;display:flow-root">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k33>X</i><div id=k33b style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k34>X</i><div id=k34b style="overflow:hidden;margin-bottom:3px;baseline-source:last">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k35>X</i><div id=k35b style="overflow:hidden;margin-bottom:3px;baseline-source:first">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k36>X</i><div id=k36b style="overflow:hidden;margin-bottom:3px;height:15px">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k37>X</i><div id=k37b style="overflow:hidden;margin-bottom:3px;height:30px">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k38>X</i><div id=k38b style="overflow:hidden;margin-bottom:3px;overflow:clip">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k40>X</i><div id=k40b style="overflow:hidden;margin-bottom:3px;"></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k41>X</i><div id=k41b style="overflow:hidden;margin-bottom:3px;"><div style="display:grid"><p>X</p><p>X</p></div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k42>X</i><div id=k42b style="overflow:hidden;margin-bottom:3px;"><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div></div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k43>X</i><div id=k43b style="overflow:hidden;margin-bottom:3px;padding:4px">Y<br>Z</div></div>
+<div class=l style="display:flex;align-items:last baseline"><i class=m id=k44>X</i><div id=k44b style="overflow:hidden;margin-bottom:3px;display:flow-root">Y<br>Z</div></div>

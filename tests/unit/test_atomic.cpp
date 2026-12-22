@@ -214,6 +214,28 @@ TEST(Atomic, NoLineOrOverflowPutsTheBaselineAtTheBottomMarginEdge) {
   EXPECT_EQ(l.baseline(p.el("#e")), px(36));
 }
 
+// The block-end margin edge of a scroll container is the baseline of an inline-block around it under `baseline-source: auto`
+// alone. Under `last` it is that of the last line in the scroll container, and one without a line gives none. Both move with
+// the content of a box that aligns it.
+TEST(Atomic, AScrollContainerInItGivesItsMarginEdgeToAutoAlone) {
+  Page p("<div id=a>X<span class=ib><div class=s>X</div></span></div>"
+         "<div id=b>X<span class='ib l'><div class=s>X</div></span></div>"
+         "<div id=c>X<span class='ib h'><div class=s>X</div></span></div>"
+         "<div id=d>X<span class='ib h l'><div class=s>X</div></span></div>"
+         "<div id=e>X<span class='ib l'>X<div class=s></div></span></div>"
+         "<div id=f>X<span class=ib>X<div class=s></div></span></div>",
+      kBase + ".s{overflow:hidden;margin-bottom:5px} .h{height:60px;align-content:end} .l{baseline-source:last}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.baseline(p.el("#a")), px(25));
+  EXPECT_EQ(l.baseline(p.el("#b")), px(16));
+  EXPECT_EQ(l.baseline(p.el("#c")), px(60));
+  EXPECT_EQ(l.baseline(p.el("#d")), px(51));
+  EXPECT_EQ(l.baseline(p.el("#e")), px(16));
+  EXPECT_EQ(l.baseline(p.el("#f")), px(25));
+}
+
 // Shrink-to-fit (§10.3.9): min(max(min-content, available), max-content), the available width the containing block's
 // less the margins; a percentage of the containing block's width.
 TEST(Atomic, ItsAutomaticWidthIsShrinkToFit) {

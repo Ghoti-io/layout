@@ -1244,6 +1244,18 @@ TEST(Flex, AScrollContainersLastBaselineIsItsContents) {
   EXPECT_EQ(f.at("#b").y, px(0));
 }
 
+// The last baseline of an item that holds a scroll container is that of the last line in it, and one without a line is passed
+// over (Chromium, and both pinned browsers in a grid; Firefox takes its margin edge in a flex container).
+TEST(Flex, LastBaselineOfAnItemAroundAScrollContainer) {
+  FlexPage f("<div class=f style='align-items:last baseline;width:200px'><div id=a>X</div>"
+             "<div><div style='overflow:hidden;height:60px;width:40px'>X</div></div></div>"
+             "<div class=f id=g style='align-items:last baseline;width:200px'><div id=b>X</div>"
+             "<div>X<div style='overflow:hidden;height:60px;width:40px'></div></div></div>", "");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#a").y, px(0));
+  EXPECT_EQ(f.at("#b").y, f.at("#g").y);
+}
+
 // The baselines of a wrapped column container are its startmost line's (CSS Flexbox 1, 8.5): with wrap-reverse the last one.
 TEST(Flex, AWrappedColumnsBaselineIsItsStartmostLines) {
   FlexPage f("<div class=f style='align-items:baseline'><div id=a>X</div><div id=b style='display:flex;"

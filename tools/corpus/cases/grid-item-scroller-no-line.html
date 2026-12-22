@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-scroller-no-line</title>
+<meta name="spec" content="css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="A grid item that holds a scroll container without a line has the last baseline before it, or one synthesized from its border box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.l{height:50px;font-size:10px} p{margin:0} table{border-spacing:0} td{padding:0;vertical-align:top} .m{width:10px;font-style:normal}
+</style>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f1>X</i><div id=f1b>X<div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f2>X</i><div id=f2b><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f3>X</i><div id=f3b><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div>X</div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f4>X</i><div id=f4b><div>X<div style="overflow:hidden;height:8px;margin-bottom:3px"></div></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f5>X</i><div id=f5b><div><div style="overflow:hidden;height:8px;margin-bottom:3px"></div></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f6>X</i><div id=f6b><div style="overflow:hidden;margin-bottom:3px;"><div style="overflow:hidden;height:8px;margin-bottom:3px"></div></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f7>X</i><div id=f7b>X<div style="overflow:hidden;margin-bottom:3px;"><div style="overflow:hidden;height:8px;margin-bottom:3px"></div></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f8>X</i><div id=f8b><table><tr><td>X<tr><td>X</table><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f9>X</i><div id=f9b>X<table><tr><td>X<tr><td>X</table><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f10>X</i><div id=f10b><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f11>X</i><div id=f11b><div style="overflow:hidden;height:8px;margin-bottom:3px"></div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f12>X</i><div id=f12b><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f13>X</i><div id=f13b><table><tr><td>X<tr><td>X</table><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f14>X</i><div id=f14b><div style="overflow:hidden;margin-bottom:3px;">Y<br>Z</div><table><tr><td>X<tr><td>X</table><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f15>X</i><div id=f15b><div style="overflow:hidden;margin-bottom:3px;"><table><tr><td>X<tr><td>X</table></div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f16>X</i><div id=f16b><div style="overflow:hidden;writing-mode:vertical-rl">X</div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f17>X</i><div id=f17b>X<div style="overflow:hidden;writing-mode:vertical-rl">X</div><div style="height:6px"></div></div></div>
+<div class=l style="display:grid;grid-auto-flow:column;justify-content:start;align-items:last baseline"><i class=m id=f18>X</i><div id=f18b><fieldset style="overflow:hidden;border:0;margin:0 0 3px;padding:0">Y<br>Z</fieldset><div style="height:6px"></div></div></div>

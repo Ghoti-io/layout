@@ -2891,7 +2891,14 @@ Its baseline (§10.8.1; CSS Align 3, 9.1) is its last baseline under
 its first or last line box's or in-flow block child's that has one. Under `auto`
 a flex or grid container that gives it its last gives its first instead, however
 deep in it, as both pinned browsers have it (csswg-drafts 7638, open); `last`,
-and `last baseline` alignment of a box that holds one, take its last row or line. Under
+and `last baseline` alignment of a box that holds one, take its last row or line. A
+block container that scrolls has its block-end margin edge for its last baseline
+(CSS Align 3, 9.1), and both pinned browsers have that for an inline-block of
+`auto` alone, itself or around it. For `last`, and for `last baseline` alignment
+of what holds one, its last baseline is that of the last line in it, held in its
+border box, and one without a line gives none, so the one before it is taken.
+(Where one without a line is in a flex item Firefox still takes the margin edge;
+Chromium does not, nor does either in a grid.) Under
 `auto` a scroll container's (here, `overflow: hidden` in either axis) is its
 bottom margin edge, and a scroll container's baseline outside its border box is
 taken at that edge. One with no baseline, an orthogonal one among them (CSS

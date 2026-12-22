@@ -1507,6 +1507,7 @@ static GLAY_Unit align_content(BlockLocal * l, const GLAY_ConstraintSpace * spac
   if (l->baselines.has_last) {
     l->baselines.last = glay_unit_add(l->baselines.last, shift, &l->clamped);
   }
+  l->baseline_source.auto_at = glay_unit_add(l->baseline_source.auto_at, shift, &l->clamped);
   l->inflow_block_end = glay_unit_add(l->inflow_block_end, shift, &l->clamped);
   if (scrollable && glay_unit_cmp(shift, zero) < 0) {
     l->align_reach = glay_unit_sub(zero, shift, &l->clamped);

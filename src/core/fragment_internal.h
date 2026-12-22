@@ -205,14 +205,14 @@ void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool
    not generated from a line box (a replaced element's, a scroll container's block-end margin edge), every baseline of
    which is that one. The styles live as long as the boxes, as the fragment's box does.
 
-   What an inline-block of `baseline-source: auto` is aligned by is the last set but in two cases, which a flex item's or
+   What an inline-block of `baseline-source: auto` is aligned by is the last set but in three cases, which a flex item's or
    `last` alignment's baseline does not have. The last baseline of a table is none (CSS 2, 10.8.1, "the baseline of its last
    line box", which leaves tables out, as both pinned browsers do), and the one before it is taken. A flex or grid container
-   gives its first and not its last, as both pinned browsers have it (design.md, "Atomic inlines"). `auto_set` says so, and
-   `auto_rise` how far before the last baseline that one is, by which offset a shift of both does not matter. */
+   gives its first and not its last, and a block container that scrolls its block-end margin edge, with a line in it or
+   without, both as both pinned browsers have it (design.md, "Atomic inlines"). `auto_set` says so. */
 typedef enum GLAY_BaselineAuto {
-  GLAY_BASELINE_AUTO_LAST = 0, /* the last set */
-  GLAY_BASELINE_AUTO_APART,    /* `auto_rise` before it, generated from `auto_last` */
+  GLAY_BASELINE_AUTO_LAST = 0, /* the last set, or none where there is none */
+  GLAY_BASELINE_AUTO_APART,    /* at `auto_at`, generated from `auto_last`, whether or not there is a last set */
   GLAY_BASELINE_AUTO_NONE      /* none: the last is a table's and there is no other */
 } GLAY_BaselineAuto;
 
@@ -220,7 +220,7 @@ typedef struct GLAY_BaselineSource {
   const GMARK_CSS_Computed_Style * first;
   const GMARK_CSS_Computed_Style * last;
   GLAY_BaselineAuto auto_set;
-  GLAY_Unit auto_rise;
+  GLAY_Unit auto_at; /* from the box's block-start edge, as GLAY_Baselines has its two */
   const GMARK_CSS_Computed_Style * auto_last;
 } GLAY_BaselineSource;
 
