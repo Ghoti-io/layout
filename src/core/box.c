@@ -71,6 +71,7 @@ struct GLAY_Box {
   size_t memory_count;
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
   GLAY_BoxMath * math;         /* what it is in a formula, owned by the tree; NULL for a box of none */
+  GLAY_BoxFrameset * frameset; /* its lists of columns and rows, owned by the tree; NULL for a box of no frameset */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
@@ -170,6 +171,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].math);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].frameset);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].uses);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].memory);
@@ -592,6 +594,27 @@ GLAY_Result glay__box_set_math(GLAY_Box * box, const GLAY_BoxMath * math, GLAY_E
   }
   *box->math = *math;
   return GLAY_OK;
+}
+
+GLAY_BoxFrameset * glay__box_make_frameset(GLAY_Box * box, size_t columns, size_t rows, GLAY_Error * error) {
+  const GLAY_Allocator * a = box->tree->allocator;
+  GLAY_BoxFrameset * f = NULL;
+  if (columns <= (SIZE_MAX - sizeof *f) / sizeof f->track[0] && rows <= (SIZE_MAX - sizeof *f) / sizeof f->track[0] - columns) {
+    f = (GLAY_BoxFrameset *)a->calloc_fn(a->ctx, 1, sizeof *f + (columns + rows) * sizeof f->track[0]);
+  }
+  if (!f) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping the columns and rows of a frameset", NULL);
+    return NULL;
+  }
+  f->columns = columns;
+  f->rows = rows;
+  a->free_fn(a->ctx, box->frameset);
+  box->frameset = f;
+  return f;
+}
+
+const GLAY_BoxFrameset * glay__box_frameset(const GLAY_Box * box) {
+  return box ? box->frameset : NULL;
 }
 
 GLAY_BoxMath * glay__box_math(const GLAY_Box * box) {

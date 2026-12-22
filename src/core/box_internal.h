@@ -243,6 +243,23 @@ GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length,
    NULL node says it is not a slice of one. Setting the text again does not change it: whoever changes what the text is
    changes this. */
 void glay__box_set_text_source(GLAY_Box * box, const void * node, size_t offset);
+/** The unit of an entry of a `cols` or `rows` attribute (HTML, "rules for parsing a list of dimensions"). */
+typedef enum GLAY_FramesetUnit { GLAY_FRAMESET_ABSOLUTE = 0, GLAY_FRAMESET_PERCENTAGE, GLAY_FRAMESET_RELATIVE } GLAY_FramesetUnit;
+typedef struct GLAY_FramesetTrack {
+  uint64_t amount; /* absolute: layout units, zoomed; a percentage: millionths of a percent; relative: the number */
+  uint8_t unit;    /* a GLAY_FramesetUnit */
+} GLAY_FramesetTrack;
+/** What box generation read of a frameset's attributes. */
+typedef struct GLAY_BoxFrameset {
+  GLAY_Unit border; /* the used width of the space between two tracks, zoomed */
+  size_t columns, rows; /* neither is 0 */
+  GLAY_FramesetTrack track[]; /* the columns, then the rows */
+} GLAY_BoxFrameset;
+/** Give the box a zeroed record, which its tree owns; NULL, with the error, on no memory. */
+GLAY_BoxFrameset * glay__box_make_frameset(GLAY_Box * box, size_t columns, size_t rows, GLAY_Error * error);
+/** The record of a frameset's box, or NULL. */
+const GLAY_BoxFrameset * glay__box_frameset(const GLAY_Box * box);
+
 /* What box generation found of a replaced box's content (design.md §12, replaced elements). */
 typedef struct GLAY_BoxReplaced {
   GLAY_Replaced content;  /* the caller's measurement, every field (an older caller's missing ones absent) */

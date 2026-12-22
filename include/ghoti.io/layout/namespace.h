@@ -298,6 +298,7 @@
 #define glay_fragment_size GHOTIIO_LAYOUT(glay_fragment_size)
 #define glay_fragment_size_in GHOTIIO_LAYOUT(glay_fragment_size_in)
 #define glay_fragment_table GHOTIIO_LAYOUT(glay_fragment_table)
+#define glay_fragment_frameset GHOTIIO_LAYOUT(glay_fragment_frameset)
 #define glay_fragment_unref GHOTIIO_LAYOUT(glay_fragment_unref)
 #define glay_layout GHOTIIO_LAYOUT(glay_layout)
 #define glay_layout_result_admits GHOTIIO_LAYOUT(glay_layout_result_admits)

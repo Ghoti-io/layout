@@ -36,13 +36,16 @@
 extern "C" {
 #endif
 
-/** The mode of a `frameset`. A layout context holds one of these. */
+/** The modes of a `frameset`, of a `frame` in one, and of the anonymous block box a frameset that is in no other is in. A layout
+    context holds one of these. */
 typedef struct GLAY_FramesetModes {
   GLAY_BlockModeData data;
+  GLAY_Mode holder;
   GLAY_Mode frameset;
+  GLAY_Mode frame;
 } GLAY_FramesetModes;
 
-/** Set the mode up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
+/** Set the modes up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__frameset_modes_init(GLAY_FramesetModes * modes, const GLAY_BlockModeData * base);
 
 #ifdef __cplusplus

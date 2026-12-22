@@ -15,6 +15,10 @@ MathML msubsup	8.10
 MathML msup	8.10
 MathML munder	8.10
 MathML munderover	8.10
+a frameset as the root element	7.T9
+a frameset in a sticky inline box	7.T9
+a frameset in the top layer	7.T9
+a frameset inside a ruby box	7.F5
 a table of MathML	8.12
 clear	7.F2
 clear of page floats	7.Z4
@@ -38,12 +42,10 @@ float: a page float	7.Z4
 float: footnote	7.Z5
 fragmentation of a block box	7.B1
 fragmentation of a replaced element	7.B3
-frameset	7.T8
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
 layout of a fraction	8.9
-layout of a frameset	7.T8
 layout of a math operator	8.8
 layout of a multi-column container	7.M1
 layout of a page	7.P1
@@ -54,6 +56,7 @@ layout of a table	7.T3
 layout of a table of a formula	8.12
 layout of a table with its captions	7.T5
 layout of scripts	8.10
+offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T3
 text-align: a string (character alignment in a table column)	7.T7

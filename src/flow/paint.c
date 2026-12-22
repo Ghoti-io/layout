@@ -87,7 +87,7 @@ typedef struct PFrag {
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -904,6 +904,18 @@ static bool own_entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind ki
   return entry(m, unit, phase, kind, carrier, order, i, f->box, f->node, f->x, f->y, f->width, f->height);
 }
 
+/* What is under the content of fragment `i`, a box's: its decorations, the rules in its gaps, and the borders of a frameset's
+   frames, where it has a space to draw one in. */
+static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carrier, size_t order, size_t i) {
+  const GLAY_FragmentFrameset * g = glay_fragment_frameset(m->frags[i].f);
+  if ((m->boxes[m->frags[i].box].styled && !own_entry(m, unit, phase, ENTRY_DECORATIONS, carrier, order, i)) ||
+      !gap_entry(m, unit, phase, carrier, order, i)) {
+    return false;
+  }
+  return !g || glay_unit_cmp(g->border_width, glay_unit_zero()) <= 0 || (g->column_count < 2 && g->row_count < 2) ||
+         own_entry(m, unit, phase, ENTRY_FRAMES, carrier, order, i);
+}
+
 /* The entries of box fragment `i`. */
 static bool box_entries(Make * m, size_t i) {
   const PFrag * f = &m->frags[i];
@@ -915,10 +927,7 @@ static bool box_entries(Make * m, size_t i) {
   bool in_line = parent->line;
   /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
   if (b->unit != UNIT_NONE && (!in_line || glay__inline_atomic(m->env->inl, b->box))) {
-    if (b->styled && !own_entry(m, self, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, i, self, i)) {
-      return false;
-    }
-    if (!gap_entry(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
+    if (!under_entries(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
       return false;
     }
     if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
@@ -934,18 +943,12 @@ static bool box_entries(Make * m, size_t i) {
   size_t unit = b->owner;
   if (in_line) {
     /* In its line, in tree order with the text round it. */
-    if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_DECORATIONS, f->parent, self, i)) {
-      return false;
-    }
-    if (!gap_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, f->parent, self, i)) {
+    if (!under_entries(m, unit, GLAY_PAINT_PHASE_CONTENT, f->parent, self, i)) {
       return false;
     }
     return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
   }
-  if (b->styled && !own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_DECORATIONS, i, self, i)) {
-    return false;
-  }
-  if (!gap_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
+  if (!under_entries(m, unit, GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
     return false;
   }
   return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
@@ -1187,6 +1190,7 @@ static bool used_margins(Make * m, const GLAY_UsedEdges * used) {
 static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
+                        : e->kind == ENTRY_FRAMES    ? GLAY_PAINT_FRAME_BORDERS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                         : e->kind == ENTRY_ANNOTATION ? GLAY_PAINT_ANNOTATION
                         : e->kind == ENTRY_MODE       ? GLAY_PAINT_MODE

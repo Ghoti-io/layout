@@ -1873,6 +1873,12 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if ((r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK) {
     goto done;
   }
+  if (pseudo == GLAY_PSEUDO_NONE && !(c->embedded && is_root) && html_named(c, n, "frameset")) {
+    if ((r = glay__gen_frameset(c, n, style, version, is_root, place, out, error)) != GLAY_OK || !out->makes_box) {
+      goto done;
+    }
+    return GLAY_OK;
+  }
   if (display.kind == GLAY_DISPLAY_NONE) {
     goto done;
   }
@@ -1958,11 +1964,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);
-    goto done;
-  }
-  if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS &&
-      html_named(c, n, "frameset")) {
-    r = glay__gen_frameset(c, n, error);
     goto done;
   }
   if (place && place->legacy && display.kind != GLAY_DISPLAY_CONTENTS && !out->oof && !out->top) {
@@ -4235,6 +4236,21 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       fr.block = f->block;
       fr.math = made.math;
       fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants : f->align;
+      if (made.frameset) {
+        if (c->fl_style && c->fl_frame == f->block) {
+          glay__gen_fl_cancel(c); /* content before any letter, which has none */
+        }
+        GLAY_Box * parent = NULL;
+        if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          goto fail;
+        }
+        if ((r = glay__gen_frameset_boxes(c, count, n, &made, parent, error)) != GLAY_OK) {
+          goto fail;
+        }
+        WALK_NEXT(n, np);
+        break;
+      }
       if (made.replaced) {
         /* A replaced element: its box, its counters, and nothing of what is inside it (CSS Generated Content 3, 2: its
            contents generate no boxes; it has no ::before or ::after). */

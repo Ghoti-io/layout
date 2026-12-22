@@ -29,7 +29,6 @@
 
 extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/flow/break_internal.h"
-#include "../../src/flow/frameset_internal.h"
 #include "../../src/flow/math_internal.h"
 #include "../../src/flow/multicol_internal.h"
 #include "../../src/flow/page_internal.h"
@@ -68,19 +67,16 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_BlockModeData base{};
   GLAY_TableModes table;
   GLAY_MulticolModes multicol;
-  GLAY_FramesetModes frameset;
   GLAY_PageModes page;
   GLAY_MathModes math;
   glay__table_modes_init(&table, &base);
   glay__multicol_modes_init(&multicol, &base);
-  glay__frameset_modes_init(&frameset, &base);
   glay__page_modes_init(&page, &base);
   glay__math_modes_init(&math, &base);
   EXPECT_EQ(refusal(&table.grid), "layout of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&table.part), "layout of a part of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&table.wrapper), "layout of a table with its captions: Slice 7.T5 builds this");
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
-  EXPECT_EQ(refusal(&frameset.frameset), "layout of a frameset: Slice 7.T8 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
   GLAY_MathArrangement m{};
   const std::pair<GLAY_MathArrange, const char *> arranged[] = {
@@ -201,23 +197,6 @@ TEST(Unbuilt, ABoxResumedAfterABreakIsRefused) {
   EXPECT_EQ(said(e), "fragmentation of a block box: Slice 7.B1 builds this");
   EXPECT_EQ(glay__monolith_resume(nullptr, &e), GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(said(e), "fragmentation of a replaced element: Slice 7.B3 builds this");
-}
-
-// A frameset laid out as the block its display says would put its frames one under the other.
-TEST(Unbuilt, AFramesetIsRefusedAndMakesNoBox) {
-  Page p("", "", false, false, nullptr, nullptr, nullptr, nullptr,
-      "<!DOCTYPE html><html><frameset id=f cols='50%,*'><frame id=a><frame id=b></frameset></html>");
-  Context cx(p, false);
-  GLAY_Environment env = viewport();
-  GLAY_LayoutResult * res = nullptr;
-  ASSERT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
-  ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "frameset (7.T8)");
-  const GLAY_Fragment * root = glay_fragment_child(glay_layout_result_fragment(res), 0);
-  ASSERT_NE(root, nullptr);
-  EXPECT_EQ(glay_box_node(glay_fragment_box(root)), p.el("html"));
-  EXPECT_EQ(glay_fragment_child_count(root), 0u);
-  glay_layout_result_unref(res);
 }
 
 // The entry for pages holds its caller to the contract it documents, and then refuses.

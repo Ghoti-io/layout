@@ -34,6 +34,7 @@
 #include <ghoti.io/layout/gaps.h>
 #include <ghoti.io/layout/math.h>
 #include <ghoti.io/layout/table.h>
+#include <ghoti.io/layout/frameset.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/markup/css/css_computed.h>
 
@@ -153,6 +154,8 @@ void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const G
 void glay__fragment_builder_set_gaps(GLAY_FragmentBuilder * builder, GLAY_FragmentGaps * gaps);
 /** The same for its table record (glay_fragment_table()). */
 void glay__fragment_builder_set_table(GLAY_FragmentBuilder * builder, GLAY_FragmentTable * table);
+/** The same for a frameset's (glay_fragment_frameset()). */
+void glay__fragment_builder_set_frameset(GLAY_FragmentBuilder * builder, GLAY_FragmentFrameset * frameset);
 /* The same of a math box's graphical items (flow/math_items.h makes them). */
 void glay__fragment_builder_set_math(GLAY_FragmentBuilder * builder, GLAY_FragmentMath * math);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is

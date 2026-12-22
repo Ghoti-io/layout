@@ -418,6 +418,7 @@ struct GLAY_Fragment {
   GLAY_FragmentMotion * motion;    /* a box with an offset path's (owned unless `base`) */
   GLAY_FragmentGaps * gaps;        /* its gaps (gaps.h), NULL none; owned unless `base` */
   GLAY_FragmentTable * table;      /* its table record (table.h), as `gaps` */
+  GLAY_FragmentFrameset * frameset; /* its frameset record (frameset.h), as `gaps` */
   GLAY_FragmentMath * math;        /* a math box's graphical items (math.h), as `gaps` */
   GLAY_FragmentTracks * tracks;    /* a grid container's (owned unless `base`) */
   GLAY_SubgridAsks * asks;         /* a subgrid's answer to its parent (counted unless `base`) */
@@ -466,6 +467,7 @@ struct GLAY_FragmentBuilder {
   GLAY_FragmentMotion * motion;
   GLAY_FragmentGaps * gaps;
   GLAY_FragmentTable * table;
+  GLAY_FragmentFrameset * frameset;
   GLAY_FragmentMath * math;
   GLAY_FragmentTracks * tracks;
   GLAY_SubgridAsks * asks;
@@ -1305,6 +1307,15 @@ const GLAY_FragmentMath * glay_fragment_math(const GLAY_Fragment * fragment) {
   return fragment ? fragment->math : NULL;
 }
 
+void glay__fragment_builder_set_frameset(GLAY_FragmentBuilder * builder, GLAY_FragmentFrameset * frameset) {
+  builder->allocator->free_fn(builder->allocator->ctx, builder->frameset);
+  builder->frameset = frameset;
+}
+
+const GLAY_FragmentFrameset * glay_fragment_frameset(const GLAY_Fragment * fragment) {
+  return fragment ? fragment->frameset : NULL;
+}
+
 const GLAY_FragmentTable * glay_fragment_table(const GLAY_Fragment * fragment) {
   return fragment ? fragment->table : NULL;
 }
@@ -1434,6 +1445,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   }
   builder->allocator->free_fn(builder->allocator->ctx, builder->gaps);
   builder->allocator->free_fn(builder->allocator->ctx, builder->table);
+  builder->allocator->free_fn(builder->allocator->ctx, builder->frameset);
   builder->allocator->free_fn(builder->allocator->ctx, builder->math);
   builder->allocator->free_fn(builder->allocator->ctx, builder->tracks);
   glay__subgrid_asks_unref(builder->asks);
@@ -1518,6 +1530,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->motion = builder->motion;           /* and its motion parts */
   f->gaps = builder->gaps;               /* and its gaps */
   f->table = builder->table;             /* and its table record */
+  f->frameset = builder->frameset;       /* and its frameset record */
   f->math = builder->math;               /* and its graphical items */
   f->asks = builder->asks;
   f->tracks = builder->tracks;           /* and its grid's tracks */
@@ -1962,6 +1975,7 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       f->allocator->free_fn(f->allocator->ctx, f->motion);
       f->allocator->free_fn(f->allocator->ctx, f->gaps);
       f->allocator->free_fn(f->allocator->ctx, f->table);
+      f->allocator->free_fn(f->allocator->ctx, f->frameset);
       f->allocator->free_fn(f->allocator->ctx, f->math);
       f->allocator->free_fn(f->allocator->ctx, f->tracks);
       glay__subgrid_asks_unref(f->asks);

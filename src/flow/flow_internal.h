@@ -725,6 +725,9 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__block_release(const GLAY_Mode * mode, void * local);
 
+/** Whether a mode lays out a `frameset` or a `frame` in one (frameset.c), to which `position` and most properties do not apply. */
+bool glay__frameset_mode(const GLAY_Mode * mode);
+
 /** The initial containing block's mode: its `ctx` is the ::GLAY_FlowProps. */
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__viewport_release(const GLAY_Mode * mode, void * local);

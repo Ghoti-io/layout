@@ -92,8 +92,10 @@ typedef enum GLAY_PaintKind {
    */
   GLAY_PAINT_FIRST_LINE,
   /**
-   * The borders between and around the frames of a `frameset` (HTML, "Frames and framesets"): what its frames, the children
-   * of `fragment`, leave free of `rect`, its border box. The color is the element's (GLAY_HtmlRendering::frame_border_color).
+   * The borders between the frames of a `frameset` (HTML, "Frames and framesets"): they lie in the space between the columns
+   * and between the rows of its grid (glay_fragment_frameset()), not in all its frames leave free of `rect`, its border box.
+   * Whether a border is drawn there and in what color is for the frames beside it to say, and the frameset
+   * (GLAY_HtmlRendering::frame_border, ::GLAY_HtmlRendering::frame_border_color). There is no item without such a space.
    */
   GLAY_PAINT_FRAME_BORDERS,
   /**

@@ -495,7 +495,7 @@ by hand, in the same way.
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
-| The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (7.T8) | 3, 7.F3, 7.T1, 7.T8 | markup's legacy value parsers read the attributes |
+| The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
 | MathML Core layout but for rows and tokens, which are built | 8.8 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
@@ -513,7 +513,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.T1 | table boxes: the `display` values, the anonymous boxes, spans |
 | 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
 | 7.T5, 7.T6 | captions, positioned table parts, `visibility: collapse`; quirks, tables as items and beside floats |
-| 7.T7, 7.T8 | `text-align` by a string in a column; framesets |
+| 7.T7 | `text-align` by a string in a column |
 | 7.B1, 7.B2, 7.B3 | break tokens and forced breaks; breaks between lines, `orphans` and `widows`; choosing a break, `break-inside`, unbreakable boxes, `margin-break` |
 | 7.B4 | one box with many fragments, wherever geometry is read |
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
@@ -5872,10 +5872,66 @@ settles. Not built yet: the entry checks its input and refuses.
 ## 19. Framesets
 
 A `frameset` divides its box into a grid from its `cols` and `rows`
-(`frameset.c`), which the tree reports with the other HTML rendering rules, and
-the borders of frames are an item of the paint list. Not built yet: a frameset is
-refused by name and generates no box. Its `display` is `block`, so laying it out
-as one would put its frames one under the other without a word.
+(`frameset.c`; HTML, Rendering, "Frames and framesets"), which the tree reports
+with the other HTML rendering rules.
+
+**Boxes.** An element named `frameset` is one wherever it is and whatever its
+`display`, since every value but the element's own meaning would put its frames
+one under the other. Its `frame` and `frameset` children take the cells row by
+row, whatever their `display` too; any other child, and one past the last cell,
+has no box. Box generation makes the boxes of a whole frameset at once and keeps
+on each what its attributes say (`GLAY_BoxFrameset`), so that layout reads no
+attribute. A `frame` outside a frameset is the box its `display` says.
+
+**Where it is.** A frameset in no other is as large as the viewport, and of the
+properties that place or size a box only its margins apply, as in both pinned
+browsers; `position`, `float`, `width`, `padding`, `border`, `overflow` and
+`writing-mode` do not. So that no code that lays blocks out has to except it, an
+anonymous block box, the *holder*, is in the flow in its place. It gives the
+frameset the viewport's size, reads its margins, and hands the block ones to its
+container as its own margin struts, so that they collapse as a block's do. The
+frameset adds nothing but its margins to an intrinsic size.
+
+**Sizes.** The Standard's two algorithms, over exact fractions: a list is parsed
+once (`tracks_of()`), and absolute lengths, percentages of the whole space and
+relative lengths are dealt from what is left in that order (`convert()`). The
+Standard says nothing of rounding. A track ends at the layout unit under its
+exact end, so that tracks meet; Chromium rounds to whole px (`deal()` is the one
+place that decides it). Where nothing is relative and the entries ask for less
+than the space, the text leaves the rest empty and both pinned browsers fill it:
+the percentages are widened in proportion or, where there are none, the absolute
+lengths, and `convert()` does the same. Beside percentages that are all zero
+(`100,0%`) the browsers widen different tracks, and there the text is kept.
+
+The text's step for a fraction never moves past the ".", so that followed to the
+letter it finds neither digits nor a unit after one. The digits are passed over
+and the unit is read, as in both pinned browsers; a percentage keeps its
+fraction, as in Chromium.
+
+**Borders.** The text gives a border to an element whose `frameborder` begins with
+"1", "y" or "Y", and none to one with any other value. Both pinned browsers know
+only `0`, `1`, `no` and `yes` on a frameset and take any other value for none at
+all, so that the frameset around decides; so does the styled tree
+(`frame_bordered()`). On a frame, where they differ for most values, the text is
+kept, but for a number other than 0, for which both draw one. How wide borders are
+the text does not say. As in both pinned browsers it is the `border` attribute's
+number, else the *used* width of the frameset around, else 6px, and the space is
+between tracks, not round them. A `border` that is no number is 0; a negative one 1,
+as in Chromium. Borders wider than the frameset leave its tracks nothing and put them
+past its end; a cell with no area adds nothing to the scrollable overflow, as in both
+pinned browsers. The fragment keeps the tracks and that width
+(`glay_fragment_frameset()`), and the paint list has an item for the borders of a
+frameset with such a space, over its background and under its frames. A frame has
+CSS backgrounds and borders; a frameset has backgrounds, which Firefox alone
+draws, but no CSS border. A frame's document fits the whole cell, whatever its CSS
+borders and padding, as the text says and Firefox does.
+
+**Bounds.** `max_grid_tracks` holds for either list, `max_depth` for framesets in
+one another and `max_boxes` for their boxes. Every list is read a fixed number of
+times, and nothing recurses.
+
+**Refused by name** (slice 7.T9, and 7.F5 for the ruby box): a frameset as the root element, in the top layer, in a ruby
+box, or in a sticky inline box; and `offset-path` on one or on a frame.
 
 ## 20. MathML
 

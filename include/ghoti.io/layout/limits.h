@@ -57,7 +57,7 @@ typedef struct GLAY_Limits {
   uint64_t max_fragments;    ///< Fragments produced. Default 2^24, hard 2^30.
   uint64_t max_text_bytes;   ///< Text bytes in one paragraph. Default 2^26, hard 2^30.
   uint64_t max_flex_items;   ///< Items in one flex container. Default 2^20, hard 2^26.
-  uint64_t max_grid_tracks;  ///< Tracks in one grid axis, after repeat() expansion. Default 2^16, hard 2^24.
+  uint64_t max_grid_tracks;  ///< Tracks in one grid axis, after repeat() expansion, and columns or rows of one frameset. Default 2^16, hard 2^24.
   uint64_t max_grid_cells;   ///< Cells in one grid. Default 2^24, hard 2^30.
   uint64_t max_table_cells;  ///< Cells in one table; also its columns, and the pieces its collapsed borders are painted in. Default 2^22, hard 2^28.
   uint64_t max_table_span;   ///< A row or column span. Default 65534 (HTML's), hard 2^24.

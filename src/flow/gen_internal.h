@@ -368,6 +368,7 @@ typedef struct Made {
   GLAY_TableBoxPart part; /* what it is of a table; a table's element is the WRAPPER, whose grid is made with it */
   GenMath math;           /* a box of a formula, of the element `math_box` says */
   GLAY_BoxMath math_box;
+  bool frameset;   /* an HTML frameset's (glay__gen_frameset_boxes()) */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -635,8 +636,13 @@ GLAY_Result glay__gen_text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, cons
 /** Whether an element is the HTML element of a local name. */
 bool glay__gen_html_named(const GLAY_Context * c, GLAY_Node n, const char * name);
 
-/** The same of an HTML `frameset` (frameset.c). */
-GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GLAY_Error * error);
+/** What an HTML `frameset` that is not in another generates (frameset.c), whatever its `display`: `out` takes the reference to
+    `style` when a box is made. */
+GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GMARK_CSS_Computed_Style * style, uint64_t version, bool is_root,
+    const Place * place, Made * out, GLAY_Error * error);
+/** Its boxes and those of all its frames, into `parent` (glay__gen_block_target()) from the walk's depth `count`. It takes
+    the reference `made` holds. */
+GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n, const Made * made, GLAY_Box * parent, GLAY_Error * error);
 
 /** Whether `n` is an HTML details, and its first summary child. */
 bool glay__gen_details_of(const GLAY_Context * c, GLAY_Node n, GLAY_Node * summary);
