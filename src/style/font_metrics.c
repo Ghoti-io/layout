@@ -95,20 +95,20 @@ static const GFNT_Variation * variation_of(const GLAY_FontEntry * f, size_t i) {
   return f->match.variations ? f->match.variations[i] : NULL;
 }
 
-/* The first face's x-height or cap height (glay__font_height()), in ems. False: it has none, or a failure (kept). */
-static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, double * em) {
+/* The first face's x-height or cap height (glay__font_height()), in ems; `*found` false: it has none. False: a failure (kept). */
+static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, bool * found, double * em) {
   GLAY_Error e;
   glay__error_set(&e, GLAY_OK, NULL, NULL);
-  bool found = false;
-  if (glay__font_height(f, cap, m->a, &found, em, &e) != GLAY_OK) {
+  if (glay__font_height(f, cap, m->a, found, em, &e) != GLAY_OK) {
     note_failure(m, &e);
     return false;
   }
-  return found;
+  return true;
 }
 
-/* The first listed face's advance of `cp` (glay__font_advance()), in ems. False: none, or a failure (kept). */
-static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double * em) {
+/* The first listed face's advance of `cp` (glay__font_advance()), in ems, or `assumed` where no face has one. False: a failure
+   (kept). */
+static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double assumed, double * em) {
   GLAY_Error e;
   glay__error_set(&e, GLAY_OK, NULL, NULL);
   bool found = false;
@@ -116,9 +116,15 @@ static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t 
     note_failure(m, &e);
     return false;
   }
-  return found;
+  if (!found) {
+    *em = assumed;
+  }
+  return true;
 }
 
+/* A font that was matched and lacks a metric has the value CSS Values 4 (6.1.1) gives for that: it "must be assumed" where the
+   metric is "impossible or impractical to determine", so it is an answer. Declined, markup would use the same value and mark it
+   as made without the font, which is so only where no face was matched. */
 static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_Font_Metric metric, double * px) {
   GLAY_FontMetrics * m = (GLAY_FontMetrics *)user;
   const GLAY_FontEntry * f = faces_of(m, q);
@@ -126,18 +132,21 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
      the sideways writing modes, rotate both, so that their advance is the horizontal one (markup's query). */
   bool vertical = q->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL ||
                   q->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR;
+  bool zero_upright = vertical && q->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT;
   double em = 0.0;
-  bool ok = false;
+  bool ok = false, found = false;
   if (f) {
     switch (metric) {
-    case GMARK_CSS_METRIC_EX: ok = face_height(m, f, false, &em); break;
+    case GMARK_CSS_METRIC_EX:
+      ok = face_height(m, f, false, &found, &em);
+      if (!found) {
+        em = 0.5;
+      }
+      break;
     case GMARK_CSS_METRIC_CAP:
       /* Declined, markup asks for the ascent next (CSS Values 4: "the font's ascent must be used"), which is
          the specification's value and not an assumption: markup marks `cap` only where that is declined too. */
-      if (!face_height(m, f, true, &em)) {
-        return false;
-      }
-      ok = true;
+      ok = face_height(m, f, true, &found, &em) && found;
       break;
     case GMARK_CSS_METRIC_ASCENT:
       /* (On whole device pixels, as text in the face has it: glay__font_line().) */
@@ -147,16 +156,16 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
       *px = glay__font_line(f, q->size_px, m->dpr).ascent;
       return true;
     case GMARK_CSS_METRIC_CH:
-      ok = advance_of(m, f, 0x30, vertical && q->text_orientation == GMARK_CSS_TEXT_ORIENTATION_UPRIGHT, &em);
+      ok = advance_of(m, f, 0x30, zero_upright, zero_upright ? 1.0 : 0.5, &em);
       break;
     case GMARK_CSS_METRIC_IC:
-      ok = advance_of(m, f, 0x6C34, vertical && q->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS, &em);
+      ok = advance_of(m, f, 0x6C34, vertical && q->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS, 1.0, &em);
       break;
     default: break;
     }
   }
   if (!ok) {
-    return false; /* markup assumes, and marks the values made from it */
+    return false; /* markup asks for the ascent (`cap`), or assumes and marks the values made from it */
   }
   *px = em * q->size_px;
   return true;

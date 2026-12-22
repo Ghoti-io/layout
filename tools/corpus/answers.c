@@ -61,8 +61,8 @@
  * face, so text set in any other family is refused (`font-family: no face matches`) rather than set in a font the
  * browsers did not use. A @font-face rule whose file is /fonts/math/NAME is loaded from FONTS_DIR/math/ for its document
  * (load_page_fonts()). The same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap`
- * and `lh` are the pinned font's, and a unit whose metric it lacks (`ic` in Ahem: it has no U+6C34) is refused rather
- * than assumed. Each case's elements have their content language from `lang` (the markup tree's), as in a browser.
+ * and `lh` are the pinned font's, and a unit of a font it has no face for is refused rather than assumed. Each case's
+ * elements have their content language from `lang` (the markup tree's), as in a browser.
  *
  * Images are what this program measures as the caller (the styled tree's `replaced` and `image`), from IMAGES_DIR,
  * where tools/corpus/images.py has written the files the driver serves at /images/: an HTML `img` whose `src` is

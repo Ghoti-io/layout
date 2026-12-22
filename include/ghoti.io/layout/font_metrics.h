@@ -27,23 +27,24 @@
  * two callbacks of its environment (GMARK_CSS_Environment::font_metric and ::normal_line_height), and when one is
  * absent or declines it uses what CSS Values 4 §6.1.1 says to assume (0.5em for `ex`, and so on) and marks every
  * value made from the assumption (gmark_css_computed_assumed()), which a context refuses. A ::GLAY_FontMetrics
- * answers those callbacks from a ::GLAY_Fonts table, the same table the context sets text in, so that only what that
- * table cannot answer is assumed.
+ * answers those callbacks from a ::GLAY_Fonts table, the same table the context sets text in, so that only a unit of a font
+ * the table has no face for is assumed and marked. A face that was matched and lacks a metric is answered with the value the
+ * section gives for that case, which is a value of the font and is not marked.
  *
  * It answers, in the faces the table matches for the query's font (its family list, weight, width and slant):
  *
  * - `ex`: the `OS/2` table's `sxHeight` of the first face (the first available font), moved to the face's
  *   variation by `MVAR`'s `xhgt`. A face with no `OS/2`, one before version 2, or an `sxHeight` of zero is measured
- *   instead, by the heuristic CSS Values 4 gives: the top of the bounding box of its lowercase "o", less how far that
- *   glyph extends below the baseline, at the face's variation. A face that maps no "o", or whose "o" has an empty
- *   outline or one font cannot read, declines.
- * - `cap`: `sCapHeight`, by `cpht`, likewise, measured from the uppercase "O" where there is no field. Where it
- *   declines markup asks for the ascent, which is answered
+ *   instead, at the face's variation: the top of its "x", or where it maps none the heuristic CSS Values 4 gives, the top
+ *   of the bounding box of its "o" less how far that glyph extends below the baseline. A face with neither letter, or
+ *   whose letter has an empty outline or one font cannot read, is 0.5em.
+ * - `cap`: `sCapHeight`, by `cpht`, likewise, measured from the "H" where there is no field. Where there is none
+ *   either, the callback declines and markup asks for the ascent, which is answered
  *   from the first face's line metrics (the font's own choice of table, as inline layout reads them): the
  *   specification's own value ("the font's ascent must be used"), which markup does not mark.
  * - `ch` and `ic`: the advance of U+0030 and of U+6C34 in the first face whose `cmap` maps it, at that face's
- *   variation. No listed face mapping it declines (the table's fallback provider is not asked). The advance is the
- *   horizontal one (`hmtx`, `HVAR`) unless the glyph is set upright: in `vertical-rl` and `vertical-lr`, U+6C34
+ *   variation. Where no listed face maps it (the table's fallback provider is not asked), `ch` is 0.5em, or 1em where "0"
+ *   would be set upright, and `ic` 1em. The advance is the horizontal one (`hmtx`, `HVAR`) unless the glyph is set upright: in `vertical-rl` and `vertical-lr`, U+6C34
  *   under `text-orientation: mixed` or `upright` and "0" under `upright`. An upright glyph's advance is the one down
  *   the line that inline layout sets it with, shaped top to bottom: `vmtx`, and for a face without it the height
  *   of the face's line.

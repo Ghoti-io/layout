@@ -345,6 +345,7 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
   uint16_t upem = 0;
   uint32_t glyph = 0;
   int64_t height;
+  bool flat;
   *found = false;
   if (!f || !f->match.count || !f->match.faces[0]) {
     return GLAY_OK;
@@ -366,10 +367,10 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
     }
   }
   /* CSS Values 4, `ex` and `cap`: "If reliable font metrics are not available, UAs may determine the x-height from the
-     height of a lowercase glyph. One possible heuristic is to look at how far the glyph for the lowercase "o" extends
-     below the baseline, and subtract that value from the top of its bounding box" (the uppercase "O" for the cap
-     height). */
-  if (gfnt_face_glyph_for_codepoint(face, cap ? 0x4F : 0x6F, &glyph, NULL) != GFNT_OK || !glyph) {
+     height of a lowercase glyph." The glyph is the "x" that the height is named for, and "H" for the cap height, as in
+     both browsers. A face without an "x" is measured by the section's own heuristic, "o" less its overshoot. */
+  flat = gfnt_face_glyph_for_codepoint(face, cap ? 0x48 : 0x78, &glyph, NULL) == GFNT_OK && glyph;
+  if (!flat && (cap || gfnt_face_glyph_for_codepoint(face, 0x6F, &glyph, NULL) != GFNT_OK || !glyph)) {
     return GLAY_OK;
   }
   fr = gfnt_face_glyph_outline(face, glyph, variation, a, &outline, NULL);
@@ -384,8 +385,8 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
   if (fr != GFNT_OK || gfnt_box_is_empty(&box)) {
     return GLAY_OK;
   }
-  /* 26.6 font units: the top, less the overshoot below the baseline. */
-  height = (int64_t)box.y_max + (box.y_min < 0 ? (int64_t)box.y_min : 0);
+  /* 26.6 font units: the top, less the overshoot below the baseline of a round glyph. */
+  height = (int64_t)box.y_max + (!flat && box.y_min < 0 ? (int64_t)box.y_min : 0);
   if (height <= 0) {
     return GLAY_OK;
   }

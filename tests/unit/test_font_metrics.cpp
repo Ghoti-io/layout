@@ -108,6 +108,12 @@ const GLAY_Fonts * v1_fonts() {
   return &t;
 }
 
+// A table that matches no face.
+const GLAY_Fonts * no_fonts() {
+  static GLAY_Fonts t = one_face(nullptr);
+  return &t;
+}
+
 const GLAY_Fonts * v2_fonts() {
   static GLAY_Fonts t = one_face(os2_v2());
   return &t;
@@ -188,9 +194,7 @@ std::map<const void *, Rect> lay(Context & cx, GLAY_Result want = GLAY_OK, GLAY_
 }
 
 constexpr uint32_t EX = GMARK_CSS_ASSUMED_EX;
-constexpr uint32_t CH = GMARK_CSS_ASSUMED_CH;
 constexpr uint32_t CAP = GMARK_CSS_ASSUMED_CAP;
-constexpr uint32_t IC = GMARK_CSS_ASSUMED_IC;
 constexpr uint32_t LH = GMARK_CSS_ASSUMED_LH;
 constexpr uint32_t REX = GMARK_CSS_ASSUMED_REX;
 
@@ -277,27 +281,47 @@ TEST(FontMetrics, WithoutTheCallbacksMarkupAssumes) {
 
 // ---- a face without the metrics ----
 
-// OS/2 version 1 has no sxHeight: `ex` is declined, markup assumes 0.5em, and marks the value. It has no sCapHeight
-// either: `cap` is the ascent ("the font's ascent must be used"), the specification's value, which is not marked. It maps no "0" and no U+6C34: `ch` (0.5em) and `ic` (1em) are assumed. Its line
-// metrics answer `lh`.
+// OS/2 version 1 has no sxHeight and no sCapHeight, and this face has no "x", "o" or "H" to measure, no "0" and no U+6C34. Each
+// unit has the value CSS Values 4 (6.1.1) gives for that: `ex` 0.5em, `cap` the ascent, `ch` 0.5em, or 1em where "0" would be set
+// upright, and `ic` 1em. They are answers of the face, so nothing is marked, and a strict layout takes them. The line metrics
+// answer `lh`.
 TEST(FontMetrics, AFaceWithoutSxHeight) {
-  Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div><div id=l></div>",
-      "div{font:20px Ahem} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic} #l{line-height:normal;width:3lh}",
+  Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div><div id=l></div>"
+         "<div id=u></div><div id=m></div><div id=s></div><div id=j></div>",
+      "div{font:20px Ahem} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic} #l{line-height:normal;width:3lh}"
+      " #u,#m,#s,#j{writing-mode:vertical-rl;width:10ch} #u,#j{text-orientation:upright} #s{text-orientation:sideways} #j{width:10ic}",
       false, false, v1_fonts());
   ASSERT_NE(os2_v1(), nullptr);
   const GFNT_Os2 * os2 = nullptr;
   ASSERT_EQ(gfnt_face_os2(os2_v1(), &os2, nullptr), GFNT_OK);
   EXPECT_EQ(os2->version, 1);
   EXPECT_EQ(computed(p, "#x", "width"), 100.0);
-  EXPECT_EQ(assumed(p, "#x"), EX);
   EXPECT_EQ(computed(p, "#c", "width"), 160.0);
-  EXPECT_EQ(assumed(p, "#c"), 0u);
   EXPECT_EQ(computed(p, "#h", "width"), 100.0);
-  EXPECT_EQ(assumed(p, "#h"), CH);
   EXPECT_EQ(computed(p, "#i", "width"), 200.0);
-  EXPECT_EQ(assumed(p, "#i"), IC);
   EXPECT_EQ(computed(p, "#l", "width"), 60.0);
-  EXPECT_EQ(assumed(p, "#l"), 0u);
+  EXPECT_EQ(computed(p, "#u", "width"), 200.0);
+  EXPECT_EQ(computed(p, "#m", "width"), 100.0);
+  EXPECT_EQ(computed(p, "#s", "width"), 100.0);
+  EXPECT_EQ(computed(p, "#j", "width"), 200.0);
+  for (const char * sel : {"#x", "#c", "#h", "#i", "#l", "#u", "#m", "#s", "#j"}) {
+    EXPECT_EQ(assumed(p, sel), 0u) << sel;
+  }
+  Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  auto boxes = lay(cx);
+  EXPECT_EQ(boxes[p.el("#x")].w, px(100));
+}
+
+// The root's units are answered by the root's face in the same way.
+TEST(FontMetrics, AFaceWithoutTheMetricsAnswersTheRootUnits) {
+  Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div>",
+      "html{font:20px Ahem} div{font-size:10px} #x{width:10rex} #c{width:10rcap} #h{width:10rch} #i{width:10ric}", false, false,
+      v1_fonts());
+  EXPECT_EQ(computed(p, "#x", "width"), 100.0);
+  EXPECT_EQ(computed(p, "#c", "width"), 160.0);
+  EXPECT_EQ(computed(p, "#h", "width"), 100.0);
+  EXPECT_EQ(computed(p, "#i", "width"), 200.0);
+  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | assumed(p, "#h") | assumed(p, "#i"), 0u);
 }
 
 // An OS/2 version 2 face with its own x-height (0.52em) and cap height (0.72em): each unit reads its own field.
@@ -310,7 +334,7 @@ TEST(FontMetrics, XHeightAndCapHeightAreEachTheirOwn) {
 
 // The face asked for is the one text is set in: `italic` asks for italic, and `oblique` for oblique, with its angle
 // only where it has one (CSS Fonts 4: a bare `oblique` leaves the angle to the user agent). A table that answers each
-// slant with a different face: roman os2-v1 (no x-height, so `ex` is assumed), italic os2-v2 (0.52em), oblique Ahem
+// slant with a different face: roman os2-v1 (no x-height, so `ex` is 0.5em), italic os2-v2 (0.52em), oblique Ahem
 // (0.8em).
 std::vector<std::pair<bool, double>> g_obliques; // the oblique queries' angle, where one was given
 
@@ -335,7 +359,7 @@ TEST(FontMetrics, TheSlantIsTheOneTextIsSetIn) {
       "div{font:100px Ahem;width:1ex} #i{font-style:italic} #o{font-style:oblique} #a{font-style:oblique 20deg}", false,
       false, &fonts);
   EXPECT_EQ(computed(p, "#n", "width"), 50.0);
-  EXPECT_EQ(assumed(p, "#n"), EX);
+  EXPECT_EQ(assumed(p, "#n"), 0u);
   EXPECT_EQ(computed(p, "#i", "width"), 52.0);
   EXPECT_EQ(computed(p, "#o", "width"), 80.0);
   EXPECT_EQ(computed(p, "#a", "width"), 80.0);
@@ -461,16 +485,16 @@ std::string ahem_path() {
 
 } // namespace
 
-// Without sxHeight and sCapHeight, `ex` and `cap` are measured from the glyphs, by CSS Values 4's heuristic: the top of
-// "o"'s bounding box (of "O"'s for `cap`) less how far it extends below the baseline. os2-v1 with "O" mapped to a glyph
-// 720 units tall and "o" to one 560 tall: 0.56em and 0.72em, neither assumed nor fallen back on. The two codes are
+// Without sxHeight and sCapHeight, `ex` and `cap` are measured from the glyphs, as CSS Values 4 lets them be: the top of "x",
+// and of "H" for `cap`, which are the glyphs both browsers measure. os2-v1 with "H" mapped to a glyph
+// 720 units tall and "x" to one 560 tall: 0.56em and 0.72em, neither assumed nor fallen back on. The two codes are
 // distinct glyphs so that reading one for the other is seen.
 TEST(FontMetrics, WithoutTheFieldsTheHeightsAreTheGlyphs) {
-  Edited f(v1_mapping('O', 'o'));
+  Edited f(v1_mapping('H', 'x'));
   uint32_t g = 0;
-  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'O', &g, nullptr), GFNT_OK);
+  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'H', &g, nullptr), GFNT_OK);
   EXPECT_EQ(g, 2u);
-  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'o', &g, nullptr), GFNT_OK);
+  ASSERT_EQ(gfnt_face_glyph_for_codepoint(f.face, 'x', &g, nullptr), GFNT_OK);
   EXPECT_EQ(g, 4u);
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
   EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
@@ -482,10 +506,10 @@ TEST(FontMetrics, WithoutTheFieldsTheHeightsAreTheGlyphs) {
   EXPECT_EQ(boxes[p.el("#c")].w, px(72));
 }
 
-// A face that maps "o" and no "O" measures `ex` and falls back to the ascent for `cap` (0.8em), as one with neither
-// field nor glyph does (AFaceWithoutSxHeight): "o" alone maps here to glyph 4, and "O" not at all.
+// A face that maps "o" and no "x" measures `ex` from that, by the section's own heuristic. One that maps "O" and no "H" has the
+// ascent for `cap` (0.8em), as in both browsers, and not the 0.72em of its "O".
 TEST(FontMetrics, OnlyTheGlyphAFaceMapsIsMeasured) {
-  Edited f(v1_mapping('P', 'o'));
+  Edited f(v1_mapping('O', 'o'));
   Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
   EXPECT_DOUBLE_EQ(computed(p, "#x", "width"), 56.0);
   EXPECT_EQ(assumed(p, "#x"), 0u);
@@ -493,9 +517,10 @@ TEST(FontMetrics, OnlyTheGlyphAFaceMapsIsMeasured) {
   EXPECT_EQ(assumed(p, "#c"), 0u);
 }
 
-// The overshoot: Ahem with its sxHeight and sCapHeight set to zero ("not set"). Its "o" and "O" are the 1em square,
-// from 0.2em below the baseline to 0.8em above it, so each height is 0.8em - 0.2em = 0.6em, not the top's 0.8em.
-TEST(FontMetrics, TheDepthBelowTheBaselineIsSubtracted) {
+// The overshoot is of the round "o" alone: Ahem with its sxHeight and sCapHeight set to zero ("not set"). Its glyphs are the 1em
+// square, from 0.2em below the baseline to 0.8em above it. "x" and "H" are as high as their tops, 0.8em. With "o" the only
+// letter mapped, the height is 0.8em - 0.2em = 0.6em.
+TEST(FontMetrics, TheDepthOfARoundLetterIsSubtracted) {
   std::string d = slurp(ahem_path().c_str());
   ASSERT_EQ(d.size(), 21768u);
   size_t os2 = table(d, "OS/2");
@@ -505,16 +530,35 @@ TEST(FontMetrics, TheDepthBelowTheBaselineIsSubtracted) {
   put16(d, os2 + 86, 0);
   put16(d, os2 + 88, 0);
   resum(d, "OS/2");
+  const char * const html = "<div id=x></div><div id=c></div>";
+  const char * const css = "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}";
+  {
+    Edited f(d);
+    Page p(html, css, false, false, &f.fonts);
+    EXPECT_EQ(computed(p, "#x", "width"), 80.0);
+    EXPECT_EQ(computed(p, "#c", "width"), 80.0);
+    EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c"), 0u);
+  }
+  // The character map's second segment, U+0028 to U+007E, cut down to "o" (its delta stays, so the glyph does).
+  size_t sub = table(d, "cmap");
+  sub += be32(d, sub + 4 + 4);
+  ASSERT_EQ(be16(d, sub), 4);
+  const size_t ends = sub + 14, starts = ends + be16(d, sub + 6) + 2;
+  ASSERT_EQ(be16(d, starts + 2), 0x28);
+  ASSERT_EQ(be16(d, ends + 2), 0x7E);
+  put16(d, starts + 2, 'o');
+  put16(d, ends + 2, 'o');
+  resum(d, "cmap");
   Edited f(std::move(d));
-  Page p("<div id=x></div><div id=c></div>", "div{font:100px Ahem} #x{width:1ex} #c{width:1cap}", false, false, &f.fonts);
+  Page p(html, css, false, false, &f.fonts);
   EXPECT_EQ(computed(p, "#x", "width"), 60.0);
-  EXPECT_EQ(computed(p, "#c", "width"), 60.0);
-  EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c"), 0u);
+  EXPECT_EQ(assumed(p, "#x"), 0u);
 }
 
-// The strict form refuses a style that holds an assumed value, by its unit, step `-`: the caller's fonts decide it.
+// The strict form refuses a style that holds an assumed value, by its unit, step `-`: no face was matched, so the caller's fonts
+// decide it. (In these tests a table of no faces is asked, and the boxes have no text.)
 TEST(FontMetrics, StrictRefusesAnAssumedValueByName) {
-  Page p("<div id=t></div>", "#t{width:10ex}", false, false, v1_fonts());
+  Page p("<div id=t></div>", "#t{width:10ex}", false, false, no_fonts());
   Context cx(p);
   GLAY_Error e{};
   lay(cx, GLAY_ERR_UNSUPPORTED, &e);
@@ -533,9 +577,9 @@ TEST(FontMetrics, TheAscentForCapIsNotRefused) {
 TEST(FontMetrics, ReportingNamesEachUnitOncePerStyle) {
   Page p("<div id=t></div><div id=u></div>",
       "div{font:20px Ahem} #t{width:10ex;height:1ex;margin-top:1ch} #t::before{content:'';display:block;width:2ex}"
-      " #u{width:10cap}",
-      false, false, v1_fonts());
-  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+      " #u{width:10px}",
+      false, false, no_fonts());
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, no_fonts());
   auto boxes = lay(cx);
   std::multiset<std::string> got(cx.refused.features.begin(), cx.refused.features.end());
   EXPECT_EQ(got, (std::multiset<std::string>{"ex units without the font's metric (-)", "ch units without the font's metric (-)",
@@ -554,10 +598,10 @@ TEST(FontMetrics, ReportingNamesEachUnitOncePerStyle) {
 
 // A unit only a ::before uses is marked on the ::before's style, not the element's, and refused there.
 TEST(FontMetrics, APseudoElementsUnitIsItsOwn) {
-  Page p("<div id=t></div>", "#t{width:10px} #t::before{content:'';display:block;width:2ex}", false, false, v1_fonts());
+  Page p("<div id=t></div>", "#t{width:10px} #t::before{content:'';display:block;width:2ex}", false, false, no_fonts());
   EXPECT_EQ(assumed(p, "#t"), 0u);
   EXPECT_EQ(assumed(p, "#t", "::before"), EX);
-  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, no_fonts());
   lay(cx);
   EXPECT_EQ(cx.refused.features, (std::vector<std::string>{"ex units without the font's metric (-)"}));
   ASSERT_EQ(cx.refused.nodes.size(), 1u);
@@ -568,12 +612,12 @@ TEST(FontMetrics, APseudoElementsUnitIsItsOwn) {
 // A root unit's metric is asked of the root's font; the value made from it is marked with the root form's bit on the
 // style that uses it, and refused there: on each element that does, and not on the root, which does not.
 TEST(FontMetrics, ARootUnitIsRefusedWhereItIsUsed) {
-  Page p("<div id=t></div><div id=u></div><div id=v></div>", "#t,#u{width:10rex}", false, false, v1_fonts());
+  Page p("<div id=t></div><div id=u></div><div id=v></div>", "#t,#u{width:10rex}", false, false, no_fonts());
   EXPECT_EQ(computed(p, "#t", "width"), 80.0); // 0.5 of the initial 16px
   EXPECT_EQ(assumed(p, "#t"), REX);
   EXPECT_EQ(assumed(p, "html"), 0u);
   EXPECT_EQ(assumed(p, "#v"), 0u);
-  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, no_fonts());
   lay(cx);
   EXPECT_EQ(cx.refused.features,
       (std::vector<std::string>{"rex units without the font's metric (-)", "rex units without the font's metric (-)"}));
@@ -583,20 +627,20 @@ TEST(FontMetrics, ARootUnitIsRefusedWhereItIsUsed) {
 // The mark follows the value: a font size made from an assumed `ex` is inherited, and so is the assumption, which the
 // heir is refused for as well (a record by element saw only the element that wrote the unit).
 TEST(FontMetrics, AnInheritedAssumptionIsRefusedOnTheHeir) {
-  Page p("<div id=t><div id=c></div></div><div id=d></div>", "#t{font-size:4ex}", false, false, v1_fonts());
+  Page p("<div id=t><div id=c></div></div><div id=d></div>", "#t{font-size:4ex}", false, false, no_fonts());
   EXPECT_EQ(computed(p, "#c", "font-size"), 32.0); // 4 times 0.5 of 16px
   EXPECT_EQ(assumed(p, "#t"), EX);
   EXPECT_EQ(assumed(p, "#c"), EX);
   EXPECT_EQ(assumed(p, "#d"), 0u);
-  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, no_fonts());
   lay(cx);
   EXPECT_EQ(cx.refused.nodes, (std::vector<const void *>{p.el("#t"), p.el("#c")}));
 }
 
 // A style that comes to use an assumed value through a restyle is refused at the next layout.
 TEST(FontMetrics, ARestyleIntoAnAssumedValueIsRefused) {
-  Page p("<div id=t></div>", "#t{width:10px} #t.u{width:10ex}", false, false, v1_fonts());
-  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, v1_fonts());
+  Page p("<div id=t></div>", "#t{width:10px} #t.u{width:10ex}", false, false, no_fonts());
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, no_fonts());
   lay(cx);
   EXPECT_TRUE(cx.refused.features.empty());
   ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#t"), nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);

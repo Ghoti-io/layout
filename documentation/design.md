@@ -2028,42 +2028,50 @@ section: "the used advance measure", and css-writing-modes-4 for which glyphs
 stand upright; the sideways writing modes and `sideways` rotate both). An
 upright glyph's advance is the one inline layout sets it with, shaped top to
 bottom: `vmtx`, or for a face without it the height of the face's line. Where
-`cap` has no field, markup asks for the ascent, which is answered: the
+`cap` has no height, markup asks for the ascent, which is answered: the
 section's own value ("the font's ascent must be used"), which markup does not
-mark. A query whose font matches no face, or that names no family, declines.
-Where the first face has no `sxHeight` (or `sCapHeight`), the height is
-measured from a glyph, by the heuristic the section gives: the top of the
-bounding box of the face's lowercase "o" (its uppercase "O" for `cap`), less
-how far the glyph extends below the baseline, at the face's variation. A face
-that maps neither glyph, or whose glyph has an empty outline or one font cannot
-read, declines `ex`, and `cap` falls back to the ascent as above; memory
-running out while reading the outline or shaping is a failure, kept as the
-table's are, and a context given the object (`font_metrics` in the options)
-fails its layout with it.
+mark. Where the first face has no `sxHeight` (or `sCapHeight`), the height is
+measured from a glyph at the face's variation: the top of its "x" (its "H" for
+`cap`), the letters both browsers measure. A face without an "x" is measured by
+the heuristic the section gives, the top of the bounding box of "o" less how far
+the glyph extends below the baseline.
+
+A face that was matched and has none of these is answered too, with the value
+the section says to assume where a metric is "impossible or impractical to
+determine": `ex` is 0.5em where there is no letter to measure, or its outline is
+empty or cannot be read; `ch` is 0.5em where no listed face maps "0", or 1em
+where it would be set upright; and `ic` is 1em where none maps U+6C34. They are
+what the specification makes of that font, as the ascent is for `cap`, so they
+are not declined and nothing is marked. (Chromium has the ascent for such an
+`ex`, and Firefox 0.5em; for `ch` Chromium has these values, and Firefox the "0"
+of a font of the system. Both have 1em for `ic`.) A query whose font matches no
+face, or that names no family, declines. Memory running out while reading the
+outline or shaping is a failure, kept as the table's are, and a context given
+the object (`font_metrics` in the options) fails its layout with it.
 
 The context refuses a style that holds a marked value
 (`gmark_css_computed_assumed_any()`), with or without the object: `ex units
-without the font's metric` (step `-`, the caller's fonts deciding it), one
-refusal per unit marked, and `rex units without the font's metric` for a root
-form. markup's mark follows the value, so an element that inherits an assumed
-length, or reads one through a custom property or an animation, is refused
-too, and a style that stops using the unit after a change is no longer
-refused. `font-size: math` is answered from the first face's OpenType `MATH`
-table (`scriptPercentScaleDown` and `scriptScriptPercentScaleDown`, MathML
-Core's "The math-depth property"): a face without one is an answer, each level
-scaling by 0.71, and a table the font library cannot read, or no object, leaves
-markup's assumption and its mark, refused as `font-size: math without the
-font's MATH constants` (`-`). A condition is no part of a style, so its
-assumption is reported beside it instead. A `@container` query that measures
-in one of these units under a declined metric is refused on the element whose
-style read it (markup's container-read report). A media query (`@media`,
-`@import`, `@when`) decides which rules apply to every element, so one that
-rests on an assumed metric of the initial font (the styled tree's
-`media_assumed`, markup's `gmark_css_rule_index_media_assumed()`) is refused at
-the root element at every layout, as `a media query with ex units without the
-initial font's metric` and so on (`-`: the caller's media environment answers
-the initial font's metrics, `GMARK_CSS_Media_Environment::font_metric` and
-`normal_line_height`).
+without the font's metric` (step `-`: no face was matched, or no object was
+given, and both are the caller's), one refusal per unit marked, and `rex units
+without the font's metric` for a root form. markup's mark follows the value, so
+an element that inherits an assumed length, or reads one through a custom
+property or an animation, is refused too, and a style that stops using the unit
+after a change is no longer refused. `font-size: math` is answered from the
+first face's OpenType `MATH` table (`scriptPercentScaleDown` and
+`scriptScriptPercentScaleDown`, MathML Core's "The math-depth property"): a
+face without one is an answer, each level scaling by 0.71, and a table the font
+library cannot read, or no object, leaves markup's assumption and its mark,
+refused as `font-size: math without the font's MATH constants` (`-`). A
+condition is no part of a style, so its assumption is reported beside it
+instead. A `@container` query that measures in one of these units under a
+declined metric is refused on the element whose style read it (markup's
+container-read report). A media query (`@media`, `@import`, `@when`) decides
+which rules apply to every element, so one that rests on an assumed metric of
+the initial font (the styled tree's `media_assumed`, markup's
+`gmark_css_rule_index_media_assumed()`) is refused at the root element at every
+layout, as `a media query with ex units without the initial font's metric` and
+so on (`-`: the caller's media environment answers the initial font's metrics,
+`GMARK_CSS_Media_Environment::font_metric` and `normal_line_height`).
 
 **Inline boxes.** A paragraph's inline boxes are given to layout-inline as a
 tree (`GLAYINLINE_InlineBox`): each box names its parent box, the range of the
@@ -4058,7 +4066,8 @@ state reaches it in them.
 - No fonts in the options: `inline content (no fonts given)`; a style whose
   query matches no face: `font-family: no face matches` (both step `-`: the
   caller's to give).
-- A style holding a value markup made from an assumed font metric:
+- A style holding a value markup made from an assumed font metric, which is a
+  unit of a font no face was matched for, or any with no `font_metrics` given:
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
