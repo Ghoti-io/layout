@@ -282,7 +282,7 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
            {"<table><tbody style='visibility:collapse'><tr><td>x</table>", "visibility: collapse of a row or a column"},
            {"<table style='position:absolute'><tr><td>x</table>", "layout of an absolutely positioned table"},
            {"<table style='position:fixed'><tr><td>x</table>", "layout of an absolutely positioned table"},
-           {"<table style='float:left'><tr><td>x</table>", "float"},
+           {"<table style='float:left'><tr><td>x</table>", "layout of a table that is not a block in flow"},
            {"<div style='display:flex'><table><tr><td>x</table></div>", "layout of a table that is not a block in flow"},
            {"<div style='display:grid'><table><tr><td>x</table></div>", "layout of a table that is not a block in flow"},
            {"a<table style='display:inline-table'><tr><td>x</table>", "layout of a table that is not a block in flow"}}) {
