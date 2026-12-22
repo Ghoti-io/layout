@@ -778,6 +778,24 @@ TEST(MathStretch, AFailedAllocationIsSaidAndLeavesNothing) {
   glay__math_construction_free(nullptr);
 }
 
+// The limit a layout has is the arithmetic's own where the caller sets none, and never more than the arithmetic counts to.
+TEST(MathStretch, TheLimitOfALayoutBoundsAnAssembly) {
+  GLAY_Limits limits;
+  ASSERT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
+  EXPECT_EQ(limits.max_math_glyphs, static_cast<uint64_t>(GLAY_MATH_MAX_GLYPHS));
+  bool found = false;
+  for (unsigned i = 0; i < glay_limits_field_count(); i++) {
+    const char * name = nullptr;
+    uint64_t hard = 0;
+    ASSERT_TRUE(glay_limits_field_info(i, &name, nullptr, &hard));
+    if (std::string(name) == "max_math_glyphs") {
+      found = true;
+      EXPECT_LE(hard, static_cast<uint64_t>(INT32_MAX));
+    }
+  }
+  EXPECT_TRUE(found);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -58,7 +58,8 @@ typedef enum GLAY_MathAxis {
 } GLAY_MathAxis;
 
 /**
- * The most glyphs one assembly is drawn with, for a caller that has no limit of its own. A target that would need more
+ * The most glyphs one assembly is drawn with, for a caller that has no limit of its own: the default of
+ * GLAY_Limits::max_math_glyphs, which a layout mode gives. A target that would need more
  * gets as many as this allows, and ::GLAY_MathStretched::covers is false. At the size of a real font's extender (about an
  * em) this is some 16,000 em.
  */

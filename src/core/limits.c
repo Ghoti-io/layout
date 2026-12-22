@@ -49,6 +49,7 @@ static const struct {
     F(max_table_cells, (uint64_t)1 << 22, (uint64_t)1 << 28),
     F(max_table_span, 65534, (uint64_t)1 << 24),
     F(max_table_steps, (uint64_t)1 << 28, (uint64_t)1 << 31),
+    F(max_math_glyphs, (uint64_t)1 << 14, (uint64_t)1 << 24),
     F(max_floats, (uint64_t)1 << 20, (uint64_t)1 << 26),
     F(max_columns, (uint64_t)1 << 12, (uint64_t)1 << 20),
     F(max_fragmentainers, (uint64_t)1 << 20, (uint64_t)1 << 28),

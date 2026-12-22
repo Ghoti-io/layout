@@ -295,7 +295,10 @@ it a choice: `max_position_options` bounds the entries of
 position fallback" asks for at least five). `max_position_layouts` likewise: each
 entry tried is one more layout of the box and what is in it, so boxes with
 options nested in one another multiply, and a box inside another tries none once
-the product along the chain passes the limit (the text says nothing of nesting). `max_fragments` counts the fragment tree a layout
+the product along the chain passes the limit (the text says nothing of nesting).
+Nor is `max_math_glyphs`: an operator stretched to a hostile `minsize` is drawn
+with that many glyphs and falls short, as the text has one do whose font has
+nothing larger. `max_fragments` counts the fragment tree a layout
 would give, a subtree shared between two places once in each, so a relayout that
 reuses fragments is held to it as the first layout was. A limit's default is chosen, not yet measured; the
 existence of each limit is part of the interface, its value is not. Errors use
