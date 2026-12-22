@@ -1640,7 +1640,7 @@ GLAY_Result glay__inline_letter_mark(Relay * x, Para * o, Para * lp, bool twin, 
         goto done;
       }
       if (cut <= wl->start || cut >= wl->end) {
-        continue; /* (no opportunity in it: none of it stays; or its end, tried whole) */
+        continue; /* (not one character fits: none of it stays; or its end, tried whole) */
       }
       if ((r = letter_cut_hold(a, w, j, cut, L->line_left, L->line_room, &probe, error)) != GLAY_OK) {
         goto done;

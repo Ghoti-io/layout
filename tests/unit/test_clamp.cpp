@@ -188,11 +188,45 @@ TEST(Clamp, EllipsisDisplacesContentToTheLastSoftWrapOpportunity) {
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
 }
 
-// "For this purpose, soft wrap opportunities added by 'overflow-wrap' are ignored": "bbbbb" fills the line and has no
-// soft wrap opportunity but overflow-wrap's, so the whole of it is displaced, and the line holds the ellipsis alone with
-// its strut (10px). "bbbbb" is on the suppressed line after it.
+// "For this purpose, soft wrap opportunities added by 'overflow-wrap' are ignored": "ddd" goes whole though part of it
+// would fit. "However, if after displacing all the content down to the first such soft wrap opportunity on the line there
+// is still not enough room ..., the user agent must behave as if there was a soft wrap opportunity around every remaining
+// typographic character unit", whatever `text-wrap-mode` and `word-break` say, "including any punctuation character or
+// preserved white spaces" and beside a no-break space, a word joiner and the like: 40px of the 50px line is kept.
+TEST(Clamp, WhereNoOpportunityLeavesRoomForTheEllipsisAnyCharacterMayGo) {
+  struct Case { const char * what, * html, * css; double kept; };
+  for (const Case & c : {
+           Case{"an opportunity leaves room", "aaaaa b ddd e", "overflow-wrap:anywhere", 10},
+           Case{"a word", "aaaaa bbbbb ccccc", "", 40},
+           Case{"a word that overflows", "aaaaa bbbbbbbb ccccc", "", 40},
+           Case{"of overflow-wrap", "aaaaa bbbbb ccccc", "overflow-wrap:anywhere", 40},
+           Case{"of keep-all", "aaaaa bbbbb ccccc", "word-break:keep-all", 40},
+           Case{"nowrap", "aaaaa<br>b b b b b b<br>c", "white-space:nowrap", 30},
+           Case{"pre, its spaces kept", "aaaaa\nb  b b b b\nc", "white-space:pre", 40},
+           Case{"a no-break space", "aaaaa b&nbsp;b&nbsp;b c", "", 40},
+           Case{"punctuation", "aaaaa bbb.,b c", "", 40},
+           Case{"nowrap in part", "aaaaa <b style='white-space:nowrap'>b bb bb</b> c", "", 40},
+           Case{"nothing fits", "aaaaa bbbbb ccccc", "width:15px", 0}}) {
+    SCOPED_TRACE(c.what);
+    Page p((std::string("<div id=a>") + c.html + "</div>").c_str(),
+        kBase + "#a{width:50px;line-clamp:2;" + c.css + "} b{font-weight:400}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    Lines ls = lines_of(l.find(p.el("#a")));
+    ASSERT_GE(ls.f.size(), 3u);
+    EXPECT_FALSE(ls.suppressed[1]);
+    EXPECT_TRUE(ls.suppressed[2]);
+    EXPECT_DOUBLE_EQ(content_end(ls.f[1]), c.kept);
+    EXPECT_DOUBLE_EQ(ellipsis_of(ls.f[1]).start, c.kept);
+  }
+}
+
+// "If this results in the entire contents of the line box being displaced, the line box is considered to contain a strut":
+// not one letter fits beside the ellipsis in 15px, so the line holds the ellipsis alone with its strut (10px), and "bbbbb"
+// is on the suppressed line after it.
 TEST(Clamp, EllipsisDisplacingTheWholeLineStandsAlone) {
-  Page p("<div id=a>aaaaa <span id=s>bbbbb</span> ccccc</div>", kBase + "#a{width:50px;line-clamp:2;overflow-wrap:anywhere}");
+  Page p("<div id=a>aaaaa <span id=s>bbbbb</span> ccccc</div>", kBase + "#a{width:15px;line-clamp:2}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
@@ -612,11 +646,10 @@ TEST(Clamp, FirstLineEllipsisBeforeAForcedBreak) {
 }
 
 // "For bidi purposes, the block overflow ellipsis must be treated as an anonymous inline with unicode-bidi: isolate, with
-// the same embedding level as the bidi paragraph": in a right-to-left paragraph of left-to-right text, the isolate is a
-// neutral between "aaaa" and the "bbbb" it displaced, which follows it in the paragraph, so it takes their direction
-// (UAX #9, N1) and is ordered with them: "aaaa" from the line-left edge (aligned to the start, the right, as 50px it
-// fills the line), the ellipsis after it on the right.
-TEST(Clamp, EllipsisInARightToLeftParagraphIsOrderedAsAnIsolate) {
+// the same embedding level as the bidi paragraph": at that level it ends the line's text in the paragraph's direction,
+// whatever is on either side of it ("It should neither get itself reordered away from the end of the line", as Web
+// Platform Tests' block-ellipsis-bidi-004 says): in a right-to-left paragraph, on the left of "aaaa".
+TEST(Clamp, EllipsisInARightToLeftParagraphIsOnTheLeftOfALeftToRightWord) {
   Page p("<div id=a>aaaa bbbb cccc</div>", kBase + "#a{width:50px;line-clamp:1;direction:rtl}");
   Context cx(p);
   Laid l;
@@ -624,15 +657,14 @@ TEST(Clamp, EllipsisInARightToLeftParagraphIsOrderedAsAnIsolate) {
   Lines a = lines_of(l.find(p.el("#a")));
   ASSERT_GE(a.f.size(), 2u);
   Span e = ellipsis_of(a.f[0]);
-  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 40);
-  EXPECT_DOUBLE_EQ(e.start, 40);
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 50);
+  EXPECT_DOUBLE_EQ(e.start, 0);
   EXPECT_DOUBLE_EQ(e.length, 10);
 }
 
-// The ellipsis is an isolate, a neutral to the text round it: "x" after Hebrew that the displaced Hebrew follows (the
-// inline-block between is a neutral too) resolves right to left with them, so it goes on the Hebrew's left (UAX #9, N1
-// and L2). Not isolated, "x" would be left to right, on the Hebrew's right.
-TEST(Clamp, EllipsisIsOrderedAsAnIsolate) {
+// And in a left-to-right paragraph on the right of the Hebrew before it, though Hebrew it displaced follows it: "aa " (30px),
+// the Hebrew (20px), "x".
+TEST(Clamp, EllipsisBetweenRightToLeftWordsEndsALeftToRightLine) {
   Page p("<div id=a>aa \u05d0\u05d1 <span style=\"display:inline-block;width:300px\"></span>\u05d2\u05d3</div>",
       kBase + "#a{width:200px;line-clamp:1;block-ellipsis:'x'}");
   Context cx(p);
@@ -641,8 +673,8 @@ TEST(Clamp, EllipsisIsOrderedAsAnIsolate) {
   Lines a = lines_of(l.find(p.el("#a")));
   ASSERT_GE(a.f.size(), 2u);
   Span e = ellipsis_of(a.f[0]);
-  EXPECT_DOUBLE_EQ(e.start, 30);
-  EXPECT_GT(content_end(a.f[0]), 40);
+  EXPECT_DOUBLE_EQ(e.start, 50);
+  EXPECT_DOUBLE_EQ(content_end(a.f[0]), 50);
 }
 
 // Where UAX #9 orders the isolate apart from the text before it, the isolate resolving to the paragraph's direction
@@ -1678,15 +1710,15 @@ TEST(Clamp, TextOverflowOverATransformedAtomicWithoutMemory) {
 // line still overflows after that ... it is ellipsed according to the 'text-overflow' property").
 TEST(Clamp, TextOverflowAndTheBlockEllipsis) {
   Page p("<div id=a>aaaaaaaa aaaaaaaa</div>",
-      kBase + "div{width:50px;overflow:hidden;text-overflow:'x';line-clamp:1;block-ellipsis:'zz'}");
+      kBase + "div{width:25px;overflow:hidden;text-overflow:'x';line-clamp:1;block-ellipsis:'zz'}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   Lines a = lines_of(l.find(p.el("#a")));
   ASSERT_GE(a.f.size(), 2u);
-  // The first line holds the block overflow ellipsis alone with its strut (no opportunity leaves room for it and
-  // content), which fits; then the content it displaced, suppressed.
+  // The first line holds the block overflow ellipsis alone with its strut (it leaves no room for a letter), which fits; then
+  // the content it displaced, suppressed.
   std::string mark;
   EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0], &mark).length, 20);
   for (size_t i = 0; i < a.f.size(); i++) {

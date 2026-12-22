@@ -32,3 +32,6 @@ f7edaef65afdff57b87c418bdf2d8e06378f8a480667c0c1a8eba7a4aa98d913	quirks.bs	https
 6a0af306c64c4d12920c6e001d222cbc75d6b6907de711db720b95b58c4a557b	fullscreen.bs	https://github.com/whatwg/fullscreen.git	8ddc5e5a196b463e38294d092381327d7ab48b33	fullscreen.bs
 2d3cd1700b91e0c38fa62c374fa19dcd811bad674f7dd9f3ed4d76e32b9111ff	compatibility.bs	https://github.com/whatwg/compat.git	f7589f55d1c28dac88c2a62f27789e2159956958	compatibility.bs
 77e00e17bed41ee4e5fb7a0fa3ff76ae62f5bd0ea4c20fbc9e7ca16f36dce1e4	mathml-core.html	https://github.com/w3c/mathml-core.git	41fc7bb115190397debcdfe00512759cf9c354b2	spec.html
+# CSS Overflow 4, ahead of the other drafts: the room for the block overflow ellipsis was settled anew after their commit
+# (csswg-drafts 14448 and 14792, November and December 2026).
+77e9ceadb61ad74fb7e1dd0c6b5532ae4e4016055e7703bad6c20bcb679c8b8c	css-overflow-4.bs	https://github.com/w3c/csswg-drafts.git	0a7722fef29ae0d71cdf54a0efed58a5d6d03649	css-overflow-4/Overview.bs

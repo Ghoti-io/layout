@@ -342,7 +342,8 @@ static GLAY_Result cut_push(const GLAY_Allocator * a, const Para * lp, size_t st
    (glayinline_layout_block_ellipsis_cut()), "the last soft wrap opportunity ... that would still allow the entire block
    overflow ellipsis to fit on the line, applying [[css-text-4#white-space-rules]] including
    [[css-text-4#white-space-phase-2]] before insertion": the byte before the collapsible spaces that would hang there,
-   which in the layout with the ellipsis hang after it. */
+   which in the layout with the ellipsis hang after it; and where no opportunity leaves room, "as if there was a soft wrap
+   opportunity around every remaining typographic character unit". */
 static GLAY_Result mark_cuts(const GLAY_Allocator * a, const Para * lp, size_t li, double advance, Cut ** cuts, size_t * n,
     GLAY_Error * error) {
   const GLAYINLINE_Line * l = &lp->h->layout.lines[li];

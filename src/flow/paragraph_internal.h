@@ -1259,7 +1259,8 @@ GLAY_Result glay__inline_cut_at(const Para * lp, size_t li, double reserve, size
     line's `f`), laid out as content: the text laid out as `stable` without it (its lines made again so where they were
     not: "layout must first be computed as if 'text-wrap-style' were set to 'stable'"), layout-inline gives the byte of
     "the last soft wrap opportunity that would still allow the entire block overflow ellipsis to fit" on that line
-    (glayinline_layout_block_ellipsis_cut(): those of `overflow-wrap` and `nowrap` set aside), the ellipsis's text is put
+    (glayinline_layout_block_ellipsis_cut(): those of `overflow-wrap` and `nowrap` set aside; with none that does, between
+    any two typographic character units), the ellipsis's text is put
     in at that byte as an inline box of its own, a child of the root inline box in its style, isolated and of line height
     zero (Mark, boxes_make()), and the paragraphs are laid out again with it: the line ends after it, and what it
     displaced and the rest are on lines after it, "as if wrapping", which glay__inline_emit_lines() suppresses (Para::tail_after).
