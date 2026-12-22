@@ -769,7 +769,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     /* A definite height clamped by the min and max stays definite (CSS Sizing 3, 5.1), and is what a child's
        percentage resolves against. */
     GLAY_Unit used = v;
-    l->height_zero = is_zero(v);
+    /* One that depends on the preferred aspect ratio is not `auto` for margin collapsing (CSS Sizing 4, 5.2), nor zero. */
+    l->height_zero = is_zero(v) && !l->ratio_block;
     if (l->has_max) {
       used = glay_unit_min_of(used, l->max_block);
     }
@@ -1271,9 +1272,10 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
     block_size = glay_unit_max_of(block_size, l->min_block);
   }
   /* An intrinsic keyword in max-height or min-height is the content's block size, applied as any max and min are, the
-     max first (§10.7). With a preferred aspect ratio that is the automatic block size the ratio gives, above its content's. */
+     max first (§10.7). With a preferred aspect ratio that is the automatic block size the ratio gives, whatever its content
+     needs, which only an automatic minimum asks for (both pinned browsers). */
   if (l->ratio_basis) {
-    content = glay_unit_max_of(content, l->ratio_size);
+    content = l->ratio_size;
   }
   if (l->max_block_content) {
     if ((r = content_size(l, 2, content, &v, error)) != GLAY_OK) {
@@ -1471,6 +1473,11 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       else if (glay_unit_cmp(clamped, tentative) < 0) {
         l->clamp_negative = true;
       }
+      content = l->pos;
+    }
+    else if (end_adjoins && l->ratio_block) {
+      /* The content's size that the ratio's block size is held to is that of an automatic height, which ends at the last
+         child's border edge; the margin is not the parent's either, and overflows it (both pinned browsers). */
       content = l->pos;
     }
     else {

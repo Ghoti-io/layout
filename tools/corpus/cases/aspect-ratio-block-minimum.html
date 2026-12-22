@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-block-minimum</title>
+<meta name="spec" content="css-sizing-4 §aspect-ratio-automatic, §aspect-ratio-margin-collapse">
+<meta name="assert" content="A content keyword in min-height or max-height is the ratio's height and not the content's, and no margin collapses through the end of a box whose height depends on its ratio.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; }
+.w { height: 60px; display: flow-root; } .w > div { width: 100px; } i { display: block; }
+.k { height: 50px; } .m { height: 10px; margin-bottom: 15px; }
+</style>
+<body id="body">
+<div class=w><div id=a style="aspect-ratio:4/1;min-height:min-content"><div class=k></div></div></div>
+<div class=w><div id=b style="aspect-ratio:4/1;min-height:max-content"><div class=k></div></div></div>
+<div class=w><div id=c style="aspect-ratio:4/1;min-height:fit-content;height:10px"><div class=k></div></div></div>
+<div class=w><div id=d style="aspect-ratio:4/1;max-height:min-content;height:40px"><div class=k></div></div></div>
+<div class=w><div id=e style="aspect-ratio:4/1;max-height:min-content"><div class=k></div></div></div>
+<div class=w><div id=f style="aspect-ratio:4/1;height:min-content"><div class=k></div></div></div>
+<div class=w><div id=g style="aspect-ratio:4/1;max-height:max-content;min-height:min-content;height:min-content"><div class=k></div></div></div>
+<div class=w><div id=n style="aspect-ratio:2/1"><div id=n1 class=m></div></div><i id=n9></i></div>
+<div class=w><div id=o style="aspect-ratio:10/1"><div id=o1 class=m></div></div><i id=o9></i></div>
+<div class=w><div id=p style="aspect-ratio:20/1"><div id=p1 class=m></div></div><i id=p9></i></div>
+<div class=w><div id=q style="aspect-ratio:20/1;min-height:0"><div id=q1 class=m></div></div><i id=q9></i></div>
+<div class=w><div id=r style="aspect-ratio:20/1;max-height:4px"><div id=r1 class=m></div></div><i id=r9></i></div>
+<div class=w><div id=s style="margin:10px 0;width:0;aspect-ratio:1/1"></div><i id=s9></i><div id=t style="aspect-ratio:10/1;margin:20px 0"><div id=t1 style="margin:20px 0"></div></div></div>
+<div class=w><div id=u style="aspect-ratio:10/1;height:min-content"><div id=u1 class=m></div></div><i id=u9></i></div>
+<div class=w><div id=v style="width:auto;height:20px;aspect-ratio:2/1"><div id=v1 class=m></div></div><i id=v9></i></div>

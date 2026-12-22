@@ -3606,8 +3606,10 @@ used inline size through the ratio, definite, so that a child's percentage
 resolves against it and its margins do not collapse through it. Its automatic
 minimum is its content's block size, capped by its max (§5.3), unless its
 `min-height` is not `auto` or it is a scroll container (`overflow: clip` makes
-none, and keeps the floor). A
-content keyword is an automatic block size here, and in a vertical writing mode
+none, and keeps the floor). That content size is an automatic height's, so
+it ends at the last child's border edge and leaves its margin out (both
+browsers). A content keyword is an automatic block size here, the ratio's size
+and not the content's in `min-height` and `max-height` too, and in a vertical writing mode
 the ratio is taken along the box's own axes. An
 automatic inline size with a definite block size (a length, or a percentage
 of a definite containing block) is that through the ratio, for the used size,
