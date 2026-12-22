@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-path-origin</title>
+<meta name="spec" content="motion-1 #offset-path-property">
+<meta name="assert" content="The coordinates of a path() start at the box's own place in the flow, relative or absolute, whatever its coord-box and offset-position are, as both pinned browsers have it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c{position:relative;border:10px solid;padding:5px;width:200px;height:60px;margin:3px} .k{width:20px;height:10px;offset-rotate:0deg} .g{height:12px}
+</style>
+<div class=c><div class=g></div><div class=k id=p1 style="offset-path:path('M 10 20 H 110') ;"></div></div>
+<div class=c><div class=g></div><div class=k id=p2 style="offset-path:path('M 10 20 H 110') ;margin:5px 0 0 9px"></div></div>
+<div class=c><div class=g></div><div class=k id=p3 style="offset-path:path('M 10 20 H 110') ;position:relative;left:7px;top:3px"></div></div>
+<div class=c><div class=g></div><div class=k id=p4 style="offset-path:path('M 10 20 H 110') ;position:absolute;left:20px;top:30px"></div></div>
+<div class=c><div class=g></div><div class=k id=p5 style="offset-path:path('M 10 20 H 110') ;position:absolute"></div></div>
+<div class=c><div class=g></div><div class=k id=p6 style="offset-path:path('M 10 20 H 110') ;padding:4px;border:2px solid"></div></div>
+<div class=c><div class=g></div><div class=k id=p7 style="offset-path:path('M 10 20 H 110') ;offset-position:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p8 style="offset-path:path('M 10 20 H 110') ;offset-position:normal"></div></div>
+<div class=c><div class=g></div><div class=k id=p9 style="offset-path:path('M 10 20 H 110') ;offset-position:30px 20px"></div></div>
+<div class=c><div class=g></div><div class=k id=p10 style="offset-path:path('M 10 20 H 110') ;offset-anchor:0 0"></div></div>
+<div class=c><div class=g></div><div class=k id=p11 style="offset-path:path('M 10 20 H 110') ;offset-rotate:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p12 style="offset-path:path('M 10 20 H 110') ;offset-distance:50%"></div></div>
+<div class=c><div class=g></div><div class=k id=p14 style="offset-path:path('M 10 20 H 110') ;float:right"></div></div>
+<div class=c><div class=g></div><div class=k id=p15 style="offset-path:path('M 10 20 H 110') ;writing-mode:vertical-rl"></div></div>
+<div class=c><div class=g></div><div class=k id=p16 style="offset-path:path('M 10 20 H 110') ;direction:rtl"></div></div>
+<div class=c><div class=g></div><div class=k id=p17 style="offset-path:path('M 10 20 H 110') content-box;"></div></div>
+<div class=c><div class=g></div><div class=k id=p18 style="offset-path:path('M 10 20 H 110') content-box;margin:5px 0 0 9px"></div></div>
+<div class=c><div class=g></div><div class=k id=p19 style="offset-path:path('M 10 20 H 110') content-box;position:relative;left:7px;top:3px"></div></div>
+<div class=c><div class=g></div><div class=k id=p20 style="offset-path:path('M 10 20 H 110') content-box;position:absolute;left:20px;top:30px"></div></div>
+<div class=c><div class=g></div><div class=k id=p21 style="offset-path:path('M 10 20 H 110') content-box;position:absolute"></div></div>
+<div class=c><div class=g></div><div class=k id=p22 style="offset-path:path('M 10 20 H 110') content-box;padding:4px;border:2px solid"></div></div>
+<div class=c><div class=g></div><div class=k id=p23 style="offset-path:path('M 10 20 H 110') content-box;offset-position:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p24 style="offset-path:path('M 10 20 H 110') content-box;offset-position:normal"></div></div>
+<div class=c><div class=g></div><div class=k id=p25 style="offset-path:path('M 10 20 H 110') content-box;offset-position:30px 20px"></div></div>
+<div class=c><div class=g></div><div class=k id=p26 style="offset-path:path('M 10 20 H 110') content-box;offset-anchor:0 0"></div></div>
+<div class=c><div class=g></div><div class=k id=p27 style="offset-path:path('M 10 20 H 110') content-box;offset-rotate:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p28 style="offset-path:path('M 10 20 H 110') content-box;offset-distance:50%"></div></div>
+<div class=c><div class=g></div><div class=k id=p30 style="offset-path:path('M 10 20 H 110') content-box;float:right"></div></div>
+<div class=c><div class=g></div><div class=k id=p31 style="offset-path:path('M 10 20 H 110') content-box;writing-mode:vertical-rl"></div></div>
+<div class=c><div class=g></div><div class=k id=p32 style="offset-path:path('M 10 20 H 110') content-box;direction:rtl"></div></div>
+<div class=c><div class=g></div><div class=k id=p33 style="offset-path:path('M 10 20 H 110') padding-box;"></div></div>
+<div class=c><div class=g></div><div class=k id=p34 style="offset-path:path('M 10 20 H 110') padding-box;margin:5px 0 0 9px"></div></div>
+<div class=c><div class=g></div><div class=k id=p35 style="offset-path:path('M 10 20 H 110') padding-box;position:relative;left:7px;top:3px"></div></div>
+<div class=c><div class=g></div><div class=k id=p36 style="offset-path:path('M 10 20 H 110') padding-box;position:absolute;left:20px;top:30px"></div></div>
+<div class=c><div class=g></div><div class=k id=p37 style="offset-path:path('M 10 20 H 110') padding-box;position:absolute"></div></div>
+<div class=c><div class=g></div><div class=k id=p38 style="offset-path:path('M 10 20 H 110') padding-box;padding:4px;border:2px solid"></div></div>
+<div class=c><div class=g></div><div class=k id=p39 style="offset-path:path('M 10 20 H 110') padding-box;offset-position:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p40 style="offset-path:path('M 10 20 H 110') padding-box;offset-position:normal"></div></div>
+<div class=c><div class=g></div><div class=k id=p41 style="offset-path:path('M 10 20 H 110') padding-box;offset-position:30px 20px"></div></div>
+<div class=c><div class=g></div><div class=k id=p42 style="offset-path:path('M 10 20 H 110') padding-box;offset-anchor:0 0"></div></div>
+<div class=c><div class=g></div><div class=k id=p43 style="offset-path:path('M 10 20 H 110') padding-box;offset-rotate:auto"></div></div>
+<div class=c><div class=g></div><div class=k id=p44 style="offset-path:path('M 10 20 H 110') padding-box;offset-distance:50%"></div></div>
+<div class=c><div class=g></div><div class=k id=p46 style="offset-path:path('M 10 20 H 110') padding-box;float:right"></div></div>
+<div class=c><div class=g></div><div class=k id=p47 style="offset-path:path('M 10 20 H 110') padding-box;writing-mode:vertical-rl"></div></div>
+<div class=c><div class=g></div><div class=k id=p48 style="offset-path:path('M 10 20 H 110') padding-box;direction:rtl"></div></div>
+<div class=c><div class=g></div><div class=k id=p49 style="offset-path:path('M 10 20 H 110') border-box;"></div></div>
+<div class=c><div class=g></div><div class=k id=p50 style="offset-path:path('M 10 20 H 110') border-box;margin:5px 0 0 9px"></div></div>
+<div class=c><div class=g></div><div class=k id=p51 style="offset-path:path('M 10 20 H 110') border-box;position:relative;left:7px;top:3px"></div></div>
+<div class=c><div class=g></div><div class=k id=p52 style="offset-path:path('M 10 20 H 110') border-box;position:absolute;left:20px;top:30px"></div></div>

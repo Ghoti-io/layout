@@ -641,7 +641,9 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
       *frame->url_read = true;
       if ((r = frame->tree->url_shape(frame->tree->user, element, url->text.data, url->text.length, at.rb.w / zoom,
                at.rb.h / zoom, &d, &length_d, error)) == GLAY_OK) {
-        r = glay__outline_path_data(&p, d, length_d, at.rb.x, at.rb.y, zoom, error);
+        /* A URL that names no shape "behaves as path("m 0 0")". */
+        r = d ? glay__outline_path_data(&p, d, length_d, at.rb.x, at.rb.y, zoom, error)
+              : glay__outline_path_data(&p, "M 0 0", 5, bx, by, zoom, error);
       }
     }
     else if (!shape) {
@@ -671,7 +673,14 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
       r = glay__outline_rounded_rect(&p, at.rb.x, at.rb.y, at.rb.x + at.rb.w, at.rb.y + at.rb.h, radii, error);
     }
     else {
-      r = glay__outline_basic_shape(&p, &at, shape, error);
+      GLAY_OutlineFrame own = at;
+      if (glay__outline_is_function(shape, "path")) {
+        /* Its coordinates start at the box's own place, as both pinned browsers have it, and not at the reference box's
+           corner (design.md §12, "Motion paths"). */
+        own.rb.x = bx;
+        own.rb.y = by;
+      }
+      r = glay__outline_basic_shape(&p, &own, shape, error);
     }
     if (r != GLAY_OK) {
       glay__outline_free(&p);

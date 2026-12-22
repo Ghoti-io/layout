@@ -1082,7 +1082,8 @@ static GLAY_Result cb_feature_values(void * user, const char * family, size_t le
   return GLAY_OK;
 }
 
-/* A url() of `element`'s style as path data (gmark_cssom_document_svg_shape()), kept until the next call. */
+/* A url() of `element`'s style as path data (gmark_cssom_document_svg_shape(), which answers "M 0 0" for a shape with no
+   geometry too), kept until the next call. */
 static GLAY_Result cb_url_shape(void * user, GLAY_Node element, const char * url, size_t length, double width, double height,
     const char ** path, size_t * path_length, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
@@ -1096,7 +1097,7 @@ static GLAY_Result cb_url_shape(void * user, GLAY_Node element, const char * url
   }
   shape_release(a);
   a->shape_path = shape.path;
-  *path = shape.path;
+  *path = shape.is_shape && strcmp(shape.path, "M 0 0") != 0 ? shape.path : NULL;
   *path_length = shape.path_length;
   return GLAY_OK;
 }

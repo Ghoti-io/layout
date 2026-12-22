@@ -4344,7 +4344,7 @@ block, as the `<coord-box>` after the path names it (`border-box` without one;
 as a CSS box has them). An anonymous block box that is a containing block has
 no element: its three boxes are its border box. The root's is the initial
 containing block. The path is in the reference box's coordinates, origin at
-its top-left; `offset-position: auto` is the box's own top-left, and a
+its top-left, but a `path()`'s at the box's own ("The browsers" below); `offset-position: auto` is the box's own top-left, and a
 `<position>` is a point in the reference box ("the containing block", read as
 the reference box the path is drawn in).
 
@@ -4373,8 +4373,9 @@ on that box, X the `border-radius` of the element establishing the containing
 block (none for an anonymous box or the initial containing block). A `url()`
 is "the referenced element's equivalent path": the styled tree's `url_shape`
 gives it, in the reference box's coordinates and before `zoom`, its percentages
-of that box (markup's `gmark_cssom_document_svg_shape()` for a markup tree, `M
-0 0` where the URL names no shape element). The geometry has no version, so a
+of that box (markup's `gmark_cssom_document_svg_shape()` for a markup tree), or
+none where the URL names no shape element, or one with no geometry, which is laid
+out as `path("m 0 0")`. The geometry has no version, so a
 context that placed a box on one generates its boxes again at every layout.
 Without `url_shape` it is refused (step `-`: the caller decides it).
 
@@ -4421,8 +4422,13 @@ and no `fmin` or `fmax`, so the result has the same bits on every host.
 
 *The browsers.* The corpus cases `motion-*` and `overflow-unreachable` are
 ruled where the pinned browsers differ from the text as read here. Both start
-a `path()` at the box's own place in the flow rather than in the reference box
-(ruled against both). Firefox leaves a box placed on a basic shape other than
+a `path()`, and what a `url()` that names no shape or an empty one stands for, at the box's own
+place rather than in the reference box, whatever `offset-position` and the
+`<coord-box>` are, and so does layout: the text puts every basic shape in the
+reference box, and fxtf-drafts issue 504 resolved to give `path()` an `at
+<position>`. A `shape()` starts in the reference box in both. For a `url()` that
+names a shape Chromium takes the box's own place too, and Firefox the reference
+box, as the text has it. Firefox leaves a box placed on a basic shape other than
 `path()` out of its scroll container's scrollable overflow, and does not
 multiply `path()` numbers by zoom; Chromium takes the direction before a
 segment boundary rather than after it, starts a rounded `polygon()` at the

@@ -1518,7 +1518,7 @@ TEST(Clamp, TextOverflowAndAtomicInlines) {
       {"aaa<span><span id=t></span></span>", deep, -1, none}, // an inline box's child takes no perspective
       {one + "<div style='height:1px'></div>", deep, 30, atom},
       {one, "#t{offset-path:path('M 100 5 H 200');offset-rotate:0deg}", 30, atom},
-      {two, "#t{offset-path:path('M 10 5 H 200');offset-rotate:0deg}", 30, after},
+      {two, "#t{offset-path:path('M -20 5 H 200');offset-rotate:0deg}", 30, after}, // from the box's own place, 30px
       {one, "#t{transform:translateY(20px)} div{writing-mode:vertical-rl;height:50px;width:auto}", 30, atom},
       {one, "#t{margin-right:8px;transform:translateX(0)}", 30, atom},
       {one, "#t{margin-left:-8px;transform:translateX(8px)}", -1, none},

@@ -478,8 +478,8 @@ typedef struct GLAY_StyledTree {
    * Path 1: "the referenced element's equivalent path"). `url` (`length` bytes, not NUL-terminated) is the computed
    * value's string; `width` and `height` are the coordinate box's, in px before zoom, which the shape's percentages are
    * of. `*path` receives SVG path data of `*path_length` bytes in the coordinate box's space, its origin at that box's
-   * top left, in px before zoom: `M 0 0` where the URL names no shape element, as the specification has it. It stays
-   * valid until the next call of this callback or until the layout call returns. A context that reads it generates its
+   * top left, in px before zoom, or NULL where the URL names no shape element or one with no geometry: the
+   * box is then placed as by `path("m 0 0")`, as the specification has it. The data stays valid until the next call of this callback or until the layout call returns. A context that reads it generates its
    * boxes again at every layout (design.md §4). Without it an `offset-path: url()` is refused naming the caller (`-`).
    */
   GLAY_Result (*url_shape)(void * user, GLAY_Node element, const char * url, size_t length, double width, double height,

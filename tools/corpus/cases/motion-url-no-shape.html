@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-url-no-shape</title>
+<meta name="spec" content="motion-1 #offset-path-property">
+<meta name="assert" content="An offset-path: url() that names no shape element, or one with no geometry, is path(&quot;m 0 0&quot;), which starts at the box's own place.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c{position:relative;border:10px solid;padding:5px;width:200px;height:60px;margin:3px} .k{width:20px;height:10px} .g{height:12px} .f{position:fixed;left:1px;top:2px;width:3px;height:3px}
+</style>
+<svg width=0 height=0 style="position:absolute"><defs><g id=g></g><linearGradient id=lg></linearGradient><path id=p d="M 10 20 H 60"/><path id=np d=""/><path id=nn /><text id=tx>a</text><rect id=r x=10 y=20 width=50 height=30 /><rect id=rr x=10 y=20 width=0 height=30 /><line id=li x1=10 y1=20 x2=60 y2=20 /><polyline id=pl points="10,20 60,20"/></defs><use id=us href="#p"/></svg><div id=div></div><div class=c><div class=g></div><div class=k id=u1 style="offset-path:url('#g');"><div class=f id=u2></div></div></div>
+<div class=c><div class=g></div><div class=k id=u3 style="offset-path:url('#g');offset-anchor:0 0"><div class=f id=u4></div></div></div>
+<div class=c><div class=g></div><div class=k id=u5 style="offset-path:url('#g');offset-rotate:90deg"><div class=f id=u6></div></div></div>
+<div class=c><div class=g></div><div class=k id=u7 style="offset-path:url('#g');offset-distance:10px"><div class=f id=u8></div></div></div>
+<div class=c><div class=g></div><div class=k id=u9 style="offset-path:url('#g');offset-position:30px 20px"><div class=f id=u10></div></div></div>
+<div class=c><div class=g></div><div class=k id=u11 style="offset-path:url('#lg');"><div class=f id=u12></div></div></div>
+<div class=c><div class=g></div><div class=k id=u13 style="offset-path:url('#lg');offset-anchor:0 0"><div class=f id=u14></div></div></div>
+<div class=c><div class=g></div><div class=k id=u15 style="offset-path:url('#lg');offset-rotate:90deg"><div class=f id=u16></div></div></div>
+<div class=c><div class=g></div><div class=k id=u17 style="offset-path:url('#lg');offset-distance:10px"><div class=f id=u18></div></div></div>
+<div class=c><div class=g></div><div class=k id=u19 style="offset-path:url('#lg');offset-position:30px 20px"><div class=f id=u20></div></div></div>
+<div class=c><div class=g></div><div class=k id=u23 style="offset-path:url('#np');offset-anchor:0 0"><div class=f id=u24></div></div></div>
+<div class=c><div class=g></div><div class=k id=u33 style="offset-path:url('#nn');offset-anchor:0 0"><div class=f id=u34></div></div></div>
+<div class=c><div class=g></div><div class=k id=u41 style="offset-path:url('#tx');"><div class=f id=u42></div></div></div>
+<div class=c><div class=g></div><div class=k id=u43 style="offset-path:url('#tx');offset-anchor:0 0"><div class=f id=u44></div></div></div>
+<div class=c><div class=g></div><div class=k id=u45 style="offset-path:url('#tx');offset-rotate:90deg"><div class=f id=u46></div></div></div>
+<div class=c><div class=g></div><div class=k id=u51 style="offset-path:url('#us');"><div class=f id=u52></div></div></div>
+<div class=c><div class=g></div><div class=k id=u53 style="offset-path:url('#us');offset-anchor:0 0"><div class=f id=u54></div></div></div>
+<div class=c><div class=g></div><div class=k id=u55 style="offset-path:url('#us');offset-rotate:90deg"><div class=f id=u56></div></div></div>
+<div class=c><div class=g></div><div class=k id=u61 style="offset-path:url('#div');"><div class=f id=u62></div></div></div>
+<div class=c><div class=g></div><div class=k id=u63 style="offset-path:url('#div');offset-anchor:0 0"><div class=f id=u64></div></div></div>
+<div class=c><div class=g></div><div class=k id=u65 style="offset-path:url('#div');offset-rotate:90deg"><div class=f id=u66></div></div></div>
+<div class=c><div class=g></div><div class=k id=u71 style="offset-path:url('#none');"><div class=f id=u72></div></div></div>
+<div class=c><div class=g></div><div class=k id=u73 style="offset-path:url('#none');offset-anchor:0 0"><div class=f id=u74></div></div></div>
+<div class=c><div class=g></div><div class=k id=u75 style="offset-path:url('#none');offset-rotate:90deg"><div class=f id=u76></div></div></div>
+<div class=c><div class=g></div><div class=k id=u103 style="offset-path:url('x.svg#a');offset-anchor:0 0"><div class=f id=u104></div></div></div>
+<div class=c><div class=g></div><div class=k id=u113 style="offset-path:url('');offset-anchor:0 0"><div class=f id=u114></div></div></div>

@@ -475,11 +475,15 @@ TEST(Motion, CoordBoxes) {
   EXPECT_EQ(pos(box, "offset-path:padding-box"), (P{30 - 15, 10 - 15}));
   EXPECT_EQ(pos(box, "offset-path:content-box"), (P{35 - 15, 15 - 15}));
   EXPECT_EQ(pos(box, "offset-path:border-box;offset-distance:50%"), (P{230 - 20 - 15, 130 - 15}));
-  EXPECT_EQ(pos(box, "offset-path:path('M 0 0') content-box"), (P{0, 0}));
-  EXPECT_EQ(pos(box, "offset-path:path('M 0 0') padding-box"), (P{-5, -5}));
-  EXPECT_EQ(pos(box, "offset-path:path('M 0 0')"), (P{-15, -15}));
-  EXPECT_EQ(pos(box, "offset-path:path('M 0 0') fill-box"), (P{0, 0}));
-  EXPECT_EQ(pos(box, "offset-path:path('M 0 0') view-box"), (P{-15, -15}));
+  EXPECT_EQ(pos(box, "offset-path:shape(from 0 0, hline to 9px) content-box"), (P{0, 0}));
+  EXPECT_EQ(pos(box, "offset-path:shape(from 0 0, hline to 9px) padding-box"), (P{-5, -5}));
+  EXPECT_EQ(pos(box, "offset-path:shape(from 0 0, hline to 9px)"), (P{-15, -15}));
+  EXPECT_EQ(pos(box, "offset-path:shape(from 0 0, hline to 9px) fill-box"), (P{0, 0}));
+  EXPECT_EQ(pos(box, "offset-path:shape(from 0 0, hline to 9px) view-box"), (P{-15, -15}));
+  // A path() starts at the box's own place whatever box is named, as both pinned browsers have it.
+  for (const char * named : {"", "content-box", "padding-box", "border-box"}) {
+    EXPECT_EQ(pos(box, std::string("offset-path:path('M 3 4 H 9') ") + named), (P{3, 4})) << named;
+  }
   // A percentage radius is of the box's width horizontally and its height vertically: 50% of 200 by 100 is an ellipse,
   // whose path starts at its top, (100, 0).
   EXPECT_EQ(pos("border-radius:50%", "offset-path:border-box"), (P{100, 0}));
@@ -531,12 +535,12 @@ TEST(Motion, Zoom) {
 TEST(Motion, ContainingBlocks) {
   Page p("<div id=c><span id=b></span></div><div id=e style='padding:10px'><div id=d></div>XX<span id=f></span></div>",
       "body{font:20px/1 Ahem} #c,#e{width:200px} #b,#f{display:inline-block;vertical-align:top;width:20px;height:10px;"
-      "offset-anchor:0 0;offset-rotate:0deg;offset-path:path('M 0 0 H 100') border-box;offset-distance:50%} #d{height:10px}");
+      "offset-anchor:0 0;offset-rotate:0deg;offset-path:shape(from 0 0, hline to 100px) border-box;offset-distance:50%} #d{height:10px}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   EXPECT_EQ(at(l, p.el("#b")), (P{50, 0}));
-  // #f is 40px into the anonymous box (after XX), whose border box starts at (10, 20) in #e: the path is from there.
+  // #f is 40px into the anonymous box (after XX), whose border box starts at (10, 20) in #e: the shape is from there.
   EXPECT_EQ(at(l, p.el("#f")), (P{50 - 40, 0}));
 }
 
@@ -585,7 +589,8 @@ TEST(Motion, ABoxOnALineExtendsTheScrollableOverflow) {
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_EQ(area(l.find(p.el("#c"))), (std::array<double, 4>{0, 0, 320, 210}));
+  // (from its own place, 6px down its line, where its bottom is on the baseline)
+  EXPECT_EQ(area(l.find(p.el("#c"))), (std::array<double, 4>{0, 0, 320, 216}));
 }
 
 // Laid out again from the same context (and so from what it kept), the boxes are placed the same.
@@ -608,7 +613,7 @@ int main(int argc, char ** argv) {
 // ---- url() (Motion Path 1, 2.3: the referenced shape element's equivalent path) ----
 
 // The shape's geometry is its own in the coordinate box's space, its percentages of that box, without the element's
-// transforms or the svg's; a URL naming no shape is path("M 0 0"). `zoom` scales both alike.
+// transforms or the svg's; a URL naming no shape, or one with no geometry, is path("M 0 0"), at the box's own place. `zoom` scales both alike.
 TEST(Motion, AShapeElementsEquivalentPath) {
   const struct {
     const char * sheet;
@@ -622,13 +627,14 @@ TEST(Motion, AShapeElementsEquivalentPath) {
       // r of the box's diagonal over root two.
       {"#b{offset-path:url(#o)}", {65.81138830084187, 40}},
       {"#b{offset-path:url(#g);offset-distance:50%}", {0, 0}},
-      {"#b{offset-path:url(#none) border-box}#c{padding:5px}", {-5, -5}},
+      {"#b{offset-path:url(#none) border-box}#c{padding:5px}", {0, 0}},
+      {"#b{offset-path:url(#e) border-box}#c{padding:5px}", {0, 0}},
       {"#b{offset-path:url(#p)}#c{zoom:2}", {40, 60}},
       // Percentages are of the reference box in CSS px: the same 10% of 200px, used at twice the size.
       {"#b{offset-path:url(#r)}#c{zoom:2}", {40, 20}},
   };
   for (const auto & k : cases) {
-    Page p("<div id=c><div id=b></div></div><svg width=0 height=0 viewBox='0 0 1 1'><g id=g></g><path id=p d='M 20 30 L 100 30'"
+    Page p("<div id=c><div id=b></div></div><svg width=0 height=0 viewBox='0 0 1 1'><g id=g></g><path id=e /><path id=p d='M 20 30 L 100 30'"
            " transform='translate(7)'/><rect id=r x='10%' y=10 width='50%' height=20 /><circle id=o cx=50 cy=40 r='10%'/></svg>",
         kBase + k.sheet);
     Context cx(p, false);
