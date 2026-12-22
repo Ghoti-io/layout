@@ -125,7 +125,8 @@ Answer multi(const GLAY_MathScriptBase & base, const std::vector<Pair> & pairs, 
   return a;
 }
 
-// The text's steps for mmultiscripts, one after the other as it lists them, with the readings that scripts.c gives.
+// The text's steps for mmultiscripts, one after the other as it lists them, with the readings that scripts.c gives; the
+// inline size as both browsers have it, with neither italic correction.
 Answer by_the_text(const GLAY_MathScriptBase & base, const std::vector<Pair> & pairs, const GLAY_MathConstants & c, bool compact) {
   const auto r = [](GLAY_Unit u) -> int64_t { return glay_unit_to_raw(u); };
   const int64_t large = base.large_op ? r(base.box.italic_correction) : 0, italic = base.large_op ? 0 : r(base.box.italic_correction);
@@ -177,7 +178,7 @@ Answer by_the_text(const GLAY_MathScriptBase & base, const std::vector<Pair> & p
       const int64_t sub = r(pairs[i].sub.inline_size), super = r(pairs[i].super.inline_size);
       a.sub_offsets[i] = at - large;
       a.super_offsets[i] = at + italic;
-      a.inline_size = std::max({a.inline_size, at - large + sub + space, at + italic + super + space});
+      a.inline_size = std::max({a.inline_size, at + sub + space, at + super + space});
       at += std::max(sub, super);
       at += space;
     }
@@ -210,13 +211,12 @@ TEST(MathScripts, ASubscriptFollowsItsBase) {
 
 TEST(MathScripts, ASubscriptGoesUnderTheOverhangOfALargeOperator) {
   // "The inline offset of the msub subscript is the inline size of the msub base's margin box - LargeOpItalicCorrection":
-  // 100 - 7; and the inline size is 100 - 7 + 40 + 4.
+  // 100 - 7. The text takes the 7 off the inline size too, and no browser does: 100 + 40 + 4.
   const GLAY_MathScripts s = laid(a_base(true), &SUB, nullptr, plain());
   EXPECT_EQ(px_of(s.sub.inline_offset), 93);
-  EXPECT_EQ(px_of(s.box.inline_size), 137);
-  // The size is that sum also where it is less than the base's: an empty subscript gives 100 - 7 + 0 + 4.
+  EXPECT_EQ(px_of(s.box.inline_size), 144);
   const GLAY_MathBox empty{};
-  EXPECT_EQ(px_of(laid(a_base(true), &empty, nullptr, plain()).box.inline_size), 97);
+  EXPECT_EQ(px_of(laid(a_base(true), &empty, nullptr, plain()).box.inline_size), 104);
 }
 
 TEST(MathScripts, SubscriptShiftDown) {
@@ -247,10 +247,10 @@ TEST(MathScripts, ATallSubscriptRaisesTheAscent) {
 
 TEST(MathScripts, ASuperscriptFollowsItsBaseAndItsItalicCorrection) {
   // "The inline size of the msup base's margin box + ItalicCorrection + the inline size of the msup superscript's margin
-  // box + SpaceAfterScript": 100 + 7 + 30 + 4. SuperShift = max(40, 12 + 6, 45 - 20) = 40.
+  // box + SpaceAfterScript", but no browser counts the 7: 100 + 30 + 4. SuperShift = max(40, 12 + 6, 45 - 20) = 40.
   // Ascent max(50, 26 + 40); descent max(20, 10 - 40).
   const GLAY_MathScripts s = laid(a_base(), nullptr, &SUPER, plain());
-  EXPECT_EQ(px_of(s.box.inline_size), 141);
+  EXPECT_EQ(px_of(s.box.inline_size), 134);
   EXPECT_EQ(px_of(s.super.inline_offset), 107);
   EXPECT_EQ(px_of(s.super.rise), 40);
   EXPECT_EQ(px_of(s.box.ascent), 66);
@@ -303,14 +303,14 @@ TEST(MathScripts, SpaceAfterScript) {
   GLAY_MathConstants c = plain();
   c.space_after_script = U(9);
   EXPECT_EQ(px_of(laid(a_base(), &SUB, nullptr, c).box.inline_size), 149);
-  EXPECT_EQ(px_of(laid(a_base(), nullptr, &SUPER, c).box.inline_size), 146);
+  EXPECT_EQ(px_of(laid(a_base(), nullptr, &SUPER, c).box.inline_size), 139);
   EXPECT_EQ(px_of(laid(a_base(), &SUB, &SUPER, c).box.inline_size), 149);
 }
 
 // ---- msubsup
 
 TEST(MathScripts, BothScriptsTakeTheGreaterSize) {
-  // "The maximum between the [...] inline size of the math content calculated in" msub, 144, and msup, 141; and the same of
+  // "The maximum between the [...] inline size of the math content calculated in" msub, 144, and msup, 134; and the same of
   // the ascents, 50 and 66, and the descents, 37 and 20. The gap is (25 - 24) + (40 - 6) = 35, more than 8.
   const GLAY_MathScripts s = laid(a_base(), &SUB, &SUPER, plain());
   EXPECT_EQ(px_of(s.box.inline_size), 144);
@@ -320,8 +320,8 @@ TEST(MathScripts, BothScriptsTakeTheGreaterSize) {
   EXPECT_EQ(px_of(s.super.rise), 40);
   EXPECT_EQ(px_of(s.sub.inline_offset), 100);
   EXPECT_EQ(px_of(s.super.inline_offset), 107);
-  // A superscript of 38 is wider than the subscript with the correction: 100 + 7 + 38 + 4.
-  const GLAY_MathBox wide = box(38, 26, 10, 22, 6);
+  // A superscript of 45 is wider than the subscript: 100 + 45 + 4.
+  const GLAY_MathBox wide = box(45, 26, 10, 22, 6);
   EXPECT_EQ(px_of(laid(a_base(), &SUB, &wide, plain()).box.inline_size), 149);
 }
 
@@ -382,7 +382,7 @@ TEST(MathScripts, ARealFontFromItsTablesToItsPlaces) {
   const GLAY_MathScripts s = laid(base, &sub, &super, c);
   EXPECT_EQ(px_of(s.sub.inline_offset), 577);
   EXPECT_EQ(px_of(s.super.inline_offset), 597);
-  EXPECT_EQ(px_of(s.box.inline_size), 1176); // max(577 + 559, 597 + 495) + 40
+  EXPECT_EQ(px_of(s.box.inline_size), 1176); // 577 + max(559, 495) + 40
   EXPECT_EQ(-px_of(s.sub.rise), 385);   // max(210, 479 - 368, 160 + 225)
   EXPECT_EQ(px_of(s.super.rise), 481); // max(360, 120, 711 - 230); the gap, (385 - 479) + 481, is more than 150
 }
@@ -397,7 +397,7 @@ TEST(MathScripts, PrescriptsAndPostscripts) {
   //   4, pair 25: sub 4 + 25 - 10 = 19, super 4; 29 + 4 = 33, pair 35: sub 33, super 33 + 35 - 15 = 53; the base at 68.
   // After it, from 168: "the subscript at inline-start position inline-offset - LargeOpItalicCorrection", "the superscript
   // at inline-start position inline-offset + ItalicCorrection": sub 168, super 175; 168 + 40 + 4 = 212: sub 212, super 219.
-  // The inline size is the greatest end with its space: 168 + 40, 175 + 30, 212 + 20, 219 + 50, so 269 + 4.
+  // The inline size is the greatest end with its space, the 7 not counted: 168 + 40, 168 + 30, 212 + 20, 212 + 50, so 262 + 4.
   const std::vector<Pair> pairs{{false, box(40, 30, 12, 24, 8), box(30, 26, 10, 22, 6)}, {true, box(10, 30, 12, 24, 8), box(25, 26, 10, 22, 6)},
       {false, box(20, 30, 12, 24, 8), box(50, 26, 10, 22, 6)}, {true, box(35, 30, 12, 24, 8), box(15, 26, 10, 22, 6)}};
   const auto px64 = [](std::vector<int64_t> v) {
@@ -411,7 +411,7 @@ TEST(MathScripts, PrescriptsAndPostscripts) {
   EXPECT_EQ(a.base_offset, 68 * 64);
   EXPECT_EQ(a.sub_offsets, px64({168, 19, 212, 33}));
   EXPECT_EQ(a.super_offsets, px64({175, 4, 219, 53}));
-  EXPECT_EQ(a.inline_size, 273 * 64);
+  EXPECT_EQ(a.inline_size, 266 * 64);
   EXPECT_EQ(a.sub_shift, 25 * 64);
   EXPECT_EQ(a.super_shift, 40 * 64);
   // A large operator: subscripts 7 earlier and superscripts not later. The greatest end is 212 + 50.
@@ -540,7 +540,7 @@ TEST(MathScripts, AMillionPairsAreOnePassEach) {
   }
   EXPECT_EQ(px_of(sub.inline_offset), 499999); // the last prescripts, which end at the base
   EXPECT_EQ(px_of(s.base.inline_offset), 500000);
-  EXPECT_EQ(px_of(s.box.inline_size), 1000000 + 100 + 7);
+  EXPECT_EQ(px_of(s.box.inline_size), 1000000 + 100);
   EXPECT_FALSE(clamped);
 }
 

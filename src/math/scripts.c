@@ -28,8 +28,9 @@
  * statement: "An <mmultiscripts> with only one subscript/superscript pair of mmultiscripts postscripts is laid out the same
  * as a <msubsup> with the same in-flow children."
  *
- *   - The size adds LargeOpItalicCorrection to a subscript and takes ItalicCorrection from a superscript; the placement,
- *     `msub` and `msup` do the opposite. The size is made of the places here.
+ *   - The size adds LargeOpItalicCorrection to a subscript and takes ItalicCorrection from a superscript; the placement and
+ *     the sizes of `msub` and `msup` do the opposite. Both browsers leave both out of the size, of all four elements, and so
+ *     is it here: a pair is as wide as the wider of the two, from the end of the base. The places have them.
  *   - The size leaves out the SpaceAfterScript after the last pair; `msubsup` has it, and so does the figure of
  *     `mmultiscripts`. It is counted here.
  *   - The `x` of the size's formulas is defined nowhere. It is the inline-offset of the pair.
@@ -138,14 +139,8 @@ void glay__math_multi_measure(
     m->before += space + pair_size(sub, super);
     return;
   }
-  if (sub) {
-    raise_to(&m->extent, m->after - large_op_italic_correction(&m->base) + raw(sub->inline_size) + space, !m->has_post);
-    m->has_post = true;
-  }
-  if (super) {
-    raise_to(&m->extent, m->after + italic_correction(&m->base) + raw(super->inline_size) + space, !m->has_post);
-    m->has_post = true;
-  }
+  raise_to(&m->extent, m->after + pair_size(sub, super) + space, !m->has_post);
+  m->has_post = true;
   m->after += pair_size(sub, super) + space;
 }
 
@@ -209,8 +204,7 @@ void glay__math_sub_sup(const GLAY_MathScriptBase * base, const GLAY_MathBox * s
   GLAY_MathMulti m;
   glay__math_multi_begin(&m, base, c, compact);
   glay__math_multi_measure(&m, false, sub, super);
-  /* Not at least the base's size, unlike `mmultiscripts`: `msub`'s size is a sum, and a subscript under the overhang of a
-     large operator may end before the operator does. */
+  /* Not at least the base's size, unlike `mmultiscripts`: it is a sum, and a script's margins may make it less. */
   finish(&m, m.extent, out, clamped);
   glay__math_multi_place(&m, false, sub, super, &out->sub, &out->super, clamped);
 }
