@@ -303,6 +303,9 @@ void glay__box_move_to_end(GLAY_Box * box);
 /* Move `box`, its parent's last child, to just after `after`, a child of the same parent (a box made once the boxes after
    it were: the images of a counter representation, known when the walk ends). */
 void glay__box_move_after(GLAY_Box * box, GLAY_Box * after);
+/* Put `around`, its parent's last child, with no children, where `box`, an earlier child of the same parent, is, and `box` in
+   it. */
+void glay__box_wrap(GLAY_Box * box, GLAY_Box * around);
 /* Never NULL for a box: zero when nothing applies. */
 const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box);
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree);

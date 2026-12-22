@@ -315,6 +315,19 @@ void glay__box_move_after(GLAY_Box * box, GLAY_Box * after) {
   }
 }
 
+void glay__box_wrap(GLAY_Box * box, GLAY_Box * around) {
+  GLAY_Box * parent = box->parent;
+  GLAY_Box ** link = &parent->first_child;
+  glay__box_move_after(around, box);
+  while (*link != box) {
+    link = &(*link)->next_sibling;
+  }
+  *link = around;
+  box->next_sibling = NULL;
+  box->parent = around;
+  around->first_child = around->last_child = box;
+}
+
 GLAY_Box * glay_box_tree_root(const GLAY_BoxTree * tree) {
   return tree->root;
 }

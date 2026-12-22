@@ -336,9 +336,6 @@ def _plants():
         "no call": (HEAD + "<body></body>", "script", ""),
         "a refused feature": (GOOD + '<div style="float: left">x</div>', "refused-layout", "float"),
         "grid lanes": (GOOD + "<style>div.g { display: grid-lanes }</style>", "grid-lanes-out-of-scope", ""),
-        "a feature a later slice builds, which fails the layout by name": (
-            GOOD + '<div style="display: -webkit-box"><span>x<div></div></span></div>', "refused-layout",
-            "a block-level box inside an inline box in a -webkit-box"),
     }
 
 

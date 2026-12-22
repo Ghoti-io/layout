@@ -178,8 +178,8 @@ static GLAY_Result open_table(GLAY_Context * c, size_t b, GLAY_Error * error) {
       return r;
     }
   }
-  else {
-    parent = glay__gen_block_target(c, b);
+  else if ((r = glay__gen_block_target(c, b, &parent, error)) != GLAY_OK) {
+    return r;
   }
   f->grid_groups = 0;
   f->grid_row = NULL;
@@ -201,8 +201,8 @@ void glay__gen_table_clear(GLAY_Context * c) {
 static GLAY_Result space_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   if (c->space_count == c->space_cap) {
     size_t cap = c->space_cap ? c->space_cap * 2 : 8;
-    TableSpace * grown = cap > SIZE_MAX / sizeof *grown ? NULL
-                                                        : (TableSpace *)c->a->realloc_fn(c->a->ctx, c->spaces, cap * sizeof *grown);
+    TextSpace * grown = cap > SIZE_MAX / sizeof *grown ? NULL
+                                                        : (TextSpace *)c->a->realloc_fn(c->a->ctx, c->spaces, cap * sizeof *grown);
     if (!grown) {
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping white space between the parts of a table", NULL);
     }
@@ -253,7 +253,7 @@ static void cell_close(GLAY_Context * c, size_t b) {
   f->cell = false;
   f->box = slot_of(c, b);
   f->anon = NULL;
-  f->any_inline = f->dropped_space = f->mixed = false;
+  f->any_inline = f->mixed = false;
   f->grid = f->grid_row = NULL;
 }
 
@@ -339,6 +339,7 @@ GLAY_Result glay__gen_table_item(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_
         ? other(c, b, fi, stage_of(pseudo), n, pseudo, !made->inline_level && !made->oof, error)
         : GLAY_OK;
   }
+  glay__gen_leads_drop(c); /* in a legacy box, a part after a part makes no other call that ends a text sequence */
   if (f->slot) {
     const GLAY_TableBoxPart in = c->frames[b - 1].part;
     if (made->part == GLAY_TABLE_BOX_CELL || glay__gen_table_proper(in, made->part)) {

@@ -381,6 +381,52 @@ TEST(TableBoxes, PseudoElements) {
   });
 }
 
+// Where the two ways of keeping white space for what follows it meet, in a legacy box, whose children are not blockified: a
+// part among its children is an item in an anonymous table. White space alone beside a part or a table is gone, preserved or
+// not, and what begins a sequence of text is of that text's item, past a comment. Both browsers were asked about each; where
+// they disagree the text is an item of its own after the table, as Firefox and CSS Flexbox 1, 4 have it.
+TEST(TableBoxes, PartsAmongTheItemsOfALegacyBox) {
+  const char * const cases[][2] = {
+      {"<x-y class=d id=A>a</x-y>  <x-y class=d id=B>b</x-y>", "t[r[DA['a']DB['b']]]"},
+      {"<x-y class=d id=A>a</x-y>  <x-y class=d id=B>b</x-y>x", "t[r[DA['a']DB['b']]]b['x']"},
+      {"<x-y class=d id=A>a</x-y>  <!-- -->  <x-y class=d id=B>b</x-y>x", "t[r[DA['a']DB['b']]]b['x']"},
+      {"<x-y class=d id=A>a</x-y>  x", "t[r[DA['a']]]b['__x']"},
+      {"<x-y class=d id=A>a</x-y>  <!-- -->x", "t[r[DA['a']]]b['__x']"},
+      {"  <!-- --><x-y class=d id=A>a</x-y>x", "t[r[DA['a']]]b['x']"},
+      {"  <!-- -->x  <x-y class=d id=A>a</x-y>  ", "b['__x__']t[r[DA['a']]]"},
+      {"<x-y class=d id=A>a</x-y>  <x-y class=b id=C>c</x-y>x", "t[r[DA['a']]]BC['c']b['x']"},
+      {"<x-y class=d id=A>a</x-y>  <x-y class='n p'></x-y>x", "t[r[DA['a']D::before['p']]]b['x']"},
+      {"<x-y class=n><x-y class=d id=A>a</x-y>  </x-y><x-y class='n p'></x-y>  <!-- -->x",
+          "t[r[DA['a']D::before['p']]]b['__x']"},
+      {"<x-y class=t id=T><x-y class=d id=A>a</x-y></x-y>  <!-- -->x", "TT[r[DA['a']]]b['__x']"},
+      {"  <x-y class=t id=T>  <x-y class=d id=A>a</x-y>  <!-- --><x-y class=d id=B>b</x-y>  </x-y>  ",
+          "TT[r[DA['a']DB['b']]]"},
+      // A table in an inline box is held by the item its run makes, between the blocks of what is before and after it.
+      {"<x-y id=I>x<x-y class=t id=T></x-y>y</x-y>", "b[b[II['x']]TTb[II['y']]]"},
+      {"<x-y id=I>x  <x-y class=t id=T></x-y>  y</x-y>z", "b[b[II['x__']]TTb[II['__y']'z']]"},
+      {"<x-y id=I>x<x-y class=t id=T></x-y>y</x-y><x-y class=d id=A>a</x-y>", "b[b[II['x']]TTb[II['y']]]t[r[DA['a']]]"},
+      {"<x-y id=I>x<x-y class=t id=T></x-y>y</x-y><x-y class=b id=C>c</x-y>", "b[b[II['x']]TTb[II['y']]]BC['c']"},
+      // Parts there are in an inline-table, and the white space between two of them is gone.
+      {"<x-y id=I>x  <x-y class=d id=A>a</x-y>  <x-y class=d id=B>b</x-y>  y</x-y>",
+          "b[II['x__'u[r[DA['a']DB['b']]]'__y']]"},
+      {"<x-y id=I>x<x-y class=t id=T></x-y>  <x-y class=d id=A>a</x-y>  y</x-y>",
+          "b[b[II['x']]TTb[II['__'u[r[DA['a']]]'__y']]]"},
+  };
+  const std::string sheet = std::string(kParts) + ".p::before{content:'p';display:table-cell}#r>div{white-space:pre}";
+  for (const auto & k : cases) {
+    EXPECT_EQ(boxes("<div id=X>" + std::string(k[0]) + "</div>", sheet + "#X{display:-webkit-box}"),
+        "BX[" + std::string(k[1]) + "]")
+        << k[0];
+  }
+  // White space that collapses makes no box where it begins an item, and none between parts.
+  EXPECT_EQ(boxes("<div id=X><x-y class=d id=A>a</x-y>  <x-y class=d id=B>b</x-y>  <!-- -->x</div>",
+                std::string(kParts) + "#X{display:-webkit-box}"),
+      "BX[t[r[DA['a']DB['b']]]b['x']]");
+  // The same in a flex container, whose child that is a table is an item.
+  EXPECT_EQ(boxes("<div id=X>  <x-y class=t id=T>  <x-y class=d id=A>a</x-y>  </x-y>  <!-- -->x</div>", sheet + "#X{display:flex}"),
+      "BX[TT[r[DA['a']]]b['__x']]");
+}
+
 TEST(TableBoxes, FirstLetters) {
   check({
       // A cell and a caption are block containers; a table and what is around its anonymous boxes are not.

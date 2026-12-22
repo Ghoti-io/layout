@@ -163,6 +163,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   place.shifted = NULL;
   place.ruby = false;
   place.annotation = false;
+  place.legacy = false;
   place.item = false;
   if ((r = glay__gen_element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)

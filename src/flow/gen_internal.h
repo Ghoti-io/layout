@@ -106,6 +106,12 @@ typedef struct Place {
   bool legacy;     /* ... a legacy `-webkit-box`, which makes items of block-level boxes alone */
 } Place;
 
+/* A text node of white space alone, and the style it is set in (a reference). */
+typedef struct TextSpace {
+  GLAY_Node node;
+  GMARK_CSS_Computed_Style * style;
+} TextSpace;
+
 /** One question box generation asked the view source (GLAY_Context::asked). */
 typedef struct ViewAsk {
   GLAY_Node node;
@@ -154,8 +160,15 @@ struct GLAY_Context {
   bool embedded;
   GLAY_Unit embed_width, embed_height;
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
+  GLAY_BlockModeData run_data;
   GLAY_Mode anon_mode;
+  GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
+  /* The white space of text nodes dropped at the start of a child text sequence of flex container `lead_box`, whose
+     sequence may go on (glay__gen_leads_take()): each with a reference to the style it is set in. */
+  TextSpace * leads;
+  size_t lead_count, lead_cap;
+  const GLAY_Box * lead_box;
   const GLAY_Box * split_host; /* the inline box the next block-level box breaks (glay__gen_block_target()); NULL: none */
   const GLAY_FontMetrics * metrics; /* the font-metric callbacks' record, or NULL */
   GLAY_Counters * counters; /* box generation's counters and quote depth (counters.c) */
@@ -221,7 +234,7 @@ struct GLAY_Context {
   size_t scan_cap;
   bool tables; /* tables make boxes (glay__context_make_tables()) */
   /* White space among the children of the frame being walked (gen_table.c). */
-  struct TableSpace * spaces;
+  TextSpace * spaces;
   size_t space_count, space_cap;
   bool spaces_out; /* it is being given to its box now */
   GLAY_TableBoxPart gen_part; /* gen_box is this part of a table: its content is in an anonymous cell, gen_anon */
@@ -366,9 +379,10 @@ typedef struct Frame {
   /* a block frame's */
   bool flex;           /* its box is a flex container, whose children are its items */
   bool legacy;         /* ... a legacy `-webkit-box`, whose inline-level content goes into anonymous items */
-  bool dropped_space;  /* white space that does not collapse was dropped where an anonymous flex item might begin */
   bool mixed;          /* it has block-level children: its inline content goes into anonymous block boxes */
   GLAY_Box * anon;     /* the anonymous block box open now, or NULL */
+  GLAY_Box * run;      /* a legacy box's: the anonymous item open now, where a block-level box inside an inline box has made it
+                          hold blocks (glay__gen_block_target()): the anonymous blocks of its inline content go into it; else NULL */
   uint32_t anon_gen;   /* how many it has opened */
   int ifc;             /* its inline formatting context: 0 not yet asked, 1 settable, 2 refused */
   bool any_inline;     /* an inline-level box has gone into it (or the open anonymous block) */
@@ -462,12 +476,6 @@ typedef struct Scan {
   int stage;      /* at its ::before, its kids, its ::after, or past them (glay__gen_run_mixed()) */
   bool in_inline; /* an inline box is around the kids */
 } Scan;
-
-/** White space that waits for the box after it, on which it depends whether it makes one (gen_table.c). */
-typedef struct TableSpace {
-  GLAY_Node node;
-  GMARK_CSS_Computed_Style * style; /* of its text (a reference) */
-} TableSpace;
 
 /* ---- context.c ---- */
 
@@ -638,8 +646,19 @@ GLAY_Result glay__gen_ensure_ifc(GLAY_Context * c, size_t block, bool * settable
 GLAY_Result glay__gen_inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY_Error * error);
 
 /** Where a block-level box of frame `fi` goes: its block container's box, after the anonymous block box open now, which
-    it closes, breaking every inline box it is inside. */
-GLAY_Box * glay__gen_block_target(GLAY_Context * c, size_t fi);
+    it closes, breaking every inline box it is inside. In a legacy box a box inside an inline box ends no item: the item is
+    the whole run, and holds the box between the anonymous blocks of what is before and after it, as a block container
+    does (both pinned browsers). */
+GLAY_Result glay__gen_block_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY_Error * error);
+
+/** Text of frame `fi` is about to be generated. In a flex container with no anonymous item open, the white space kept before
+   it is of its child text sequence, which is not white space alone and so is rendered whole (CSS Flexbox 1, 4): it begins
+   the item. */
+GLAY_Result glay__gen_leads_take(GLAY_Context * c, size_t fi, GLAY_Error * error);
+
+/** Forget the white space kept where an anonymous flex item might begin: something other than text has come after it, so that
+    it was a text sequence of its own, which is not rendered. */
+void glay__gen_leads_drop(GLAY_Context * c);
 
 Place glay__gen_place_of(const GLAY_Context * c, size_t fi);
 

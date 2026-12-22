@@ -5425,10 +5425,17 @@ Compatibility Standard's mapping and, where it is silent, by the browsers:
   15.3.13, and both browsers).
 
 The legacy line clamp (`-webkit-line-clamp` with a vertical box) computes to
-`flow-root` and is block layout's. Refused by name, at this step: a block-level
-box inside an inline box of a legacy box's run (the anonymous item holds no
-block-level boxes of its own yet), and preserved white space at the start of an
-anonymous item (where the browsers differ).
+`flow-root` and is block layout's. A block-level box inside an inline box of a
+legacy box's run ends no item: the item is the whole run, and holds the block
+between the anonymous blocks of what is before and after it, as a block
+container does (both browsers).
+
+White space in a flex container is rendered with the child text sequence it is
+part of, and is not where the sequence is nothing else (4), so what follows
+decides. Text that is only white space, in a value that preserves it, is
+therefore kept until text goes on after it, past a comment or a box that is not
+there, or something else ends the sequence. Chromium leaves out every text node
+of white space alone; Firefox follows the text.
 
 **Grid: what is built.** A `display: grid` or `inline-grid` box defines and places its grid:
 `grid-template-columns`, `-rows` and `-areas` with line names, `repeat()` with a

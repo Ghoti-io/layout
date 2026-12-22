@@ -509,12 +509,13 @@ TEST(Incremental, AChangeThatReachesDescendants) {
 
 // A restyle of a legacy box or of one of its items, block-level or in an anonymous run, lays out as from scratch.
 TEST(Incremental, ALegacyBoxAndItsItemsRestyled) {
-  const char * body = "<div id=a class=w><div id=b>XX</div><span id=c>X</span> <span>XXX</span><div id=d>X</div></div>";
+  const char * body = "<div id=a class=w><div id=b>XX</div><span id=c>X</span> <span>XXX</span><div id=d>X</div>"
+                      "<span id=e>X<b id=f>X</b>X</span></div>";
   const char * sheet = "body{font:10px/10px Ahem}.w{display:-webkit-box;width:200px;height:40px}";
   const char * const edits[][2] = {{"#b", "-webkit-box-flex:1"}, {"#d", "-webkit-box-ordinal-group:2;-webkit-box-flex:2"},
       {"#a", "-webkit-box-orient:vertical"}, {"#a", "-webkit-box-pack:end;-webkit-box-align:center"},
       {"#a", "-webkit-box-direction:reverse"}, {"#c", "display:block"}, {"#c", "position:absolute"}, {"#a", "display:flex"},
-      {"#a", "display:block"}};
+      {"#a", "display:block"}, {"#f", "display:block"}, {"#e", "display:block"}, {"#f", "display:none"}};
   for (const auto & k : edits) {
     g_measure.clear();
     Page live(body, sheet), shadow(body, sheet);

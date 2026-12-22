@@ -1,0 +1,16 @@
+<!doctype html>
+<html id="html"><meta charset="utf-8">
+<title>webkit-box-inline-blocks</title>
+<meta name="spec" content="css-flexbox-1 §4; css-2 §9.2.1.1">
+<meta name="assert" content="A block-level box inside an inline box of a -webkit-box ends no item: the run is one anonymous item, which holds the block between anonymous blocks.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}</style>
+<body id="body"><div id=a style="display:-webkit-box;width:100px;height:60px;"><span id=a1>X<div id=a2 style="width:20px;height:10px"></div>Y</span></div>
+<div id=b style="display:-webkit-box;width:100px;height:60px;"><div id=b0 style="width:10px"></div>AA<span id=b1>X<div id=b2 style="height:10px"></div>Y</span>BB<div id=b3 style="width:10px"></div></div>
+<div id=c style="display:-webkit-box;width:100px;height:60px;-webkit-box-orient:vertical"><span id=c1><div id=c2 style="height:10px;margin:5px"></div></span><div id=c3 style="height:10px"></div></div>
+<div id=d style="display:-webkit-box;width:100px;height:60px;-webkit-box-align:end"><span id=d1 style="padding:3px;border:1px solid">XX<div id=d2 style="width:20px;height:10px"></div><div id=d3 style="width:30px;height:5px"></div></span><i id=d4>Z</i></div>
+<div id=e style="display:-webkit-box;width:100px;height:60px;"><span id=e1><div id=e2 style="display:flex;width:10px;height:10px"></div><b id=e3><div id=e4 style="display:grid;width:5px;height:5px"></div>Q</b></span></div>
+<div id=f style="display:-webkit-box;width:100px;height:60px;"><span id=f1 style="position:relative;top:3px">A<div id=f2 style="-webkit-box-flex:1;width:10px;height:10px"></div></span><div id=f3 style="-webkit-box-flex:1"></div></div>
+<div id=g style="display:-webkit-box;width:100px;height:60px;"><span id=g1><p id=g2 style="margin:10px 0">P</p></span></div>
+<div id=h style="display:-webkit-inline-box"><span id=h1>AAA<div id=h2>BB</div></span><span id=h3>CC</span></div>
+<div id=i style="display:-webkit-box;width:100px;height:60px;"><span id=i1>A<span id=i2 style="display:contents"><div id=i3 style="height:10px">B</div></span></span></div>

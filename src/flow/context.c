@@ -847,6 +847,10 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->anon_mode.step = glay__block_step;
   c->anon_mode.release = glay__block_release;
   c->anon_mode.ctx = &c->anon_data;
+  c->run_data = c->anon_data;
+  c->run_data.independent = true;
+  c->run_mode = c->anon_mode;
+  c->run_mode.ctx = &c->run_data;
   c->marker_data.props = &c->props;
   c->marker_data.inl = &c->inl;
   c->marker_data.independent = true;
@@ -900,6 +904,8 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->top);
   c->a->free_fn(c->a->ctx, c->twin_blocks);
   c->a->free_fn(c->a->ctx, c->runin);
+  glay__gen_leads_drop(c);
+  c->a->free_fn(c->a->ctx, c->leads);
   c->a->free_fn(c->a->ctx, (void *)c->runin_text);
   c->a->free_fn(c->a->ctx, c->runin_before);
   c->a->free_fn(c->a->ctx, c->fl_nest);
@@ -1966,10 +1972,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       legacy_place.item = false;
       place = &legacy_place;
     }
-    else if (!place->item && !inline_level && place->parent && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
-      r = glay__gen_refuse(c, n, pseudo, "a block-level box inside an inline box in a -webkit-box", "6", error);
-      goto done;
-    }
   }
   if (!embedded_root && (pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BACKDROP)) {
     /* CSS Positioned Layout 4, "Top Layer Styling": an element rendered in the top layer, and its ::backdrop, are boxes
@@ -2411,6 +2413,9 @@ GLAY_Result glay__gen_push(GLAY_Context * c, size_t count, const Frame * frame, 
     c->frames = grown;
     c->frame_cap = cap;
   }
+  if (frame->kind == FRAME_BLOCK) {
+    glay__gen_leads_drop(c); /* (a box in the top layer has gone nowhere that says so) */
+  }
   c->frames[count] = *frame;
   c->frames[count].base = frame->kind == FRAME_CONTENTS ? c->frames[count - 1].base : count;
   frame_place(c, count, &c->frames[count]);
@@ -2519,6 +2524,35 @@ GLAY_Result glay__gen_ensure_ifc(GLAY_Context * c, size_t block, bool * settable
   return GLAY_OK;
 }
 
+void glay__gen_leads_drop(GLAY_Context * c) {
+  for (size_t i = 0; i < c->lead_count; i++) {
+    gmark_css_computed_free(c->leads[i].style);
+  }
+  c->lead_count = 0;
+}
+
+/* Keep text node `n`, white space alone, in `style`, in case text goes on after it (glay__gen_leads_take()). `box` is the flex
+   container's. */
+static GLAY_Result leads_keep(GLAY_Context * c, const GLAY_Box * box, GLAY_Node n, const GMARK_CSS_Computed_Style * style,
+    GLAY_Error * error) {
+  if (c->lead_box != box) {
+    glay__gen_leads_drop(c);
+    c->lead_box = box;
+  }
+  if (c->lead_count == c->lead_cap) {
+    size_t cap = c->lead_cap ? c->lead_cap * 2 : 8;
+    TextSpace * grown = (TextSpace *)c->a->realloc_fn(c->a->ctx, c->leads, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping white space", NULL);
+    }
+    c->leads = grown;
+    c->lead_cap = cap;
+  }
+  c->leads[c->lead_count].node = n;
+  c->leads[c->lead_count++].style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(style));
+  return GLAY_OK;
+}
+
 GLAY_Result glay__gen_inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY_Error * error) {
   size_t block = c->frames[fi].block;
   Frame * bf = &c->frames[block];
@@ -2526,14 +2560,8 @@ GLAY_Result glay__gen_inline_target(GLAY_Context * c, size_t fi, GLAY_Box ** out
   GLAY_Result r;
   if (bf->mixed) {
     if (!bf->anon) {
-      if (bf->dropped_space) {
-        bf->dropped_space = false;
-        if ((r = glay__gen_refuse(c, bf->node, GLAY_PSEUDO_NONE, "preserved white space at the start of an anonymous flex item", "6",
-                 error)) != GLAY_OK) {
-          return r;
-        }
-      }
-      if ((r = glay__gen_append_sharing(c, bf->box, NULL, GLAY_PSEUDO_NONE, &c->anon_mode, bf->style, glay_box_style_version(bf->box), 0,
+      glay__gen_leads_drop(c); /* (those that begin this item were taken: glay__gen_leads_take()) */
+      if ((r = glay__gen_append_sharing(c, bf->run ? bf->run : bf->box, NULL, GLAY_PSEUDO_NONE, &c->anon_mode, bf->style, glay_box_style_version(bf->box), 0,
                &bf->anon, error)) != GLAY_OK) {
         return r;
       }
@@ -2588,18 +2616,35 @@ static GLAY_Result oof_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY
   const Frame * bf = &c->frames[c->frames[fi].block];
   if (bf->flex) {
     /* A child of a flex container ends the child text sequence before it, positioned or not (CSS Flexbox 1, 4). */
-    /* In a legacy box it ends none (Chromium): the run goes on round it. */
-    *out = bf->legacy ? bf->box : glay__gen_block_target(c, fi);
+    if (!bf->legacy) {
+      return glay__gen_block_target(c, fi, out, error);
+    }
+    /* In a legacy box it ends no item (Chromium): the run goes on round it. */
+    glay__gen_leads_drop(c);
+    *out = bf->box;
     return GLAY_OK;
   }
   *out = bf->anon ? bf->anon : bf->box;
   return GLAY_OK;
 }
 
-GLAY_Box * glay__gen_block_target(GLAY_Context * c, size_t fi) {
+GLAY_Result glay__gen_block_target(GLAY_Context * c, size_t fi, GLAY_Box ** out, GLAY_Error * error) {
   size_t block = c->frames[fi].block;
-  c->frames[block].anon = NULL;
-  c->frames[block].dropped_space = false;
+  Frame * bf = &c->frames[block];
+  if (!bf->legacy || !c->frames[fi].inline_in) {
+    bf->run = NULL;
+  }
+  else if (!bf->run) {
+    /* (The inline box is in the anonymous box open now, which becomes the first block of the item.) */
+    GLAY_Result r = glay__gen_append_sharing(c, bf->box, NULL, GLAY_PSEUDO_NONE, &c->run_mode, bf->style,
+        glay_box_style_version(bf->box), 0, &bf->run, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay__box_wrap(bf->anon, bf->run);
+  }
+  bf->anon = NULL;
+  glay__gen_leads_drop(c);
   /* The box appended next is inside the innermost of these inline boxes, though not its child (glay__gen_append()). */
   c->split_host = NULL;
   for (size_t j = fi; j > block; j--) {
@@ -2618,7 +2663,8 @@ GLAY_Box * glay__gen_block_target(GLAY_Context * c, size_t fi) {
       c->frames[j].split = true;
     }
   }
-  return c->frames[block].box;
+  *out = bf->run ? bf->run : bf->box;
+  return GLAY_OK;
 }
 
 /* `p` one inline box of style `style` further in: what being in it says, outermost first. */
@@ -2849,7 +2895,7 @@ GLAY_Result glay__gen_text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, cons
   if (r != GLAY_OK) {
     return r;
   }
-  if (bf->flex && !bf->anon) {
+  if (bf->flex && !bf->anon && !bf->run) {
     /* CSS Flexbox 1, 4: a child text sequence of document white space alone is not rendered, whatever its
        white-space. */
     size_t i = 0;
@@ -2857,11 +2903,38 @@ GLAY_Result glay__gen_text_styled(GLAY_Context * c, size_t fi, GLAY_Node n, cons
       i++;
     }
     if (i == len) {
-      bf->dropped_space = bf->dropped_space || !glay__inline_collapsible(&c->inl, style, s, len);
-      return GLAY_OK;
+      /* White space that collapses at the start of a line makes no difference there. */
+      return (c->lead_box == bf->box && c->lead_count) || !glay__inline_collapsible(&c->inl, style, s, len)
+          ? leads_keep(c, bf->box, n, style, error)
+          : GLAY_OK;
+    }
+    if (len && (r = glay__gen_leads_take(c, fi, error)) != GLAY_OK) {
+      return r;
     }
   }
   return text_given(c, fi, n, style, s, len, version, error);
+}
+
+GLAY_Result glay__gen_leads_take(GLAY_Context * c, size_t fi, GLAY_Error * error) {
+  const Frame * bf = &c->frames[c->frames[fi].block];
+  size_t count = c->lead_count;
+  GLAY_Result r = GLAY_OK;
+  if (!count || !bf->flex || bf->anon || bf->run || c->frames[fi].inline_in || c->lead_box != bf->box) {
+    return GLAY_OK;
+  }
+  c->lead_count = 0;     /* the item the first of them opens drops what is kept (glay__gen_inline_target()) */
+  c->spaces_out = true; /* after a part of a table it does not wait again: the text after it has shown what it is */
+  for (size_t i = 0; i < count; i++) {
+    const char * s = NULL;
+    size_t len = 0;
+    uint64_t version = 0;
+    if (r == GLAY_OK && (r = c->tree->text(c->tree->user, c->leads[i].node, &s, &len, &version, error)) == GLAY_OK) {
+      r = text_given(c, fi, c->leads[i].node, c->leads[i].style, s, len, version, error);
+    }
+    gmark_css_computed_free(c->leads[i].style);
+  }
+  c->spaces_out = false;
+  return r;
 }
 
 /* Text of `len` bytes in frame `fi`, as a text node of node `n` would be (an `img` that represents text gives its own). */
@@ -3222,8 +3295,9 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
         return r;
       }
     }
-    else {
-      parent = glay__gen_block_target(c, fi);
+    else if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+      gmark_css_computed_free(made.style);
+      return r;
     }
     if ((r = glay__gen_append(c, parent, origin, pseudo, &made, &b, error)) != GLAY_OK ||
         (r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK) {
@@ -3270,7 +3344,13 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
       if ((made.flex || made.part == GLAY_TABLE_BOX_WRAPPER) && c->fl_style && c->fl_frame == f->block) {
         glay__gen_fl_cancel(c); /* a flex container has no first formatted line, and its ancestor's is not after it (walk_loop()) */
       }
-      parent = part_parent ? part_parent : glay__gen_block_target(c, fi);
+      if (part_parent) {
+        parent = part_parent;
+      }
+      else if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
     }
     r = glay__gen_append(c, parent, origin, pseudo, &made, &b, error);
     /* A block container whose inline content is its text: asked quietly now, and aloud once it is known to be text. */
@@ -4167,7 +4247,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
             if (c->fl_style && c->fl_frame == f->block) {
               glay__gen_fl_cancel(c); /* content the first formatted line does not enter: it establishes no line of its own */
             }
-            parent = glay__gen_block_target(c, fi);
+            if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+              gmark_css_computed_free(made.style);
+              goto fail;
+            }
           }
           if ((r = glay__gen_append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
             goto fail;
@@ -4299,7 +4382,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           gmark_css_computed_free(made.style);
           goto fail;
         }
-        if ((r = glay__gen_append(c, part_parent ? part_parent : made.legend ? c->frames[f->block].box : glay__gen_block_target(c, fi), n, np, &made, &b, error)) != GLAY_OK) {
+        GLAY_Box * parent = part_parent ? part_parent : c->frames[f->block].box;
+        if (!part_parent && !made.legend && (r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+          gmark_css_computed_free(made.style);
+          glay__gen_fl_resume(c, fr.fl_saved);
+          goto fail;
+        }
+        if ((r = glay__gen_append(c, parent, n, np, &made, &b, error)) != GLAY_OK) {
           glay__gen_fl_resume(c, fr.fl_saved);
           goto fail;
         }
@@ -4423,6 +4512,8 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   GLAY_Result r;
   const bool tabular = glay__gen_tabular(root_made->part);
   c->runin_count = 0;
+  glay__gen_leads_drop(c);
+  c->lead_box = NULL;
   c->runin_target = c->runin_emitting = NULL;
   c->runin_target_pseudo = GLAY_PSEUDO_NONE;
   memset(&fr, 0, sizeof fr);

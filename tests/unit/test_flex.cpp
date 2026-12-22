@@ -1725,15 +1725,36 @@ TEST(Flex, ALegacyBoxMakesOneItemOfARunOfInlineChildren) {
   EXPECT_EQ(f.at("#t").y, f.at("#s").y);
 }
 
-// A block-level box inside an inline box of a legacy box's run is not built.
-TEST(Flex, ABlockInsideAnInlineInALegacyBoxIsRefused) {
-  Page p("<div class=w><span>X<div></div></span></div>", kLegacy);
-  Context cx(p);
-  GLAY_Environment env = viewport();
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
-  glay_layout_result_unref(res);
-  ASSERT_NE(e.field, nullptr);
-  EXPECT_STREQ(e.field, "a block-level box inside an inline box in a -webkit-box");
+// A block-level box inside an inline box of a legacy box ends no item: the whole run is one, and holds the block between the
+// anonymous blocks of what is before and after it. The item is independent, so the block's margins stay in it.
+TEST(Flex, ABlockInsideAnInlineInALegacyBox) {
+  FlexPage f("<div class=w><i id=a></i><span id=s>X<div id=b></div>YY</span><i id=c>Z</i><div id=d></div></div>",
+      kLegacy + ".w{font:10px/10px Ahem}#b{height:5px;margin:3px 0}#d{width:10px}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  EXPECT_EQ(f.at("#b"), R(0, 13, 30, 5));
+  EXPECT_EQ(f.at("#c"), R(20, 21, 10, 10));
+  EXPECT_EQ(f.at("#d"), R(30, 0, 10, 40));
+  FlexPage m("<div class=w><span><div id=b></div></span></div>", kLegacy + "#b{height:5px;margin:3px 0}");
+  ASSERT_NO_FATAL_FAILURE(m.lay_out());
+  EXPECT_EQ(m.at("#b").y, px(3));
+}
+
+// White space is rendered with the child text sequence it is part of, and not when the sequence is nothing else (CSS Flexbox
+// 1, 4): what comes after it decides, a comment or a `display: none` element between them or not.
+TEST(Flex, PreservedWhiteSpaceBelongsToItsSequence) {
+  const struct {
+    const char * body;
+    int x;
+  } cases[] = {{" X", 20}, {" <!-- -->X", 20}, {" <b style='display:none'></b>X", 20},
+      {" <b style='display:contents'>X</b>", 20}, {" <b style='display:contents'> </b> X", 40}, {" ", 0}, {" <!-- --> ", 0},
+      {" <b style='position:absolute'></b>X", 10}, {" <i></i>X", 10}, {" <b style='display:contents'><i></i></b>X", 10}};
+  for (const char * display : {"flex", "inline-flex"}) {
+    for (const auto & k : cases) {
+      std::string body = std::string("<div class=w>") + k.body + "<div id=d></div></div>";
+      FlexPage f(body.c_str(),
+          std::string("body{font:10px/10px Ahem}.w{white-space:pre;height:20px;display:") + display + "}");
+      ASSERT_NO_FATAL_FAILURE(f.lay_out());
+      EXPECT_EQ(f.at("#d").x, px(k.x)) << display << " " << k.body;
+    }
+  }
 }

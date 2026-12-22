@@ -68,7 +68,7 @@ GLAY_Result glay__gen_content_refuse(void * user, GLAY_Node node, GLAY_Pseudo ps
 static GLAY_Result gen_target(GLAY_Context * c, GLAY_Box ** out, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   if (c->gen_frame != SIZE_MAX) {
-    return glay__gen_inline_target(c, c->gen_frame, out, error);
+    return (r = glay__gen_leads_take(c, c->gen_frame, error)) != GLAY_OK ? r : glay__gen_inline_target(c, c->gen_frame, out, error);
   }
   if (c->gen_part) {
     /* The content of a part of a table is in an anonymous cell of it, and there is no cell when there is none. */
@@ -106,8 +106,9 @@ static GLAY_Result gen_image_item(GLAY_Context * c, GLAY_BoxReplaced * rep, bool
   m.mode = &c->block_modes[GLAY_FILL_NONE][1];
   m.version = c->gen_version;
   c->gen_anon = NULL;
-  if (c->gen_frame != SIZE_MAX) {
-    parent = glay__gen_block_target(c, c->gen_frame);
+  if (c->gen_frame != SIZE_MAX && (r = glay__gen_block_target(c, c->gen_frame, &parent, error)) != GLAY_OK) {
+    gmark_css_computed_free(m.style);
+    return r;
   }
   if ((r = glay__gen_append(c, parent, c->gen_node, c->gen_pseudo, &m, &b, error)) != GLAY_OK) {
     return r;
