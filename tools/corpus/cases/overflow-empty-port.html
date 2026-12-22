@@ -1,0 +1,175 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-empty-port</title>
+<meta name="spec" content="css-overflow-3 #scrollable-overflow-calculation">
+<meta name="assert" content="A scrollport empty in one axis scrolls to nothing where nothing reaches past it in that axis, whatever its display; one with a pixel of room, or content that does, scrolls.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+.s { overflow: scroll; scrollbar-width: none; position: relative; }
+.s > i { display: block; flex: none; align-self: start; justify-self: start; }
+</style>
+<div id="e1" class="s" style="display:block;width:100px;height:0"><i id="e2" style="width:200px;height:0"></i></div>
+<div id="e3" class="s" style="display:block;width:100px;height:0"><i id="e4" style="width:0;height:200px"></i></div>
+<div id="e5" class="s" style="display:block;width:100px;height:0"><i id="e6" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e7" class="s" style="display:block;width:100px;height:0"><i id="e8" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e9" class="s" style="display:block;width:100px;height:0"><i id="e10" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e11" class="s" style="display:block;width:100px;height:0"><i id="e12" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e13" class="s" style="display:block;width:100px;height:1px"><i id="e14" style="width:200px;height:0"></i></div>
+<div id="e15" class="s" style="display:block;width:100px;height:1px"><i id="e16" style="width:0;height:200px"></i></div>
+<div id="e17" class="s" style="display:block;width:100px;height:1px"><i id="e18" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e19" class="s" style="display:block;width:100px;height:1px"><i id="e20" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e21" class="s" style="display:block;width:100px;height:1px"><i id="e22" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e23" class="s" style="display:block;width:100px;height:1px"><i id="e24" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e25" class="s" style="display:block;width:100px;height:auto"><i id="e26" style="width:200px;height:0"></i></div>
+<div id="e27" class="s" style="display:block;width:100px;height:auto"><i id="e28" style="width:0;height:200px"></i></div>
+<div id="e29" class="s" style="display:block;width:100px;height:auto"><i id="e30" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e31" class="s" style="display:block;width:100px;height:auto"><i id="e32" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e33" class="s" style="display:block;width:100px;height:auto"><i id="e34" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e35" class="s" style="display:block;width:100px;height:auto"><i id="e36" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e37" class="s" style="display:block;width:0;height:50px"><i id="e38" style="width:200px;height:0"></i></div>
+<div id="e39" class="s" style="display:block;width:0;height:50px"><i id="e40" style="width:0;height:200px"></i></div>
+<div id="e41" class="s" style="display:block;width:0;height:50px"><i id="e42" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e43" class="s" style="display:block;width:0;height:50px"><i id="e44" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e45" class="s" style="display:block;width:0;height:50px"><i id="e46" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e47" class="s" style="display:block;width:0;height:50px"><i id="e48" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e49" class="s" style="display:block;width:1px;height:50px"><i id="e50" style="width:200px;height:0"></i></div>
+<div id="e51" class="s" style="display:block;width:1px;height:50px"><i id="e52" style="width:0;height:200px"></i></div>
+<div id="e53" class="s" style="display:block;width:1px;height:50px"><i id="e54" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e55" class="s" style="display:block;width:1px;height:50px"><i id="e56" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e57" class="s" style="display:block;width:1px;height:50px"><i id="e58" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e59" class="s" style="display:block;width:1px;height:50px"><i id="e60" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e61" class="s" style="display:block;width:0;height:0"><i id="e62" style="width:200px;height:0"></i></div>
+<div id="e63" class="s" style="display:block;width:0;height:0"><i id="e64" style="width:0;height:200px"></i></div>
+<div id="e65" class="s" style="display:block;width:0;height:0"><i id="e66" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e67" class="s" style="display:block;width:0;height:0"><i id="e68" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e69" class="s" style="display:block;width:0;height:0"><i id="e70" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e71" class="s" style="display:block;width:0;height:0"><i id="e72" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e73" class="s" style="display:flex;width:100px;height:0"><i id="e74" style="width:200px;height:0"></i></div>
+<div id="e75" class="s" style="display:flex;width:100px;height:0"><i id="e76" style="width:0;height:200px"></i></div>
+<div id="e77" class="s" style="display:flex;width:100px;height:0"><i id="e78" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e79" class="s" style="display:flex;width:100px;height:0"><i id="e80" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e81" class="s" style="display:flex;width:100px;height:0"><i id="e82" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e83" class="s" style="display:flex;width:100px;height:0"><i id="e84" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e85" class="s" style="display:flex;width:100px;height:1px"><i id="e86" style="width:200px;height:0"></i></div>
+<div id="e87" class="s" style="display:flex;width:100px;height:1px"><i id="e88" style="width:0;height:200px"></i></div>
+<div id="e89" class="s" style="display:flex;width:100px;height:1px"><i id="e90" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e91" class="s" style="display:flex;width:100px;height:1px"><i id="e92" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e93" class="s" style="display:flex;width:100px;height:1px"><i id="e94" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e95" class="s" style="display:flex;width:100px;height:1px"><i id="e96" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e97" class="s" style="display:flex;width:100px;height:auto"><i id="e98" style="width:200px;height:0"></i></div>
+<div id="e99" class="s" style="display:flex;width:100px;height:auto"><i id="e100" style="width:0;height:200px"></i></div>
+<div id="e101" class="s" style="display:flex;width:100px;height:auto"><i id="e102" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e103" class="s" style="display:flex;width:100px;height:auto"><i id="e104" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e105" class="s" style="display:flex;width:100px;height:auto"><i id="e106" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e107" class="s" style="display:flex;width:100px;height:auto"><i id="e108" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e109" class="s" style="display:flex;width:0;height:50px"><i id="e110" style="width:200px;height:0"></i></div>
+<div id="e111" class="s" style="display:flex;width:0;height:50px"><i id="e112" style="width:0;height:200px"></i></div>
+<div id="e113" class="s" style="display:flex;width:0;height:50px"><i id="e114" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e115" class="s" style="display:flex;width:0;height:50px"><i id="e116" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e117" class="s" style="display:flex;width:0;height:50px"><i id="e118" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e119" class="s" style="display:flex;width:0;height:50px"><i id="e120" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e121" class="s" style="display:flex;width:1px;height:50px"><i id="e122" style="width:200px;height:0"></i></div>
+<div id="e123" class="s" style="display:flex;width:1px;height:50px"><i id="e124" style="width:0;height:200px"></i></div>
+<div id="e125" class="s" style="display:flex;width:1px;height:50px"><i id="e126" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e127" class="s" style="display:flex;width:1px;height:50px"><i id="e128" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e129" class="s" style="display:flex;width:1px;height:50px"><i id="e130" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e131" class="s" style="display:flex;width:1px;height:50px"><i id="e132" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e133" class="s" style="display:flex;width:0;height:0"><i id="e134" style="width:200px;height:0"></i></div>
+<div id="e135" class="s" style="display:flex;width:0;height:0"><i id="e136" style="width:0;height:200px"></i></div>
+<div id="e137" class="s" style="display:flex;width:0;height:0"><i id="e138" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e139" class="s" style="display:flex;width:0;height:0"><i id="e140" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e141" class="s" style="display:flex;width:0;height:0"><i id="e142" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e143" class="s" style="display:flex;width:0;height:0"><i id="e144" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e145" class="s" style="display:grid;width:100px;height:0"><i id="e146" style="width:200px;height:0"></i></div>
+<div id="e147" class="s" style="display:grid;width:100px;height:0"><i id="e148" style="width:0;height:200px"></i></div>
+<div id="e149" class="s" style="display:grid;width:100px;height:0"><i id="e150" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e151" class="s" style="display:grid;width:100px;height:0"><i id="e152" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e153" class="s" style="display:grid;width:100px;height:0"><i id="e154" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e155" class="s" style="display:grid;width:100px;height:0"><i id="e156" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e157" class="s" style="display:grid;width:100px;height:1px"><i id="e158" style="width:200px;height:0"></i></div>
+<div id="e159" class="s" style="display:grid;width:100px;height:1px"><i id="e160" style="width:0;height:200px"></i></div>
+<div id="e161" class="s" style="display:grid;width:100px;height:1px"><i id="e162" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e163" class="s" style="display:grid;width:100px;height:1px"><i id="e164" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e165" class="s" style="display:grid;width:100px;height:1px"><i id="e166" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e167" class="s" style="display:grid;width:100px;height:1px"><i id="e168" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e169" class="s" style="display:grid;width:100px;height:auto"><i id="e170" style="width:200px;height:0"></i></div>
+<div id="e171" class="s" style="display:grid;width:100px;height:auto"><i id="e172" style="width:0;height:200px"></i></div>
+<div id="e173" class="s" style="display:grid;width:100px;height:auto"><i id="e174" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e175" class="s" style="display:grid;width:100px;height:auto"><i id="e176" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e177" class="s" style="display:grid;width:100px;height:auto"><i id="e178" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e179" class="s" style="display:grid;width:100px;height:auto"><i id="e180" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e181" class="s" style="display:grid;width:0;height:50px"><i id="e182" style="width:200px;height:0"></i></div>
+<div id="e183" class="s" style="display:grid;width:0;height:50px"><i id="e184" style="width:0;height:200px"></i></div>
+<div id="e185" class="s" style="display:grid;width:0;height:50px"><i id="e186" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e187" class="s" style="display:grid;width:0;height:50px"><i id="e188" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e189" class="s" style="display:grid;width:0;height:50px"><i id="e190" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e191" class="s" style="display:grid;width:0;height:50px"><i id="e192" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e193" class="s" style="display:grid;width:1px;height:50px"><i id="e194" style="width:200px;height:0"></i></div>
+<div id="e195" class="s" style="display:grid;width:1px;height:50px"><i id="e196" style="width:0;height:200px"></i></div>
+<div id="e197" class="s" style="display:grid;width:1px;height:50px"><i id="e198" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e199" class="s" style="display:grid;width:1px;height:50px"><i id="e200" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e201" class="s" style="display:grid;width:1px;height:50px"><i id="e202" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e203" class="s" style="display:grid;width:1px;height:50px"><i id="e204" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e205" class="s" style="display:grid;width:0;height:0"><i id="e206" style="width:200px;height:0"></i></div>
+<div id="e207" class="s" style="display:grid;width:0;height:0"><i id="e208" style="width:0;height:200px"></i></div>
+<div id="e209" class="s" style="display:grid;width:0;height:0"><i id="e210" style="width:200px;height:0;margin-right:40px"></i></div>
+<div id="e211" class="s" style="display:grid;width:0;height:0"><i id="e212" style="width:200px;height:0;position:relative;left:300px"></i></div>
+<div id="e213" class="s" style="display:grid;width:0;height:0"><i id="e214" style="width:0;height:0;margin:0 0 200px 200px"></i></div>
+<div id="e215" class="s" style="display:grid;width:0;height:0"><i id="e216" style="width:200px;height:0;position:absolute;left:30px"></i></div>
+<div id="e217" class="s" style="width:100px;height:0;direction:rtl"><i id="e218" style="width:200px;height:0"></i></div>
+<div id="e219" class="s" style="width:100px;height:0;direction:rtl"><i id="e220" style="width:0;height:200px"></i></div>
+<div id="e221" class="s" style="width:100px;height:0;writing-mode:vertical-rl"><i id="e222" style="width:200px;height:0"></i></div>
+<div id="e223" class="s" style="width:100px;height:0;writing-mode:vertical-rl"><i id="e224" style="width:0;height:200px"></i></div>
+<div id="e225" class="s" style="width:100px;height:0;display:flex;flex-direction:row-reverse"><i id="e226" style="width:200px;height:0"></i></div>
+<div id="e227" class="s" style="width:100px;height:0;display:flex;flex-direction:row-reverse"><i id="e228" style="width:0;height:200px"></i></div>
+<div id="e229" class="s" style="width:100px;height:0;display:flex;flex-direction:column-reverse"><i id="e230" style="width:200px;height:0"></i></div>
+<div id="e231" class="s" style="width:100px;height:0;display:flex;flex-direction:column-reverse"><i id="e232" style="width:0;height:200px"></i></div>
+<div id="e233" class="s" style="width:100px;height:0;padding:3px"><i id="e234" style="width:200px;height:0"></i></div>
+<div id="e235" class="s" style="width:100px;height:0;padding:3px"><i id="e236" style="width:0;height:200px"></i></div>
+<div id="e237" class="s" style="width:100px;height:0;overflow:hidden"><i id="e238" style="width:200px;height:0"></i></div>
+<div id="e239" class="s" style="width:100px;height:0;overflow:hidden"><i id="e240" style="width:0;height:200px"></i></div>
+<div id="e241" class="s" style="width:100px;height:0;overflow:auto"><i id="e242" style="width:200px;height:0"></i></div>
+<div id="e243" class="s" style="width:100px;height:0;overflow:auto"><i id="e244" style="width:0;height:200px"></i></div>
+<div id="e245" class="s" style="width:100px;height:0;border:2px solid"><i id="e246" style="width:200px;height:0"></i></div>
+<div id="e247" class="s" style="width:100px;height:0;border:2px solid"><i id="e248" style="width:0;height:200px"></i></div>
+<div id="e249" class="s" style="width:0;height:50px;direction:rtl"><i id="e250" style="width:200px;height:0"></i></div>
+<div id="e251" class="s" style="width:0;height:50px;direction:rtl"><i id="e252" style="width:0;height:200px"></i></div>
+<div id="e253" class="s" style="width:0;height:50px;writing-mode:vertical-rl"><i id="e254" style="width:200px;height:0"></i></div>
+<div id="e255" class="s" style="width:0;height:50px;writing-mode:vertical-rl"><i id="e256" style="width:0;height:200px"></i></div>
+<div id="e257" class="s" style="width:0;height:50px;display:flex;flex-direction:row-reverse"><i id="e258" style="width:200px;height:0"></i></div>
+<div id="e259" class="s" style="width:0;height:50px;display:flex;flex-direction:row-reverse"><i id="e260" style="width:0;height:200px"></i></div>
+<div id="e261" class="s" style="width:0;height:50px;display:flex;flex-direction:column-reverse"><i id="e262" style="width:200px;height:0"></i></div>
+<div id="e263" class="s" style="width:0;height:50px;display:flex;flex-direction:column-reverse"><i id="e264" style="width:0;height:200px"></i></div>
+<div id="e265" class="s" style="width:0;height:50px;padding:3px"><i id="e266" style="width:200px;height:0"></i></div>
+<div id="e267" class="s" style="width:0;height:50px;padding:3px"><i id="e268" style="width:0;height:200px"></i></div>
+<div id="e269" class="s" style="width:0;height:50px;overflow:hidden"><i id="e270" style="width:200px;height:0"></i></div>
+<div id="e271" class="s" style="width:0;height:50px;overflow:hidden"><i id="e272" style="width:0;height:200px"></i></div>
+<div id="e273" class="s" style="width:0;height:50px;overflow:auto"><i id="e274" style="width:200px;height:0"></i></div>
+<div id="e275" class="s" style="width:0;height:50px;overflow:auto"><i id="e276" style="width:0;height:200px"></i></div>
+<div id="e277" class="s" style="width:0;height:50px;border:2px solid"><i id="e278" style="width:200px;height:0"></i></div>
+<div id="e279" class="s" style="width:0;height:50px;border:2px solid"><i id="e280" style="width:0;height:200px"></i></div>
+<div id="e293" class="s" style="width:100px;height:0;display:flex;align-content:end"><i id="e294" style="width:200px;height:0"></i></div>
+<div id="e295" class="s" style="width:100px;height:0;display:flex;align-content:end"><i id="e296" style="width:0;height:200px"></i></div>
+<div id="e297" class="s" style="width:100px;height:0;display:flex;justify-content:end"><i id="e298" style="width:200px;height:0"></i></div>
+<div id="e299" class="s" style="width:100px;height:0;display:flex;justify-content:end"><i id="e300" style="width:0;height:200px"></i></div>
+<div id="e301" class="s" style="width:100px;height:0;display:flex;align-content:unsafe center"><i id="e302" style="width:200px;height:0"></i></div>
+<div id="e303" class="s" style="width:100px;height:0;display:flex;align-content:unsafe center"><i id="e304" style="width:0;height:200px"></i></div>
+<div id="e305" class="s" style="width:100px;height:0;display:grid;align-content:end"><i id="e306" style="width:200px;height:0"></i></div>
+<div id="e307" class="s" style="width:100px;height:0;display:grid;align-content:end"><i id="e308" style="width:0;height:200px"></i></div>
+<div id="e309" class="s" style="width:100px;height:0;display:grid;justify-content:end"><i id="e310" style="width:200px;height:0"></i></div>
+<div id="e311" class="s" style="width:100px;height:0;display:grid;justify-content:end"><i id="e312" style="width:0;height:200px"></i></div>
+<div id="e313" class="s" style="width:100px;height:0;display:grid;align-content:unsafe center"><i id="e314" style="width:200px;height:0"></i></div>
+<div id="e315" class="s" style="width:100px;height:0;display:grid;align-content:unsafe center"><i id="e316" style="width:0;height:200px"></i></div>
+<div id="e329" class="s" style="width:0;height:50px;display:flex;align-content:end"><i id="e330" style="width:200px;height:0"></i></div>
+<div id="e331" class="s" style="width:0;height:50px;display:flex;align-content:end"><i id="e332" style="width:0;height:200px"></i></div>
+<div id="e333" class="s" style="width:0;height:50px;display:flex;justify-content:end"><i id="e334" style="width:200px;height:0"></i></div>
+<div id="e335" class="s" style="width:0;height:50px;display:flex;justify-content:end"><i id="e336" style="width:0;height:200px"></i></div>
+<div id="e337" class="s" style="width:0;height:50px;display:flex;align-content:unsafe center"><i id="e338" style="width:200px;height:0"></i></div>
+<div id="e339" class="s" style="width:0;height:50px;display:flex;align-content:unsafe center"><i id="e340" style="width:0;height:200px"></i></div>
+<div id="e341" class="s" style="width:0;height:50px;display:grid;align-content:end"><i id="e342" style="width:200px;height:0"></i></div>
+<div id="e343" class="s" style="width:0;height:50px;display:grid;align-content:end"><i id="e344" style="width:0;height:200px"></i></div>
+<div id="e345" class="s" style="width:0;height:50px;display:grid;justify-content:end"><i id="e346" style="width:200px;height:0"></i></div>
+<div id="e347" class="s" style="width:0;height:50px;display:grid;justify-content:end"><i id="e348" style="width:0;height:200px"></i></div>
+<div id="e349" class="s" style="width:0;height:50px;display:grid;align-content:unsafe center"><i id="e350" style="width:200px;height:0"></i></div>
+<div id="e351" class="s" style="width:0;height:50px;display:grid;align-content:unsafe center"><i id="e352" style="width:0;height:200px"></i></div>

@@ -4252,7 +4252,12 @@ A line counts whatever, with what is on it. The root, in the viewport, alike.
 What has no area, by itself or through its transform, adds nothing, an empty line
 box too (both pinned browsers); a box of no area with content that has some adds
 the rectangle that holds both. Its margin box is still in-flow content, so a
-tall block of no width makes its own scroll container scroll.
+tall block of no width makes its own scroll container scroll. A scrollport empty
+in exactly one axis, past which nothing reaches in that axis, scrolls to
+nothing, whatever its display: it makes a rectangle of no area with its content.
+Both pinned browsers do so, and the text, which would count the content, is not
+followed there. It is where the scrollport is empty in both axes, on which the
+browsers differ.
 
 *The viewport* (CSS Overflow 3, 3.3). The viewport takes the root's
 `overflow`, or, when that is `visible` in both axes and the root is an HTML

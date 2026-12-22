@@ -1156,6 +1156,14 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
       ov.offset.block_offset = glay_unit_sub(sc.scrollport.offset.block_offset, reach[1], &l->clamped);
       ov.size.block_size = glay_unit_sub(port_be, ov.offset.block_offset, &l->clamped);
     }
+    /* A scrollport empty in one axis, past which nothing reaches in that axis, makes a rectangle of no area with what it
+       holds, and both pinned browsers scroll to none of it. The text has no such words, and counts it; of a scrollport
+       empty in both axes the browsers disagree, and the text is followed. */
+    if ((glay_unit_cmp(sc.scrollport.size.inline_size, zero) == 0) != (glay_unit_cmp(sc.scrollport.size.block_size, zero) == 0) &&
+        (glay_unit_cmp(ov.size.inline_size, zero) == 0 || glay_unit_cmp(ov.size.block_size, zero) == 0)) {
+      ov = sc.scrollport;
+      reach[0] = reach[1] = zero;
+    }
     ie = glay_unit_add(sc.scrollport.offset.inline_offset, sc.scrollport.size.inline_size, &l->clamped);
     be = glay_unit_add(sc.scrollport.offset.block_offset, sc.scrollport.size.block_size, &l->clamped);
     if (shows && io == GLAY_OVERFLOW_AUTO && !l->inline_bar &&
