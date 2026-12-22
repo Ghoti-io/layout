@@ -91,6 +91,7 @@ typedef struct GridBreak {
   bool asking, second;            /* a row's cells are being asked: again, for those that are to be taller */
   GLAY_Unit top, rest, tall;      /* of that row: where it is, what is left of its height, and how tall it is here */
   bool goes_on;                   /* it goes on in the next fragmentainer */
+  GLAY_BreakWish wish;            /* of the forced break taken; zeroed where it is for want of room */
   bool push, stopped;             /* the table does not begin here; rows are left for later */
   GLAY_BreakAppeal took, best;    /* how good the break taken is, and the best one passed, before row `best_row` */
   uint32_t best_row;
@@ -109,6 +110,7 @@ typedef struct GridLocal {
   GridBreak brk;
   uint32_t row_base;                  /* the row that `tracks` begins with, and the cell `held` does, both 0 but in a fragment of many */
   size_t cell_base;
+  bool forces;                        /* a break is forced somewhere in it */
   uint32_t * group_first;             /* of each row group, its first row */
   GLAY_TableColumns columns;
   GLAY_Edges padding, border;
@@ -1586,22 +1588,36 @@ static bool avoids(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GLA
       (glay__break_inside(props, glay__block_style_of(box)) & GLAY_FRAGMENTATION_BIT(glay_step_space(step)->fragmentainer.kind));
 }
 
+/* What the break properties that meet between row `y`, which is not the first, and the one before it ask for: theirs, their
+   groups' at a group's edge, and what propagates out of their cells. */
+static GLAY_BreakWish wish_before(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y) {
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  const bool pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
+  const uint32_t g = b->group_of_row[y], h = b->group_of_row[y - 1];
+  GLAY_BreakWish all = {0, 0, 0};
+  const GLAY_Box * const at[] = {g != h ? b->groups[h] : NULL, b->rows[y - 1], g != h ? b->groups[g] : NULL, b->rows[y]};
+  for (int i = 0; i < 4; i++) {
+    const bool group = i == 0 || i == 2;
+    if (at[i]) {
+      const GLAY_BreakWish w = !group ? glay__break_wish_at(props, &l->columns.flow, pages, at[i], i < 2)
+          : glay__break_wish(props, glay_box_anonymous(at[i]) ? NULL : glay__block_style_of(at[i]), i < 2);
+      all.force |= w.force;
+      all.avoid |= w.avoid;
+      if (w.side && (i > 1 || !all.side)) {
+        all.side = w.side; /* (of one end the outermost counts after a box, and the innermost before one) */
+      }
+    }
+  }
+  return all;
+}
+
 /* How good a break before row `y` is, which is not the first. */
 static GLAY_BreakAppeal appeal_before(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y) {
   const GLAY_TableBoxes * b = &l->columns.boxes;
-  const uint8_t bit = GLAY_FRAGMENTATION_BIT(glay_step_space(step)->fragmentainer.kind);
-  const uint32_t g = b->group_of_row[y], h = b->group_of_row[y - 1];
-  const GLAY_Box * const after[] = {b->rows[y], g != h ? b->groups[g] : NULL}, * const before[] = {b->rows[y - 1], g != h ? b->groups[h] : NULL};
-  if (g == h && avoids(props, step, b->groups[g])) {
-    return GLAY_BREAK_APPEAL_AVOIDED;
-  }
-  for (int i = 0; i < 2; i++) {
-    if ((after[i] && !glay_box_anonymous(after[i]) && (glay__break_wish(props, glay__block_style_of(after[i]), false).avoid & bit)) ||
-        (before[i] && !glay_box_anonymous(before[i]) && (glay__break_wish(props, glay__block_style_of(before[i]), true).avoid & bit))) {
-      return GLAY_BREAK_APPEAL_AVOIDED;
-    }
-  }
-  return GLAY_BREAK_APPEAL_PERFECT;
+  const uint32_t g = b->group_of_row[y];
+  return (g == b->group_of_row[y - 1] && avoids(props, step, b->groups[g])) ||
+          (wish_before(props, step, l, y).avoid & GLAY_FRAGMENTATION_BIT(glay_step_space(step)->fragmentainer.kind)) ?
+      GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT;
 }
 
 typedef struct Unbuilt {
@@ -1814,6 +1830,9 @@ static GLAY_Result row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * st
     }
     else if (t) {
       b->goes_on = true;
+      if (glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED) {
+        b->wish = glay_break_token_wish(t);
+      }
       appeal = o->break_appeal < appeal ? o->break_appeal : appeal;
     }
   }
@@ -1869,6 +1888,12 @@ static GLAY_Unit rowless(GridLocal * l) {
   return l->columns.grid.rows ? glay_unit_zero() : glay_unit_max_of(glay_unit_sub(all, done, &l->clamped), glay_unit_zero());
 }
 
+/* Whether a break may be forced in a cell of the row. */
+static bool row_forces(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y) {
+  return l->forces && glay__break_forces(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE,
+      l->columns.boxes.rows[y]);
+}
+
 /* How far down the content of the row's cells reaches from the row's start, where it overflows them. */
 static GLAY_Unit reach_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_LayoutResult * const * held, uint32_t y) {
   const GLAY_TableGrid * g = &l->columns.grid;
@@ -1907,6 +1932,12 @@ static GLAY_Result break_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
       const GLAY_BreakAppeal before = y > b->first ? appeal_before(props, step, l, y) : GLAY_BREAK_APPEAL_LAST_RESORT;
       b->rest = rest_of(l, y, begun);
       b->top = begun ? glay_unit_zero() : glay_unit_sub(t->start, b->lift, &l->clamped);
+      GLAY_BreakWish wish = l->forces && y > b->first ? wish_before(props, step, l, y) : (GLAY_BreakWish){0, 0, 0};
+      if (wish.force && glay__break_wish_here(&glay_step_space(step)->fragmentainer, &wish)) {
+        b->wish = wish;
+        stop_rows(l, GLAY_BREAK_APPEAL_PERFECT);
+        break;
+      }
       if (told && y > b->first) {
         stop_rows(l, before);
         break;
@@ -1933,7 +1964,7 @@ static GLAY_Result break_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
       if ((r = reserve(l, y, error)) != GLAY_OK) {
         return r;
       }
-      if (!begun && (t->collapsed || (fits && glay_unit_cmp(glay_unit_add(b->top, reach_of(props, step, l, w->held, y), &l->clamped), b->left) <= 0))) {
+      if (!begun && (t->collapsed || (fits && !row_forces(props, step, l, y) && glay_unit_cmp(glay_unit_add(b->top, reach_of(props, step, l, w->held, y), &l->clamped), b->left) <= 0))) {
         b->tallest = glay_unit_max_of(b->tallest, avoids(props, step, l->columns.boxes.rows[y]) ? b->rest : glay_unit_zero());
         row_here(l, y, b->top, b->rest, true);
         continue;
@@ -2040,7 +2071,8 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
         b->reach = glay_unit_max_of(b->reach, glay_unit_add(l->tracks[y].start, reach_of(props, step, l, l->held, y), &l->clamped));
       }
     }
-    if (glay_unit_cmp(b->reach, b->left) <= 0 && !space->stop_at) {
+    l->forces = glay__break_forces(props, &l->columns.flow, space->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE, glay_step_box(step));
+    if (!l->forces && glay_unit_cmp(b->reach, b->left) <= 0 && !space->stop_at) {
       for (uint32_t y = l->columns.grid.rows; !why.feature && y-- > 1 && b->best != GLAY_BREAK_APPEAL_PERFECT;) {
         const GLAY_BreakAppeal appeal = appeal_before(props, step, l, y);
         if (!b->passed || appeal > b->best) {
@@ -2143,6 +2175,8 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
   memset(&data, 0, sizeof data);
   init.box = glay_step_box(step);
   init.before = b->push;
+  init.cause = b->wish.force ? GLAY_BREAK_CAUSE_FORCED : GLAY_BREAK_CAUSE_ROOM;
+  init.wish = b->wish;
   if (!b->push) {
     data.row = b->end;
     if (b->goes_on) {

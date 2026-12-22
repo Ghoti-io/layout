@@ -528,6 +528,9 @@ typedef struct GLAY_TableIntrinsic {
     an anonymous one, which has its parent's style, has no width, margin, padding or border. */
 bool glay__table_wrapper(const GLAY_Box * box);
 
+/** Whether `caption` is placed after its table's grid (`caption-side`). */
+bool glay__table_caption_below(const GLAY_FlowProps * props, const GLAY_Box * caption);
+
 /** Whether `box` is the root element's: in the initial containing block before what is in the top layer, or without one in an
     embedded layout. */
 bool glay__table_root(const GLAY_Box * box);

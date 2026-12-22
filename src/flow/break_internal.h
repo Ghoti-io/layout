@@ -55,6 +55,19 @@ bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, 
 /** What `break-before` (`after` false) or `break-after` of `style` asks for. */
 GLAY_BreakWish glay__break_wish(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool after);
 
+/**
+ * What the break properties at one end of `box` ask for: of the box itself and, down its first or last children, of each
+ * whose value propagates out to it (CSS Fragmentation 4, 3.1). Of a table that is by its order of display, and of a row
+ * by all its cells. `in` and `pages` are as in glay__break_never().
+ */
+GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, bool after);
+
+/** Whether a break is forced somewhere in `box`, in whatever kind of fragmentainer, by what is not in a monolithic box in it. */
+bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box);
+
+/** Reduce what `wish` forces to the contexts the box is in, and its side to a page's; false: it forces nothing here. */
+bool glay__break_wish_here(const GLAY_Fragmentainer * f, GLAY_BreakWish * wish);
+
 /** The contexts whose breaks `break-inside` of `style` avoids: bits as in GLAY_BreakWish::avoid. */
 uint8_t glay__break_inside(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 

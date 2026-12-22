@@ -315,6 +315,70 @@ TEST(TableBreak, CellsThatStayWhole) {
   }
 }
 
+// Forced breaks: on rows, on groups, on cells and what begins them, in a cell, and at the ends of a table.
+// (Beside a forced break in a cell, one with nothing left goes on with the row, as beside an unforced one; not so in Chromium.)
+TEST(TableBreak, ForcedBreaks) {
+  const Case rows[] = {
+      {"row 2 break-before column", table(row(1, 20) + row(2, 20, "break-before:column") + row(3, 20)) + kEnd,
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | r3 1:20+20 | c3 1:20+20 | m3 1:20+20 | e 1:40+10"},
+      {"row 1 break-after column", table(row(1, 20, "break-after:column") + row(2, 20) + row(3, 20)) + kEnd,
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | r3 1:20+20 | c3 1:20+20 | m3 1:20+20 | e 1:40+10"},
+      {"cell break-before column", table(row(1, 20) + row(2, 20, "", "break-before:column") + row(3, 20)) + kEnd,
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | r3 1:20+20 | c3 1:20+20 | m3 1:20+20 | e 1:40+10"},
+      {"block in a cell, break-before", table(row(1, 20) + "<tr id=r2><td id=c2>" + mono(20, "m2", kSized + "break-before:column") + "</td></tr>" + row(3, 20)) + kEnd,
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | r3 1:20+20 | c3 1:20+20 | m3 1:20+20 | e 1:40+10"},
+      {"second block in a cell, break-before", table(row(1, 20) + "<tr id=r2><td id=c2>" + mono(20, "m2", kSized) + mono(20, "m4", kSized + "break-before:column") + "</td><td id=c4>X<br>X<br>X</td></tr>" + row(3, 20)) + kEnd,
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | r2 0:20+80 1:0+20 | c2 0:20+80 1:0+20 | m2 0:20+20 | m4 1:0+20 | c4 0:20+80 1:0+20 | r3 1:20+20 | c3 1:20+20 | m3 1:20+20 | e 1:40+10"},
+      {"first row break-before", mono(20) + table(row(1, 20, "break-before:column") + row(2, 20)) + kEnd,
+          "tab 1:0+40 | r1 1:0+20 | c1 1:0+20 | m1 1:0+20 | r2 1:20+20 | c2 1:20+20 | m2 1:20+20 | e 1:40+10"},
+      {"last row break-after", mono(20) + table(row(1, 20) + row(2, 20, "break-after:column")) + kEnd,
+          "tab 0:20+40 | r1 0:20+20 | c1 0:20+20 | m1 0:20+20 | r2 0:40+20 | c2 0:40+20 | m2 0:40+20 | e 1:0+10"},
+      {"first group break-before", mono(20) + table(group(1, row(1, 20), "break-before:column") + row(2, 20)) + kEnd,
+          "tab 1:0+40 | g1 1:0+20 | r1 1:0+20 | c1 1:0+20 | m1 1:0+20 | r2 1:20+20 | c2 1:20+20 | m2 1:20+20 | e 1:40+10"},
+      {"group 1 break-after", table(group(1, row(1, 20), "break-after:column") + group(2, row(2, 20))) + kEnd,
+          "tab 0:0+100 1:0+20 | g1 0:0+20 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | g2 1:0+20 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | e 1:20+10"},
+      {"in a caption's end and before the first row",
+          table("<caption id=k style='break-after:column'>" + mono(20) + "</caption>" + row(1, 20)) + kEnd,
+          "tab 0:0+100 1:0+20 | k 0:0+20 | r1 1:0+20 | e 1:20+10"},
+      {"after the footer, which is before the body in the tree",
+          table("<tfoot style='break-after:column'>" + row(2, 20) + "</tfoot>" + group(1, row(1, 20))) + kEnd, "tab 0:0+40 | r1 0:0+20 | r2 0:20+20 | e 1:0+10"},
+      {"before a table in the second cell", mono(20) + table("<tr id=r1><td>X</td><td><table><tr style='break-before:column'><td>X</td></tr></table></td></tr>"),
+          "tab 1:0+10 | r1 1:0+10"},
+      {"for pages alone", table(row(1, 20) + row(2, 20, "break-before:page")), "tab 0:0+40 | r1 0:0+20 | r2 0:20+20"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// Rows of several cells, of a percentage height, collapsed, moved and empty, and a table in a cell. (A collapsed row takes no room
+// after a break either: Firefox and the text. In Chromium it does.)
+TEST(TableBreak, RowsOfManyKinds) {
+  const Case rows[] = {
+      {"three cells, 3, 8 and 13 lines", mono(50) + table(std::string("<tr id=r1><td id=c1>" + lines(3) + "</td><td id=c2>" + lines(8) + "</td><td id=c3>" + lines(13) + "</td></tr>" + row(4, 20))) + kEnd,
+          "tab 0:50+50 1:0+100 | r1 0:50+50 1:0+80 | c1 0:50+50 1:0+80 | c2 0:50+50 1:0+80 | c3 0:50+50 1:0+80 | r4 1:80+20 | c4 1:80+20 | m4 1:80+20 | e 2:0+10"},
+      {"table in a cell", mono(50) + table(std::string("<tr id=r1><td id=c1><table id=u><tr><td id=d1><div  style='height:30px;'></div></td></tr><tr><td id=d2><div  style='height:30px;'></div></td></tr><tr><td id=d3><div  style='height:30px;'></div></td></tr></table></td></tr>" + row(2, 20))) + kEnd,
+          "tab 0:50+50 1:0+60 | r1 0:50+50 1:0+40 | c1 0:50+50 1:0+40 | u 0:50+50 1:0+40 | d1 0:50+30 | d2 0:80+20 1:0+10 | d3 1:10+30 | r2 1:40+20 | c2 1:40+20 | m2 1:40+20 | e 1:60+10"},
+      {"percentages of the table height, broken", mono(50) + table("<tr id=r1 style='height:50%'><td id=c1></td></tr><tr id=r2 style='height:50%'><td id=c2></td></tr>", "height:200px") + kEnd,
+          "tab 0:50+50 1:0+100 2:0+50 | r1 0:50+50 1:0+50 | c1 0:50+50 1:0+50 | r2 1:50+50 2:0+50 | c2 1:50+50 2:0+50 | e 2:50+10"},
+      {"collapsed row before the break", mono(50) + table(row(1, 30) + "<tr id=r2 style='visibility:collapse'><td id=c2>" + mono(30) + "</td></tr>" + row(3, 30) + row(4, 30)) + kEnd,
+          "tab 0:50+50 1:0+60 | r1 0:50+30 | r3 1:0+30 | r4 1:30+30 | e 1:60+10"},
+      {"relative row after the break", mono(50) + table(row(1, 30) + row(2, 30, "position:relative;top:5px") + row(3, 30)) + kEnd,
+          "tab 0:50+50 1:0+60 | r1 0:50+30 | c1 0:50+30 | m1 0:50+30 | r2 1:5+30 | c2 1:5+30 | m2 1:5+30 | r3 1:30+30 | c3 1:30+30 | m3 1:30+30 | e 1:60+10"},
+      {"row min content, height 40, 6 lines", mono(70) + table(std::string("<tr id=r1 style='height:80px'><td id=c1>" + lines(2) + "</td><td id=c2>" + lines(6) + "</td></tr>" + row(3, 20))) + kEnd,
+          "tab 0:70+30 1:0+70 | r1 0:70+30 1:0+50 | c1 0:70+30 1:0+50 | c2 0:70+30 1:0+50 | r3 1:50+20 | c3 1:50+20 | m3 1:50+20 | e 1:70+10"},
+      {"monolith 40 at 30 left inside a tall row", mono(50) + table(std::string("<tr id=r1><td id=c1>" + mono(30, "m1", kSized) + mono(40, "m2", kSized) + mono(40, "m3", kSized) + "</td><td id=c2>" + lines(4) + "</td></tr>" + row(3, 20))) + kEnd,
+          "tab 0:50+50 1:0+100 | r1 0:50+50 1:0+80 | c1 0:50+50 1:0+80 | m1 0:50+30 | m2 1:0+40 | m3 1:40+40 | c2 0:50+50 1:0+80 | r3 1:80+20 | c3 1:80+20 | e 2:0+10"},
+      {"empty table row at the end", mono(100) + table(std::string("<tr id=r1><td id=c1></td></tr>" + row(2, 20))) + kEnd,
+          "tab 1:0+20 | r1 1:0+0 | c1 1:0+0 | r2 1:0+20 | c2 1:0+20 | m2 1:0+20 | e 1:20+10"},
+      {"narrower second column of columns, auto width", mono(50) + table(std::string("<tr id=r1><td id=c1 style='width:50%'>" + lines(4) + "</td><td id=c2>" + lines(12) + "</td></tr>"), "width:100%") + kEnd,
+          "tab 0:50+50 1:0+70 | r1 0:50+50 1:0+70 | c1 0:50+50 1:0+70 | c2 0:50+50 1:0+70 | e 1:70+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // The fragments of a table, a group, a row and a cell say which of their box's they are, and add up to its size.
 TEST(TableBreak, ThePartsAddUp) {
   Flow f(mono(50) + table(group(1, line_row(1, 2) + line_row(2, 22) + line_row(3, 2))), kTables);
@@ -396,7 +460,6 @@ TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
       {table("<tr><td rowspan=2>" + mono(80) + "</td><td>" + mono(60) + "</td></tr>" + row(2, 80)), "a cell that spans rows in a table that breaks 7.B7"},
       {table(three(40), "border-collapse:collapse"), "collapsed borders in a table that breaks 7.B7"},
       {table("<thead style='break-inside:avoid'>" + row(1, 20) + "</thead>" + row(2, 60) + row(3, 60)), "a table's repeated header or footer 7.B7"},
-      {table(row(1, 20) + row(2, 20, "break-before:column")), "a forced break in a table 7.B7"},
       {table("<tr><td><div style='height:20px'>" + mono(130) + "</div></td></tr>" + row(2, 30)), "content that overflows a cell across a break 7.B7"},
   };
   for (const auto & k : rows) {

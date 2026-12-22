@@ -51,7 +51,7 @@
 
 #include <string.h>
 
-static bool below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
+bool glay__table_caption_below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
   return glay__is_keyword(gmark_css_computed_root(glay__block_style_of(caption), props->caption_side), "bottom");
 }
 
@@ -98,12 +98,12 @@ void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first) {
   const GLAY_FlowProps * props = l->data->props;
   const GLAY_Box * grid = glay_box_first_child(l->box);
   const GLAY_Box * b = first || glay__table_wrap_grid(l) ? glay_box_next_sibling(grid) : glay_box_next_sibling(l->child);
-  bool under = !first && (glay__table_wrap_grid(l) || below(props, l->child));
+  bool under = !first && (glay__table_wrap_grid(l) || glay__table_caption_below(props, l->child));
   if (first && b && !l->counted) {
     l->counting = fits(l, glay_step_space(step));
   }
   for (;;) {
-    while (b && below(props, b) != under) {
+    while (b && glay__table_caption_below(props, b) != under) {
       b = glay_box_next_sibling(b);
     }
     if (b || under) {
@@ -125,14 +125,14 @@ void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first) {
   }
 }
 
-GLAY_Result glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error) {
+void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) {
   /* It is the grid that reads the table's sizes, against the space the wrapper was given. */
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   if (measuring) {
     *glay_step_state(step) = 2;
     l->child_space = *space;
     glay_step_measure(step, l->child, &l->child_space);
-    return GLAY_OK;
+    return;
   }
   l->child_orthogonal = false;
   l->child_margin_start = l->child_margin_end = l->child_margin_inline_end = glay_unit_zero();
@@ -157,13 +157,9 @@ GLAY_Result glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool meas
     l->child_space.stop_at = NULL;
     memset(&l->child_space.fragmentainer_held, 0, sizeof l->child_space.fragmentainer_held);
     glay__block_break_ask(step, l);
-    if (!glay__block_break_resumes(l) && glay__block_break_forces(l, l->child)) {
-      return glay__block_refusal_add(l->allocator, l, l->child, "a forced break in a table", "7.B7", error);
-    }
-    return GLAY_OK;
+    return;
   }
   glay_step_layout(step, l->child, &l->child_space);
-  return GLAY_OK;
 }
 
 GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps, GLAY_Error * error) {

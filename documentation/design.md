@@ -6992,8 +6992,13 @@ not offered, since it would have to name a place in every cell of the row.
 row it ends where the fragmentainer does. The table's end border and padding are not
 divided: the last row moves with them if it can, and otherwise they go on alone.
 
+*Forced breaks* are read before a row is placed: from the row and the one before it, from
+their groups where one ends, and from every cell's first or last blocks, which pass theirs
+on to the row. Those at the ends of a table are its parent's to read, in the order of
+display. A row in which a break is forced is asked to break though it has room.
+
 *Refused by name:* cells that span rows, repeated headers and footers, collapsed borders,
-forced breaks, positioned boxes, and content that overflows its cell across a break.
+positioned boxes, and content that overflows its cell across a break.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that

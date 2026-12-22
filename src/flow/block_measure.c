@@ -234,8 +234,9 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   }
   if (glay__table_wrap_grid(l)) {
     if (!l->child_sized) {
+      glay__table_wrap_ask(step, l, true);
       *asked = true;
-      return glay__table_wrap_ask(step, l, true, error);
+      return GLAY_OK;
     }
     l->captions = glay_unit_max_of(l->captions, l->child_automatic);
     l->grid_edges = l->child_edges;
