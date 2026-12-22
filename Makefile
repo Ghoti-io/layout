@@ -436,8 +436,10 @@ wpt-layout-score: $(CORPUS_ANSWERS) check-fonts ## Score layout on the web-platf
 check-sections: ## Fail unless every section tools/corpus/rulings.tsv cites resolves in a pinned draft
 	@python3 -I tools/specs/sections.py check
 
-check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date
+check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date, or a refusal has no listed owner
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" tools/ledger/check-ledger.sh $(PIN_DUMP)
+	@python3 -I tools/ledger/check-refusals.py selftest
+	@python3 -I tools/ledger/check-refusals.py check
 
 .PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-cldr check-math-operators ledger
 .PHONY: libver-gen

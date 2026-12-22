@@ -431,7 +431,7 @@ by hand, in the same way.
 | Cyclic percentage: `fit-content()` with a percentage inside a measure | 3 | `fit-content`, `min-content` or `max-content` for a preferred, min or max size (CSS Sizing 4); built (3.5) |
 | Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
-| Baseline alignment: inline-block (3), flex and grid (6), table (7); first and last baseline sets | 3, 6, 7 | |
+| Baseline alignment: inline-block (3), flex and grid (6), table (7.T3); first and last baseline sets | 3, 6, 7.T3 | |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | built (3.9f): each box and atomic inline by its baseline set, from layout-inline's reading of its face (§12) |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line; the boxes and styles that decorate a run, and their segments, are the text accessor's (5.1, §12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
@@ -441,17 +441,46 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts, fragmented positioned boxes, a fixed box repeated on each page, `position: running()` and `::column` markers are step 7's |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts (7.T5), fragmented positioned boxes (7.B4), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6) |
 | Flex, grid and subgrid | 6 | |
-| Floats, clearance, exclusions, `shape-outside` | 7 | with layout-inline's exclusions in vertical writing modes and with text on both sides |
-| Tables, multi-column, pagination, regions and fragmentation | 7 | |
+| Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
+| Tables | 7.T1 to 7.T9 | |
+| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
-| Vertical rhythm, line grids, text inside a shape, round displays | 7 | no pinned browser lays these out: built from the spec text with written cases |
-| The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7); `col`, `colgroup`, `colspan` and `rowspan` (7); frameset grids (7) | 3, 7 | markup's legacy value parsers read the attributes |
-| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7) | 3, 7 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
+| Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
+| The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (7.T8) | 3, 7.F3, 7.T1, 7.T8 | markup's legacy value parsers read the attributes |
+| The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
 | MathML Core layout | 8 | its own mode |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
+
+Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
+not the step. A bare `7` in the rules is refused by the generator:
+
+| Slice | Builds |
+| --- | --- |
+| 7.F1 | the exclusion space and where a float goes |
+| 7.F2, 7.F3 | block-level floats, `clear` and clearance; floats in text, `clear` on `br` |
+| 7.F4, 7.F5 | what goes beside a float, floats in intrinsic sizes; floated first letters, floats in ruby and in a clamped box |
+| 7.F6, 7.F7 | a shape's outline; `shape-outside` on lines, image shapes |
+| 7.T1 | table boxes: the `display` values, the anonymous boxes, spans |
+| 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
+| 7.T5, 7.T6 | captions, positioned table parts, `visibility: collapse`; quirks, tables as items and beside floats |
+| 7.T7, 7.T8 | `text-align` by a string in a column; framesets |
+| 7.B1, 7.B2, 7.B3 | break tokens and forced breaks; breaks between lines, `orphans` and `widows`; choosing a break, `break-inside`, unbreakable boxes, `margin-break` |
+| 7.B4 | one box with many fragments, wherever geometry is read |
+| 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
+| 7.M1, 7.M2 | columns; balancing |
+| 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
+| 7.P1, 7.P2 | pages, `@page`, named pages; margin boxes, page counters |
+| 7.P3, 7.P4 | running strings and elements; cross-references |
+| 7.R1 | `continue: discard` |
+| 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
+| 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
+| 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
+| 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
+| 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -466,8 +495,11 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Highlight pseudo-elements (`::selection`, `::target-text`, `::spelling-error`, `::grammar-error`, `::highlight()`) | 5 | the ranges are the caller's; layout answers the style (`highlight_style`) and maps a range to bytes of a line (§12, "The text accessor for painting") |
 | Used color scheme, forced colors, `print-color-adjust`, `accent-color` passed to the caller's form controls | 5 | forced colors' cascade is markup's |
 | Effects: shadows, opacity, filters and backdrop filters, masks, clip paths, blending and isolation, transforms and 3D rendering contexts, `dynamic-range-limit` | 5b | |
-| Gap decorations (`column-rule`, `row-rule`) | 6, 7 | with flex and grid (6) and multi-column (7) |
-| Collapsed table borders, `empty-cells` | 7 | layout resolves the conflicts |
+| Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | with flex and grid (6) and multi-column (7.PT3) |
+| Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
+| Floats' painting phase, floats in `background-clip: text` | 7.PT1 |
+| Fragments of one box: `box-decoration-break`, clips and effects, the `::first-line` background | 7.PT3 |
+| Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | layout resolves the conflicts |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
 | Fill and stroke of HTML text (CSS Fill and Stroke 3) | 5b | built from the spec text: neither pinned browser implements it |
 
@@ -935,7 +967,7 @@ square", and each browser draws one of its own size: the item's content is at
 26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
 tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
 so the content is ruled at 40px (neither browser), on the line's top, and the
-list at 20px (Chromium's, both). The `br` with `clear` is refused: `clear` waits on floats (7).
+list at 20px (Chromium's, both). The `br` with `clear` is refused: `clear` waits on floats in text (7.F3).
 
 The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
 Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
@@ -1178,7 +1210,7 @@ the library that owes it (below, "What is refused").
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `object-view-box`, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content, markers and counter styles, the HTML Standard's rendering rules |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
 | 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility` and `contain-intrinsic-*` with the last remembered size, style containment's scoping of counters and quotation marks; the transforms' and motion's share of scrollable overflow, `preserve-3d` and perspective |
-| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout; `continue: discard` makes a fragmentation container (7) |
+| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout; `continue: discard` makes a fragmentation container (7.R1) |
 | 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` |
 | 3.9 | orthogonal flows, block alignment and margin trimming, `zoom`, `calc-size()`, the initial-letter set and motion paths |
 
@@ -1204,7 +1236,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7); `inline math` and `block math` on a MathML element (8; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables (7), so an `mtable` is refused as a table and never laid out as a math or a block box. A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7.T1); `inline math` and `block math` on a MathML element (8; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables (7.T1), so an `mtable` is refused as a table and never laid out as a math or a block box. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -1245,7 +1277,7 @@ of `none`, and the definition is followed). `leader()` is a leader (below).
 Refused: the cross-references, `target-counter()`, `target-counters()`
 and `target-text()`, which read a link target's counters or text and most
 often the page counter, and the named strings, `string()` and `content()`,
-which are read as of a page: both with pagination (7). Text that is not empty
+which are read as of a page: both with pagination (7.P4 and 7.P3). Text that is not empty
 is inline content: in a block pseudo-element, the content of its own inline
 formatting context. The alternative text after a slash is never
 rendered. A restyled element that has a pseudo-element box, or would have one
@@ -1448,13 +1480,13 @@ anywhere.
   Their margins do not collapse with their children's. The root's margins never
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
-- Clearance and floats are step 7's. Until then a space's exclusions and its
+- Clearance and floats are slice 7.F2's. Until then a space's exclusions and its
   margin strut on entry are not read ("Floats", below, is what is there). A
   scroll container is an independent formatting context too ("Overflow",
   below), and so is a box with layout or paint containment ("Containment",
   below).
 
-**Floats** (step 7; CSS 2 §9.5). What is built is the geometry, which no layout
+**Floats** (7.F1; CSS 2 §9.5). What is built is the geometry, which no layout
 mode calls yet.
 
 - *The exclusion space* is a persistent value (`exclusion.c`). Adding a float
@@ -1555,7 +1587,7 @@ fixed. Chromium never reads the scrollport, and Firefox reads the scroll
 container's specified size whatever its `box-sizing`; the corpus's
 `wm-orthogonal-scroll*` cases are ruled for the text.
 Where the available inline space is infinite a block container's automatic
-size is multi-column (7.3.2), which step 7 builds with multi-column layout.
+size is multi-column (7.3.2), which slice 7.M1 builds with multi-column layout.
 
 **Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
 applied when the context's document mode is quirks. Limited-quirks mode has no
@@ -1822,7 +1854,7 @@ pinned browsers agree. The HTML Standard's rendering section gives `br`
 display (`inline-block`, `run-in`, `inline list-item`, `inline flow-root`)
 breaks as `inline` does, which both browsers do. `display: block` makes it an
 empty block box. Under `display: none` it breaks nothing. `clear` is refused
-with floats (7).
+with floats (7.F3).
 
 The edges of an inline box round a forced break are layout-inline's, on the
 lines both pinned browsers draw them: a start edge before a `br` or a kept
@@ -2514,7 +2546,7 @@ with the paragraph. Where a paragraph is laid out by more than one call (the
 ::first-line's paragraph and then its element's, or a text-fit line laid
 again), each is told how many lines before it ended hyphenated one after
 another, so the limit counts across. No column, page or spread break ends a
-paragraph until fragmentation (step 7), so `column`, `page` and `spread`
+paragraph until fragmentation (7.B2), so `column`, `page` and `spread`
 restrict nothing yet and `always` its last full line. A
 ::first-line's values of them do nothing: they apply to block containers, and a
 ::first-line takes "any typesetting properties that apply to inline elements"
@@ -2871,7 +2903,7 @@ starting value is computed from the increments after it) is set at the end
 of the walk as usual, and the boxes are then generated once more with every
 counter's starting value from that walk (`box_builds` counts both).
 
-Refused: `float` on it (7); without `style_with_parents`, one
+Refused: `float` on it (7.F5); without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in), or nested `::first-letter`s (`-`).
 
@@ -2900,7 +2932,7 @@ moves every line down by the difference; the block grows to hold a letter that
 reaches below its last line. Its fragment is its border box with its baseline
 where it was put, carrying its own laid-out line
 (`glay__inline_fragment_letter()`). Its exclusion of the blocks after its own,
-as a float's, is step 7's. An inline initial letter with an automatic inline
+as a float's, is slice 7.F5's. An inline initial letter with an automatic inline
 size and zero padding and borders is kerned (CSS Inline 3, Inline Kerning): its
 margin box is inset on the line's start side by the distance between its
 glyphs' outlines and where their advances begin, so that the outlines start
@@ -3153,7 +3185,7 @@ clipped by the initial letter's margin edges", so both values lay out as
 `none` does. Neither pinned browser makes an atomic inline an initial letter
 (corpus `initial-letter-atomic-outline`, ruled against both).
 Where `shape-outside` is set, "`shape-outside` is used instead of the glyph
-outline" (§7.7), for any letter; `shape-outside` is refused until step 7
+outline" (§7.7), for any letter; `shape-outside` is refused until slice 7.F7
 builds CSS Shapes, and its ledger row carries the letter's outline with it.
 
 One orthogonal to its block container is laid out too. "If the box has an
@@ -3597,7 +3629,7 @@ state reaches it in them.
   `ex units without the font's metric`, and likewise `ch`, `cap`, `ic`, `lh`
   and the root forms (step `-`). The reporting form lays the style out with
   the assumed value.
-- A `text-align` string, character alignment in a table column (7).
+- A `text-align` string, character alignment in a table column (7.T7).
 - The inline properties the property ledger refuses, on a style set in an
   inline formatting context (§9).
 - An `offset-path` that is a `url()` in a styled tree without `url_shape`
@@ -4115,8 +4147,8 @@ container* is a block container whose `continue` is `collapse`, or
 `gmark_css_computed_is_vertical_webkit_box()`). `line-clamp` and
 `-webkit-line-clamp` are shorthands markup expands; layout reads the longhands.
 A line-clamp container establishes an independent formatting context.
-`continue: discard` makes it a fragmentation container, which is step 7's:
-refused by name (7) and laid out as `auto`.
+`continue: discard` makes it a fragmentation container, which is slice 7.R1's:
+refused by name and laid out as `auto`.
 
 *The clamp point.* The container's content is walked in layout order, counting
 its descendant in-flow line boxes through the block containers in its own
@@ -4141,7 +4173,7 @@ automatic block size, its baselines or its scrollable overflow (CSS Overflow
 4: visually suppressed content "does not affect layout or otherwise extend the
 scrollable overflow area"; both pinned browsers count it, and the corpus
 rules the length the text gives).
-Floats are step 7's, and with them the clipping of a float in a line-clamp
+Floats are slice 7.F2's, and with them the clipping of a float in a line-clamp
 container. The
 automatic block size ends at the clamp point. When that is between two
 siblings the box before it is the last child that counts, and its block-end
@@ -4409,7 +4441,7 @@ scrollable overflow holds is left to the UA by CSS Overflow 3, 2.2: layout
 keeps the in-flow children's margin boxes as specified, trimmed or not, as
 Chromium does. Chromium implements margin-trim and Firefox does not
 (`margin-trim-block`, ruled for Chromium). Its effect on a multi-column
-container belongs to step 7, which builds multi-column layout.
+container belongs to slice 7.M4, after multi-column layout itself.
 
 **Compressed contributions** (step 3.9b; CSS Sizing 4, min-intrinsic-sizing).
 A non-replaced box's min-content contribution is "compressed" under

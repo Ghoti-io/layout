@@ -15,6 +15,7 @@
 #include <ghoti.io/markup/css/css_registry.h>
 
 #include <cstring>
+#include <map>
 #include <string>
 
 namespace {
@@ -166,7 +167,7 @@ TEST(Ledger, EveryPaintEntryHasAPaintingStep) {
   EXPECT_STREQ(Find("opacity")->steps, "4");                  // a stacking context
   EXPECT_STREQ(Find("opacity")->paint_steps, "5b");           // and its drawing half
   EXPECT_STREQ(Find("width")->paint_steps, "-");
-  EXPECT_STREQ(Find("column-rule-color")->paint_steps, "6,7");
+  EXPECT_STREQ(Find("column-rule-color")->paint_steps, "6,7.PT3");
   EXPECT_STREQ(Find("-webkit-background-clip")->paint_steps, Find("background-clip")->paint_steps); // an alias
 }
 
@@ -175,4 +176,75 @@ TEST(Ledger, EveryPaintEntryHasAPaintingStep) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// Step 7 is owned by its slices: every property of it that is still refused, or not drawn, with the slice that builds it.
+// What the sources refuse beside properties is listed by tools/ledger/refusals.tsv.
+TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
+  const std::map<std::string, std::string> want = {
+      {"block-step-align", "7.Z6"},
+      {"block-step-insert", "7.Z6"},
+      {"block-step-round", "7.Z6"},
+      {"block-step-size", "7.Z6"},
+      {"border-boundary", "7.Z8"},
+      {"border-collapse", "7.T4"},
+      {"border-spacing", "7.T2"},
+      {"box-snap", "7.Z7"},
+      {"break-after", "7.B1"},
+      {"break-before", "7.B1"},
+      {"break-inside", "7.B3"},
+      {"caption-side", "7.T5"},
+      {"clear", "7.F2,7.F3"},
+      {"column-count", "7.M1"},
+      {"column-fill", "7.M1,7.M2"},
+      {"column-height", "7.M4"},
+      {"column-span", "7.M3"},
+      {"column-width", "7.M1"},
+      {"column-wrap", "7.M4"},
+      {"copy-into", "7.P3"},
+      {"empty-cells", "7.PT2"},
+      {"float", "7.F2,7.F3"},
+      {"float-defer", "7.Z4"},
+      {"float-offset", "7.Z4"},
+      {"float-reference", "7.Z4"},
+      {"flow-from", "7.Z2"},
+      {"flow-into", "7.Z2"},
+      {"footnote-display", "7.Z5"},
+      {"footnote-policy", "7.Z5"},
+      {"line-grid", "7.Z7"},
+      {"line-height-step", "7.Z6"},
+      {"line-snap", "7.Z7"},
+      {"margin-break", "7.B3"},
+      {"orphans", "7.B2"},
+      {"page", "7.P1"},
+      {"page-break-after", "7.P1"},
+      {"page-break-before", "7.P1"},
+      {"page-break-inside", "7.P1"},
+      {"region-fragment", "7.Z2"},
+      {"shape-image-threshold", "7.F7"},
+      {"shape-inside", "7.Z8"},
+      {"shape-margin", "7.F7"},
+      {"shape-outside", "7.F7"},
+      {"shape-padding", "7.Z8"},
+      {"string-set", "7.P3"},
+      {"table-layout", "7.T2"},
+      {"widows", "7.B2"},
+      {"wrap-flow", "7.Z3"},
+      {"wrap-through", "7.Z3"},
+  };
+  std::map<std::string, std::string> got;
+  for (size_t i = 0; i < glay_property_ledger_count(); i++) {
+    const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
+    const std::string steps = e->steps, paint = e->paint_steps;
+    for (const std::string & s : {"," + steps + ",", "," + paint + ","}) {
+      EXPECT_EQ(s.find(",7,"), std::string::npos) << e->name << " names step 7 and no slice of it";
+    }
+    if (!e->alias_of && !e->implemented && steps.find("7.") != std::string::npos) {
+      got[e->name] = steps;
+    }
+    if (e->role == GLAY_PROPERTY_PAINT && !e->alias_of && steps == "-" && paint.rfind("7.", 0) == 0) {
+      got[e->name] = paint;
+    }
+  }
+  EXPECT_EQ(got, want);
 }

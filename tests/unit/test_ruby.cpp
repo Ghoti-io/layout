@@ -338,9 +338,9 @@ TEST(Ruby, RefusalsNameTheirStep) {
   } cases[] = {
       // In flow, inlinified (Ruby.ABlockInsideIsInlinified); floated, not built (absolutely positioned boxes are:
       // Position.AutoInsetsStandWhereTheBoxWouldHave).
-      {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7"},
+      {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7.F5"},
       {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
-          "7"},
+          "7.F5"},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);

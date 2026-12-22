@@ -855,7 +855,7 @@ Verdict glay__inline_read_align(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
      and `right` by the parent's direction, and `justify-all` sets `justify` on both longhands; what is left is the
      `<string>` of table character alignment. */
   if (!found && all && all->kind == GMARK_CSS_VAL_STRING) {
-    return refused("text-align: a string (character alignment in a table column)", "7");
+    return refused("text-align: a string (character alignment in a table column)", "7.T7");
   }
   if (!found) {
     return glay__inline_impossible("markup gave a text-align-all that is not a keyword of it or a string", "text-align-all");
@@ -4402,7 +4402,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   top = glay_unit_sub(top, lift, clamped);
   if (letter->on) {
     /* A letter that reaches below the last line: the block holds it. Its exclusion of the blocks after it, as a float's,
-       is step 7's. */
+       is 7.F5's. */
     GLAY_Unit bottom;
     /* (Its last kept line's, where a clamp point is among its lines: the one the block overflow ellipsis is on, unless
        the mark displaced all of the letter's line there, and then none where that is its first.) */

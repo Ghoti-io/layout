@@ -1098,11 +1098,11 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
         case GLAY_CONTENT_FN_TARGET:
           /* A link target's counter or text: a forward reference, and most often to the page counter, so with
              pagination. */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: cross-references", "7", error);
+          r = g->refuse(g->user, g->node, g->pseudo, "generated content: cross-references", "7.P4", error);
           break;
         case GLAY_CONTENT_FN_NAMED_STRING:
           /* string() reads a named string as of a page (string-set), content() is string-set's own: pagination's. */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: named strings", "7", error);
+          r = g->refuse(g->user, g->node, g->pseudo, "generated content: named strings", "7.P3", error);
           break;
         case GLAY_CONTENT_FN_LEADER:
           r = content_leader(c, g, v, &start, &made, error);

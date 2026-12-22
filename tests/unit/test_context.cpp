@@ -618,9 +618,9 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:open-quote;quotes:'<' '>'", nullptr},
       {"content:close-quote;quotes:'<' '>'", nullptr}, // at depth 0: ignored, no mark
       {"content:contents", nullptr},                   // the element has used its contents
-      {"content:target-counter('#a', c)", "generated content: cross-references (7)"},
-      {"content:target-text('#a')", "generated content: cross-references (7)"},
-      {"content:string(x)", "generated content: named strings (7)"},
+      {"content:target-counter('#a', c)", "generated content: cross-references (7.P4)"},
+      {"content:target-text('#a')", "generated content: cross-references (7.P4)"},
+      {"content:string(x)", "generated content: named strings (7.P3)"},
       {"content:leader(dotted)", nullptr},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:linear-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
@@ -679,8 +679,8 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
-      {"content:'';display:table", "display: table (7)"},
-      {"content:'';display:block;float:left", "float (7)"},
+      {"content:'';display:table", "display: table (7.T1)"},
+      {"content:'';display:block;float:left", "float (7.F2,7.F3)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -1021,7 +1021,7 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: named strings (7)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: named strings (7.P3)");
 }
 
 // CSS Viewport 1, zoom: "the used value of a CSS property is pre-multiplied" by the effective zoom, the product of the
@@ -1375,19 +1375,19 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
       {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:layout(x)", "display: layout() (custom layout is not implemented) (out)"},
       {"display:inline layout(x)", "display: layout() (custom layout is not implemented) (out)"},
-      {"display:table", "display: table (7)"},
-      {"display:inline-table", "display: inline-table (7)"},
-      {"display:table-row-group", "display: table-row-group (7)"},
-      {"display:table-header-group", "display: table-header-group (7)"},
-      {"display:table-footer-group", "display: table-footer-group (7)"},
-      {"display:table-row", "display: table-row (7)"},
-      {"display:table-cell", "display: table-cell (7)"},
-      {"display:table-column-group", "display: table-column-group (7)"},
-      {"display:table-column", "display: table-column (7)"},
-      {"display:table-caption", "display: table-caption (7)"},
+      {"display:table", "display: table (7.T1)"},
+      {"display:inline-table", "display: inline-table (7.T1)"},
+      {"display:table-row-group", "display: table-row-group (7.T1)"},
+      {"display:table-header-group", "display: table-header-group (7.T1)"},
+      {"display:table-footer-group", "display: table-footer-group (7.T1)"},
+      {"display:table-row", "display: table-row (7.T1)"},
+      {"display:table-cell", "display: table-cell (7.T1)"},
+      {"display:table-column-group", "display: table-column-group (7.T1)"},
+      {"display:table-column", "display: table-column (7.T1)"},
+      {"display:table-caption", "display: table-caption (7.T1)"},
       {"display:run-in flex", "display: a multi-keyword value (6)"},
       {"display:run-in grid", "display: a multi-keyword value (6)"},
-      {"display:run-in table", "display: a multi-keyword value (7)"},
+      {"display:run-in table", "display: a multi-keyword value (7.T1)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{") + k.declaration + "}", false, true);
@@ -1404,7 +1404,7 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
 // anchor-size()"), so nothing is refused.
 // MathML Core's displays, from the CSS modules' sheet: the math root is `inline math` (`block math` for display=block),
 // every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. Each is refused with the
-// step that builds it, math layout (8) and tables (7), and makes no box: an mtable is never laid out as a block. MathML
+// step that builds it, math layout (8) and tables (7.T1), and makes no box: an mtable is never laid out as a block. MathML
 // Core's sheet gives the math root `math-style: compact` where it has no display=block attribute, which math layout (8)
 // builds, so a root laid out as a block box (style='display:block') is refused for that too.
 TEST(Refusal, MathMLDisplaysGoToTheirSteps) {
@@ -1414,9 +1414,9 @@ TEST(Refusal, MathMLDisplaysGoToTheirSteps) {
   } cases[] = {
       {"<math id=m><mi>x</mi></math>", {"display: inline math (8)"}},
       {"<math id=m display=block><mi>x</mi></math>", {"display: block math (8)"}},
-      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"math-style (8)", "display: inline-table (7)"}},
-      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {"math-style (8)", "display: table-row (7)"}},
-      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {"math-style (8)", "display: table-cell (7)"}},
+      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"math-style (8)", "display: inline-table (7.T1)"}},
+      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {"math-style (8)", "display: table-row (7.T1)"}},
+      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {"math-style (8)", "display: table-cell (7.T1)"}},
       // semantics shows its first child only; it is a math box itself, so neither is walked into.
       {"<math id=m style='display:block'><mi id=t>x</mi><semantics><mi>y</mi><annotation>z</annotation></semantics></math>",
           {"math-style (8)", "display: block math (8)", "display: block math (8)"}},
@@ -1442,7 +1442,7 @@ TEST(Refusal, TheReportingFormLaysOutTheRest) {
   EXPECT_EQ(boxes[p.el("#a")], R(0, 0, 1280, 20));
   EXPECT_EQ(boxes[p.el("#s")], R(0, 20, 16, 16));
   EXPECT_EQ(boxes[p.el("#b")].y, px(20 + 16));
-  std::vector<std::string> want = {"float (7)", "text-align: a string (character alignment in a table column) (7)",
+  std::vector<std::string> want = {"float (7.F2,7.F3)", "text-align: a string (character alignment in a table column) (7.T7)",
       "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"};
   EXPECT_EQ(cx.refused.features, want);
   // Reported again at every layout, for the tree as it is.

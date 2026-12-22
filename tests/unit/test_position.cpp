@@ -267,8 +267,8 @@ TEST(Position, ValuesNotBuiltAreRefusedByName) {
       {"<div><span id=a>X</span></div>", "display:run-in;position:absolute",
           nullptr},
       {"<div id=a></div>", "position:absolute;left:anchor(--x left)", nullptr},
-      {"<div id=a></div>", "position:running(header)", "position: running() (7)"},
-      {"<div><span id=a>X</span></div>", "position:running(header)", "position: running() (7)"},
+      {"<div id=a></div>", "position:running(header)", "position: running() (7.P3)"},
+      {"<div><span id=a>X</span></div>", "position:running(header)", "position: running() (7.P3)"},
   };
   for (const auto & k : cases) {
     Page p(k.body, std::string(kBase) + "#a{" + k.style + "}", false, true);

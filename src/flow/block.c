@@ -31,9 +31,9 @@
  * **Margins collapse by struts, relative to the parent (§8.3.1).** A box reports the margins of its content
  * that collapse through its block-start edge and through its block-end edge, and whether its own two margins
  * collapse together. Its own margins are its parent's to add, so a box's result does not depend on the margins
- * above it, and a sibling's margin change does not invalidate it. With no floats and no clearance (step 7), where
+ * above it, and a sibling's margin change does not invalidate it. With no floats and no clearance (7.F2), where
  * a box's border box lands in its formatting context changes nothing inside it, so the space's BFC offset and
- * margin strut are not read here; step 7 reads them, and reports that it does.
+ * margin strut are not read here; 7.F2 reads them, and reports that it does.
  *
  * Its parts (block_internal.h): block_place.c asks for the children and places them, block_measure.c finds the intrinsic
  * sizes, and viewport.c is the initial containing block.
@@ -2127,7 +2127,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     return glay__block_measure_step(data, step, error);
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
-    return glay__block_fail(error, GLAY_ERR_UNSUPPORTED, "Fragmentation is built in step 7", "fragmentation");
+    return glay__unbuilt(error, "fragmentation of a block box", "7.B1");
   }
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */

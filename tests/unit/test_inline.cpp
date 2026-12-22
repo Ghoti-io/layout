@@ -976,7 +976,7 @@ TEST(Refusals, InlineContentIsRefusedByName) {
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:central;baseline-shift:5px}", nullptr},
       {"<div><span id=a>X</span></div>", "#a{alignment-baseline:hanging}", nullptr},
       {"<div id=a>X<span>Y</span></div>", "#a{dominant-baseline:mathematical}", nullptr},
-      {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7)"},
+      {"<div id=a>X</div>", "#a{text-align:'.'}", "text-align: a string (character alignment in a table column) (7.T7)"},
       {"<div id=a>X</div>", "#a{text-align:justify-all}", nullptr},
       {"<div id=a>X</div>", "#a{text-transform:uppercase}", nullptr}, // the text properties are passed (test_text.cpp)
       {"<div id=a>X</div>", "#a{text-transform:math-auto}", nullptr},
@@ -1406,7 +1406,7 @@ TEST(Br, AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom) {
   }
 }
 
-// What a br is refused for, by name: a clear (step 7, floats). Its display and its own edges are not
+// What a br is refused for, by name: a clear (7.F3, floats). Its display and its own edges are not
 // (Br.AnyInlineLevelDisplayBreaksAndItsEdgesTakeNoRoom), nor any white-space-collapse.
 TEST(Br, Refusals) {
   struct Case {
@@ -1415,8 +1415,8 @@ TEST(Br, Refusals) {
     const char * feature;
   } cases[] = {
       {"<div>X<br>Y</div>", "", nullptr},
-      {"<div>X<br clear=all>Y</div>", "", "clear (7)"},
-      {"<div>X<br>Y</div>", "br{clear:left}", "clear (7)"},
+      {"<div>X<br clear=all>Y</div>", "", "clear (7.F2,7.F3)"},
+      {"<div>X<br>Y</div>", "br{clear:left}", "clear (7.F2,7.F3)"},
       {"<div>X<br>Y</div>", "br{display:inline-block}", nullptr},
       {"<div>X<br>Y</div>", "br{margin-left:3px}", nullptr},
       {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line
@@ -1824,7 +1824,7 @@ TEST(Cache, TextAndInlineEditsEqualScratch) {
     EXPECT_EQ(std::vector<std::string>(inc.refused.features.begin() + before, inc.refused.features.end()),
         scratch.refused.features) << ed.selector << " " << (ed.cls ? ed.cls : ed.text);
     if (ed.cls && std::strcmp(ed.cls, "q") == 0) {
-      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{"text-align: a string (character alignment in a table column) (7)"}));
+      EXPECT_EQ(scratch.refused.features, (std::vector<std::string>{"text-align: a string (character alignment in a table column) (7.T7)"}));
     }
     if (ed.cls && (std::strcmp(ed.cls, "u") == 0 || std::strcmp(ed.cls, "v") == 0 || std::strcmp(ed.cls, "i") == 0)) {
       EXPECT_EQ(scratch.refused.features, std::vector<std::string>{}) << ed.cls;

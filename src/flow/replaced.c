@@ -1414,7 +1414,7 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     return GLAY_OK;
   }
   if (glay_step_op(step) != GLAY_OP_LAYOUT) {
-    return fail(error, GLAY_ERR_UNSUPPORTED, "Fragmentation is built in step 7", "fragmentation");
+    return glay__unbuilt(error, "fragmentation of a replaced element", "7.B3");
   }
   if (space->fixed_inline.kind != GLAY_SIZE_DEFINITE) {
     return fail(error, GLAY_ERR_INTERNAL, "A replaced box was laid out without its used inline size", "fixed_inline");

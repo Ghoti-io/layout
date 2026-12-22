@@ -27,8 +27,10 @@ import re
 import sys
 
 CLASSES = ("layout", "inline", "paint", "none")
-STEPS = ("1b", "3", "4", "5", "6", "7", "8", "9")
-PAINT_STEPS = ("5", "5b", "6", "7", "9")
+# Step 7 is owned by its slices, one letter for each group (design.md section 9): a bare `7` names nobody.
+SLICES = {"F": 8, "T": 9, "PT": 4, "B": 8, "M": 5, "P": 4, "R": 1, "Z": 8}
+STEPS = ("1b", "3", "4", "5", "6") + tuple("7.%s%d" % (g, i + 1) for g, n in SLICES.items() if g != "PT" for i in range(n)) + ("8", "9")
+PAINT_STEPS = ("5", "5b", "6") + tuple("7.PT%d" % (i + 1) for i in range(SLICES["PT"])) + ("9",)
 SATURATION = ("not-a-length", "saturate")
 ROUNDING = ("not-a-length", "zero", "up", "down", "nearest")
 LENGTH_TYPES = ("length", "percentage", "length-percentage")

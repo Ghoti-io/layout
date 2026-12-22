@@ -507,7 +507,7 @@ TEST(LayoutResult, KeepsItsRefusalsAndRefusesBadOnes) {
   GLAY_LayoutResult * r = nullptr;
   GLAY_Error e{};
   GLAY_OutOfFlow oof[3] = {Oof(Box(1), U(1), U(2)), Oof(Box(2), U(3), U(4)), Oof(Box(3), U(5), U(6))};
-  GLAY_LayoutRefusal refusals[2] = {{Box(0), "feature a", "1b"}, {Box(1), "feature b", "7"}};
+  GLAY_LayoutRefusal refusals[2] = {{Box(0), "feature a", "1b"}, {Box(1), "feature b", "7.B1"}};
   GLAY_LayoutOutputs out{};
   out.out_of_flow = oof;
   out.out_of_flow_count = 3;
@@ -521,7 +521,7 @@ TEST(LayoutResult, KeepsItsRefusalsAndRefusesBadOnes) {
   EXPECT_EQ(reinterpret_cast<uintptr_t>(o->refusals) % alignof(GLAY_LayoutRefusal), 0u);
   EXPECT_EQ(o->refusals[0].box, Box(0));
   EXPECT_STREQ(o->refusals[1].feature, "feature b");
-  EXPECT_STREQ(o->refusals[1].step, "7");
+  EXPECT_STREQ(o->refusals[1].step, "7.B1");
   EXPECT_EQ(o->out_of_flow[2].box, Box(3));
   glay_layout_result_unref(r);
   // None is none.

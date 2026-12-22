@@ -506,7 +506,7 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       }
     }
     else if (name.value_length == 4 && memcmp(name.value, "page", 4) == 0) {
-      d.unbuilt = "pages: a document laid out on pages (7)";
+      d.unbuilt = "pages: a document laid out on pages (7.P1)";
     }
     else if (name.value_length == 8 && memcmp(name.value, "resolved", 8) == 0) {
       Resolved rv;

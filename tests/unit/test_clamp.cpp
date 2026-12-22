@@ -481,14 +481,14 @@ TEST(Clamp, WebkitLineClampClampsOnlyAVerticalLegacyBox) {
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#b"))), 30);
 }
 
-// `continue: discard` makes a fragmentation container, which step 7 builds.
+// `continue: discard` makes a fragmentation container, which slice 7.R1 builds.
 TEST(Clamp, DiscardIsRefusedForStep7) {
   Page p("<div id=a>a</div>", kBase + "#a{continue:discard}");
   Context cx(p, false);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
   ASSERT_EQ(cx.refused.features.size(), 1u);
-  EXPECT_EQ(cx.refused.features[0], "continue: discard (7)");
+  EXPECT_EQ(cx.refused.features[0], "continue: discard (7.R1)");
 }
 
 // "layout must first be computed as if 'text-wrap-style' were set to 'stable'. Then, after any excess content has been

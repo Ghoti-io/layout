@@ -665,16 +665,16 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out"},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
-      {"table", "display: table", "7"},
-      {"inline-table", "display: inline-table", "7"},
-      {"table-row-group", "display: table-row-group", "7"},
-      {"table-header-group", "display: table-header-group", "7"},
-      {"table-footer-group", "display: table-footer-group", "7"},
-      {"table-row", "display: table-row", "7"},
-      {"table-cell", "display: table-cell", "7"},
-      {"table-column-group", "display: table-column-group", "7"},
-      {"table-column", "display: table-column", "7"},
-      {"table-caption", "display: table-caption", "7"},
+      {"table", "display: table", "7.T1"},
+      {"inline-table", "display: inline-table", "7.T1"},
+      {"table-row-group", "display: table-row-group", "7.T1"},
+      {"table-header-group", "display: table-header-group", "7.T1"},
+      {"table-footer-group", "display: table-footer-group", "7.T1"},
+      {"table-row", "display: table-row", "7.T1"},
+      {"table-cell", "display: table-cell", "7.T1"},
+      {"table-column-group", "display: table-column-group", "7.T1"},
+      {"table-column", "display: table-column", "7.T1"},
+      {"table-caption", "display: table-caption", "7.T1"},
       {"math", "display: inline math", "8"}, /* `inline math`, which markup keeps as the one keyword */
   };
   const GMARK_CSS_Value * v;
@@ -855,7 +855,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
         out->feature = "display: grid-lanes (grid lanes are not implemented)";
       }
       else if (glay__is_keyword(c, "table")) {
-        out->step = "7";
+        out->step = "7.T1";
       }
       else if (glay__is_keyword(c, "math")) {
         /* MathML Core's two (markup ee8dbe8e computes `block math` on every MathML element but the root, and

@@ -104,7 +104,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       }
     }
   }
-  /* No floats until step 7: every other line box is the content box's inline size. */
+  /* No floats until 7.F3: every other line box is the content box's inline size. */
   segments[0].start = room->rtl ? 0 : take;
   segments[0].width = room->width - take;
   *count = 1;
@@ -310,7 +310,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
 /* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as glay__inline_lay_paragraphs() laid it:
    each line's factor from layout-inline (`p->factor`, `*on` true; false where text-fit is off), measured on the paragraph
    laid without justification in the same flow (a justified line has used its room). Off where the room depends on the
-   block position: with an initial letter (and floats, from step 7). */
+   block position: with an initial letter (and floats, from 7.F3). */
 static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, Para * p, Room * room,
     GLAYINLINE_TextFitScope * scope_out, bool * on, GLAY_Error * error) {
   Holder * h = p->h;

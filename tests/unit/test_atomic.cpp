@@ -408,7 +408,7 @@ TEST(Atomic, WhatIsRefusedIsNamed) {
       {"<div>X<span id=s>Y<span class=ib>Z</span></span></div>", "#s{vertical-align:top} .ib{vertical-align:middle}", nullptr},
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-flex}", nullptr}, // built in 6.3
       {"<div>X<span id=a>Y</span></div>", "#a{display:inline-grid}", nullptr}, // built in 6.10
-      {"<div>X<span id=a>Y</span></div>", "#a{display:inline-table}", "display: inline-table (7)"},
+      {"<div>X<span id=a>Y</span></div>", "#a{display:inline-table}", "display: inline-table (7.T1)"},
   };
   for (const Case & k : cases) {
     Page p(k.body, kBase + k.sheet);

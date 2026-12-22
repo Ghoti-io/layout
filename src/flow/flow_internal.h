@@ -208,7 +208,7 @@ void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_S
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
     GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch);
 
-/** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (step 7). */
+/** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (7.R1). */
 bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** CSS Overflow 4, `max-lines`: its integer (`*lines`, 0 for none; at most UINT32_MAX - 1) and whether it has `auto`. */

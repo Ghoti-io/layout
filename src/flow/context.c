@@ -1948,7 +1948,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
        here (their steps, 7 and 4, are not built). */
     const GMARK_CSS_Value * pos = gmark_css_computed_root(style, c->inl.p.position);
     if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none")) {
-      r = glay__gen_refuse(c, n, pseudo, "float on a box inside a ruby box", "7", error);
+      r = glay__gen_refuse(c, n, pseudo, "float on a box inside a ruby box", "7.F5", error);
     }
     else if (glay__is_keyword(pos, "absolute") || glay__is_keyword(pos, "fixed")) {
       goto placed; /* out of flow: it takes no part in the ruby (inline_ruby.c, ruby_oofs()) */
@@ -1967,10 +1967,10 @@ placed:
     goto done;
   }
   /* CSS Generated Content for Paged Media, running elements: `position: running()` takes the box out of the flow to set
-     it in a page margin, which is pagination's (step 7). A refused value is laid out as the initial one. */
+     it in a page margin, which is pagination's (7.P3). A refused value is laid out as the initial one. */
   if (display.kind != GLAY_DISPLAY_CONTENTS &&
       glay__is_function(glay__value_single(gmark_css_computed_root(style, c->inl.p.position)), "running") &&
-      (r = glay__gen_refuse(c, n, pseudo, "position: running()", "7", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, n, pseudo, "position: running()", "7.P3", error)) != GLAY_OK) {
     goto done;
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {
@@ -2117,9 +2117,9 @@ placed:
     independent = independent || scroll || contained;
   }
   /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
-     above): `discard` makes the box a fragmentation container (step 7); `collapse`, and `-webkit-legacy` on a vertical
+     above): `discard` makes the box a fragmentation container (7.R1); `collapse`, and `-webkit-legacy` on a vertical
      legacy box, a line-clamp container, which "must establish an independent formatting context". */
-  if (glay__continue_discard(&c->props, style) && (r = glay__gen_refuse(c, n, pseudo, "continue: discard", "7", error)) != GLAY_OK) {
+  if (glay__continue_discard(&c->props, style) && (r = glay__gen_refuse(c, n, pseudo, "continue: discard", "7.R1", error)) != GLAY_OK) {
     goto done;
   }
   independent = independent || glay__line_clamp_container(&c->props, style);

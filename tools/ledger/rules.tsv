@@ -15,11 +15,12 @@
 #                    by name what it does not build);
 #           paint    no effect on geometry; layout-paint's;
 #           none     neither layout nor painting reads it; the note says whose it is.
-#   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 7, 8, 9),
+#   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 8, 9, and for
+#           step 7 the slice of it, 7.F1 to 7.Z8, which design.md §9 lists),
 #           `?` when no step owns it yet, which is an unscheduled row and needs a ruling, or `out` when it is ruled
 #           out of scope and refused by name for good;
 #           `-` for paint and none.
-#   paint   the Build Order steps at which layout-paint draws it (5, 5b, 6, 7, 9), `?` or `out` as for steps:
+#   paint   the Build Order steps at which layout-paint draws it (5, 5b, 6, 7.PT1 to 7.PT4, 9), `?` or `out` as for steps:
 #           required for paint; for layout and inline, the drawing half where layout-paint reads the property
 #           itself (opacity is a stacking context at 4 and drawn at 5b), else `-`; `-` for none.
 #   note    why, where it is not obvious. Required for none and for `?` and `out` in either column.
@@ -39,7 +40,7 @@ module	css-backgrounds	none	-	-	level 3; its properties are listed, and classifi
 module	css-backgrounds-4	paint	-	5
 module	css-borders	paint	-	5
 module	css-box	layout	3	-
-module	css-break	layout	7	-
+module	css-break	layout	7.B1	-
 module	css-cascade	none	-	-	the cascade is markup's
 module	css-cascade-6	none	-	-	the cascade and @scope are markup's
 module	css-color	paint	-	5
@@ -56,15 +57,15 @@ module	css-counter-styles	layout	3	-	a counter's text in markers and generated c
 module	css-display	layout	3	-
 module	css-easing	none	-	-	timing functions; markup gives the computed style at a moment
 module	css-env	none	-	-	env() is substituted by markup from the caller's environment
-module	css-exclusions	layout	7	-
+module	css-exclusions	layout	7.Z3	-
 module	css-extensions	none	-	-	custom selectors and extensions are markup's
 module	css-flexbox	layout	6	-
 module	css-fonts	inline	3	-
 module	css-fonts-5	inline	3	-
 module	css-forms	none	-	-	form controls are the caller's replaced content, which the caller measures
-module	css-gaps	paint	-	6,7	gap decorations; the gaps themselves are classified below
-module	css-gcpm	layout	7	-	paged media
-module	css-gcpm-4	layout	7	-	paged media
+module	css-gaps	paint	-	6,7.PT3	gap decorations; the gaps themselves are classified below
+module	css-gcpm	layout	7.Z5	-	paged media
+module	css-gcpm-4	layout	7.P3	-	paged media
 module	css-grid	layout	6	-
 module	css-grid-3	layout	out	-	grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)
 module	css-image-animation	paint	-	5
@@ -73,13 +74,13 @@ module	css-images-4	layout	3	-	replaced content
 module	css-images-5	layout	3	-	replaced content
 module	css-inline	inline	3	-
 module	css-layout-api	layout	9	-	a layout defined by a script worklet, as a mode through the mode table (design.md §7); built once a script engine runs worklets, until then refused by name
-module	css-line-grid	layout	7	-	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-line-grid	layout	7.Z7	-	line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-link-params	none	-	-	parameters for fetching an SVG resource; the caller's
 module	css-lists	layout	3	-	list markers and counters
 module	css-logical	layout	3	-	flow-relative members; each is classified with its logical group
 module	css-masking	paint	-	5b
 module	css-mixins	none	-	-	@function and @mixin are markup's
-module	css-multicol	layout	7	-
+module	css-multicol	layout	7.M1	-
 module	css-namespaces	none	-	-	selector namespaces are markup's
 module	css-nav	none	-	-	spatial navigation is the caller's
 module	css-navigation	none	-	-	navigation pseudo-classes are markup's selectors
@@ -89,30 +90,30 @@ module	css-overflow-4	layout	3	-	line clamping
 module	css-overflow-5	layout	4	-	scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05)
 module	css-overscroll	none	-	-	scrolling behavior is the caller's
 module	CSS	layout	4	-
-module	css-page	layout	7	-
-module	css-page-floats	layout	7	-
+module	css-page	layout	7.P1	-
+module	css-page-floats	layout	7.Z4	-
 module	css-paint-api	paint	-	9	a paint worklet; layout-paint's ledger (step 5)
 module	css-position	layout	4	-
 module	css-position-4	layout	4	-	the top layer
 module	css-properties-values-api	none	-	-	@property registrations are markup's
 module	css-pseudo	layout	3	5	::first-line, ::first-letter and ::marker boxes (step 3); highlight pseudo-elements are painting's
-module	css-regions	layout	7	-	regions are fragmentation contexts of the same contract (design.md §5)
-module	css-rhythm	layout	7	-	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
-module	css-round-display	layout	7	-	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-regions	layout	7.Z2	-	regions are fragmentation contexts of the same contract (design.md §5)
+module	css-rhythm	layout	7.Z6	-	vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-round-display	layout	7.Z8	-	border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-ruby	inline	3	-	ruby (3.3h): layout reads each and gives it to layout-inline's annotations; a value or use layout-inline does not build is refused by name for 1b
 module	css-scroll-anchoring	none	-	-	the caller adjusts its scroll offset from fragment positions; layout reads no scroll anchoring
 module	css-scrollbars	paint	-	5
 module	css-scroll-snap	none	-	-	snapping is the caller's scrolling, from fragment geometry
 module	css-scroll-snap-2	none	-	-	snapping is the caller's scrolling, from fragment geometry
 module	css-shadow	none	-	-	shadow trees' selectors are markup's; the flat tree is the styled tree's (design.md §10)
-module	css-shapes	layout	7	-
-module	css-shapes-2	layout	7	-	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
+module	css-shapes	layout	7.F7	-
+module	css-shapes-2	layout	7.Z8	-	shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05)
 module	css-size-adjust	none	-	-	adjusts the computed font size, which is markup's
 module	css-sizing	layout	3	-
 module	css-sizing-4	layout	3	-
 module	css-speech	none	-	-	aural rendering
 module	css-syntax	none	-	-	parsing is markup's
-module	css-tables	layout	7	-
+module	css-tables	layout	7.T2	-
 module	css-text	none	-	-	level 3; its properties are listed, and classified, under css-text-4
 module	css-text-4	inline	3	-
 module	css-text-5	inline	1b	-	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
@@ -165,10 +166,10 @@ group	min-size	layout	3	-
 group	max-size	layout	3	-
 group	inset	layout	4	-
 group	border-width	layout	3	-
-group	border-style	layout	3,7	5	a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7); drawing it is layout-paint's
+group	border-style	layout	3,7.T4	5	a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7.T4); drawing it is layout-paint's
 group	border-color	paint	-	5
 group	border-clip	paint	-	5
-group	border-radius	layout	3,7	5	a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7); clipping and drawing are layout-paint's
+group	border-radius	layout	3,7.F6	5	a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's
 group	corner-shape	paint	-	5	layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws
 group	overflow	layout	3	5
 group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
@@ -185,7 +186,7 @@ property	-webkit-text-fill-color	paint	-	5
 property	-webkit-text-stroke-color	paint	-	5b
 property	-webkit-text-stroke-width	paint	-	5b
 property	touch-action	none	-	-	touch handling is the caller's
-property	shape-outside	layout	7	-	also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b)
+property	shape-outside	layout	7.F7	-	also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b)
 property	isolation	layout	4	5b	a stacking context; compositing is layout-paint's
 property	mix-blend-mode	layout	4	5b	a stacking context; blending is layout-paint's
 property	opacity	layout	4	5b	below 1, a stacking context; drawing is layout-paint's
@@ -193,11 +194,11 @@ property	clip-path	layout	4	5b	a stacking context; clipping is layout-paint's
 property	mask-image	layout	4	5b	a stacking context; masking is layout-paint's
 property	mask-border-source	layout	4	5b	a stacking context; masking is layout-paint's
 property	filter	layout	4	5b	a containing block and a stacking context; drawing is layout-paint's
-property	column-gap	layout	6,7	-	gaps of flex, grid (6) and multi-column (7)
-property	row-gap	layout	6,7	-	gaps of flex, grid (6) and multi-column (7)
-property	box-decoration-break	layout	3,7	5	clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7)
+property	column-gap	layout	6,7.M1	-	gaps of flex, grid (6) and multi-column (7.M1)
+property	row-gap	layout	6,7.M1	-	gaps of flex, grid (6) and multi-column (7.M1)
+property	box-decoration-break	layout	3,7.B4	5	clone on inline boxes broken across lines (3, through layout-inline) and on fragments (7.B4)
 property	box-sizing	layout	3	-
-property	column-width	layout	7	-
+property	column-width	layout	7.M1	-
 property	contain	layout	3	5
 property	content-visibility	layout	3	5
 property	container-name	layout	3	-
@@ -205,16 +206,16 @@ property	container-type	layout	3	-
 property	order	layout	6	-
 property	reading-flow	none	-	-	navigation and reading order; no geometry
 property	reading-order	none	-	-	navigation and reading order; no geometry
-property	visibility	layout	3,6,7	5	collapse removes a flex line's item (6) and a table row or column (7); hidden still lays out
-property	display	layout	3,6,7	-
+property	visibility	layout	3,6,7.T5	5	collapse removes a flex line's item (6) and a table row or column (7.T5); hidden still lays out
+property	display	layout	3,6,7.T1	-	flex and grid (6); tables (7.T1)
 property	bookmark-label	none	-	-	document outline for an output format; no geometry
 property	bookmark-level	none	-	-	document outline for an output format; no geometry
 property	bookmark-state	none	-	-	document outline for an output format; no geometry
-property	string-set	layout	7	-	running strings of paged media
+property	string-set	layout	7.P3	-	running strings of paged media
 property	z-index	layout	4	5
-property	page-break-after	layout	7	-
-property	page-break-before	layout	7	-
-property	page-break-inside	layout	7	-
+property	page-break-after	layout	7.P1	-
+property	page-break-before	layout	7.P1	-
+property	page-break-inside	layout	7.P1	-
 property	alignment-baseline	layout	3	-	the baseline model: a box aligned by its baseline of the kind named, from layout-inline's baseline tables
 property	dominant-baseline	layout	3	-	the baseline model: each box's dominant baseline, from layout-inline's baseline tables
 property	baseline-shift	layout	3	-	the baseline model: a shift after the alignment, given to layout-inline as a length
@@ -233,8 +234,8 @@ property	text-emphasis-position	inline	3	5
 property	text-emphasis-skip	inline	3	5
 property	text-emphasis-color	paint	-	5
 property	text-overflow	layout	1b,3	5	layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a transformed atomic inline on a marked line is judged by where it is seen (3); drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's
-property	continue	layout	3,7	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7); leaving out what a clamp point suppresses is layout-paint's
-property	max-lines	layout	3,7	-	the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7)
+property	continue	layout	3,7.R1	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1); leaving out what a clamp point suppresses is layout-paint's
+property	max-lines	layout	3,7.R1	-	the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7.R1)
 property	block-ellipsis	layout	3	5	layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's
 property	backface-visibility	layout	4	5b	hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's
 property	scrollbar-gutter	layout	3	5	the thickness comes from the caller's environment
@@ -264,7 +265,7 @@ property	object-position	paint	-	5	it places the image inside the content box la
 property	image-orientation	layout	3	5	it swaps the natural width and height of a quarter-turned image
 property	image-resolution	layout	3	5	it scales the natural size
 property	object-view-box	layout	3	5	it changes the natural size
-property	empty-cells	paint	-	7
+property	empty-cells	paint	-	7.PT2
 property	math-depth	none	-	-	it changes the computed font-size, which is markup's
 property	text-rendering	paint	-	5	a rendering hint: the shaper is not given it, and layout-paint's rasterizer may read it
 property	pointer-events	none	-	-	hit testing is the caller's
@@ -286,12 +287,23 @@ property	box-shadow-spread	paint	-	5b	shadows are effects
 property	border-shape	paint	-	5b	a border drawn along a shape
 property	text-shadow	paint	-	5b	shadows are effects
 property	backdrop-filter	layout	4	5b	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
-property	position	layout	4,7	5	paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms; `running()` takes a box to a page margin, which is pagination's (7)
+property	position	layout	4,7.P3	5	paint order puts positioned boxes in their own layers; fixed and sticky offsets are scene transforms; `running()` takes a box to a page margin, which is pagination's (7.P3)
 property	position-visibility	layout	4	5	a hidden anchored box is laid out and not drawn
 property	overlay	layout	4	5	the top layer is painted above the document
 property	list-style-image	layout	3	5	the marker image is drawn
 property	content	layout	3	5	images in generated content are drawn
 property	font-palette	paint	-	5	color glyphs are drawn in the chosen palette; a palette changes no advance
-property	border-collapse	layout	7	7	collapsed borders are resolved by layout and drawn by layout-paint
+property	border-collapse	layout	7.T4	7.PT2	collapsed borders are resolved by layout and drawn by layout-paint
 property	accent-color	paint	-	5	passed to the caller's drawing of a native form control
 property	color-scheme	paint	-	5	the used color scheme of what the user agent draws: scrollbars, form controls, the canvas
+property	float	layout	7.F2,7.F3	-	block-level floats (7.F2) and floats in text (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4)
+property	clear	layout	7.F2,7.F3	-	clearance of a block (7.F2) and of a br (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4)
+property	break-inside	layout	7.B3	-
+property	margin-break	layout	7.B3	-
+property	orphans	layout	7.B2	-
+property	widows	layout	7.B2	-
+property	caption-side	layout	7.T5	-
+property	column-span	layout	7.M3	-	an integer is multi-column level 2's (7.M4)
+property	column-height	layout	7.M4	-
+property	column-wrap	layout	7.M4	-
+property	column-fill	layout	7.M1,7.M2	-	auto (7.M1); balance and balance-all (7.M2)

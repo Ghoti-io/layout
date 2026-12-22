@@ -300,7 +300,7 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
   }
   *ok = false;
   if (!glay__is_keyword(gmark_css_computed_root(c->fl_style, c->inl.p.float_), "none") &&
-      (r = glay__gen_refuse(c, node, c->fl_pseudo, "::first-letter: float", "7", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, node, c->fl_pseudo, "::first-letter: float", "7.F5", error)) != GLAY_OK) {
     return r;
   }
   if ((r = glay__inline_check_initial_letter(&c->inl, c->fl_style, glay__gen_inline_refuse, &ir, error)) != GLAY_OK) {
@@ -354,7 +354,7 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const Place
     ir.pseudo = np;
     if ((r = glay__gen_inline_element(c, nn, np, in, NULL, place, &ok, error)) != GLAY_OK ||
         (ok && !glay__is_keyword(gmark_css_computed_root(in, c->inl.p.float_), "none") &&
-            (r = glay__gen_refuse(c, nn, np, "::first-letter: float", "7", error)) != GLAY_OK) ||
+            (r = glay__gen_refuse(c, nn, np, "::first-letter: float", "7.F5", error)) != GLAY_OK) ||
         (ok && (r = glay__inline_check_initial_letter(&c->inl, in, glay__gen_inline_refuse, &ir, error)) != GLAY_OK)) {
       gmark_css_computed_free(in);
       glay__gen_fl_cancel(c);

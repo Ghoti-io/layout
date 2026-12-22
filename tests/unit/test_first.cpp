@@ -1110,7 +1110,7 @@ TEST(FirstLetter, InGeneratedContent) {
 TEST(FirstLetter, Refusals) {
   refusals({
       {"<div id=a>X</div>", "#a::first-letter{color:red}", nullptr},
-      {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7)"},
+      {"<div id=a>XX</div>", "#a::first-letter{float:left}", "::first-letter: float (7.F5)"},
       {"<div id=a>XX</div>", "#a::before{content:'Y'} #a::first-letter{font-size:30px}", nullptr}, // InGeneratedContent
       {"<div id=a>  XX</div>", "#a{white-space:pre} #a::first-letter{font-size:30px}", nullptr}, // AfterPreservedWhiteSpace
       {"<div id=a>(<b>X</b></div>", "#a::first-letter{font-size:30px}", nullptr}, // PunctuationBeforeALetterInAnotherBox
