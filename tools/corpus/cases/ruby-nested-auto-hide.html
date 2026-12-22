@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-nested-auto-hide</title>
+<meta name="spec" content="css-ruby-1 2.4">
+<meta name="assert" content="An annotation is hidden where it has the exact same text content as its base, and the text of an annotation nested in the base is content of the base, shown or not: an annotation with the text of the nested ruby's base alone is shown.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/80px Ahem; }
+rt { font-size: 10px; line-height: 1; }
+</style>
+<div id="a">Y<ruby id="r1"><ruby>XXX<rt id="n1">pp</rt></ruby><rt id="t1">XXX</rt></ruby>Y</div><div id="b">Y<ruby id="r2"><ruby>XXX<rt id="n2" style="visibility: hidden">pp</rt></ruby><rt id="t2">XXX</rt></ruby>Y</div><div id="c">Y<ruby id="r3">XXX<rt style="font-size: 20px"><ruby id="i3">XXX<rt>pp</rt></ruby></rt></ruby>Y</div><div id="z">X</div>

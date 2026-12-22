@@ -2243,6 +2243,41 @@ TEST(Ruby, ARubyNestedInALaterMergedNestedAnnotation) {
   EXPECT_EQ(l.rects[p.el("#m")], std::vector<Rect>{R(110, 0, 10, 10)});
 }
 
+// CSS Ruby 1, "Hiding Annotations": an annotation is hidden where it "has the exact same text content as its base". The text of
+// an annotation nested in either is content of it, whether it is seen or not; what has no box is not.
+TEST(Ruby, TheTextOfANestedAnnotationIsContentOfWhatItIsIn) {
+  struct Row {
+    const char * base, * annotation;
+    bool shown;
+  } rows[] = {
+      {"XXX", "XXX", false},
+      {"<ruby>XXX<rt>pp</rt></ruby>", "XXX", true},
+      {"<ruby>XX<rt>X</rt></ruby>", "XXX", false},
+      {"<ruby>XX<rt>X</rt></ruby>", "XX", true},
+      {"<ruby>XXX<rt></rt></ruby>", "XXX", false},
+      {"<ruby>XXX<rt> </rt></ruby>", "XXX", true},
+      {"<ruby>XXX<rt style='visibility:collapse'>pp</rt></ruby>", "XXX", true},
+      {"<ruby>XXX<rt style='visibility:hidden'>pp</rt></ruby>", "XXX", true},
+      {"<ruby>XXX<rt style='display:none'>pp</rt></ruby>", "XXX", false},
+      {"<ruby>XXX<rt>XXX</rt></ruby>", "XXX", true},
+      {"<ruby>XXX<rt>p<b>p</b></rt></ruby>", "XXX", true},
+      {"XXX", "<ruby>XXX<rt>pp</rt></ruby>", true},
+      {"<ruby>XXX<rt>pp</rt></ruby>", "<ruby>XXX<rt>pp</rt></ruby>", false},
+      {"<ruby>XXX<rt>pp</rt></ruby>", "<ruby>XXX<rt>pq</rt></ruby>", true},
+      {"XX<span style='visibility:hidden'>X</span>", "XXX", false},
+      {"XXX<span style='visibility:hidden'>X</span>", "XXX", true},
+      {"XXX<span style='display:none'>X</span>", "XXX", false},
+  };
+  for (const Row & row : rows) {
+    Page p((std::string("<p id=p><ruby id=r>") + row.base + "<rt id=t>" + row.annotation + "</rt></ruby></p>").c_str(),
+        "body{margin:0;font:20px/60px Ahem}rt{font-size:10px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.rects.count(p.el("#t")) != 0, row.shown) << row.base << " / " << row.annotation;
+  }
+}
+
 // An annotation that is not divided (it does not wrap, or its base is on one line) keeps the boxes of a ruby nested in
 // it where the text is.
 TEST(Ruby, ANestedRubyInAnAnnotationThatIsNotDivided) {

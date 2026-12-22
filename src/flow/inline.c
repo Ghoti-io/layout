@@ -2166,7 +2166,8 @@ typedef struct RubyAnn {
   size_t base_elem, base_anon;  /* its base's box (ruby_collect()): Elem, or anonymous box; SIZE_MAX none */
   const GMARK_CSS_Computed_Style * parent_style; /* its annotation container's (an anonymous one's: the ruby's) */
   GLAYINLINE_RubyOverhang overhang;
-  bool hidden;                  /* `visibility: collapse` (CSS Ruby 1, 2.4) */
+  bool hidden;                  /* `visibility: collapse` (CSS Ruby 1, 2.4), or its text is its base's (ruby_same_text()) */
+  bool own_text;                /* its text is not its base's, whatever layout-inline finds (ruby_same_text()) */
   bool white_space;             /* inter-annotation white space (GLAY_RubyAnnotation::white_space) */
   bool emphasis;                /* emphasis marks over some of its text (its spans' styles'), its last children in
                                    layout-inline */
@@ -3399,6 +3400,84 @@ static GLAY_Result set_columns(Holder * h, const RubyAnn * a, const size_t * at,
   return GLAY_OK;
 }
 
+/* The text of the sibling boxes `first` to `last` and what is in them, in tree order, a nested ruby's annotations included,
+   added to `text` (NULL: only counted) at `*length`: not what `display: none` leaves out, which has no box, nor an
+   out-of-flow box's. `*nested` is set where some of it is a nested annotation's. */
+static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char * text, size_t * length, bool * nested) {
+  const GLAY_Box * b = first, * in = NULL; /* the outermost nested annotation or annotation container `b` is in */
+  while (b) {
+    const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+    bool run = glay_box_text_source(b, NULL, NULL) || glay_box_anonymous(b); /* its style is its parent's */
+    GLAY_Position position = s && !run ? glay__position(env->flow, s) : GLAY_POSITION_STATIC;
+    const GLAY_Box * next = NULL;
+    if (position != GLAY_POSITION_ABSOLUTE && position != GLAY_POSITION_FIXED) {
+      GLAY_RubyRole role = glay__ruby_role(env, b);
+      size_t n = 0;
+      const char * t = glay_box_text(b, &n);
+      if (!in && (role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER)) {
+        in = b;
+      }
+      if (t && n) {
+        if (text) {
+          memcpy(text + *length, t, n);
+        }
+        *length += n;
+        *nested = *nested || in;
+      }
+      next = glay_box_first_child(b);
+    }
+    while (!next) {
+      if (b == in) {
+        in = NULL;
+      }
+      if (b == last) {
+        return;
+      }
+      if (!(next = glay_box_next_sibling(b)) && !(b = glay_box_parent(b))) {
+        return;
+      }
+    }
+    b = next;
+  }
+}
+
+/* Whether annotation `a` has "the exact same text content as its base" (CSS Ruby 1, "Hiding Annotations") where either
+   holds the text of a nested ruby's annotation (`*nested`), which layout-inline, given the bases' text alone, does not
+   see. The section does not say whether that text is content of what it is nested in; it is, as in the DOM. */
+static GLAY_Result ruby_same_text(const GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a, bool * nested,
+    bool * same, GLAY_Error * error) {
+  char * text[2] = {NULL, NULL};
+  size_t length[2] = {0, 0};
+  GLAY_Result r = GLAY_OK;
+  *nested = *same = false;
+  for (int pass = 0; pass < 2; pass++) {
+    length[0] = length[1] = 0;
+    for (size_t j = a->base_first; !a->empty && j <= a->base_last && j < plan->base_count; j++) {
+      const GLAY_RubyBase * base = &plan->bases[j];
+      if (base->first) {
+        ruby_text(env, base->first, base->kind == GLAY_RUBY_BASE_BOX || !base->last ? base->first : base->last, text[0], &length[0], nested);
+      }
+    }
+    if (a->first) {
+      ruby_text(env, a->first, a->last ? a->last : a->first, text[1], &length[1], nested);
+    }
+    if (pass || !*nested || length[0] != length[1]) {
+      break;
+    }
+    for (int i = 0; i < 2; i++) {
+      if (!(text[i] = (char *)env->a->calloc_fn(env->a->ctx, length[i], 1))) {
+        r = fail(error, GLAY_ERR_OOM, "Out of memory comparing a ruby's texts", NULL);
+        goto done;
+      }
+    }
+  }
+  *same = *nested && text[0] && text[1] && memcmp(text[0], text[1], length[0]) == 0;
+done:
+  env->a->free_fn(env->a->ctx, text[0]);
+  env->a->free_fn(env->a->ctx, text[1]);
+  return r;
+}
+
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
 static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
@@ -3440,7 +3519,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       GLAYINLINE_AnnotationPosition pos = GLAYINLINE_ANNOTATION_OVER;
       GLAYINLINE_AnnotationAlign align, balign;
       GLAYINLINE_RubyOverhang overhang = GLAYINLINE_RUBY_OVERHANG_NONE; /* set by read_ruby_level(), which GCC cannot always see */
-      bool merges = false, merge_auto = false, hidden = false, emphasis = false;
+      bool merges = false, merge_auto = false, hidden = false, own_text = false, emphasis = false;
       double asize = 0, nested = 0;
       if (!a || a->segment != seg || a->level != level) {
         /* A level ends: its room on its side. */
@@ -3479,6 +3558,14 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         /* CSS Ruby 1, 2.4: "If an annotation has 'visibility: collapse', it is hidden", as is one whose text is its
            base's, which layout-inline finds itself (auto-hidden). */
         hidden = glay__is_keyword(vis, "collapse");
+        if (!a->white_space) {
+          bool nested_text = false, same = false;
+          if ((r = ruby_same_text(env, plan, a, &nested_text, &same, error)) != GLAY_OK) {
+            goto deliver;
+          }
+          hidden = hidden || (nested_text && same);
+          own_text = nested_text && !same;
+        }
         /* "When the computed value of 'ruby-merge' on the annotation container is 'merge', hiding is disabled" (2.4);
            under `auto` it is left enabled, as recommended where the layout is like `separate`'s. */
         hidden = hidden && !(merges && !merge_auto);
@@ -3551,6 +3638,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         o->merge_auto = merges && merge_auto;
         o->overhang = overhang;
         o->hidden = hidden;
+        o->own_text = own_text;
         o->white_space = a->white_space;
         o->emphasis = emphasis;
         o->text = held.text;
@@ -8711,6 +8799,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   x->merge_auto = a->merge_auto;
   x->overhang = a->overhang;
   x->hidden = a->hidden;
+  x->own_text = a->own_text;
   x->white_space = a->white_space;
   /* Not broken across lines (ruby_make()), but where a forced line break in its bases breaks it: then layout-inline
      divides it at the soft wrap opportunity in it nearest each piece's share of the bases, or keeps it whole on the first

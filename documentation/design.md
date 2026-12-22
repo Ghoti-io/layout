@@ -2124,7 +2124,8 @@ An empty annotation spans its column as any annotation does ("Each ruby base
 and ruby annotation is then sized to exactly span its column(s)"), takes no
 room along the line, and takes its level across it. A hidden annotation (2.4:
 `visibility: collapse`, and one whose text is its base's, which layout-inline
-finds itself) "has no impact on layout other than to separate adjacent
+finds itself but where a ruby nested in either has an annotation: its text is
+content of the base or annotation it is in, by which layout compares the two) "has no impact on layout other than to separate adjacent
 sequences of ruby annotation boxes": it takes no room along or across the line,
 its base is laid out as plain text, and it has no fragment. Both pinned
 browsers keep its level's room across the line, against that text; Chromium
