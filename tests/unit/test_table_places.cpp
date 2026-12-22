@@ -57,6 +57,9 @@ TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet
 // Tables as grid items, in fixed and automatic tracks, aligned, collapsed and across the grid's writing mode.
 TEST(TablePlaces, GridItems) { compare_file("tests/data/tables/grid.txt", kSheet, false, 590); }
 
+// Content that does not fit its cell, whose rows are collapsed.
+TEST(TablePlaces, ContentThatDoesNotFit) { compare_file("tests/data/tables/unfit.txt", kSheet, false, 32); }
+
 // Tables in documents in quirks mode (the sheets begin with `/*quirks*/`).
 TEST(TablePlaces, Quirks) { compare_file("tests/data/tables/quirks.txt", kSheet, false, 345); }
 
