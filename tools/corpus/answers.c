@@ -1387,6 +1387,17 @@ static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element,
     *is_replaced = true;
     return GLAY_OK;
   }
+  if (g_wpt_root && ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && strcmp(gmark_tree_element_local_name(element), "video") == 0 &&
+      !gmark_tree_element_get_attribute(element, NULL, "src", &src) &&
+      !gmark_tree_element_get_attribute(element, NULL, "poster", &src) && !gmark_tree_node_first_child(element)) {
+    /* HTML, "The video element": with neither a resource nor a poster frame it has no natural size and no ratio. */
+    memset(&m, 0, sizeof m);
+    m.version = 1;
+    m.size = out->size < sizeof m ? out->size : sizeof m;
+    memcpy(out, &m, m.size);
+    *is_replaced = true;
+    return GLAY_OK;
+  }
   if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0 || strcmp(gmark_tree_element_local_name(element), "img") != 0 ||
       !gmark_tree_element_get_attribute(element, NULL, "src", &src) || !measure_image(src.value, src.value_length, &m)) {
     return GLAY_OK;
