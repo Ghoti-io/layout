@@ -560,6 +560,23 @@ static const GLAY_Box * containing_block(const GLAY_OofSolve * s, const GLAY_Box
   return fixed ? NULL : root;
 }
 
+/* Whether containing block `cb` (NULL: the viewport) is the containing block of `box`, or is an inline box that `box`, a box
+   in the flow, broke in parts: what is in such a block is in the inline box too. */
+static bool contained_in(const GLAY_OofSolve * s, const GLAY_Box * box, const GLAY_Box * cb) {
+  const GLAY_Box * own = containing_block(s, box);
+  if (own == cb || (own && cb && same_box(own, cb))) {
+    return true;
+  }
+  if (cb && glay_box_mode(cb) == s->inline_mode && !absolutely_positioned(s, box)) {
+    for (const GLAY_Box * split = glay__box_split_in(box); split; split = glay_box_parent(split)) {
+      if (same_box(split, cb)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /* "laid out strictly before" (CSS Anchor Positioning 1, "acceptable anchor element"): the box itself, or a box that is
    its containing block or further up, has `query`'s containing block and is not after it. */
 static bool laid_out_before(const GLAY_OofSolve * s, const GLAY_Box * anchor, const GLAY_Box * query) {
@@ -578,7 +595,7 @@ static bool laid_out_before(const GLAY_OofSolve * s, const GLAY_Box * anchor, co
     }
   }
   for (const GLAY_Box * x = anchor; x; x = containing_block(s, x)) {
-    if (containing_block(s, x) == cb) {
+    if (contained_in(s, x, cb)) {
       uint32_t mine = top_of(x), theirs = top_of(query);
       if (mine != theirs) {
         return mine < theirs;

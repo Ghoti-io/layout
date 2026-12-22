@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>anchor-split-inline</title><meta name="spec" content="css-anchor-position-1 #determining"><meta name="assert" content="The containing block is an inline box that a block broke, and the anchor is in that block."><link rel="stylesheet" href="/fonts/ahem.css"><style>html,body{margin:0}body{font:20px/20px Ahem}
+.t{position:absolute;left:anchor(left,3px);top:anchor(top,3px);width:7px;height:7px}.r{position:relative}.w{height:100px;width:300px}</style>
+<div class=w>XX<span class=r>X<div style="width:50px">X<b style="anchor-name:--blk">X</b></div>X<i class=t id=blk style="position-anchor:--blk"></i></span>X</div>
+<div class=w>XX<span class=r>X<b style="anchor-name:--first">X</b><div>X</div>X<i class=t id=first style="position-anchor:--first"></i></span>X</div>
+<div class=w>XX<span class=r>X<i class=t id=before style="position-anchor:--before"></i><div>X<b style="anchor-name:--before">X</b></div>X</span>X</div>
+<div class=w>XX<span class=r>X<u><div><div style="padding-left:9px"><b style="anchor-name:--nest">X</b></div></div></u>X<i class=t id=nest style="position-anchor:--nest"></i></span>X</div>
+<div class=w>XX<span class=r>X<div>X<b style="anchor-name:--inblk">X</b><i class=t id=inblk style="position-anchor:--inblk"></i></div>X</span>X</div>
+<div class=w>XX<span class=r>X<div>X<b style="position:absolute;left:44px;top:30px;anchor-name:--absb">X</b></div>X<i class=t id=absb style="position-anchor:--absb"></i></span>X</div>
+<div class=w>XX<span class=r>X<i class=t id=absa style="position-anchor:--absa"></i><div>X<b style="position:absolute;left:44px;top:30px;anchor-name:--absa">X</b></div>X</span>X</div>
+<div class=w>X<b style="anchor-name:--out">X</b><span class=r>X<div>X</div>X<i class=t id=out style="position-anchor:--out"></i></span>X</div>
+<div class=w><span class=r>X<div>X<b style="anchor-name:--sib">X</b></div>X</span><span class=r><i class=t id=sib style="position-anchor:--sib"></i>X</span></div>
