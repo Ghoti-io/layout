@@ -1620,7 +1620,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (r != GLAY_OK) {
     return r;
   }
-  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, &floats, error)) != GLAY_OK) {
+  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, error)) != GLAY_OK) {
     return r;
   }
   bool in_order = true; /* as they mostly are, which one pass over neighbors tells */
@@ -1630,8 +1630,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (!in_order) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
   }
-  if ((r = glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size, error)) != GLAY_OK || l->floats.stopped) {
-    return r;
+  glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size);
+  if (l->floats.stopped) {
+    return GLAY_OK;
   }
   if (io.has_line_room) {
     line_room_take(l, io.line_room);

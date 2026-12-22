@@ -366,7 +366,7 @@ TEST(Marker, InsideMarkerIsAnInitialLetter) {
   EXPECT_EQ(l.at(p.el("#u")), R(100, 100, 40, 20));
   EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_MARKER), R(0, 120, 45, 45));
   EXPECT_EQ(l.at(p.el("#v")), R(45, 120, 40, 20));
-  EXPECT_EQ(l.at(p.el("#c")).h, px(45));
+  EXPECT_EQ(l.at(p.el("#c")).h, px(20)); // its line: the letter goes on beside what is after the item
 }
 
 // An inline list item's marker is inside whatever list-style-position says (CSS Lists 3, 3.5).

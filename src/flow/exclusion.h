@@ -124,6 +124,9 @@ GLAY_Unit glay__exclusions_fit(const GLAY_ExclusionSpace * space, const GLAY_Exc
 /** The lowest outer bottom of the floats on `sides` (GLAY_EXCLUSION_SIDE_*): what `clear` clears; glay_unit_min() for none. */
 GLAY_Unit glay__exclusions_end(const GLAY_ExclusionSpace * space, unsigned sides);
 
+/** The same of the initial letters on `sides` (GLAY_Exclusion::letter), which are no floats. */
+GLAY_Unit glay__exclusions_letters_end(const GLAY_ExclusionSpace * space, unsigned sides);
+
 /** The lowest outer top of any float, which no later float may be above (CSS 2 §9.5.1, rule 5); glay_unit_min() for none. */
 GLAY_Unit glay__exclusions_last_top(const GLAY_ExclusionSpace * space);
 

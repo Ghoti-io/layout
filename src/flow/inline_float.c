@@ -38,6 +38,7 @@
 #include "float_internal.h"
 #include "inline_internal.h"
 #include "paragraph_internal.h"
+#include "shape_outside.h"
 
 #include <math.h>
 #include <string.h>
@@ -58,16 +59,6 @@ static double in_flow(const LineFloats * f, GLAY_Unit at) {
 
 static GLAY_Unit content_end(const LineFloats * f) {
   return glay_unit_add(f->io->content.offset.inline_offset, f->io->content.size.inline_size, f->clamped);
-}
-
-bool glay__inline_floats_reach(const GLAY_InlineFloats * io, GLAY_Unit size, bool * clamped) {
-  GLAY_ExclusionRoom room;
-  if (!io->before) {
-    return false;
-  }
-  glay__exclusions_line_room(io->before, io->content.offset.block_offset, size, &room, NULL);
-  return glay_unit_cmp(room.start, io->content.offset.inline_offset) > 0 ||
-         glay_unit_cmp(room.end, glay_unit_add(io->content.offset.inline_offset, io->content.size.inline_size, clamped)) < 0;
 }
 
 /* The breaks of `p` with `clear` on them, in the order of the text. */
@@ -188,8 +179,14 @@ void glay__inline_floats_free(LineFloats * f) {
 /* What a place a line is tried in counts for in `max_shape_steps`, beyond the search for it: the line is broken there again. */
 #define LOWER_COST 64
 
-GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double * next_top) {
+/* The side of the context the paragraph's lines start at, where its initial letter is. */
+static GLAY_ExclusionSide letter_side(const LineFloats * f) {
+  return f->letter_rtl == (f->far != f->io->frame.mirrored) ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
+}
+
+GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double taken, double * next_top) {
   GLAY_LogicalSize line = {glay_unit_zero(), glay_unit_zero()};
+  GLAY_LogicalRect content = f->io->content;
   GLAY_Unit from = in_context(f, top), next;
   size_t steps = 0;
   bool found;
@@ -200,7 +197,16 @@ GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double h
     *f->clamped = true;
   }
   f->io->reads = true;
-  found = glay__exclusions_line_fit(f->space, from, &f->io->content, line,
+  if (taken > 0) {
+    /* What the letter takes is no room either. */
+    GLAY_Unit by = glay_unit_zero();
+    (void)glay_unit_from_measure(taken, &by, f->clamped);
+    content.size.inline_size = glay_unit_sub(content.size.inline_size, by, f->clamped);
+    if (letter_side(f) == GLAY_EXCLUSION_INLINE_START) {
+      content.offset.inline_offset = glay_unit_add(content.offset.inline_offset, by, f->clamped);
+    }
+  }
+  found = glay__exclusions_line_fit(f->space, from, &content, line,
       (size_t)(f->io->shape_steps < f->io->limits->max_shape_steps ? f->io->limits->max_shape_steps - f->io->shape_steps : 0), &next, &steps);
   f->io->steps += steps;
   f->io->shape_steps += steps + LOWER_COST;
@@ -261,13 +267,152 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   return cross;
 }
 
-static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_FlowEvent * beside, bool * placed) {
-  const GLAY_InlineFloat * fl = &f->io->floats[i];
+bool glay__inline_floats_letter_room(LineFloats * f, double top, double height, double * start, double * width, double * below) {
+  const Letter * L = f->letter;
+  const double full = glay_unit_to_px(f->io->content.size.inline_size);
+  const bool at_start = letter_side(f) == GLAY_EXCLUSION_INLINE_START;
+  GLAY_Unit from = f->io->content.offset.inline_offset, to = content_end(f), y, size = glay_unit_zero(), wide = glay_unit_zero();
+  GLAY_ExclusionFit fit;
+  GLAY_ExclusionRoom room;
+  double at, lo, hi;
+  if (!glay_unit_from_measure(L->bottom - L->top, &size, f->clamped) || !glay_unit_from_measure(L->advance + f->text_indent, &wide, f->clamped)) {
+    *f->clamped = true;
+  }
+  fit.side = letter_side(f);
+  fit.top = in_context(f, top + L->top);
+  fit.inline_start = from;
+  fit.inline_end = to;
+  fit.size.inline_size = wide;
+  fit.size.block_size = size;
+  y = glay__exclusions_fit(f->space, &fit, &f->io->steps);
+  f->letter_ended = false;
+  f->letter_top = top;
+  f->letter_at = 0;
+  if (glay_unit_cmp(y, fit.top) > 0) {
+    f->io->reads = true;
+    *below = top + glay_unit_to_px(glay_unit_sub(y, fit.top, f->clamped));
+    return false;
+  }
+  glay__inline_floats_room(f, top, height, start, width, below);
+  glay__exclusions_room(f->space, fit.top, size, &room, &f->io->steps);
+  lo = *start;
+  hi = *start + *width;
+  /* The line starts where the letter does: beside every float along the letter's height, and beside their margin boxes. */
+  at = f->letter_rtl ? full - hi : lo;
+  if (at_start ? glay_unit_cmp(room.start, from) > 0 : glay_unit_cmp(room.end, to) < 0) {
+    double past = glay_unit_to_px(at_start ? glay_unit_sub(room.start, from, f->clamped) : glay_unit_sub(to, room.end, f->clamped));
+    f->io->reads = true;
+    at = past > at ? past : at;
+  }
+  f->letter_at = at;
+  lo = f->letter_rtl ? lo : at;
+  hi = f->letter_rtl ? full - at : hi;
+  *start = lo;
+  *width = hi > lo ? hi - lo : 0;
+  return true;
+}
+
+/* The letter's margin box in the context, and with `outline` what its glyphs' outline or its `shape-outside` leaves of it for the
+   lines of the blocks after it. */
+static GLAY_Result letter_exclusion(const LineFloats * f, bool outline, GLAY_Exclusion * x, GLAY_Error * error) {
+  /* Bands the outline is read in: a CSS px each, as lines beside a shape are placed by, and more for a very tall letter. */
+  enum { BANDS = 4096 };
+  const Letter * L = f->letter;
+  const GLAY_Exclusion * shape = L->shape ? glay_exclusions_at(L->shape, 0) : NULL;
+  const double high = L->bottom - L->top;
+  Letter box = *L;
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result lr;
+  GLAY_Unit at = glay_unit_zero(), top = glay_unit_zero(), bottom = glay_unit_zero();
+  double width = 0;
+  memset(x, 0, sizeof *x);
+  memset(&ie, 0, sizeof ie);
+  x->letter = true;
+  x->side = letter_side(f);
+  if (L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL || L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_FIRST) {
+    box.wrap.wrap = GLAYINLINE_INITIAL_LETTER_WRAP_NONE;
+  }
+  if (!(high > 0)) {
+    return GLAY_OK; /* (it reaches no line) */
+  }
+  if ((lr = glay__inline_letter_exclusion(&box, L->top, high, false, &width, &ie)) != GLAYINLINE_OK) {
+    return glay__inline_to_glay(lr, &ie, error);
+  }
+  if (!glay_unit_from_measure(width, &x->rect.size.inline_size, f->clamped) || !glay_unit_from_measure(f->letter_at + f->letter_indent, &at, f->clamped) ||
+      !glay_unit_from_measure(f->letter_top + L->top - f->lift, &top, f->clamped) ||
+      !glay_unit_from_measure(f->letter_top + L->bottom - f->lift, &bottom, f->clamped)) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter as not a number", "layout-inline");
+  }
+  if (shape && L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
+    /* (`shape` is where the letter is in a line that starts at 0, its area with it.) */
+    x->rect.size.inline_size = shape->rect.size.inline_size;
+    at = glay_unit_add(at,
+        L->shape_right ? glay_unit_neg(glay_unit_add(shape->rect.offset.inline_offset, shape->rect.size.inline_size, f->clamped))
+                       : shape->rect.offset.inline_offset,
+        f->clamped);
+  }
+  x->rect.offset.inline_offset = x->side == GLAY_EXCLUSION_INLINE_START
+      ? glay_unit_add(f->io->content.offset.inline_offset, at, f->clamped)
+      : glay_unit_sub(glay_unit_sub(content_end(f), at, f->clamped), x->rect.size.inline_size, f->clamped);
+  x->rect.offset.block_offset = glay_unit_add(f->io->content.offset.block_offset, top, f->clamped);
+  x->rect.size.block_size = glay_unit_sub(bottom, top, f->clamped);
+  if (!outline || !glay__inline_letter_varies(L)) {
+    return GLAY_OK;
+  }
+  if (shape) {
+    x->shape = glay__shape_ref(shape->shape);
+    return GLAY_OK;
+  }
+  const size_t count = high >= BANDS ? BANDS : (size_t)ceil(high);
+  double * reach = (double *)f->a->calloc_fn(f->a->ctx, count, sizeof *reach);
+  GLAY_Result r = GLAY_OK;
+  if (!reach) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory reading an initial letter's outline", NULL);
+  }
+  for (size_t i = 0; i < count && r == GLAY_OK; i++) {
+    if ((lr = glay__inline_letter_exclusion(L, L->top + high * (double)i / (double)count, high / (double)count, false, &reach[i], &ie)) !=
+        GLAYINLINE_OK) {
+      r = glay__inline_to_glay(lr, &ie, error);
+    }
+    reach[i] = reach[i] < 0 ? 0 : reach[i] > width ? width : reach[i];
+  }
+  if (r == GLAY_OK) {
+    r = glay__shape_create_bands(f->a, width, high, reach, count, x->side == GLAY_EXCLUSION_INLINE_END, &x->shape, error);
+  }
+  f->a->free_fn(f->a->ctx, reach);
+  return r;
+}
+
+GLAY_Result glay__inline_floats_letter(LineFloats * f, GLAY_Error * error) {
   GLAY_ExclusionSpace * after = NULL;
+  GLAY_Exclusion x;
+  GLAY_Result r = letter_exclusion(f, true, &x, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  r = glay__float_add(f->io->limits, f->a, f->space, &x, &after, error);
+  glay__shape_unref(x.shape);
+  if (r == GLAY_OK) {
+    glay_exclusions_unref(f->io->after); /* (the floats alone: glay__inline_floats_emit()) */
+    f->io->after = after;
+    f->io->reads = true;
+  }
+  return r;
+}
+
+/* Float `i`, met at `top`: `beside` what is on its line, or (NULL) with nothing before it; or `under` that line. */
+static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_FlowEvent * beside, bool under, bool * placed) {
+  GLAY_ExclusionSpace * with = NULL;
+  GLAY_ExclusionSpace * after = NULL;
+  const GLAY_InlineFloat * fl = &f->io->floats[i];
   GLAY_FloatPlace p;
   GLAY_Exclusion put;
   GLAY_Unit above;
   GLAY_Result r;
+  if (f->letter && !f->letter_ended && !under && f->letter->top < 0) {
+    /* The line a raised initial letter is in begins at the letter's margin box, and a float on it there too. */
+    top += f->letter->top;
+  }
   memset(&p, 0, sizeof p);
   p.side = fl->side;
   p.clear = fl->clear;
@@ -280,7 +425,16 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   p.inline_end = content_end(f);
   p.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, f->flow), &fl->margins, f->clamped);
   p.mirrored = f->io->frame.mirrored;
-  glay__float_position(f->space, &p, &put, &f->io->steps, f->clamped);
+  if (f->letter && (f->letter_ended || under)) {
+    /* It is below the initial letter's own line: "that float must clear the initial letter" (CSS Inline 3, "Interaction with floats"),
+       or on the other side keep beside it. */
+    GLAY_Exclusion x;
+    if ((r = letter_exclusion(f, false, &x, f->error)) != GLAY_OK || (r = glay__exclusions_add(f->a, f->space, &x, &with, f->error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  glay__float_position(with ? with : f->space, &p, &put, &f->io->steps, f->clamped);
+  glay_exclusions_unref(with);
   put.shape = fl->shape;
   if (beside) {
     /* "If there is not enough horizontal room for the float, it is shifted downward until either it fits or there are no more
@@ -342,19 +496,20 @@ GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEve
   f->io->steps++;
   switch (event->kind) {
     case GLAYINLINE_FLOW_EVENT_MET:
-      r = place(f, event->anchor, event->top, event->leading ? NULL : event, &placed);
+      r = place(f, f->above + event->anchor, event->top, event->leading ? NULL : event, false, &placed);
       answer->placed = placed;
       break;
     case GLAYINLINE_FLOW_EVENT_BELOW:
-      f->under_now = f->under_now < event->anchor ? f->under_now : event->anchor;
-      r = place(f, event->anchor, event->top, NULL, &placed);
+      f->under_now = f->under_now < f->above + event->anchor ? f->under_now : f->above + event->anchor;
+      r = place(f, f->above + event->anchor, event->top, NULL, true, &placed);
       break;
     case GLAYINLINE_FLOW_EVENT_DROPPED:
       f->under_now = SIZE_MAX;
-      take_back(f, event->anchor);
+      take_back(f, f->above + event->anchor);
       break;
     case GLAYINLINE_FLOW_EVENT_LINE_END:
       answer->next_top = line_ended(f, event->end, event->top);
+      f->letter_ended = true;
       break;
   }
   f->failed = r;
@@ -375,7 +530,7 @@ GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim) {
   take_back(f, f->under);
   for (size_t i = f->under; i < end; i++) {
     bool placed = false;
-    GLAY_Result r = place(f, i, f->bottom - trim, NULL, &placed);
+    GLAY_Result r = place(f, i, f->bottom - trim, NULL, true, &placed);
     if (r != GLAY_OK) {
       return r;
     }
@@ -428,5 +583,50 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
     }
   }
   f->io->after = f->space ? glay_exclusions_ref(f->space) : NULL;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error) {
+  take_back(f, 0);
+  while (f->placed < f->above) {
+    bool placed = false;
+    GLAY_Result r = place(f, f->placed, 0, NULL, false, &placed);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (!placed) {
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A float before an initial letter was given no place", NULL);
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error) {
+  GLAY_Result r;
+  GLAY_ExclusionFit fit;
+  GLAY_Unit y;
+  memset(&fit, 0, sizeof fit);
+  *down = 0;
+  /* The floats before the letter are at the top; its lines are as wide as the content box, so "it is shifted ... downward until ... there
+     are no more floats present". */
+  while (f->above < f->io->count && f->anchors[f->above].offset <= from) {
+    f->above++;
+  }
+  if ((r = glay__inline_floats_restart(f, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!glay_unit_from_measure(height, &fit.size.block_size, f->clamped)) {
+    *f->clamped = true;
+  }
+  fit.side = letter_side(f);
+  fit.top = in_context(f, 0);
+  fit.inline_start = f->io->content.offset.inline_offset;
+  fit.inline_end = content_end(f);
+  fit.size.inline_size = f->io->content.size.inline_size;
+  y = glay__exclusions_fit(f->space, &fit, &f->io->steps);
+  if (glay_unit_cmp(y, fit.top) > 0) {
+    f->io->reads = true;
+    *down = glay_unit_to_px(glay_unit_sub(y, fit.top, f->clamped));
+  }
   return GLAY_OK;
 }

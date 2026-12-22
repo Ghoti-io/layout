@@ -665,6 +665,7 @@ typedef struct LineFloats {
   GLAYINLINE_FlowAnchor * anchors; /* where the text meets its own */
   LineFloat * places;
   size_t placed;                   /* how many of its own have a place: the first ones */
+  size_t above;                    /* how many are above the lines, before a multi-line initial letter: layout-inline is not told of them */
   BreakClear * clears;             /* in the order of the text */
   size_t clear_count;
   double lift;
@@ -685,6 +686,11 @@ typedef struct LineFloats {
   /* The byte a line starts at that is not moved down either: the block overflow ellipsis's (glay__inline_ellipsis_make());
      SIZE_MAX: none. And the byte the lines start at. */
   size_t hold, start;
+  /* The paragraph's initial letter (NULL: none), which floats and lines keep clear of below its first line. `letter_rtl`: it starts its
+     line at the far side. Of that line: whether it has ended, its top, and how far the floats beside it moved its start. */
+  const Letter * letter;
+  bool letter_rtl, letter_ended;
+  double letter_top, letter_at, letter_indent, text_indent;
 } LineFloats;
 
 /** The line boxes a paragraph is laid into: the content box's inline size, less what floats take of it, or an initial
@@ -693,6 +699,8 @@ typedef struct LineFloats {
 typedef struct Room {
   double width;
   const Letter * letter; /* NULL: none */
+  double text_indent;    /* the first line's, with a letter */
+  double letter_indent;  /* how far that and the line's alignment move the letter in from the line's start */
   LineFloats * floats;   /* NULL: none, nor any break that clears */
   double first_top;
   bool started; /* the first line box has been asked for, and `first_top` is its top as layout-inline holds it */
@@ -980,9 +988,6 @@ GLAY_Result glay__inline_paragraphs_make(GLAY_InlineEnv * env, const GLAY_Box * 
 
 /* ---- inline_float.c ---- */
 
-/** Whether a float before the paragraph takes room beside what is `size` high at the content box's top. */
-bool glay__inline_floats_reach(const GLAY_InlineFloats * io, GLAY_Unit size, bool * clamped);
-
 /** Make ready to lay `p` beside the floats of `io` and with its own. glay__inline_floats_free() after it, whatever it answers. */
 GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, const Para * p, const GMARK_CSS_Flow * flow,
     const GLAY_Allocator * a, bool * clamped, GLAY_Error * error);
@@ -995,10 +1000,25 @@ void glay__inline_floats_free(LineFloats * f);
     there, which is less than no room. */
 bool glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
 
-/** Where a line goes, below `top`, whose `width` and `height` do not fit there (glay__exclusions_line_fit()): `*next_top`,
+/** Where a line goes, below `top`, whose `width` and `height` do not fit there (glay__exclusions_line_fit()), `taken` of the content
+    box being the initial letter's at the lines' start: `*next_top`,
     untouched when it fits nowhere better. GLAYINLINE_ERR_LIMIT, with the reason in `f->failed`, when that took too much
     work to find. */
-GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double * next_top);
+GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double taken, double * next_top);
+
+/** The room of the line the paragraph's initial letter is on, as glay__inline_floats_room(): the whole of the letter's margin box
+    "must not overlap the margin boxes of any floats" (CSS Inline 3, "Interaction with floats"), and the line's start moves with it.
+    False where it fits only below, at `*below`. */
+bool glay__inline_floats_letter_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
+
+/** The initial letter among the exclusions that the blocks after the paragraph have (GLAY_InlineFloats::after), after the floats. */
+GLAY_Result glay__inline_floats_letter(LineFloats * f, GLAY_Error * error);
+
+/** Take every float's place back, and give those above the lines theirs again. */
+GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error);
+/** Place the floats before the character at byte `from`, where a multi-line initial letter's lines `height` high begin: `*down` is how far
+    below the first line's place those lines go to be clear of every float. */
+GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error);
 
 /** GLAYINLINE_FlowOptions::on_event, its context the Room. */
 GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEvent * event, GLAYINLINE_FlowAnswer * answer);

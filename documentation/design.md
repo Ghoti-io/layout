@@ -1742,8 +1742,7 @@ float's place depends on the top of every one, and `clear` on every bottom.
   browsers leave these alone, since a line box moves down by a break before its
   first word, and here there is none (csswg-drafts issue 3038, open). `nowrap` on
   an inline box in a container that wraps changes nothing.
-- *Refused by name*: a table beside a float (7.T6); a float
-  in or beside a paragraph with an initial letter (7.F5).
+- *Refused by name*: a table beside a float (7.T6).
 
 **Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
 floats that stand in a paragraph before the paragraph itself, since what is in a
@@ -3234,11 +3233,9 @@ it is one object as wide as its margin box's exclusion on the first line
 to the line's height). Every line box after the first that its margin box
 reaches is narrowed by its exclusion beside that band (through the line box
 callback). A raised letter, whose margin box starts above the first line box,
-moves every line down by the difference; the block grows to hold a letter that
-reaches below its last line. Its fragment is its border box with its baseline
+moves every line down by the difference. Its fragment is its border box with its baseline
 where it was put, carrying its own laid-out line
-(`glay__inline_fragment_letter()`). Its exclusion of the blocks after its own,
-as a float's, is slice 7.F5's. An inline initial letter with an automatic inline
+(`glay__inline_fragment_letter()`). An inline initial letter with an automatic inline
 size and zero padding and borders is kerned (CSS Inline 3, Inline Kerning): its
 margin box is inset on the line's start side by the distance between its
 glyphs' outlines and where their advances begin, so that the outlines start
@@ -3304,6 +3301,55 @@ leaves room in; so does one whose room beside the letter is too short for what
 comes next ("If a shortened line box is too small to contain any content, then
 the line box is shifted downward").
 
+*Initial letters, later blocks and floats* (CSS Inline 3, 7.8.2 and 7.9). A
+block whose lines are fewer than its letter's ends with its lines, and the
+letter's "exclusion area continues into any subsequent blocks ... exactly as if
+that block's text were part of its own containing block". So a paragraph adds
+its letter to the exclusion space it hands on
+(`glay__inline_floats_letter()`), marked `GLAY_Exclusion::letter`: a rectangle,
+the letter's margin box, and under `initial-letter-wrap: all` a contour, the
+letter's `shape-outside` or its glyphs' outline in bands a CSS px high. What
+reads the space treats it as a float but for these:
+
+- An independent formatting context holds it, as it holds a float. "The margin
+  box of an initial letter contributes to the size of its containing element"
+  (7.9.1) is read so, since a block that grew would leave no subsequent block
+  beside the letter; Chromium 159 does the same. A line-clamp container holds
+  it only where it has no clamp point, and a letter after the clamp point is
+  not exported. Where the clamp point is among the letter's own lines the block
+  still grows to hold it.
+- `clear` on a block clears the letters of that side, and a block that starts
+  with an initial letter or establishes an independent formatting context
+  clears them all: clearance, as `clear` gives, so the block itself is moved.
+  Chromium keeps such a block's box where it was and moves the line in it; "it
+  must clear" is said of the block. Whether a block starts with a letter is
+  read from its boxes (`glay__inline_starts_with_letter()`).
+- `clear` on a float or a `br` does not see a letter ("nor clears them when
+  applied to nearby floats"), and rule 5 of CSS 2 §9.5.1, no float above an
+  earlier one, does not count it. The space keeps the letters' ends apart
+  (`glay__exclusions_letters_end()`).
+- A float on the letter's own side goes below it, unless it is met in the
+  letter's own line, where it "moves past the initial letter towards the
+  containing block edge". One on the other side may stand beside it, which the
+  text leaves open; Chromium does so.
+
+The letter's line takes its place among floats by the letter's margin box
+(`glay__inline_floats_letter_room()`): it "is shifted inward or downward until
+either it fits without overlapping or there are no more floats present", and the
+line's start goes with it, past every float along the letter's height. A float
+below the line but beside the letter therefore moves the line in too. Later
+lines have the nearer of the floats' room and the letter's. A letter of several
+lines is as wide as the content box on each, so all of it goes below the floats
+that stand before it, which layout-inline is then not told of
+(`LineFloats::above`).
+
+`text-indent` "causes a shift in the start of the line's contents including the
+initial letter itself", and "subsequent lines affected by the exclusion are
+shortened ... depending on the resulting position". The first line's alignment
+moves the letter as well. The letter's place is read from the line once it is
+laid out, and where that is not the indent the lines are laid out once more
+with it (`glay__inline_lay_paragraphs()`); the first line does not depend on it.
+
 *Multi-line initial letters.* "If an initial letter is too long to fit on one
 line, it wraps (according to the usual text-wrapping rules), each line filled
 and formatted exactly as if it were the first line and the initial letter too
@@ -3332,8 +3378,8 @@ positions, edges and sizes. The readings built:
   at least that line box's height below; a raised letter moves each line down
   as it does the first (§7.4). The normal text is laid out from the letter's
   start, its first line holding the letter's last line, and is otherwise laid
-  out as with a one-line letter: the exclusion, the wrap and the block's growth
-  are the last line's. Each of these line boxes is a line fragment, carrying its
+  out as with a one-line letter: the exclusion, the wrap and what it
+  takes of the blocks after it are the last line's. Each of these line boxes is a line fragment, carrying its
   laid-out line; it counts as a line for a line clamp and gives the first
   baseline. A forced break at the end of the letter's content leaves its last
   line empty, as it would an inline box's: the normal text starts on it, beside

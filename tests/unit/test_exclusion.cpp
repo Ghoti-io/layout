@@ -416,6 +416,26 @@ TEST(Exclusion, NoFloatOnASideIsNoBound) {
   EXPECT_EQ(FitOf(s, Fit{kStart, 0, 20, 100, kMax, 1}), 0);
 }
 
+// An initial letter takes room as a float does and is no float: `clear` between floats does not see it, nor does the rule that no
+// float is above an earlier one, and two spaces that differ by that alone are not the same.
+TEST(Exclusion, AnInitialLetterIsNoFloat) {
+  GLAY_Exclusion letter = Ex(0, 20, 30, 40, kStart);
+  letter.letter = true;
+  const Space floats = Space().plus(Ex(0, 0, 10, 10, kStart)), with = floats.plus(letter);
+  EXPECT_EQ(FitOf(with, Fit{kStart, 25, 0, 100, 80, 1}), 60);
+  EXPECT_EQ(Raw(glay__exclusions_last_top(with.s)), 0);
+  EXPECT_EQ(Raw(glay__exclusions_end(with.s, GLAY_EXCLUSION_SIDE_START)), 10);
+  EXPECT_EQ(Raw(glay__exclusions_letters_end(with.s, GLAY_EXCLUSION_SIDE_START)), 60);
+  EXPECT_EQ(Raw(glay__exclusions_letters_end(with.s, GLAY_EXCLUSION_SIDE_END)), -kMax);
+  EXPECT_EQ(Raw(glay__exclusions_letters_end(floats.s, 3)), -kMax);
+  EXPECT_EQ(Raw(glay__exclusions_letters_end(nullptr, 3)), -kMax);
+  EXPECT_EQ(Raw(glay__exclusions_letters_end(with.plus(Ex(0, 70, 5, 5, kStart)).s, 3)), 60);
+  letter.letter = false;
+  const Space same = floats.plus(letter);
+  EXPECT_FALSE(glay_exclusions_equal(with.s, same.s));
+  EXPECT_NE(glay__exclusions_hash(with.s), glay__exclusions_hash(same.s));
+}
+
 TEST(Exclusion, AnEmptySpaceAnswers) {
   Rooms none;
   GLAY_ExclusionRoom r;

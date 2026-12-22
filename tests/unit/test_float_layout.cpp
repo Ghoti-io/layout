@@ -402,6 +402,73 @@ TEST(FloatLayout, TheSearchForAPlaceDoesNotStartOver) {
   EXPECT_EQ(d.field, "max_float_steps");
 }
 
+// An initial letter is a float's neighbour, not a float (CSS Inline 3, 7.9): what is beside, above and below it, by the box the
+// page calls `t`. The letter is 45px (Ahem's cap height is 0.8em, and 20px + 16px of the paragraph's lines are spanned), so with
+// one line of 20px it reaches 25px into what follows.
+TEST(FloatLayout, AnInitialLetterReachesTheBlocksAfterItsOwn) {
+  const char * const sheet = "body{margin:0;font:20px/1 Ahem}.x::first-letter{initial-letter:2}i{display:inline-block;width:5px;height:5px}"
+                             ".l{float:left;width:30px;height:10px}.r{float:right;width:30px;height:10px}";
+  struct Case {
+    const char * name, * body;
+    double x, y, w, h;
+  };
+  const std::string p = "<div class=x>XX</div>";
+  const Case cases[] = {
+      {"its own block ends with its line", "<div class=x>XX</div><div id=t>X</div>", 0, 20, 200, 20},
+      {"a formatting context holds it", "<div id=t style='display:flow-root'>$</div>", 0, 0, 200, 45},
+      {"a block that shares the context does not", "<div id=t style='border-bottom:1px solid'>$</div>", 0, 0, 200, 21},
+      {"a line of the next block is beside it", "$<div><i id=t></i>X</div>", 45, 31, 5, 5},
+      {"and of the one after that, below it", "$<div>X</div><div style='margin-top:5px'><i id=t></i>X</div>", 0, 56, 5, 5},
+      {"a second letter clears it", "$<div class=x>XX<i id=t></i></div>", 65, 56, 5, 5},
+      {"a second letter at the start of a block in it", "$<div style='margin-top:3px'> <div class=x>XX<i id=t></i></div></div>", 65, 56, 5, 5},
+      {"a first letter that is none does not", "$<div id=t>XX</div>", 0, 20, 200, 20},
+      {"a formatting context clears it", "$<div id=t style='overflow:hidden'>X</div>", 0, 45, 200, 20},
+      {"clear of its side", "$<div id=t style='clear:left'>X</div>", 0, 45, 200, 20},
+      {"clear of the other", "$<div id=t style='clear:right'>X</div>", 0, 20, 200, 20},
+      {"a float of its side clears it", "$<div class=l id=t></div>", 0, 45, 30, 10},
+      {"clear on a float does not see it", "$<div class=r id=t style='clear:both'></div>", 170, 20, 30, 10},
+      {"nor does a break that clears", "<div class=x>XX<br style='clear:both'><i id=t></i></div>", 45, 31, 5, 5},
+      {"a float before it moves it in", "<div class=l></div><div class=x>X<i id=t></i></div>", 75, 11, 5, 5},
+      {"a float in its line", "<div class=x>XX<b class=l></b><i id=t></i></div>", 95, 11, 5, 5},
+      {"a float of its side in a later line", "<div class=x>XX XXXXXX <b class=l id=t></b>X</div>", 0, 45, 30, 10},
+      {"a float of the other side there", "<div class=x>XX XXXXXX <b class=r id=t></b>X</div>", 170, 20, 30, 10},
+      {"a float that leaves it no room", "<div class=l style='width:190px'></div><div class=x>X<i id=t></i></div>", 45, 21, 5, 5},
+      {"a float below its line that would be over it", "<div class=l style='width:0;height:30px'></div><div class=l style='clear:left;width:50px;height:30px'></div>"
+          "<div class=x>X<i id=t></i></div>", 95, 11, 5, 5},
+      {"an indent moves its room", "<div class=x style='text-indent:7px'>XX</div><div><i id=t></i></div>", 52, 31, 5, 5},
+      {"and that of its own block", "<div class=x style='text-indent:7px'>XX<br><i id=t></i></div>", 52, 31, 5, 5},
+      {"a hanging one does not", "<div class=x style='text-indent:7px hanging'>XX</div><div><i id=t></i></div>", 45, 31, 5, 5},
+      {"alignment moves it", "<div class=x style='text-align:right'>XX</div><div><i id=t></i></div>", 180, 31, 5, 5},
+      {"and the lines of its own block", "<div class=x style='text-align:right;text-align-last:right'>XX<br><i id=t></i></div>", 195, 31, 5, 5},
+      {"a line clamp's height is not its", "<div id=t style='display:flow-root;line-clamp:2'>$<div>X</div><div>X</div></div>", 0, 0, 200, 40},
+      {"but where nothing is clamped it is", "<div id=t style='display:flow-root;line-clamp:9'>$</div>", 0, 0, 200, 45},
+      {"a letter after the clamp point is not there", "<div id=t style='display:flow-root;line-clamp:1'><div>X</div>$</div>", 0, 0, 200, 20},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.name);
+    std::string body = k.body;
+    if (size_t at = body.find('$'); at != std::string::npos) {
+      body.replace(at, 1, p);
+    }
+    Page page(body, sheet);
+    Context cx(page, false);
+    std::map<const void *, Rect> out = LayOut(cx);
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(out[page.el("#t")], (Rect{px(k.x), px(k.y), px(k.w), px(k.h)}));
+  }
+}
+
+// Each line of an initial letter that wraps is as wide as the content box, so all of it is below the floats before it.
+TEST(FloatLayout, AnInitialLetterOfTwoLinesGoesBelowTheFloatsBeforeIt) {
+  Page page("<div id=a><b class=l></b><span id=s>X X</span><i id=t></i></div>",
+      "body{margin:0;font:20px/1 Ahem}#s{initial-letter:2}i{display:inline-block;width:5px;height:5px}#a{width:100px}.l{float:left;width:30px;height:12px}");
+  Context cx(page, false);
+  std::map<const void *, Rect> out = LayOut(cx);
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(out[page.el("#s")].y, px(57)); // its second line, 45px below the first, which is 12px down
+  EXPECT_EQ(out[page.el("#t")], (Rect{px(45), px(68), px(5), px(5)}));
+}
+
 // What no slice has built yet is refused by the slice that owns it, and only where it is met.
 TEST(FloatLayout, RefusalsNameTheirSlice) {
   struct Case {
@@ -412,8 +479,8 @@ TEST(FloatLayout, RefusalsNameTheirSlice) {
       {"<div class=l></div><div>X</div>", {}},
       {"<div>X<i class=l></i>X</div>", {}},
       {"<div style='line-clamp:2'>X<i class=l></i>X</div>", {}},
-      {"<div class=x>X<i class=l></i>X</div>", {"a float beside an initial letter (7.F5)"}},
-      {"<div class=l></div><div class=x>XX</div>", {"a float beside an initial letter (7.F5)"}},
+      {"<div class=x>X<i class=l></i>X</div>", {}},
+      {"<div class=l></div><div class=x>XX</div>", {}},
       {"<div class=l></div><div style='height:40px'></div><div class=x>XX</div>", {}},
       {"<div class=l></div><div style='clear:left'>X</div>", {}},
       {"<div style='line-clamp:2'><div class=l></div></div>", {}},

@@ -701,7 +701,7 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
   Counter & c = Fresh();
   {
     GLAY_Fragment * f = Leaf(&kCounting, 10, 10);
-    GLAY_Exclusion ex{{{U(0), U(0)}, {U(5), U(50)}}, GLAY_EXCLUSION_INLINE_START, nullptr};
+    GLAY_Exclusion ex{{{U(0), U(0)}, {U(5), U(50)}}, GLAY_EXCLUSION_INLINE_START, nullptr, false};
     GLAY_ExclusionSpace * floats = nullptr;
     GLAY_ExclusionSpace * incoming = nullptr;
     const auto before = c.live;

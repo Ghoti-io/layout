@@ -41,6 +41,105 @@ static GLAY_Result flow_failed(const Room * room, GLAYINLINE_Result lr, const GL
   return room->floats && room->floats->failed != GLAY_OK ? room->floats->failed : glay__inline_to_glay(lr, ie, error);
 }
 
+/* How far in from the start of the room the lines of `laid` have the initial letter is, floats aside. */
+static double letter_inset(const Room * room, const Laid * laid) {
+  const Para * p = laid->first ? laid->first : laid->rest;
+  if (p && p->h->layout.line_count) {
+    const GLAYINLINE_Line * l = &p->h->layout.lines[0];
+    for (size_t k = 0; k < l->run_count; k++) {
+      if (p->b.info[l->runs[k].span].initial) {
+        double at = room->rtl ? room->width - l->runs[k].pos - room->letter->advance : l->runs[k].pos;
+        return at - (room->floats ? room->floats->letter_at : 0);
+      }
+    }
+  }
+  return room->text_indent;
+}
+
+static double letter_take(const Room * room, double w) {
+  /* "Subsequent lines affected by the exclusion are shortened as usual, possibly more or less than otherwise depending on the resulting
+     position of the initial letter" (CSS Inline 3, "Edge Effects: Indentation and Hanging Punctuation"). */
+  w = w > 0 ? w + room->letter_indent : 0;
+  return w < 0 ? 0 : w > room->width ? room->width : w;
+}
+
+/* Beside the initial letter, the band `height` high at `rel` below the top of its line: what it takes of the room there, and below which
+   position it takes something else (0: it is not beside the band). */
+static GLAYINLINE_Result letter_band(const Room * room, double rel, double height, double * take, double * until) {
+  const Letter * L = room->letter;
+  const bool varies = glay__inline_letter_varies(L);
+  GLAYINLINE_Error ie;
+  GLAYINLINE_Result r;
+  double w = 0;
+  bool none;
+  *take = *until = 0;
+  if (!(rel < L->bottom && rel + height > L->top)) {
+    return GLAYINLINE_OK;
+  }
+  /* layout-inline asks of an empty band too (a line of no height): the letter beside its top. */
+  height = height > 0 ? height : GLAY_UNIT_LEAST_PX;
+  memset(&ie, 0, sizeof ie);
+  if ((r = glay__inline_letter_exclusion(L, rel, height, false, &w, &ie)) != GLAYINLINE_OK) {
+    return r;
+  }
+  *take = letter_take(room, w);
+  /* No room beside it: a line goes on below, where there is some, as one beside a float does (CSS 2 §9.5). Room beside it, which may be
+     too short for what comes next: "If a shortened line box is too small to contain any content, then the line box is shifted downward
+     ... until either some content fits or there are no more floats". Under `none`, `grid`, a length and `first` (all but the first
+     line, which is not asked here), and for an atomic letter, the exclusion beside every band it reaches is its margin box, so that is
+     below it; under `all` its outline's reach changes from band to band, and that is found a unit at a time. */
+  none = *take >= room->width;
+  *until = L->bottom;
+  if (varies && !L->shape) {
+    for (double t = rel + GLAY_UNIT_LEAST_PX; t < L->bottom; t += GLAY_UNIT_LEAST_PX) {
+      if ((r = glay__inline_letter_exclusion(L, t, height, false, &w, &ie)) != GLAYINLINE_OK) {
+        return r;
+      }
+      w = letter_take(room, w);
+      if (none ? w < room->width : w != *take) {
+        *until = t;
+        break;
+      }
+    }
+  }
+  return varies && L->shape && none ? glay__inline_letter_lower(L, rel, height, 0, room->width - room->letter_indent, until) : GLAYINLINE_OK;
+}
+
+/* The nearer of two positions below `top`; 0 where neither is. */
+static double nearer(double top, double a, double b) {
+  a = a > top ? a : 0;
+  b = b > top ? b : 0;
+  return !(a > 0) || (b > 0 && b < a) ? b : a;
+}
+
+/* The room beside an initial letter with floats round its paragraph or in it. */
+static GLAYINLINE_Result letter_and_floats(LineFloats * f, const Room * room, double top, double height, GLAYINLINE_Segment * segments,
+    size_t * count, double * next_top) {
+  double take = 0, until = 0, below = 0, lo, hi;
+  if (!f->letter_ended || top <= f->letter_top) {
+    *count = glay__inline_floats_letter_room(f, top, height, &segments[0].start, &segments[0].width, &below) ? 1 : 0;
+    *next_top = below;
+    return GLAYINLINE_OK;
+  }
+  GLAYINLINE_Result r = letter_band(room, top - f->letter_top, height, &take, &until);
+  if (r != GLAYINLINE_OK) {
+    return r;
+  }
+  glay__inline_floats_room(f, top, height, &segments[0].start, &segments[0].width, &below);
+  lo = segments[0].start;
+  hi = lo + segments[0].width;
+  if (take > 0) {
+    take += f->letter_at;
+    lo = !room->rtl && take > lo ? take : lo;
+    hi = room->rtl && room->width - take < hi ? room->width - take : hi;
+  }
+  *next_top = nearer(top, until > 0 ? f->letter_top + until : 0, below);
+  *count = hi > lo || !(*next_top > 0) ? 1 : 0; /* (there is room somewhere below) */
+  segments[0].start = lo;
+  segments[0].width = hi > lo ? hi - lo : 0;
+  return GLAYINLINE_OK;
+}
+
 static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINLINE_Segment * segments, size_t capacity,
     size_t * count, double * next_top) {
   const Room * room = (const Room *)ctx;
@@ -55,75 +154,33 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
     ((Room *)ctx)->started = true;
     ((Room *)ctx)->first_top = top;
   }
-  if (room->letter && room->letter->on && top > room->first_top) {
-    double rel = top - room->first_top;
-    if (rel < room->letter->bottom && rel + height > room->letter->top) {
-      GLAYINLINE_Error ie;
-      GLAYINLINE_Result r;
-      memset(&ie, 0, sizeof ie);
-      /* layout-inline asks of an empty band too (a line of no height): the letter beside its top. */
-      if ((r = glay__inline_letter_exclusion(room->letter, rel, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &take, &ie)) != GLAYINLINE_OK) {
-        return r;
-      }
-      take = take < 0 ? 0 : take > room->width ? room->width : take;
-      if (take >= room->width) {
-        /* No room beside it: a line goes on below, where there is some, as one beside a float does (CSS 2 §9.5). Under
-           `none`, `grid`, a length and `first` (all but the first line, which is not asked here), and for an atomic letter,
-           the exclusion beside every band it reaches is its margin box, so that is below it; under `all` its outline's
-           reach changes from band to band, and the first band with room is found a unit at a time. */
-        double t = room->letter->bottom;
-        if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
-          for (t = rel + GLAY_UNIT_LEAST_PX; t < room->letter->bottom; t += GLAY_UNIT_LEAST_PX) {
-            double w = 0;
-            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &w, &ie)) != GLAYINLINE_OK) {
-              return r;
-            }
-            if (w < room->width) {
-              break;
-            }
-          }
-        }
-        if (glay__inline_letter_varies(room->letter) && room->letter->shape &&
-            (r = glay__inline_letter_lower(room->letter, rel, height, 0, room->width, &t)) != GLAYINLINE_OK) {
-          return r;
-        }
-        *count = 0; /* a stretch of no width is no segment */
-        *next_top = room->first_top + t;
-        return GLAYINLINE_OK;
-      }
-      /* Room beside it, which may be too short for what comes next: "If a shortened line box is too small to contain any
-         content, then the line box is shifted downward ... until either some content fits or there are no more floats"
-         (CSS 2 §9.5). The room is the same down to where the exclusion changes: the letter's margin box's bottom, or
-         under `all` where its outline's reach does. */
-      {
-        double t = room->letter->bottom;
-        if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
-          for (t = rel + GLAY_UNIT_LEAST_PX; t < room->letter->bottom; t += GLAY_UNIT_LEAST_PX) {
-            double w = 0;
-            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &w, &ie)) != GLAYINLINE_OK) {
-              return r;
-            }
-            w = w < 0 ? 0 : w > room->width ? room->width : w;
-            if (w != take) {
-              break;
-            }
-          }
-        }
-        hint = room->first_top + t;
-      }
+  if (room->letter && room->floats) {
+    return letter_and_floats(room->floats, room, top, height, segments, count, next_top);
+  }
+  if (room->letter && top > room->first_top) {
+    double until = 0;
+    GLAYINLINE_Result r = letter_band(room, top - room->first_top, height, &take, &until);
+    if (r != GLAYINLINE_OK) {
+      return r;
+    }
+    hint = until > 0 ? room->first_top + until : 0;
+    if (until > 0 && take >= room->width) {
+      *count = 0; /* a stretch of no width is no segment */
+      *next_top = hint;
+      return GLAYINLINE_OK;
     }
   }
   segments[0].start = room->rtl ? 0 : take;
   segments[0].width = room->width - take;
   *count = 1;
-  if (room->floats) { /* (Then no letter: 7.F5.) */
+  if (room->floats) {
     bool cross = glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
     if (!(segments[0].width > 0) && hint > 0) {
       /* No room at all: layout-inline goes to the hint before it has a piece to ask a place for. */
       const double other = hint;
       GLAYINLINE_Result r;
       hint = 0;
-      if ((r = glay__inline_floats_lower(room->floats, top, height, 0, &hint)) != GLAYINLINE_OK) {
+      if ((r = glay__inline_floats_lower(room->floats, top, height, 0, 0, &hint)) != GLAYINLINE_OK) {
         return r;
       }
       if (cross) {
@@ -141,6 +198,25 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
    its exclusion ends, but under `all`, whose shape is another in every band. */
 static GLAYINLINE_Result room_lower(void * ctx, double top, double height, double width, double * next_top) {
   const Room * room = (const Room *)ctx;
+  if (room->letter && room->floats) {
+    LineFloats * f = room->floats;
+    double take = 0, until = 0, to = top;
+    GLAYINLINE_Result r;
+    if (!f->letter_ended || top <= f->letter_top) {
+      return glay__inline_floats_lower(f, top, height > room->letter->bottom ? height : room->letter->bottom, width, 0, next_top);
+    }
+    if ((r = letter_band(room, top - f->letter_top, height, &take, &until)) != GLAYINLINE_OK ||
+        (r = glay__inline_floats_lower(f, top, height, width, take > 0 ? f->letter_at + take : 0, &to)) != GLAYINLINE_OK) {
+      return r;
+    }
+    if (until > 0 && room->letter->shape && glay__inline_letter_varies(room->letter) &&
+        (r = glay__inline_letter_lower(room->letter, top - f->letter_top, height, width, room->width - f->letter_at - room->letter_indent, &until)) != GLAYINLINE_OK) {
+      return r;
+    }
+    to = nearer(top, to, until > 0 ? f->letter_top + until : 0);
+    *next_top = to > 0 ? to : top;
+    return GLAYINLINE_OK;
+  }
   if (room->letter) {
     double rel = top - room->first_top;
     *next_top = top;
@@ -148,14 +224,14 @@ static GLAYINLINE_Result room_lower(void * ctx, double top, double height, doubl
       return GLAYINLINE_OK;
     }
     if (glay__inline_letter_varies(room->letter)) {
-      GLAYINLINE_Result r = glay__inline_letter_lower(room->letter, rel, height, width, room->width, next_top);
+      GLAYINLINE_Result r = glay__inline_letter_lower(room->letter, rel, height, width, room->width - room->letter_indent, next_top);
       *next_top += room->first_top;
       return r;
     }
     *next_top = room->first_top + room->letter->bottom;
     return GLAYINLINE_OK;
   }
-  return glay__inline_floats_lower(((const Room *)ctx)->floats, top, height, width, next_top);
+  return glay__inline_floats_lower(((const Room *)ctx)->floats, top, height, width, 0, next_top);
 }
 
 /* Of the lines of `l`, how many ended at hyphenation points one after another up to its last (a line with a hyphen run;
@@ -175,7 +251,7 @@ static size_t hyphen_run(const GLAYINLINE_Layout * l) {
   return run;
 }
 
-GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
+static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAYINLINE_FlowOptions fo;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr = GLAYINLINE_OK; /* the call's own result: a failure is not always recorded in `ie` */
@@ -193,8 +269,18 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
     fo.lower = room_lower;
     room->floats->ended = SIZE_MAX;
     room->floats->start = room->from;
+    room->floats->letter_rtl = room->rtl;
+    room->floats->letter_indent = room->letter_indent;
+    room->floats->text_indent = room->text_indent;
+    GLAY_Result r = glay__inline_floats_restart(room->floats, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    fo.anchors += room->floats->above;
+    fo.anchor_count -= room->floats->above;
+    room->floats->letter_ended = false;
   }
-  if (room->letter && room->letter->on && room->letter->shape) {
+  if (room->letter && room->letter->shape) {
     fo.lower = room_lower;
   }
   room->first_top = top;
@@ -368,6 +454,32 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     *factor = f * 0.999;
   }
   return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline did not set a text-fit line on one line at its factor", "layout-inline");
+}
+
+GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
+  GLAY_Result r;
+  double inset;
+  room->letter_indent = room->text_indent;
+  if ((r = lay_once(o, f, room, top, out, error)) != GLAY_OK || !room->letter || (inset = letter_inset(room, out)) == room->letter_indent) {
+    return r;
+  }
+  /* The first line's alignment moves the letter as an indent does, and what is beside it below that line with it. Where the first line is
+     does not depend on that: once more is enough. */
+  room->letter_indent = inset;
+  if ((out->first ? out->first->h->layout.line_count : 0) + (out->rest ? out->rest->h->layout.line_count : 0) < 2) {
+    if (room->floats) {
+      room->floats->letter_indent = inset;
+    }
+    return GLAY_OK;
+  }
+  for (int i = 0; i < 2; i++) {
+    Para * p = i ? out->rest : out->first;
+    if (p) {
+      glayinline_layout_free(&p->h->layout);
+      p->h->laid_out = false;
+    }
+  }
+  return lay_once(o, f, room, top, out, error);
 }
 
 /* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as glay__inline_lay_paragraphs() laid it:

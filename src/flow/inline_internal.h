@@ -273,6 +273,10 @@ bool glay__inline_cloned(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a block container lays out an inline formatting context: its first in-flow child is inline-level, it is a
     pseudo-element box whose text is its content, or its only child is its outside ::marker, whose line it makes. */
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** Whether the text of block container `box` starts with an initial letter (a `::first-letter` or a first-most inline-level box with an
+    `initial-letter`). */
+bool glay__inline_starts_with_letter(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** How far an outside ::marker of list item `item` is moved along the block axis (px, toward the block end) from where
     its exported baseline is on the item's first baseline, so that it is aligned by its baseline of the kind of the
     item's dominant baseline on the item's of that kind (CSS Inline 3, 4.2.2): each exported baseline is the one a line

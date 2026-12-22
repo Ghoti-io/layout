@@ -162,8 +162,8 @@ typedef struct GLAY_InlineFloats {
   /** With `count`: the furthest ends of their margin boxes, before any relative positioning, in the block container's border
       box: content that a scroll container has its padding after. */
   GLAY_LogicalOffset reach;
-  /** Floats where text cannot take them yet, which the block container refuses (7.F5): the paragraph placed none. */
-  enum { GLAY_INLINE_FLOATS_TAKEN, GLAY_INLINE_FLOATS_BY_LETTER } refused;
+  /** The paragraph is after a clamp point (CSS Overflow 4), where nothing is shown: its initial letter keeps no room below it. */
+  bool suppressed;
   size_t steps;                       ///< Work counted: events of its lines, and nodes of the space and parts of shapes looked at.
   size_t shape_steps;                 ///< And of those, looking for places beside shapes, which `limits->max_shape_steps` bounds.
 } GLAY_InlineFloats;

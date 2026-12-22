@@ -116,6 +116,9 @@ typedef struct GLAY_Exclusion {
       `rect` whatever it is. A space holding the exclusion takes a reference. Two exclusions are the same only with the
       same area, whichever contour holds it: a float laid out again to the same size has a new one. */
   GLAY_ShapeContour * shape;
+  /** It is no float but an initial letter that reaches into the blocks after its own (CSS Inline 3, "Short paragraphs with initial
+      letters"): what is beside it goes round it, a float on its side starts below it, and `clear` on a float does not see it. */
+  bool letter;
 } GLAY_Exclusion;
 
 /** @brief An immutable, reference-counted list of exclusions; NULL is the empty space. */

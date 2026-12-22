@@ -1750,6 +1750,43 @@ GLAY_Result glay__shape_create_image(const GLAY_Allocator * allocator, const GLA
   return s ? shape_done(s, fill_image(s, props, style, box, alpha, width, height, stride, clamped, error), out) : GLAY_ERR_OOM;
 }
 
+static GLAY_Result fill_bands(GLAY_ShapeContour * s, const double * reach, size_t count, bool right, GLAY_Error * error) {
+  static const Curve line = {CURVE_LINE, {{0, 0}, {0, 0}, {0, 0}, {0, 0}}, 1, 0};
+  const double edge = right ? s->w : 0;
+  Pt start = {edge, 0}, at = start;
+  bool drew = false;
+  GLAY_Result r;
+  for (size_t i = 0; i < 2 * count + 2; i++) {
+    Pt to = start; /* down the far side, across at each band's end, and back along the edge */
+    if (i < 2 * count) {
+      const size_t band = i / 2;
+      to.x = right ? s->w - reach[band] : reach[band];
+      to.y = s->h * (double)(band + i % 2) / (double)count;
+    }
+    else if (i == 2 * count) {
+      to.y = s->h;
+    }
+    if ((r = add_segment(s, &line, 0, at, 1, to, &drew, error)) != GLAY_OK) {
+      return r;
+    }
+    at = to;
+  }
+  return finish(s, error);
+}
+
+GLAY_Result glay__shape_create_bands(const GLAY_Allocator * allocator, double width, double height, const double * reach, size_t count,
+    bool right, GLAY_ShapeContour ** out, GLAY_Error * error) {
+  GLAY_ShapeContour * s = shape_new(allocator, error);
+  *out = NULL;
+  if (!s) {
+    return GLAY_ERR_OOM;
+  }
+  s->w = width;
+  s->h = height;
+  (void)glay_unit_from_px(width, &s->width, NULL);
+  return shape_done(s, fill_bands(s, reach, count, right, error), out);
+}
+
 /* ---- the same area ---- */
 
 static bool same_at(const At * a, const At * b) {

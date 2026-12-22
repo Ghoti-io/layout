@@ -169,8 +169,13 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
   fit.size.block_size = glay_unit_zero();
   fit.top = glay_unit_max_of(place->top, glay__exclusions_last_top(space));
   fit.top = glay_unit_max_of(fit.top, glay__exclusions_end(space, place->clear));
+  /* CSS Inline 3, "Interaction with floats": an inline-start float that originates in lines after an initial letter's first "must
+     clear the initial letter". One on the other side may stand beside it. */
+  fit.top = glay_unit_max_of(fit.top,
+      glay__exclusions_letters_end(space, place->side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END));
   out->side = place->side;
   out->shape = NULL;
+  out->letter = false;
   out->rect.size = place->size;
   /* One without a width goes anywhere, also where floats leave less than nothing, as in Chromium and Firefox. */
   out->rect.offset.block_offset = wide ? glay__exclusions_fit(space, &fit, visits) : fit.top;

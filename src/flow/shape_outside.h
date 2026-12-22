@@ -83,6 +83,14 @@ GLAY_Result glay__shape_create_image(const GLAY_Allocator * allocator, const GLA
     const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box, const uint8_t * alpha, uint32_t width, uint32_t height,
     size_t stride, bool * clamped, GLAY_ShapeContour ** out, GLAY_Error * error);
 
+/**
+ * The area of an initial letter whose glyphs' outline lines go round (`initial-letter-wrap: all`), in a margin box `width` by `height` px:
+ * `count` bands of equal height from its top, in each of which it reaches `reach` px from the box's line-left edge, or from the other one
+ * where `right`.
+ */
+GLAY_Result glay__shape_create_bands(const GLAY_Allocator * allocator, double width, double height, const double * reach, size_t count,
+    bool right, GLAY_ShapeContour ** out, GLAY_Error * error);
+
 /** What glay__float_shape() reads of a float that is laid out. */
 typedef struct GLAY_FloatShapeAsk {
   const GLAY_Allocator * allocator;

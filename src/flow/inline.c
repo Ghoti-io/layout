@@ -494,6 +494,40 @@ bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * b
   }
 }
 
+bool glay__inline_starts_with_letter(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * k = glay__inflow_first(box);
+  while (k) {
+    const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(k);
+    const GLAY_Box * in = NULL;
+    size_t n = 0;
+    const char * text = glay_box_text(k, &n);
+    if (!glay__inline_outside_marker(env, k)) {
+      if (!glay__inline_level(env, k)) {
+        return false;
+      }
+      if (s && !glay_box_anonymous(k) && glay__inline_initial_taken(env, s) &&
+          (glay__pseudo_first_letter(glay_box_pseudo(k)) || glay__inline_initial_applies(env, k))) {
+        return true;
+      }
+      if (glay_box_mode(k) != &env->inline_mode) {
+        return false;
+      }
+      for (size_t i = 0; i < n; i++) {
+        if (!strchr(" \t\n\r\f", text[i])) {
+          return false;
+        }
+      }
+      in = glay__inflow_first(k);
+    }
+    /* (Nothing yet: what is after it, or after the inline boxes it ends.) */
+    for (; !in && k != box; k = glay_box_parent(k)) {
+      in = glay__inflow_next(k);
+    }
+    k = in;
+  }
+  return false;
+}
+
 bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay__inflow_first(box);
   size_t n = 0;
@@ -4151,6 +4185,7 @@ static GLAY_Result columns_run(GLAY_InlineEnv * env, const GLAY_Box * box, const
     const Letter * letter = twin ? &q.b.letter : &p.b.letter;
     room.width = glay_unit_to_px(width);
     room.letter = letter->on ? letter : NULL;
+    room.text_indent = p.po.hanging_indent ? 0 : p.po.text_indent;
     room.rtl = glay__inline_far_start(flow);
     if (letter->on && letter->lines > 1) {
       if ((r = glay__inline_letter_only_make(twin ? &q : &p, glay_unit_to_px(width), error)) != GLAY_OK) {
@@ -4318,7 +4353,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   Room room;
   Laid laid;
   Emit em;
-  bool twin = false, clamp_found = false;
+  bool twin = false, clamp_found = false, letter_out = false;
   double shift = 0, trim_start = 0, trim_end = 0, pre_height = 0;
   size_t pre = 0;         /* a multi-line initial letter's lines before its last */
   size_t letter_kept = 0; /* of its line boxes before its last, how many are before a clamp point among or right after them (0: none) */
@@ -4358,6 +4393,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on ? letter : NULL;
+  room.text_indent = p.po.hanging_indent ? 0 : p.po.text_indent;
   room.rtl = glay__inline_far_start(flow);
   if (letter->on && letter->top < 0) {
     shift = -letter->top;
@@ -4372,15 +4408,20 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     pre = letter->lines - 1;
     pre_height = (double)pre * letter->step;
   }
-  if (floats && letter->on) {
-    /* Not placed, and refused where they would count: below, once the lines' height is known. */
-    floats->refused = !floats->count ? GLAY_INLINE_FLOATS_TAKEN : GLAY_INLINE_FLOATS_BY_LETTER;
-  }
-  else if (floats) {
+  if (floats) {
     if ((r = glay__inline_floats_begin(&lf, floats, &p, flow, a, clamped, error)) != GLAY_OK) {
       goto done;
     }
     room.floats = lf.space || floats->count || lf.clear_count ? &lf : NULL;
+    lf.letter = room.letter;
+    lf.letter_rtl = room.rtl;
+    if (room.floats && pre) {
+      double down = 0;
+      if ((r = glay__inline_floats_above_letter(&lf, room.from, shift + pre_height + letter->bottom, &down, error)) != GLAY_OK) {
+        goto done;
+      }
+      shift += down;
+    }
   }
   /* (`text-box-trim` raises the lines beside the floats by what it takes off the first, which the floats have a say in: laid
      until the two agree, a few times at most, since each can undo the other.) */
@@ -4392,7 +4433,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if (!room.floats || !tr.start || tries == 4) {
       break;
     }
-    if ((r = trim_first(&tr, &laid, NULL, &trim_start, error)) != GLAY_OK) {
+    if ((r = trim_first(&tr, &laid, pre ? letter->only[0] : NULL, &trim_start, error)) != GLAY_OK) {
       goto done;
     }
     if (trim_start == lf.lift) {
@@ -4544,15 +4585,26 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   top = glay_unit_sub(top, lift, clamped);
   if (letter->on) {
-    /* A letter that reaches below the last line: the block holds it. Its exclusion of the blocks after it, as a float's,
-       is 7.F5's. */
+    /* "Its exclusion area continues into any subsequent blocks" (CSS Inline 3, "Short paragraphs with initial letters"): the block ends with
+       its lines, and what starts a formatting context holds the letter (glay__block_floats_end()). Where there is no such context to
+       tell, or a clamp point is right after it, this block does. */
     GLAY_Unit bottom;
     /* (Its last kept line's, where a clamp point is among its lines: the one the block overflow ellipsis is on, unless
        the mark displaced all of the letter's line there, and then none where that is its first.) */
     size_t shown = letter_kept && letter->mark_drops ? letter_kept - 1 : letter_kept;
     double last_top = shift + (letter_kept ? (double)(shown ? shown - 1 : 0) * letter->step : pre_height);
+    if (!room.floats) {
+      lf.lift = trim_start;
+      lf.letter_top = last_top;
+      lf.letter_rtl = room.rtl; /* (`plaintext` may have turned it) */
+      lf.letter_indent = room.letter_indent;
+    }
+    else if (!letter_kept) {
+      last_top = lf.letter_top;
+    }
+    letter_out = floats && !em.count.found && !floats->suppressed;
     if ((!letter_kept || shown) && glay_unit_from_measure(last_top + letter->bottom, &bottom, clamped)) {
-      if (glay_unit_cmp(bottom, top) > 0) {
+      if (!letter_out && glay_unit_cmp(bottom, top) > 0) {
         top = bottom;
       }
       /* Its line is before the clamp point (letter_kept, else its last is on the first line of the normal text, which a
@@ -4572,9 +4624,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       goto done;
     }
   }
-  else if (floats && !floats->refused && letter->on && glay__inline_floats_reach(floats, top, clamped)) {
-    floats->refused = GLAY_INLINE_FLOATS_BY_LETTER;
-    floats->reads = true;
+  if (letter_out && (r = glay__inline_floats_letter(&lf, error)) != GLAY_OK) {
+    goto done;
   }
   out->block_size = top;
   if (em.clamping) {

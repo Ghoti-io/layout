@@ -1724,7 +1724,7 @@ static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CS
   for (size_t i = 0; i < p->b.oof_count; i++) {
     const OofAnchor * an = &p->b.oofs[i];
     GLAY_LogicalRect rect;
-    if (em->oof_claimed[i]) {
+    if (em->oof_claimed[i] || (em->own_floats && glay__box_floats(an->box))) {
       continue;
     }
     if (an->letter) {

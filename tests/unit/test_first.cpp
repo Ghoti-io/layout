@@ -1965,7 +1965,7 @@ TEST(InitialLetter, MultiLine) {
   m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px} #s{initial-letter:2}");
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
   EXPECT_EQ(m.t, (std::vector<Rect>{R(65, 45, 20, 20)}));
-  EXPECT_EQ(m.a, R(0, 0, 100, 90));
+  EXPECT_EQ(m.a, R(0, 0, 100, 65)); // its line boxes; the letter goes on beside what is after the block
   // A raised letter (sink 1, its top 20px above its line box's) moves each of its lines down by as much, and the next
   // is below its margin box: lines at 20, 65 and 110, the letter's fragments 45px apart.
   m = multi("<div id=a><span id=s>X X X</span> <span id=t>X</span></div>", "div{width:60px} #s{initial-letter:2 1}");

@@ -1,6 +1,5 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
-a float beside an initial letter	7.F5
 a float in a fragmentainer	7.B4
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9

@@ -259,6 +259,20 @@ TEST(ShapeLayout, LinesBesideShapesAreLinear) {
   EXPECT_LT(large, 6 * small) << small << " and " << large;
 }
 
+// What an initial letter takes of the lines of the blocks after its own is what it takes of its own lines there (CSS Inline 3, 7.9.2).
+TEST(ShapeLayout, ALettersOutlineGoesOnBesideTheNextBlocks) {
+  const auto letter = [](const char * shape) { return std::string("<div><span class=l style='shape-outside:") + shape + "'></span>X</div>"; };
+  const char * next = "<div><i id=t style='height:10px'></i></div>";
+  EXPECT_EQ(Where(letter("polygon(0 0,60px 0,0 30px)") + next), (P{36, 12})); // (30px high on lines whose cap height is 28px, it moves them down 2px)
+  EXPECT_EQ(Where(letter("polygon(0 0,60px 0,0 30px)") + "<div>X</div>" + next), (P{16, 22}));
+  EXPECT_EQ(Where("<div style='direction:rtl'>" + letter("polygon(0 0,60px 0,60px 30px)") + next + "</div>"), (P{36, 12})); // (from the right)
+  // Glyphs: at 35px Ahem's X is 28px above the baseline and 7px below it, and its E acute stops at the baseline, 28px down.
+  const std::string glyphs = "<div><span style='initial-letter:3;initial-letter-wrap:all'>X\u00c9</span>X</div><div>X</div>";
+  EXPECT_EQ(Where(glyphs + next), (P{70, 20}));
+  EXPECT_EQ(Where(glyphs + "<div>X</div>" + next), (P{35, 30}));
+  EXPECT_EQ(Where(glyphs + "<div>X</div><div>X</div>" + next), (P{0, 40}));
+}
+
 // CSS Inline 3, 7.7: under `all`, and on the first line under `first`, the shape of an initial letter in place of its outline.
 TEST(ShapeLayout, AnInitialLettersShape) {
   auto letter = [](const std::string & style, const std::string & block = "") {

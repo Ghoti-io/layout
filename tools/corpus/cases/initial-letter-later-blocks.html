@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-later-blocks</title>
+<meta name="spec" content="css-inline-3 7.9.2; css-inline-3 7.8.2">
+<meta name="assert" content="The exclusion area of an initial letter that is taller than its paragraph goes on beside the blocks after it, from where the letter is, and what has a formatting context holds the letter.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 150px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.i::first-letter { initial-letter: 3; }
+.j::first-letter { initial-letter: 2; }
+.r::first-letter { initial-letter: 3 1; }
+.v::first-letter { initial-letter: 4 2; }
+</style>
+<!-- two short -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1a class=i>XX<i id=c1m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c1b><i id=c1p style="display:inline-block;width:5px;height:5px;"></i>XX XXXXXXXXXXX XXXX<i id=c1q style="display:inline-block;width:5px;height:5px;"></i></div></div></div>
+<!-- margins -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2a class=i>XX<i id=c2m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c2b style="margin:4px 0 0 10px"><i id=c2p style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c2c><i id=c2q style="display:inline-block;width:5px;height:5px;"></i>X</div></div></div>
+<!-- margin 30 neg -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3a class=i>XX<i id=c3m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c3b style="margin-left:-10px"><i id=c3p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- border on first -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4a class=i style="border:3px solid">XX<i id=c4m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c4b><i id=c4p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- height on first -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5a class=i style="height:5px">XX<i id=c5m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c5b><i id=c5p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- first is bfc -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6a class=i style="display:flow-root">XX<i id=c6m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c6b><i id=c6p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- nested bordered -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="border:2px solid"><div id=c7a class=i>XX<i id=c7m style="display:inline-block;width:5px;height:5px;"></i></div></div><div id=c7b><i id=c7p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- second nested -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8a class=i>XX<i id=c8m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c8o style="padding:3px 5px"><div id=c8b><i id=c8p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div></div>
+<!-- margin collapse -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9a class=i style="margin-bottom:10px">XX<i id=c9m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c9b style="margin-top:15px"><i id=c9p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- sink 2 -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10a class=v>XX<i id=c10m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c10b><i id=c10p style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c10c><i id=c10q style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- rtl -->
+<div class="w"><div id=c11 class="t" style="direction:rtl"><div id=c11a class=i>XX<i id=c11m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c11b><i id=c11p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- rtl next ltr -->
+<div class="w"><div id=c12 class="t" style="direction:rtl"><div id=c12a class=i>XX<i id=c12m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c12b style="direction:ltr"><i id=c12p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- ltr next rtl -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13a class=i>XX<i id=c13m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c13b style="direction:rtl"><i id=c13p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- vrl -->
+<div class="w"><div id=c14 class="t" style="writing-mode:vertical-rl;height:200px"><div id=c14a class=i>XX<i id=c14m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c14b><i id=c14p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- next vrl -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15a class=i>XX<i id=c15m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c15b style="writing-mode:vertical-rl;height:50px"><i id=c15p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- container end -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16o style="border-bottom:2px solid"><div id=c16a class=i>XX<i id=c16m style="display:inline-block;width:5px;height:5px;"></i></div></div></div></div>
+<!-- ib container -->
+<div class="w"><div id=c17 class="t" style=""><div id=c17o style="display:inline-block"><div id=c17a class=i>XX<i id=c17m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c17b><i id=c17p style="display:inline-block;width:5px;height:5px;"></i>XXXXX</div></div></div></div>
+<!-- abspos static -->
+<div class="w"><div id=c18 class="t" style=""><div id=c18a class=i>XX<i id=c18m style="display:inline-block;width:5px;height:5px;"></i></div><b id=c18f style="position:absolute;width:5px;height:5px"></b><div id=c18b><i id=c18p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- neg margin next -->
+<div class="w"><div id=c19 class="t" style=""><div id=c19a class=i>XX<i id=c19m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c19b style="margin-top:-5px"><i id=c19p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>

@@ -739,10 +739,10 @@ GLAY_Result glay__block_text_floats_find(const GLAY_BlockModeData * data, BlockL
 GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l);
 
 /** The out-of-flow boxes in its floats, which are the last children of the builder. */
-GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
+GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, GLAY_Error * error);
 
 /** And what it did with them; `size` is its lines' height, zero for none. The box may be `floats.stopped` after it. */
-GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size, GLAY_Error * error);
+void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size);
 
 /** Begin to seek the current child's place, its block margins read, if it is a formatting context root and there are floats:
     `floats.beside.on`, or `floats.stopped` where this box goes no further. */

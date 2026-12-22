@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-floats</title>
+<meta name="spec" content="css-inline-3 7.9.3; css2 9.5; css2 9.5.1">
+<meta name="assert" content="An initial letter goes in and down past the margin boxes of the floats before it and in its first line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 180px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.i::first-letter { initial-letter: 3; }
+.j::first-letter { initial-letter: 2; }
+.r::first-letter { initial-letter: 3 1; }
+.v::first-letter { initial-letter: 4 2; }
+</style>
+<!-- float left in first line -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1a class=i>XX<b id=c1f style="float:left;width:30px;height:10px"></b><i id=c1m style="display:inline-block;width:5px;height:5px;"></i>X</div><div id=c1b><i id=c1p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- float left tall before -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2a class=i><b id=c2f style="float:left;width:30px;height:30px"></b>XX<i id=c2m style="display:inline-block;width:5px;height:5px;"></i>X XXXXXXXXX XXXXX</div></div></div>
+<!-- float left before outside -->
+<div class="w"><div id=c3 class="t" style=""><b id=c3f style="float:left;width:30px;height:30px"></b><div id=c3a class=i>XX<i id=c3m style="display:inline-block;width:5px;height:5px;"></i>X XXXXXXXXX XXXXX</div></div></div>
+<!-- float left wide before -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4a class=i><b id=c4f style="float:left;width:270px;height:15px"></b>XX<i id=c4m style="display:inline-block;width:5px;height:5px;"></i>X</div></div></div>
+<!-- float right in first line -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5a class=i>XX<b id=c5f style="float:right;width:30px;height:10px"></b><i id=c5m style="display:inline-block;width:5px;height:5px;"></i>X</div><div id=c5b><i id=c5p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- float right tall before -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6a class=i><b id=c6f style="float:right;width:30px;height:30px"></b>XX<i id=c6m style="display:inline-block;width:5px;height:5px;"></i>X XXXXXXXXX XXXXX</div></div></div>
+<!-- float right wide before -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7a class=i><b id=c7f style="float:right;width:270px;height:15px"></b>XX<i id=c7m style="display:inline-block;width:5px;height:5px;"></i>X</div></div></div>
+<!-- float below first line -->
+<div class="w"><div id=c8 class="t" style=""><div style="height:0"><b id=c8g style="float:left;width:0;height:30px"></b><b id=c8f style="float:left;clear:left;width:40px;height:30px"></b></div><div id=c8a class=i>XX<i id=c8m style="display:inline-block;width:5px;height:5px;"></i> XXX<br><i id=c8p style="display:inline-block;width:5px;height:5px;"></i>X</div></div></div>
+<!-- float right below first line -->
+<div class="w"><div id=c9 class="t" style=""><div style="height:0"><b id=c9g style="float:right;width:0;height:30px"></b><b id=c9f style="float:right;clear:right;width:250px;height:30px"></b></div><div id=c9a class=i>XX<i id=c9m style="display:inline-block;width:5px;height:5px;"></i> XXX<br><i id=c9p style="display:inline-block;width:5px;height:5px;"></i>X</div></div></div>
+<!-- two floats -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10a class=i><b id=c10f style="float:left;width:30px;height:10px;"></b>XX<b id=c10g style="float:left;width:20px;height:10px;"></b><i id=c10m style="display:inline-block;width:5px;height:5px;"></i>X XX<b id=c10h style="float:left;width:10px;height:10px;"></b> XXXXXXXXXX<i id=c10p style="display:inline-block;width:5px;height:5px;"></i></div></div></div>
+<!-- both sides -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11a class=i><b id=c11f style="float:left;width:30px;height:10px;"></b>XX<b id=c11g style="float:right;width:40px;height:45px;"></b><i id=c11m style="display:inline-block;width:5px;height:5px;"></i>X XXXXXX XXXX XXXX<i id=c11p style="display:inline-block;width:5px;height:5px;"></i></div><div id=c11b style=""><i id=c11q style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- raised then block -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12a class=r>XX<i id=c12m style="display:inline-block;width:5px;height:5px;"></i><b id=c12f style="float:left;width:30px;height:10px;"></b></div><div id=c12b style=""><i id=c12p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- raised float before -->
+<div class="w"><div id=c13 class="t" style=""><b id=c13f style="float:left;width:30px;height:30px;"></b><div id=c13a class=r>XX<i id=c13m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c13b style=""><i id=c13p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- rtl floats -->
+<div class="w"><div id=c14 class="t" style="direction:rtl"><div id=c14a class=i><b id=c14f style="float:right;width:30px;height:10px;"></b>XX<i id=c14m style="display:inline-block;width:5px;height:5px;"></i><b id=c14g style="float:left;width:30px;height:10px;"></b>X<br><i id=c14p style="display:inline-block;width:5px;height:5px;"></i></div><div id=c14b style=""><i id=c14q style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- trim float -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15a class=i style="text-box:trim-both cap alphabetic"><b id=c15f style="float:left;width:30px;height:10px;"></b>XX<i id=c15m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c15b style=""><i id=c15p style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- punct letter 2 lines, float -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16a class=i style="width:130px"><b id=c16f style="float:left;width:30px;height:25px;"></b>!!!X<i id=c16m style="display:inline-block;width:5px;height:5px;"></i> X<i id=c16p style="display:inline-block;width:5px;height:5px;"></i></div><div id=c16b style=""><i id=c16q style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>
+<!-- punct letter 2 lines, right -->
+<div class="w"><div id=c17 class="t" style=""><div style="width:130px"><b id=c17f style="float:right;width:30px;height:25px;"></b><div id=c17a class=i>!!!X<i id=c17m style="display:inline-block;width:5px;height:5px;"></i> X<i id=c17p style="display:inline-block;width:5px;height:5px;"></i></div></div><div id=c17b style=""><i id=c17q style="display:inline-block;width:5px;height:5px;"></i>XX</div></div></div>

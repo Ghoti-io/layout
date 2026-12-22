@@ -228,7 +228,7 @@ void glay__block_child_floats(BlockLocal * l) {
   GLAY_LogicalRect box;
   bool trimmed, own_clear = false;
   unsigned sides = 0;
-  GLAY_Unit end = glay_unit_min();
+  GLAY_Unit end = glay_unit_min(), letters = glay__exclusions_letters_end(f->space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END);
   if (l->on_legend) {
     return;
   }
@@ -259,9 +259,17 @@ void glay__block_child_floats(BlockLocal * l) {
     }
     if (sides) {
       f->reads = true;
-      end = glay__exclusions_end(f->space, sides);
-      own_clear = glay_unit_cmp(end, glay_unit_min()) != 0;
+      /* A block's `clear` clears an initial letter too, a float's does not (CSS Inline 3, "Clearing Initial Letters"). */
+      end = glay_unit_max_of(glay__exclusions_end(f->space, sides), glay__exclusions_letters_end(f->space, sides));
     }
+    if (glay_unit_cmp(letters, glay_unit_min()) != 0 &&
+        (!glay__block_shares_context(l->child) || (l->data->inl && glay__inline_starts_with_letter(l->data->inl, l->child)))) {
+      /* "If the subsequent block starts with an initial letter, establishes an independent formatting context, or specifies 'clear' ...
+         then it must clear the previous block's initial letter." */
+      f->reads = true;
+      end = glay_unit_max_of(end, letters);
+    }
+    own_clear = glay_unit_cmp(end, glay_unit_min()) != 0;
     if (l->leading) {
       ask->base = f->state.margin_base;
       strut_add(&ask->strut, &f->given);
@@ -921,13 +929,14 @@ GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l) 
   out.floats = f->text;
   out.count = f->count;
   out.limits = glay_step_limits(step);
+  out.suppressed = l->clamp.active && l->clamp_found;
   return out;
 }
 
-GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error) {
+GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, GLAY_Error * error) {
   BlockFloats * f = &l->floats;
-  size_t from = glay__fragment_builder_child_count(l->builder) - (floats->refused ? 0 : f->count);
-  for (size_t i = 0; i < f->count && !floats->refused; i++) {
+  size_t from = glay__fragment_builder_child_count(l->builder) - f->count;
+  for (size_t i = 0; i < f->count; i++) {
     GLAY_Result r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + i, &l->clamped, error);
     if (r != GLAY_OK) {
       return r;
@@ -936,29 +945,22 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, const GLAY_InlineFloats
   return GLAY_OK;
 }
 
-GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size, GLAY_Error * error) {
+void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size) {
   BlockFloats * f = &l->floats;
   GLAY_Unit from = glay__block_content_block_start(l);
-  GLAY_Result r;
   f->reads = f->reads || floats->reads || f->count != 0;
   if (floats->after) {
     glay_exclusions_unref(f->space);
     f->space = floats->after;
   }
-  if (floats->refused) {
-    r = glay__block_refusal_add(l->allocator, l, l->box, "a float beside an initial letter", "7.F5", error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-  }
-  if (f->count && !floats->refused && !l->clamp.active) {
+  if (f->count && !l->clamp.active) {
     glay__block_inflow_reach(l, floats->reach.inline_offset, floats->reach.block_offset);
   }
   if (has_lines) {
     if (glay__block_settle(l, &l->strut)) {
       band_add(l, from, glay_unit_add(from, size, &l->clamped));
     }
-    return GLAY_OK;
+    return;
   }
   for (size_t i = 0; i < f->count && l->leading; i++) {
     const GLAY_InlineFloat * fl = &f->text[i];
@@ -970,7 +972,6 @@ GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats
       f->adjoining |= fl->side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END;
     }
   }
-  return GLAY_OK;
 }
 
 bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box, bool text) {
@@ -1019,10 +1020,15 @@ GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * star
 /* ---- the box's answer ---- */
 
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {
-  GLAY_Unit end = glay__exclusions_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END);
+  const unsigned both = GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END;
+  GLAY_Unit end = l->clamp_root ? glay_unit_min() : glay__exclusions_end(l->floats.space, both);
+  if (!l->clamp_root || !l->clamp_found) {
+    /* (An initial letter is content, which such a container holds where all of it is before the clamp point.) */
+    end = glay_unit_max_of(end, glay__exclusions_letters_end(l->floats.space, both));
+  }
   /* (A line-clamp container does not grow to hold its floats: CSS Overflow 4, they "do not introduce any clearance that
      would make the line-clamp container increase its height", and its automatic block size leaves out "any clipped float".) */
-  if (!l->independent || l->clamp_root || glay_unit_cmp(end, glay_unit_min()) == 0) {
+  if (!l->independent || glay_unit_cmp(end, glay_unit_min()) == 0) {
     return content;
   }
   return glay_unit_max_of(content, glay_unit_sub(end, glay__block_content_block_start(l), &l->clamped));
