@@ -912,12 +912,15 @@ TEST(Clamp, StringEllipsisKeepsItsOwnWhiteSpace) {
 // Preserved spaces at the end of the content kept: under `pre-wrap` they hang at the line's end, so the ellipsis is
 // measured and goes without them, directly after "aa bb cc" (80px), and they hang after it; under `break-spaces` a space
 // does not hang, and is content: "aa bb cc " (90px) and the ellipsis fill the 100px line. Before a forced break that
-// ends the line the ellipsis goes before the white space that would hang there too: after "aa bb" (50px), collapsible or
-// preserved.
+// ends the line the ellipsis goes before collapsible white space, which is removed there: after "aa bb" (50px). Preserved spaces
+// there hang only as far as they do not fit (CSS Text 3, 4.1.2): the two of `#d` fit, so they are content and the ellipsis goes after
+// them (70px), as in both pinned browsers. Where they and the ellipsis do not fit together (`#e`, 75px, and `#f`, where the
+// spaces fit only in part) content is displaced as if the line wrapped after them, where they hang: 50px.
 TEST(Clamp, PreservedSpacesBeforeTheEllipsisHangOnlyWhereTheyWould) {
   Page p("<div id=a>aa bb cc dd ee</div><div id=b>aa bb cc dd ee</div><div id=c>aa bb <br>cc</div>"
-         "<div id=d>aa bb  <br>cc</div>",
-      kBase + "div{width:100px;line-clamp:1} #a,#d{white-space:pre-wrap} #b{white-space-collapse:break-spaces}");
+         "<div id=d>aa bb  <br>cc</div><div id=e>aa bb  <br>cc</div><div id=f>aa bb  <br>cc</div>",
+      kBase + "div{width:100px;line-clamp:1} #a,#d,#e,#f{white-space:pre-wrap} "
+              "#b{white-space-collapse:break-spaces} #e{width:75px} #f{width:65px}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
@@ -928,11 +931,12 @@ TEST(Clamp, PreservedSpacesBeforeTheEllipsisHangOnlyWhereTheyWould) {
   EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 80);
   EXPECT_DOUBLE_EQ(ellipsis_of(b.f[0]).start, 90);
   EXPECT_DOUBLE_EQ(content_end(b.f[0]), 90);
-  for (const char * id : {"#c", "#d"}) {
+  const std::pair<const char *, double> broken[] = {{"#c", 50}, {"#d", 70}, {"#e", 50}, {"#f", 50}};
+  for (const auto & [id, at] : broken) {
     Lines c = lines_of(l.find(p.el(id)));
     ASSERT_GE(c.f.size(), 2u) << id;
-    EXPECT_DOUBLE_EQ(ellipsis_of(c.f[0]).start, 50) << id;
-    EXPECT_DOUBLE_EQ(content_end(c.f[0]), 50) << id;
+    EXPECT_DOUBLE_EQ(ellipsis_of(c.f[0]).start, at) << id;
+    EXPECT_DOUBLE_EQ(content_end(c.f[0]), at) << id;
     EXPECT_DOUBLE_EQ(content_end(c.f[1]), 20) << id;
   }
 }
