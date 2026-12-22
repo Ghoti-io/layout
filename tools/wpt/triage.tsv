@@ -6,6 +6,8 @@
 #                    an svg root, an object or embed, a form control) whose intrinsic size the caller supplies, and the harness
 #                    (tools/corpus/answers.c) supplies those of its own images only
 #   browsers-against-text  both pinned browsers do what the page expects and the pinned text says otherwise, which layout follows
+#   needs-markup     the style engine does not parse a value the page uses, so layout never sees it
+#   owed             layout is wrong here and the fix is planned; the reason names what it needs
 css/css-flexbox/flex-aspect-ratio-img-column-017.html	caller-replaced	an img whose source is a data URL
 css/css-flexbox/flex-base-size-ignores-min-max-width-003.html	caller-replaced	input and textarea form controls
 css/css-flexbox/flex-item-compressible-001.html	caller-replaced	input form controls
@@ -13,7 +15,6 @@ css/css-flexbox/flex-minimum-size-003.html	caller-replaced	an img whose source i
 css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embed elements
 css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
 css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
-css/css-flexbox/gap-018.html	caller-replaced	a button form control, whose shrink-to-fit width the caller supplies
 css/css-flexbox/flex-item-compressible-002.html	caller-replaced	input form controls, whose content size the caller supplies and the harness does not
 css/css-flexbox/flex-container-max-content-002.tentative.html	wpt-wrong	a single-line or block-level case the tentative page expects and neither pinned browser gives (layout matches Chromium on every box; an open working-group issue)
 css/css-flexbox/flex-container-min-content-002.tentative.html	wpt-wrong	as flex-container-max-content-002
@@ -21,3 +22,54 @@ css/css-flexbox/alignment/multiline-align-self.html	wpt-wrong	a baseline group o
 css/css-grid/grid-model/grid-gutters-and-flex-content-001.html	browsers-against-text	css-grid-2 12.5.1, step 2.3: space the affected tracks have no room for goes into the other spanned tracks (the page has since been changed for one of its two grids)
 css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html	browsers-against-text	css-grid-2 12.5.1, step 2.3: the 5 px the second track has no room for goes to the first, below its limit, so the second stays at its limit of 140 px
 css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-002.html	wpt-wrong	a max-content row holds the text of a vertical item in one line (css-grid-2 12.5; Firefox), and free space is shared out from there; the page has Chromium's rows, sized to the item's min-content height
+css/css-align/abspos/align-self-htb-ltr-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-htb-ltr-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-htb-rtl-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-htb-rtl-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vlr-ltr-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vlr-ltr-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vlr-rtl-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vlr-rtl-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vrl-ltr-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vrl-ltr-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vrl-rtl-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/align-self-vrl-rtl-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-htb-ltr-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-htb-ltr-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-htb-rtl-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-htb-rtl-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vlr-ltr-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vlr-ltr-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vlr-rtl-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vlr-rtl-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vlr-rtl-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vrl-ltr-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vrl-ltr-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vrl-rtl-htb.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vrl-rtl-vlr.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/justify-self-vrl-rtl-vrl.html	browsers-against-text	css-align-3 #baseline-values: the fallback of `baseline` is safe `self-start` and of `last baseline` safe `self-end`, so the box's own sides; both pinned browsers use the containing block's (the corpus's absolute-align-baseline-orthogonal)
+css/css-align/abspos/safe-align-self-htb.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/safe-align-self-vlr.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/safe-align-self-vrl.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/safe-justify-self-htb.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/safe-justify-self-vlr.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/safe-justify-self-vrl.html	wpt-wrong	both pinned browsers fail the same 12 assertions with layout's figures: `safe` is judged in the inset-modified containing block (css-position-4), the page has the containing block's
+css/css-align/abspos/stretch-intrinsic-size-htb-htb.html	caller-replaced	a canvas
+css/css-align/blocks/justify-self-text-align-2.html	needs-markup	`text-align: -webkit-right`
+css/css-grid/grid-model/grid-container-ignores-first-line-001.html	wpt-wrong	css-pseudo-4: a first line's font reaches an atomic inline on that line by inheritance, and the grid in it with it; Firefox gives layout's figures, the page has Chromium's
+css/css-sizing/available-height-for-replaced-content-001.html	caller-replaced	an img with an empty src, whose alternative the caller describes
+css/css-sizing/intrinsic-size-fallback-replaced.html	caller-replaced	img, svg, iframe and video elements
+css/css-sizing/replaced-min-width-greater-than-max-width.html	caller-replaced	an img with no src, whose alternative the caller describes
+css/css-sizing/svg-intrinsic-size-001.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-002.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-003.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-004.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-008.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-009.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-010.html	caller-replaced	inline svg elements
+css/css-sizing/svg-intrinsic-size-011.html	caller-replaced	inline svg elements
+css/css-sizing/aspect-ratio/replaced-element-042.html	caller-replaced	a canvas
+css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-028.html	caller-replaced	svg, canvas, iframe and video elements
+css/css-sizing/stretch/flex-item-height-003.html	caller-replaced	a canvas
+css/css-sizing/stretch/block-height-004.html	owed	css-sizing-3 #stretch-fit-sizing: a block margin counts as zero where it adjoins an edge of the block container that has no border or padding; the constraint space does not say so yet
+css/css-sizing/stretch/block-height-007.html	owed	as stretch/block-height-004
