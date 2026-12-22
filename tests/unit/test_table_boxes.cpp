@@ -594,39 +594,26 @@ TEST(TableBoxes, TheLegendOfABlockRubyFieldset) {
 }
 
 // A replaced element's part is `inline` and a table's display its outer one (CSS Tables 3, "Table structure").
-// An element of MathML that is a table or its part is none of CSS (8.12): with tables on too it is refused as its element is,
-// and nothing is made for it. A formula beside parts is no part, and goes into an anonymous cell.
-TEST(TableBoxes, MathIsRefusedByItsOwnName) {
+// An element of MathML that is a table or its part has the boxes of one, and a row in the cell of an `mtd` alone.
+TEST(TableBoxes, ThoseOfAFormulaAreTheSame) {
   const struct {
     const char * body;
     const char * want;
-    const char * refused;
   } cases[] = {
-      {"<math id=M style='display:block'><mtable><mtr><mtd>x</mtd></mtr></mtable></math>", "BM", "a table of MathML (8.12)"},
-      {"<math style='display:block'><mtr><mtd>x</mtd></mtr></math>", "b", "a table of MathML (8.12)"},
-      {"<math style='display:block'><mrow style='display:table'><mi>x</mi></mrow></math>", "b", "a table of MathML (8.12)"},
-      {"<math style='display:table-cell'><mi>x</mi></math>", "", "a table of MathML (8.12)"},
-      {"<div class=t id=T><math><mi>x</mi></math></div>", "TT[r[d[j[b['x']]]]]", nullptr},
-      {"<div class=r id=R>x<math display=block><mi>x</mi></math><div class=d id=D></div></div>", "t[RR[d[b['x']b[b['x']]]DD]]", nullptr},
-      {"<div class=r id=R><math><mtable></mtable></math></div>", "t[RR[d[j]]]", "a table of MathML (8.12)"},
+      {"<math id=M style='display:block'><mtable><mtr><mtd>x</mtd></mtr></mtable></math>", "BM[u[r[d[b]]]]"},
+      {"<math style='display:block'><mtr><mtd>x</mtd></mtr></math>", "b[t[r[d[b]]]]"},
+      {"<math style='display:block'><mrow style='display:table'><mi>x</mi></mrow></math>", "b[t[r[d[b['x']]]]]"},
+      {"<math style='display:table-cell'><mi>x</mi></math>", "t[r[d[b['x']]]]"},
+      {"<div class=t id=T><math><mi>x</mi></math></div>", "TT[r[d[j[b['x']]]]]"},
+      {"<div class=r id=R>x<math display=block><mi>x</mi></math><div class=d id=D></div></div>", "t[RR[d[b['x']b[b['x']]]DD]]"},
+      {"<div class=r id=R><math><mtable></mtable></math></div>", "t[RR[d[j[t]]]]"},
   };
   for (const auto & k : cases) {
-    Page page(std::string("<div id=r>") + k.body + "</div>", std::string(kParts) + "#r{display:block}", false, true);
+    Page page(std::string("<div id=r>") + k.body + "</div>", std::string(kParts) + "#r{display:block}mtd{padding:0}", false, true);
     Boxes b(page);
-    std::string got = b.in(page.el("#r"));
-    EXPECT_EQ(got, k.want) << k.body;
-    size_t said = 0;
-    std::string all;
-    for (const std::string & f : b.context.refused.features) {
-      said += k.refused && f == k.refused;
-      all += f + "; ";
-    }
-    if (b.result == GLAY_OK) {
-      EXPECT_EQ(said, k.refused ? 1u : 0u) << k.body << ": " << all;
-    }
-    else {
-      EXPECT_TRUE(of_table(b.said)) << b.said; // the table around it stops the layout before the refusals are told
-    }
+    EXPECT_EQ(b.in(page.el("#r")), k.want) << k.body;
+    EXPECT_EQ(b.result, GLAY_OK) << b.said;
+    EXPECT_EQ(b.context.refused.features, std::vector<std::string>()) << k.body;
   }
 }
 

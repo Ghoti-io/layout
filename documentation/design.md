@@ -503,7 +503,7 @@ by hand, in the same way.
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
-| The tables of MathML Core; the rest of its layout is built | 8.12 to 8.15 | modes of its own (§20) |
+| MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.17 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -538,7 +538,6 @@ Step 8 is owned in the same way:
 
 | Slice | Builds |
 | --- | --- |
-| 8.12 | `mtable` |
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
@@ -1336,7 +1335,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: `inline math` and `block math` on a MathML element are §20's, laid out by the element (on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
+value is refused with the step that builds it: `inline math` and `block math` on a MathML element are §20's, laid out by the element (on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are the tables of CSS (§15) with what a formula adds (§20, "Tables"). A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -6239,7 +6238,8 @@ What the text leaves open or the browsers do otherwise:
   an inline-block and a `block` one a block formatting context, in a table or not. A rendered legend is a block for a
   part and a table for the other two.
 - **MathML:** an element of its namespace that is a table or a part, `mtable` or by an
-  author's `display`, never gets these boxes: it is refused before them (8.12).
+  author's `display`, has these boxes. An `mtd` that is a cell has an anonymous row in it,
+  and the wrapper box of an `mtable` stands on the math axis (§20, "Tables").
 - **Items:** a table in a flex or grid container is one, a part is a block; in a
   `-webkit-box` a part is wrapped in an anonymous table (both browsers).
 - **Spans** count where the box is what the element is: `colspan` and `rowspan` of
@@ -6854,6 +6854,24 @@ web platform tests (`underover-parameters-2`) use them as OpenType does, and Fir
 `mmultiscripts` asks for a base, pairs of scripts, and at most one `mprescripts` with pairs after
 it. That is an element known by its name, whatever its `display`. `glay__math_kids_find()` settles it once for a layout
 (`GLAY_MathShape`), so that the children of a row are not gone through again for each of them.
+
+**Tables** (`mtable`, `mtr`, `mtd`; `math_table.c`). "The mtable element is as a CSS table", so its boxes are those
+of §15, laid out by its files, and to the row it is in the table is a box like any other: operators beside it
+are stretched to its border box, and nothing of its content is seen from outside. A formula adds three things.
+
+- The baseline of an `mtable` is where "the center of the table is aligned with the math axis": half its border
+  box, captions included, below the axis of the table's own font. Its margins do not move the center, nor does `vertical-align`.
+  With layout containment it has no baseline, and stands on its bottom margin edge (Chromium; Firefox keeps the axis).
+  Another element whose `display` is a table's has the baseline of its first row, as in CSS.
+- An `mtd` "generates an anonymous mrow box", which holds all of the cell's content and is as wide as the cell. An
+  operator is then one of its own cell's row: it is stretched to what is beside it there alone, and where it is alone it
+  has no space. A cell made by the fix-up, or of another element, has none.
+- The user agent sheet's `text-align: center` places the content of that row, and an author's value places it otherwise, as
+  CSS Text says of a line that ends the block (`text-align-last` with it). Firefox does the same; Chromium centers
+  by a value of its own and takes every other as `start`. A row wider than its cell is at the start.
+
+An `mtr` or an `mtd` outside an `mtable` is given an anonymous table by the fix-up of §15, which stands on its first row's
+baseline (Chromium; Firefox hides such an element). An `mtable` whose `display` is none of a table's is a row.
 
 **Enclosures** (`menclose`, `math_enclose.c`). MathML Core has no such element, and what it does not know is a row:
 Chromium lays it out so, Firefox draws its notations. It is one here, unless the caller asks for MathML 4's element

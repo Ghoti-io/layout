@@ -1976,7 +1976,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   out->fieldset = fieldset;
   out->legend = legend;
-  if (display.math || (display.table != GLAY_TABLE_ROLE_NONE && pseudo == GLAY_PSEUDO_NONE && glay__gen_math_name(c, n))) {
+  if (display.math) {
     if ((r = glay__gen_math(c, n, pseudo, style, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
       goto done;
     }
@@ -1986,6 +1986,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if ((r = table_replaced(c, n, pseudo, style, &display, &out->html, &replaced, error)) != GLAY_OK ||
         (r = glay__gen_table(c, n, pseudo, style, replaced, place, &display, out)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
       goto done;
+    }
+    if (out->part && pseudo == GLAY_PSEUDO_NONE) {
+      bool ok = true;
+      if ((r = glay__gen_math_table(c, n, style, out, &ok, error)) != GLAY_OK || !ok) {
+        display.kind = GLAY_DISPLAY_REFUSED;
+        goto done;
+      }
     }
   }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
@@ -4288,7 +4295,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.summary = f->summary; /* the details' (this is its frame) */
       }
       fr.block = f->block;
-      fr.math = made.math;
+      fr.math = made.math_cell ? GEN_MATH_ROW : made.math;
       fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants : f->align;
       if (made.frameset) {
         if (c->fl_style && c->fl_frame == f->block) {
@@ -4533,7 +4540,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.part = glay__box_table(fr.box)->part;
         fr.skips = fr.skips || fr.part == GLAY_TABLE_BOX_COLUMN; /* what is in a column makes no box */
       }
-      if (made.math && (r = glay__gen_math_box(c, &made, b, &fr.box, error)) != GLAY_OK) {
+      if ((made.math || made.math_table || made.math_cell) && (r = glay__gen_math_box(c, &made, b, &fr.box, error)) != GLAY_OK) {
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
       }
@@ -4629,17 +4636,16 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   fr.skips = root_made->skips;
   fr.style_contain = root_made->style_contain;
   fr.block = 0;
-  fr.math = root_made->math;
+  fr.math = root_made->math_cell ? GEN_MATH_ROW : root_made->math;
   fr.skips = fr.skips || glay__gen_math_empty(root_made);
   fr.details = glay__gen_details_of(c, root, &fr.summary);
   {
     Kids kids = frame_kids(&fr);
     fr.flex = fr.mixed = root_made->flex;
     fr.legacy = fr.flex && glay__legacy_box(&c->props, fr.style);
-    if (root_made->math && (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) {
-      return r;
-    }
     if ((root_made->part && (r = glay__gen_table_box(c, root, GLAY_PSEUDO_NONE, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
+        ((root_made->math || root_made->math_table || root_made->math_cell) &&
+            (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
         (!fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
         (!fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||

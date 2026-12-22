@@ -1394,10 +1394,8 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
 // for; on any other box markup computes it to the initial value (CSS Anchor Positioning 1, "Resolution of
 // anchor-size()"), so nothing is refused.
 // MathML Core's displays, from the CSS modules' sheet: the math root is `inline math` (`block math` for display=block),
-// every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. What another
-// slice builds is refused with its name, and makes no box: an mtable is never laid out as a block, nor as a table of CSS
-// (8.12).
-TEST(Refusal, MathMLDisplaysGoToTheirSlices) {
+// every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. Each makes its box.
+TEST(Refusal, EveryDisplayOfMathMLIsBuilt) {
   struct Case {
     const char * body;
     std::vector<std::string> want;
@@ -1405,15 +1403,15 @@ TEST(Refusal, MathMLDisplaysGoToTheirSlices) {
       {"<math id=m><mo id=t>x</mo></math>", {}},
       {"<math id=m><mi>x</mi></math>", {}},
       {"<math id=m display=block><mi>x</mi></math>", {}},
-      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"a table of MathML (8.12)"}},
-      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {"a table of MathML (8.12)"}},
-      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {"a table of MathML (8.12)"}},
+      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {}},
+      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {}},
+      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {}},
       // semantics shows its first child only; it is a math box itself, so neither is walked into.
       {"<math id=m style='display:block'><mi id=t>x</mi><semantics><mi>y</mi><annotation>z</annotation></semantics></math>",
           {}},
   };
   for (const Case & k : cases) {
-    Page p(k.body, "", false, true);
+    Page p(k.body, "mtd{padding:0}", false, true); // (the sheet's are in ex, which no font here has)
     Context cx(p, false);
     auto boxes = layout(cx, viewport());
     EXPECT_EQ(cx.refused.features, k.want) << k.body;

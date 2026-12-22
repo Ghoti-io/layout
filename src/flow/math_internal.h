@@ -128,7 +128,6 @@ GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * e
 GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_enclose(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
-GLAY_Result glay__math_arrange_table(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
 
 /** The first available font of `style`, which there must be, as text in the style is set in it: `font-size-adjust`, its axes and all.
@@ -146,6 +145,21 @@ GLAY_Result glay__math_read_font(GLAY_MathArrangement * m, GLAY_MathFont * font,
     is NULL. */
 GLAY_Result glay__math_read_length(GLAY_MathArrangement * m, const char * name, const GLAY_Unit * basis, GLAY_MathLength * out,
     GLAY_Error * error);
+
+/**
+ * The baseline of an `mtable`, from the block-start edge of its box, which is `block_size` tall: "The center of the table is
+ * aligned with the math axis" (MathML Core, "Table or Matrix"), that of the table's own font (math_table.c).
+ */
+GLAY_Result glay__math_table_baseline(struct GLAY_InlineEnv * inl, const GLAY_Allocator * a, const GMARK_CSS_Computed_Style * style,
+    GLAY_Unit block_size, const GMARK_CSS_Flow * flow, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+
+/**
+ * How far from the start of a cell `room` wide the row of an `mtd` is, which is `content` wide: "content centered in the
+ * cell" by the `text-align` of the user-agent style sheet, and where an author's value says otherwise (math_table.c). A row
+ * that is wider starts at the start.
+ */
+GLAY_Unit glay__math_cell_offset(const struct GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, bool rtl, GLAY_Unit room,
+    GLAY_Unit content, bool * clamped);
 
 /** The rectangle of something at `inline_offset` whose line-over edge is `rise` above the baseline, in the border box:
     `m->content` is set. */

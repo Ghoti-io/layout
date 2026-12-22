@@ -67,21 +67,10 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_BlockModeData base{};
   GLAY_MulticolModes multicol;
   GLAY_PageModes page;
-  GLAY_MathModes math;
   glay__multicol_modes_init(&multicol, &base);
   glay__page_modes_init(&page, &base);
-  glay__math_modes_init(&math, &base);
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
-  GLAY_MathArrangement m{};
-  const std::pair<GLAY_MathArrange, const char *> arranged[] = {
-      {glay__math_arrange_table, "layout of a table of a formula: Slice 8.12 builds this"},
-  };
-  for (const auto & [arrange, want] : arranged) {
-    GLAY_Error e{};
-    EXPECT_EQ(arrange(&m, &e), GLAY_ERR_UNSUPPORTED) << want;
-    EXPECT_EQ(said(e), want);
-  }
 }
 
 // The part a display value makes a box is what sends it to the table's box generation; the refusal it meets there names
@@ -116,26 +105,6 @@ TEST(Unbuilt, EveryTableDisplayHasItsPart) {
     EXPECT_EQ(glay__read_display(&props, style, &read, nullptr), GLAY_OK) << display;
     EXPECT_EQ(read.table, role) << display;
     gmark_css_computed_free(style);
-  }
-}
-
-// What step 8 refuses, by the element: under a root laid out as a block, each makes no box and names its slice.
-TEST(Unbuilt, EveryMathMLElementNamesItsSlice) {
-  const std::vector<std::pair<std::string, std::string>> cases = {
-      {"mtable", "a table of MathML (8.12)"},
-      {"mtr", "a table of MathML (8.12)"},
-      {"mtd", "a table of MathML (8.12)"},
-      {"mi style='display:table'", "a table of MathML (8.12)"},
-  };
-  for (const auto & [tag, want] : cases) {
-    const std::string name = tag.substr(0, tag.find(' '));
-    Page p("<math id=m style='display:block'><" + tag + " id=t>x</" + name + "></math>", "#m,#t{math-style:normal;math-shift:normal}", false, true);
-    Context cx(p, false);
-    GLAY_Environment env = viewport();
-    GLAY_LayoutResult * res = nullptr;
-    ASSERT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
-    EXPECT_EQ(cx.refused.features, std::vector<std::string>{want}) << tag;
-    glay_layout_result_unref(res);
   }
 }
 

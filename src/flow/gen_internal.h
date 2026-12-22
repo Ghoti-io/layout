@@ -97,7 +97,7 @@ typedef struct CQSnap {
 /** What a box is to its children where it is of a formula (gen_math.c). */
 typedef enum GenMath {
   GEN_MATH_NONE = 0,
-  GEN_MATH_ROW,  /* its children are boxes: text in it makes none */
+  GEN_MATH_ROW,  /* its children are boxes: text in it makes none; an `mtd`'s are in its anonymous row */
   GEN_MATH_TOKEN /* a block container, in which nothing floats */
 } GenMath;
 
@@ -354,6 +354,8 @@ typedef struct Made {
   GLAY_TableBoxPart part; /* what it is of a table; a table's element is the WRAPPER, whose grid is made with it */
   GenMath math;           /* a box of a formula, of the element `math_box` says */
   GLAY_BoxMath math_box;
+  bool math_table; /* the table wrapper box of an `mtable`, which `math_box` says; `math` is a table's children's: none */
+  bool math_cell;  /* a cell that is an `mtd`'s: its children are in an anonymous row */
   bool frameset;   /* an HTML frameset's (glay__gen_frameset_boxes()) */
 } Made;
 
@@ -578,11 +580,15 @@ GLAY_Result glay__gen_table_item(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_
 /** The local name of an element of the MathML namespace; NULL for any other, and where the tree names none (gen_math.c). */
 const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n);
 
-/** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part:
-    `display` becomes that of a block container, block-level or atomic, and `out` says what it is; or it is refused, and
+/** The same as glay__gen_table() of an element with a math `display`: `display` becomes that of a block container, block-level or atomic, and `out` says what it is; or it is refused, and
     `display` stays ::GLAY_DISPLAY_REFUSED. */
 GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
+
+/** `out` is a part of a table (glay__gen_table() has said so) and of element `n` of MathML: write in it what a formula has
+    of the element beside CSS. `*ok` false: refused. */
+GLAY_Result glay__gen_math_table(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, Made * out, bool * ok,
+    GLAY_Error * error);
 
 /** Box `b` is `made`'s, a box of a formula: that is written in it. `*in`: the box its children go into, an anonymous row
     where the element's children are in one. */

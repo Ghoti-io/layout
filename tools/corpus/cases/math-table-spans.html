@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-table-spans</title>
+<meta name="spec" content="mathml-core #entry-in-table-or-matrix-mtd; mathml-core #layout-of-operators">
+<meta name="assert" content="The columnspan and rowspan of an mtd span, a colspan does not; and an operator is one of the row of its own cell, spaced and stretched by that alone.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: STIXTwoMath; font-size: 40px; }
+.c { width: 640px; height: 260px; }
+mtd { padding: 0; line-height: 0; }
+</style>
+<div class="c"><math id="e1" display="block"><mtable id="e2"><mtr id="e3"><mtd id="e4" columnspan="2"><mspace id="e5" width="100px" height="20px" depth="0px"></mspace></mtd></mtr><mtr id="e6"><mtd id="e7"><mspace id="e8" width="20px" height="20px" depth="0px"></mspace></mtd><mtd id="e9"><mspace id="e10" width="30px" height="20px" depth="0px"></mspace></mtd></mtr></mtable></math></div>
+<div class="c"><math id="e11" display="block"><mtable id="e12"><mtr id="e13"><mtd id="e14" colspan="2"><mspace id="e15" width="100px" height="20px" depth="0px"></mspace></mtd></mtr><mtr id="e16"><mtd id="e17"><mspace id="e18" width="20px" height="20px" depth="0px"></mspace></mtd><mtd id="e19"><mspace id="e20" width="30px" height="20px" depth="0px"></mspace></mtd></mtr></mtable></math></div>
+<div class="c"><math id="e21" display="block"><mtable id="e22"><mtr id="e23"><mtd id="e24" rowspan="2"><mspace id="e25" width="100px" height="200px" depth="0px"></mspace></mtd><mtd id="e26"><mspace id="e27" width="20px" height="20px" depth="0px"></mspace></mtd></mtr><mtr id="e28"><mtd id="e29"><mspace id="e30" width="30px" height="20px" depth="0px"></mspace></mtd></mtr></mtable></math></div>
+<div class="c"><math id="e31" display="block"><mtable id="e32"><mtr id="e33"><mtd id="e34"><mo id="e35">+</mo></mtd><mtd id="e36"><mo id="e37">=</mo><mi id="e38">x</mi></mtd></mtr></mtable></math></div>
+<div class="c"><math id="e39" display="block"><mtable id="e40"><mtr id="e41"><mtd id="e42"><mo id="e43">(</mo><mspace id="e44" width="10px" height="100px" depth="60px"></mspace><mo id="e45">)</mo></mtd><mtd id="e46"><mo id="e47">(</mo></mtd></mtr></mtable></math></div>

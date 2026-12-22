@@ -83,7 +83,8 @@ static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   switch (element) {
   case GLAY_MATH_ELEMENT_ROW: return glay__math_arrange_row;
   case GLAY_MATH_ELEMENT_TOKEN:
-  case GLAY_MATH_ELEMENT_OPERATOR: return NULL;
+  case GLAY_MATH_ELEMENT_OPERATOR:
+  case GLAY_MATH_ELEMENT_TABLE: return NULL; /* a block container's content, and a table's */
   case GLAY_MATH_ELEMENT_SPACE:
   case GLAY_MATH_ELEMENT_PADDED: return glay__math_arrange_space;
   case GLAY_MATH_ELEMENT_FRACTION: return glay__math_arrange_fraction;
@@ -97,7 +98,6 @@ static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_OVER:
   case GLAY_MATH_ELEMENT_UNDEROVER:
   case GLAY_MATH_ELEMENT_MULTISCRIPTS: return glay__math_arrange_scripts;
-  case GLAY_MATH_ELEMENT_TABLE: return glay__math_arrange_table;
   }
   return NULL;
 }
@@ -343,7 +343,7 @@ static void tell_stretch(const GLAY_ModeStep * step, BlockLocal * l) {
 GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Box * k = l->atoms[l->atom].box;
   GLAY_Unit fit;
-  if (!glay_box_anonymous(k)) {
+  if (!glay_box_anonymous(k) || glay__table_wrapper(k)) {
     GLAY_Result r = glay__block_atom_ask(data, step, l, error);
     if (r == GLAY_OK && *glay_step_state(step) == 5) {
       tell_stretch(step, l);
@@ -615,6 +615,10 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
        browsers, in both directions; the corpus's math-block-*). */
     origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_centered(l->content_inline, content.inline_size, &l->clamped),
         &l->clamped);
+  }
+  if (glay_box_parent(l->box) && glay__box_table(glay_box_parent(l->box))->part == GLAY_TABLE_BOX_CELL && glay_box_anonymous(l->box)) {
+    origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_cell_offset(data->inl, glay__block_style_of(l->box),
+        l->flow.direction == GMARK_CSS_DIRECTION_RTL, l->content_inline, content.inline_size, &l->clamped), &l->clamped);
   }
   for (size_t i = 0; i < l->atom_count; i++) {
     const GLAY_MathKid * k = &l->kids[i];

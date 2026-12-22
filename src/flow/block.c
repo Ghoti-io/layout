@@ -53,6 +53,7 @@
 #include "block_internal.h"
 #include "break_internal.h"
 #include "inline_internal.h"
+#include "math_internal.h"
 #include "table_internal.h"
 
 #include <stdint.h>
@@ -1994,6 +1995,15 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   /* The outside marker is placed after: it is outside the box, and what a scroll container scrolls is its content. */
   if (l->marker_res && (r = glay__block_place_marker(data, step, l, error)) != GLAY_OK) {
     return r;
+  }
+  if (data->wrapper && glay__box_math(glay_step_box(step))) {
+    if ((r = glay__math_table_baseline(data->inl, a, glay__block_style_of(glay_step_box(step)), size.block_size,
+             &l->flow, &l->baselines.first, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    l->baselines.last = l->baselines.first;
+    l->baselines.has_first = l->baselines.has_last = true;
+    memset(&l->baseline_source, 0, sizeof l->baseline_source); /* of no line's */
   }
   if (l->contain_layout) {
     /* CSS Containment 2, 3.1: a layout-contained box's baselines are not its content's; it has none of its own. */

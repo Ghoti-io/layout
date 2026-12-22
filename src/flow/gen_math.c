@@ -43,7 +43,7 @@ const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n) {
 }
 
 static GenMath kind_of(const GLAY_BoxMath * math) {
-  return !math ? GEN_MATH_NONE : math->element == GLAY_MATH_ELEMENT_TOKEN || math->element == GLAY_MATH_ELEMENT_OPERATOR ? GEN_MATH_TOKEN : GEN_MATH_ROW;
+  return !math || math->element == GLAY_MATH_ELEMENT_TABLE ? GEN_MATH_NONE : math->element == GLAY_MATH_ELEMENT_TOKEN || math->element == GLAY_MATH_ELEMENT_OPERATOR ? GEN_MATH_TOKEN : GEN_MATH_ROW;
 }
 
 GenMath glay__gen_math_of(const GLAY_Box * b) {
@@ -63,7 +63,8 @@ static bool reads_font(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_UNDER:
   case GLAY_MATH_ELEMENT_OVER:
   case GLAY_MATH_ELEMENT_UNDEROVER:
-  case GLAY_MATH_ELEMENT_MULTISCRIPTS: return true;
+  case GLAY_MATH_ELEMENT_MULTISCRIPTS:
+  case GLAY_MATH_ELEMENT_TABLE: return true;
   default: return false;
   }
 }
@@ -113,20 +114,7 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
 
 GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     GLAY_DisplayRead * display, Made * out, GLAY_Error * error) {
-  /* An element another slice than the row's lays out. */
-  static const struct {
-    GLAY_MathElement element;
-    const char * feature;
-    const char * step;
-  } later[] = {
-      {GLAY_MATH_ELEMENT_TABLE, "a table of MathML", "8.12"},
-  };
   const char * name = pseudo == GLAY_PSEUDO_NONE ? glay__gen_math_name(c, n) : NULL;
-  if (display->table != GLAY_TABLE_ROLE_NONE) {
-    /* `mtable`, `mtr` and `mtd`, or another element an author's `display` makes one. A table of CSS would lose the row in
-       each cell and the math axis. */
-    return glay__gen_refuse(c, n, pseudo, "a table of MathML", "8.12", error);
-  }
   if (pseudo != GLAY_PSEUDO_NONE) {
     /* "If the element is not a MathML element", the display is a flow one: a pseudo-element is no MathML element. */
     display->kind = display->inline_math ? GLAY_DISPLAY_INLINE : GLAY_DISPLAY_BLOCK;
@@ -144,10 +132,8 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->math_box.element = GLAY_MATH_ELEMENT_ENCLOSE;
     out->math_box.kind = GLAY_MATH_BOX_OTHER;
   }
-  for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
-    if (later[i].element == out->math_box.element) {
-      return glay__gen_refuse(c, n, pseudo, later[i].feature, later[i].step, error);
-    }
+  if (out->math_box.element == GLAY_MATH_ELEMENT_TABLE) {
+    out->math_box.element = GLAY_MATH_ELEMENT_ROW; /* an `mtable` whose `display` an author made another */
   }
   {
     bool ok;
@@ -160,6 +146,29 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   out->math_box.centered = !display->inline_math && out->math_box.formula;
   out->math = kind_of(&out->math_box);
   display->kind = display->inline_math ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_FLOW_ROOT;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__gen_math_table(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, Made * out, bool * ok,
+    GLAY_Error * error) {
+  const char * name = glay__gen_math_name(c, n);
+  *ok = true;
+  if (!name) {
+    return GLAY_OK;
+  }
+  if (out->part == GLAY_TABLE_BOX_WRAPPER && glay__math_element(name) == GLAY_MATH_ELEMENT_TABLE) {
+    out->math_table = true;
+    memset(&out->math_box, 0, sizeof out->math_box);
+    out->math_box.element = GLAY_MATH_ELEMENT_TABLE;
+    out->math_box.kind = GLAY_MATH_BOX_OTHER;
+    return readable(c, n, style, GLAY_MATH_ELEMENT_TABLE, ok, error);
+  }
+  out->math_cell = out->part == GLAY_TABLE_BOX_CELL && strcmp(name, "mtd") == 0;
+  if (out->math_cell && gmark_css_computed_root(style, c->inl.p.text_align_all) &&
+      gmark_css_computed_root(style, c->inl.p.text_align_all)->kind == GMARK_CSS_VAL_STRING) {
+    *ok = false; /* (it places the row, and no text need be there to say so) */
+    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "text-align: a string (character alignment in a table column)", "7.T7", error);
+  }
   return GLAY_OK;
 }
 
@@ -181,7 +190,15 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
 }
 
 GLAY_Result glay__gen_math_box(GLAY_Context * c, const Made * made, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error) {
-  GLAY_Result r = glay__box_set_math(b, &made->math_box, error);
+  GLAY_Result r;
+  if (made->math_cell) {
+    /* The cell is a box of its table's, and the formula in it is the row's. */
+    return glay__gen_math_anonymous_row(c, b, in, error);
+  }
+  r = glay__box_set_math(b, &made->math_box, error);
+  if (made->math_table) {
+    return r; /* its children go into the grid */
+  }
   *in = b;
   if (r == GLAY_OK && (made->math_box.element == GLAY_MATH_ELEMENT_SQRT || made->math_box.element == GLAY_MATH_ELEMENT_PADDED ||
                              made->math_box.element == GLAY_MATH_ELEMENT_ENCLOSE)) {
