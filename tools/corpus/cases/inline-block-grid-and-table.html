@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-block-grid-and-table</title>
+<meta name="spec" content="css2 #10.8.1; css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="The baseline of an inline-block that holds a grid or flex container and a table: under auto the table is passed over and the grid gives its first baseline, in each order and nesting; under last both count and give their last.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.l{height:90px;font-size:10px} p{margin:0} .m{display:inline-block;width:5px;height:5px} table{border-spacing:0} td{padding:0;vertical-align:top}
+</style>
+<div class=l><i class=m id=k1></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k2></i><div style="display:inline-block;"><table><tr><td>X<tr><td>X</table><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k3></i><div style="display:inline-block;">Y<div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k4></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k5></i><div style="display:inline-block;"><div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k6></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k7></i><div style="display:inline-block;"><div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k8></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div>Y<table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k9></i><div style="display:inline-block;"><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k10></i><div style="display:inline-block;"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div></div></div></div>
+<div class=l><i class=m id=k11></i><div style="display:inline-block;"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div><p>X</p></div></div></div>
+<div class=l><i class=m id=k12></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden"><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k13></i><div style="display:inline-block;"><table><tr><td><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k14></i><div style="display:inline-block;">Y<table><tr><td><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k15></i><div style="display:inline-block;"><div style="overflow:hidden;display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k16></i><div style="display:inline-block;"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden">Y</div></div></div>
+<div class=l><i class=m id=k17></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k18></i><div style="display:inline-block;"><table><tr><td>X<tr><td>X</table><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k19></i><div style="display:inline-block;">Y<div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k20></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k21></i><div style="display:inline-block;"><div><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k22></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k23></i><div style="display:inline-block;"><div><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k24></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><div>Y<table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k25></i><div style="display:inline-block;"><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k26></i><div style="display:inline-block;"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div></div></div></div>
+<div class=l><i class=m id=k27></i><div style="display:inline-block;"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div><p>X</p></div></div></div>
+<div class=l><i class=m id=k28></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden"><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k29></i><div style="display:inline-block;"><table><tr><td><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k30></i><div style="display:inline-block;">Y<table><tr><td><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k31></i><div style="display:inline-block;"><div style="overflow:hidden;display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k32></i><div style="display:inline-block;"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden">Y</div></div></div>
+<div class=l><i class=m id=k33></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k34></i><div style="display:inline-block;baseline-source:last"><table><tr><td>X<tr><td>X</table><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k35></i><div style="display:inline-block;baseline-source:last">Y<div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k36></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k37></i><div style="display:inline-block;baseline-source:last"><div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k38></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k39></i><div style="display:inline-block;baseline-source:last"><div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k40></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div>Y<table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k41></i><div style="display:inline-block;baseline-source:last"><table><tr><td>X<tr><td>X</table></div></div>
+<div class=l><i class=m id=k42></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div></div></div></div>
+<div class=l><i class=m id=k43></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><div><table><tr><td>X<tr><td>X</table></div><p>X</p></div></div></div>
+<div class=l><i class=m id=k44></i><div style="display:inline-block;baseline-source:last"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="overflow:hidden"><table><tr><td>X<tr><td>X</table></div></div></div>
+<div class=l><i class=m id=k45></i><div style="display:inline-block;baseline-source:last"><table><tr><td><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k46></i><div style="display:inline-block;baseline-source:last">Y<table><tr><td><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></table></div></div>
+<div class=l><i class=m id=k47></i><div style="display:inline-block;baseline-source:last"><div style="overflow:hidden;display:grid"><p>X</p><p>X</p><p>X</p></div><table><tr><td>X<tr><td>X</table></div></div>
