@@ -1039,7 +1039,8 @@ GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFlo
 static void lines_break(const GLAY_ConstraintSpace * space, BlockLocal * l) {
   BlockBreak * b = &l->brk;
   const GLAY_LineBreaks * io = &b->lines;
-  b->tallest = glay_unit_max_of(b->tallest, glay_unit_max_of(io->tallest, b->tallest_float));
+  b->tallest = glay_unit_max_of(b->tallest, glay_unit_max_of(glay_unit_max_of(io->tallest, io->letter), b->tallest_float));
+  b->needed = glay_unit_max_of(b->needed, glay_unit_add(glay__block_content_block_start(l), io->letter, &l->clamped));
   if (io->best) {
     b->index = io->best;
     b->after_lines = true;
@@ -1102,10 +1103,6 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   if (l->ifc) {
     lines_break(space, l);
-  }
-  if (l->independent && glay_unit_cmp(glay__exclusions_letters_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END), b->end) > 0 &&
-      (r = glay__block_refusal_add(l->allocator, l, l->box, "an initial letter past the end of a fragmentainer", "7.B4", error)) != GLAY_OK) {
-    return r;
   }
   b->needed = glay_unit_max_of(b->needed, all);
   if (!open && glay_unit_cmp(all, left) <= 0) {

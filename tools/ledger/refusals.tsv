@@ -20,7 +20,6 @@ an exclusion that is a rendered legend or on a path	7.Z9
 an exclusion that is the root element	7.Z9
 an exclusion whose containing block is a part of a table	7.Z9
 an exclusion whose containing block is an inline box	7.Z9
-an initial letter past the end of a fragmentainer	7.B4
 block-step-insert in a table or a formula	7.Z9
 block-step-size in a fragmentainer	7.Z9
 block-step-size on a rendered legend	7.Z9

@@ -285,8 +285,22 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
       k->beside++;
     }
     orphans = orphans < k->beside ? k->beside : orphans;
+    if (!glay_unit_from_measure(room->letter->bottom + glay_unit_to_px(top), &io->letter, clamped)) {
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave an initial letter a place that is not a number", "layout-inline");
+    }
   }
   tallest(k, top, begins, all, widows, clamped);
+  if (!io->stop && !io->stays && glay_unit_cmp(io->letter, io->room) > 0) {
+    /* The letter is monolithic (7.9.2), and may be longer than its lines are: it goes on whole, and they with it. At the start of a
+       fragmentainer it overflows ("truncated or sliced"), and the lines beside it break by their own rules. */
+    io->push = io->movable;
+    if (!io->push) {
+      none(k, room, false, GLAY_BREAK_APPEAL_LAST_RESORT);
+    }
+    io->shortage = glay_unit_sub(io->letter, io->room, clamped);
+    io->has_shortage = true;
+    return GLAY_OK;
+  }
   left = all ? (n > widows ? n - widows : 0) : fit; /* as many may stay for `widows` */
   if (io->stop) {
     stay = io->stop > before ? io->stop - before : 1;

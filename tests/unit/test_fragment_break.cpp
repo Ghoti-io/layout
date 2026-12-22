@@ -697,13 +697,30 @@ TEST(FragmentBreak, GoesBackAmongLines) {
   }
 }
 
-TEST(FragmentBreak, AnInitialLetterPastTheEndIsRefusedByName) {
-  Flow f("<div id=a>x</div><div id=b class=m style=\"height:10px\"></div>", "#a::first-letter{initial-letter:3}");
-  Rooms in;
-  in.high = [](size_t) { return 40 * 64; };
-  EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"an initial letter past the end of a fragmentainer 7.B4"});
-  in.high = [](size_t) { return 100 * 64; };
-  EXPECT_TRUE(lay(f, in).refused.empty());
+// An initial letter is not divided (css-inline-3, 7.9.2), also where it is longer than its lines are: it goes on whole, and overflows only
+// where a fragmentainer begins with it. (Chromium lets it overflow anywhere; Firefox has none.)
+TEST(FragmentBreak, AnInitialLetterIsWhole) {
+  const Probe rows[] = {
+      {"it moves with its one line", "<div id=z class=m style=\"height:50px\"></div><div id=a>x</div><div id=b class=m style=\"height:10px\"></div>",
+          "z 0:0+50 | a 1:0+20 1:0+70 | b 1:20+10"},
+      {"it has room", "<div id=z class=m style=\"height:30px\"></div><div id=a>x</div><div id=b class=m style=\"height:10px\"></div>",
+          "z 0:0+30 | a 0:30+20 0:30+70 | b 0:50+10"},
+      {"the first box around it moves", "<div id=z class=m style=\"height:50px\"></div><div id=p><div id=a>x</div></div>",
+          "z 0:0+50 | p 1:0+20 | a 1:0+20 1:0+70"},
+  };
+  for (const Probe & k : rows) {
+    Flow f(k.body, "#a::first-letter{initial-letter:3}");
+    const Broken b = lay(f, high_of(100 * 64));
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    EXPECT_EQ(shown(f, b, k.want), k.want) << k.name;
+    EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+  }
+  // At the start of one too short for it, it stays, and what follows breaks by its own rules.
+  Flow f("<div id=a>x</div><div id=b class=m style=\"height:30px\"></div>", "#a::first-letter{initial-letter:3}");
+  const Broken b = lay(f, high_of(40 * 64));
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_TRUE(b.refused.empty()) << b.refused[0];
+  EXPECT_EQ(shown(f, b, "a | b"), "a 0:0+20 0:0+70 | b 1:0+30");
 }
 
 // What no break may divide is sliced where it is taller than its page, as both browsers do on pages and neither in columns: it is
