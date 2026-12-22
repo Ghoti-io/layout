@@ -130,12 +130,33 @@ TEST(Float, Rule3KeepsClearOfTheOtherSide) {
   EXPECT_EQ(e.put(kStart, 40, 10), At(0, 0));
   EXPECT_EQ(Raw(e.at(kEnd, 60, 10).rect.offset.block_offset), 0);
   EXPECT_EQ(e.put(kEnd, 61, 10), At(39, 10));
-  // Also where it sticks out of its containing block, up to a float outside of that.
+}
+
+// Where it departs from rules 3 and 7, as browsers do: one wider than its containing block sticks out over a float beside
+// that block, of either side, and only one that reaches into the block pushes it down.
+TEST(Float, OneWiderThanItsBlockIsPlacedByTheFloatsInTheBlock) {
   Floats o;
   EXPECT_EQ(o.put(kEnd, 10, 10), At(90, 0));
-  o.to = 50;
+  o.to = 90; // the block touches the float
   EXPECT_EQ(Raw(o.at(kStart, 90, 5).rect.offset.block_offset), 0);
-  EXPECT_EQ(o.put(kStart, 91, 5), At(0, 10));
+  EXPECT_EQ(Raw(o.at(kStart, 91, 5).rect.offset.block_offset), 0);
+  EXPECT_EQ(Raw(o.at(kStart, 500, 5).rect.offset.block_offset), 0);
+  o.to = 91; // and now it reaches under it
+  EXPECT_EQ(Raw(o.at(kStart, 90, 5).rect.offset.block_offset), 0);
+  EXPECT_EQ(Raw(o.at(kStart, 91, 5).rect.offset.block_offset), 10);
+  EXPECT_EQ(Raw(o.at(kStart, 500, 5).rect.offset.block_offset), 10);
+  Floats e;
+  EXPECT_EQ(e.put(kStart, 10, 10), At(0, 0));
+  e.from = 10;
+  EXPECT_EQ(e.put(kEnd, 91, 5), At(9, 0));
+  Floats b; // between one of each side, clear of both
+  b.put(kStart, 10, 10);
+  b.put(kEnd, 10, 10);
+  b.from = 20;
+  b.to = 80;
+  EXPECT_EQ(Raw(b.at(kStart, 90, 5).rect.offset.block_offset), 0);
+  EXPECT_EQ(b.put(kStart, 90, 5), At(20, 0));
+  EXPECT_EQ(b.put(kStart, 90, 5), At(20, 5)); // below its own, which is in the block
 }
 
 // Rules 4 and 6: not above its containing block's top, nor above the line of the content before it, which `top` says.
@@ -239,7 +260,8 @@ struct Asked {
 };
 
 // Where the rules put a float: every height where it could come to lie, in order, and there the place furthest out that
-// rules 1 and 2 leave, until one satisfies rules 3 and 7.
+// rules 1 and 2 leave, until one satisfies rules 3 and 7, a float outside of the containing block counting for rule 3 only
+// where the box itself has no part outside.
 At ByTheRules(const std::vector<Box> & before, const Asked & a) {
   int64_t top = a.top; // 4 and 6
   for (const Box & b : before) {
@@ -266,7 +288,8 @@ At ByTheRules(const std::vector<Box> & before, const Asked & a) {
     int64_t x = start ? near : near - a.w;
     for (const Box & b : before) {
       if (b.side != a.side && y < b.bottom()) { // 3
-        good = good && (start ? b.x == kMax || x + a.w <= b.x : b.right() == -kMax || x >= b.right());
+        good = good && (start ? b.x == kMax || x + a.w <= b.x || (near == a.from && b.x >= a.to)
+                              : b.right() == -kMax || x >= b.right() || (near == a.to && b.right() <= a.from));
       }
     }
     if (near != (start ? a.from : a.to)) { // 7

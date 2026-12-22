@@ -160,6 +160,9 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
   fit.inline_start = place->inline_start;
   fit.inline_end = place->inline_end;
   fit.size = place->size;
+  /* A float wider than its containing block needs that block free of floats, and no more: it sticks out over a float
+     beside the block. Rules 3 and 7 would put it below; Chromium and Firefox do not. */
+  fit.size.inline_size = glay_unit_min_of(fit.size.inline_size, glay_unit_sub(place->inline_end, place->inline_start, NULL));
   /* No float before this one starts below it (rule 5), so what is beside its top is all that is ever beside it. */
   fit.size.block_size = glay_unit_zero();
   fit.top = glay_unit_max_of(place->top, glay__exclusions_last_top(space));

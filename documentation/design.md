@@ -1602,6 +1602,13 @@ both call.
   float's top is all that is ever beside it, and its block size does not matter
   to where it goes. The heights a search passes over are above every later
   float, so n floats cost O(n log n) in all.
+- *A departure from §9.5.1.* A float wider than its containing block asks for no
+  more room than that block is wide. Where no float reaches into the block, it
+  stays at the top and sticks out over a float beside the block, of either
+  side. Rules 3 and 7 put it below that one, and so do web-platform-tests
+  (`floats-rule3-outside-left-002` and `-right-002`,
+  `floats-rule7-outside-left-001` and `-right-001`), but Chromium and Firefox
+  agree on this, and no current engine passes those tests.
 - A float takes up the positions from its outer top to its outer bottom, the
   bottom not included. One whose margin box has no block size, or a negative
   one, takes up none and constrains later floats by its top and `clear` by its
