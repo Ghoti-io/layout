@@ -12,7 +12,7 @@ css-styling-displaystyle-3	refused	MathML munder (8.10); MathML mover (8.10); Ma
 css-styling-floats-not-floating-001	equal	-
 css-styling-lengths-2	refused	MathML mspace (8.9); MathML mpadded (8.9)
 css-styling-mathvariant-auto-selection	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
-css-styling-min-max-width-001	refused	clear (7.F2); MathML mo (8.8); float (7.F2)
+css-styling-min-max-width-001	refused	MathML mo (8.8)
 css-styling-multi-column-layout	refused	column-width (7.M1); MathML mfrac (8.9)
 css-styling-out-of-flow-absolutely-positioned-002	equal	-
 css-styling-out-of-flow-all-mathml-containers	equal	-
