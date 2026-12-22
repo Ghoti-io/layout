@@ -388,6 +388,28 @@ typedef struct GLAY_LineGrid {
   GLAY_Unit central;  ///< From a line's start to its central baseline.
 } GLAY_LineGrid;
 
+/** @brief What a ::GLAY_MathStretch asks for. */
+typedef enum GLAY_MathStretchKind {
+  GLAY_MATH_STRETCH_NONE = 0, ///< Nothing.
+  GLAY_MATH_STRETCH_INLINE,   ///< "An inline stretch size constraint": to be `inline_size` wide.
+  GLAY_MATH_STRETCH_BLOCK     ///< "A block stretch size constraint": to reach `ascent` above the baseline and `descent` below it.
+} GLAY_MathStretchKind;
+
+/**
+ * @brief The size an operator is to be stretched to (MathML Core, "Algorithm for stretching operators along the block
+ * axis" and "... along the inline axis"). A math box gives it to the child that is an embellished operator, which hands it
+ * on to its own, down to the `mo`; a box off that path neither reads it nor reports it, so its result stands whatever the
+ * operator is asked. Zeroed: none.
+ *
+ * The sizes are the text's own, which are zero or negative where what is beside the operator is.
+ */
+typedef struct GLAY_MathStretch {
+  GLAY_MathStretchKind kind;
+  GLAY_Unit inline_size; ///< Zero but for ::GLAY_MATH_STRETCH_INLINE.
+  GLAY_Unit ascent;      ///< Zero but for ::GLAY_MATH_STRETCH_BLOCK, as `descent` is.
+  GLAY_Unit descent;
+} GLAY_MathStretch;
+
 /** @brief What a grid tells an item that is a subgrid of the tracks it shares (CSS Grid 2, #subgrids); made by layout
  * alone. */
 typedef struct GLAY_Subgrid GLAY_Subgrid;
@@ -424,6 +446,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_BreakPoint * stop_at;         ///< Where the box is to break, a point in it, or NULL for where it has to. Borrowed, as `exclusions` is.
   GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
+  GLAY_MathStretch math_stretch;     ///< What an operator is to be stretched to (zeroed: nothing).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -432,7 +455,8 @@ GLAY_API void glay_space_init(GLAY_ConstraintSpace * space);
 /**
  * @brief Check a space's values: `size`, the flow's enumerations, each size's kind (a percentage basis
  * or fixed size is definite or indefinite only, as is each scrollport size), no negative definite size, the strut's
- * signs, the fragmentainer and what precedes the box in it, a cell's border widths and the line grid's pitch.
+ * signs, the fragmentainer and what precedes the box in it, a cell's border widths, the line grid's pitch and
+ * what a math stretch asks for.
  *
  * @return ::GLAY_OK or ::GLAY_ERR_INVALID with `error->field` naming the field.
  */
@@ -463,6 +487,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_STOP_AT,              ///< Compared by glay_break_point_equal().
   GLAY_FIELD_CELL_BORDERS,         ///< Compared for equality, every member.
   GLAY_FIELD_LINE_GRID,            ///< Compared for equality, every member.
+  GLAY_FIELD_MATH_STRETCH,         ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

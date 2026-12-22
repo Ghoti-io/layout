@@ -122,8 +122,9 @@ Some members are there for layouts to come, and nothing sets them yet: whether
 the box's offset is settled or the parent's estimate (`bfc_settled`), a float's
 outline (`GLAY_Exclusion::shape`), the contexts around the fragmentainer and
 what precedes the box in it, the point the box is to break at (`stop_at`), a
-table cell's halves of its collapsed borders (`GLAY_CellBorders`), and the line
-grid in force (`GLAY_LineGrid`).
+table cell's halves of its collapsed borders (`GLAY_CellBorders`), the line
+grid in force (`GLAY_LineGrid`), and the size a math operator is to be stretched
+to (`GLAY_MathStretch`).
 
 What comes back is the fragment and its **propagated outputs** (§5): the
 out-of-flow boxes whose containing block lies outside the subtree, the floats

@@ -262,6 +262,11 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
         "fragmentainer_start"},
     {[](GLAY_ConstraintSpace * p) { p->cell_borders.width[3] = U(-1); }, "cell_borders"},
     {[](GLAY_ConstraintSpace * p) { p->line_grid.active = true; }, "line_grid"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch.kind = (GLAY_MathStretchKind)3; }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch.inline_size = U(1); }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch.descent = U(1); }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch = {GLAY_MATH_STRETCH_INLINE, U(1), U(1), U(0)}; }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch = {GLAY_MATH_STRETCH_BLOCK, U(1), U(1), U(1)}; }, "math_stretch"},
   };
   for (const Case & c : cases) {
     glay_space_init(&s);
@@ -285,6 +290,11 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   s.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(10), U(-1), GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), true};
   s.fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
+  // What is beside an operator may have no size, or one below zero.
+  s.math_stretch = {GLAY_MATH_STRETCH_INLINE, U(-1), U(0), U(0)};
+  EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
+  s.math_stretch = {GLAY_MATH_STRETCH_BLOCK, U(0), U(3), U(-5)};
+  EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   s.flex_block = GLAY_FLEX_BLOCK_STRETCH + 1;
   e = GLAY_Error{};
   EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
@@ -305,6 +315,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STOP_AT), "stop_at");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CELL_BORDERS), "cell_borders");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_GRID), "line_grid");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_MATH_STRETCH), "math_stretch");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -455,6 +466,10 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.pitch = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.central = U(1); }, nullptr},
+    {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.kind = GLAY_MATH_STRETCH_BLOCK; }, nullptr},
+    {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.inline_size = U(1); }, nullptr},
+    {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.ascent = U(1); }, nullptr},
+    {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.descent = U(1); }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };

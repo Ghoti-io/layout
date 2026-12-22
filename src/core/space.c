@@ -136,7 +136,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "available_inline", "available_block", "percent_inline", "percent_block", "fixed_inline", "fixed_block",
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
   "scrollport", "text_group", "flex_block", "baseline_shim", "content_inline", "subgrid",
-  "fragmentainer_start", "stop_at", "cell_borders", "line_grid",
+  "fragmentainer_start", "stop_at", "cell_borders", "line_grid", "math_stretch",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -233,6 +233,16 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
   if (space->line_grid.active && glay_unit_cmp(space->line_grid.pitch, glay_unit_zero()) <= 0) {
     fail(error, GLAY_ERR_INVALID, "A line grid's lines have no block size", "line_grid");
     return GLAY_ERR_INVALID;
+  }
+  {
+    const GLAY_MathStretch * m = &space->math_stretch;
+    const GLAY_Unit zero = glay_unit_zero();
+    if ((int)m->kind < (int)GLAY_MATH_STRETCH_NONE || (int)m->kind > (int)GLAY_MATH_STRETCH_BLOCK ||
+        (m->kind != GLAY_MATH_STRETCH_INLINE && glay_unit_cmp(m->inline_size, zero) != 0) ||
+        (m->kind != GLAY_MATH_STRETCH_BLOCK && (glay_unit_cmp(m->ascent, zero) != 0 || glay_unit_cmp(m->descent, zero) != 0))) {
+      fail(error, GLAY_ERR_INVALID, "A math stretch is of no known kind, or has a size its kind does not", "math_stretch");
+      return GLAY_ERR_INVALID;
+    }
   }
   return GLAY_OK;
 }
@@ -535,6 +545,14 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
             glay_unit_cmp(key->line_grid.pitch, space->line_grid.pitch) != 0 ||
             glay_unit_cmp(key->line_grid.baseline, space->line_grid.baseline) != 0 ||
             glay_unit_cmp(key->line_grid.central, space->line_grid.central) != 0) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_MATH_STRETCH:
+        if (key->math_stretch.kind != space->math_stretch.kind ||
+            glay_unit_cmp(key->math_stretch.inline_size, space->math_stretch.inline_size) != 0 ||
+            glay_unit_cmp(key->math_stretch.ascent, space->math_stretch.ascent) != 0 ||
+            glay_unit_cmp(key->math_stretch.descent, space->math_stretch.descent) != 0) {
           return false;
         }
         break;
