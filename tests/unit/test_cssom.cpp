@@ -252,6 +252,14 @@ TEST(Cssom, TransformsAreMatricesOfTheReferenceBox) {
   EXPECT_EQ(d.read("#n", "transform"), "matrix(1, 0, 0, 1, 0, 2)");
 }
 
+/* The value is the number that was computed: the engine rounds what it shows, once. A value rounded to six decimals
+   here would be 100.0005, which is shown as 100.001. */
+TEST(Cssom, ATransformIsNotRoundedBeforeItIsShown) {
+  Doc d("<div id=a></div>", "div{width:10px;height:10px} #a{transform:scale(100.0004996)}");
+  d.lay();
+  EXPECT_EQ(d.read("#a", "transform"), "matrix(100, 0, 0, 100, 0, 0)");
+}
+
 // Numbers past 32 bits and past 10^18 millionths, and one that rounds to zero from below, which has no sign.
 TEST(Cssom, LargeNumbersAreWrittenInFull) {
   Doc d("<div id=a></div>", "div{width:10px;height:10px} #a{transform:matrix(2000000000000,0,0,-2500000000.25,0.0000004,-0.0000004)}");

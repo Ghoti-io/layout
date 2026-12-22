@@ -26,6 +26,7 @@
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_property.h>
 #include <ghoti.io/markup/css/css_serialize.h>
+#include <ghoti.io/math/decimal.h>
 
 #include <stddef.h>
 #include <string.h>
@@ -117,56 +118,42 @@ static void put(Text * t, const char * s) {
   put_bytes(t, s, strlen(s));
 }
 
-/* `a`, not negative and under 9.1e18, with its fraction dropped. The conversions are to 32 bits: one between a `double`
-   and a 64-bit integer goes through the x87 unit on 32-bit x86, which this library's arithmetic stays out of. */
-static unsigned long long whole_of(double a) {
-  int32_t top = (int32_t)(a / 1e18), mid, low;
-  double rest = a - (double)top * 1e18;
-  mid = (int32_t)(rest / 1e9);
-  low = (int32_t)(rest - (double)mid * 1e9);
-  if (low < 0) { /* a quotient that rounded up */
-    mid--;
-    low += 1000000000;
-  }
-  /* A `mid` of -1 wraps, and the sum wraps back. */
-  return (unsigned long long)top * 1000000000000000000u + (unsigned long long)mid * 1000000000u + (unsigned long long)low;
-}
+/* Room for a sign, "0.", the zeros of the smallest double and its digits; or the digits and zeros of the largest. */
+enum { NUMBER_MAX = 360 };
 
-/* A number to six decimal places, trailing zeros removed, whatever the locale. */
+/* A number with every digit it has, whatever the locale: the value is read from this text, and the engine rounds what it
+   shows of the value. Rounding here as well would round twice, and leave the wrong value behind. */
 static void put_number(Text * t, double v) {
-  char buf[48];
-  size_t at = sizeof buf;
-  double scaled = v * 1e6;
-  unsigned long long whole, part;
-  bool negative;
-  int digits = 6;
-  if (!(scaled > -9e18 && scaled < 9e18)) {
-    scaled = scaled < 0 ? -9e18 : scaled > 0 ? 9e18 : 0;
+  char buf[NUMBER_MAX];
+  size_t at = 0;
+  GMATH_Decimal d;
+  int point; /* digits before the point */
+  if (v == 0 || gmath_decimal_shortest(v, &d) != GMATH_OK) {
+    put(t, "0");
+    return;
   }
-  whole = whole_of((scaled < 0 ? -scaled : scaled) + 0.5);
-  negative = scaled < 0 && whole;
-  part = whole % 1000000u;
-  whole /= 1000000u;
-  buf[--at] = '\0';
-  while (digits && !(part % 10)) {
-    part /= 10;
-    digits--;
+  point = (int)d.length + d.exponent;
+  if (d.negative) {
+    buf[at++] = '-';
   }
-  if (digits) {
-    while (digits--) {
-      buf[--at] = (char)('0' + part % 10);
-      part /= 10;
+  if (point <= 0) {
+    buf[at++] = '0';
+    buf[at++] = '.';
+    for (; point < 0; point++) {
+      buf[at++] = '0';
     }
-    buf[--at] = '.';
+    point = -1;
   }
-  do {
-    buf[--at] = (char)('0' + whole % 10);
-    whole /= 10;
-  } while (whole);
-  if (negative) {
-    buf[--at] = '-';
+  for (size_t i = 0; i < d.length; i++) {
+    if (point >= 0 && i == (size_t)point) {
+      buf[at++] = '.';
+    }
+    buf[at++] = d.digits[i];
   }
-  put(t, buf + at);
+  for (int i = (int)d.length; i < point; i++) {
+    buf[at++] = '0';
+  }
+  put_bytes(t, buf, at);
 }
 
 static void put_px(Text * t, double v) {
