@@ -2581,11 +2581,12 @@ and an annotation that does not wrap is not divided where a forced break
 divides its base.
 
 Content that reaches past the content area of its base (text in a taller
-font, a box in it set off the baseline, an atomic inline, the base's own
-block-axis margin, border or padding) is stood outside: the annotations stand
-on the base's margin box and on its content where that reaches further, as
-Chromium does, where CSS Ruby 1 sizes the base container to its bases' margin
-boxes. An annotation's track likewise grows to hold content in it that reaches
+font, a box in it set off the baseline, an atomic inline) is stood outside: the
+annotations stand on the base's content area and on its content where that
+reaches further, as Chromium does. The base's own block-axis margin, border and
+padding do not move them, and the line does not grow. This is a departure: CSS
+Ruby 1 sizes the base container to its bases' margin boxes, and both pinned
+browsers leave them out (`ruby-base-padding`). An annotation's track likewise grows to hold content in it that reaches
 past its content area. An atomic inline first in a base that is spread in a
 wider column is placed at its glyph, past the room `ruby-align` puts before it.
 

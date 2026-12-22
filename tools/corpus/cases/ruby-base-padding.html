@@ -1,14 +1,26 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>An annotation stands on the margin box of its ruby base</title>
+<title>An annotation stands on the content area of its ruby base</title>
 <meta name="spec" content="css-ruby-1">
-<meta name="assert" content="The base container holds its bases by their margin boxes and the annotations stack outward from it, so block-axis padding on a base moves the annotation out and makes the line taller (css-ruby-1, Block-axis Interlinear Layout).">
+<meta name="assert" content="Block-axis margin, border and padding of a ruby base neither move its annotation nor make the line taller, though css-ruby-1 has the base container hold its bases by their margin boxes.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
 body { font: 20px/1 Ahem; }
 rt { font-size: 10px; line-height: 1; }
+.v { height: 120px; width: 300px; }
 </style>
 <div id=a>Y<ruby><rb style="padding:3px 0">XX</rb><rt id=t>pp</rt></ruby>Y</div>
 <div id=c>Y<ruby><rb style="padding:8px 0">XX</rb><rt id=t2>pp</rt></ruby>Y</div>
 <div id=e style="ruby-position:under">Y<ruby><rb style="padding:3px 0">XX</rb><rt id=t3>pp</rt></ruby>Y</div>
+<div id=l1 style="">Y<ruby id=r1><rb id=b1 style="padding-top:8px">XX</rb><rt id=p1>pp</rt></ruby>Y</div>
+<div id=l2 style="">Y<ruby id=r2><rb id=b2 style="margin-top:5px">XX</rb><rt id=p2>pp</rt></ruby>Y</div>
+<div id=l4 style="">Y<ruby id=r4><rb id=b4 style="border-top:4px solid">XX</rb><rt id=p4>pp</rt></ruby>Y</div>
+<div id=l5 style="ruby-position:under">Y<ruby id=r5><rb id=b5 style="padding-bottom:8px">XX</rb><rt id=p5>pp</rt></ruby>Y</div>
+<div id=l6 style="ruby-position:under">Y<ruby id=r6><rb id=b6 style="margin-bottom:5px">XX</rb><rt id=p6>pp</rt></ruby>Y</div>
+<div id=m>Y<ruby><rb id=m1 style="padding:3px 0">XX</rb><rb id=m2>XX</rb><rt>pp</rt><rt>qq</rt></ruby>Y</div>
+<div class=v style="writing-mode:vertical-rl">Y<ruby id=vr1><rb id=vb1 style="padding:0 8px">XX</rb><rt id=vt1>pp</rt></ruby>Y</div>
+<div class=v style="writing-mode:vertical-rl">Y<ruby id=vr2><rb id=vb2 style="margin:0 5px">XX</rb><rt id=vt2>pp</rt></ruby>Y</div>
+<div class=v style="writing-mode:vertical-lr">Y<ruby id=vr3><rb id=vb3 style="padding:0 8px">XX</rb><rt id=vt3>pp</rt></ruby>Y</div>
+<div class=v style="writing-mode:sideways-lr">Y<ruby id=vr4><rb id=vb4 style="padding:0 8px">XX</rb><rt id=vt4>pp</rt></ruby>Y</div>
+<div id=l7 style="line-height:2">Y<ruby id=r7><rb id=b7 style="padding:3px 0">XX</rb><rt id=p7>pp</rt></ruby>Y</div>

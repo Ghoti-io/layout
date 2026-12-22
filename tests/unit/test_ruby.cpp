@@ -418,7 +418,7 @@ TEST(Ruby, AForcedBreakInABaseOfAMergedAnnotation) {
 
 // A ruby column is as wide as its base's margin box (CSS Ruby 1, 3.1.1): the margins, borders and padding of a base and
 // of the inline boxes in it are part of it, a wider annotation spreading the base less by them and a narrower one set
-// over them too. A nested ruby's annotations stand against its bases' boxes the same way, block-axis edges included.
+// over them too. A nested ruby's annotations stand against its bases' boxes the same way. Block-axis edges move neither.
 TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
   const struct {
     const char * body;
@@ -428,14 +428,14 @@ TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
       {"<ruby id=r><rb id=b style='padding:0 5px'>X</rb><rt id=t>pppp</rt></ruby>", "ruby{ruby-overhang:spaces}",
           R(20, 10, 40, 20), R(20, 0, 40, 10), R(20, 10, 40, 20)},
       {"<ruby id=r><rb id=b style='margin:0 6px;border:solid 2px'>X</rb><rt id=t>p</rt></ruby>", "",
-          R(26, 10, 24, 24), R(20, 0, 36, 10), R(20, 12, 36, 20)},
+          R(26, 8, 24, 24), R(20, 0, 36, 10), R(20, 10, 36, 20)},
       {"<ruby id=r>X<span id=b style='padding:0 2px'>X</span><rt id=t>p</rt></ruby>", "",
           R(40, 10, 24, 20), R(20, 0, 44, 10), R(20, 10, 44, 20)},
       // The annotation hangs 5px over each neighbor, so the column is 70px.
       {"<ruby id=r><rb id=b style='padding:0 5px'>X</rb><rt id=t>pppppppp</rt></ruby>", "", R(20, 10, 70, 20),
           R(15, 0, 80, 10), R(20, 10, 70, 20)},
       {"<ruby id=r>XXXX<rt>p<ruby><rb id=b style='margin:3px 0'>p</rb><rt id=t>q</rt></ruby></rt></ruby>", "",
-          R(60, 13, 10, 10), R(60, 0, 10, 10), R(20, 23, 80, 20)},
+          R(60, 10, 10, 10), R(60, 0, 10, 10), R(20, 20, 80, 20)},
       {"<ruby id=r>XXXX<rt>p<ruby><rb id=b style='padding:0 4px'>p</rb><rt id=t>q</rt></ruby>p</rt></ruby>", "",
           R(51, 10, 18, 10), R(51, 0, 18, 10), R(20, 20, 80, 20)},
       // A nested ruby's column keeps out of the edges of the base it is in, where the ruby around it has a column of its
@@ -1696,8 +1696,8 @@ TEST(Ruby, MergedAnnotationsShareOneTrack) {
   EXPECT_EQ(l.at(p.el("#v2")), R(50, 60, 10, 10));
 }
 
-// A base is an inline box like any other (CSS Ruby 1, "Styling Ruby Boxes"), and its annotations stand on its margin box
-// ("Block-axis Interlinear Layout"): a base lowered 4px takes its annotation with it, the line growing to the
+// A base is an inline box like any other (CSS Ruby 1, "Styling Ruby Boxes"), and its annotations stand on its content
+// area: a base lowered 4px takes its annotation with it, the line growing to the
 // annotation's top 6px over the root's; a 30px base's annotation stands on its 24px ascent, the line 40px.
 TEST(Ruby, ABasesBoxPlacesItsAnnotation) {
   Page p("<div id=a>Y<ruby id=r><rb id=b style='vertical-align:-4px'>XX</rb><rt id=t>pp</rt></ruby>Y</div>"
@@ -1883,7 +1883,8 @@ TEST(Ruby, VerticalAlignAndBlockEdgesInAnAnnotation) {
 
 // Content that reaches past the content area of its ruby base or annotation: the annotation stands outside the taller
 // content of its base, and an annotation's track grows to hold its taller content, as in Chromium. A base's own block
-// margin, border and padding are in what its annotation stands on (the base container holds its bases' margin boxes).
+// margin, border and padding do not move its annotation or grow the line, as in both pinned browsers, where the text has
+// the base container hold its bases' margin boxes.
 TEST(Ruby, ContentPastABaseOrAnAnnotationGrowsTheirs) {
   struct Case {
     const char * body;
@@ -1896,10 +1897,10 @@ TEST(Ruby, ContentPastABaseOrAnAnnotationGrowsTheirs) {
           R(0, 0, 1280, 42), R(20, 12, 40, 10), R(43, 0, 4, 20)},
       {"<ruby>X<span id=s style='font-size:30px'>X</span><rt id=t>pp</rt></ruby>", R(0, 0, 1280, 40), R(20, 0, 50, 10),
           R(40, 10, 30, 30)},
-      {"<ruby><rb id=s style='padding:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 33), R(20, 0, 20, 10),
-          R(20, 10, 20, 26)},
-      {"<ruby><rb id=s style='margin:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 33), R(20, 0, 20, 10),
-          R(20, 13, 20, 20)},
+      {"<ruby><rb id=s style='padding:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 30), R(20, 0, 20, 10),
+          R(20, 7, 20, 26)},
+      {"<ruby><rb id=s style='margin:3px 0'>X</rb><rt id=t>p</rt></ruby>", R(0, 0, 1280, 30), R(20, 0, 20, 10),
+          R(20, 10, 20, 20)},
       {"<ruby>X<span id=s style='display:inline-block;width:20px;height:30px'></span><rt id=t>pp</rt></ruby>",
           R(0, 0, 1280, 44), R(20, 0, 40, 10), R(40, 10, 20, 30)},
   };
