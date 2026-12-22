@@ -23,7 +23,7 @@
  *
  * Underscripts and overscripts (underover_internal.h).
  *
- * Where the text contradicts itself:
+ * Where the text contradicts itself, or both browsers leave it:
  *
  *   - The line-descent of `munder` counts "the line-descent of the munder underscript's margin box + UnderShift", but the
  *     underscript is placed "the ink line-descent of the munder base's margin box + UnderShift" below the baseline. The
@@ -33,6 +33,8 @@
  *     which the box model defines as "a reference offset [...] that should be used when positioning that box as an accent".
  *     Half the inline size is used for both here: neither Chromium 159 nor Firefox 162 looks at the attachment. The two
  *     agree where a box has none.
+ *   - The text moves the scripts of a large operator by half its LargeOpItalicCorrection, the one under it back and the one
+ *     over it on. Chromium 159 and Firefox 162 both leave them centered, and so they are here.
  *   - UnderExtraDescender and OverExtraAscender are the names meant wherever the text has UnderExtraAscender and
  *     OverExtraDescender, which nothing sets or nothing reads.
  *   - "The ascent of the munder underscript" and "the descent of the mover overscript" are those of the ink: the figures
@@ -98,7 +100,6 @@ static int64_t over_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConsta
 void glay__math_under_over(const GLAY_MathUnderOverIn * in, const GLAY_MathConstants * c, GLAY_MathUnderOver * out, bool * clamped) {
   const GLAY_MathBox * base = &in->base.box;
   const int64_t size = raw(base->inline_size);
-  const int64_t italic = in->base.large_op ? raw(in->base.box.italic_correction) : 0; /* LargeOpItalicCorrection */
   int64_t ascent = raw(base->ascent), descent = raw(base->descent);
   /* On the inline axis everything is doubled, and so exact: the start of each child, from the middle of the base, and the
      least start and the greatest end of any. */
@@ -107,9 +108,9 @@ void glay__math_under_over(const GLAY_MathUnderOverIn * in, const GLAY_MathConst
   if (in->under) {
     const int64_t under = raw(in->under->inline_size);
     const int64_t drop = raw(base->ink_descent) + under_shift(in, c, &extra);
-    under_start = -under - italic;
+    under_start = -under;
     least = min_of(least, under_start);
-    greatest = max_of(greatest, under - italic);
+    greatest = max_of(greatest, under);
     ascent = max_of(ascent, raw(in->under->ascent) - drop);
     descent = max_of(descent, raw(in->under->descent) + drop + extra);
     out->under.rise = glay_unit_from_raw(-drop, clamped);
@@ -117,9 +118,9 @@ void glay__math_under_over(const GLAY_MathUnderOverIn * in, const GLAY_MathConst
   if (in->over) {
     const int64_t over = raw(in->over->inline_size);
     const int64_t rise = raw(base->ink_ascent) + over_shift(in, c, &extra);
-    over_start = italic - over;
+    over_start = -over;
     least = min_of(least, over_start);
-    greatest = max_of(greatest, over_start + 2 * over);
+    greatest = max_of(greatest, over);
     ascent = max_of(ascent, raw(in->over->ascent) + rise + extra);
     descent = max_of(descent, raw(in->over->descent) - rise);
     out->over.rise = glay_unit_from_raw(rise, clamped);

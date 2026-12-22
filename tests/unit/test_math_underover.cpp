@@ -121,18 +121,18 @@ TEST(MathUnderOver, AnUnderscriptIsCenteredBelowItsBase) {
   EXPECT_EQ(px_of(o.box.italic_correction), 0);
 }
 
-TEST(MathUnderOver, ALargeOperatorsUnderscriptIsMovedByHalfItsItalicCorrection) {
-  // "Half the inline size of the munder underscript's margin box - half LargeOpItalicCorrection": from -34 to 26, in the
-  // base's -50 to 50. The italic correction of a base that is not a large operator is 0 (the test above).
+TEST(MathUnderOver, ALargeOperatorsScriptsAreCenteredWhateverItsItalicCorrection) {
+  // The text moves them by half of it, to 16 and 34. Chromium 159 and Firefox 162 do not.
   GLAY_MathUnderOver o = laid(children(&UNDER, nullptr, LARGE));
   EXPECT_EQ(px_of(o.box.inline_size), 100);
-  EXPECT_EQ(px_of(o.under.inline_offset), 16);
-  // 96 wide, it is from -52 to 44, and starts the content: 50 + 52 wide, the base at 2.
+  EXPECT_EQ(px_of(o.under.inline_offset), 20);
+  // 96 wide, it is from -48 to 48, and widens nothing.
   const GLAY_MathBox wide = box(96, 30, 12, 24, 8);
   o = laid(children(&wide, nullptr, LARGE));
-  EXPECT_EQ(px_of(o.box.inline_size), 102);
-  EXPECT_EQ(px_of(o.base.inline_offset), 2);
-  EXPECT_EQ(px_of(o.under.inline_offset), 0);
+  EXPECT_EQ(px_of(o.box.inline_size), 100);
+  EXPECT_EQ(px_of(o.base.inline_offset), 0);
+  EXPECT_EQ(px_of(o.under.inline_offset), 2);
+  EXPECT_EQ(px_of(laid(children(nullptr, &OVER, LARGE)).over.inline_offset), 30);
 }
 
 TEST(MathUnderOver, LowerLimitBaselineDropMin) {
@@ -199,8 +199,6 @@ TEST(MathUnderOver, AnOverscriptIsCenteredAboveItsBase) {
   EXPECT_EQ(px_of(o.box.descent), 20);
   EXPECT_EQ(-px_of(o.under.rise), 0);
   EXPECT_EQ(px_of(o.under.inline_offset), 0);
-  // A large operator's is half its italic correction later.
-  EXPECT_EQ(px_of(laid(children(nullptr, &OVER, LARGE)).over.inline_offset), 34);
 }
 
 TEST(MathUnderOver, AnOverscriptWiderThanItsBaseIsCenteredToo) {
@@ -352,8 +350,7 @@ TEST(MathUnderOver, BothScriptsTakeTheExtremesOfEither) {
 
 TEST(MathUnderOver, HalvesAreRoundedOnceAndHoldEveryChild) {
   // In 1/64 px. A base of 3 and an underscript of 2: 3 wide, the underscript at 1/2, rounded down. A base of 3 and an
-  // underscript of 4: 4 wide. A large operator of 2 with an italic correction of 1 and an underscript of 2: from -1.5 to 1,
-  // rounded up to 3.
+  // underscript of 4: 4 wide. The italic correction of a large operator changes neither.
   bool clamped = false;
   const auto u = [&](int64_t v) { return glay_unit_from_raw(v, &clamped); };
   const auto sizes = [&](int base, int italic, int under) {
@@ -366,9 +363,9 @@ TEST(MathUnderOver, HalvesAreRoundedOnceAndHoldEveryChild) {
   };
   EXPECT_EQ(sizes(3, 0, 2), (std::vector<int64_t>{3, 0, 0}));
   EXPECT_EQ(sizes(3, 0, 4), (std::vector<int64_t>{4, 0, 0}));
-  EXPECT_EQ(sizes(2, 1, 2), (std::vector<int64_t>{3, 0, 0}));
-  EXPECT_EQ(sizes(8, 1, 2), (std::vector<int64_t>{8, 0, 2})); // from -4: -1.5 is 2.5 later
-  EXPECT_EQ(sizes(2, 3, 5), (std::vector<int64_t>{5, 3, 0})); // -4 to 1 and -1 to 1
+  EXPECT_EQ(sizes(2, 1, 2), (std::vector<int64_t>{2, 0, 0}));
+  EXPECT_EQ(sizes(8, 1, 3), (std::vector<int64_t>{8, 0, 2})); // from -4: -1.5 is 2.5 later
+  EXPECT_EQ(sizes(2, 3, 5), (std::vector<int64_t>{5, 1, 0})); // -2.5 to 2.5 and -1 to 1
 }
 
 TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
@@ -408,11 +405,11 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
     in.accent_under = (rng() & 1) != 0;
 
     const GLAY_MathBox & b = in.base.box;
-    const double W = r(b.inline_size), L = in.base.large_op ? r(in.base.box.italic_correction) : 0;
+    const double W = r(b.inline_size);
     double hi = W / 2, lo = -W / 2, ascent = r(b.ascent), descent = r(b.descent), drop = 0, rise = 0, extra = 0;
     if (in.under) {
-      hi = std::max(hi, r(under.inline_size) / 2 - L / 2);
-      lo = std::min(lo, -r(under.inline_size) / 2 - L / 2);
+      hi = std::max(hi, r(under.inline_size) / 2);
+      lo = std::min(lo, -r(under.inline_size) / 2);
       double shift;
       if (in.base.large_op) {
         shift = std::max(r(c.lower_limit_baseline_drop_min), r(c.lower_limit_gap_min) + r(under.ink_ascent));
@@ -430,8 +427,8 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
     }
     extra = 0;
     if (in.over) {
-      hi = std::max(hi, r(over.inline_size) / 2 + L / 2);
-      lo = std::min(lo, -r(over.inline_size) / 2 + L / 2);
+      hi = std::max(hi, r(over.inline_size) / 2);
+      lo = std::min(lo, -r(over.inline_size) / 2);
       double shift;
       if (in.base.large_op) {
         shift = std::max(r(c.upper_limit_baseline_rise_min), r(c.upper_limit_gap_min) + r(over.ink_descent));
@@ -448,7 +445,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
       descent = std::max(descent, r(over.descent) - rise);
     }
     const std::vector<double> want{-floor_of(-std::max(hi - lo, lo - hi)), ascent, descent, drop, rise, floor_of(-lo - W / 2),
-        in.under ? floor_of(-lo - r(under.inline_size) / 2 - L / 2) : 0, in.over ? floor_of(-lo - r(over.inline_size) / 2 + L / 2) : 0};
+        in.under ? floor_of(-lo - r(under.inline_size) / 2) : 0, in.over ? floor_of(-lo - r(over.inline_size) / 2) : 0};
     bool past = false, clamped = false;
     std::vector<int64_t> in_range;
     for (double v : want) {
@@ -466,11 +463,11 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
 }
 
 TEST(MathUnderOver, RightToLeftIsTheMirrorImage) {
-  // The offsets are from the inline-start edge. The large operator's underscript, 16 later than it, is 16 before the right
-  // edge of the 100: at 100 - (16 + 60).
+  // The offsets are from the inline-start edge. The underscript, 60 wide, 20 after the start edge of the
+  // 100, is 20 before the right one: at 100 - (20 + 60).
   const GLAY_MathUnderOver o = laid(children(&UNDER, nullptr, LARGE));
   bool clamped = false;
-  EXPECT_EQ(px_of(glay__math_from_left(o.box.inline_size, o.under.inline_offset, U(60), true, &clamped)), 24);
+  EXPECT_EQ(px_of(glay__math_from_left(o.box.inline_size, o.under.inline_offset, U(60), true, &clamped)), 20);
 }
 
 int main(int argc, char ** argv) {
