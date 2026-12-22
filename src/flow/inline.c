@@ -3826,7 +3826,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
      (design.md §12, "The line height quirks"). */
   p->po.removed_space_no_height = env->line_quirks;
   if (!(letter_size > 0) && (r = glay__rhythm_line_step(env->flow, cs, &p->po.line_height_step, error)) != GLAY_OK) {
-    /* (An initial letter's own is no line of the block's.) */
+    /* (An initial letter's own is no line of the block's: a box in it aligned to its line's `top` would move with the step.) */
     goto done;
   }
   p->po.strut_style = &h->strut;

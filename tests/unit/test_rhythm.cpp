@@ -391,6 +391,10 @@ TEST(Rhythm, LineBoxesAreMultiplesOfTheLinesStep) {
   const std::string drop = "#p{width:200px;line-height:30px} #a{initial-letter:2;border:1px solid} ";
   EXPECT_EQ(one(drop + "#p{line-height-step:30px}", letter), one(drop, letter));
   EXPECT_EQ(one(drop + "#p{line-height-step:15px}", letter).y, one(drop, letter).y);
+  // Nor does what is aligned to that line's top (#a, in the letter) move with a step.
+  const std::string top = "#p{width:200px;font:20px/30px Ahem} #l{initial-letter:2} #a{vertical-align:top;font-size:8px} ";
+  const char * inner = "<div id=p><span id=l>X<b id=a>X</b></span>XX XX XX XX XX</div>";
+  EXPECT_EQ(one(top + "#p{line-height-step:200px}", inner), one(top, inner));
   // Past what a line can be a step is a limit that is met, as a line height is.
   for (const char * property : {"line-height", "line-height-step"}) {
     Page p("<div id=a>X</div>", kBase + "#a{" + property + ":1e9px}");

@@ -171,7 +171,7 @@ GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error) {
   }
   if (l->on_legend) {
     return glay__rhythm_independent(l->data->props, glay__block_style_of(l->child))
-               ? glay__block_refusal_add(l->allocator, l, l->child, "block-step-size on a rendered legend", "7.Z6", error)
+               ? glay__block_refusal_add(l->allocator, l, l->child, "block-step-size on a rendered legend", "7.Z9", error)
                : GLAY_OK;
   }
   if ((r = glay__rhythm_read(l->data->props, l->child, &rhythm, &l->clamped, error)) != GLAY_OK) {

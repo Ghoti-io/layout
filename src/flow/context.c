@@ -2299,7 +2299,7 @@ placed:
     if ((out->part == GLAY_TABLE_BOX_WRAPPER || out->math) && !out->atomic && !out->oof && !(place && place->item)) {
       const GMARK_CSS_Value * insert = gmark_css_computed_root(style, c->props.block_step_insert);
       if (glay__rhythm_independent(&c->props, style) && !glay__is_keyword(insert, "margin-box") &&
-          (r = glay__gen_refuse(c, n, pseudo, "block-step-insert in a table or a formula", "7.Z6", error)) != GLAY_OK) {
+          (r = glay__gen_refuse(c, n, pseudo, "block-step-insert in a table or a formula", "7.Z9", error)) != GLAY_OK) {
         goto done;
       }
     }
