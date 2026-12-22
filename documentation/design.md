@@ -5789,9 +5789,9 @@ aligns their content, with that of items aligned themselves: what an item's
 baseline lacks is found from the rows' first layouts and added to its block
 padding through the constraint space (`baseline_shim`), and the items it moves
 are laid out once more before the rows are sized. An item takes part where its
-self-alignment leaves the edge it aligns from at its area's; one with
-`align-self: baseline` is moved whole instead. Firefox does this; Chromium
-parses the value and does nothing. Orthogonal items that share a column do the
+self-alignment, by whichever keyword, leaves the edge it aligns from at its
+area's; one with `align-self: baseline` is moved whole instead. Firefox does this;
+Chromium parses the value and does nothing. Orthogonal items that share a column do the
 same along it, their baselines read from their layouts in the columns as sized and
 those that move laid out once more; neither pinned browser aligns those.
 

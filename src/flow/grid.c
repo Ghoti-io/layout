@@ -1211,6 +1211,16 @@ static const GLAY_Box * first_item(const GLAY_GridInput * in) {
   return in->no_items ? NULL : next_item(glay_box_first_child(in->box));
 }
 
+/* Whether what `left` names is the start side of axis `x` (1), its end side (-1) or neither (0). */
+static int line_left(const GLAY_GridInput * in, int x) {
+  if (!x) {
+    return in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
+  }
+  return gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL
+             ? (glay__flow_start_side(&in->flow, true) == 0 ? 1 : -1)
+             : 0;
+}
+
 /* An item whose content takes part in baseline alignment with its row's, or an orthogonal item's with its column's (CSS Box
    Alignment 3, 9.3): one with `align-content: baseline` whose self-alignment keeps the edge it aligns from at its area's.
    0 for none, 1 first, 2 last. */
@@ -1231,9 +1241,12 @@ static int content_baseline(const GLAY_GridInput * in, const GridItem * it) {
     return !it->auto_margin[2 * x + at_end] ? 1 + last : 0;
   }
   const GLAY_AlignKind self = it->self[x].kind;
-  const bool edge = self == GLAY_AK_NORMAL || self == GLAY_AK_STRETCH || self == GLAY_AK_AUTO ||
-                    self == (at_end ? GLAY_AK_END : GLAY_AK_START) || self == (last ? GLAY_AK_LAST_BASELINE : GLAY_AK_BASELINE);
-  return edge ? 1 + last : 0;
+  if (self == GLAY_AK_NORMAL || self == GLAY_AK_STRETCH || self == GLAY_AK_AUTO) {
+    return 1 + last;
+  }
+  const GLAY_AlignAxis axis = {false, line_left(in, x), it->self_flipped[x]};
+  bool safe;
+  return glay__align_where(&it->self[x], &axis, &safe) == (at_end ? GLAY_AT_END : GLAY_AT_START) ? 1 + last : 0;
 }
 
 /* The container's content alignment, and what `left` and `right` name in each axis. */
@@ -1245,10 +1258,8 @@ static void read_content_align(GLAY_Grid * g, const GLAY_GridInput * in, const G
       g->content_align[x].kind = GLAY_AK_START; /* (`safe end` by the text; not so in either pinned browser) */
     }
   }
-  g->left[0] = in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
-  g->left[1] = gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL
-                   ? (glay__flow_start_side(&in->flow, true) == 0 ? 1 : -1)
-                   : 0;
+  g->left[0] = line_left(in, 0);
+  g->left[1] = line_left(in, 1);
 }
 
 /* How an item sits in its area: its own alignment, `auto` being the container's `justify-items` or `align-items` (an

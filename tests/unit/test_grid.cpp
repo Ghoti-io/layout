@@ -593,6 +593,34 @@ TEST(Grid, BaselineCyclesOfColumns) {
   }
 }
 
+// Which keyword of align-self holds the edge an item's content aligns from makes no difference.
+TEST(Grid, ContentBaselineHeldByAnyKeyword) {
+  const struct {
+    const char * content;
+    const char * self;
+    bool aligned;
+  } cases[] = {{"baseline", "start", true}, {"baseline", "self-start", true}, {"baseline", "flex-start", true},
+      {"baseline", "self-end", false}, {"baseline", "flex-end", false}, {"last baseline", "end", true},
+      {"last baseline", "self-end", true}, {"last baseline", "flex-end", true}, {"last baseline", "self-start", false}};
+  for (const auto & c : cases) {
+    const std::string style = std::string("align-content:") + c.content + ";align-self:" + c.self;
+    GridPage f("<div class=g style='grid-template-columns:100px 100px;grid-template-rows:60px'><div style='" + style +
+               ";font-size:40px'>X</div><div id=i style='" + style + "'>X</div></div>");
+    ASSERT_EQ(f.status, GLAY_OK);
+    // The baselines are 32px and 16px down their lines, and 8px and 4px up from their ends.
+    const int added = !c.aligned ? 0 : c.content[0] == 'l' ? 4 : 16;
+    EXPECT_EQ(f.at("#i").h, px(20 + added)) << style;
+  }
+  // `right` holds the start edge of a vertical-rl item in its column, and `left` does not.
+  for (const bool right : {true, false}) {
+    const std::string style = std::string("writing-mode:vertical-rl;align-content:baseline;justify-self:") + (right ? "right" : "left");
+    GridPage f("<div class=g style='grid-template-columns:100px;grid-auto-rows:40px'><div style='" + style +
+               ";font-size:40px'>X</div><div id=i style='" + style + "'>X</div></div>");
+    ASSERT_EQ(f.status, GLAY_OK);
+    EXPECT_EQ(f.at("#i").h, px(right ? 30 : 20)) << style;
+  }
+}
+
 TEST(Grid, ALoneContentBaselineFallsBack) {
   // An item alone in its content baseline group has its fallback alignment.
   GridPage alone("<div class=g style='grid-template-columns:50px 50px;grid-template-rows:60px'><div style='align-content:"
