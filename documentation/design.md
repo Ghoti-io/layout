@@ -1920,7 +1920,8 @@ the range is passed unrounded. layout-inline holds lengths within 2^30 steps
 of its paragraph's grid (at most 1/1024 of the smallest em), which for Ahem at
 20px is about 10.7 million px: a saturated length beyond that, or any length
 beyond it, fails the layout with `GLAY_ERR_LIMIT`, its field `layout-inline`,
-rather than being clamped further.
+rather than being clamped further. An inline object's size is the exception: it
+is shortened to what the grid holds, and the fragment is flagged.
 
 **Font-relative lengths** (CSS Values 4 §6.1.1). markup computes `ex`, `ch`,
 `cap`, `ic` and `lh` (and `rex`, `rch`, `rcap`, `ric`, `rlh`) through two
@@ -3198,10 +3199,9 @@ spans them.
 CSS Inline 3 gives a size and a sink no upper bound, and neither has one here
 short of what can be computed. A size or a sink past `INT32_MAX` lines, one that
 `calc()` made infinite included, fails the layout with `GLAY_ERR_LIMIT`, its
-field `initial-letter`, on every target. A letter whose glyphs at the size it
-needs are past what layout-inline holds fails it with `GLAY_ERR_LIMIT`, its
-field `layout-inline` (above, the range of a length). A box taller than the
-range of a length is saturated, as any box is.
+field `initial-letter`, on every target. A letter longer or taller than the
+range of a length is saturated and flagged, as any box is (above, the range of
+a length); layout-inline shortens one that its grid cannot hold and says so.
 
 A line beside a letter that leaves it no room
 goes on below, where there is some, as a line beside a float does (CSS 2 §9.5):

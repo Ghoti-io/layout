@@ -2582,22 +2582,27 @@ TEST(InitialLetter, ItsLastLineStaysWholeInAColumn) {
 }
 
 // css-inline-3 gives a size and a sink no upper bound. A letter of 1001 lines of 20px is set so its cap height reaches the
-// last line's baseline; one sunk 1001 lines is placed as one of 2 lines sunk 3 is. Past what can be computed the layout
-// fails with GLAY_ERR_LIMIT: past INT32_MAX lines, and where the glyphs at the size needed are past what layout-inline
-// holds.
+// last line's baseline; one sunk 1001 lines is placed as one of 2 lines sunk 3 is. One longer than a length can be is
+// saturated, and the result says so (glay_layout_result_clamped()); its other side is still exact. Past INT32_MAX lines
+// the layout fails with GLAY_ERR_LIMIT.
 TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
   struct Case {
     const char * value;
     const char * more;
     Rect letter;
+    bool clamped;
   };
+  const double most = glay_unit_to_px(glay_unit_max());
   const Case cases[] = {
-      {"1001", "", R(0, 0, 50040, 25020)},
-      {"2 1001", "", R(0, 0, 90, 45)},
-      {"2 3", "", R(0, 0, 90, 45)},
-      {"1001", "display:inline-block;", R(0, 0, 40, 20016)},
-      {"1001", "initial-letter-align:border-box alphabetic;", R(0, 0, 40032, 20016)},
-      {"1000000", "display:inline-block;", R(0, 0, 40, 19999996)},
+      {"1001", "", R(0, 0, 50040, 25020), false},
+      {"2 1001", "", R(0, 0, 90, 45), false},
+      {"2 3", "", R(0, 0, 90, 45), false},
+      {"1001", "display:inline-block;", R(0, 0, 40, 20016), false},
+      {"1001", "initial-letter-align:border-box alphabetic;", R(0, 0, 40032, 20016), false},
+      {"1000000", "display:inline-block;", R(0, 0, 40, 19999996), false},
+      // 49999990 and 39999992 across.
+      {"1000000", "", R(0, 0, most, 24999995), true},
+      {"1000000", "initial-letter-align:border-box alphabetic;", R(0, 0, most, 19999996), true},
   };
   for (const Case & k : cases) {
     Page p("<div id=a><span id=s>XX</span> XX XX XX</div>",
@@ -2606,23 +2611,20 @@ TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.value << " " << k.more;
     EXPECT_EQ(l.at(p.el("#s")), k.letter) << k.value << " " << k.more;
+    EXPECT_EQ(glay_layout_result_clamped(l.result), k.clamped) << k.value << " " << k.more;
   }
   const char * const past = "An initial letter's size or sink is past INT32_MAX lines";
-  const char * const scale = "a length is outside the range this paragraph's scale holds";
   struct Limit {
     const char * value;
     const char * more;
-    const char * message;
   };
   const Limit limits[] = {
-      {"1e12", "", past},
-      {"1e12 raise", "", past},
-      {"calc(infinity)", "", past},
-      {"calc(infinity) 1", "", past},
-      {"calc(infinity)", "display:inline-block;", past},
-      {"1e308 1", "display:inline-block;", past},
-      {"1000000", "", scale},
-      {"1000000", "initial-letter-align:border-box alphabetic;", scale},
+      {"1e12", ""},
+      {"1e12 raise", ""},
+      {"calc(infinity)", ""},
+      {"calc(infinity) 1", ""},
+      {"calc(infinity)", "display:inline-block;"},
+      {"1e308 1", "display:inline-block;"},
   };
   for (const Limit & k : limits) {
     Page p("<div id=a><span id=s>XX</span> XX XX XX</div>",
@@ -2632,6 +2634,6 @@ TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
     GLAY_Environment env = viewport();
     GLAY_Error e{};
     EXPECT_EQ(glay_context_layout(cx.c, &env, &l.result, &e), GLAY_ERR_LIMIT) << k.value << " " << k.more;
-    EXPECT_STREQ(e.message, k.message) << k.value << " " << k.more;
+    EXPECT_STREQ(e.message, past) << k.value << " " << k.more;
   }
 }
