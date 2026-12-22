@@ -970,6 +970,8 @@ bool glay__block_break_cuts_all(const BlockLocal * l);
 void glay__block_break_at(BlockLocal * l);
 /** The token l->child goes on from, or NULL where it begins. */
 const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l);
+/** The rendered legend is placed at `top` of the box, `high`: on a page what does not fit is on the next. */
+GLAY_Result glay__block_break_legend(BlockLocal * l, GLAY_Unit top, GLAY_Unit high, GLAY_Error * error);
 /** The child answered, and where it starts is settled: whether it is placed, or the break comes before it. */
 GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
 /** The child was placed, or not: `*moved` where l->child is set to what comes next, and not its next sibling. */

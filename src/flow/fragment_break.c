@@ -139,8 +139,8 @@ typedef struct Unbuilt {
 bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
   GLAY_Containment contain;
-  if (glay__box_replaced(box) || (style && !pages && cuts_or_scrolls(props, box, style))) {
-    return true;
+  if (glay__box_replaced(box) || glay__box_legend(box) || (style && !pages && cuts_or_scrolls(props, box, style))) {
+    return true; /* (a rendered legend is in its fieldset's border) */
   }
   if (style) {
     GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
@@ -176,10 +176,6 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   }
   if (data->flex) {
     *why = (Unbuilt){"fragmentation of a flex container", "7.B5"};
-    return LATER;
-  }
-  if (glay__box_fieldset(box)) {
-    *why = (Unbuilt){"fragmentation of a fieldset", "7.B4"};
     return LATER;
   }
   if (style && glay__line_clamp_container(props, style)) {
@@ -342,10 +338,15 @@ static GLAY_Unit rest_of(GLAY_Unit now, int32_t done, int32_t of) {
   return glay_unit_max_of(glay_unit_sub(now, part, NULL), glay_unit_zero());
 }
 
+/* The box's min-height as it is held: a fieldset of an automatic height has it aside (BlockLocal::fs_min). */
+static GLAY_Unit * least_of(BlockLocal * l) {
+  return l->fieldset && l->height_auto ? &l->fs_min : &l->min_block;
+}
+
 GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
-  GLAY_Unit * now[3] = {&l->content_block.value, &l->min_block, &l->max_block};
+  GLAY_Unit * now[3] = {&l->content_block.value, least_of(l), &l->max_block};
   const void * data;
   size_t size;
   b->on = glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
@@ -363,10 +364,12 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   if (b->on) {
     b->cloned = glay__fragment_edges(l->data->props, glay_box_anonymous(l->box) ? NULL : glay__block_style_of(l->box), t, &l->border, &l->padding,
         &l->clamped);
+    l->fs_border = l->border.block_start;
   }
   if (!t || glay_break_token_before(t)) {
     return GLAY_OK;
   }
+  l->legend = NULL; /* it is in the first fragment, but for its slices, which are children there */
   data = glay_break_token_data(t, &size);
   if (size != sizeof b->was && size != sizeof(LinesBreakData)) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box was resumed from another mode's break token", NULL);
@@ -788,6 +791,12 @@ static GLAY_Result slice(BlockLocal * l, Kind kind, GLAY_Unit top, GLAY_Unit end
   return r;
 }
 
+GLAY_Result glay__block_break_legend(BlockLocal * l, GLAY_Unit top, GLAY_Unit high, GLAY_Error * error) {
+  l->brk.needed = glay_unit_max_of(l->brk.needed, glay_unit_add(top, high, &l->clamped));
+  top = glay_unit_add(glay__block_starts_at(l, &l->strut), top, &l->clamped);
+  return slice(l, WHOLE, top, glay_unit_add(top, high, &l->clamped), error);
+}
+
 GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
@@ -1161,7 +1170,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   laid = glay_unit_sub(glay_unit_sub(*block_size, start, &l->clamped), edges ? ends : zero, &l->clamped);
   memset(&data, 0, sizeof data);
   for (int i = 0; i < 3; i++) {
-    const GLAY_Unit now[3] = {l->content_block.value, l->min_block, l->max_block};
+    const GLAY_Unit now[3] = {l->content_block.value, *least_of(l), l->max_block};
     if (i == SIZE ? l->content_block.kind == GLAY_SIZE_DEFINITE : i == LEAST || l->has_max) {
       GLAY_Unit left_of = glay_unit_max_of(glay_unit_sub(now[i], glay_unit_max_of(laid, zero), &l->clamped), zero);
       data.of[i] = glay_unit_to_raw(b->whole[i]);

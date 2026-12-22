@@ -31,7 +31,6 @@ content that overflows a cell across a break	7.B7
 continue: discard	7.R1
 float: a page float	7.Z4
 float: footnote	7.Z5
-fragmentation of a fieldset	7.B4
 fragmentation of a flex container	7.B5
 fragmentation of a grid container	7.B6
 fragmentation of a line-clamp container	7.B4

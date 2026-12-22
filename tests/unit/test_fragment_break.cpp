@@ -882,6 +882,41 @@ TEST(FragmentBreak, ClonedEdgesAreInEveryFragment) {
   }
 }
 
+// A fieldset: its rendered legend is whole, in the first fragment alone, and its content goes on without it.
+TEST(FragmentBreak, AFieldsetBreaksUnderItsLegend) {
+  const Probe rows[] = {
+      {"no legend", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+100 1:0+70 | a 0:10+60 | b 1:0+60"},
+      {"legend 30", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+100 1:0+70 | g 0:0+30 | a 0:30+60 | b 1:0+60"},
+      {"legend 30 at 60", "<div id=z class=m style=\"height:60px;\"></div><fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "z 0:0+60 | f 1:0+100 2:0+70 | g 1:0+30 | a 1:30+60 | b 2:0+60"},
+      {"legend 30 at 80", "<div id=z class=m style=\"height:80px;\"></div><fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "z 0:0+80 | f 1:0+100 2:0+70 | g 1:0+30 | a 1:30+60 | b 2:0+60"},
+      {"legend 120", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><legend id=g style=\"padding:0;height:120px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+120 1:0+70 | g 0:0+120 | a 1:0+60"},
+      {"legend padding", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;padding:10px 0\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+100 1:0+80 | g 0:0+30 | a 0:40+60 | b 1:0+60"},
+      {"height 250", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;height:250px\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+100 1:0+100 2:0+70 | g 0:0+30 | a 0:30+60"},
+      {"clone", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><legend id=g style=\"padding:0;height:30px;width:20px\"></legend><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></fieldset>",
+          "f 0:0+100 1:0+80 | g 0:0+30 | a 0:30+60 | b 1:10+60"},
+      {"min-height 150", "<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;min-height:150px\"><div id=a class=m style=\"height:10px;\"></div></fieldset>",
+          "f 0:0+100 1:0+70 | a 0:10+10"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+  // The legend's fragment says where the border is, in the first alone; and on a page its slices go on, the content under them.
+  Flow f("<fieldset id=f style=\"margin:0;min-width:0;border:10px solid;padding:0;\"><legend id=g style=\"padding:0;height:250px;width:20px\"></legend><div id=a class=m style=\"height:40px;\"></div></fieldset>");
+  Rooms in = high_of(100 * 64);
+  in.kind = GLAY_FRAGMENTATION_PAGE;
+  const Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_TRUE(b.refused.empty()) << b.refused[0];
+  EXPECT_EQ(shown(f, b, "f | g | a"), "f 0:0+250 1:0+100 2:0+100 | g 0:0+250 1:-100+250 2:-200+250 | a 2:50+40");
+}
+
 // `align-content` and sizes of the content's. Chromium aligns content that is in one fragment in the box's part there, and Firefox none;
 // content that breaks is moved in neither. A size of the content's is `auto` in both.
 TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {
@@ -1535,7 +1570,6 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
-      {"<fieldset id=a style=\"height:150px\"></fieldset>", "fragmentation of a fieldset 7.B4"},
       // (With a clamp point past the end of the fragmentainer, trimmed or not: a break and a clamp point do not meet in one box.)
       {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
           "fragmentation of a line-clamp container 7.B4"},

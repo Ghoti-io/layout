@@ -623,7 +623,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   }
   glay__rhythm_start(l, &bs);
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
-  fit = fit || l->on_legend || glay__box_html(l->child)->button;
+  fit = fit || glay__box_legend(l->child) || glay__box_html(l->child)->button;
   if (table) {
     l->child_ms = is;
     l->child_me = ie;

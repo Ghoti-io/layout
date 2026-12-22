@@ -1786,8 +1786,15 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   if (l->wrap.keeps) {
     block_size = l->wrap.keep; /* "the position and size of the exclusions are not re-processed" */
   }
-  if (l->brk.on && ((r = glay__block_break_size(step, l, &block_size, error)) != GLAY_OK || l->brk.push)) {
-    return r;
+  if (l->brk.on) {
+    /* A fieldset's own min-height breaks as any other; what it grew the box by is in the last of what is here. */
+    GLAY_Unit plain = block_size;
+    block_size = glay_unit_add(block_size, l->fs_growth, &l->clamped);
+    if ((r = glay__block_break_size(step, l, &block_size, error)) != GLAY_OK || l->brk.push) {
+      return r;
+    }
+    l->fs_growth = glay_unit_min_of(l->fs_growth, glay_unit_max_of(glay_unit_sub(block_size, plain, &l->clamped), glay_unit_zero()));
+    block_size = glay_unit_sub(block_size, l->fs_growth, &l->clamped);
   }
   if ((r = glay__block_wrap_end(l, error)) != GLAY_OK || glay__block_wrap_holds(l, block_size)) {
     return r;
@@ -2238,6 +2245,9 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   glay__fragment_builder_set_child_unscrolled(l->builder, index);
   glay__fragment_builder_set_fieldset(l->builder, &fs);
   l->fs_legend_offset = moved.block_offset;
+  if (l->brk.on && (r = glay__block_break_legend(l, offset, height, error)) != GLAY_OK) {
+    return r;
+  }
   /* Its content box's sizes, less what the legend took. */
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
     l->child_percent_block = l->child_available_block = l->inset_block = l->content_block;
