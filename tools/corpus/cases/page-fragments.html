@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Boxes broken across pages, a forced break and a fixed box</title>
+<meta name="spec" content="css-page-3 #page-model">
+<meta name="assert" content="Content flows through the page areas; a box that does not fit is broken at the page's end, a forced break starts a page, and a fixed box is on every page">
+<meta name="page" content="a b c f">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@page { size: 400px 300px; margin: 20px 30px 40px 10px; }
+body { margin: 0; font: 20px/20px Ahem; }
+#a { height: 200px; width: 102px; }
+#b { height: 100px; margin-left: 10px; }
+#c { height: 30px; break-before: page; }
+#f { position: fixed; top: 0; right: 0; width: 10px; height: 10px; }
+</style>
+<div id="a"></div><div id="b"></div><div id="c"></div><div id="f"></div>

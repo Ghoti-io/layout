@@ -623,6 +623,21 @@ probe aligned `first baseline` and then `last baseline`, reads where the probe
 lands, checks that nothing inside the element moved by more than 1/32 px, and
 puts the element back. Only a block-level box in flow can be read this way.
 
+A box broken across lines or columns has a client rectangle for each fragment,
+and a case names the boxes whose rectangles are recorded one by one (`<meta
+name="fragments" content="ID...">`); `getBoundingClientRect()` alone would give
+only what holds them all. A case can also be **printed** (`<meta name="page"
+content="ID...">`). No API reports a printed geometry, in either browser, so the
+driver gives each named element a background of its own, has the browser print
+the page to PDF, and reads where that color is filled, page by page, with the
+size of each page. What is no element (a page-margin box, a pseudo-element) is
+read by a color the case gives it itself (`page-mark` `NAME R G B`). Three
+limits: Chromium paints backgrounds on whole CSS px, so a case places its boxes
+on whole px, and Firefox's exact values enforce it; Firefox rounds a printed
+border's width to 2/3 px, so borders are an even number of px; and a color fill
+that is no rectangle is an error. Both kinds of value are lists, compared whole,
+and a ruling gives the whole list.
+
 The second oracle needs no browser. The web platform tests' `checkLayout` pages
 carry their expectations in `data-expected-*` and `data-offset-*` attributes,
 and `tools/wpt/checklayout.py` holds layout to them (`make wpt-layout-score`,
@@ -650,7 +665,8 @@ distance it saw, and the first recording's largest is 0.0012 of a unit. The
 driver checks its own conversion on planted reports before every recording.
 A recording names the image, both browser versions, the fonts, the driver's
 SHA-256 and each case's SHA-256. Editing a case or the driver without
-recording again fails the check. Each browser draws its own scrollbars: before
+recording again fails the check. `record.py --case PATTERN` records only those
+cases and keeps the other lines, when the pins and the driver are unchanged. Each browser draws its own scrollbars: before
 the cases the driver measures the thickness of a scrollbar and of a
 `scrollbar-width: thin` one on a page of its own (15px and 10px in Chromium,
 12px and 6px in Firefox), and the recording's header carries them.

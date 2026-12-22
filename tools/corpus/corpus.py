@@ -38,7 +38,11 @@ scrollLeft and scrollTop, of an element or of `(viewport)`), points to hit (`hit
 `hits`, the ids `elementsFromPoint()` answers, topmost first) and a `restyle`, after which everything is measured again,
 each element's values then those of `then:ID`; and `resolved` values of an element or pseudo-element, compared as the
 text getComputedStyle() gives; and the first and last baselines of an element (`baseline`), as firstBaseline and
-lastBaseline, from its border box's block-start edge. So are the initial containing block,
+lastBaseline, from its border box's block-start edge; and every client rectangle of an element (`fragments`), and its
+rectangles on the pages the case is printed on (`page`), with each page's box as the element `(pages)` and what the pages
+fill in a color the case names as `(mark NAME)` (`page-mark`). Those two fields, `rects` and `pages`, are lists compared
+whole: as many rectangles, each length the same, and on the same page. A ruling gives one as `{X Y W H; ...}` in
+1/64 px, for `pages` with the page's number first: `{1: X Y W H; ...}`. So are the initial containing block,
 as the element `(icb)` (width and height), and the viewport's scrolling area, as the element `(viewport)`
 (scrollWidth and scrollHeight). tools/corpus/recorded/<engine>.jsonl holds each browser's recording (record.py makes
 them), in the browser's own unit as integers: 1/64 px for Chromium, 1/60 px for Firefox. They are never converted.
@@ -91,9 +95,11 @@ FIELDS = ("x", "y", "width", "height")
 SCROLL_POSITION_FIELDS = ("scrollLeft", "scrollTop")
 HITS = "hits"
 SCROLL_FIELDS = ("scrollWidth", "scrollHeight", "clientWidth", "clientHeight", "clientLeft", "clientTop")
-ICB, VIEWPORT = "(icb)", "(viewport)"
+ICB, VIEWPORT, PAGES = "(icb)", "(viewport)", "(pages)"
+MARK = re.compile(r"^\(mark [a-z0-9-]+\)$")
 BASELINE_FIELDS = ("firstBaseline", "lastBaseline")
-MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resolved", "baselines")
+RECTS, PRINTED = "rects", "pages"
+MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resolved", "baselines", "fragments", "pages")
 RECORD_FIELDS = ("case", "sha256", "viewport") + MEASURE_FIELDS + ("then", "residual")
 ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest residual the driver accepts
 LAYOUT_UNIT = 64
@@ -102,24 +108,43 @@ FOLLOWS = re.compile(r"^follows (\S+) (\S+): ")
 AGAINST = re.compile(r"^against both: ")
 LENGTHS = re.compile(r"^(-?[0-9]+)(?:,(-?[0-9]+))?$")
 IDS = re.compile(r"^\[([^\[\]]*)\]$")
+RECT_LIST = re.compile(r"^\{([^{}]*)\}$")
+RECT = re.compile(r"^(?:([0-9]+): )?(-?[0-9]+) (-?[0-9]+) ([0-9]+) ([0-9]+)$")
 THEN = "then:"
 # The field of a resolved value is its property behind this, apart from the fields of a box.
 RESOLVED = "css:"
 
 
+class Rects(tuple):
+    """The rectangles of one element: (page, x, y, width, height) each, the page None for a client rectangle."""
+
+    def scaled(self, unit):
+        return tuple((r[0],) + tuple(v * unit for v in r[1:]) for r in self)
+
+    def shown(self):
+        return "{%s}" % "; ".join(("" if r[0] is None else "%d: " % r[0]) + "%d %d %d %d" % r[1:] for r in self)
+
+
 def same(cv, fv):
-    """Whether Chromium's value (1/64 px) and Firefox's (1/60 px) are the same length; for lists of ids, the same list."""
+    """Whether Chromium's value (1/64 px) and Firefox's (1/60 px) are the same length; for lists of ids, the same list;
+    for lists of rectangles, as many, each on the same page and of the same lengths."""
+    if isinstance(cv, Rects):
+        return cv.scaled(60) == fv.scaled(64)
     return cv == fv if isinstance(cv, (tuple, str)) else cv * 60 == fv * 64
 
 
 def is_firefox(value, fv):
     """Whether layout's value (1/64 px, or a list of ids) is Firefox's."""
+    if isinstance(fv, Rects):
+        return value.scaled(60) == fv.scaled(64)
     return value == fv if isinstance(fv, (tuple, str)) else value * 60 == fv * 64
 
 
 def shown(value, unit):
     if isinstance(value, str):
         return repr(value)
+    if isinstance(value, Rects):
+        return "%s/%d" % (value.shown(), unit)
     return "[%s]" % " ".join(value) if isinstance(value, tuple) else "%d/%d" % (value, unit)
 
 
@@ -128,6 +153,9 @@ def verdict_lengths(verdict):
     for an engine. A resolved value's is `=` and its text, the same in both."""
     if verdict.startswith("="):
         return verdict[1:], verdict[1:]
+    if RECT_LIST.match(verdict):
+        value = read_rects(verdict)
+        return None if value is None else (value, value)
     ids = IDS.match(verdict)
     if ids:
         value = tuple(ids.group(1).split())
@@ -136,6 +164,15 @@ def verdict_lengths(verdict):
     if not m:
         return None
     return int(m.group(1)), int(m.group(2) if m.group(2) is not None else m.group(1))
+
+
+def read_rects(verdict):
+    """The rectangles a ruling gives, or None when it is not written as one, `{X Y W H; ...}` or `{PAGE: X Y W H; ...}`."""
+    m = RECT_LIST.match(verdict)
+    rows = [RECT.match(r.strip()) for r in m.group(1).split(";")] if m and m.group(1).strip() else []
+    if not m or None in rows or len({r.group(1) is None for r in rows}) > 1:
+        return None
+    return Rects(tuple(None if v is None else int(v) for v in r.groups()) for r in rows)
 
 
 class CorpusError(Exception):
@@ -180,7 +217,8 @@ CHARSET = re.compile(r"<meta charset=\"?[A-Za-z0-9_-]+\"?>")
 DECLARATIONS = {"top-layer": re.compile(r"^(modal|popover) \S+$"), "scroll": re.compile(r"^(\S+) -?[0-9]+ -?[0-9]+$"),
                 "hit": re.compile(r"^([0-9]+) ([0-9]+)$"), "restyle": re.compile(r"^\S+( .*)?$"), "embedded-root": re.compile(r"^\S+$"),
                 "resolved": re.compile(r"^[^ :]+(::[a-z-]+)?( -?[a-z][a-z-]*)+$"),
-                "baseline": re.compile(r"^\S+$")}
+                "baseline": re.compile(r"^\S+$"), "fragments": re.compile(r"^[^ ]+( [^ ]+)*$"),
+                "page": re.compile(r"^([^ ]+( [^ ]+)*)?$"), "page-mark": re.compile(r"^[a-z0-9-]+( [0-9]{1,3}){3}$")}
 
 
 def read_declarations(where, text):
@@ -326,6 +364,31 @@ def _baselines(where, rows, ids):
     return rows
 
 
+def _rects(where, what, rows, ids, paged):
+    """[id, [[x, y, width, height], ...]] for each declared element, once; `paged`, each rectangle with its page first, a page
+    from 1 on, the rows then beginning with `(pages)`, one rectangle a page."""
+    if not isinstance(rows, list):
+        raise CorpusError("%s: the %s are not a list" % (where, what))
+    out = {}
+    for row in rows:
+        if not (isinstance(row, list) and len(row) == 2 and isinstance(row[1], list) and row[0] not in out and
+                (row[0] in ids or paged and (row[0] == PAGES or MARK.match(str(row[0]))))):
+            raise CorpusError("%s: the %s are [id, [rectangle, ...]] of a measured element, once: %r" % (where, what, row))
+        for rect in row[1]:
+            lengths = rect[1:] if paged and isinstance(rect, list) else rect
+            if not (isinstance(lengths, list) and len(lengths) == 4 and all(type(v) is int for v in rect)
+                    and lengths[2] >= 0 and lengths[3] >= 0 and (not paged or rect[0] >= 1)):
+                raise CorpusError("%s: the %s of %s: %r is not a rectangle in integers" % (where, what, row[0], rect))
+        out[row[0]] = Rects(tuple(r) if paged else (None,) + tuple(r) for r in row[1])
+    if paged and out:
+        sizes = out.get(PAGES, ())
+        if [r[0] for r in sizes] != list(range(1, len(sizes) + 1)) or not sizes:
+            raise CorpusError("%s: the pages are not numbered from 1 on" % where)
+        if any(r[0] > len(sizes) for rects in out.values() for r in rects):
+            raise CorpusError("%s: a rectangle on a page there is not" % where)
+    return out
+
+
 def _one(where, record, prefix, values):
     """Adds one measurement's values to `values`, each element's id behind `prefix`; returns (ids, scroll containers)."""
     boxes = _boxes(where, record["boxes"])
@@ -352,6 +415,10 @@ def _one(where, record, prefix, values):
     for row in _baselines(where, record["baselines"], set(ids)):
         for i, field in enumerate(BASELINE_FIELDS):
             values[(prefix + row[0], field)] = row[i + 1]
+    for ident, rects in _rects(where, "fragments", record["fragments"], set(ids), False).items():
+        values[(prefix + ident, RECTS)] = rects
+    for ident, rects in _rects(where, "printed rectangles", record["pages"], set(ids), True).items():
+        values[(prefix + ident, PRINTED)] = rects
     return ids, containers
 
 
@@ -394,6 +461,14 @@ def _declared(name, engine, declarations, measured):
         want = sorted(prefix + c for c in declarations.get("baseline", []))
         if based != want:
             raise CorpusError("%s: the baselines of %s, where the case declares %s" % (where, based, want))
+        wants = {RECTS: [i for c in declarations.get("fragments", []) for i in c.split()],
+                 PRINTED: [i for c in declarations.get("page", []) for i in [PAGES] + c.split()] +
+                          ["(mark %s)" % c.split()[0] for c in declarations.get("page-mark", [])]}
+        for name, want in wants.items():
+            got = sorted(i for i, field in values if field == name and i.startswith(THEN) == (prefix == THEN))
+            want = sorted({prefix + i for i in want})
+            if got != want:
+                raise CorpusError("%s: the %s of %s, where the case declares %s" % (where, name, got, want))
 
 
 def check_scrollbar(where, value):
@@ -456,14 +531,18 @@ def read_rulings(path):
             if len(parts) != 5:
                 raise CorpusError("%s: a ruling is case, id, field, verdict, reason: %r" % (where, line))
             case, ident, field, verdict, reason = parts
-            fields = FIELDS + SCROLL_FIELDS + SCROLL_POSITION_FIELDS + BASELINE_FIELDS + (HITS,)
+            fields = FIELDS + SCROLL_FIELDS + SCROLL_POSITION_FIELDS + BASELINE_FIELDS + (HITS, RECTS, PRINTED)
             resolved = field.startswith(RESOLVED)
             if field not in fields and not resolved:
                 raise CorpusError("%s: %s is not a field (%s, or %sPROPERTY)" % (where, field, ", ".join(fields), RESOLVED))
-            if verdict not in ENGINES and not (verdict.startswith("=") if resolved else
-                                               (IDS if field == HITS else LENGTHS).match(verdict)):
-                raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px (or two, C,F)"
-                                  % (where, verdict))
+            if field in (RECTS, PRINTED):
+                rects = read_rects(verdict)
+                written = rects is not None and all((r[0] is None) == (field == RECTS) for r in rects)
+            else:
+                written = verdict.startswith("=") if resolved else (IDS if field == HITS else LENGTHS).match(verdict)
+            if verdict not in ENGINES and not written:
+                raise CorpusError("%s: the verdict %s is neither an engine nor a length in 1/64 px (or two, C,F)%s"
+                                  % (where, verdict, ", nor the rectangles of %s" % field if field in (RECTS, PRINTED) else ""))
             if not reason.strip():
                 raise CorpusError("%s: the ruling gives no reason" % where)
             key = (case, ident, field)
@@ -542,9 +621,10 @@ class Corpus:
                     raise CorpusError("%s %s %s: a ruling against both engines, but the engines differ (%s, %s): rule"
                                       " the one the text supports, or the length"
                                       % (name, key[0], key[1], shown(cv, 64), shown(fv, 60)))
-                if verdict == "firefox" and not isinstance(fv, (tuple, str)) and (fv * 64) % 60:
-                    raise CorpusError("%s %s %s: ruled for Firefox's %d/60, which is no whole 1/64 px: rule a length"
-                                      % (name, key[0], key[1], fv))
+                lengths = [v for r in fv for v in r[1:]] if isinstance(fv, Rects) else [] if isinstance(fv, (tuple, str)) else [fv]
+                if verdict == "firefox" and any((v * 64) % 60 for v in lengths):
+                    raise CorpusError("%s %s %s: ruled for Firefox's %s, which is no whole 1/64 px: rule a length"
+                                      % (name, key[0], key[1], shown(fv, 60)))
                 values[key] = (cv, fv, verdict)
                 self.ruled += 1
             self.expected[name] = {"viewport": c["viewport"], "ids": c["ids"], "scrollers": c["scrollers"], "values": values}
@@ -637,7 +717,7 @@ ANSWER_FIELDS = ("viewport",) + MEASURE_FIELDS + ("then",)
 def read_answers(path):
     """Layout's answers and the scrollbars they were laid out with: a `#{"unit": 64, "scrollbar": {ENGINE: [AUTO,
     THIN], ...}}` header, then {case, refused} or {case, chromium: ANSWER, firefox: ANSWER} a line, each ANSWER the
-    case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers, scrolls, hits, resolved, baselines, then}, in 1/64 px."""
+    case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers, scrolls, hits, resolved, baselines, fragments, pages, then}, in 1/64 px."""
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
     header = json.loads(lines[0][1:]) if lines and lines[0].startswith("#") else None
@@ -794,9 +874,11 @@ def _write_fixture(root, plant=None):
     if plant == "images-edited":
         with open(os.path.join(root, "images.py"), "a") as handle:
             handle.write("# edited after recording\n")
+    # Case one also reads a's client rectangles, two of them, and is printed: a is on both of its two pages, and a mark on one.
     # Case one scrolls a, its scroll container, and reads a resolved value of it; case two is hit at a point and measured again after a restyle.
     texts = {"one": CASE % ("first", '<meta name="scroll" content="a 0 5">\n<meta name="resolved" content="a width">\n'
-                                  '<meta name="baseline" content="a">\n'),
+                                  '<meta name="baseline" content="a">\n<meta name="fragments" content="a">\n'
+                                  '<meta name="page" content="a">\n<meta name="page-mark" content="m 1 2 3">\n'),
              "two": CASE % ("second", '<meta name="hit" content="1 1">\n<meta name="restyle" content="a width: 2px">\n')}
     if plant == "unknown-declaration":
         texts["two"] = texts["two"].replace('name="hit"', 'name="hits"')
@@ -841,10 +923,11 @@ def _write_fixture(root, plant=None):
                    "scrolls": [["a", 0, 5 * unit]] if name == "one" else [],
                    "hits": [[1, 1, ["a", "b"]]] if name == "two" else [], "then": None, "residual": 0,
                    "resolved": [["a", "width", "300px"]] if name == "one" else [],
-                   "baselines": [["a", 16 * unit, 18 * unit]] if name == "one" else []}
+                   "baselines": [["a", 16 * unit, 18 * unit]] if name == "one" else [],
+                   "fragments": _fragments(unit) if name == "one" else [], "pages": _pages(unit) if name == "one" else []}
             if name == "two":
                 row["then"] = {"icb": list(icb), "page": list(icb), "scrollers": [], "scrolls": [], "hits": [[1, 1, ["a"]]],
-                               "resolved": [], "baselines": [],
+                               "resolved": [], "baselines": [], "fragments": [], "pages": [],
                                "boxes": [["a", 0, 0, 2 * unit, 20 * unit], ["b", 0, 20 * unit, 100 * unit, 0]]}
             rows.append(row)
         # What a driver that ignored a declaration would record: the same in both engines.
@@ -858,9 +941,23 @@ def _write_fixture(root, plant=None):
             rows[0]["resolved"] = []
         if plant == "baseline-unrecorded":
             rows[0]["baselines"] = []
+        if plant == "fragments-unrecorded":
+            rows[0]["fragments"] = []
+        if plant == "pages-unrecorded":
+            rows[0]["pages"] = []
+        if plant == "mark-unrecorded":
+            rows[0]["pages"].pop()
+        if plant == "page-missing":
+            rows[0]["pages"][0][1].pop()
+        if plant == "fragment-fraction":
+            rows[0]["fragments"][0][1][1][2] += 0.5
         if engine == "firefox":
             if plant == "unrecorded":
                 rows = rows[:1]
+            if plant == "fragments-differ":
+                rows[0]["fragments"][0][1].pop()
+            if plant == "fragments-fraction-firefox":
+                rows[0]["fragments"][0][1][1][3] += 1
             if plant == "converted":
                 rows[0]["boxes"][0][3] = 19200  # Chromium's integer written as Firefox's: a conversion, not a recording
             if plant == "fraction":
@@ -913,6 +1010,12 @@ def _write_fixture(root, plant=None):
         # The scrollport's width depends on the environment's scrollbar: one length for each, a px narrower than both.
         rulings.append("one\ta\tclientWidth\t%d,%d\ta ruled scrollport a px narrower in each environment"
                        % ((300 - SCROLLBARS["chromium"][0] - 1) * 64, (300 - SCROLLBARS["firefox"][0] - 1) * 64))
+    if plant == "ruling-rects-unpaged":
+        rulings.append("one\ta\tpages\t{0 0 64 64}\trectangles that name no page")
+    if plant == "ruling-rects":
+        rulings.append("one\ta\trects\t{0 0 64 64; 64 0 64 32}\tagainst both: ruled rectangles neither engine gives")
+    if plant == "fragments-fraction-firefox":
+        rulings.append("one\ta\trects\tfirefox\tone of its lengths is no whole 1/64")
     if plant == "ruling-no-field":
         rulings.append("one\ta\tscrollMax\tchromium\tnot a field")
     with open(os.path.join(root, "rulings.tsv"), "w") as handle:
@@ -922,14 +1025,24 @@ def _write_fixture(root, plant=None):
 SCROLLBARS = {"chromium": (15, 10), "firefox": (12, 6)}
 
 
+def _fragments(unit):
+    return [["a", [[10 * unit, 0, 100 * unit, 20 * unit], [120 * unit, 0, 100 * unit, 10 * unit]]]]
+
+
+def _pages(unit):
+    return [["(pages)", [[1, 0, 0, 480 * unit, 288 * unit], [2, 0, 0, 480 * unit, 288 * unit]]],
+            ["a", [[1, 48 * unit, 48 * unit, 100 * unit, 192 * unit], [2, 48 * unit, 48 * unit, 100 * unit, 8 * unit]]],
+            ["(mark m)", [[2, 0, 0, 480 * unit, 48 * unit]]]]
+
+
 def _perfect(engine):
     port = (300 - SCROLLBARS[engine][0]) * 64
     size = {"icb": [81920, 51200], "page": [81920, 51200]}
-    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], resolved=[], baselines=[], then=None)
-    return {"one": dict(whole, resolved=[["a", "width", "300px"]], baselines=[["a", 1024, 1152]], boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
+    whole = dict(size, viewport=[81920, 51200], scrollers=[], scrolls=[], hits=[], resolved=[], baselines=[], fragments=[], pages=[], then=None)
+    return {"one": dict(whole, resolved=[["a", "width", "300px"]], fragments=_fragments(64), pages=_pages(64), baselines=[["a", 1024, 1152]], boxes=[["a", 640, 0, 19200, 1280], ["b", 0, 1280, 6400, 0]],
                         scrollers=[["a", port, 1280, port, 1280, 0, 0]], scrolls=[["a", 0, 320]]),
             "two": dict(whole, boxes=[["a", 0, 0, 6419, 1280], ["b", 0, 1280, 6400, 0]], hits=[[1, 1, ["a", "b"]]],
-                        then=dict(size, scrollers=[], scrolls=[], resolved=[], baselines=[], hits=[[1, 1, ["a"]]],
+                        then=dict(size, scrollers=[], scrolls=[], resolved=[], baselines=[], fragments=[], pages=[], hits=[[1, 1, ["a"]]],
                                   boxes=[["a", 0, 0, 128, 1280], ["b", 0, 1280, 6400, 0]]))}
 
 
@@ -963,6 +1076,13 @@ REFUSED = {
     "hit-unrecorded": "where the case declares",
     "resolved-unrecorded": "the resolved values",
     "baseline-unrecorded": "the baselines of",
+    "fragments-unrecorded": "the rects of",
+    "pages-unrecorded": "the pages of",
+    "mark-unrecorded": "the pages of",
+    "page-missing": "a page there is not",
+    "fragment-fraction": "is not a rectangle in integers",
+    "fragments-fraction-firefox": "no whole 1/64 px",
+    "ruling-rects-unpaged": "nor the rectangles of pages",
     "ruling-on-agreement": "the engines agree",
     "ruling-unknown": "the case does not measure",
     "ruling-no-reason": "gives no reason",
@@ -973,7 +1093,7 @@ REFUSED = {
 }
 
 
-SCORING_PLANTS = 20
+SCORING_PLANTS = 25
 
 
 def merge_selftest():
@@ -1051,6 +1171,23 @@ def selftest():
                     failures.append("%s: scored %s, and with the ruled value %s" % (plant, scored, rescored))
             except CorpusError as error:
                 failures.append("%s: refused: %s" % (plant, error))
+        # A ruling of rectangles: the ones the engines agree on are then wrong, and the ruled ones right.
+        try:
+            ruled = load(fixture("ruling-rects"))
+            fixed = json.loads(json.dumps(PERFECT))
+            for engine in ENGINES:
+                fixed["one"][engine]["fragments"][0][1] = [[0, 0, 64, 64], [64, 0, 64, 32]]
+            scored, rescored = ruled.score(measured(PERFECT)), ruled.score(measured(fixed))
+            if scored["correct"] != ["two"] or rescored["correct"] != ["one", "two"]:
+                failures.append("ruling-rects: scored %s, and with the ruled value %s" % (scored, rescored))
+        except CorpusError as error:
+            failures.append("ruling-rects: refused: %s" % error)
+        # A box broken into two fragments by one engine and one by the other is a disagreement of that field.
+        try:
+            if not any(v.startswith("a rects") for v in load(fixture("fragments-differ")).differ.get("one", [])):
+                failures.append("fragments-differ: another number of fragments was taken as agreement")
+        except CorpusError as error:
+            failures.append("fragments-differ: refused: %s" % error)
         # A disagreement no ruling decides keeps its case out of the numerator, even with an answer that matches one engine.
         try:
             scored = load(fixture("no-ruling")).score(measured(PERFECT))
@@ -1093,6 +1230,11 @@ def selftest():
                 "a scroll position unanswered": (lambda a: a["one"][F]["scrolls"].pop(), "wrong"),
                 "a hit list reordered": (lambda a: a["two"][F]["hits"][0][2].reverse(), "wrong"),
                 "a baseline one unit off": (lambda a: a["one"][C]["baselines"][0].__setitem__(2, 1153), "wrong"),
+                "a fragment one unit off": (lambda a: a["one"][F]["fragments"][0][1][1].__setitem__(3, 641), "wrong"),
+                "a fragment missing": (lambda a: a["one"][C]["fragments"][0][1].pop(), "wrong"),
+                "a printed box one unit off": (lambda a: a["one"][C]["pages"][1][1][1].__setitem__(4, 8 * 64 - 1), "wrong"),
+                "a printed box on another page": (lambda a: a["one"][F]["pages"][1][1][1].__setitem__(0, 1), "wrong"),
+                "a page too many": (lambda a: a["one"][C]["pages"][0][1].append([3, 0, 0, 480 * 64, 288 * 64]), "wrong"),
                 "a resolved value": (lambda a: a["one"][C]["resolved"][0].__setitem__(2, "301px"), "wrong"),
                 "a box off after the restyle": (lambda a: a["two"][C]["then"]["boxes"][0].__setitem__(3, 129), "wrong"),
                 "refused": (lambda a: a.__setitem__("two", {"refused": "no formatting context"}), "refused"),
@@ -1158,7 +1300,7 @@ def main(argv):
                 print("corpus self-test: FAILED (%d)" % len(failures), file=sys.stderr)
                 return 1
             print("corpus self-test: %d planted defects and %d scoring mistakes caught, control accepted"
-                  % (len(REFUSED) + 6, SCORING_PLANTS))
+                  % (len(REFUSED) + 8, SCORING_PLANTS))
             print("corpus self-test: 5 planted faults of the parallel run caught, control accepted")
             if command == "selftest":
                 return 0

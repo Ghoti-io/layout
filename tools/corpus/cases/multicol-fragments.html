@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The client rectangles of boxes broken across columns</title>
+<meta name="spec" content="css-multicol-1 #filling-columns">
+<meta name="assert" content="With column-fill: auto a column is filled before the next one begins; a box broken across columns has a client rectangle in each, and one that fits has one">
+<meta name="fragments" content="a b l">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+#m { columns: 3; column-gap: 10px; column-fill: auto; width: 320px; height: 100px; }
+#a { height: 130px; }
+#b { height: 40px; }
+#l { orphans: 1; widows: 1; }
+</style>
+<div id="m"><div id="a"></div><div id="b"></div><div id="l">XX XXX XX XXX XXX</div></div>

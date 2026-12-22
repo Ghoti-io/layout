@@ -51,6 +51,19 @@
 //   baseline` and then `last baseline`, and the empty box's edge is the baseline (an element with none has the one a
 //   flex container synthesizes for it). The element and what is in it must be laid out there as they were, or the case
 //   is an error; the element is then put back. It is the last thing measured. A block-level box in the flow only.
+// - `fragments` "ID...": every client rectangle of each element, as getClientRects() lists them, is part of the answer: a
+//   box broken across columns, or an inline box across lines, has one for each fragment.
+// - `page` "ID...", or "" for the pages alone: the case is printed, and the rectangle of each element on each page is part
+//   of the answer, with each page's size. No API reports a printed geometry, so it is read from the PDF the browser writes:
+//   before printing, each element is given a background of its own, and what the PDF fills in that color is where it was
+//   painted. Each rectangle is [page, x, y, width, height], from the top left corner of the page box, in order of page, y
+//   and x, less what a clip cuts off (the page area's, for a box taller than it that cannot break). An element painted
+//   as several rectangles has them all (a row group is painted cell by cell), and one that paints none has none. The
+//   page is 480 by 288 px with margins of 48 px, web-platform-tests' for print reftests, unless the case's @page says
+//   otherwise. Chromium paints a background on whole px, so a case must place its boxes on whole px: Firefox does not
+//   round them, and a rectangle off the px is an error.
+// - `page-mark` "NAME R G B", in a case with a `page`: what the pages fill in that color, as the element `(mark NAME)`:
+//   for what has no element, a page's margin box or a pseudo-element, whose background the case sets itself.
 // - `restyle` "ID DECLARATIONS": after the measurement, the element's `style` attribute is replaced by the declarations,
 //   and the page is measured again: the answer's `then`.
 //
@@ -78,6 +91,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { join, normalize } from 'node:path';
+import { inflateSync } from 'node:zlib';
 
 const require = createRequire('/opt/browsers/package.json');
 const WebSocket = require('ws');
@@ -87,6 +101,13 @@ const VIEW_W = 1280;
 const VIEW_H = 800;
 const BLANK = 'data:text/html,%3C!doctype%20html%3E%3Ctitle%3Et%3C%2Ftitle%3E';
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
+// The page a case is printed on, in CSS px; the BiDi command takes cm.
+const PAGE_W = 480;
+const PAGE_H = 288;
+const PAGE_MARGIN = 48;
+// The red of every background the driver gives an element to be printed; its green and blue say which element.
+const MARK_RED = 7;
+const MAX_MARKS = 256;
 
 const ENGINES = {
   chromium: {
@@ -291,6 +312,20 @@ class Session {
     return result.result.value;
   }
 
+  // The page printed, as the bytes of a PDF.
+  async print() {
+    const cm = (px) => px * 2.54 / 96;
+    const margin = cm(PAGE_MARGIN);
+    const result = await this.send('browsingContext.print', {
+      context: this.context,
+      background: true,
+      shrinkToFit: false,
+      page: { width: cm(PAGE_W), height: cm(PAGE_H) },
+      margin: { top: margin, right: margin, bottom: margin, left: margin },
+    });
+    return Buffer.from(result.data, 'base64');
+  }
+
   async stop() {
     try {
       this.ws && this.ws.close();
@@ -392,6 +427,16 @@ const MEASURE = `async function () {
   const source = rs.overflowX === 'visible' && rs.overflowY === 'visible' && body && body.localName === 'body' &&
       body.parentElement === root && getComputedStyle(body).display !== 'none' && !contained(rs) &&
       !contained(getComputedStyle(body)) ? body : root;
+  const fragments = [];
+  for (const content of declared('fragments')) {
+    for (const id of content.split(' ')) {
+      const e = document.getElementById(id);
+      if (!e) {
+        throw new Error('no element for the fragments of ' + id);
+      }
+      fragments.push([id, Array.from(e.getClientRects(), function (r) { return [r.x, r.y, r.width, r.height]; })]);
+    }
+  }
   const REPLACED = ['img', 'video', 'canvas', 'iframe', 'embed', 'object', 'input', 'textarea', 'select', 'button'];
   for (const e of document.querySelectorAll('[id]')) {
     // What is inside an svg element has no CSS box: its geometry is SVG's, which the case is not about.
@@ -499,6 +544,7 @@ const MEASURE = `async function () {
   return JSON.stringify({
     faces: faces,
     baselines: baselines,
+    fragments: fragments,
     resolved: resolved,
     scroll: [window.scrollX, window.scrollY],
     scrolls: scrolls,
@@ -515,6 +561,270 @@ const MEASURE = `async function () {
     boxes: boxes,
   });
 }`;
+
+// Runs in the page before it is printed: gives each element of a `page` declaration its own background, and answers the
+// ids in the order of their colors and the declared marks; '' when the case declares no page.
+const MARK = `function () {
+  const all = document.querySelectorAll('meta[name="page"]');
+  if (!all.length) {
+    return '';
+  }
+  const ids = [];
+  all.forEach(function (m) { ids.push.apply(ids, m.content.split(' ').filter(function (id) { return id; })); });
+  window.unmarked = ids.map(function (id, i) {
+    const e = document.getElementById(id);
+    if (!e) {
+      throw new Error('no element to print with the id ' + id);
+    }
+    const before = [e, e.getAttribute('style')];
+    e.style.setProperty('background', 'rgb(${MARK_RED},' + (i >> 4) + ',' + (i & 15) + ')', 'important');
+    e.style.setProperty('print-color-adjust', 'exact', 'important');
+    return before;
+  });
+  const marks = Array.from(document.querySelectorAll('meta[name="page-mark"]'), function (m) {
+    const parts = /^([a-z0-9-]+) ([0-9]+) ([0-9]+) ([0-9]+)$/.exec(m.content);
+    if (!parts) {
+      throw new Error('not a page-mark declaration: ' + m.content);
+    }
+    return [parts[1], Number(parts[2]), Number(parts[3]), Number(parts[4])];
+  });
+  return JSON.stringify({ ids: ids, marks: marks });
+}`;
+const UNMARK = `function () {
+  window.unmarked.reverse().forEach(function (before) {
+    if (before[1] === null) {
+      before[0].removeAttribute('style');
+    } else {
+      before[0].setAttribute('style', before[1]);
+    }
+  });
+  delete window.unmarked;
+  return '';
+}`;
+
+// The tokens of a PDF object or content stream: numbers, operators and names (a name keeps its `/`), and the brackets of
+// arrays and dictionaries. Strings are tokens of their own, which nothing here reads.
+function pdfTokens(text) {
+  const out = [];
+  const token = /\s+|%[^\r\n]*|<<|>>|<[0-9A-Fa-f\s]*>|\[|\]|\/[^\s()<>[\]{}/%]*|[^\s()<>[\]{}/%]+|\(/y;
+  while (token.lastIndex < text.length) {
+    const at = token.lastIndex;
+    const m = token.exec(text);
+    if (!m) {
+      throw new Error(`the PDF has ${JSON.stringify(text.slice(at, at + 20))}, which is no token`);
+    }
+    if (m[0] === '(') {
+      let depth = 1;
+      let i = token.lastIndex;
+      for (; i < text.length && depth > 0; i++) {
+        depth += text[i] === '(' ? 1 : text[i] === ')' ? -1 : 0;
+        i += text[i] === '\\' ? 1 : 0;
+      }
+      token.lastIndex = i;
+      out.push('(string)');
+    } else if (!/^[\s%]/.test(m[0])) {
+      out.push(m[0]);
+    }
+  }
+  return out;
+}
+
+// A PDF value from its tokens: a number, a name, an array, a dictionary as a Map, or a reference as { ref }.
+function pdfValue(tokens, at) {
+  const t = tokens[at.i++];
+  if (t === '[') {
+    const list = [];
+    while (tokens[at.i] !== ']') {
+      if (at.i >= tokens.length) {
+        throw new Error('the PDF has an array without an end');
+      }
+      list.push(pdfValue(tokens, at));
+    }
+    at.i++;
+    return list;
+  }
+  if (t === '<<') {
+    const map = new Map();
+    while (tokens[at.i] !== '>>') {
+      if (at.i >= tokens.length) {
+        throw new Error('the PDF has a dictionary without an end');
+      }
+      const key = tokens[at.i++];
+      map.set(key, pdfValue(tokens, at));
+    }
+    at.i++;
+    return map;
+  }
+  if (/^[0-9]+$/.test(t) && /^[0-9]+$/.test(tokens[at.i] || '') && tokens[at.i + 1] === 'R') {
+    at.i += 2;
+    return { ref: Number(t) };
+  }
+  return /^[-+.0-9]/.test(t) && Number.isFinite(Number(t)) ? Number(t) : t;
+}
+
+// The pages of a PDF as the two browsers write one (Skia's writer in both: plain objects, streams plain or deflated), each
+// { width, height, fills }: its size in CSS px and every rectangle filled in one color, { color, rect } with rect
+// [x0, y0, x1, y1] in CSS px from the top left corner, less what is clipped away. A fill in a color that is no axis-parallel
+// rectangle has the rect null.
+function readPdf(bytes) {
+  const file = bytes.toString('latin1');
+  const objects = new Map();
+  const start = /(?:^|[\r\n])([0-9]+) 0 obj\b/g;
+  for (let m = start.exec(file); m; m = start.exec(file)) {
+    const from = start.lastIndex;
+    const end = file.indexOf('endobj', from);
+    const stream = file.slice(from, end < 0 ? file.length : end).search(/>>\s*stream\r?\n/);
+    const head = stream < 0 ? file.slice(from, end) : file.slice(from, from + stream + 2);
+    const value = pdfValue(pdfTokens(head), { i: 0 });
+    let data = null;
+    if (stream >= 0) {
+      const at = file.indexOf('stream', from + stream) + 6;
+      const first = at + (file[at] === '\r' ? 2 : 1);
+      const length = value.get('/Length');
+      if (typeof length !== 'number') {
+        throw new Error('the PDF has a stream whose length is not a number');
+      }
+      data = bytes.subarray(first, first + length);
+      start.lastIndex = first + length;
+    }
+    objects.set(Number(m[1]), { value, data });
+  }
+  const of = (v) => (v && v.ref !== undefined ? (objects.get(v.ref) || {}).value : v);
+  const text = (ref) => {
+    const o = objects.get(ref.ref);
+    const filter = o.value.get('/Filter');
+    if (filter !== undefined && filter !== '/FlateDecode') {
+      throw new Error(`the PDF has content filtered by ${filter}`);
+    }
+    return (filter ? inflateSync(o.data) : o.data).toString('latin1');
+  };
+  const times = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2],
+    m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  const run = (content, resources, state, fills) => {
+    const xobjects = of(resources && of(resources).get('/XObject'));
+    const saved = [];
+    let args = [];
+    let path = [];
+    let clipping = false;
+    // The path as one rectangle in the page's space; null when it is anything else.
+    const only = () => (path.length === 1 && path[0] ? path[0] : null);
+    const cut = (r, c) => [Math.max(r[0], c[0]), Math.max(r[1], c[1]), Math.min(r[2], c[2]), Math.min(r[3], c[3])];
+    const painted = (fill) => {
+      if (fill && path.length && state.color) {
+        // Several rectangles in one path are that many fills.
+        for (const r of path.every((x) => x) ? path : [null]) {
+          const rect = r && cut(r, state.clip);
+          if (!rect || (rect[2] > rect[0] && rect[3] > rect[1])) {
+            fills.push({ color: state.color, rect });
+          }
+        }
+      }
+      if (clipping) {
+        // A clip that is not one rectangle is left out: what it cuts off is then reported, never the reverse.
+        state.clip = only() ? cut(only(), state.clip) : state.clip;
+      }
+      path = [];
+      clipping = false;
+    };
+    for (const t of pdfTokens(content)) {
+      if (/^[-+.0-9/(<>[\]]/.test(t)) {
+        args.push(t);
+        continue;
+      }
+      const n = args.map(Number);
+      if (t === 'q') {
+        saved.push({ ...state });
+      } else if (t === 'Q') {
+        state = saved.pop();
+        if (!state) {
+          throw new Error('the PDF restores a state it did not save');
+        }
+      } else if (t === 'cm') {
+        state.m = times(n, state.m);
+      } else if (t === 'rg') {
+        state.color = n.map((v) => Math.round(v * 255));
+      } else if (t === 'g') {
+        state.color = [n[0], n[0], n[0]].map((v) => Math.round(v * 255));
+      } else if (t === 'scn' || t === 'sc' || t === 'cs' || t === 'k') {
+        state.color = null;
+      } else if (t === 're') {
+        const m = state.m;
+        const straight = (m[1] === 0 && m[2] === 0) || (m[0] === 0 && m[3] === 0);
+        const at = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+        const [a, b] = [at(n[0], n[1]), at(n[0] + n[2], n[1] + n[3])];
+        path.push(straight ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] : null);
+      } else if (t === 'm' || t === 'l' || t === 'c' || t === 'v' || t === 'y') {
+        path.push(null);
+      } else if (t === 'W' || t === 'W*') {
+        clipping = true;
+      } else if (/^(f|F|f\*|B|B\*|b|b\*)$/.test(t)) {
+        painted(true);
+      } else if (t === 'n' || t === 'S' || t === 's') {
+        painted(false);
+      } else if (t === 'Do') {
+        const ref = xobjects && xobjects.get(args[0]);
+        const form = ref && of(ref);
+        if (form && form.get('/Subtype') === '/Form') {
+          const matrix = form.get('/Matrix') || [1, 0, 0, 1, 0, 0];
+          run(text(ref), form.get('/Resources') || resources, { ...state, m: times(matrix, state.m) }, fills);
+        }
+      }
+      args = [];
+    }
+  };
+  const trailer = file.lastIndexOf('trailer');
+  if (trailer < 0) {
+    throw new Error('the PDF has no trailer');
+  }
+  const root = of(pdfValue(pdfTokens(file.slice(trailer + 7, file.indexOf('startxref', trailer))), { i: 0 }).get('/Root'));
+  const pages = [];
+  const walk = (node, inherited) => {
+    const own = { box: of(node.get('/MediaBox')) || inherited.box, resources: node.get('/Resources') || inherited.resources };
+    if (node.get('/Type') === '/Pages') {
+      of(node.get('/Kids')).forEach((kid) => walk(of(kid), own));
+      return;
+    }
+    const box = own.box;
+    const fills = [];
+    const contents = node.get('/Contents');
+    // PDF points, y up from the bottom, to CSS px (4/3 of a point), y down from the top.
+    const to = [4 / 3, 0, 0, -4 / 3, -box[0] * 4 / 3, box[3] * 4 / 3];
+    const size = [(box[2] - box[0]) * 4 / 3, (box[3] - box[1]) * 4 / 3];
+    run((Array.isArray(contents) ? contents : [contents]).map(text).join('\n'), own.resources,
+      { m: to, color: [0, 0, 0], clip: [0, 0, ...size] }, fills);
+    pages.push({ width: size[0], height: size[1], fills });
+  };
+  walk(of(root.get('/Pages')), { box: null, resources: null });
+  return pages;
+}
+
+// Where the marked elements are on the pages: [name, [[page, x, y, width, height], ...]] for `(pages)`, each page's own box,
+// then each element and each declared mark, in CSS px.
+function printed(pages, { ids, marks }) {
+  if (ids.length > MAX_MARKS) {
+    throw new Error(`${ids.length} elements to print, more than ${MAX_MARKS}`);
+  }
+  const wanted = ids.map((id, i) => [id, [MARK_RED, i >> 4, i & 15]]).concat(marks.map(([name, ...color]) => [`(mark ${name})`, color]));
+  const out = [['(pages)', pages.map((page, i) => [i + 1, 0, 0, page.width, page.height])]];
+  for (const [name, color] of wanted) {
+    if (wanted.some(([other, c]) => other !== name && c.join() === color.join())) {
+      throw new Error(`${name} is printed in the color of another element or mark`);
+    }
+    const rects = [];
+    pages.forEach((page, i) => {
+      for (const fill of page.fills.filter((f) => f.color.join() === color.join())) {
+        if (!fill.rect) {
+          throw new Error(`${name} is not painted as a rectangle on page ${i + 1}`);
+        }
+        const [x0, y0, x1, y1] = fill.rect;
+        rects.push([i + 1, x0, y0, x1 - x0, y1 - y0]);
+      }
+    });
+    rects.sort((a, b) => a[0] - b[0] || Math.round(a[2] - b[2]) || a[1] - b[1]);
+    out.push([name, rects]);
+  }
+  return out;
+}
 
 // Runs in the probe page: the thickness of each kind of scrollbar, in CSS px, as the browser lays it out.
 const PROBE_PAGE = 'data:text/html,' + encodeURIComponent('<!doctype html><title>p</title>' +
@@ -555,6 +865,11 @@ function whole(value, unit, slack) {
   }
   return null;
 }
+
+// How far from a whole CSS px a printed length may be: a PDF's numbers are decimals of points, and Chromium's page is a
+// whole number of its printer's 1/300 inch, so a page 300 px tall is written as 299.84.
+const PRINT_SLACK = 1 / 50;
+const PAGE_SLACK = 1 / 3;
 
 function convert(raw, unit, slack, families) {
   const page = JSON.parse(raw);
@@ -655,9 +970,38 @@ function convert(raw, unit, slack, families) {
     values.forEach((v, i) => { residual = Math.max(residual, Math.abs(v * unit - n[i])); });
     baselines.push([id, ...n]);
   }
+  const fragments = [];
+  for (const [id, rects] of page.fragments) {
+    if (!seen.has(id)) {
+      return { error: `${id}: fragments of an element that is not measured` };
+    }
+    const row = [];
+    for (const rect of rects) {
+      const n = rect.map((v) => whole(v, unit, slack));
+      if (n.includes(null)) {
+        return { error: `${id}: the fragment ${rect} is not whole numbers of 1/${unit} px` };
+      }
+      rect.forEach((v, i) => { residual = Math.max(residual, Math.abs(v * unit - n[i])); });
+      row.push(n);
+    }
+    fragments.push([id, row]);
+  }
+  const pages = [];
+  for (const [id, rects] of page.pages) {
+    const row = [];
+    for (const [number, ...rect] of rects) {
+      const n = rect.map(Math.round);
+      if (rect.some((v, i) => Math.abs(v - n[i]) > (id === '(pages)' ? PAGE_SLACK : PRINT_SLACK))) {
+        return { error: `${id}: the rectangle ${rect} on page ${number} is not whole CSS px` };
+      }
+      row.push([number, ...n.map((v) => v * unit)]);
+    }
+    pages.push([id, row]);
+  }
   // The largest distance of a reported value from the whole unit taken for it, in units: the evidence that the
   // slack above was never close to being needed in full.
-  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, resolved: page.resolved, baselines, then: null,
+  return { viewport: page.viewport.map((v) => v * unit), icb, page: scrolling, boxes, scrollers, scrolls, hits, resolved: page.resolved, baselines,
+    fragments, pages, then: null,
     residual: Number(residual.toPrecision(3)) };
 }
 
@@ -673,12 +1017,40 @@ function answered(first, second) {
   return Object.assign({}, first, { then: rest, residual: Math.max(first.residual, residual) });
 }
 
+// What `f` answers, or its error, for the self-test.
+function attempt(f) {
+  try {
+    return f();
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+// A PDF of two pages of 400 by 300 px as the browsers write one, for the self-test. Page one: the mark at the corner, and
+// element a, 60 by 200 px at 20, 40, cut off at y 140 by a clip. Page two: a and b in a form of a transparency group.
+function planted(from, to) {
+  const color = (i) => `.${String(Math.round(MARK_RED * 10000 / 255)).padStart(4, '0')} 0 ${i ? '.0039' : '0'} rg`;
+  const one = `.75 0 0 -.75 0 225 cm\n0 0 0 rg\nq .0039 .0078 .0118 rg 0 0 8 8 re f Q\nBT /F4 20 Tf <003A> Tj (a\\)b) Tj ET\n` +
+    `q 10 20 200 120 re W* n q 1 0 0 1 10 20 cm ${color(0)} 10 20 60 200 re f Q Q`;
+  const form = `${color(0)} 0 0 30 40 re f ${color(1)} 20 40 10 20 re f 500 0 5 5 re f`;
+  const objects = ['<</Type /Catalog /Pages 2 0 R>>', '<</Type /Pages /Count 2 /Kids [3 0 R 4 0 R] /MediaBox [0 0 300 225]>>',
+    '<</Type /Page /Parent 2 0 R /Contents 5 0 R>>',
+    '<</Type /Page /Parent 2 0 R /Contents 6 0 R /Resources <</XObject <</X7 7 0 R>>>>>>',
+    ['', one], ['', '.75 0 0 -.75 0 225 cm q 1 0 0 1 10 20 cm /X7 Do Q'], ['/Type /XObject /Subtype /Form ', form]];
+  let text = '%PDF-1.4\n';
+  objects.forEach((o, i) => {
+    const body = Array.isArray(o) ? o[1].replace(from, to) : null;
+    text += `${i + 1} 0 obj\n${body === null ? o : `<<${o[0]}/Length ${body.length}>> stream\n${body}\nendstream`}\nendobj\n`;
+  });
+  return Buffer.from(`${text}trailer\n<</Root 1 0 R>>\nstartxref\n0\n%%EOF`, 'latin1');
+}
+
 // The driver's own check, which record.py runs in the image before it records: each way a page's report can be
 // unfit to record, planted, must be refused, and the control values must convert to the integers they are.
 function selftest() {
   const PINNED = new Set(['Ahem', 'Lato']);
   const page = (boxes, faces = [['Ahem', 'loaded']], scroll = [0, 0], more = {}) => JSON.stringify(Object.assign(
-    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [], resolved: [], baselines: [] },
+    { faces, scroll, viewport: [1280, 800], page: [1280, 800], icb: [1280, 800], boxes, scrollers: [], scrolls: [], hits: [], resolved: [], baselines: [], fragments: [], pages: [] },
     more));
   const scroller = (row) => page([['a', 0, 0, 100, 100]], undefined, undefined, { scrollers: [row] });
   const box = (x) => [['a', x, 0, 1, 1]];
@@ -732,6 +1104,26 @@ function selftest() {
       (r) => 'error' in r],
     ['a baseline of an element not measured', convert(page(box(0), undefined, undefined, { baselines: [['b', 16, 36]] }), 64, 0, PINNED),
       (r) => 'error' in r],
+    ['fragments in the unit', convert(page(box(0), undefined, undefined, { fragments: [['a', [[0, 0, 100, 50], [110.5, 0, 100, 20]]]] }), 64, 0, PINNED),
+      (r) => r.fragments && r.fragments[0][1].length === 2 && r.fragments[0][1][1][0] === 7072],
+    ['a fragment off the grid', convert(page(box(0), undefined, undefined, { fragments: [['a', [[0.01, 0, 100, 50]]]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['fragments of an element not measured', convert(page(box(0), undefined, undefined, { fragments: [['b', []]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['a printed rectangle in the unit', convert(page(box(0), undefined, undefined, { pages: [['(pages)', [[1, 0, 0, 400, 299.84]]], ['a', [[2, 10, 20.001, 5, 6]]]] }), 60, 1 / 8, PINNED),
+      (r) => r.pages && r.pages[0][1][0][4] === 18000 && r.pages[1][1][0].join() === '2,600,1200,300,360'],
+    ['a printed rectangle off the px', convert(page(box(0), undefined, undefined, { pages: [['a', [[1, 10.3, 20, 5, 6]]]] }), 64, 0, PINNED),
+      (r) => 'error' in r],
+    ['the pages of a PDF', attempt(() => printed(readPdf(planted()), { ids: ['a', 'b', 'c'], marks: [['m', 1, 2, 3]] })),
+      (r) => JSON.stringify(r) === JSON.stringify([['(pages)', [[1, 0, 0, 400, 300], [2, 0, 0, 400, 300]]],
+        ['a', [[1, 20, 40, 60, 100], [2, 10, 20, 30, 40]]], ['b', [[2, 30, 60, 10, 20]]], ['c', []], ['(mark m)', [[1, 0, 0, 8, 8]]]])],
+    ['a rectangle moved by one px', attempt(() => printed(readPdf(planted('10 20 60 200 re', '11 20 60 200 re')), { ids: ['a'], marks: [] })),
+      (r) => r[1] && r[1][1][0][1] === 21],
+    ['a mark that is not a rectangle', attempt(() => printed(readPdf(planted('0 0 8 8 re', '0 0 m 8 0 l 8 8 l h')), { ids: [], marks: [['m', 1, 2, 3]] })),
+      (r) => /not painted as a rectangle/.test(r.error)],
+    ['a mark in an element\'s color', attempt(() => printed(readPdf(planted()), { ids: ['a'], marks: [['m', MARK_RED, 0, 0]] })),
+      (r) => /the color of another/.test(r.error)],
+    ['a PDF cut short', attempt(() => readPdf(planted().subarray(0, 300))), (r) => 'error' in r],
     ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
     ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],
     ['no scrollbar', thickness('[[0,0],[0,0]]'), (r) => 'error' in r],
@@ -800,7 +1192,15 @@ async function main() {
       await session.send('browsingContext.navigate', { context: session.context, url: BLANK, wait: 'complete' });
       await session.send('browsingContext.navigate', { context: session.context, url: `http://127.0.0.1:${port}/cases/${name}.html`, wait: 'complete' });
       await session.call(SETUP);
-      const measure = async () => convert(await session.call(MEASURE), unit, ENGINES[engine].slack, families);
+      const measure = async () => {
+        const report = JSON.parse(await session.call(MEASURE));
+        const marked = await session.call(MARK);
+        report.pages = marked ? printed(readPdf(await session.print()), JSON.parse(marked)) : [];
+        if (marked) {
+          await session.call(UNMARK);
+        }
+        return convert(JSON.stringify(report), unit, ENGINES[engine].slack, families);
+      };
       const first = await measure();
       const second = await session.call(RESTYLE) ? await measure() : null;
       answer = Object.assign({ case: name }, answered(first, second));

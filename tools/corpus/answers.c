@@ -343,6 +343,8 @@ typedef struct Declared {
   size_t hit_count;
   const GMARK_Tree_Node ** baselines; /* the elements whose baselines the case asks for */
   size_t baseline_count;
+  const GMARK_Tree_Node ** fragments; /* the elements whose client rectangles the case asks for */
+  size_t fragment_count;
   struct Resolved * resolved;   /* the resolved values the case asks for */
   size_t resolved_count;
   GMARK_CSSOM_Document * doc;   /* which answers them */
@@ -490,6 +492,21 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       }
       d.baselines = (const GMARK_Tree_Node **)xrealloc(d.baselines, sizeof *d.baselines * (d.baseline_count + 1));
       d.baselines[d.baseline_count++] = e;
+    }
+    else if (name.value_length == 9 && memcmp(name.value, "fragments", 9) == 0) {
+      for (size_t from = 0, to; from < content.value_length; from = to + 1) {
+        const GMARK_Tree_Node * e;
+        for (to = from; to < content.value_length && content.value[to] != ' '; to++) {
+        }
+        if (!(e = element_by_id(markup, content.value + from, to - from))) {
+          die("a fragments declaration names no element", file);
+        }
+        d.fragments = (const GMARK_Tree_Node **)xrealloc(d.fragments, sizeof *d.fragments * (d.fragment_count + 1));
+        d.fragments[d.fragment_count++] = e;
+      }
+    }
+    else if (name.value_length == 4 && memcmp(name.value, "page", 4) == 0) {
+      d.unbuilt = "pages: a document laid out on pages (7)";
     }
     else if (name.value_length == 8 && memcmp(name.value, "resolved", 8) == 0) {
       Resolved rv;
@@ -1767,6 +1784,31 @@ static void print_baselines(const Declared * declared, const Placements * placed
   fprintf(g_out, "]");
 }
 
+/* The `fragments` member of an answer: [id, [[x, y, width, height], ...]] for each declared element, its client rectangles
+   in order, as getClientRects() lists them; and `pages`, which only a case that prints has and which is refused. */
+static void print_fragments(const Declared * declared, const Placements * placed) {
+  fprintf(g_out, "\"fragments\": [");
+  for (size_t i = 0; i < declared->fragment_count; i++) {
+    GMARK_Tree_Attribute id;
+    bool first = true;
+    if (!gmark_tree_element_get_attribute(declared->fragments[i], NULL, "id", &id)) {
+      die("the fragments of an element with no id", NULL);
+    }
+    fprintf(g_out, "%s[", i ? ", " : "");
+    json_string(id.value, id.value_length);
+    fprintf(g_out, ", [");
+    for (size_t k = 0; k < placed->count; k++) {
+      const Placed * p = &placed->items[k];
+      if (counts_toward(placed, p, declared->fragments[i])) {
+        fprintf(g_out, "%s[%lld, %lld, %lld, %lld]", first ? "" : ", ", (long long)p->x, (long long)p->y, (long long)p->w, (long long)p->h);
+        first = false;
+      }
+    }
+    fprintf(g_out, "]]");
+  }
+  fprintf(g_out, "], \"pages\": []");
+}
+
 /* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
    `elementsFromPoint()` lists them (CSSOM View): the paint order walked from its end. */
 static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
@@ -2260,6 +2302,8 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
   print_resolved(declared);
   fprintf(g_out, ", ");
   print_baselines(declared, &placed);
+  fprintf(g_out, ", ");
+  print_fragments(declared, &placed);
   free(placed.items);
 }
 
@@ -2529,6 +2573,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.hits);
   free(declared.resolved);
   free(declared.baselines);
+  free(declared.fragments);
   free(declared.restyles);
   free(declared.choices);
   free(declared.remembered);

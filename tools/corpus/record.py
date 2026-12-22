@@ -19,7 +19,7 @@
 """Record layout's corpus in the pinned browsers (design.md §11).
 
 Usage:
-  record.py --fonts DIR [--engine chromium|firefox]...
+  record.py --fonts DIR [--engine chromium|firefox]... [--case PATTERN]...
 
 DIR holds the pinned fonts, every file PINS names (third_party/fonts/, where tools/fonts/fetch.sh puts them). Each is
 checked against its SHA-256 before anything runs, and the driver serves those files and no other fonts; images.py
@@ -29,6 +29,10 @@ geometry_driver.mjs measures every case. Writes recorded/<engine>.jsonl, cases s
 SHA-256 of the case file it measured, and the header carries the browser's scrollbar thicknesses as the driver measured
 them. A case a browser could not measure fails the recording, and nothing is
 written for that engine.
+
+--case records only the cases whose names match a shell pattern (`--case 'float-*'`) and leaves the other lines of the
+recording as they are, so cases can be recorded in several places at once. The whole recording must then have been made
+with the same pins, driver and images; a changed driver takes a recording of every case.
 
 The container engine is $GHOTI_CONTAINER_ENGINE (default docker). This needs a container engine, so it is run
 where one is, not inside the build container; `make test` checks the recordings, it never makes them.
@@ -74,7 +78,20 @@ def driver_selftest(image):
     print("record: %s" % done.stdout.strip())
 
 
-def record(engine, image, pins, fonts, pictures, names):
+def kept(path, header, cases, names):
+    """{case: line} of the recording at `path` for the cases that are not in `names` and still exist, which must be the
+    recording of `header`; nothing when every case is recorded."""
+    if set(names) == set(cases):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        first, *lines = handle.read().splitlines()
+    if first != header:
+        raise corpus.CorpusError("%s was not recorded with these pins, this driver and these images: record every case" % path)
+    rows = {json.loads(line)["case"]: line for line in lines}
+    return {name: line for name, line in rows.items() if name in cases and name not in names}
+
+
+def record(engine, image, pins, fonts, pictures, names, every):
     cases = os.path.join(HERE, "cases")
     argv = [ENGINE, "run", "--rm", "-i", "--network", "none",
             "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts, "--volume", "%s:/images:ro" % pictures,
@@ -104,17 +121,19 @@ def record(engine, image, pins, fonts, pictures, names):
               "image_id": pins["image_id"], "fonts": pins["font"],
               "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs")),
               "images": corpus.sha256(os.path.join(HERE, "images.py")), "scrollbar": scrollbar}
-    out = ["#" + json.dumps(header, sort_keys=True)]
+    first = "#" + json.dumps(header, sort_keys=True)
+    rows = kept(os.path.join(HERE, "recorded", engine + ".jsonl"), first, every, names)
     for answer in answers:
         answer["sha256"] = corpus.sha256(os.path.join(cases, answer["case"] + ".html"))
-        out.append(json.dumps({k: answer[k] for k in corpus.RECORD_FIELDS}))
-    return "\n".join(out) + "\n"
+        rows[answer["case"]] = json.dumps({k: answer[k] for k in corpus.RECORD_FIELDS})
+    return "\n".join([first] + [rows[name] for name in sorted(rows)]) + "\n"
 
 
 def main():
     parser = argparse.ArgumentParser(description="Record layout's corpus in the pinned browsers.")
     parser.add_argument("--fonts", required=True, help="the directory holding every font PINS names (third_party/fonts)")
     parser.add_argument("--engine", action="append", choices=sorted(corpus.ENGINES), help="default: both")
+    parser.add_argument("--case", action="append", default=[], help="a case, or a shell pattern of cases; default: every one")
     args = parser.parse_args()
     try:
         pins = corpus.read_pins(os.path.join(HERE, "PINS"))
@@ -125,7 +144,8 @@ def main():
                 raise corpus.CorpusError("%s: no such file" % path)
             if corpus.sha256(path) != digest:
                 raise corpus.CorpusError("%s: SHA-256 %s, and PINS says %s" % (path, corpus.sha256(path), digest))
-        names = sorted(corpus.read_cases(os.path.join(HERE, "cases")))
+        every = corpus.read_cases(os.path.join(HERE, "cases"))
+        names = corpus.select(every, args.case)
         image = image_to_run(pins)
         driver_selftest(image)
         os.makedirs(os.path.join(HERE, "recorded"), exist_ok=True)
@@ -138,7 +158,7 @@ def main():
             os.chmod(os.path.join(pictures, name), 0o644)
         try:
             for engine in args.engine or sorted(corpus.ENGINES):
-                text = record(engine, image, pins, fonts, pictures, names)
+                text = record(engine, image, pins, fonts, pictures, names, every)
                 path = os.path.join(HERE, "recorded", engine + ".jsonl")
                 with open(path + ".new", "w", encoding="utf-8") as handle:
                     handle.write(text)

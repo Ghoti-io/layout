@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The client rectangles of inline boxes broken across lines</title>
+<meta name="spec" content="cssom-view-1 #dom-element-getclientrects">
+<meta name="assert" content="An inline box has one client rectangle for each line it is on, and its bounding rectangle holds them; a block has one">
+<meta name="fragments" content="s n b">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/1 Ahem; }
+#b { width: 100px; margin: 10px; }
+#n { padding: 0 4px; }
+</style>
+<div id="b">XX <span id="s">XX XXX <span id="n">X X</span> XXXX</span></div>
