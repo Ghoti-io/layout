@@ -57,7 +57,7 @@ TEST(TableRows, Positioned) {
 
 // Rows and columns that are `visibility: collapse`, what spans them, and what is around the table.
 TEST(TableRows, Collapsed) {
-  compare_file("tests/data/tables/tracks.txt", kSheet, false, 465);
+  compare_file("tests/data/tables/tracks.txt", kSheet, false, 540);
 }
 
 // Nothing is drawn of a cell that begins in a collapsed row or whose columns are all collapsed, whatever its own `visibility`

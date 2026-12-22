@@ -82,6 +82,10 @@ struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * r
 void glay__measure_result_set_table_automatic(GLAY_MeasureResult * result, GLAY_Unit automatic);
 GLAY_Unit glay__measure_result_table_automatic(const GLAY_MeasureResult * result);
 
+/* The widest min-content contribution of its captions (CSS Tables 3, CAPMIN), which its layout is told (GLAY_ConstraintSpace::table_captions). */
+void glay__measure_result_set_table_captions(GLAY_MeasureResult * result, GLAY_Unit captions);
+GLAY_Unit glay__measure_result_table_captions(const GLAY_MeasureResult * result);
+
 /** What a table in the collapsed model has between its border box and its content box, in its own flow: its halves of the
     borders at its edges, which only its grid can tell, in place of its style's borders and padding. */
 typedef struct GLAY_TableEdges {

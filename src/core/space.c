@@ -139,6 +139,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "fragmentainer_start", "stop_at", "cell_borders", "line_grid", "math_stretch",
   "stretch_joined",
   "cell_length",
+  "table_captions",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -198,6 +199,10 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
   if ((int)space->cell_length.kind < (int)GLAY_SIZE_INDEFINITE || (int)space->cell_length.kind > (int)GLAY_SIZE_DEFINITE ||
       (space->cell_length.kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(space->cell_length.value, glay_unit_zero()) < 0)) {
     fail(error, GLAY_ERR_INVALID, "A cell's length is neither definite nor indefinite, or is negative", "cell_length");
+    return GLAY_ERR_INVALID;
+  }
+  if (glay_unit_cmp(space->table_captions, glay_unit_zero()) < 0) {
+    fail(error, GLAY_ERR_INVALID, "The width a table's captions need is negative", "table_captions");
     return GLAY_ERR_INVALID;
   }
   if (glay_unit_cmp(space->margin_strut.positive, glay_unit_zero()) < 0 ||
@@ -558,6 +563,11 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_CELL_LENGTH:
         if (key->cell_length.kind != space->cell_length.kind || (key->cell_length.kind == GLAY_SIZE_DEFINITE &&
                 glay_unit_cmp(key->cell_length.value, space->cell_length.value) != 0)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_TABLE_CAPTIONS:
+        if (glay_unit_cmp(key->table_captions, space->table_captions) != 0) {
           return false;
         }
         break;

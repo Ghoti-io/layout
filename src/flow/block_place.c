@@ -545,6 +545,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
          applies fills this box's inline axis with the child's block size, which its own layout sizes: a fixed size in
          this inline axis tells it so (glay__block_begin()). */
       l->child_space.content_inline = true;
+      l->child_space.table_captions = table ? l->child_captions : glay_unit_zero();
       l->child_space.fixed_block = l->child_space.fixed_inline;
       l->child_space.fixed_inline.kind = stretch ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
       l->child_space.fixed_inline.value = !stretch ? glay_unit_zero()
@@ -670,6 +671,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   tell_child(l, &l->child_space);
   l->child_space.text_group = l->group;
   l->child_space.content_inline = fit;
+  l->child_space.table_captions = table ? l->child_captions : glay_unit_zero();
   ask_layout(step, l);
   return GLAY_OK;
 }

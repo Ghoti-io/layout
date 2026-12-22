@@ -934,6 +934,7 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
   glay__child_space(&s->flow, cb_inline.value, &cb_block, &room_block, used, s->environment, s->scrollport, &s->space);
   s->space.available_inline = room_inline;
   s->space.content_inline = !g->stretch[i];
+  s->space.table_captions = glay__table_wrapper(box) ? s->captions : glay_unit_zero();
   if (i == ci) {
     if (g->stretch[b]) {
       s->space.fixed_block = room_block;
@@ -1180,6 +1181,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       s->sizes.min_content = glay_measure_result_min_content(res);
       s->sizes.max_content = glay_measure_result_max_content(res);
       s->automatic = glay__measure_result_table_automatic(res);
+      s->captions = glay__measure_result_table_captions(res);
       s->edges = glay__measure_result_table_edges(res);
       s->sized = true;
       *s->clamped = *s->clamped || glay_measure_result_clamped(res);

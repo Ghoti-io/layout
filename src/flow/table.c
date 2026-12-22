@@ -73,6 +73,7 @@ typedef struct GridLocal {
   bool orthogonal;                    /* to the space it is given */
   GLAY_Scrollport scrollport;         /* in its own flow */
   bool reads_environment, reads_scrollport, reads_available, clamped;
+  bool reads_captions;                /* columns have collapsed: how wide the captions need the table counts */
   size_t measured;                    /* how many cells are to be measured, */
   bool only_across;                   /* and of those the ones across the table alone */
   size_t cell;                        /* the one being measured or laid out */
@@ -89,7 +90,8 @@ typedef struct GridLocal {
   GLAY_Unit * extents;                /* of each cell, the height of its rows */
   GLAY_LayoutResult ** held;          /* each cell's layout, a reference */
   GLAY_Unit block;                    /* the content box's block size */
-  GLAY_Unit shown;                    /* the content box's inline size, less than `content` by the collapsed columns */
+  GLAY_Unit shown;                    /* the content box's inline size, less than `content` by the collapsed columns, as
+                                         far as the captions let it be */
   GLAY_Size specified;                /* that of its `height`, not over its `max-height`; indefinite for one that is `auto` */
   bool sized;                         /* the table's `height` is a length or a percentage, of something definite or not */
   GLAY_LayoutRefusal * refusals;
@@ -716,8 +718,9 @@ static bool vanished(const GridLocal * l, size_t cell) {
 }
 
 /* Take the rows and columns that are `visibility: collapse`, or in a group that is, out of the table. The others are sized
-   as if they were there (CSS 2, 17.5.5); a cell that spans some of them is laid out again in what is left of it. */
-static GLAY_Result collapse(const GLAY_FlowProps * props, GridLocal * l, GLAY_Error * error) {
+   as if they were there (CSS 2, 17.5.5); a cell that spans some of them is laid out again in what is left of it. The table
+   stays as wide as its `captions` need it (CSS Tables 3, CAPMIN), with nothing after its last column (Chromium). */
+static GLAY_Result collapse(const GLAY_FlowProps * props, GridLocal * l, GLAY_Unit captions, GLAY_Error * error) {
   const GLAY_TableBoxes * b = &l->columns.boxes;
   const GLAY_TableGrid * g = &l->columns.grid;
   const GLAY_Allocator * a = l->allocator;
@@ -739,6 +742,8 @@ static GLAY_Result collapse(const GLAY_FlowProps * props, GridLocal * l, GLAY_Er
   l->shown = l->content;
   if (close_up(l, l->columns.widths, g->columns, l->columns.spacing, l->columns.tracks, &lost)) {
     l->shown = glay_unit_max_of(glay_unit_sub(l->content, lost, &l->clamped), glay_unit_zero());
+    l->shown = glay_unit_max_of(l->shown, glay_unit_sub(captions, l->edges, &l->clamped));
+    l->reads_captions = true;
   }
   if (g->rows) {
     GLAY_Unit * heights = (GLAY_Unit *)take(a, g->rows, sizeof *heights);
@@ -785,6 +790,11 @@ static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width) {
   whole(l->columns.tracks, l->columns.grid.columns, l->columns.spacing, content_start(l), from, width);
   if (!l->columns.grid.columns) {
     *width = l->shown;
+  }
+  else if (l->reads_captions) {
+    /* (in all of a table that its captions hold wider than its columns, too) */
+    const GLAY_Unit around = glay_unit_add(l->columns.spacing, l->columns.spacing, &l->clamped);
+    *width = glay_unit_max_of(*width, glay_unit_sub(l->shown, around, &l->clamped));
   }
 }
 
@@ -1381,6 +1391,9 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     if (l->reads_scrollport) {
       glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
     }
+    if (l->reads_captions) {
+      glay_deps_exact(&deps, GLAY_FIELD_TABLE_CAPTIONS, glay_unit_zero());
+    }
     r = glay_layout_result_create(a, fragment, &outputs, &deps, space, &out, error);
     glay_fragment_unref(fragment);
   }
@@ -1472,7 +1485,7 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
       }
       if (l->pass == CELL_LEVELED) {
         glay__table_level_rows(&l->columns.grid, l->cells, l->rows);
-        if ((r = collapse(props, l, error)) != GLAY_OK) {
+        if ((r = collapse(props, l, glay_step_space(step)->table_captions, error)) != GLAY_OK) {
           return r;
         }
       }

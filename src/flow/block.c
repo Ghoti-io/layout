@@ -2550,6 +2550,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
     l->child_automatic = glay__measure_result_table_automatic(res);
+    l->child_captions = glay__measure_result_table_captions(res);
     l->child_edges = glay__measure_result_table_edges(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);

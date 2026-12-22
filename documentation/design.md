@@ -6466,9 +6466,13 @@ table is as much smaller. (`tests/data/tables/tracks.txt`.)
 - **The wrapper** is as wide as the grid (CSS 2, 17.4; Chromium): the captions are laid out
   again in that width, and auto margins and alignment find the table's place with it. Its
   contributions to the sizes of what is around it are those of the whole table (both
-  browsers), and an absolutely positioned table keeps the wrapper's width (both).
-- **A caption wider than what is left** overflows it. Both browsers widen the table to it;
-  the layout of a table is not told how wide its captions are, only the size they came to.
+  browsers). An absolutely positioned table keeps the width it was positioned with, wrapper
+  and grid (both browsers for the wrapper, Chromium for the grid).
+- **A caption that needs more than what is left** holds the table as wide (css-tables-3, a
+  table is at least CAPMIN wide; Chromium, and the wrapper alone in Firefox). The columns stay
+  where they are, and the rows fill the content box. The wrapper's measure finds what the
+  captions need, and the parent that read it tells the table
+  (`GLAY_ConstraintSpace::table_captions`).
 - **Positioned boxes** in a collapsed part have a containing block of no size (both
   browsers, against the text, which counts every track as visible).
 - **The boxes of columns** are as high as the rows, a collapsed one too (the text; in

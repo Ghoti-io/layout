@@ -211,6 +211,7 @@ typedef struct BlockLocal {
   bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
   GLAY_Intrinsic child_sizes;
   GLAY_Unit child_automatic; /* and a table's preferred size where its width is `auto` */
+  GLAY_Unit child_captions;  /* and how wide its captions need it */
   GLAY_TableEdges child_edges; /* and its borders in the collapsed model */
   GLAY_TableEdges grid_edges;  /* of a wrapper measured: its grid's */
   GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
@@ -407,6 +408,7 @@ typedef struct BlockLocal {
      wrapper into a room, the block size of the captions and their margins, which a pass of their own finds (`counting`). */
   GLAY_Dependencies * grid_deps;
   GLAY_Unit captions;
+  GLAY_Unit caption_least; /* measured: the widest min-content contribution of a caption */
   bool counting, counted;
   /* The grid's inline size where collapsed columns make it less than the wrapper was given, and with it the wrapper's; and
      whether what is above the grid is to be laid out again in it, or was. */

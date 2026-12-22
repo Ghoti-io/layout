@@ -130,6 +130,10 @@ void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) 
   l->child_used_start = l->child_used_end = l->child_inline_offset = glay_unit_zero();
   glay__block_child_floats(l);
   l->child_space = *space;
+  if (glay__box_abspos(l->box)) {
+    /* One that is positioned keeps the size it was positioned with, whatever columns collapse (both browsers). */
+    l->child_space.table_captions = l->inline_size;
+  }
   if (l->counted) {
     GLAY_Size * const rooms[2] = {l->orthogonal ? &l->child_space.available_inline : &l->child_space.available_block,
         l->orthogonal ? &l->child_space.fixed_inline : &l->child_space.fixed_block};
@@ -149,8 +153,7 @@ GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps
 }
 
 void glay__table_wrap_narrow(BlockLocal * l, GLAY_Unit size) {
-  /* An absolutely positioned one keeps the size it was positioned with (both browsers). */
-  if (glay_unit_cmp(size, l->inline_size) >= 0 || glay__box_abspos(l->box)) {
+  if (glay_unit_cmp(size, l->inline_size) >= 0) {
     return;
   }
   l->narrow = l->inline_size = l->content_inline = size;
@@ -165,6 +168,9 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
     return;
   }
   read = *l->grid_deps;
+  if (glay__box_abspos(l->box)) {
+    read.fields &= ~(1u << (unsigned)GLAY_FIELD_TABLE_CAPTIONS); /* (its own size, which it has from other fields) */
+  }
   if (l->counted) {
     /* It was given less room than the wrapper. */
     read.fields &= ~((1u << (unsigned)room) | (1u << (unsigned)imposed));

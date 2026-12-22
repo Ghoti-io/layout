@@ -194,6 +194,7 @@ static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
     /* A caption asks only that the table be no narrower than its min-content contribution (CSS Tables 3, CAPMIN). */
     c.max_content = c.min_content;
     l->captions = glay_unit_max_of(l->captions, c.min_content);
+    l->caption_least = glay_unit_max_of(l->caption_least, c.min_content);
   }
   l->acc.min_content = glay_unit_max_of(l->acc.min_content, c.min_content);
   l->acc.max_content = glay_unit_max_of(l->acc.max_content, c.max_content);
@@ -603,6 +604,7 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
   if (r == GLAY_OK && data->wrapper) {
     glay__measure_result_set_table_automatic(*out, l->captions); /* (the grid's own among them) */
+    glay__measure_result_set_table_captions(*out, l->caption_least);
     glay__measure_result_set_table_edges(*out, l->grid_edges);
   }
   if (r == GLAY_OK && l->grid) {
@@ -937,6 +939,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     l->child_sizes.min_content = glay_measure_result_min_content(res);
     l->child_sizes.max_content = glay_measure_result_max_content(res);
     l->child_automatic = glay__measure_result_table_automatic(res);
+    l->child_captions = glay__measure_result_table_captions(res);
     l->child_edges = glay__measure_result_table_edges(res);
     l->child_sized = true;
     l->clamped = l->clamped || glay_measure_result_clamped(res);

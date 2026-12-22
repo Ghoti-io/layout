@@ -1161,6 +1161,7 @@ typedef struct GLAY_OofSolve {
   bool sized;
   GLAY_Intrinsic sizes;
   GLAY_Unit automatic;     ///< With `sizes`, a table's GLAY_TableIntrinsic::automatic.
+  GLAY_Unit captions;      ///< And how wide its captions need it (GLAY_ConstraintSpace::table_captions).
   GLAY_TableEdges edges;   ///< And its GLAY_TableIntrinsic::edges.
   GLAY_ConstraintSpace space;
   /** In the viewport's step, the containing block's boxes a fixed or absolute box's offset path names, all the initial
