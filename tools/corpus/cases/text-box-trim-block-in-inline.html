@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>text-box-trim-block-in-inline</title>
 <meta name="spec" content="css-inline-3 #text-box-trim; css-pseudo-4 #first-formatted-line; css2 9.4.2">
-<meta name="assert" content="The first and the last formatted line of a block container can be in a block inside an inline box: what is left of the inline box before and after it makes no line box, unless it has an inline-axis edge there.">
+<meta name="assert" content="The first and the last formatted line of a block container can be in a block inside an inline box: what is left of the inline box before and after it makes no line box, unless it has an inline-axis edge there. An inline box of white space beside a block is no such piece.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }
@@ -15,4 +15,6 @@ body { font: 20px/40px Ahem; width: 200px; }
 <div class=b id=b2><span style="padding-left:5px;padding-right:3px"><p id=p4>X</p></span></div><hr>
 <div class=b id=b3><span style="padding-top:5px;padding-bottom:3px"><p id=p5>X</p></span></div><hr>
 <div class=b id=b4><div id=z1></div><div id=p6>X</div><div id=z2></div></div><hr>
-<div class=b id=b5><span><p id=p7></p><p id=p8>X</p></span></div>
+<div class=b id=b5><span><p id=p7></p><p id=p8>X</p></span></div><hr>
+<div class=b id=b6> <span id=n6> </span> <div id=p9>X</div> <span> </span> </div><hr>
+<div class=b id=b7><div id=p10>X</div> <span></span></div>

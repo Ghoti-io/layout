@@ -563,8 +563,11 @@ static bool inline_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
 
 /* Whether `k` is an anonymous block round inline content that makes no line box but phantom ones (glay__inline_phantom()'s rule, told
    from the boxes): what is left of an inline box before and after a block in it, most often. Such a line box "must be
-   treated as not existing for any other layout or rendering purpose" (CSS Inline 3), so no first or last formatted line is there. */
+   treated as not existing for any other layout or rendering purpose" (CSS Inline 3), so no first or last formatted line is there.
+   With no piece of a box broken around a block in it, it is a block-level child like any other, and one without a line: its
+   container has no first formatted line then (CSS Pseudo-Elements 4, 2.1.1). */
 static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
+  bool piece = false;
   if (!glay_box_anonymous(k) || !glay__inline_owner(env, k)) {
     return false;
   }
@@ -580,6 +583,7 @@ static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
     else if (glay_box_mode(b) == &env->inline_mode) {
       const unsigned part = glay__inline_part_flags(env, b);
       const GMARK_CSS_Flow flow = gmark_css_computed_flow(s);
+      piece = piece || (part & (GLAY_PART_PREV | GLAY_PART_NEXT));
       if (inline_edges(env, s, &flow, true, !(part & GLAY_PART_PREV) || glay__inline_style_cloned(env, s),
               !(part & GLAY_PART_NEXT) || glay__inline_style_cloned(env, s))) {
         return false;
@@ -589,7 +593,7 @@ static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
       return false;
     }
   }
-  return true;
+  return piece;
 }
 
 /* Where the first formatted line of `box` is for `text-box-trim`: glay__inline_first_line_child(), and in a block that comes first in an
