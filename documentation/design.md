@@ -2034,7 +2034,10 @@ mark. Where the first face has no `sxHeight` (or `sCapHeight`), the height is
 measured from a glyph at the face's variation: the top of its "x" (its "H" for
 `cap`), the letters both browsers measure. A face without an "x" is measured by
 the heuristic the section gives, the top of the bounding box of "o" less how far
-the glyph extends below the baseline.
+the glyph extends below the baseline. The number is layout-inline's
+(`glayinline_face_height()`), the one `vertical-align: middle` and
+`font-size-adjust` have there: in both browsers `middle` is half an `ex` for
+every face, whatever stands in for a metric it lacks.
 
 A face that was matched and has none of these is answered too, with the value
 the section says to assume where a metric is "impossible or impractical to

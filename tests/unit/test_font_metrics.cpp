@@ -611,6 +611,26 @@ TEST(FontMetrics, OnlyTheGlyphAFaceMapsIsMeasured) {
   EXPECT_EQ(assumed(p, "#c"), 0u);
 }
 
+// `vertical-align: middle` puts a box's middle half an x-height above the baseline: the x-height that `ex` is, whatever the face
+// has it from (its table, a letter, or the value for a face that shows neither). So a box 1ex high stands on the baseline.
+TEST(FontMetrics, TheMiddleOfALineIsHalfAnEx) {
+  Edited letters(v1_mapping('H', 'x')), round(v1_mapping('O', 'o'));
+  const struct {
+    const char * name;
+    const GLAY_Fonts * fonts;
+    double ex;
+  } cases[] = {{"the table's", v2_fonts(), 52}, {"the x", &letters.fonts, 56}, {"the o", &round.fonts, 56}, {"neither", v1_fonts(), 50}};
+  for (const auto & c : cases) {
+    Page p("<div><b id=a></b><b id=m></b></div>", "div{font:100px/300px Ahem} b{display:inline-block;width:10px} #m{height:1ex;vertical-align:middle}", false,
+        false, c.fonts);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, c.fonts);
+    auto boxes = lay(cx);
+    const Rect a = boxes[p.el("#a")], m = boxes[p.el("#m")];
+    EXPECT_EQ(m.h, px(c.ex)) << c.name;
+    EXPECT_NEAR(m.y + m.h, a.y + a.h, 1) << c.name;
+  }
+}
+
 // The overshoot is of the round "o" alone: Ahem with its sxHeight and sCapHeight set to zero ("not set"). Its glyphs are the 1em
 // square, from 0.2em below the baseline to 0.8em above it. "x" and "H" are as high as their tops, 0.8em. With "o" the only
 // letter mapped, the height is 0.8em - 0.2em = 0.6em.

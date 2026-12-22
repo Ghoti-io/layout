@@ -28,7 +28,6 @@ PATTERNS='gmark_css_computed_effective_zoom[[:space:]]*\(
 # file<TAB>text of the line
 ALLOWED='font.c	box.y_max / 64.0
 font.c	box.y_min / 64.0
-fonts.c	height / 64.0 / upem
 grid_place.c	(width + 63) / 64
 grid_place.c	base = (int64_t)i * 64
 grid_place.c	w / 64 + 1
