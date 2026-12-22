@@ -3759,7 +3759,9 @@ the caller gives the kind, offset and thickness it read from the face, and gets
 the visible segments with the skip-ink gaps. `glay_text_overflow()` gives the
 `text-overflow` marks (each laid out as a paragraph of its own, with its position)
 and the clusters they hide; `glay_text_letter()` the glyphs of an initial letter's own fragment and
-`glay_text_letter_origin()` where their coordinates begin in it; `glay_text_leader()` the string of a leader run, whose
+`glay_text_letter_origin()` where their coordinates begin in it; the letter's
+fragment is a line of its own to every function that takes a line's, so its
+runs, styles, decorations and emphasis marks are read as any line's; `glay_text_leader()` the string of a leader run, whose
 `leader_count` copies stand `leader_pos` along the line, one string's advance apart;
 `glay_text_annotation()` each ruby and emphasis track of the line with its
 rectangle, runs and kind, the annotation's box and its container's (none for an

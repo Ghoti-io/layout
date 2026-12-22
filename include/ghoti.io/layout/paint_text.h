@@ -119,11 +119,14 @@ typedef struct GLAY_LineText {
 } GLAY_LineText;
 
 /**
- * @brief The line `fragment` is.
+ * @brief The line `fragment` is, or, for an initial letter's fragment (glay_text_letter()), the letter's own line.
+ *
+ * With an initial letter's, every function here that takes a line's fragment takes it too: its runs, their styles and
+ * decorations, its emphasis marks and the nodes its text is of are those of its own paragraph, and its coordinates are its box's.
  *
  * @param fragment A fragment of a layout result.
- * @param out Receives the line; zeroed when the fragment is not a line's.
- * @return Whether it is a line's. A line that a line clamp clamped away yields `suppressed`, and a painter that draws
+ * @param out Receives the line; zeroed when the fragment is neither.
+ * @return Whether it is one. A line that a line clamp clamped away yields `suppressed`, and a painter that draws
  *   nothing of it skips it; the paint list does not hold it at all.
  */
 GLAY_API bool glay_fragment_line_text(const GLAY_Fragment * fragment, GLAY_LineText * out);

@@ -826,6 +826,62 @@ TEST(PaintText, AnInitialLetterHasItsOwnLine) {
   EXPECT_FALSE(glay_text_letter(nullptr, nullptr, nullptr, nullptr));
 }
 
+// The runs of an initial letter's line are as any line's: with the box and the style they are drawn in, which on the first line is
+// that line's, the boxes that decorate them, innermost first, the emphasis marks and the node the text is of.
+TEST(PaintText, AnInitialLettersRunsAreALinesRuns) {
+  Page p("<p id=p><b id=b>Hello</b> world</p>",
+      std::string(kBase) + "p{margin:0;width:200px;text-decoration:underline;text-emphasis:dot}b{text-decoration:line-through}"
+                           "p::first-line{color:rgb(1,2,3)}p::first-letter{initial-letter:2;text-decoration:overline}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  size_t letters = 0;
+  for (const GLAY_Fragment * f : d.all()) {
+    GLAY_LineText lt;
+    GLAY_TextRun run;
+    if (!glay_text_letter(f, nullptr, nullptr, nullptr)) {
+      // No other box's fragment is a line.
+      if (glay_fragment_box(f)) {
+        EXPECT_FALSE(glay_fragment_line_text(f, &lt));
+        EXPECT_FALSE(glay_text_run(f, 0, &run));
+      }
+      continue;
+    }
+    letters++;
+    ASSERT_TRUE(glay_fragment_line_text(f, &lt));
+    EXPECT_TRUE(lt.first_line);
+    ASSERT_EQ(lt.run_count, 1u);
+    ASSERT_TRUE(glay_text_run(f, 0, &run));
+    EXPECT_EQ(run.kind, GLAY_TEXT_RUN_TEXT);
+    EXPECT_EQ(run.box, glay_fragment_box(f));
+    EXPECT_EQ(run.style, glay_box_first_line_style(glay_fragment_box(f)));
+    ASSERT_EQ(run.decoration_count, 3u);
+    EXPECT_EQ(run.decorations[0].box, glay_fragment_box(f));
+    EXPECT_EQ(glay_box_node(run.decorations[1].box), static_cast<const void *>(p.el("#b")));
+    EXPECT_EQ(glay_box_node(run.decorations[2].box), static_cast<const void *>(p.el("#p")));
+    GLAYINLINE_DecorationLayout lay{};
+    GLAY_Error err{};
+    ASSERT_EQ(glay_text_decoration_layout(f, run.run->start, run.run->end, GLAYINLINE_DECORATION_UNDERLINE, 1, 1,
+                  GLAYINLINE_DECORATION_SKIP_INK_NONE, &lay, &err),
+        GLAY_OK);
+    ASSERT_EQ(lay.segment_count, 1u);
+    EXPECT_NEAR(lay.segments[0].box.width, run.width, 1e-9);
+    glayinline_decoration_layout_free(&lay);
+    ASSERT_EQ(lt.annotation_count, 1u);
+    GLAY_TextAnnotation an;
+    ASSERT_TRUE(glay_text_annotation(f, 0, &an));
+    EXPECT_EQ(an.style, run.style);
+    GLAY_TextSource src;
+    ASSERT_TRUE(glay_text_source(f, 0, &src));
+    EXPECT_EQ(src.node, text_of(p, "#b"));
+    size_t a = 9, b = 9;
+    ASSERT_TRUE(glay_text_range(f, src.node, 0, 5, &a, &b));
+    EXPECT_EQ(a, 0u);
+    EXPECT_EQ(b, 1u);
+  }
+  EXPECT_EQ(letters, 1u);
+}
+
 // Its line's coordinates begin inside its border and padding, and its baseline is where the alignment put it: 18px under the top
 // of its content box, which is its capitals' (two lines of 10px in Ahem, a letter of 22.5px), in a row and in columns read down
 // and up. `x` and `y` are where the baseline and the pen are, from the box's top left.
@@ -856,6 +912,14 @@ TEST(PaintText, WhereAnInitialLettersLineBegins) {
       letters++;
       EXPECT_NEAR(x + (c.column ? line->baseline : line->runs[0].pos), c.x, 0.02);
       EXPECT_NEAR(y + (c.column ? line->runs[0].pos : line->baseline), c.y, 0.02);
+      // Its run is where its glyphs are: the same origin, as a line's run has it.
+      GLAY_TextRun run;
+      ASSERT_TRUE(glay_text_run(f, 0, &run));
+      EXPECT_EQ(run.origin_x, -x);
+      EXPECT_EQ(run.origin_y, -y);
+      EXPECT_NEAR(c.column ? run.y : run.x, c.column ? c.y : c.x, 0.02);
+      EXPECT_NEAR(c.column ? run.x + (c.css.find("lr") == std::string::npos ? run.run->descent : run.run->ascent) : run.y + run.run->ascent,
+          c.column ? c.x : c.y, 0.02);
     }
     EXPECT_EQ(letters, 1u);
   }

@@ -77,6 +77,12 @@ void glay__inline_lineref_release(void * p) {
   glay__inline_holder_release(h);
 }
 
+/* The line whose text `fragment` is: a line box's, or an initial letter's box's own (glay__inline_letter_on_line(); no other
+   box's fragment carries one). NULL for any other. */
+static const LineRef * text_ref(const GLAY_Fragment * fragment) {
+  return (const LineRef *)glay__fragment_attachment(fragment);
+}
+
 const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragment, const char ** text, size_t * length) {
   const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
   if (!ref) {
@@ -277,7 +283,7 @@ bool glay__inline_atomic_hidden(const GLAY_Fragment * fragment, const GLAY_Box *
 }
 
 bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView * out) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
   memset(out, 0, sizeof *out);
   if (!ref || !h->meta) {
@@ -293,8 +299,16 @@ bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView 
   return true;
 }
 
+/* What is taken from the coordinates of line `l`'s paragraph to give a place in `fragment`: a line box is where the line's is
+   across it, and an initial letter's paragraph begins inside the letter's box (LineRef::x, LineRef::y). */
+static void text_origin(const GLAY_Fragment * fragment, const LineRef * ref, const GLAYINLINE_Line * l, double * x, double * y) {
+  const bool column = glay__inline_vertical_flow(glay_fragment_flow(fragment)), letter = glay_fragment_box(fragment) != NULL;
+  *x = letter ? -ref->x : column ? l->box.x : 0;
+  *y = letter ? -ref->y : column ? 0 : l->box.y;
+}
+
 bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_InlineRunView * out) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
   const GLAYINLINE_Line * l;
   const GLAYINLINE_LineRun * run;
@@ -334,13 +348,14 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
   run_rect(flow, l, run, &out->x, &out->y, &out->width, &out->height);
   displacement(ref->run_moved, flow, j, &out->dx, &out->dy);
   /* Where the run's own origin is: a row's line box begins at its top, a column's at its left. */
-  out->origin_x = glay__inline_vertical_flow(flow) ? l->box.x : 0;
-  out->origin_y = glay__inline_vertical_flow(flow) ? 0 : l->box.y;
+  text_origin(fragment, ref, l, &out->origin_x, &out->origin_y);
+  out->x += (glay__inline_vertical_flow(flow) ? l->box.x : 0) - out->origin_x;
+  out->y += (glay__inline_vertical_flow(flow) ? 0 : l->box.y) - out->origin_y;
   return true;
 }
 
 bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
   const GLAYINLINE_Line * l;
   memset(out, 0, sizeof *out);
@@ -367,8 +382,7 @@ bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY
   }
   {
     const GMARK_CSS_Flow * flow = glay_fragment_flow(fragment);
-    out->origin_x = glay__inline_vertical_flow(flow) ? l->box.x : 0;
-    out->origin_y = glay__inline_vertical_flow(flow) ? 0 : l->box.y;
+    text_origin(fragment, ref, l, &out->origin_x, &out->origin_y);
     out->x = out->annotation->box.x - out->origin_x;
     out->y = out->annotation->box.y - out->origin_y;
     out->width = out->annotation->box.width;
@@ -379,7 +393,7 @@ bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY
 }
 
 bool glay__inline_span_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineSpanView * out) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
   memset(out, 0, sizeof *out);
   if (!h || !h->meta || i >= h->meta_count) {
@@ -393,7 +407,7 @@ bool glay__inline_span_view(const GLAY_Fragment * fragment, size_t i, GLAY_Inlin
 }
 
 size_t glay__inline_span_count(const GLAY_Fragment * fragment) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
   return h && h->meta ? h->meta_count : 0;
 }
@@ -401,7 +415,7 @@ size_t glay__inline_span_count(const GLAY_Fragment * fragment) {
 GLAY_Result glay__inline_decoration_layout(const GLAY_Fragment * fragment, size_t start, size_t end,
     GLAYINLINE_DecorationLine kind, double offset, double thickness, GLAYINLINE_DecorationSkipInk skip_ink,
     GLAYINLINE_DecorationLayout * out, GLAY_Error * error) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   if (!ref) {
@@ -414,7 +428,7 @@ GLAY_Result glay__inline_decoration_layout(const GLAY_Fragment * fragment, size_
 }
 
 size_t glay__inline_run_of_byte(const GLAY_Fragment * fragment, size_t byte) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const GLAYINLINE_Line * l;
   if (!ref) {
     return SIZE_MAX;
@@ -429,7 +443,7 @@ size_t glay__inline_run_of_byte(const GLAY_Fragment * fragment, size_t byte) {
 }
 
 const GLAY_InlineDecoration * glay__inline_run_decorations(const GLAY_Fragment * fragment, size_t run, size_t * count) {
-  const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
+  const LineRef * ref = text_ref(fragment);
   const GLAYINLINE_Line * l;
   size_t span;
   *count = 0;
