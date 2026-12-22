@@ -121,7 +121,7 @@ GLAY_Box * glay__gen_map_get(const Map * m, GLAY_Node node) {
 /* Whether `pseudo` is a ::scroll-marker-group, a ::scroll-marker or a ::scroll-button(), an element's or a slot's. */
 static bool scroll_pseudo(GLAY_Pseudo pseudo) {
   return (pseudo >= GLAY_PSEUDO_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END) ||
-      pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
+      (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END);
 }
 
 /* ---- a set of bits by node ---- */

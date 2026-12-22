@@ -102,8 +102,40 @@ typedef enum GLAY_Pseudo {
   GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_START,
   GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START,
   GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END,
-  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END
+  GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END,
+  /** The `::column`s of a multicol container (CSS Multi-column 2): a style, and a box for each column that needs one
+      (its scroll marker's originating box), all of them the container's. */
+  GLAY_PSEUDO_COLUMN,
+  GLAY_PSEUDO_COLUMN_SCROLL_MARKER,          ///< A column's `::column::scroll-marker`, a box of the container's group.
+  GLAY_PSEUDO_DETAILS_CONTENT_COLUMN,        ///< The `::column`s of a slot that is a multicol container.
+  GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER,
+  GLAY_PSEUDO_FOOTNOTE_CALL,   ///< The `::footnote-call` a footnote leaves in the text (CSS GCPM 3, 2.3).
+  GLAY_PSEUDO_FOOTNOTE_MARKER, ///< The `::footnote-marker` before a footnote's content (CSS GCPM 3, 2.3).
+  /** The boxes of a page (CSS Paged Media 3, 3). They originate in no element: their node is the root element of the
+      pages, their styles are the page's (GLAY_StyledTree::page_style, never `style`), and each page has its own. */
+  GLAY_PSEUDO_PAGE,
+  /** A page's margin boxes (CSS Paged Media 3, 5), clockwise from the top left corner, the order they are painted in. */
+  GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER,
+  GLAY_PSEUDO_PAGE_TOP_LEFT,
+  GLAY_PSEUDO_PAGE_TOP_CENTER,
+  GLAY_PSEUDO_PAGE_TOP_RIGHT,
+  GLAY_PSEUDO_PAGE_TOP_RIGHT_CORNER,
+  GLAY_PSEUDO_PAGE_RIGHT_TOP,
+  GLAY_PSEUDO_PAGE_RIGHT_MIDDLE,
+  GLAY_PSEUDO_PAGE_RIGHT_BOTTOM,
+  GLAY_PSEUDO_PAGE_BOTTOM_RIGHT_CORNER,
+  GLAY_PSEUDO_PAGE_BOTTOM_RIGHT,
+  GLAY_PSEUDO_PAGE_BOTTOM_CENTER,
+  GLAY_PSEUDO_PAGE_BOTTOM_LEFT,
+  GLAY_PSEUDO_PAGE_BOTTOM_LEFT_CORNER,
+  GLAY_PSEUDO_PAGE_LEFT_BOTTOM,
+  GLAY_PSEUDO_PAGE_LEFT_MIDDLE,
+  GLAY_PSEUDO_PAGE_LEFT_TOP,
+  GLAY_PSEUDO_PAGE_FOOTNOTES ///< A page's footnote area, `@footnote` (CSS GCPM 3, 2.5).
 } GLAY_Pseudo;
+
+/** @brief The last value of ::GLAY_Pseudo. */
+#define GLAY_PSEUDO_LAST GLAY_PSEUDO_PAGE_FOOTNOTES
 
 /** @brief What a new box is made from. Zeroed fields are none. */
 typedef struct GLAY_BoxInit {

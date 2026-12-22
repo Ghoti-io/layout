@@ -732,7 +732,7 @@ GMARK_CSS_Status glay__cssom_pseudo(const GLAY_CSSOM * o, const GMARK_CSS_Select
   }
   (void)o;
   *out = -1;
-  for (int p = GLAY_PSEUDO_BEFORE; p <= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END; p++) {
+  for (int p = GLAY_PSEUDO_BEFORE; p <= GLAY_PSEUDO_LAST; p++) {
     size_t n = 0;
     const char * s = glay__pseudo_selector((GLAY_Pseudo)p, &n);
     if (s && n == length && !memcmp(s, text, n)) {

@@ -225,7 +225,9 @@ stack, with no allocation.
 Each box (`box.h`) is made from a styled-tree node, from a pseudo-element of one
 (`::before`, `::after`, `::marker`, `::backdrop`, `::first-letter`,
 `::first-line`, and a list item `::before`'s or `::after`'s `::marker`, which
-have no node of their own), or anonymously by the box-generation rules. Each names its **mode** and
+have no node of their own), from a page (its page box, margin boxes and footnote
+area, whose node is the root and whose styles are the page's), or anonymously by
+the box-generation rules. Each names its **mode** and
 carries a style version and a content version, which are part of the cache key.
 Boxes are carved from chunks the tree owns, so a box never moves and the tree is
 freed without recursion. The number of boxes is a limit (§8). The layout

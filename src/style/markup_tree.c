@@ -257,6 +257,30 @@ const char * glay__pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START: s = "::details-content::scroll-button(inline-start)"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END: s = "::details-content::scroll-button(inline-end)"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END: s = "::details-content::scroll-button(block-end)"; break;
+  case GLAY_PSEUDO_COLUMN: s = "::column"; break;
+  case GLAY_PSEUDO_COLUMN_SCROLL_MARKER: s = "::column::scroll-marker"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_COLUMN: s = "::details-content::column"; break;
+  case GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER: s = "::details-content::column::scroll-marker"; break;
+  case GLAY_PSEUDO_FOOTNOTE_CALL:
+  case GLAY_PSEUDO_FOOTNOTE_MARKER: s = NULL; break; // markup has no selector for them
+  case GLAY_PSEUDO_PAGE:
+  case GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER:
+  case GLAY_PSEUDO_PAGE_TOP_LEFT:
+  case GLAY_PSEUDO_PAGE_TOP_CENTER:
+  case GLAY_PSEUDO_PAGE_TOP_RIGHT:
+  case GLAY_PSEUDO_PAGE_TOP_RIGHT_CORNER:
+  case GLAY_PSEUDO_PAGE_RIGHT_TOP:
+  case GLAY_PSEUDO_PAGE_RIGHT_MIDDLE:
+  case GLAY_PSEUDO_PAGE_RIGHT_BOTTOM:
+  case GLAY_PSEUDO_PAGE_BOTTOM_RIGHT_CORNER:
+  case GLAY_PSEUDO_PAGE_BOTTOM_RIGHT:
+  case GLAY_PSEUDO_PAGE_BOTTOM_CENTER:
+  case GLAY_PSEUDO_PAGE_BOTTOM_LEFT:
+  case GLAY_PSEUDO_PAGE_BOTTOM_LEFT_CORNER:
+  case GLAY_PSEUDO_PAGE_LEFT_BOTTOM:
+  case GLAY_PSEUDO_PAGE_LEFT_MIDDLE:
+  case GLAY_PSEUDO_PAGE_LEFT_TOP:
+  case GLAY_PSEUDO_PAGE_FOOTNOTES: s = NULL; break; // at-rules, not selectors
   }
   *length = s ? strlen(s) : 0;
   return s;
@@ -274,7 +298,14 @@ static bool html_details(const GMARK_Tree_Node * n) {
 // Whether `pseudo` is a ::details-content or one of its pseudo-elements, which only an HTML details has.
 static bool details_content(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_DETAILS_CONTENT || (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_BEFORE && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) ||
-      pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
+      (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) ||
+      pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER;
+}
+
+// Whether no element has a style for `pseudo`: a footnote's parts, which markup has no selector for, and a page's boxes,
+// whose styles are not an element's.
+static bool never_styled(GLAY_Pseudo pseudo) {
+  return pseudo >= GLAY_PSEUDO_FOOTNOTE_CALL;
 }
 
 // The default summary of a details, or its ::marker: markup styles it apart from any selector
@@ -322,8 +353,8 @@ static GLAY_Node cb_implicit_anchor(void * user, GLAY_Node element) {
 static bool option_selector(GLAY_Pseudo pseudo, const char ** selector, size_t * length) {
   *selector = NULL;
   *length = 0;
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END ||
-      pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_LAST ||
+      pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER || never_styled(pseudo)) {
     return false;
   }
   *selector = glay__pseudo_selector(pseudo, length);
@@ -388,7 +419,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_LAST) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -405,8 +436,8 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
     return default_summary(a, n, pseudo, out, version, error);
   }
-  if (details_content(pseudo) && !html_details(n)) {
-    *out = NULL; // only an HTML details has one
+  if (never_styled(pseudo) || (details_content(pseudo) && !html_details(n))) {
+    *out = NULL; // only an HTML details has a ::details-content
     *version = 0;
     return GLAY_OK;
   }
@@ -564,7 +595,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!out || !version) {
     return fail(error, GLAY_ERR_INVALID, "A style read needs an output and a version", NULL);
   }
-  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_LAST) {
     return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
   }
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -574,7 +605,8 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!parent && !first_line_parent) {
     return cb_style(user, element, pseudo, out, version, error);
   }
-  if ((pseudo == GLAY_PSEUDO_BACKDROP && !in_top_layer(a, n)) || (details_content(pseudo) && !html_details(n))) {
+  if (never_styled(pseudo) || (pseudo == GLAY_PSEUDO_BACKDROP && !in_top_layer(a, n)) ||
+      (details_content(pseudo) && !html_details(n))) {
     *out = NULL; // as cb_style: only an element of the top layer has a ::backdrop, and only an HTML details a ::details-content
     *version = 0;
     return GLAY_OK;

@@ -32,7 +32,7 @@ std::string pseudo_name(int pseudo) {
   if (pseudo >= GLAY_PSEUDO_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END) {
     return names[pseudo - GLAY_PSEUDO_SCROLL_MARKER_GROUP];
   }
-  if (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP) {
+  if (pseudo >= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP && pseudo <= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
     return std::string("slot-") + names[pseudo - GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP];
   }
   if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT) {

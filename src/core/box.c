@@ -208,7 +208,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     fail(error, GLAY_ERR_INVALID, "A box needs the mode that lays it out", "mode");
     return GLAY_ERR_INVALID;
   }
-  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END) {
+  if ((int)init->pseudo < (int)GLAY_PSEUDO_NONE || (int)init->pseudo > (int)GLAY_PSEUDO_LAST) {
     fail(error, GLAY_ERR_INVALID, "A box's pseudo-element kind is outside the enumeration", "pseudo");
     return GLAY_ERR_INVALID;
   }

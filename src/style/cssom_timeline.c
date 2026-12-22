@@ -167,7 +167,7 @@ static bool html_is(const GLAY_StyledTree * t, GLAY_Node n, const char * name) {
 /* A record of each pseudo-element of the node's that has a box, for those before its children (or after them). */
 static GLAY_Result pseudo_records(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const void * node, uint32_t parent, bool after,
     GLAY_Error * error) {
-  for (int p = GLAY_PSEUDO_BEFORE; p <= GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END; p++) {
+  for (int p = GLAY_PSEUDO_BEFORE; p <= GLAY_PSEUDO_LAST; p++) {
     uint32_t index;
     GLAY_Result r;
     if ((p == GLAY_PSEUDO_AFTER) != after || p == GLAY_PSEUDO_DETAILS_CONTENT || !glay__cssom_entry(s, node, p)) {

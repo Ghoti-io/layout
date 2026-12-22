@@ -305,12 +305,49 @@ TEST(MarkupTree, AStyleIsAskedOfARenderedElement) {
   EXPECT_EQ(t->style(t->user, text, GLAY_PSEUDO_NONE, &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
   e = GLAY_Error{};
-  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_END + 1), &s, &v, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(GLAY_PSEUDO_LAST + 1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "pseudo");
   EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(-1), &s, &v, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, &v, nullptr), GLAY_ERR_INVALID);
   EXPECT_EQ(t->style(t->user, p.el("#a"), GLAY_PSEUDO_NONE, &s, nullptr, nullptr), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_markup_tree_last_status(p.adapter), GMARK_CSS_OK) << "none of these reached markup";
+}
+
+// The pseudo-elements of columns are styled by their selectors; a footnote's parts and a page's boxes are no element's, and
+// asking for one must not give the element's own style.
+TEST(MarkupTree, ColumnsAreStyledAndPageBoxesAreNoElements) {
+  Page p("<!doctype html><style>#c::column{letter-spacing:3px}#c::column::scroll-marker{letter-spacing:4px}"
+         "#d::details-content::column{letter-spacing:5px}#c,#d{letter-spacing:9px}</style><div id=c></div><details id=d></details>");
+  const GLAY_StyledTree * t = p.t();
+  auto spacing = [&](const char * id, GLAY_Pseudo pseudo) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    GLAY_Error e{};
+    EXPECT_EQ(t->style(t->user, p.el(id), pseudo, &s, &v, &e), GLAY_OK) << id << " " << pseudo << ": " << (e.message ? e.message : "");
+    EXPECT_EQ(s == nullptr, v == 0);
+    int got = s ? static_cast<int>(px_of(s, "letter-spacing")) : -1;
+    gmark_css_computed_free(s);
+    return got;
+  };
+  EXPECT_EQ(spacing("#c", GLAY_PSEUDO_COLUMN), 3);
+  EXPECT_EQ(spacing("#c", GLAY_PSEUDO_COLUMN_SCROLL_MARKER), 4);
+  EXPECT_EQ(spacing("#d", GLAY_PSEUDO_DETAILS_CONTENT_COLUMN), 5);
+  EXPECT_EQ(spacing("#c", GLAY_PSEUDO_DETAILS_CONTENT_COLUMN), -1) << "only a details has the slot";
+  GMARK_CSS_Computed_Style * own = nullptr;
+  uint64_t v = 0;
+  ASSERT_EQ(t->style(t->user, p.el("#c"), GLAY_PSEUDO_NONE, &own, &v, nullptr), GLAY_OK);
+  for (int i = GLAY_PSEUDO_FOOTNOTE_CALL; i <= GLAY_PSEUDO_LAST; i++) {
+    EXPECT_EQ(spacing("#c", static_cast<GLAY_Pseudo>(i)), -1) << i;
+    GMARK_CSS_Computed_Style * s = nullptr;
+    v = 1;
+    EXPECT_EQ(t->style_with_parents(t->user, p.el("#c"), static_cast<GLAY_Pseudo>(i), own, nullptr, &s, &v, nullptr), GLAY_OK);
+    EXPECT_EQ(s, nullptr) << i;
+    EXPECT_EQ(v, 0u) << i;
+    s = nullptr;
+    EXPECT_EQ(t->position_option_style(t->user, p.el("#c"), static_cast<GLAY_Pseudo>(i), 0, nullptr, &s, nullptr), GLAY_OK) << i;
+    EXPECT_EQ(s, nullptr) << i;
+  }
+  gmark_css_computed_free(own);
 }
 
 // A details' shadow boxes: its ::details-content as the selector styles it, its default summary and that summary's
