@@ -40,16 +40,18 @@
  *   borders of later rows spill into the margin.);
  * - for layout-paint, the pieces, in grid lines. Line n is where track n starts, and the last is the table's far edge:
  *   with the tracks of table_width.h, half a table border inside its border box. Every piece is a rectangle, centered on
- *   its line by the halves above. No two of them overlap, and no corner is left open.
+ *   its line by the halves above. No corner is left open, and no two overlap if the tracks have room for their borders.
  *
  * Where the texts are silent or contradict each other:
  *
  * - each stretch of an edge is decided for itself (CSS 2: "borders at every edge of every cell"), so a cell that spans
  *   two others may show two borders on one side. CSS Tables 3 gives all cells a chain of spans connects one border;
+ * - every cell with a side on an edge has its say and is as wide there as the winner, also where two overlap on one side of
+ *   it (Chromium; Firefox leaves out the other of the two, not what is across the edge);
  * - no border is there inside a cell that spans the line, not even that of a cell which overlaps it. Where there is no
- *   cell the borders of rows, row groups and the table are there still; those of columns and column groups between two
- *   columns only beside a cell. Each column of a column box with a `span` has the box's borders, but a column group has
- *   its own around all its columns, so one that holds no column box is a column box without borders in a group with them;
+ *   cell the borders of everything else are there still (both browsers);
+ * - each column of a column box with a `span` has the box's borders, but a column group has its own around all its
+ *   columns, so one that holds no column box is a column box without borders in a group with them;
  * - of equal borders of two cells side by side, that of the cell whose first row is further up wins, then the one before
  *   (CSS Tables 3's order; "further to the left ... and further to the top" does not say which goes first);
  * - where lines cross, the border that would win a conflict paints the crossing, of borders of the same kind the one
@@ -128,6 +130,7 @@ typedef struct GLAY_TableBorderInput {
   const GLAY_TableBorders * column_groups;
   const uint32_t * column_group;           ///< Of each column box, its group, or ::GLAY_TABLE_NONE.
   size_t max_edges;                        ///< How many pieces there may be.
+  uint64_t max_steps;                      ///< GLAY_Limits::max_table_steps: how much work finding them may be.
 } GLAY_TableBorderInput;
 
 /** The borders a box is laid out with, by ::GLAY_TableSide. */
@@ -157,15 +160,20 @@ typedef struct GLAY_TableCollapsed {
   size_t row_edges, edge_count;
 } GLAY_TableCollapsed;
 
+/** The half of a border `width` wide that lies before its line, rounded down to a unit; the rest lies after it. */
+GLAY_Unit glay__table_half_before(GLAY_Unit width);
+
 /**
- * Resolve the borders. A table without rows or without columns has no edges, and is left with half its own borders.
+ * Resolve the borders. A table without rows or without columns has no edges, and so no borders, not even its own (both
+ * browsers).
  *
  * The work is that of the cells, rows and columns, and of the pieces, each times the logarithm of the columns. Rows
- * with borders beside cells of long rowspans can make many pieces of a small table, which `max_edges` bounds. `steps`
- * (may be NULL) has the work done added to it.
+ * with borders beside cells of long rowspans can make many pieces of a small table, which `max_edges` bounds, and cells
+ * that overlap are looked at at every place they share, which `max_steps` does. `steps` (may be NULL) has the work done
+ * added to it.
  *
- * @return ::GLAY_OK, ::GLAY_ERR_LIMIT for more pieces than `max_edges`, or ::GLAY_ERR_OOM. `*out` is written only on
- * success, and is freed with glay__table_collapsed_free().
+ * @return ::GLAY_OK, ::GLAY_ERR_LIMIT for more pieces than `max_edges` or work than `max_steps`, or ::GLAY_ERR_OOM.
+ * `*out` is written only on success, and is freed with glay__table_collapsed_free().
  */
 GLAY_Result glay__table_collapse(const GLAY_Allocator * allocator, const GLAY_TableBorderInput * in,
     GLAY_TableCollapsed * out, size_t * steps, GLAY_Error * error);

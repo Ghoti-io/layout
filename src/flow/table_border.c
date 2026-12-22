@@ -78,17 +78,17 @@ static void drop(const GLAY_Allocator * a, void * p) {
 }
 
 /* The half of a width before its line, and the one after it. */
-static GLAY_Unit half_before(GLAY_Unit width) {
+GLAY_Unit glay__table_half_before(GLAY_Unit width) {
   return glay_unit_from_raw(glay_unit_to_raw(width) / 2, NULL);
 }
 
 static GLAY_Unit half_after(GLAY_Unit width) {
-  return glay_unit_sub(width, half_before(width), NULL);
+  return glay_unit_sub(width, glay__table_half_before(width), NULL);
 }
 
 static GLAY_Result push(const Work * w, Edges * list, const Edge * e, size_t others) {
   if (list->count + others >= w->in->max_edges) {
-    glay__error_set(w->error, GLAY_ERR_LIMIT, "A table's borders are in too many pieces", NULL);
+    glay__error_set(w->error, GLAY_ERR_LIMIT, "A table's borders are in too many pieces", "max_table_cells");
     return GLAY_ERR_LIMIT;
   }
   if (list->count == list->room) {
@@ -147,11 +147,12 @@ static uint32_t group_of(const uint32_t * groups, uint32_t of) {
 
 /* ---- walking a line ---- */
 
-/* The cells with a side on the line, one after another. Of two that overlap, the first keeps what both cover. */
+/* The cells with a side on the line, in the order they begin along it. */
 typedef struct Walk {
   const uint32_t * cell; /* NULL for the cells from `next` on */
   size_t next, end;
-  uint32_t at, from, to; /* the one it is at */
+  uint32_t * here;       /* those at the place the walk is at: more than one where cells overlap */
+  size_t count;
 } Walk;
 
 typedef struct Line {
@@ -160,27 +161,63 @@ typedef struct Line {
   Walk before, after;
 } Line;
 
-/* Go on to the first cell that ends past `p`. False when there is none. */
-static bool walk_to(Work * w, bool row, Walk * k, uint32_t p) {
-  while (k->to <= p) {
-    if (k->next == k->end) {
-      return false;
-    }
-    k->at = k->cell ? k->cell[k->next] : (uint32_t)k->next;
-    k->next++;
-    w->steps++;
-    const GLAY_TableArea * at = &w->g->areas[k->at];
-    uint32_t from = row ? at->column : at->row;
-    k->from = from;
-    uint32_t to = from + (row ? at->columns : at->rows);
-    k->to = to > k->to ? to : k->to;
-  }
-  return true;
+static uint32_t sooner(uint32_t a, uint32_t b) {
+  return a < b ? a : b;
 }
 
-/* Every border at the place `p` of the line but the cells'. `beside` when a cell has a side there. The columns of one
-   column box have a border each, those of a column group have one together. */
-static void consider_tracks(const Work * w, const Line * l, uint32_t p, bool beside, Edge * best) {
+/* Go on to the place `p`. `*next` comes down to the next place where this side of the line has other cells. */
+static void walk_to(Work * w, bool row, Walk * k, uint32_t p, uint32_t * next) {
+  size_t still = 0;
+  for (size_t i = 0; i < k->count; i++) {
+    const GLAY_TableArea * at = &w->g->areas[k->here[i]];
+    if ((row ? at->column + at->columns : at->row + at->rows) > p) {
+      k->here[still++] = k->here[i];
+    }
+  }
+  w->steps += k->count;
+  k->count = still;
+  for (; k->next < k->end; k->next++) {
+    const uint32_t cell = k->cell ? k->cell[k->next] : (uint32_t)k->next;
+    const uint32_t from = row ? w->g->areas[cell].column : w->g->areas[cell].row;
+    if (from > p) {
+      *next = sooner(*next, from);
+      break;
+    }
+    k->here[k->count++] = cell;
+    w->steps++;
+  }
+  for (size_t i = 0; i < k->count; i++) {
+    const GLAY_TableArea * at = &w->g->areas[k->here[i]];
+    *next = sooner(*next, row ? at->column + at->columns : at->row + at->rows);
+  }
+}
+
+/* The borders of the cells on one side. "Add to the set S ... sorted by cell in RowStart/ColumnStart order" (CSS Tables 3):
+   of equal ones the first cell's. */
+static void consider_cells(const Work * w, const Walk * k, GLAY_TableSide side, Edge * best) {
+  for (size_t i = 0; i < k->count; i++) {
+    const GLAY_TableBorder * b = &w->in->cells[k->here[i]].side[side];
+    GLAY_TableBorder has = {best->width, best->style};
+    if (b->style != GLAY_TABLE_BORDER_NONE && k->here[i] < best->index && !compare(b, &has)) {
+      best->style = GLAY_TABLE_BORDER_NONE; /* and so gives way */
+    }
+    consider(best, w->in->cells, GLAY_TABLE_OF_CELL, k->here[i], side);
+  }
+}
+
+static void widen(GLAY_Unit * width, GLAY_Unit by) {
+  *width = glay_unit_max_of(*width, by);
+}
+
+static void widen_cells(Work * w, const Walk * k, GLAY_TableSide side, GLAY_Unit by) {
+  for (size_t i = 0; i < k->count; i++) {
+    widen(&w->cells[k->here[i]].width[side], by);
+  }
+}
+
+/* Every border at the place `p` of the line but the cells'. The columns of one column box have a border each, those of a
+   column group have one together. */
+static void consider_tracks(const Work * w, const Line * l, uint32_t p, Edge * best) {
   const GLAY_TableBorderInput * in = w->in;
   bool outer = !l->at || l->at == l->last;
   if (l->row) {
@@ -202,25 +239,15 @@ static void consider_tracks(const Work * w, const Line * l, uint32_t p, bool bes
     consider(best, in->rows, GLAY_TABLE_OF_ROW, p, side);
     consider(best, in->row_groups, GLAY_TABLE_OF_ROW_GROUP, group_of(in->row_group, p), side);
   }
-  if (beside) {
-    uint32_t before = l->at ? w->g->column_box[l->at - 1] : GLAY_TABLE_NONE;
-    uint32_t after = l->at < l->last ? w->g->column_box[l->at] : GLAY_TABLE_NONE;
-    consider(best, in->columns, GLAY_TABLE_OF_COLUMN, before, GLAY_TABLE_INLINE_END);
-    consider(best, in->columns, GLAY_TABLE_OF_COLUMN, after, GLAY_TABLE_INLINE_START);
-    consider_pair(best, in->column_groups, GLAY_TABLE_OF_COLUMN_GROUP, group_of(in->column_group, before),
-        group_of(in->column_group, after), GLAY_TABLE_INLINE_END, GLAY_TABLE_INLINE_START);
-  }
+  uint32_t before = l->at ? w->g->column_box[l->at - 1] : GLAY_TABLE_NONE;
+  uint32_t after = l->at < l->last ? w->g->column_box[l->at] : GLAY_TABLE_NONE;
+  consider(best, in->columns, GLAY_TABLE_OF_COLUMN, before, GLAY_TABLE_INLINE_END);
+  consider(best, in->columns, GLAY_TABLE_OF_COLUMN, after, GLAY_TABLE_INLINE_START);
+  consider_pair(best, in->column_groups, GLAY_TABLE_OF_COLUMN_GROUP, group_of(in->column_group, before),
+      group_of(in->column_group, after), GLAY_TABLE_INLINE_END, GLAY_TABLE_INLINE_START);
   if (outer) {
     consider(best, &in->table, GLAY_TABLE_OF_TABLE, 0, side);
   }
-}
-
-static uint32_t sooner(uint32_t a, uint32_t b) {
-  return a < b ? a : b;
-}
-
-static void widen(GLAY_Unit * width, GLAY_Unit by) {
-  *width = glay_unit_max_of(*width, by);
 }
 
 /* Find the runs of a line. `covered` has the places inside a cell that lies on both sides of it, which have no border. */
@@ -228,28 +255,25 @@ static GLAY_Result walk_line(Work * w, Line * l, GLAY_TableSlots * covered, Edge
   const GLAY_TableSide end = l->row ? GLAY_TABLE_BLOCK_END : GLAY_TABLE_INLINE_END;
   const GLAY_TableSide start = l->row ? GLAY_TABLE_BLOCK_START : GLAY_TABLE_INLINE_START;
   const bool outer = !l->at || l->at == l->last;
-  /* Whether anything can be there where no cell has a side: on a line within the table, only a border of the rows. */
+  /* Whether anything can be there where no cell has a side: on a line within the table the same border all along. */
   bool alone = outer;
-  if (l->row && !outer) {
+  if (!outer) {
     Edge any;
     memset(&any, 0, sizeof any);
-    consider_tracks(w, l, 0, false, &any);
+    consider_tracks(w, l, 0, &any);
     alone = any.style != GLAY_TABLE_BORDER_NONE;
   }
   uint32_t open_from = 0, open_to = 0;
   for (uint32_t p = 0, next; p < l->length; p = next) {
     w->steps++;
     next = outer ? p + 1 : l->length;
-    bool before = walk_to(w, l->row, &l->before, p), after = walk_to(w, l->row, &l->after, p);
-    if (before) {
-      next = sooner(next, p < l->before.from ? l->before.from : l->before.to);
-      before = p >= l->before.from;
+    walk_to(w, l->row, &l->before, p, &next);
+    walk_to(w, l->row, &l->after, p, &next);
+    if (w->steps > w->in->max_steps) {
+      glay__error_set(w->error, GLAY_ERR_LIMIT, "Too many cells of a table overlap", "max_table_steps");
+      return GLAY_ERR_LIMIT;
     }
-    if (after) {
-      next = sooner(next, p < l->after.from ? l->after.from : l->after.to);
-      after = p >= l->after.from;
-    }
-    if (!before && !after && !alone) {
+    if (!l->before.count && !l->after.count && !alone) {
       continue;
     }
     if (!outer) {
@@ -264,28 +288,15 @@ static GLAY_Result walk_line(Work * w, Line * l, GLAY_TableSlots * covered, Edge
     }
     Edge best;
     memset(&best, 0, sizeof best);
-    /* "Add to the set S ... sorted by cell in RowStart/ColumnStart order" (CSS Tables 3) */
-    bool first = before && (!after || l->before.at < l->after.at);
-    if (before && first) {
-      consider(&best, w->in->cells, GLAY_TABLE_OF_CELL, l->before.at, end);
-    }
-    if (after) {
-      consider(&best, w->in->cells, GLAY_TABLE_OF_CELL, l->after.at, start);
-    }
-    if (before && !first) {
-      consider(&best, w->in->cells, GLAY_TABLE_OF_CELL, l->before.at, end);
-    }
-    consider_tracks(w, l, p, before || after, &best);
+    consider_cells(w, &l->before, end, &best);
+    consider_cells(w, &l->after, start, &best);
+    consider_tracks(w, l, p, &best);
     if (best.style == GLAY_TABLE_BORDER_NONE || best.style == GLAY_TABLE_BORDER_HIDDEN ||
         glay_unit_cmp(best.width, glay_unit_zero()) <= 0) {
       continue;
     }
-    if (before) {
-      widen(&w->cells[l->before.at].width[end], best.width);
-    }
-    if (after) {
-      widen(&w->cells[l->after.at].width[start], best.width);
-    }
+    widen_cells(w, &l->before, end, best.width);
+    widen_cells(w, &l->after, start, best.width);
     if (outer) {
       widen(&w->outer[l->at ? end : start], best.width);
     }
@@ -339,8 +350,8 @@ static bool sort_cells(const Work * w, Key key, const uint32_t * from, Sides * o
   return true;
 }
 
-static Walk walk(const Sides * s, uint32_t line) {
-  Walk k = {s->cell, s->first[line], s->first[line + 1], 0, 0, 0};
+static Walk walk(const Sides * s, uint32_t line, uint32_t * here) {
+  Walk k = {s->cell, s->first[line], s->first[line + 1], here, 0};
   return k;
 }
 
@@ -355,13 +366,14 @@ static GLAY_Result find_runs(Work * w) {
   memset(&across, 0, sizeof across);
   covered.allocator = across.allocator = w->a;
   GLAY_Result r = GLAY_OK;
-  if (!sort_cells(w, BY_COLUMN, NULL, &column) || !sort_cells(w, BY_COLUMN_END, NULL, &column_end) ||
+  uint32_t * here = (uint32_t *)take(w, g->cells, 2 * sizeof *here), * there = here ? here + g->cells : NULL;
+  if (!here || !sort_cells(w, BY_COLUMN, NULL, &column) || !sort_cells(w, BY_COLUMN_END, NULL, &column_end) ||
       !sort_cells(w, BY_ROW_END, column.cell, &row_end) || !glay__table_slots_reach(&covered, g->columns) ||
       !glay__table_slots_reach(&across, g->rows)) {
     r = out_of_memory(w);
   }
   for (uint32_t y = 0; r == GLAY_OK && y <= g->rows; y++) {
-    Line l = {true, y, g->columns, g->rows, walk(&row_end, y), {NULL, 0, 0, 0, 0, 0}};
+    Line l = {true, y, g->columns, g->rows, walk(&row_end, y, here), {NULL, 0, 0, there, 0}};
     if (y < g->rows) {
       l.after.next = g->first_cell[y];
       l.after.end = g->first_cell[y + 1];
@@ -375,7 +387,7 @@ static GLAY_Result find_runs(Work * w) {
     }
   }
   for (uint32_t x = 0; r == GLAY_OK && x <= g->columns; x++) {
-    Line l = {false, x, g->rows, g->columns, walk(&column_end, x), walk(&column, x)};
+    Line l = {false, x, g->rows, g->columns, walk(&column_end, x, here), walk(&column, x, there)};
     r = walk_line(w, &l, &across, &w->column_runs, w->row_runs.count);
     for (uint32_t i = column.first[x]; i < column.first[x + 1]; i++) {
       const GLAY_TableArea * at = &g->areas[column.cell[i]];
@@ -387,6 +399,7 @@ static GLAY_Result find_runs(Work * w) {
   w->steps += covered.steps + across.steps + g->cells + g->rows + g->columns;
   glay__table_slots_free(&covered);
   glay__table_slots_free(&across);
+  drop(w->a, here);
   drop(w->a, column.first);
   drop(w->a, column.cell);
   drop(w->a, column_end.first);
@@ -468,32 +481,32 @@ static GLAY_Result cross(Work * w, Edge * row, Edge * next, uint32_t x, uint32_t
     if (up == down) { /* cut in two */
       Edge piece = *up;
       piece.to = y;
-      piece.to_offset = glay_unit_neg(half_before(tall));
+      piece.to_offset = glay_unit_neg(glay__table_half_before(tall));
       r = push_column(w, &piece, up_run);
       up->from = y;
       up->from_offset = half_after(tall);
     }
     else {
-      give_way(up, down, half_before(tall), half_after(tall));
+      give_way(up, down, glay__table_half_before(tall), half_after(tall));
     }
     if (left != right) {
-      take_crossing(left, right, left_wins, half_before(wide), half_after(wide));
+      take_crossing(left, right, left_wins, glay__table_half_before(wide), half_after(wide));
     }
     return r;
   }
   if (left == right) {
     Edge piece = *row;
     piece.to = x;
-    piece.to_offset = glay_unit_neg(half_before(wide));
+    piece.to_offset = glay_unit_neg(glay__table_half_before(wide));
     r = push(w, &w->row_edges, &piece, w->column_edges.count);
     row->from = x;
     row->from_offset = half_after(wide);
   }
   else {
-    give_way(left, right, half_before(wide), half_after(wide));
+    give_way(left, right, glay__table_half_before(wide), half_after(wide));
   }
   if (up != down) {
-    take_crossing(up, down, up_wins, half_before(tall), half_after(tall));
+    take_crossing(up, down, up_wins, glay__table_half_before(tall), half_after(tall));
   }
   return r;
 }
@@ -612,12 +625,6 @@ GLAY_Result glay__table_collapse(const GLAY_Allocator * allocator, const GLAY_Ta
       r = cut_runs(&w);
     }
   }
-  else {
-    for (int s = 0; s < 4; s++) {
-      const GLAY_TableBorder * b = &in->table.side[s];
-      w.outer[s] = b->style == GLAY_TABLE_BORDER_NONE || b->style == GLAY_TABLE_BORDER_HIDDEN ? glay_unit_zero() : b->width;
-    }
-  }
   if (r == GLAY_OK) {
     r = gather(&w, &c);
   }
@@ -626,11 +633,11 @@ GLAY_Result glay__table_collapse(const GLAY_Allocator * allocator, const GLAY_Ta
     GLAY_Unit * width = c.cells[i].width;
     width[GLAY_TABLE_BLOCK_START] = half_after(width[GLAY_TABLE_BLOCK_START]);
     width[GLAY_TABLE_INLINE_START] = half_after(width[GLAY_TABLE_INLINE_START]);
-    width[GLAY_TABLE_BLOCK_END] = half_before(width[GLAY_TABLE_BLOCK_END]);
-    width[GLAY_TABLE_INLINE_END] = half_before(width[GLAY_TABLE_INLINE_END]);
+    width[GLAY_TABLE_BLOCK_END] = glay__table_half_before(width[GLAY_TABLE_BLOCK_END]);
+    width[GLAY_TABLE_INLINE_END] = glay__table_half_before(width[GLAY_TABLE_INLINE_END]);
   }
-  c.table.width[GLAY_TABLE_BLOCK_START] = half_before(w.outer[GLAY_TABLE_BLOCK_START]);
-  c.table.width[GLAY_TABLE_INLINE_START] = half_before(w.outer[GLAY_TABLE_INLINE_START]);
+  c.table.width[GLAY_TABLE_BLOCK_START] = glay__table_half_before(w.outer[GLAY_TABLE_BLOCK_START]);
+  c.table.width[GLAY_TABLE_INLINE_START] = glay__table_half_before(w.outer[GLAY_TABLE_INLINE_START]);
   c.table.width[GLAY_TABLE_BLOCK_END] = half_after(w.outer[GLAY_TABLE_BLOCK_END]);
   c.table.width[GLAY_TABLE_INLINE_END] = half_after(w.outer[GLAY_TABLE_INLINE_END]);
   if (steps) {

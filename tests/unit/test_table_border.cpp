@@ -194,6 +194,9 @@ struct Table {
     in.columns = columns.data();
     in.column_groups = column_groups.data();
     in.column_group = column_group.data();
+    if (!in.max_steps) {
+      in.max_steps = UINT64_MAX;
+    }
     if (!in.max_edges) {
       in.max_edges = 1u << 20;
     }
@@ -370,7 +373,9 @@ TEST(TableBorder, MissingCells) {
   EXPECT_EQ(Table(". . | .", "4").at(200, 150), "t0.r");
   EXPECT_EQ(Table("R:4 . | . .").at(200, 50), "r0.r");
   EXPECT_EQ(Table("C: C:4 . . | .").at(100, 150), "C1.l"); // beside a cell
-  EXPECT_EQ(Table("C: C:4 . . . | .").at(200, 150), "-");  // between two missing ones
+  EXPECT_EQ(Table("C: C:4 . . . | .").at(200, 150), "C1.r"); // and between two missing ones
+  EXPECT_EQ(Table("C: K:4 C: . . . | .").at(200, 150), "K0.r");
+  EXPECT_EQ(Table("C:4 . . | || |").at(100, 250), "C0.r");
   EXPECT_EQ(Table("C: C:4 . | . .").at(150, 0), "C1.t");
   EXPECT_EQ(Table("C: C:4 . . | .").at(150, 200), "C1.b");
 }
@@ -387,6 +392,49 @@ TEST(TableBorder, InsideACell) {
   Table c(". 1x2:l4 | 2x1");
   EXPECT_EQ(c.at(100, 50), "c1.l");
   EXPECT_EQ(c.at(100, 150), "-");
+}
+
+// Two cells that overlap both have the edge they share, and their say on it (Chromium; Firefox agrees on the
+// first two).
+TEST(TableBorder, CellsThatOverlap) {
+  Table across(". 1x2 .:6 | 2x1 .:10"); // cell 3 runs into cell 1 from the row above
+  EXPECT_EQ(across.cell(1), "0 5 0 0");
+  EXPECT_EQ(across.cell(3), "0 5 0 0");
+  EXPECT_EQ(Table(". 1x2 . | 2x1:10 .").at(200, 150), "c3.r");
+  Table wider(". 1x2:4 . | 2x1:10 .");
+  EXPECT_EQ(wider.at(200, 50), "c1.r");
+  EXPECT_EQ(wider.at(200, 150), "c3.r");
+  EXPECT_EQ(wider.cell(1), "2 5 5 2");
+  EXPECT_EQ(wider.cell(4), "0 0 0 5");
+  EXPECT_EQ(Table(". 1x2:4 . | 2x1:4 .").at(200, 150), "c1.r");
+  EXPECT_EQ(Table(". 1x2:4 . | 2x1:0h .").at(200, 150), "-");
+  EXPECT_EQ(Table(". 1x2:10 | 2x1:4 | . .").at(150, 200), "c1.b");
+}
+
+// Rows that each run into the cells of all the rows above: many cells at one place. The work is bounded.
+TEST(TableBorder, ManyCellsThatOverlap) {
+  Table t;
+  const uint32_t n = 200;
+  for (uint32_t y = 0; y < n; y++) {
+    if (y + 1 < n) {
+      t.spans.push_back({n - 1 - y, 1});
+    }
+    t.spans.push_back({y + 1, 0});
+    t.row_list.push_back({y + 1 < n ? 2u : 1u, 0});
+  }
+  t.cells.resize(t.spans.size());
+  set(t.cells.back(), "3");
+  t.rows.resize(n);
+  t.groups.resize(1);
+  t.row_group.assign(n, 0);
+  t.run();
+  EXPECT_EQ(t.cell(1), "0 1.5 1.5 0"); // the last cell has a border
+  EXPECT_GT(t.steps, n * n / 2);
+  t.in.max_steps = n * n / 2;
+  GLAY_TableCollapsed c{};
+  GLAY_Error e{};
+  EXPECT_EQ(glay__table_collapse(nullptr, &t.in, &c, nullptr, &e), GLAY_ERR_LIMIT);
+  EXPECT_STREQ(e.field, "max_table_steps");
 }
 
 // Each column of a `col span=2` has the borders of the box; a column group has one around it (measured).
@@ -572,17 +620,7 @@ TEST(TableBorder, AgainstEveryBorder) {
       if (inside) {
         return best;
       }
-      // Of cells that overlap on one side of the line only the first in the line speaks.
-      auto first = [&](std::vector<uint32_t> & v) {
-        std::sort(v.begin(), v.end(), [&](uint32_t a, uint32_t b) {
-          const GLAY_TableArea & x = t.grid.areas[a], & y = t.grid.areas[b];
-          return row ? std::make_pair(x.column, a) < std::make_pair(y.column, b) : std::make_pair(x.row, a) < std::make_pair(y.row, b);
-        });
-        overlaps += v.size() > 1;
-        if (v.size() > 1) v.resize(1);
-      };
-      first(ends);
-      first(starts);
+      overlaps += (ends.size() > 1) + (starts.size() > 1);
       for (uint32_t i : ends) say(t.cells, GLAY_TABLE_OF_CELL, i, end), sides.push_back(i);
       for (uint32_t i : starts) say(t.cells, GLAY_TABLE_OF_CELL, i, start), sides.push_back(i);
       const uint32_t before = line ? line - 1 : GLAY_TABLE_NONE, after = line < last ? line : GLAY_TABLE_NONE;
@@ -606,14 +644,12 @@ TEST(TableBorder, AgainstEveryBorder) {
           say(t.rows, GLAY_TABLE_OF_ROW, p, out);
           say(t.groups, GLAY_TABLE_OF_ROW_GROUP, t.row_group[p], out);
         }
-        if (!sides.empty()) {
-          say(t.columns, GLAY_TABLE_OF_COLUMN, box(before), end);
-          say(t.columns, GLAY_TABLE_OF_COLUMN, box(after), start);
-          uint32_t g0 = group(t.column_group, box(before)), g1 = group(t.column_group, box(after));
-          if (g0 != g1) {
-            say(t.column_groups, GLAY_TABLE_OF_COLUMN_GROUP, g0, end);
-            say(t.column_groups, GLAY_TABLE_OF_COLUMN_GROUP, g1, start);
-          }
+        say(t.columns, GLAY_TABLE_OF_COLUMN, box(before), end);
+        say(t.columns, GLAY_TABLE_OF_COLUMN, box(after), start);
+        uint32_t g0 = group(t.column_group, box(before)), g1 = group(t.column_group, box(after));
+        if (g0 != g1) {
+          say(t.column_groups, GLAY_TABLE_OF_COLUMN_GROUP, g0, end);
+          say(t.column_groups, GLAY_TABLE_OF_COLUMN_GROUP, g1, start);
         }
       }
       if (outer) {
@@ -717,8 +753,8 @@ TEST(TableBorder, NoColumnsOrNoRows) {
   Table t("|", "6,l4h,b2none");
   EXPECT_EQ(t.grid.columns, 0u);
   EXPECT_EQ(t.out.edge_count, 0u);
-  EXPECT_EQ(t.table(), "3 3 0 0");
-  EXPECT_EQ(Table("C:4 C:", "6").table(), "3 3 3 3");
+  EXPECT_EQ(t.table(), "0 0 0 0"); // m1 t18 to t30: neither browser has a border then, the table's own or a row's
+  EXPECT_EQ(Table("C:4 C:", "6").table(), "0 0 0 0");
 }
 
 // Arrays that no box needs may be left out.
@@ -728,6 +764,7 @@ TEST(TableBorder, OnlyCells) {
   in.grid = &t.grid;
   in.cells = t.cells.data();
   in.max_edges = 100;
+  in.max_steps = 1000;
   GLAY_TableCollapsed c{};
   ASSERT_EQ(glay__table_collapse(nullptr, &in, &c, nullptr, nullptr), GLAY_OK);
   EXPECT_EQ(c.edge_count, t.out.edge_count);
