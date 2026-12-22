@@ -940,6 +940,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->content_block.kind = GLAY_SIZE_DEFINITE;
     l->content_block.value = used;
   }
+  if (!measuring) {
+    glay__block_wrap_resume(step, l);
+  }
   if (l->stepped || l->wrap.held) {
     /* The block size that makes its outer size a multiple of its step, in place of its own (glay__rhythm_box()); or the one it has
        without its `shape-inside` (glay__block_wrap_holds()). */

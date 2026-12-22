@@ -1022,6 +1022,27 @@ TEST(FragmentBreak, TextFitHasOneFactorForAllFragments) {
   }
 }
 
+// A `shape-inside` is of the box whole: the second fragment has the part of it that is under the first. No browser has it.
+TEST(FragmentBreak, AShapeInsideGoesOnWhereItIs) {
+  const Probe rows[] = {
+      {"a height of its own",
+          "<div id=p style=\"height:200px;shape-inside:polygon(0 0,100px 0,100px 100px,40px 100px,40px 200px,0 200px)\"><div id=a>aa aa aa aa aa aa aa aa aa aa aa aa aa aa</div></div>",
+          "p 0:0+100 1:0+100 | a 0:0+100 1:0+80"},
+      {"the shape makes the height",
+          "<div id=p style=\"shape-inside:polygon(0 0,100px 0,100px 100px,40px 100px,40px 200px,0 200px)\">aa aa aa aa aa aa aa aa aa aa aa aa aa aa</div>",
+          "p 0:0+100 1:0+80"},
+      {"the content's height makes the shape",
+          "<div id=p style=\"shape-inside:polygon(0 0,100% 0,100% 50%,40px 50%,40px 100%,0 100%)\"><div id=a>aa aa aa aa aa aa aa aa aa aa aa aa aa aa</div></div>",
+          "p 0:0+100 1:0+40 | a 0:0+100 1:0+80"},
+      {"under a border",
+          "<div id=p style=\"border-top:20px solid;height:180px;shape-inside:polygon(0 0,100px 0,100px 80px,40px 80px,40px 180px,0 180px)\"><div id=a>aa aa aa aa aa aa aa aa aa aa aa aa</div></div>",
+          "p 0:0+100 1:0+100 | a 0:20+80 1:0+80"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // `align-content` and sizes of the content's. Chromium aligns content that is in one fragment in the box's part there, and Firefox none;
 // content that breaks is moved in neither. A size of the content's is `auto` in both.
 TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {

@@ -192,6 +192,8 @@ typedef struct BlockBreakData {
   uint32_t past_first; /* BlockLocal::past_first */
   uint32_t clamp;      /* a line-clamp container's: GLAY_BREAK_CLAMPING with what is still to be counted, or GLAY_BREAK_CLAMPED */
   uint32_t clamp_lines, clamp_skip;
+  int32_t laid;        /* how much of its content box is laid out: how far down its `shape-inside` the next fragment starts */
+  int32_t hold;        /* the block size that shape was made for where it is the content's (BlockWrap::hold) */
 } BlockBreakData;
 
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
@@ -249,6 +251,7 @@ typedef struct BlockBreak {
   GLAY_BreakPoint * best;       /* what the box answers */
   bool has_shortage;
   GLAY_Unit shortage, tallest;  /* the outputs of those names */
+  GLAY_Unit starts[2];          /* its block-start border and padding, also where it goes on and has none */
   bool ends_later;              /* its end edges are in a later fragment, and none here */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
@@ -796,6 +799,8 @@ GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l);
 
 /** Read what the box's lines are held in, once glay__block_begin() has its edges and its block size, if that is definite. */
 GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Before the box's sizes are settled: one that goes on after a break has the block size its shape was made for. */
+void glay__block_wrap_resume(GLAY_ModeStep * step, BlockLocal * l);
 void glay__block_wrap_free(BlockLocal * l);
 
 /** That, with the box's content box at `content` in the context: the box's own reference, or NULL. */

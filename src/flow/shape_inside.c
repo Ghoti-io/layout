@@ -109,16 +109,16 @@ static GLAY_Result shape_box(const GLAY_ConstraintSpace * space, BlockLocal * l,
   memset(b, 0, sizeof *b);
   b->flow = l->flow;
   b->margin_basis = l->margin_basis;
-  block = glay_unit_add(glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
-                            glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
+  block = glay_unit_add(glay_unit_add(glay_unit_add(l->brk.starts[1], l->padding.block_end, &l->clamped),
+                            glay_unit_add(l->brk.starts[0], l->border.block_end, &l->clamped), &l->clamped),
       glay_unit_add(height, l->gutter_block, &l->clamped), &l->clamped);
   b->width = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? l->inline_size : block;
   b->height = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? block : l->inline_size;
   glay__physical_edges(&l->flow, is.value, ie.value, bs.value, be.value, b->margin);
-  glay__physical_edges(&l->flow, l->padding.inline_start, l->padding.inline_end, l->padding.block_start, l->padding.block_end, b->padding);
+  glay__physical_edges(&l->flow, l->padding.inline_start, l->padding.inline_end, l->brk.starts[1], l->padding.block_end, b->padding);
   /* (The box's inline-axis gutters are counted with its borders.) */
   glay__physical_edges(&l->flow, glay_unit_sub(l->border.inline_start, l->gutter.inline_start, &l->clamped),
-      glay_unit_sub(l->border.inline_end, l->gutter.inline_end, &l->clamped), l->border.block_start, l->border.block_end, b->border);
+      glay_unit_sub(l->border.inline_end, l->gutter.inline_end, &l->clamped), l->brk.starts[0], l->border.block_end, b->border);
   glay__physical_edges(&l->flow, l->gutter.inline_start, l->gutter.inline_end, l->gutter.block_start, l->gutter.block_end, b->gutter);
   return GLAY_OK;
 }
@@ -210,6 +210,37 @@ static GLAY_Result build(const GLAY_ConstraintSpace * space, BlockLocal * l, GLA
   return r;
 }
 
+void glay__block_wrap_resume(GLAY_ModeStep * step, BlockLocal * l) {
+  const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
+  BlockBreakData was;
+  const void * data;
+  size_t size;
+  if (!t || glay_break_token_before(t) || !(data = glay_break_token_data(t, &size)) || size < sizeof was) {
+    return;
+  }
+  memcpy(&was, data, sizeof was);
+  if (was.hold > 0) {
+    l->wrap.held = true;
+    l->wrap.hold = glay_unit_from_raw(was.hold, NULL);
+  }
+}
+
+/* The content box of this fragment starts so much further down the shape. */
+static void goes_on(BlockLocal * l) {
+  BlockWrap * w = &l->wrap;
+  if (l->brk.from) {
+    const GLAY_Unit laid = glay_unit_from_raw(l->brk.was.laid, NULL);
+    w->inset.block_offset = glay_unit_add(w->inset.block_offset, laid, &l->clamped);
+    w->height = glay_unit_max_of(glay_unit_sub(w->height, laid, &l->clamped), glay_unit_zero());
+  }
+}
+
+/* The shape is made once the block size of the content is known, that of all of it: this pass is in no fragmentainer. */
+static void shape_waits(BlockLocal * l) {
+  l->wrap.waits = true;
+  l->brk.on = false;
+}
+
 GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   BlockWrap * w = &l->wrap;
@@ -240,17 +271,23 @@ GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Er
   if (!applies(l) || !glay__shape_inside_on(l->data->props, glay__block_style_of(l->box))) {
     return GLAY_OK;
   }
-  if (l->brk.on) {
-    return glay__block_refusal_add(l->allocator, l, l->box, "shape-inside in a fragmentainer", "7.B4", error);
+  if (l->brk.from && glay_break_token_ended(l->brk.from)) {
+    return GLAY_OK; /* what overflows the box is below its shape */
   }
+  /* The shape is of the box whole, and each fragment has the part of it that its own part of the content box is
+     (`box-decoration-break: slice`: "as if ... laid out ... then broken"). */
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    return build(space, l, l->content_block.value, error);
+    r = build(space, l, l->brk.on ? l->brk.whole[0] : l->content_block.value, error);
+    goes_on(l);
+    return r;
   }
   if (w->held) {
-    return build(space, l, w->hold, error);
+    r = build(space, l, w->hold, error);
+    goes_on(l);
+    return r;
   }
   if (inside_kind(l->data->props, glay__block_style_of(l->box), &v, &outside) == INSIDE_IMAGE) {
-    w->waits = true; /* it is drawn over the content box */
+    shape_waits(l); /* it is drawn over the content box */
     return GLAY_OK;
   }
   if ((r = outline(space, l, glay_unit_zero(), &b, &one, &none, error)) != GLAY_OK || none) {
@@ -265,7 +302,7 @@ GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Er
     return r;
   }
   if (!same) {
-    w->waits = true;
+    shape_waits(l);
     return GLAY_OK;
   }
   if ((r = build(space, l, glay_unit_zero(), error)) != GLAY_OK) {
@@ -275,6 +312,7 @@ GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Er
     (void)glay_unit_from_px(end, &w->height, &l->clamped);
     w->height = glay_unit_max_of(glay_unit_sub(w->height, w->inset.block_offset, &l->clamped), glay_unit_zero());
   }
+  goes_on(l);
   w->ends = true;
   w->end = w->height;
   /* The content area is no higher than its max, and one the min makes higher has no shape in the rest. */

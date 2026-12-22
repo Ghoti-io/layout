@@ -357,6 +357,8 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   for (int i = 0; i < 3; i++) {
     b->whole[i] = *now[i];
   }
+  b->starts[0] = l->border.block_start;
+  b->starts[1] = l->padding.block_start;
   if (b->on) {
     b->cloned = glay__fragment_edges(l->data->props, glay_box_anonymous(l->box) ? NULL : glay__block_style_of(l->box), t, &l->border, &l->padding,
         &l->clamped);
@@ -1185,6 +1187,8 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     }
   }
   data.past_first = l->past_first;
+  data.laid = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), glay_unit_max_of(laid, zero), &l->clamped));
+  data.hold = l->wrap.held ? glay_unit_to_raw(l->wrap.hold) : 0;
   if (l->clamp_root) {
     data.clamp = l->clamp_found ? GLAY_BREAK_CLAMPED : GLAY_BREAK_CLAMPING;
     data.clamp_lines = l->clamp_found ? 0 : l->clamp.lines;
