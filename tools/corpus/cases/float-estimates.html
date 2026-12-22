@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-estimates</title>
+<meta name="spec" content="css2 9.5.1; css2 9.5.2; css2 8.3.1">
+<meta name="assert" content="A float that starts where its block does moves with the margins there, so a later margin takes no cleared box past it unless the float has no height; and floats placed before the last of those margins all go where the margins leave them.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.r { display: flow-root; width: 200px; }
+.l { float: left; width: 40px; height: 30px; }
+.f { float: right; width: 40px; height: 30px; }
+.b { height: 10px; }
+.c { clear: both; height: 10px; }
+</style>
+<div id=n1 class="r"><div id=n2><div id=n3 class="l"></div><div id=n4 class="c" style="margin-top:50px"></div></div><div id=n5 class="b"></div></div>
+<div id=n6 class="r"><div id=n7 style="margin-top:5px"><div id=n8 class="l"></div><div id=n9 class="c" style="margin-top:50px"></div></div><div id=n10 class="b"></div></div>
+<div id=n11 class="r"><div id=n12><div id=n13 class="l"></div><div id=n14 class="c" style="margin-top:50px;clear:right"></div></div><div id=n15 class="b"></div></div>
+<div id=n16 class="r"><div id=n17><div id=n18><div id=n19 class="l"></div></div><div id=n20 class="c" style="margin-top:50px"></div></div><div id=n21 class="b"></div></div>
+<div id=n22 class="r"><div id=n23><div id=n24 class="f"></div><div id=n25><div id=n26 class="c" style="margin-top:50px"></div></div></div><div id=n27 class="b"></div></div>
+<div id=n28 class="r"><div id=n29><div id=n30 class="l"></div><div id=n31 class="c" style="margin-top:50px;height:0"></div><div id=n32 class="b"></div></div></div>
+<div id=n33 class="r"><div id=n34 style="padding-top:1px"><div id=n35 class="l"></div><div id=n36 class="c" style="margin-top:50px"></div></div></div>
+<div id=n37 class="r"><div id=n38><div id=n39 class="l"></div><div id=n40 style="margin-top:20px"></div><div id=n41 class="f"></div></div><div id=n42 class="b" style="margin-top:-20px"></div></div>
+<div id=n43 class="r"><div id=n44><div id=n45 class="l"></div><div id=n46 style="margin-top:20px"></div><div id=n47 class="f"></div><div id=n48 class="b" style="margin-top:-20px"></div></div></div>
+<div id=n49 class="r"><div id=n50 style="margin-top:7px"><div id=n51><div id=n52 class="l"></div><div id=n53 style="margin-top:20px"></div><div id=n54 class="l"></div></div><div id=n55 class="b" style="margin-top:-13px"></div></div></div>
+<div id=n56 class="r"><div id=n57><div id=n58><div id=n59 class="l"></div></div><div id=n60><div id=n61 style="margin-top:20px"></div><div id=n62 class="f"></div></div></div><div id=n63 class="b" style="margin-top:-20px"></div></div>
+<div id=n64 class="r"><div id=n65><div id=n66 class="l" style="height:0"></div><div id=n67 class="c" style="margin-top:50px"></div></div><div id=n68 class="b"></div></div>
