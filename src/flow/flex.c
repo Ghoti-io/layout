@@ -69,6 +69,7 @@ typedef struct FlexItem {
   bool blk_measured;
   bool cross_known;           /* a column item's used cross (inline) size, border box, in `cross` */
   bool cross_fit;             /* and is its fit-content size, which its line's cross size may change (9.4, step 11) */
+  bool cross_line;            /* its preferred, min or max cross size is `stretch` or `fit-content`: its line's cross size may change it too */
   GLAY_LayoutResult * result;
   GLAY_Unit cross;            /* the border-box cross size */
   GLAY_Unit pos;              /* from the main-start edge to its margin box's main-start edge */
@@ -139,6 +140,7 @@ struct GLAY_Flex {
   GLAY_Unit main_gap, cross_gap;
   GLAY_Unit cross_inner; /* the container's inner cross size once known */
   GLAY_Unit lines_total;  /* the sum of the lines' cross sizes and the gaps between them */
+  const GLAY_Unit * line_room; /* set while an item's cross size is found again at its line's (9.4, step 11): the available space */
   GLAY_Unit cross_extent; /* the cross size of a row container of automatic height: its lines' (9.4, step 15), 0 otherwise */
   bool round;        /* the second round, with the collapsed items struts (9.4, step 10) */
   GMARK_CSS_Flow flow;    /* the container's */
@@ -279,7 +281,10 @@ bool glay__scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Compute
     bool main_inline) {
   GMARK_CSS_Property_Id id = gmark_css_flow_axis(flow, main_inline) == GMARK_CSS_AXIS_HORIZONTAL ? props->overflow_x : props->overflow_y;
   const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, id));
-  return v && !glay__is_keyword(v, "visible") && !glay__is_keyword(v, "clip");
+  if (v && glay__is_keyword(v, "visible")) {
+    return glay__overflow_scrolls(props, style); /* `auto` beside a scrollable value */
+  }
+  return v && !glay__is_keyword(v, "clip");
 }
 
 /* What an item's flex base size and automatic minimum read of its style, besides what its measure gives. */
@@ -321,7 +326,7 @@ typedef struct SizeRead {
   bool has;      /* `value` is its content-box size */
   GLAY_Unit value;
   bool content;  /* it is an intrinsic keyword of a block axis whose size only the item's own layout gives: it acts as `auto` */
-  bool unresolved_stretch; /* `stretch` or `stretch()` with nothing to fit into: it behaves as the property's initial value */
+  bool unresolved_stretch; /* `stretch` or `stretch()` with nothing to fit into: it behaves as the property's initial value, a min size as 0 */
 } SizeRead;
 
 /* Resolve the sizing value `sv` of one axis of item `it` (`which`: 0 the preferred size or the flex basis, 1 the min, 2 the max).
@@ -365,7 +370,11 @@ static GLAY_Result size_read(const GLAY_Flex * f, const GLAY_FlexInput * in, con
       room_def = in->content_block->kind == GLAY_SIZE_DEFINITE;
       room = room_def ? in->content_block->value : glay_unit_zero();
     }
-    if (room_def) {
+    if (cross && f->line_room) {
+      room_def = true;
+      room = glay_unit_sub(*f->line_room, margins, clamped);
+    }
+    else if (room_def) {
       room = glay_unit_sub(cross ? per_line(f, in, room) : room, margins, clamped);
     }
   }
@@ -605,8 +614,12 @@ static GLAY_Result item_ratio(const GLAY_Flex * f, const GLAY_FlexInput * in, Fl
   return GLAY_OK;
 }
 
-/* Read item `it`'s edges and sizes. An anonymous item's style is its container's, none of whose box properties are
-   its own: it takes the initial values. */
+/* Whether a cross size of this kind depends on the space there is in the cross axis, which is the item's line's in the end (9.4,
+   step 11). `inl`: the cross axis is the item's inline axis; `fit-content` is the content height in the other one. */
+static bool fits_line(GLAY_SizeValueKind kind, bool inl) {
+  return kind == GLAY_SV_STRETCH || (inl && kind == GLAY_SV_FIT_CONTENT);
+}
+
 /* A legacy box's row fits the content size of an item whose `width` and `flex-basis` are `auto` into the container's
    inline size less the item's margins, as a block's shrink-to-fit width is (both pinned browsers for `width`; `content`
    and `max-content` bases are the max-content size, as Chromium). Under a container being measured there is no room to fit. */
@@ -619,6 +632,8 @@ static void legacy_fit(const GLAY_Flex * f, const GLAY_FlexInput * in, const Fle
       it->pb_main, in->clamped);
 }
 
+/* Read item `it`'s edges and sizes. An anonymous item's style is its container's, none of whose box properties are
+   its own: it takes the initial values. */
 static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, FlexItem * it, ItemSizes * s, GLAY_Error * error) {
   const GLAY_FlowProps * props = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
@@ -761,10 +776,11 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   }
   s->min = rd.value;
   s->has_min = rd.has;
-  /* An automatic minimum (4.5) is `auto`'s, and that of a `stretch` with nothing to fit into; an intrinsic keyword of the block
-     axis is the item's content height, which is not held to its specified or max size (it is the automatic size, CSS Sizing 3). */
+  /* An automatic minimum (4.5) is `auto`'s, and not a `stretch`'s with nothing to fit into, which is 0 (CSS Sizing 3,
+     "Stretch-fit Sizing"); an intrinsic keyword of the block axis is the item's content height, which is not held to its
+     specified or max size (it is the automatic size, CSS Sizing 3). */
   /* A legacy box's items have no automatic minimum (both pinned browsers, webkit-box-item-shrink). */
-  s->auto_min = !legacy && (sv.kind == GLAY_SV_AUTO || rd.unresolved_stretch) &&
+  s->auto_min = !legacy && sv.kind == GLAY_SV_AUTO &&
                 !glay__scroll_overflow(props, style, &in->flow, main_is_inline(f));
   if (fits) {
     legacy_fit(f, in, it, s);
@@ -785,6 +801,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
       (r = size_read(f, in, it, s, &sv, 0, false, cross_basis, it->pb_cross, &rd, error)) != GLAY_OK) {
     return r;
   }
+  it->cross_line = fits_line(sv.kind, iblk(f, it));
   s->cross_pref = rd.value;
   s->has_cross_pref = rd.has;
   /* `stretch` applies to an item whose cross size is `auto`: not to a keyword's, nor a calc-size()'s. */
@@ -800,6 +817,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     if (rd.has) {
       it->cmin = glay_unit_add(rd.value, it->pb_cross, in->clamped);
     }
+    it->cross_line = it->cross_line || fits_line(sv.kind, iblk(f, it));
     if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, !main_is_inline(f), 2), &sv, error)) != GLAY_OK ||
         (r = size_read(f, in, it, s, &sv, 2, false, cross_basis, it->pb_cross, &rd, error)) != GLAY_OK) {
       return r;
@@ -808,7 +826,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
       it->cmax = glay_unit_add(rd.value, it->pb_cross, in->clamped);
       it->has_cmax = true;
     }
-
+    it->cross_line = it->cross_line || fits_line(sv.kind, iblk(f, it));
   }
   it->cmax_content = s->cmax_kw;
   s->needs_fit = iblk(f, it) && ((!s->has_cross_pref && (!it->stretch || f->wrap || !cross_definite(f, in))) || s->measure_inline);
@@ -830,7 +848,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
 /* A column item's used cross (inline) size, border box (9.4 step 7 and 9.8): its definite width, else the container's
    inline size less its margins when it stretches, else its fit-content size; held to its min and max width. */
 static void item_cross_size(const GLAY_Flex * f, const GLAY_FlexInput * in, const ItemSizes * s, FlexItem * it) {
-  GLAY_Unit avail = per_line(f, in, cross_room(f, in)), c;
+  GLAY_Unit avail = f->line_room ? *f->line_room : per_line(f, in, cross_room(f, in)), c;
   bool * clamped = in->clamped;
   if (!it->m_auto[f->cs]) {
     avail = glay_unit_sub(avail, it->m[f->cs], clamped);
@@ -842,7 +860,7 @@ static void item_cross_size(const GLAY_Flex * f, const GLAY_FlexInput * in, cons
   if (s->has_cross_pref) {
     c = glay_unit_add(s->cross_pref, it->pb_cross, clamped);
   }
-  else if (it->stretch && !f->wrap && cross_definite(f, in)) {
+  else if (it->stretch && (f->line_room || (!f->wrap && cross_definite(f, in)))) {
     c = avail;
   }
   else {
@@ -2293,6 +2311,43 @@ again:
       }
       if (!ib) {
         it->cross = cross_extent(f, glay_layout_result_fragment(it->result), &in->flow);
+      }
+    }
+    else if (it->cross_line && (f->wrap || !cross_definite(f, in))) {
+      /* 9.4, step 11: its cross size is found again with the line's as the available space (its main size stands). */
+      GLAY_Flex at = *f;
+      FlexItem again = *it;
+      ItemSizes s;
+      GLAY_Unit main = glay_unit_add(it->target, it->pb_main, in->clamped);
+      at.line_room = &ln->cross;
+      if ((r = item_read(&at, in, &again, &s, error)) != GLAY_OK) {
+        return r;
+      }
+      if (ib) {
+        item_cross_size(&at, in, &s, &again);
+        if (glay_unit_cmp(again.cross, it->cross) != 0) {
+          it->cross = again.cross;
+          item_layout(f, step, in, it, it->cross, &main,
+              it->basis_definite || !f->column || container_definite(in) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE);
+          *waiting = true;
+          return GLAY_OK;
+        }
+      }
+      else {
+        /* Its own layout reads the keywords, against the block size offered here. */
+        GLAY_FlexInput line = *in;
+        GLAY_Size room;
+        GLAY_Unit v = glay_unit_sub(ln->cross, glay_unit_add(it->m[f->cs], it->m[f->ce], in->clamped), in->clamped);
+        room.kind = GLAY_SIZE_DEFINITE;
+        room.value = ln->cross;
+        line.content_block = &room;
+        if (again.has_cmax) {
+          v = glay_unit_min_of(v, again.cmax);
+        }
+        v = glay_unit_max_of(glay_unit_max_of(v, again.cmin), it->pb_cross);
+        item_layout(f, step, &line, it, main, it->stretch ? &v : NULL, GLAY_FLEX_BLOCK_NONE);
+        *waiting = true;
+        return GLAY_OK;
       }
     }
     else if (ib && it->cross_fit && !it->stretch && f->wrap) {

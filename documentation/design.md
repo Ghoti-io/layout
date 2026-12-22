@@ -5397,6 +5397,10 @@ Chromium implements it, and layout matches it, with these readings:
 **The line's cross size sizes its items** (CSS Flexbox 1, 9.4 step 11): an item
 of a multi-line column whose width is its fit-content one is fitted again to its
 line's width, its height standing (Chromium; Firefox 158 keeps the first width).
+A preferred, min or max cross size of `stretch` or `fit-content` is found again
+the same way, in a row and in a column, where the line's cross size is not the
+container's: "recalculate its cross size using the flex line's cross size
+(rather than the flex container's) as the available space".
 
 **Baseline fallback follows the specification.** CSS Box Alignment 3 gives
 `baseline` self-alignment the fallback `safe self-start`, and `last baseline`
