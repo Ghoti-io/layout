@@ -120,7 +120,7 @@ GLAY_Result glay__float_inline_size(const GLAY_FlowProps * props, const GLAY_Box
   GLAY_Size cb;
   cb.kind = GLAY_SIZE_DEFINITE;
   cb.value = cb_inline;
-  return glay__fit_inline_size(props, box, style, flow, &cb, &cb, block_basis, block_avail, NULL, NULL, cb_inline, sizes, false,
+  return glay__fit_inline_size(props, box, style, flow, &cb, &cb, block_basis, block_avail, 0, NULL, NULL, cb_inline, sizes, false,
       border_box, needs, clamped, error);
 }
 

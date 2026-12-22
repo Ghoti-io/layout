@@ -1073,7 +1073,8 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     bool inl = a == s->inline_axis;
     const GLAY_Size * pct = inl ? &space->percent_inline : &space->percent_block;
     x->basis = pct->kind == GLAY_SIZE_DEFINITE ? &pct->value : NULL;
-    x->avail = inl ? space->available_inline : space->available_block;
+    x->avail = glay__stretch_room(inl ? &space->available_inline : &space->available_block, &phys, a == 0,
+        a == 0 ? ms.value : bs.value, a == 0 ? me.value : be.value, space->stretch_joined, clamped);
     x->border_box = !rep->anonymous && glay__border_box(props, style);
     x->zero_cyclic = inl && space->contribution == 1 && parallel;
     if ((r = read_axis(props, box, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
@@ -1295,11 +1296,10 @@ static GLAY_Result contributions_with(const GLAY_FlowProps * props, const GLAY_B
     sp.available_inline.kind = c == 1 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
     sp.available_block = *percent_block;
     sp.contribution = c;
-    if (flags) {
-      sp.ignore_block = flags->ignore_block;
-      sp.free_main = flags->free_main;
-      sp.free_main_inline = flags->free_main_inline;
-    }
+    sp.ignore_block = flags->ignore_block;
+    sp.free_main = flags->free_main;
+    sp.free_main_inline = flags->free_main_inline;
+    sp.stretch_joined = flags->stretch_joined;
     if (letter_block) {
       sp.letter_block = *letter_block;
     }
@@ -1321,15 +1321,13 @@ static GLAY_Result contributions_with(const GLAY_FlowProps * props, const GLAY_B
   return GLAY_OK;
 }
 
-static GLAY_Result contributions(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, const GLAY_Size * letter_block, bool margins, GLAY_Intrinsic * out, bool * clamped,
-    GLAY_Error * error) {
-  return contributions_with(props, box, cb_flow, percent_block, letter_block, margins, NULL, out, clamped, error);
-}
-
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
-  return contributions(props, box, cb_flow, percent_block, letter_block, true, out, clamped, error);
+    const GLAY_Size * percent_block, uint8_t joined, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_ReplacedSpace flags;
+  memset(&flags, 0, sizeof flags);
+  flags.stretch_joined = joined;
+  return contributions_with(props, box, cb_flow, percent_block, letter_block, true, &flags, out, clamped, error);
 }
 
 /* ---- the mode ---- */
@@ -1394,6 +1392,7 @@ static GLAY_ReplacedSpace space_from(const GLAY_ConstraintSpace * space) {
   sp.percent_block = space->percent_block;
   sp.available_inline = space->available_inline;
   sp.available_block = space->available_block;
+  sp.stretch_joined = space->stretch_joined;
   return sp;
 }
 
@@ -1409,6 +1408,7 @@ static void report(const GLAY_ConstraintSpace * space, GLAY_Dependencies * deps,
   glay_deps_exact(deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
   glay_deps_exact(deps, GLAY_FIELD_AVAILABLE_INLINE, space->available_inline.value);
   glay_deps_exact(deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+  glay_deps_exact(deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
 }
 
@@ -1507,6 +1507,7 @@ GLAY_Result glay__replaced_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
     glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
     glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_BLOCK, space->available_block.value);
+    glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
     r = glay_measure_result_create(a, c.min_content, glay_unit_max_of(c.max_content, c.min_content), clamped, &deps, space,
         &out, error);

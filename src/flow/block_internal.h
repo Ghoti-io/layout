@@ -179,6 +179,8 @@ typedef struct BlockLocal {
   bool fill;                       /* a fill quirk applies to this box (Quirks Mode Standard §3.6, §3.7) */
   GLAY_Unit fill_size;             /* its filled border-box block size */
   bool reads_available;            /* the space's available block size decided something (a basis, the fill) */
+  bool reads_joined;               /* the sides of the space's `stretch_joined` decided something */
+  uint8_t joined;                  /* its block-level children's `stretch_joined` */
   bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size; an intrinsic keyword) */
   bool min_block_content;  /* `min-height` is an intrinsic keyword: the content's block size */
   bool max_block_content;  /* `max-height` is an intrinsic keyword: the content's block size */
@@ -388,6 +390,9 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
 
 /** Ask for the child to be measured, in this box's flow, against `cb_inline` (its containing block's inline size, as this
     box knows it). */
+/** The space's `stretch_joined` for `l->child`: `l->joined` for an in-flow block-level child of a block container, none for
+    any other. */
+uint8_t glay__block_child_joined(const BlockLocal * l);
 void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline);
 
 /** The border-box inline size, in its own flow, of an orthogonal child: `*asked` when it had to be measured first. Its

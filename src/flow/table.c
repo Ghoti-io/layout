@@ -175,7 +175,7 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
   }
   if ((r = across_room(l, glay_step_space(step), &room, error)) != GLAY_OK ||
       (r = glay__fit_inline_size(props, NULL, glay__block_style_of(cell), &flow, &indefinite, &indefinite, &indefinite, &indefinite,
-           NULL, NULL, room, sizes, false, &length, &needs, &l->clamped, error)) != GLAY_OK) {
+           0, NULL, NULL, room, sizes, false, &length, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {

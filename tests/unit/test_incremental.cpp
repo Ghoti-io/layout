@@ -508,6 +508,36 @@ TEST(Incremental, AChangeThatReachesDescendants) {
   }
 }
 
+// A stretch height reads whether its containing block has a border or padding at each end, through an anonymous block box
+// too: a restyle that changes nothing else the child reads lays it out again.
+TEST(Incremental, AStretchHeightReadsItsContainingBlocksEdges) {
+  const char * body = "<div id=a><div class=s></div></div><div id=b><span>X<div class=s></div></span></div>"
+                      "<div id=c><div class='s v'></div></div>";
+  const char * sheet = "body{font:10px/10px Ahem;width:300px}#a,#b,#c{height:100px;box-sizing:content-box}"
+                       ".s{margin:10px 0 7px;height:stretch;width:20px}.v{writing-mode:vertical-lr}";
+  for (const char * sel : {"#a", "#b", "#c"}) {
+    g_measure.clear();
+    Page live(body, sheet), shadow(body, sheet);
+    Context cx(live);
+    GLAY_Environment env = viewport(800, 600, 1);
+    std::map<const void *, int> none;
+    std::vector<double> last = flatten(cx.c, env, none);
+    for (const char * style : {"border-top:5px solid", "border-bottom:5px solid", "padding-bottom:5px;border-top:5px solid", "display:flow-root", ""}) {
+      for (Page * p : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "style", style, std::strlen(style)), GMARK_TREE_OK);
+        p->sync();
+      }
+      GLAY_Change change = {live.el(sel), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      Context fresh(shadow);
+      std::vector<double> got = flatten(cx.c, env, none);
+      EXPECT_EQ(got, flatten(fresh.c, env, none)) << sel << " " << style;
+      EXPECT_NE(got, last) << sel << " " << style;
+      last = got;
+    }
+  }
+}
+
 // A restyle of a legacy box or of one of its items, block-level or in an anonymous run, lays out as from scratch.
 TEST(Incremental, ALegacyBoxAndItsItemsRestyled) {
   const char * body = "<div id=a class=w><div id=b>XX</div><span id=c>X</span> <span>XXX</span><div id=d>X</div>"

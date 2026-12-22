@@ -137,6 +137,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "flow", "bfc_offset", "exclusions", "margin_strut", "fragmentainer", "environment", "line_clamp",
   "scrollport", "text_group", "flex_block", "baseline_shim", "content_inline", "subgrid",
   "fragmentainer_start", "stop_at", "cell_borders", "line_grid", "math_stretch",
+  "stretch_joined",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -243,6 +244,11 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
       fail(error, GLAY_ERR_INVALID, "A math stretch is of no known kind, or has a size its kind does not", "math_stretch");
       return GLAY_ERR_INVALID;
     }
+  }
+  if (space->stretch_joined & ~((1u << gmark_css_flow_block_side(&space->flow, false)) |
+                                (1u << gmark_css_flow_block_side(&space->flow, true)))) {
+    fail(error, GLAY_ERR_INVALID, "A margin that stretch-fit sizing counts as zero is on no block side of the flow", "stretch_joined");
+    return GLAY_ERR_INVALID;
   }
   return GLAY_OK;
 }
@@ -564,6 +570,11 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
             glay_unit_cmp(key->math_stretch.inline_size, space->math_stretch.inline_size) != 0 ||
             glay_unit_cmp(key->math_stretch.ascent, space->math_stretch.ascent) != 0 ||
             glay_unit_cmp(key->math_stretch.descent, space->math_stretch.descent) != 0) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_STRETCH_JOINED:
+        if (key->stretch_joined != space->stretch_joined) {
           return false;
         }
         break;

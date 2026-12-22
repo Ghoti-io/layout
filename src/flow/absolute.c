@@ -857,7 +857,7 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
   {
     GLAY_Size basis = definite(g->cb_size[i]), block_basis = definite(g->cb_size[b]);
     GLAY_Size block_avail = definite(margin_box_room(g, b, s->clamped));
-    if ((r = glay__fit_inline_size(props, box, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, &letter, NULL,
+    if ((r = glay__fit_inline_size(props, box, g->style, &g->flow, &cb_inline, &basis, &block_basis, &block_avail, 0, &letter, NULL,
              margin_box_room(g, i, s->clamped), s->sized ? &s->sizes : NULL, g->stretch[i], &used, &needs, s->clamped,
              error)) != GLAY_OK) {
       return r;

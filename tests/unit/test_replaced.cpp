@@ -259,6 +259,26 @@ void run_cases(const Case * cases, size_t n, const std::string & wrap_open = "",
 
 } // namespace
 
+// A stretch height counts a block margin as zero where it could collapse with the containing block's (CSS Sizing 3,
+// "Stretch-fit Sizing"), where the box is placed and in what it contributes to a box that shrinks to fit.
+TEST(Replaced, AStretchHeightAndMarginsThatCouldCollapse) {
+  const struct {
+    const char * parent, * more;
+    double w, h;
+  } cases[] = {{"", "", 200, 100}, {"padding-top:5px", "", 180, 90}, {"border-bottom:5px solid", "", 186, 93},
+      {"display:flow-root", "", 166, 83}, {"", "display:inline", 166, 83}, {"", "width:contain;height:contain", 200, 100}, {"", "writing-mode:vertical-lr", 200, 100}};
+  for (const auto & k : cases) {
+    RPage p("<div id=f><div id=p><img id=i data-m='w40 h20 r2:1'></div></div>",
+        kBase + " #f{float:left} #p{height:100px;" + k.parent + "} #i{display:block;margin:10px 0 7px;height:stretch;" + k.more + "}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(k.w)) << k.parent << " / " << k.more;
+    EXPECT_EQ(l.at(p.el("#i")).h, px(k.h)) << k.parent << " / " << k.more;
+    EXPECT_EQ(l.at(p.el("#f")).w, px(k.w)) << k.parent << " / " << k.more;
+  }
+}
+
 // ---- CSS 2 §10.3.2 and §10.6.2, and the default object size ----
 
 // A block-level replaced element in a 1280px-wide body: the used size from the natural size, the ratio and the specified

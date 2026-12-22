@@ -301,6 +301,21 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   EXPECT_STREQ(e.field, "flex_block");
 }
 
+TEST(Space, AJoinedMarginIsOnABlockSide) {
+  GLAY_ConstraintSpace s;
+  GLAY_Error e;
+  glay_space_init(&s);
+  s.stretch_joined = (1 << GMARK_CSS_SIDE_TOP) | (1 << GMARK_CSS_SIDE_BOTTOM);
+  EXPECT_EQ(glay_space_check(&s, &e), GLAY_OK);
+  s.stretch_joined = 1 << GMARK_CSS_SIDE_LEFT;
+  EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "stretch_joined");
+  s.flow.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_LR;
+  EXPECT_EQ(glay_space_check(&s, &e), GLAY_OK);
+  s.stretch_joined = 1 << 4;
+  EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
+}
+
 TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_AVAILABLE_INLINE), "available_inline");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_ENVIRONMENT), "environment");
@@ -316,6 +331,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CELL_BORDERS), "cell_borders");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_GRID), "line_grid");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_MATH_STRETCH), "math_stretch");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STRETCH_JOINED), "stretch_joined");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -474,6 +490,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.inline_size = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.ascent = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.descent = U(1); }, nullptr},
+    {GLAY_FIELD_STRETCH_JOINED, [](GLAY_ConstraintSpace * p, void *) { p->stretch_joined = 1; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.block_size = {GLAY_SIZE_DEFINITE, U(0)}; }, nullptr},
     {GLAY_FIELD_SCROLLPORT, [](GLAY_ConstraintSpace * p, void *) { p->scrollport.inline_size = {GLAY_SIZE_DEFINITE, U(5)}; }, nullptr},
   };

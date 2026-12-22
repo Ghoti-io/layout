@@ -528,6 +528,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   GLAY_Unit pb_block, v, zero = glay_unit_zero(), pbasis, block_margins = glay_unit_zero();
   bool definite, bb, automatic, out_of_flow;
   const GLAY_Unit * basis;
+  GLAY_Size room;
   const GLAY_Unit * available = NULL;
   const GLAY_Size * imposed;
   GLAY_Result r;
@@ -656,14 +657,17 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (glay__size_is_stretch(size.kind) || glay__size_is_stretch(min.kind) || glay__size_is_stretch(max.kind)) {
     /* Stretch-fit sizing in the block axis fits the margin box to the containing block's content box, which the parent
        offers as the available block size (an orthogonal box's block axis is its containing block's inline axis); its
-       margins as specified, `auto` as zero, margin collapsing ignored (CSS Sizing 4, stretch()). */
+       margins as specified, `auto` as zero, and zero where one could collapse with the parent's (glay__stretch_room()),
+       whether it does or not. `stretch(L)` counts them all: it ignores margin collapsing (CSS Sizing 4). */
     const GLAY_Size * avail = l->orthogonal ? &space->available_inline : &space->available_block;
     GLAY_Margin is, ie, bs, be;
     if ((r = glay__box_read_margins(props, glay_step_box(step), style, &l->flow, pbasis, &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
     block_margins = glay_unit_add(bs.value, be.value, &l->clamped);
-    available = avail->kind == GLAY_SIZE_DEFINITE ? &avail->value : NULL;
+    room = glay__stretch_room(avail, &l->flow, false, bs.value, be.value, space->stretch_joined, &l->clamped);
+    l->reads_joined = true;
+    available = room.kind == GLAY_SIZE_DEFINITE ? &room.value : NULL;
     l->reads_available = true;
   }
   /* The containing block's block size, for the percentages of this box's height, min-height and max-height. The
@@ -939,6 +943,17 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     return r;
   }
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);
+  if (!l->independent && !data->anonymous) {
+    /* "if the ancestor element percentages resolve against does not have a block-start border or padding and is not an
+       independent formatting context", and the block-end likewise. An anonymous block box is no such element, and
+       holds only inline-level content. */
+    if (l->top_adjoins) {
+      l->joined |= (uint8_t)(1u << gmark_css_flow_block_side(&l->flow, false));
+    }
+    if (is_zero(l->border.block_end) && is_zero(l->padding.block_end)) {
+      l->joined |= (uint8_t)(1u << gmark_css_flow_block_side(&l->flow, true));
+    }
+  }
   l->leading = l->top_adjoins;
   l->trail_empty = SIZE_MAX;
   l->last_inflow = SIZE_MAX;
@@ -1698,6 +1713,9 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   if (l->grid && glay__grid_reads_content_inline(l->grid)) {
     glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
+  }
+  if (l->reads_joined) {
+    glay_deps_exact(deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   }
   if (l->fill || l->reads_available) {
     glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,

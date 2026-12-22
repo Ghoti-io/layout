@@ -24,6 +24,7 @@
 
 #include "test_helpers.h"
 
+#include <cstring>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -415,6 +416,65 @@ TEST(Keywords, BlockAxis) {
   EXPECT_EQ(t.h("#g"), 20);
 }
 
+// "if the ancestor element percentages resolve against does not have a block-start border or padding and is not an
+// independent formatting context, treat the element's block-start margin as zero for the purpose of calculating this size"
+// (CSS Sizing 3, "Stretch-fit Sizing"), and the block-end one likewise. Each child has margins of 10 and 7 in the block
+// axis of a containing block 100 long; Chromium gives every one of these.
+TEST(Keywords, StretchCountsAMarginThatCouldCollapseAsZero) {
+  const char * plain = "margin:10px 0 7px;height:stretch;width:20px;", * vertical = "margin:0 10px 0 7px;width:stretch;height:20px;";
+  struct Case {
+    const char * parent, * child, * more;
+    double size;
+    bool width;
+  };
+  const Case cases[] = {
+      {"", plain, "", 100, false},
+      {"border-top:5px solid", plain, "", 90, false},
+      {"padding-top:5px", plain, "", 90, false},
+      {"border-bottom:5px solid", plain, "", 93, false},
+      {"padding-bottom:5px", plain, "", 93, false},
+      {"padding:5px 0", plain, "", 83, false},
+      {"display:flow-root", plain, "", 83, false},
+      {"overflow:hidden", plain, "", 83, false},
+      {"display:flex", plain, "", 83, false},
+      {"", plain, "float:left", 83, false},
+      {"", plain, "display:inline-block", 83, false},
+      {"", plain, "height:0;min-height:stretch", 100, false},
+      {"", plain, "height:500px;max-height:stretch", 100, false},
+      {"", plain, "height:calc-size(stretch, size / 2)", 50, false},
+      {"", plain, "margin:-10px 0", 100, false},
+      {"padding:5px 0", plain, "margin:-10px 0", 120, false},
+      // The width a ratio carries from the height.
+      {"", plain, "width:auto;aspect-ratio:1", 100, true},
+      {"padding-bottom:5px", plain, "width:auto;aspect-ratio:1", 93, true},
+      // An orthogonal child, whose inline axis it is; its automatic and content-based sizes keep both margins.
+      {"", plain, "writing-mode:vertical-lr", 100, false},
+      {"padding-top:5px", plain, "writing-mode:vertical-lr", 90, false},
+      {"padding-top:5px", plain, "writing-mode:sideways-lr", 90, false},
+      {"padding-bottom:5px", plain, "writing-mode:sideways-lr", 93, false},
+      {"", plain, "writing-mode:vertical-lr;height:500px;max-height:stretch", 100, false},
+      {"", plain, "writing-mode:vertical-lr;height:fit-content", 83, false},
+      // The sides are the containing block's, whichever way the child's block axis runs.
+      {"writing-mode:vertical-lr", vertical, "", 100, true},
+      {"writing-mode:vertical-lr;border-left:5px solid", vertical, "", 93, true},
+      {"writing-mode:vertical-lr;border-left:5px solid", vertical, "writing-mode:vertical-rl", 93, true},
+      {"writing-mode:vertical-rl;border-right:5px solid", vertical, "writing-mode:vertical-lr", 90, true},
+      {"writing-mode:vertical-rl;border-left:5px solid", vertical, "writing-mode:vertical-rl", 93, true},
+  };
+  for (const Case & k : cases) {
+    bool upright = std::string(k.parent).find("writing-mode") == std::string::npos;
+    Widths t("<div id=r><div id=x><div id=y>X X X X X X X X X X</div></div></div>",
+        "#r{display:flow-root;" + (upright ? "" : std::string(k.parent).substr(0, std::strlen("writing-mode:vertical-lr"))) + "} #x{" +
+            (upright ? "height:100px;" : "width:100px;height:50px;") + k.parent + "} #y{" + k.child + k.more + "}");
+    EXPECT_EQ(k.width ? t.w("#y") : t.h("#y"), k.size) << k.parent << " / " << k.child << k.more;
+  }
+  // A box between them that is no element, or has no box, is not the one percentages resolve against.
+  Widths t("<div id=a><span>X<div id=a1></div>X</span></div><div id=b><div id=c><div id=b1></div></div></div>",
+      "#a,#b{height:100px} #a1,#b1{margin:10px 0 7px;height:stretch} #a{padding-bottom:5px} #c{display:contents;padding:5px}");
+  EXPECT_EQ(t.h("#a1"), 93);
+  EXPECT_EQ(t.h("#b1"), 100);
+}
+
 // The root's inline size may be intrinsic too: the initial containing block measures it.
 TEST(Keywords, TheRootElement) {
   Page p("<div>XX XXX</div>", "html{width:min-content;font:20px/1 Ahem;padding:0 3px}");
@@ -438,7 +498,7 @@ TEST(Orthogonal, AutomaticInlineSizes) {
       "#y{height:900px} #n{height:stretch;width:5px}",
       viewport(1280, 800));
   EXPECT_EQ(t.at("#a"), R(0, 0, 30, 40)); // its content: 40 tall, 30 wide
-  EXPECT_EQ(t.h("#b"), 195);              // its containing block's 200, less its margin
+  EXPECT_EQ(t.h("#b"), 200);              // its containing block's 200, whose edge its margin could collapse through
   EXPECT_EQ(t.h("#e"), 300);              // content wider than the space keeps its min-content size
   EXPECT_EQ(t.h("#c"), 800);              // the body's height is indefinite: the viewport's 800
   EXPECT_EQ(t.h("#f"), 400);              // 50% of an indefinite height is of the fallback, the viewport's 800

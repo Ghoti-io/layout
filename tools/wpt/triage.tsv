@@ -71,5 +71,3 @@ css/css-sizing/svg-intrinsic-size-011.html	caller-replaced	inline svg elements
 css/css-sizing/aspect-ratio/replaced-element-042.html	caller-replaced	a canvas
 css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-028.html	caller-replaced	svg, canvas, iframe and video elements
 css/css-sizing/stretch/flex-item-height-003.html	caller-replaced	a canvas
-css/css-sizing/stretch/block-height-004.html	owed	css-sizing-3 #stretch-fit-sizing: a block margin counts as zero where it adjoins an edge of the block container that has no border or padding; the constraint space does not say so yet
-css/css-sizing/stretch/block-height-007.html	owed	as stretch/block-height-004

@@ -117,8 +117,8 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
     return flex_contribute(l, l->child_sizes, &l->child_sizes, error);
   }
   if (glay__box_replaced(l->child)) {
-    if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, NULL, &c, &l->clamped, error)) !=
-        GLAY_OK) {
+    if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, glay__block_child_joined(l), NULL, &c,
+             &l->clamped, error)) != GLAY_OK) {
       return r;
     }
     return flex_contribute(l, c, NULL, error);
@@ -137,7 +137,8 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
           &l->child_space);
       l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
       l->child_space.fixed_block.value = own_inline;
-        *glay_step_state(step) = 3;
+      l->child_space.stretch_joined = glay__block_child_joined(l);
+      *glay_step_state(step) = 3;
       glay_step_layout(step, l->child, &l->child_space);
       *asked = true;
       return GLAY_OK;
@@ -252,7 +253,7 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
   cf = gmark_css_computed_flow(cs);
   l->child = k;
   if (glay__box_replaced(k)) {
-    if ((r = glay__replaced_contribution(props, k, &l->flow, &l->child_percent_block, &letter, &l->atoms[l->atom].contribution,
+    if ((r = glay__replaced_contribution(props, k, &l->flow, &l->child_percent_block, 0, &letter, &l->atoms[l->atom].contribution,
              &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -414,6 +415,9 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_PERCENT_INLINE : GLAY_FIELD_PERCENT_BLOCK,
       l->orthogonal ? space->percent_inline.value : space->percent_block.value);
+  if (l->reads_joined) {
+    glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
+  }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);

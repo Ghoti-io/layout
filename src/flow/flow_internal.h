@@ -386,19 +386,31 @@ typedef struct GLAY_InlineUsed {
 } GLAY_InlineUsed;
 
 /**
+ * The room stretch-fit sizing fits a margin box into in one axis of `flow`: `room`, and where it is definite the margins on
+ * the sides in `joined` (::GLAY_ConstraintSpace::stretch_joined) more, so that they count as zero. CSS Sizing 3,
+ * "Stretch-fit Sizing": for an in-flow block-level box in the block axis, "if the ancestor element percentages resolve
+ * against does not have a block-start border or padding and is not an independent formatting context, treat the element's
+ * block-start margin as zero", and the block-end one likewise.
+ */
+GLAY_Size glay__stretch_room(const GLAY_Size * room, const GMARK_CSS_Flow * flow, bool inline_axis, GLAY_Unit start, GLAY_Unit end,
+    uint8_t joined, bool * clamped);
+
+/**
  * The used inline size of a block-level box in normal flow whose inline axis is its containing block's (`cb_inline`
  * long), with the intrinsic size keywords (CSS Sizing 3 and 4, the sizing values): `sizes` are the box's own min-content and
  * max-content sizes, NULL when they have not been measured. When a value needs them and `sizes` is NULL, `*needs` is
  * set and `out` is not written: the caller measures the box and calls again. `needs` may be NULL only with `sizes`.
  * `block_basis` is what the box's block-axis percentages resolve against: an automatic inline size with a preferred aspect
  * ratio comes from a definite block size through it (CSS Sizing 4, 5.1). `block_avail` is the block size the containing
- * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1). With
+ * block's content box offers, which an inline size of `contain` fits the ratio into (CSS Sizing 4, 7.1); `joined` the sides
+ * on which a stretch-fit block size counts the margin as zero (glay__stretch_room()). With
  * `fit_auto` an automatic inline size is `fit-content` (CSS Box Alignment 3, 6.1: the automatic size of a block-level box
  * whose justify-self is not normal). `through` (NULL: the ratio's own rule) overrides what a preferred aspect ratio gives
  * an automatic inline size: indefinite for no ratio, else that border-box size. */
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped, GLAY_Error * error);
+    uint8_t joined, bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
+    GLAY_Error * error);
 
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
@@ -446,7 +458,7 @@ GLAY_Result glay__table_margins(const GLAY_FlowProps * props, const GLAY_Box * b
  */
 GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
+    uint8_t joined, GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
     GLAY_Error * error);
 
 /** What it contributes to the size of a box around it whose inline axis is its own (glay__inline_contribution()). */
@@ -786,11 +798,12 @@ void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const G
  * automatic block size (glay__inline_letter_block(); NULL or indefinite: none), which a preferred aspect ratio reads as
  * a definite block size. `letter_inline` is the same span for an atomic initial letter orthogonal to its block container,
  * where it lies in the box's own inline axis (NULL or indefinite: none): an automatic inline size is that span, held by
- * the min and max as a definite size is.
+ * the min and max as a definite size is. `joined` is as for glay__block_inline_size(), and holds for the box's inline axis too
+ * where that is the containing block's block axis: a stretch keyword reads it, an automatic size does not.
  */
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
+    const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error);
 
@@ -822,6 +835,7 @@ typedef struct GLAY_ReplacedSpace {
   GMARK_CSS_Flow cb_flow;
   GLAY_Size percent_inline, percent_block;     ///< What percentages resolve against (padding and margins: the inline one).
   GLAY_Size available_inline, available_block; ///< What stretch-fit and contain-fit sizing fill: the containing block's content box.
+  uint8_t stretch_joined;                      ///< The sides on which they count its margin as zero (glay__stretch_room()).
   int contribution;
   /** `justify-self: stretch` applies to it (CSS Box Alignment 3, 6.1: "When the box's computed width/height ... is
       auto and neither of its margins ... are auto"): its automatic inline size is stretch-fit sizing. */
@@ -865,10 +879,11 @@ GLAY_Result glay__replaced_through_ratio(const GLAY_FlowProps * props, const GLA
     bool * has_ratio, GLAY_Unit * other, bool * clamped, GLAY_Error * error);
 
 /** A replaced box's min-content and max-content contributions to its containing block's inline size, its inline margins
-    included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis and
-    `letter_block` as GLAY_ReplacedSpace's (NULL: indefinite). */
+    included (`auto` and a cyclic percentage as zero), with `percent_block` the block-axis percentage basis, `joined`
+    GLAY_ReplacedSpace's `stretch_joined` and `letter_block` as GLAY_ReplacedSpace's (NULL: indefinite). */
 GLAY_Result glay__replaced_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * cb_flow,
-    const GLAY_Size * percent_block, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+    const GLAY_Size * percent_block, uint8_t joined, const GLAY_Size * letter_block, GLAY_Intrinsic * out, bool * clamped,
+    GLAY_Error * error);
 
 /** Whether `style` (a replaced element's) has `image-resolution: snap`, whose natural size depends on the environment's
     device pixel ratio (GLAY_BoxReplaced). */

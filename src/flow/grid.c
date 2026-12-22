@@ -2209,7 +2209,7 @@ static GLAY_Result item_box(GLAY_Grid * g, const GLAY_GridInput * in, GridItem *
   if (it->sub[0]) {
     memset(&used, 0, sizeof used);
   }
-  else if (!it->replaced && (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block, fit_auto,
+  else if (!it->replaced && (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block, 0, fit_auto,
            it->fit ? &own : NULL, over, &used, &needs, in->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -2225,7 +2225,7 @@ static GLAY_Result item_box(GLAY_Grid * g, const GLAY_GridInput * in, GridItem *
         return r;
       }
       if (glay_unit_cmp(through.value, used.border_box) != 0 &&
-          (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block, false, it->fit ? &own : NULL,
+          (r = glay__block_inline_size(p, style, &in->flow, area_inline, block, block, 0, false, it->fit ? &own : NULL,
                &through, &used, &needs, in->clamped, error)) != GLAY_OK) {
         return r;
       }
@@ -2522,7 +2522,7 @@ static GLAY_Result own_inline_size(GLAY_Grid * g, GLAY_ModeStep * step, const GL
     return GLAY_OK;
   }
   if ((r = own_sizes(in, it, area_inline, &sizes, error)) != GLAY_OK ||
-      (r = glay__fit_inline_size(in->props, NULL, style, &own, area_inline, area, area_inline, area_inline, NULL, NULL,
+      (r = glay__fit_inline_size(in->props, NULL, style, &own, area_inline, area, area_inline, area_inline, 0, NULL, NULL,
            area->value, &sizes, fill, out, &needs, in->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -3025,7 +3025,7 @@ static GLAY_Result replaced_column(GLAY_Grid * g, const GLAY_GridInput * in, boo
   else {
     block = fixed_rows(g, in, g->next);
   }
-  if ((r = glay__replaced_contribution(p, it->box, &in->flow, &block, NULL, &c, in->clamped, error)) != GLAY_OK ||
+  if ((r = glay__replaced_contribution(p, it->box, &in->flow, &block, 0, NULL, &c, in->clamped, error)) != GLAY_OK ||
       (r = glay__read_margins(p, style, &in->flow, glay_unit_zero(), &is, &ie, &bs, &be, in->clamped, error)) != GLAY_OK ||
       (r = glay__read_padding_border(p, style, &in->flow, glay_unit_zero(), &padding, &border, in->clamped, error)) !=
           GLAY_OK) {

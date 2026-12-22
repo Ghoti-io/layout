@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sizing-stretch-block-margins</title>
+<meta name="spec" content="css-sizing-3 §stretch-fit-sizing">
+<meta name="assert" content="A stretch height counts the box's block-start margin as zero where the containing block has no block-start border or padding and is not an independent formatting context, and the block-end margin likewise, whether or not the margin collapses.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.r { display: flow-root; } .c { height: 50px; width: 200px; } .s { margin: 10px 0 7px; height: stretch; width: 20px; }
+</style>
+<div class=r><div class=c><div class=s id=a1></div><div class=s id=a2></div></div></div>
+<div class=r><div class=c style="border-top:5px solid"><div class=s id=b></div></div></div>
+<div class=r><div class=c style="padding-bottom:5px"><div class=s id=c></div></div></div>
+<div class=r><div class="r c"><div class=s id=d></div></div></div>
+<div class=r><div class=c><div class=s id=e style="writing-mode:vertical-lr"></div></div></div>
+<div class=r><div class=c style="border-top:5px solid"><div class=s id=f style="writing-mode:sideways-lr"></div></div></div>
+<div class=r><div class=c><span>X<div class=s id=g></div>X</span></div></div>
+<div class=r><div class=c><img class=s id=h style="display:block;width:auto" src="/images/png-40x20.png"></div></div>
+<div class=r><div class=c style="width:40px"><div class=s id=i style="width:auto;aspect-ratio:1/2"></div></div></div>
+<div class=r><div class=c><div class=s id=j style="float:left"></div></div></div>

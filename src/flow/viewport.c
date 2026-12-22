@@ -181,7 +181,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
     at = GLAY_ALIGN_NORMAL;
     fit = true;
   }
-  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, fit, have, NULL, &used, &needs,
+  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, 0, fit, have, NULL, &used, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }

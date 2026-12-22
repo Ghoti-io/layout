@@ -1076,6 +1076,8 @@ typedef struct Axis {
                                    and the cyclic case of CSS Sizing 3, 5.2.1) */
   GLAY_Size available;          /* what stretch-fit sizing fits the margin box into (CSS Sizing 3, "stretch-fit size"):
                                    definite, a min-content or max-content constraint, or indefinite */
+  GLAY_Unit joined;             /* what glay__stretch_room() adds to a definite one for the keywords `stretch` and `contain`: an
+                                   automatic size and `fit-content` fit the margin box with all its margins */
   GLAY_Unit pb;                 /* the padding and border in the axis */
   GLAY_Unit margins;            /* the two margins in the axis, `auto` as zero */
   bool border_box;              /* `box-sizing: border-box` */
@@ -1091,9 +1093,31 @@ static GLAY_Unit border_of_content(const Axis * x, GLAY_Unit content) {
 }
 
 /* The stretch-fit size into `outer`: the border box whose margin box is `outer`, `auto` margins as zero (CSS Sizing 3
-   and 4: stretch fits the margin box, ignoring margin collapsing). */
+   and 4: stretch fits the margin box). */
 static GLAY_Unit stretch_fit(const Axis * x, GLAY_Unit outer) {
   return border_of_content(x, glay_unit_sub(glay_unit_sub(outer, x->margins, x->clamped), x->pb, x->clamped));
+}
+
+GLAY_Size glay__stretch_room(const GLAY_Size * room, const GMARK_CSS_Flow * flow, bool inline_axis, GLAY_Unit start, GLAY_Unit end,
+    uint8_t joined, bool * clamped) {
+  GLAY_Size out = *room;
+  const GMARK_CSS_Side s = inline_axis ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false);
+  const GMARK_CSS_Side e = inline_axis ? gmark_css_flow_inline_side(flow, true) : gmark_css_flow_block_side(flow, true);
+  if (out.kind == GLAY_SIZE_DEFINITE && (joined & (1u << s))) {
+    out.value = glay_unit_add(out.value, start, clamped);
+  }
+  if (out.kind == GLAY_SIZE_DEFINITE && (joined & (1u << e))) {
+    out.value = glay_unit_add(out.value, end, clamped);
+  }
+  return out;
+}
+
+/* What the margins on the sides in `joined` come to in the inline axis of `flow` (Axis's `joined`). */
+static GLAY_Unit joined_inline(const GMARK_CSS_Flow * flow, GLAY_Unit start, GLAY_Unit end, uint8_t joined, bool * clamped) {
+  GLAY_Size none;
+  none.kind = GLAY_SIZE_DEFINITE;
+  none.value = glay_unit_zero();
+  return glay__stretch_room(&none, flow, true, start, end, joined, clamped).value;
 }
 
 /* A length-percentage against `basis` (NULL: none), `*resolved` false when it needs one it does not have. */
@@ -1210,7 +1234,7 @@ static GLAY_Result limit_basis(Axis * x, const GLAY_SizeValue * sv, int which, L
        size here; with a preferred aspect ratio the caller reduces a preferred size to contain-fit (contain_inline()).
        CSS Sizing 4 gives `contain` as a min or max size no ratio to fit, so it is stretch there. */
     if (x->available.kind == GLAY_SIZE_DEFINITE) {
-      out->value = stretch_fit(x, x->available.value);
+      out->value = stretch_fit(x, glay_unit_add(x->available.value, x->joined, x->clamped));
       out->has = true;
     }
     return GLAY_OK;
@@ -1693,7 +1717,7 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
 }
 
 GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail, uint8_t joined,
     bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
     GLAY_Error * error) {
   GLAY_Edges padding, border;
@@ -1702,6 +1726,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   Limit lim[3];
   GLAY_Size basis;
   GLAY_Unit content, used_ms, used_me, w, lo, hi;
+  GLAY_Size block_room;
   Transfer t;
   Axis x;
   GLAY_Result r;
@@ -1715,6 +1740,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
       (r = read_axis_sizes(props, NULL, style, cb_flow, true, sv, error)) != GLAY_OK) {
     return r;
   }
+  block_room = glay__stretch_room(block_avail, cb_flow, false, bs.value, be.value, joined, clamped);
   if (fit_auto && sv[0].kind == GLAY_SV_AUTO) {
     sv[0].kind = GLAY_SV_FIT_CONTENT;
   }
@@ -1733,7 +1759,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
     t.size.has = through->kind == GLAY_SIZE_DEFINITE;
     t.size.value = through->value;
   }
-  else if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), NULL,
+  else if ((r = ratio_transfer(props, NULL, style, cb_flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), NULL,
                 x.pb, block_pb(&padding, &border, clamped), &t, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1747,7 +1773,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
     return report_needed(needs, error);
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
-      (r = contain_inline(props, NULL, style, cb_flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+      (r = contain_inline(props, NULL, style, cb_flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), x.pb,
            block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1821,7 +1847,7 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
 GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box,
     const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * block_avail, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
+    const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Size * letter_inline, GLAY_Unit available,
     const GLAY_Intrinsic * sizes, bool stretch_auto, GLAY_Unit * border_box, bool * needs, bool * clamped,
     GLAY_Error * error) {
   GLAY_Edges padding, border;
@@ -1829,6 +1855,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
   GLAY_SizeValue sv[3];
   Limit lim[3];
   GLAY_Unit zero = glay_unit_zero(), used;
+  GLAY_Size block_room;
   const GLAY_Unit * pbasis = basis_of(cb_inline);
   bool held;
   Transfer t;
@@ -1857,10 +1884,12 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
   x.available.value = available;
   x.pb = inline_pb(&padding, &border, clamped);
   x.margins = glay_unit_add(ms.value, me.value, clamped);
+  x.joined = joined_inline(flow, ms.value, me.value, joined, clamped);
+  block_room = glay__stretch_room(block_avail, flow, false, bs.value, be.value, joined, clamped);
   x.border_box = glay__border_box(props, style);
   x.sizes = sizes;
   x.clamped = clamped;
-  if ((r = ratio_transfer(props, box, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), letter_block,
+  if ((r = ratio_transfer(props, box, style, flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), letter_block,
            x.pb, block_pb(&padding, &border, clamped), &t, clamped, error)) != GLAY_OK ||
       (r = ratio_axis(&x, sv, &t, lim, error)) != GLAY_OK) {
     return r;
@@ -1870,7 +1899,7 @@ GLAY_Result glay__fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box *
     ratio_limits(&x, props, style, sv, &t, t.size.has && !held, lim);
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
-      (r = contain_inline(props, box, style, flow, block_basis, block_avail, glay_unit_add(bs.value, be.value, clamped), x.pb,
+      (r = contain_inline(props, box, style, flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), x.pb,
            block_pb(&padding, &border, clamped), &lim[0].value, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -2062,12 +2091,13 @@ typedef struct TableAxis {
   const GMARK_CSS_Computed_Style * style; /* NULL: anonymous */
   GLAY_SizeValue sv[3];
   GLAY_Unit pb_block, block_margins;
+  GLAY_Size block_room; /* what a stretch-fit block size fits the block margins into */
   Axis x;
 } TableAxis;
 
 static GLAY_Result table_axis(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_TableIntrinsic * table, TableAxis * t, bool * clamped,
-    GLAY_Error * error) {
+    const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_avail, const GLAY_TableIntrinsic * table, uint8_t joined,
+    TableAxis * t, bool * clamped, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin is, ie, bs, be;
   const GLAY_Unit * pbasis = basis_of(cb_inline);
@@ -2093,23 +2123,25 @@ static GLAY_Result table_axis(const GLAY_FlowProps * props, const GLAY_Box * box
   }
   t->x.pb = inline_pb(&padding, &border, clamped);
   t->x.margins = glay_unit_add(is.value, ie.value, clamped);
+  t->x.joined = joined_inline(flow, is.value, ie.value, joined, clamped);
   t->x.border_box = glay__border_box(props, t->style);
   t->pb_block = block_pb(&padding, &border, clamped);
   t->block_margins = glay_unit_add(bs.value, be.value, clamped);
+  t->block_room = glay__stretch_room(block_avail, flow, false, bs.value, be.value, joined, clamped);
   return GLAY_OK;
 }
 
 /* The used size in the space `t->x.available`. The keywords read the table's own max-content size; its automatic size
    counts the percentages of its columns, except as a contribution (`automatic` false; table_width.h, glay__table_sum()). */
 static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_Size * block_basis, const GLAY_Size * block_avail, const GLAY_TableIntrinsic * table, bool automatic, TableAxis * t,
-    GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+    const GLAY_Size * block_basis, const GLAY_TableIntrinsic * table, bool automatic, TableAxis * t, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error) {
   Limit lim[3];
   Transfer through;
   GLAY_Unit used;
   GLAY_Result r;
   memset(&through, 0, sizeof through);
-  if ((t->style && (r = ratio_transfer(props, box, t->style, flow, block_basis, block_avail, t->block_margins, NULL, t->x.pb,
+  if ((t->style && (r = ratio_transfer(props, box, t->style, flow, block_basis, &t->block_room, t->block_margins, NULL, t->x.pb,
                         t->pb_block, &through, clamped, error)) != GLAY_OK) ||
       (r = ratio_axis(&t->x, t->sv, &through, lim, error)) != GLAY_OK) {
     return r;
@@ -2119,7 +2151,7 @@ static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box
     ratio_limits(&t->x, props, t->style, t->sv, &through, false, lim);
   }
   if (lim[0].has && t->sv[0].kind == GLAY_SV_CONTAIN && t->x.available.kind == GLAY_SIZE_DEFINITE &&
-      (r = contain_inline(props, box, t->style, flow, block_basis, block_avail, t->block_margins, t->x.pb, t->pb_block,
+      (r = contain_inline(props, box, t->style, flow, block_basis, &t->block_room, t->block_margins, t->x.pb, t->pb_block,
            &lim[0].value, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -2142,10 +2174,10 @@ static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box
 
 GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * cb_inline, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
-    GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
+    uint8_t joined, GLAY_Unit available, bool stretch, const GLAY_TableIntrinsic * table, GLAY_Unit * border_box, bool * clamped,
     GLAY_Error * error) {
   TableAxis t;
-  GLAY_Result r = table_axis(props, box, flow, cb_inline, basis, table, &t, clamped, error);
+  GLAY_Result r = table_axis(props, box, flow, cb_inline, basis, block_avail, table, joined, &t, clamped, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -2154,7 +2186,7 @@ GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box
   }
   t.x.available.kind = GLAY_SIZE_DEFINITE;
   t.x.available.value = available;
-  return table_size(props, box, flow, block_basis, block_avail, table, true, &t, border_box, clamped, error);
+  return table_size(props, box, flow, block_basis, table, true, &t, border_box, clamped, error);
 }
 
 GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
@@ -2162,10 +2194,11 @@ GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Bo
     bool * clamped, GLAY_Error * error) {
   TableAxis t;
   GLAY_Unit v[2];
-  GLAY_Result r = table_axis(props, box, flow, basis, basis, table, &t, clamped, error);
+  const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Result r = table_axis(props, box, flow, basis, basis, &indefinite, table, 0, &t, clamped, error);
   for (int c = 0; r == GLAY_OK && c < 2; c++) {
     t.x.available.kind = c == 0 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
-    r = table_size(props, box, flow, block_basis, NULL, table, false, &t, &v[c], clamped, error);
+    r = table_size(props, box, flow, block_basis, table, false, &t, &v[c], clamped, error);
   }
   if (r == GLAY_OK) {
     out->min_content = glay_unit_add(v[0], t.x.margins, clamped);

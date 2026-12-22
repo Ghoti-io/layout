@@ -3894,7 +3894,16 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
   Its room in the block axis is the containing block's: an anonymous block box
   passes on its own, and a body that fills the viewport in quirks mode offers
   the filled height, which stays `auto` to a percentage. A definite one goes
-  through a preferred aspect ratio as a length does.
+  through a preferred aspect ratio as a length does. The block-start margin of
+  an in-flow block-level box counts as zero there where the containing block has
+  no block-start border or padding and is not an independent formatting context,
+  and the block-end one likewise (CSS Sizing 3, "Stretch-fit Sizing": it stands
+  for collapsing with the parent's margin, whether or not the margins do). The
+  parent says so in the constraint space, by the physical side
+  (`stretch_joined`), so that it holds for a child of any writing mode: an
+  orthogonal one's `stretch` in that axis is its inline size. Its automatic size
+  and `fit-content` keep both margins, and so does `stretch(L)`, which ignores
+  margin collapsing (CSS Sizing 4).
   Under a min-content or max-content constraint, which is how a contribution
   is found, `stretch` is the property's initial value. A preferred size is
   clamped by the max and then the min, which wins, and every one of them may be
@@ -3913,7 +3922,7 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
   report admits the new space (§4). A measure reads the flow always; the
   containing block's inline size only through the box's own padding
   percentages; the block-axis basis it derives its children's spaces from; the
-  available block size when it stretches; the environment where an orthogonal
+  available block size, and which margins count as zero, when it stretches; the environment where an orthogonal
   flow fell back on the initial containing block, its own or a descendant's;
   and the space's scrollport where such a fallback read it (a scroll container
   hands its children its own, which is of its style alone). A measure asked by
@@ -3924,7 +3933,7 @@ axis, as border-box sizes, for a containing block whose flow is the space's.
 Where the two pinned browsers disagree, the corpus's rulings take the text.
 Firefox ignores the intrinsic keywords in `min-height` and `max-height`
 (`sizing-block-axis-keywords`), treats `height: stretch` as `auto`
-(`sizing-stretch`), ignores `stretch` in `min-width` and `max-width`
+(`sizing-stretch`, `sizing-stretch-block-margins`), ignores `stretch` in `min-width` and `max-width`
 (`sizing-min-max-stretch`), and counts an indent on the first line only, and
 on no line under `hanging`, in a min-content size
 (`sizing-text-indent-each-line`). Its min-content size of a paragraph whose

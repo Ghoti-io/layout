@@ -460,6 +460,12 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).
   GLAY_MathStretch math_stretch;     ///< What an operator is to be stretched to (zeroed: nothing).
   GLAY_FloatState float_state;       ///< With `bfc_offset`: how the box settles it.
+  /**
+   * The physical sides on which stretch-fit sizing counts the box's margin as zero, a bit `1 << GMARK_CSS_Side` each: the
+   * block-start and block-end sides of `flow` where the margin could collapse with the parent's (CSS Sizing 3, "Stretch-fit
+   * Sizing"). Zero for none.
+   */
+  uint8_t stretch_joined;
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -501,6 +507,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_CELL_BORDERS,         ///< Compared for equality, every member.
   GLAY_FIELD_LINE_GRID,            ///< Compared for equality, every member.
   GLAY_FIELD_MATH_STRETCH,         ///< Compared for equality, every member.
+  GLAY_FIELD_STRETCH_JOINED,       ///< Compared for equality.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 
