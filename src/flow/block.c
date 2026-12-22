@@ -713,7 +713,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->cell_length = space->cell_length;
   }
   if (data->anonymous || data->embedded ||
-      (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_CONTENT) ||
+      (l->flex_item && !measuring && (space->flex_block == GLAY_FLEX_BLOCK_CONTENT || space->flex_block == GLAY_FLEX_BLOCK_LEAST)) ||
       (l->cell && !measuring && l->orthogonal && space->fixed_inline.kind != GLAY_SIZE_DEFINITE)) {
     /* So does a cell across its table's inline axis that is asked how wide its content is (table.c, try_across()): its table
        reads its sizes along that axis itself. A flex item asked for its content's block size (CSS Flexbox 1, 9.2: its own sizes and its min and max are
@@ -900,7 +900,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->min_block_content = l->max_block_content = false;
   }
   if (l->flex_item && !(data->wrapper && cross_block(data, box, l)) && (!measuring || space->flex_block == GLAY_FLEX_BLOCK_NONE) && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
-      imposed->kind == GLAY_SIZE_DEFINITE) {
+      space->flex_block != GLAY_FLEX_BLOCK_LEAST && imposed->kind == GLAY_SIZE_DEFINITE) {
     /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). A
        measure has one for a row item about to be stretched, and its content's percentages resolve against it. (A table's wrapper is as
        high as its captions and its grid, which fills what they leave, and lower where rows collapse; its main size
@@ -981,6 +981,11 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
          its content's heights have no basis. */
       l->child_percent_block.kind = GLAY_SIZE_INDEFINITE;
       l->child_percent_block.value = glay_unit_zero();
+    }
+    if (l->cell && !measuring && space->flex_block == GLAY_FLEX_BLOCK_LEAST && space->percent_block.kind == GLAY_SIZE_DEFINITE) {
+      /* A cell that breaks: its children's percentages are of all its height, as where it does not. */
+      l->child_percent_block.kind = GLAY_SIZE_DEFINITE;
+      l->child_percent_block.value = glay_unit_max_of(glay_unit_sub(space->percent_block.value, pb_block, &l->clamped), glay_unit_zero());
     }
     if (l->fill) {
       /* §3.6 and §3.7, step 1 and 2: the containing block's block size (the initial containing block's for the html
@@ -1825,7 +1830,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     const GLAY_ConstraintSpace * space = glay_step_space(step);
     const GLAY_Size * extent = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
     if (extent->kind == GLAY_SIZE_DEFINITE) {
-      block_size = extent->value;
+      block_size = space->flex_block == GLAY_FLEX_BLOCK_LEAST ? glay_unit_max_of(block_size, extent->value) : extent->value;
     }
   }
   size.block_size = block_size;

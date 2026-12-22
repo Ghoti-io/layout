@@ -6855,10 +6855,10 @@ a box broke is in its token and its result (§5). A box is laid out up to the
 break and resumed after it from the token; nothing is laid out whole and cut
 afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
-block box's. Block containers break, of block-level boxes and of lines. Every
+block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
 until it is built (§9): floats and positioned boxes, fieldsets, flex and grid
-containers, tables. No entry of the library makes a fragmentainer yet.
+containers, and of tables what is named below. No entry of the library makes a fragmentainer yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
 that has `before` and an empty fragment. Its parent breaks before it if a sibling
@@ -6964,6 +6964,36 @@ from their first.
 *Refused by name:* `text-fit` in lines that break, floats and positioned boxes.
 Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
 say (§18): until then every page break ends a page and no spread.
+
+**Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
+columns, how tall its rows are and where its baselines are, and decides no break. If the
+table has no room, its rows are then placed one by one. One that fits is placed from what
+was found. The cells of one that does not are asked to break, each in the fragmentainer
+from the row's place on. So a cell is laid out twice at most in a fragmentainer, or three
+times where its row turns out taller there than it is. What was found is kept in the
+break token as its record, which all of the table's fragments share: n rows cost n, and
+each fragmentainer costs what is in it.
+
+*A row that breaks* takes all the room there is, in each of its cells, and what is left of
+it is the larger of what is left of its height and what its cells still need. A cell whose
+content is all laid out goes on empty beside the others (its token is `finished`). The
+content of a cell that breaks is at the cell's top whatever `vertical-align` says, as in
+both pinned browsers, but the height its row has from moving it to a baseline stays.
+Percentages in it are of the cell's height in all its fragments.
+
+*A row that moves.* Where one of its cells can place nothing in the room there is, the row
+begins in the next fragmentainer, if anything precedes it. So does one with a cell that no
+break divides: one that cuts or scrolls its overflow in a column, or has another writing
+mode. With nothing before it, such a cell overflows the row's first fragment and is in no
+other. The points a table offers for going back are those before its rows. One in a cell is
+not offered, since it would have to name a place in every cell of the row.
+
+*Edges.* `border-spacing` before a break stays, and is not repeated after it. After the last
+row it ends where the fragmentainer does. The table's end border and padding are not
+divided: the last row moves with them if it can, and otherwise they go on alone.
+
+*Refused by name:* cells that span rows, repeated headers and footers, collapsed borders,
+forced breaks, positioned boxes, and content that overflows its cell across a break.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that

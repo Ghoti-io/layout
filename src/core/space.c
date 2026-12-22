@@ -222,7 +222,7 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     fail(error, GLAY_ERR_INVALID, "A baseline shim is negative", "baseline_shim");
     return GLAY_ERR_INVALID;
   }
-  if (space->flex_block > GLAY_FLEX_BLOCK_STRETCH) {
+  if (space->flex_block > GLAY_FLEX_BLOCK_LEAST) {
     fail(error, GLAY_ERR_INVALID, "A flex block mode is unknown", "flex_block");
     return GLAY_ERR_INVALID;
   }

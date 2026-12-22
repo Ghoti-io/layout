@@ -515,7 +515,7 @@ void glay__table_wrap_narrow(BlockLocal * l, GLAY_Unit size);
 /** The first child to lay out, or the one after the current: the captions above the grid, the grid, those below it. */
 void glay__table_wrap_next(GLAY_ModeStep * step, BlockLocal * l, bool first);
 /** Ask for the grid's layout, or for its sizes. */
-void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring);
+GLAY_Result glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error);
 /** Take what the grid read into what the wrapper did: `into` is of the wrapper's space. */
 GLAY_Result glay__table_wrap_keep(BlockLocal * l, const GLAY_Dependencies * deps, GLAY_Error * error);
 void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Dependencies * into);
@@ -765,6 +765,8 @@ GLAY_Result glay__block_columns_find(const GLAY_BlockModeData * data, GLAY_ModeS
 
 /** The fragmentainer for the lines of `l`, a box that holds some, in BlockBreak::lines; false: they are all laid. */
 bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l);
+/** Whether a break is forced somewhere in `box`, in whatever kind of fragmentainer, by what is not in a monolithic box in it. */
+bool glay__block_break_forces(const BlockLocal * l, const GLAY_Box * box);
 /** And for the floats in them. */
 void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
 /** What it takes that the floats before `floats->placed` are in it, and the others not. */

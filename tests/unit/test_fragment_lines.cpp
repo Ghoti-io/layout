@@ -661,7 +661,7 @@ TEST(FragmentLines, WhatBelongsToTheFirstOrTheLastLine) {
 
 // `text-align` by a character moves the lines of a cell, which is not broken: its table is laid whole, after a break as without one. Where
 // a caller lays the cell itself in fragmentainers, one that fits is right, and one that breaks is refused.
-TEST(FragmentLines, ACellAlignedByACharacterIsNotBroken) {
+TEST(FragmentLines, LinesAlignedByACharacter) {
   auto places = [](const Broken & b, size_t from, size_t n) {
     std::string out;
     const std::vector<Line> all = lines_of(b);
@@ -699,9 +699,17 @@ TEST(FragmentLines, ACellAlignedByACharacterIsNotBroken) {
   Rooms right = none;
   right.axis = -1;
   EXPECT_NE(places(laid(fits, none), 0, 3), places(laid(fits, right), 0, 3)); // (the axis moves them)
-  const Broken b = lay(breaks, open);
-  ASSERT_FALSE(b.refused.empty());
-  EXPECT_EQ(b.refused[0], "fragmentation of a table 7.B7");
+  // A cell that breaks has its lines where the whole one has them, also those laid again to end at the break.
+  Rooms low = open;
+  low.high = [](size_t) { return 70 * 64; };
+  const Broken b = laid(breaks, low), whole = laid(breaks, none);
+  EXPECT_GE(b.pieces.size(), 3u);
+  const std::vector<Line> l = lines_of(b), w = lines_of(whole);
+  ASSERT_EQ(l.size(), 8u);
+  ASSERT_EQ(w.size(), 8u);
+  for (size_t i = 0; i < 8; i++) {
+    EXPECT_EQ(trimmed(l[i].text) + l[i].runs, trimmed(w[i].text) + w[i].runs) << i;
+  }
 }
 
 // "Avoid breaks between lines alongside an initial letter" (CSS Inline 3, "Interaction with Fragmentation").

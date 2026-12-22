@@ -522,8 +522,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     return r;
   }
   if (glay__table_wrap_grid(l)) {
-    glay__table_wrap_ask(step, l, false);
-    return GLAY_OK;
+    return glay__table_wrap_ask(step, l, false, error);
   }
   if (glay_box_anonymous(l->child) && !table) {
     /* An anonymous block box (CSS 2 §9.2.1.1) has no margins, border or padding of its own, and an `auto` width: it

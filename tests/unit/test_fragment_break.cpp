@@ -1441,12 +1441,8 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
       {"<div id=a style=\"text-fit:grow\">a<br>a<br>a<br>a<br>a<br>a</div>", "text-fit in lines that break 7.B4"},
       {"<div id=a style=\"display:flex;height:150px\"></div>", "fragmentation of a flex container 7.B5"},
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
-      {"<table id=a style=\"height:150px\"><td>", "fragmentation of a table 7.B7"},
-      {"<table id=a style=\"height:150px;overflow:auto\"><td>", "fragmentation of a table 7.B7"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
-      {"<table id=a><caption><div class=m style=\"height:80px\"></div><div class=m style=\"height:80px\"></div></caption><td>",
-          "fragmentation of a table 7.B7"},
       {"<fieldset id=a style=\"height:150px\"></fieldset>", "fragmentation of a fieldset 7.B4"},
       // (With a clamp point past the end of the fragmentainer, trimmed or not: a break and a clamp point do not meet in one box.)
       {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",

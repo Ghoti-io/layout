@@ -4494,6 +4494,20 @@ static GLAY_Result trim_last(const Trim * tr, const Laid * laid, const Para * ep
   return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
 }
 
+/* In a cell whose column aligns a character, move the lines there are to the column's axis: they are laid once more with what is found. */
+static GLAY_Result align_characters(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, Para * p, Para * first, Room * room,
+    double top, Laid * laid, bool * clamped, GLAY_Error * error) {
+  if (!env->character_axis.active) {
+    return GLAY_OK;
+  }
+  const GLAY_Result r = glay__inline_character_shifts(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), flow, laid, room, clamped, error);
+  if (r != GLAY_OK || !room->shift_count) {
+    return r;
+  }
+  glay__inline_unlay(laid);
+  return glay__inline_lay_paragraphs(p, first, room, top, laid, error);
+}
+
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
     const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats,
@@ -4634,20 +4648,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       }
     }
   }
-  /* Before a break is chosen: a line gives up no more than is left on it, so it ends where it did, and what is found for one that then
-     goes on is not asked for. (A table's cells are not broken: a cell that is, laid out in fragmentainers by the caller, is refused.
-     Lines laid only after this have no shift yet.) */
-  if (env->character_axis.active) {
-    const GMARK_CSS_Computed_Style * own = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-    if ((r = glay__inline_character_shifts(env, own, flow, &laid, &room, clamped, error)) != GLAY_OK) {
-      goto done;
-    }
-    if (room.shift_count) {
-      glay__inline_unlay(&laid);
-      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
-        goto done;
-      }
-    }
+  /* Before a break is chosen: a line gives up no more than is left on it, so it ends where it did. */
+  if ((r = align_characters(env, box, flow, &p, first, &room, shift + pre_height, &laid, clamped, error)) != GLAY_OK) {
+    goto done;
   }
   if (breaks) {
     for (bool again = true;;) {
@@ -4674,7 +4677,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         break;
       }
       glay__inline_unlay(&laid);
-      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
+      glay__inline_character_free(env->a, &room); /* (what was found is for the lines there were) */
+      if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK ||
+          (r = align_characters(env, box, flow, &p, first, &room, shift + pre_height, &laid, clamped, error)) != GLAY_OK) {
         goto done;
       }
     }

@@ -136,34 +136,40 @@ typedef struct Unbuilt {
   const char * feature, * step;
 } Unbuilt;
 
+bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
+  GLAY_Containment contain;
+  if (glay__box_replaced(box) || (style && !pages && cuts_or_scrolls(props, box, style))) {
+    return true;
+  }
+  if (style) {
+    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+    glay__containment_read(props, style, &contain);
+    /* (Size containment "has no effect" on an internal table box: CSS Containment 2, 3.1.) */
+    return (contain.size && glay__box_table(box)->part != GLAY_TABLE_BOX_CELL) || glay__box_skip(box)->skipping ||
+        gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(in, true) || flow.writing_mode != in->writing_mode;
+  }
+  return false;
+}
+
 static Kind kind_of(const BlockLocal * l, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_Mode * mode = glay_box_mode(box);
   const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
   const GLAY_FlowProps * props = l->data->props;
   const GLAY_BlockModeData * data;
-  GLAY_Containment contain;
-  if (glay__box_replaced(box) || (style && !l->brk.pages && cuts_or_scrolls(props, box, style))) {
+  if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
+    return BREAKS; /* (where its wrapper does, which has the same style) */
+  }
+  if (glay__break_never(props, &l->flow, l->brk.pages, box)) {
     return WHOLE;
   }
-  if (style) {
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
-    glay__containment_read(props, style, &contain);
-    if (contain.size || glay__box_skip(box)->skipping ||
-        gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(&l->flow, true) || flow.writing_mode != l->flow.writing_mode) {
-      return WHOLE;
-    }
-  }
-  if (!mode || mode->step != glay__block_step || ((const GLAY_BlockModeData *)mode->ctx)->wrapper) {
+  if (!mode || (mode->step != glay__block_step && !glay__table_wrapper(box))) {
     *why = (Unbuilt){"fragmentation of a table", "7.B7"};
     return LATER;
   }
   data = (const GLAY_BlockModeData *)mode->ctx;
   if (data->math) {
     return WHOLE;
-  }
-  if (glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) { /* (only one that the caller lays out: a table is asked first) */
-    *why = (Unbuilt){"fragmentation of a table", "7.B7"};
-    return LATER;
   }
   if (data->grid) {
     *why = (Unbuilt){"fragmentation of a grid container", "7.B6"};
@@ -873,7 +879,7 @@ void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats) {
 }
 
 /* Whether a break is forced somewhere in `box`, in whatever kind of fragmentainer, by what is not in a monolithic box in it. */
-static bool forces_inside(const BlockLocal * l, const GLAY_Box * box) {
+bool glay__block_break_forces(const BlockLocal * l, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
   Unbuilt why;
   while (k) {
@@ -906,7 +912,7 @@ GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFlo
       b->tallest_float = glay_unit_max_of(b->tallest_float, high);
     }
     if (glay__break_wish(l->data->props, glay__block_style_of(f->box), false).force || glay__break_wish(l->data->props, glay__block_style_of(f->box), true).force ||
-        (!whole && (i == floats->placed || glay_unit_cmp(high, b->lines.full) > 0 || forces_inside(l, f->box)))) {
+        (!whole && (i == floats->placed || glay_unit_cmp(high, b->lines.full) > 0 || glay__block_break_forces(l, f->box)))) {
       /* It breaks inside, or beside it ("User agents should also apply these properties to floated boxes": 3.1). */
       if ((r = glay__block_break_refuse(l, f->box, error)) != GLAY_OK) {
         return r;
@@ -1049,7 +1055,8 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (kind_of(l, l->box, &why) == LATER && (r = glay__block_refusal_add(l->allocator, l, l->box, why.feature, why.step, error)) != GLAY_OK) {
     return r;
   }
-  if (l->align != GLAY_ALIGN_NORMAL && (r = glay__block_refusal_add(l->allocator, l, l->box, "align-content of a box that breaks", "7.B4", error)) != GLAY_OK) {
+  /* (The content of a cell that breaks is at its top, whatever its `vertical-align`: both browsers.) */
+  if (!l->cell && l->align != GLAY_ALIGN_NORMAL && (r = glay__block_refusal_add(l->allocator, l, l->box, "align-content of a box that breaks", "7.B4", error)) != GLAY_OK) {
     return r;
   }
   if ((l->inline_bar || l->block_bar) &&
