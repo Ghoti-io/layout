@@ -61,14 +61,14 @@ bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   return v && !glay__is_keyword(v, "none");
 }
 
-GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, GLAY_Error * error) {
+GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, bool * clamped,
+    GLAY_Error * error) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->line_height_step);
   GLAY_LengthKind kind;
   GLAY_Unit step;
-  bool clamped = false;
   GLAY_Result r;
   *out = 0;
-  if (!v || (r = glay_length_resolve(v, NULL, glay__used_zoom(style), &step, &kind, &clamped, error)) == GLAY_OK) {
+  if (!v || (r = glay_length_resolve(v, NULL, glay__used_zoom(style), &step, &kind, clamped, error)) == GLAY_OK) {
     *out = v && kind == GLAY_LENGTH_RESOLVED && glay_unit_cmp(step, glay_unit_zero()) > 0 ? glay_unit_to_px(step) : 0;
     r = GLAY_OK;
   }

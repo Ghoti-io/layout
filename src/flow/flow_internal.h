@@ -209,7 +209,8 @@ int64_t glay__rhythm_round(int64_t size, int64_t step, GLAY_StepRound round);
 bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** `line-height-step`, in px; 0 for none. */
-GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, GLAY_Error * error);
+GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, bool * clamped,
+    GLAY_Error * error);
 
 /** The block step sizing of `box`. */
 GLAY_Result glay__rhythm_read(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * out, bool * clamped,
