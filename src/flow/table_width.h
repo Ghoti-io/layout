@@ -25,11 +25,18 @@
  * is shared out. It is CSS Tables 3, "Computing table measures" to "Distributing excess width to columns", on the slots
  * of table_grid.h and on measures the box code took; nothing here sees a box or runs layout.
  *
+ * It departs from the text where the browsers agree on something else:
+ *
+ * - the `width` of a column box is no minimum: it counts for the column's max-content width, and constrains it. In fixed
+ *   mode it is the column's width all the same;
+ * - a percentage makes a table of `width: auto` wider (glay__table_sum());
+ * - in fixed mode the padding and borders of a cell are added to its percentage, where `box-sizing` is `content-box`.
+ *
  * A table in auto mode is laid out by
  *
  * 1. glay__table_measure(): the min-content, max-content and intrinsic percentage width of each column;
  * 2. glay__table_sum(): the same of all of them together, which with the spacing, borders and padding are the table's
- *    GRIDMIN and GRIDMAX, and so its own min-content and max-content contributions;
+ *    GRIDMIN and GRIDMAX: once as its own min-content and max-content contributions, and once for its `width: auto`;
  * 3. glay__table_used_width();
  * 4. glay__table_distribute() of that width without the spacing, borders and padding: the used widths;
  * 5. glay__table_place(), which leaves collapsed columns out, and glay__table_extent() of each cell, column and group.
@@ -78,6 +85,10 @@ typedef uint64_t GLAY_TablePercent;
 /** A percentage as it is written (50 for `50%`): to the nearest, at least 0, and at most a million percent. */
 GLAY_TablePercent glay__table_percent(double percentage);
 
+/** A percentage of a length of at least 0, in raw layout units, floored. A percentage is rounded, so what is just short of
+    a whole unit is one. */
+int64_t glay__table_percent_of(GLAY_TablePercent percent, int64_t of);
+
 typedef enum GLAY_TableSizeKind {
   GLAY_TABLE_SIZE_AUTO,
   GLAY_TABLE_SIZE_LENGTH,
@@ -96,6 +107,7 @@ typedef struct GLAY_TableSize {
 /** A cell. In fixed mode the contents are not read. */
 typedef struct GLAY_TableCellWidth {
   GLAY_TableSize size;
+  bool border_box; ///< `box-sizing: border-box`. Only read beside a percentage in fixed mode.
   GLAY_Unit min_content, max_content; ///< Of the content box.
   GLAY_Unit offsets; ///< Its padding and borders, start and end together.
 } GLAY_TableCellWidth;
@@ -116,6 +128,7 @@ typedef struct GLAY_TableWidthInput {
 /** What a column asks for. */
 typedef struct GLAY_TableColumnMeasure {
   GLAY_Unit min, max;        ///< min <= max. In fixed mode both are the column's length.
+  GLAY_Unit offsets;         ///< In fixed mode, the padding and borders of the cell its percentage is from.
   GLAY_TablePercent percent; ///< The intrinsic percentage width; all of them together are at most 100%.
   bool constrained;          ///< Its width is a length ("constrainedness"). In fixed mode, or a percentage of 0.
   bool originates;           ///< Some cell originates in it.
@@ -141,19 +154,30 @@ GLAY_Result glay__table_measure(const GLAY_Allocator * allocator, const GLAY_Tab
 /**
  * The same in fixed mode, from the column boxes and the first row (CSS 2 17.5.2.1): a column box that is not `auto`
  * sets the width, else the cell of the first row does, and one that spans several columns is divided equally among them.
- * "Cells ignore their border and padding size if their width is a percentage" (CSS Tables 3).
+ *
+ * "Cells ignore their border and padding size if their width is a percentage" (CSS Tables 3) is only so for a cell that
+ * spans several columns, on which the browsers differ. One of a single column has them beside its percentage.
  */
 void glay__table_measure_fixed(const GLAY_TableWidthInput * in, GLAY_TableColumnMeasure * out);
+
+/** Whether a column box has a width that keeps its columns (GLAY_TableColumn::sized). */
+bool glay__table_column_sized(const GLAY_TableColumnWidth * box);
 
 /** All columns together, without spacing. */
 typedef struct GLAY_TableSum {
   GLAY_Unit min, max;
-  /** The least width, `max` at least, at which every column has its max-content width once the percentages are taken of
-      it; glay_unit_max() when there is none. CSS Tables 3 makes GRIDMAX of `max`; browsers make it of this. */
-  GLAY_Unit percent_max;
 } GLAY_TableSum;
 
-GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t count);
+/**
+ * GRIDMIN and GRIDMAX. With `percentages`, `max` is the least width at which every column has its max-content width once
+ * the percentages are taken of it, and glay_unit_max() when there is none: what the browsers give a table whose own
+ * `width` is `auto`, be it in flow, a float, absolutely positioned, inline or a grid item.
+ *
+ * Without, `max` is the sum of the text. The browsers take that one for `width: max-content` and `min-content` and for a
+ * flex item. They differ over `fit-content`, `min-width` and `max-width: max-content`, and what the table contributes to
+ * the size of a box around it; there the text decides, and that is this one too.
+ */
+GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t count, bool percentages);
 
 /** The widths a table's own width comes from, all of the same box (its border box, say). */
 typedef struct GLAY_TableUsedWidth {
@@ -174,6 +198,9 @@ GLAY_Unit glay__table_used_width(const GLAY_TableUsedWidth * in);
  * "Distribution algorithm": the used widths of the columns for an assignable width, in fixed mode by the rules of that
  * mode. They add up to `assignable`, or to the columns' minimums where that is more. An edge between two columns that
  * falls inside a layout unit is floored to it.
+ *
+ * In fixed mode GLAY_TableColumnMeasure::offsets are no part of the minimums, as in the browsers. Each is set aside
+ * before the percentages are resolved, and they share what the lengths leave where that is less than they are.
  */
 void glay__table_distribute(const GLAY_TableColumnMeasure * columns, size_t count, GLAY_Unit assignable, bool fixed,
     GLAY_Unit * widths);

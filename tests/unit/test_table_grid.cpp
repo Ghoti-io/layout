@@ -72,7 +72,7 @@ using Row = std::vector<GLAY_TableSpan>;
 struct Source {
   std::vector<std::vector<Row>> groups;
   std::vector<GLAY_TableColumn> columns;
-  GLAY_TableMerge merge = GLAY_TABLE_MERGE_SAME_CELLS;
+  bool fixed = false;
   uint64_t max_cells = 1u << 22, max_span = 65534;
 };
 
@@ -98,7 +98,7 @@ struct Formed {
     in.row_count = rows.size();
     in.cells = cells.data();
     in.cell_count = cells.size();
-    in.merge = s.merge;
+    in.fixed = s.fixed;
     in.max_cells = s.max_cells;
     in.max_span = s.max_span;
     result = glay__table_grid(a, &in, &g, &steps, &error);
@@ -157,7 +157,7 @@ TEST(TableGrid, ACellEndsWithItsGroup) {
 
 // Spans of 0 and absent spans count as 1 for columns (HTML: "or returned zero ... let colspan be 1").
 TEST(TableGrid, AZeroColspanIsOne) {
-  Formed t({{{{{0, 1}, k1}}}, {{0, false}, {2, false}}});
+  Formed t({{{{{0, 1}, k1}}}, {{0, true}, {2, true}}});
   ASSERT_EQ(t.result, GLAY_OK);
   EXPECT_EQ(t.at(0), "0,0 1x1");
   EXPECT_EQ(t.at(1), "0,1 1x1");
@@ -181,7 +181,7 @@ TEST(TableGrid, EmptyRowsStay) {
 }
 
 TEST(TableGrid, NothingAtAll) {
-  Formed none({{}, {}}), columns({{}, {{2, false}}}), row({{{{}}}, {}});
+  Formed none({{}, {}}), columns({{}, {{2, true}}}), row({{{{}}}, {}});
   ASSERT_EQ(none.result, GLAY_OK);
   EXPECT_EQ(none.g.rows + none.g.columns, 0u);
   ASSERT_EQ(columns.result, GLAY_OK);
@@ -192,63 +192,60 @@ TEST(TableGrid, NothingAtAll) {
   EXPECT_EQ(row.g.columns, 0u);
 }
 
-// CSS Tables 3, "Track merging": "there is no table-column/table-row box defining the said track explicitly, and both the
-// said track and the previous one are spanned by the exact same set of cells".
-TEST(TableGrid, ColumnsNothingTellsApartAreMerged) {
+// Not CSS Tables 3's "Track merging", but what both browsers do: a column stays when some cell originates in it. Probes
+// g1, g2, g5, g8, g9 and m5 t89: tables with a spacing of 10, whose width shows the columns.
+TEST(TableGrid, ColumnsNoCellOriginatesInAreMerged) {
   Source s{{{{{10, 1}, k1}, {{10, 1}, k1}}}, {}};
   Formed a(s);
   ASSERT_EQ(a.result, GLAY_OK);
   EXPECT_EQ(a.g.columns, 2u); // the table of css-tables/column-track-merging.html: 180px with 20px of spacing
   EXPECT_EQ(a.at(0), "0,0 1x1");
   EXPECT_EQ(a.at(3), "1,1 1x1");
-  // "For tables in fixed mode ... every column is preserved."
-  s.merge = GLAY_TABLE_MERGE_NONE;
+  Source over{{{{{3, 1}}, {k1}}}, {}};
+  Formed one(over); // g8: 70px, where the text has two columns and 80px
+  EXPECT_EQ(one.g.columns, 1u);
+  EXPECT_EQ(one.at(0), "0,0 1x1");
+  over.groups[0][1].push_back(k1);
+  Formed two(over); // g9
+  EXPECT_EQ(two.g.columns, 2u);
+  EXPECT_EQ(two.at(0), "0,0 1x2");
+  Formed t({{{{{5, 1}}, {k1}, {{3, 1}, k1}}}, {}});
+  ASSERT_EQ(t.result, GLAY_OK);
+  EXPECT_EQ(t.g.columns, 2u); // 0 to 2, and 3 and 4
+  EXPECT_EQ(t.at(0), "0,0 1x2");
+  EXPECT_EQ(t.at(2), "2,0 1x1");
+  EXPECT_EQ(t.at(3), "2,1 1x1");
+}
+
+// "For tables in fixed mode ... every column is preserved." Probes g15, m5 t92 to t95.
+TEST(TableGrid, NoColumnIsMergedInFixedMode) {
+  Source s{{{{{10, 1}, k1}, {{10, 1}, k1}}}, {{12, false}}};
+  s.fixed = true;
   Formed f(s);
   ASSERT_EQ(f.result, GLAY_OK);
-  EXPECT_EQ(f.g.columns, 11u);
+  EXPECT_EQ(f.g.columns, 12u);
   EXPECT_EQ(f.at(1), "0,10 1x1");
   EXPECT_EQ(f.at(0), "0,0 1x10");
 }
 
-// A cell that begins or ends inside a span keeps the columns on both sides apart.
-TEST(TableGrid, AColumnIsKeptWhereACellBeginsOrEnds) {
-  Formed t({{{{{5, 1}}, {k1}, {{3, 1}, k1}}}, {}});
-  ASSERT_EQ(t.result, GLAY_OK);
-  // Columns 0 | 1 2 | 3 | 4.
-  EXPECT_EQ(t.g.columns, 4u);
-  EXPECT_EQ(t.at(0), "0,0 1x4");
-  EXPECT_EQ(t.at(2), "2,0 1x2");
-  EXPECT_EQ(t.at(3), "2,2 1x1");
-}
-
-// What both browsers do (measured): `colspan=3` over a cell of 1, and over two cells of 1.
-TEST(TableGrid, AColumnNoCellBeginsInMayBeMerged) {
-  Source s{{{{{3, 1}}, {k1}}}, {}};
-  EXPECT_EQ(Formed(s).g.columns, 2u);
-  s.merge = GLAY_TABLE_MERGE_NO_ORIGIN;
-  Formed one(s);
-  EXPECT_EQ(one.g.columns, 1u);
-  EXPECT_EQ(one.at(0), "0,0 1x1");
-  s.groups[0][1].push_back(k1);
-  Formed two(s);
-  EXPECT_EQ(two.g.columns, 2u);
-  EXPECT_EQ(two.at(0), "0,0 1x2");
-}
-
-// A column a box defines is merged only where the caller says so; one no box defines is merged into it.
+// A column box keeps its columns when it has a width, and no cell need be there: probes g1 to g7 and m5 t1 to t70 (`col`
+// of 30px and 20% kept, of 0px, 0%, `auto` and `calc()` merged, in both browsers), and m5 t88 with a span of 3. One no
+// box defines is merged into it.
 TEST(TableGrid, ColumnsOfColumnBoxes) {
-  Formed kept({{{{{4, 1}}}}, {{1, false}, {2, false}}});
+  Formed kept({{{{{4, 1}}}}, {{1, true}, {2, true}}});
   ASSERT_EQ(kept.result, GLAY_OK);
   EXPECT_EQ(kept.g.columns, 3u);
   EXPECT_EQ(kept.at(0), "0,0 1x3");
   EXPECT_EQ(kept.g.column_box[2], 1u);
-  Formed merged({{{{k1}}}, {{3, true}, {1, false}, {2, true}}});
+  Formed merged({{{{k1}}}, {{3, false}, {1, true}, {2, false}}});
   ASSERT_EQ(merged.result, GLAY_OK);
-  // The first by the cell, the two others of its box together, the box that does not merge with what follows it.
-  EXPECT_EQ(merged.g.columns, 3u);
+  // The first by the cell, the two others of its box with it, and those of the last with the box that has a width.
+  EXPECT_EQ(merged.g.columns, 2u);
   EXPECT_EQ(merged.g.column_box[0], 0u);
-  EXPECT_EQ(merged.g.column_box[1], 0u);
-  EXPECT_EQ(merged.g.column_box[2], 1u);
+  EXPECT_EQ(merged.g.column_box[1], 1u);
+  Formed later({{{{k1, k1}}}, {{1, false}, {1, false}, {1, false}, {1, true}}}); // g4
+  EXPECT_EQ(later.g.columns, 3u);
+  EXPECT_EQ(later.g.column_box[2], 3u);
 }
 
 TEST(TableGrid, ColumnsBeyondTheBoxesHaveNone) {
@@ -265,7 +262,7 @@ TEST(TableGrid, AgainstATableOfSlots) {
   size_t overlapping = 0, merges = 0;
   for (int round = 0; round < 3000; round++) {
     Source s;
-    s.merge = static_cast<GLAY_TableMerge>(pick(3));
+    s.fixed = pick(3) == 0;
     for (int i = pick(3); i > 0; i--) {
       s.columns.push_back({static_cast<uint32_t>(pick(4)), pick(2) == 0});
     }
@@ -287,7 +284,7 @@ TEST(TableGrid, AgainstATableOfSlots) {
     std::vector<bool> stays;
     for (const GLAY_TableColumn & c : s.columns) {
       for (uint32_t k = std::max(c.span, 1u); k; k--) {
-        stays.push_back(!c.merges);
+        stays.push_back(c.sized);
         width++;
       }
     }
@@ -320,22 +317,14 @@ TEST(TableGrid, AgainstATableOfSlots) {
         y++;
       }
     }
-    // Merge, comparing the sets of cells of each column with those of the one before.
     std::vector<size_t> number(width);
     size_t kept = 0;
-    std::set<int> before;
     for (size_t x = 0; x < width; x++) {
-      std::set<int> here;
-      for (size_t row = 0; row < y; row++) {
-        here.insert(slot(row, x).begin(), slot(row, x).end());
-      }
       bool origin = std::any_of(cells.begin(), cells.end(), [&](const Model & m) { return m.column == x; });
-      bool same = x && !(x < stays.size() && stays[x]) &&
-          (s.merge == GLAY_TABLE_MERGE_SAME_CELLS ? here == before : s.merge == GLAY_TABLE_MERGE_NO_ORIGIN && !origin);
+      bool same = x && !s.fixed && !origin && !(x < stays.size() && stays[x]);
       merges += same;
       kept += !same;
       number[x] = kept - 1;
-      before = here;
     }
     ASSERT_EQ(t.g.rows, y);
     ASSERT_EQ(t.g.columns, kept) << "round " << round;

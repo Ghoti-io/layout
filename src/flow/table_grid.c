@@ -126,11 +126,10 @@ static GLAY_Result place_cells(const GLAY_TableGridInput * in, GLAY_TableGrid * 
   return GLAY_OK;
 }
 
-/* Merge columns (GLAY_TableMerge). Two neighbors are covered by the same cells exactly when no cell begins at the second
-   and none ends before it. */
+/* Merge into the column before it each column in which no cell originates and which has no width of its own. */
 static GLAY_Result merge_columns(const GLAY_Allocator * a, const GLAY_TableGridInput * in, GLAY_TableGrid * g,
     uint64_t defined, const uint32_t * boxes, uint64_t width, GLAY_Error * error) {
-  /* Of each column: whether it is kept, then its number. One more, so that a cell may end at the last. */
+  /* Of each column: whether it is kept, then its number. The first always is. */
   uint32_t * number = (uint32_t *)take(a, (size_t)width + 1, sizeof *number);
   if (!number) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for a table's columns", NULL);
@@ -138,12 +137,9 @@ static GLAY_Result merge_columns(const GLAY_Allocator * a, const GLAY_TableGridI
   number[0] = 1;
   for (size_t i = 0; i < g->cells; i++) {
     number[g->areas[i].column] = 1;
-    if (in->merge == GLAY_TABLE_MERGE_SAME_CELLS) {
-      number[g->areas[i].column + g->areas[i].columns] = 1;
-    }
   }
   for (uint64_t x = 0; x < width; x++) {
-    if (in->merge == GLAY_TABLE_MERGE_NONE || (x < defined && !in->columns[boxes[x]].merges)) {
+    if (in->fixed || (x < defined && in->columns[boxes[x]].sized)) {
       number[x] = 1;
     }
   }

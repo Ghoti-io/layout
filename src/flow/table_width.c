@@ -54,8 +54,7 @@ GLAY_TablePercent glay__table_percent(double percentage) {
   return percentage < 1e6 ? (GLAY_TablePercent)(percentage * 4294967296.0 + 0.5) : (GLAY_TablePercent)1000000 << 32;
 }
 
-/* A percentage of a width, floored. A percentage is rounded, so what is just short of a whole unit is one. */
-static int64_t part(GLAY_TablePercent percent, int64_t of) {
+int64_t glay__table_percent_of(GLAY_TablePercent percent, int64_t of) {
   return (int64_t)glay__mul_div64((uint64_t)of, percent, GLAY_TABLE_PERCENT_ALL >> 8, GLAY_TABLE_PERCENT_ALL);
 }
 
@@ -64,7 +63,7 @@ static int64_t part(GLAY_TablePercent percent, int64_t of) {
 /* The four sizing-guesses of a column: min-content, min-content-percentage, min-content-specified, max-content. */
 static int64_t guess(const Column * c, int which, int64_t assignable) {
   if (which && c->percent) {
-    int64_t p = part(c->percent, assignable), min = raw(c->min);
+    int64_t p = glay__table_percent_of(c->percent, assignable), min = raw(c->min);
     return p > min ? p : min;
   }
   return raw(!c->percent && which >= (c->constrained ? 2 : 3) ? c->max : c->min);
@@ -121,15 +120,18 @@ static void distribute_auto(const Column * columns, size_t n, int64_t assignable
 
 /* "In this case, the simpler rules that follow apply instead". */
 static void distribute_fixed(const Column * columns, size_t n, int64_t assignable, GLAY_Unit * widths) {
-  int64_t lengths = 0, parts = 0;
+  int64_t lengths = 0, parts = 0, offsets = 0;
   uint64_t percents = 0, autos = 0;
   for (size_t i = 0; i < n; i++) {
     lengths += raw(columns[i].max);
-    parts += part(columns[i].percent, assignable);
+    offsets += raw(columns[i].offsets);
+    parts += glay__table_percent_of(columns[i].percent, assignable);
     percents = glay__sum64(percents, columns[i].percent);
     autos += !columns[i].percent && !columns[i].constrained;
   }
   int64_t rest = assignable > lengths ? assignable - lengths : 0;
+  GLAY_Shares aside = {(uint64_t)(offsets < rest ? offsets : rest), (uint64_t)offsets, 0, 0};
+  rest -= (int64_t)aside.amount;
   /* "they are instead to be resolved relative to their percentage value such that the sum of columns width meets the
      assignable table width exactly" */
   bool scaled = parts >= rest;
@@ -137,7 +139,7 @@ static void distribute_fixed(const Column * columns, size_t n, int64_t assignabl
   s.total = scaled ? percents : autos ? autos : lengths ? (uint64_t)lengths : percents ? percents : n;
   for (size_t i = 0; i < n; i++) {
     const Column * c = &columns[i];
-    int64_t base = raw(c->max) + (scaled ? 0 : part(c->percent, assignable));
+    int64_t base = raw(c->max) + (int64_t)glay__next_share(&aside, (uint64_t)raw(c->offsets)) + (scaled ? 0 : glay__table_percent_of(c->percent, assignable));
     uint64_t weight = scaled ? c->percent : autos ? !c->percent && !c->constrained :
         lengths ? (uint64_t)raw(c->max) : percents ? c->percent : 1;
     widths[i] = unit(base + (int64_t)glay__next_share(&s, weight));
@@ -182,7 +184,7 @@ static GLAY_Unit outer_max(const GLAY_TableCellWidth * c, bool constrained) {
 /* What a column box, or a group for want of a width of its columns, asks of a column. */
 static void measure_box(const GLAY_TableSize * s, Column * c) {
   GLAY_Unit width = s->kind == GLAY_TABLE_SIZE_LENGTH ? s->width : glay_unit_zero();
-  c->min = larger(c->min, larger(s->min_width, width));
+  c->min = larger(c->min, s->min_width);
   c->max = larger(c->max, larger(c->min, bounded(s, width)));
   c->constrained = c->constrained || s->kind == GLAY_TABLE_SIZE_LENGTH;
   if (s->kind == GLAY_TABLE_SIZE_PERCENT && s->percent > c->percent) {
@@ -446,6 +448,7 @@ void glay__table_measure_fixed(const GLAY_TableWidthInput * in, GLAY_TableColumn
     if (s->kind == GLAY_TABLE_SIZE_AUTO) {
       continue;
     }
+    bool beside = s->kind == GLAY_TABLE_SIZE_PERCENT && at->columns == 1 && !in->cells[i].border_box;
     bool percent = s->kind == GLAY_TABLE_SIZE_PERCENT && s->percent;
     int64_t width = 0;
     if (s->kind == GLAY_TABLE_SIZE_LENGTH) {
@@ -457,18 +460,28 @@ void glay__table_measure_fixed(const GLAY_TableWidthInput * in, GLAY_TableColumn
       if (!out[c].constrained && !out[c].percent) {
         out[c].percent = percent ? share : 0;
         out[c].constrained = !percent;
+        out[c].offsets = beside ? larger(in->cells[i].offsets, glay_unit_zero()) : glay_unit_zero();
         out[c].min = out[c].max = percent ? glay_unit_zero() : unit((int64_t)share);
       }
     }
   }
 }
 
-/* The least width of which `size` is the percentage: `part`, turned round. */
+/* The least width of which `size` is the percentage: glay__table_percent_of() turned round. */
 static uint64_t whole(int64_t size, GLAY_TablePercent percent) {
   return glay__mul_div64((uint64_t)size, GLAY_TABLE_PERCENT_ALL, percent - 1 - (percent >> 6), percent);
 }
 
-GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t count) {
+static bool sized(const GLAY_TableSize * s) {
+  return raw(s->min_width) > 0 || (s->kind == GLAY_TABLE_SIZE_LENGTH && raw(s->width) > 0) ||
+      (s->kind == GLAY_TABLE_SIZE_PERCENT && s->percent);
+}
+
+bool glay__table_column_sized(const GLAY_TableColumnWidth * box) {
+  return sized(&box->own) || (box->own.kind == GLAY_TABLE_SIZE_AUTO && sized(&box->group));
+}
+
+GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t count, bool percentages) {
   int64_t min = 0, max = 0, rest = 0;
   uint64_t least = 0;
   GLAY_TablePercent left = GLAY_TABLE_PERCENT_ALL;
@@ -476,6 +489,9 @@ GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t co
     const Column * c = &columns[i];
     min += raw(c->min);
     max += raw(c->max);
+    if (!percentages) {
+      continue;
+    }
     if (c->percent) {
       uint64_t of = whole(raw(c->max), c->percent);
       least = of > least ? of : least;
@@ -489,7 +505,7 @@ GLAY_TableSum glay__table_sum(const GLAY_TableColumnMeasure * columns, size_t co
     uint64_t of = left ? whole(rest, left) : UINT64_MAX;
     least = of > least ? of : least;
   }
-  GLAY_TableSum sum = {unit(min), unit(max), least > INT64_MAX ? glay_unit_max() : larger(unit((int64_t)least), unit(max))};
+  GLAY_TableSum sum = {unit(min), least > INT64_MAX ? glay_unit_max() : larger(unit((int64_t)least), unit(max))};
   return sum;
 }
 

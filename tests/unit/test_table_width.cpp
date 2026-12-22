@@ -88,7 +88,8 @@ void set_width(GLAY_TableSize & s, const std::string & v) {
 }
 
 // A table in a line. Rows are divided by `|`, cells by blanks. A cell is `[span*]min[/max]` and after commas `w` for
-// `width`, `n` for `min-width`, `x` for `max-width`, and `p` for its padding. A column box is `-` with the same, `g` for
+// `width`, `n` for `min-width`, `x` for `max-width`, `p` for its padding,
+// and `b` for `box-sizing: border-box`. A column box is `-` with the same, `g` for
 // its group's width, and `s` for its span.
 struct Table {
   std::vector<GLAY_TableColumn> columns;
@@ -111,6 +112,7 @@ struct Table {
         else if (k == 'g') set_width(box.group, v);
         else size(box.own, k, v);
       });
+      column.sized = glay__table_column_sized(&box);
       columns.push_back(column);
       boxes.push_back(box);
     }
@@ -120,7 +122,7 @@ struct Table {
         rows.push_back({0, 0});
         continue;
       }
-      GLAY_TableCellWidth cell{no_size(), glay_unit_zero(), glay_unit_zero(), glay_unit_zero()};
+      GLAY_TableCellWidth cell{no_size(), false, glay_unit_zero(), glay_unit_zero(), glay_unit_zero()};
       uint32_t span = 1;
       size_t star = word.find('*');
       if (star != std::string::npos) {
@@ -132,13 +134,14 @@ struct Table {
       cell.max_content = slash == std::string::npos ? cell.min_content : px(std::stod(word.substr(slash + 1)));
       each(word, [&](char k, const std::string & v) {
         if (k == 'p') cell.offsets = px(std::stod(v));
+        else if (k == 'b') cell.border_box = true;
         else size(cell.size, k, v);
       });
       rows.back().cells++;
       spans.push_back({span, 1});
       cells.push_back(cell);
     }
-    form(fixed ? GLAY_TABLE_MERGE_NONE : GLAY_TABLE_MERGE_SAME_CELLS);
+    form(fixed);
     in.spacing = px(spacing);
     run(fixed);
   }
@@ -147,7 +150,7 @@ struct Table {
   ~Table() {
     glay__table_grid_free(nullptr, &grid);
   }
-  void form(GLAY_TableMerge merge) {
+  void form(bool fixed) {
     GLAY_TableGridInput g{};
     g.columns = columns.data();
     g.column_count = columns.size();
@@ -155,7 +158,7 @@ struct Table {
     g.row_count = rows.size();
     g.cells = spans.data();
     g.cell_count = spans.size();
-    g.merge = merge;
+    g.fixed = fixed;
     g.max_cells = 1u << 22;
     g.max_span = 65534;
     ASSERT_EQ(glay__table_grid(nullptr, &g, &grid, nullptr, nullptr), GLAY_OK);
@@ -259,20 +262,21 @@ TEST(TableWidth, ColumnsFromCellsOfOneColumn) {
            {"", "4,w200,n150,x100", "150/150c"},
            {"", "60/100,x40", "40/40"},
            {"", "4,w50,n150,p10", "160/160c"},
-           // "the outer min-content width of a table-column is max(min-width, width)"
-           {"-,w100", "20/40", "100/100c"},
+           // Not "the outer min-content width of a table-column is max(min-width, width)": a width is no minimum. Probe c,
+           // `col` of 100px over a cell of 20, in tables of 30 to 200.
+           {"-,w100", "20/40", "20/100c"},
            {"-,n60", "20", "60/60"},
-           {"-,w100,x60", "20", "100/100c"},
+           {"-,w100,x60", "20", "20/60c"}, // the text; Chromium has 20/100
            {"-,w20%", "10", "10/10:20%"},
            // A group counts for a column that is auto, as in computing-column-measure-0, tests one to four.
-           {"-,w10,g1", "0,w1", "10/10c"},
-           {"-,w1,g10", "0,w1", "1/1c"},
-           {"-,w1,g1", "0,w10", "1/10c"},
-           {"-,g10", "0,w1", "10/10c"},
+           {"-,w10,g1", "0,w1", "0/10c"},
+           {"-,w1,g10", "0,w1", "0/1c"},
+           {"-,w1,g1", "0,w10", "0/10c"},
+           {"-,g10", "0,w1", "0/10c"},
            {"-,g20%", "5", "5/5:20%"},
            {"-,w5%,g20%", "5", "5/5:5%"},
            // Two columns of one box, and a column no box defines.
-           {"-,w30,s2", "1 2 3", "30/30c 30/30c 3/3"},
+           {"-,w30,s2", "1 2 3", "1/30c 2/30c 3/3"},
        }) {
     EXPECT_EQ(measured(m), m.expected) << m.columns << " : " << m.body;
   }
@@ -302,7 +306,7 @@ TEST(TableWidth, ColumnsFromSpanningCells) {
            {"", "2*100 | 10,w50% 10", "50/50:50% 50/50"},
            {"", "2*100 | 10,w50% 10,w20%", "71.42/71.42:50% 28.57/28.57:20%"},
            // computing-column-measure-1, test one: 51 over 10 and 20 is 17 and 34.
-           {"-,w10 -,w20", "0,w1 0,w2 | 2*0,w51", "10/17c 20/34c"},
+           {"-,w10 -,w20", "0,w1 0,w2 | 2*0,w51", "0/17c 0/34c"},
            // The spacing between is the cell's: 100 - 10 is shared.
            {"", "2*100 | 20 20", "45/45 45/45", 10},
            {"", "2*15 | 0 0", "2.5/2.5 2.5/2.5", 10},
@@ -349,11 +353,11 @@ struct Case {
 
 std::string laid_out(const Case & k, bool fixed) {
   Table t(k.columns, k.body, fixed, k.spacing);
-  GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size());
+  GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size(), true);
   GLAY_Unit spacing = px(k.spacing * (t.grid.columns + 1));
   GLAY_TableUsedWidth u{};
   u.grid_min = glay_unit_add(s.min, spacing, nullptr);
-  u.grid_max = glay_unit_add(s.percent_max, spacing, nullptr);
+  u.grid_max = glay_unit_add(s.max, spacing, nullptr);
   u.has_width = k.width != 0;
   u.width = px(k.width);
   u.max_width = glay_unit_max();
@@ -406,12 +410,14 @@ TEST(TableWidth, AutoTables) {
   }
 }
 
-// The text's GRIDMAX is "the sum of the max-content width of all the columns", which a percentage does not enlarge.
+// The text's GRIDMAX is "the sum of the max-content width of all the columns", which a percentage does not enlarge. Both
+// browsers enlarge a table of auto width by it, and none of `max-content` width: probes k, kn and kf, a cell of 20 with
+// 25% beside one of 60 as a block, float, inline table, absolute box, flex item and grid item.
 TEST(TableWidth, Sums) {
   auto sum = [](const char * body) {
     Table t("", body, false);
-    GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size());
-    return text(std::vector<GLAY_Unit>{s.min, s.max, s.percent_max});
+    GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size(), false);
+    return text(std::vector<GLAY_Unit>{s.min, s.max, glay__table_sum(t.measure.data(), t.measure.size(), true).max});
   };
   EXPECT_EQ(sum("10/20 30/40"), "40 60 60");
   EXPECT_EQ(sum("10/20,w50% 30/40"), "40 60 80");  // 40 is the other half
@@ -451,8 +457,39 @@ TEST(TableWidth, FixedTables) {
            {"", "0,w100,n160 0", 300, "160 140"},
            {"", "0,w50% 0", 230, "100 100", 10},
            {"", "0,w100 0,w50% 0", 300, "100 150 50"},
-           // "Cells ignore their border and padding size if their width is a percentage"
-           {"", "0,w50%,p40 0", 300, "150 150"},
+           // Not "Cells ignore their border and padding size if their width is a percentage", but probe f4: both browsers
+           // add them. Not of a border box, nor to the percentage of a column box.
+           {"", "0,w10%,p20 0", 300, "50 250"},
+           {"", "0,w50%,p20 0", 300, "170 130"},
+           {"", "0,w90%,p20 0", 300, "290 10"},
+           {"", "0,w95%,p20 0", 300, "300 0"},
+           {"", "0,w100%,p20 0", 300, "300 0"},
+           {"", "0,w0%,p20 0", 300, "20 280"},
+           {"", "0,w50%,p30 0", 300, "180 120"},
+           {"", "0,w50%,p20,b 0", 300, "150 150"},
+           {"-,w50%", "0,p20 0", 300, "150 150"},
+           {"-,w50%", "0,w50%,p20 0", 300, "150 150"},
+           {"", "0,w20%,p20 0,w100", 300, "80 220"},
+           {"", "0,w50%,p20 0", 300, "155 115", 10},
+           {"", "0,w0%,p20 0,w50", 300, "20 280"},
+           // Where they are apart the text decides, as Firefox has it: the offsets aside, the rest by percentage; and
+           // none for a cell of two columns.
+           {"", "0,w50%,p20 0,w50%", 300, "160 140"},
+           {"", "0,w50%,p20 0,w30%", 300, "195 105"},
+           {"", "0,w20%,p20 0,w20%", 300, "160 140"},
+           {"", "0,w50%,p20 0,w100 0,w50%,p40", 300, "90 100 110"},
+           {"", "2*0,w40%,p20 0", 300, "60 60 180"},
+           {"", "0,w0%,p20 0,w0%,p40", 300, "140 160"},
+           {"", "0,w10%,p20 0,w0%,p40 0,w10", 300, "50 40 210"},
+           // Probe f5: they do not widen the table, and take what the lengths leave.
+           {"", "0,w50%,p20 0", 1, "1 0"},
+           {"", "0,w50%,p20 0", 30, "30 0"},
+           {"", "0,w50%,p20 0", 60, "50 10"},
+           {"", "0,w100 0,w50%,p20", 1, "100 0"},
+           {"", "0,w100 0,w50%,p20", 110, "100 10"},
+           {"", "0,w100 0,w50%,p20", 130, "100 30"},
+           {"", "0,w100 0,w50%,p20", 200, "100 100"},
+           {"", "0,w50%,p20 0,w20%,p40", 30, "10 20"}, // by hand
            // "resolved relative to their percentage value such that the sum of columns width meets the assignable width"
            {"", "0,w80% 0,w60%", 280, "160 120"},
            {"", "0,w80% 0,w60% 0", 280, "160 120 0"},
@@ -476,6 +513,18 @@ TEST(TableWidth, FixedTables) {
            {"-,w0% -", "", 300, "0 300"},
        }) {
     EXPECT_EQ(laid_out(k, true), k.expected) << k.columns << " : " << k.body << " in " << k.width;
+  }
+}
+
+// Which column boxes keep their columns: probes m5 t1 to t70. A `min-width` alone does so in the text and Firefox, not in
+// Chromium.
+TEST(TableWidth, SizedColumns) {
+  auto sized = [](const char * column) { return Table(column, "", false).columns[0].sized; };
+  for (const char * yes : {"-,w30", "-,w20%", "-,n30", "-,g30", "-,g20%", "-,w0,n30"}) {
+    EXPECT_TRUE(sized(yes)) << yes;
+  }
+  for (const char * no : {"-", "-,w0", "-,w0%", "-,x30", "-,g0", "-,w0,g30"}) {
+    EXPECT_FALSE(sized(no)) << no;
   }
 }
 
@@ -677,10 +726,12 @@ TEST(TableWidth, RandomTables) {
 // The largest lengths and percentages there are: everything saturates, and nothing is negative.
 TEST(TableWidth, ExtremeLengths) {
   Table t("-,w33554431 -,g33554431", "33554431,p33554431 3*33554431,w33554431,p33554431 5 | 3*0,w999999% 1,w999999% 2*1 | 0 0 0 0 0", false, 33554431);
-  EXPECT_EQ(t.grid.columns, 6u);
-  GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size());
-  EXPECT_EQ(text(s.min), "inf");
-  EXPECT_EQ(text(s.percent_max), "inf");
+  EXPECT_EQ(t.grid.columns, 5u); // no cell originates in the sixth
+  for (bool percentages : {false, true}) {
+    GLAY_TableSum s = glay__table_sum(t.measure.data(), t.measure.size(), percentages);
+    EXPECT_EQ(text(s.min), "inf");
+    EXPECT_EQ(text(s.max), "inf");
+  }
   for (GLAY_Unit w : {glay_unit_max(), glay_unit_zero(), glay_unit_min()}) {
     for (bool fixed : {false, true}) {
       for (GLAY_Unit u : t.widths(w, fixed)) {
@@ -732,9 +783,9 @@ TEST(TableWidth, WhatSpansCost) {
       t.spans.push_back({span, 1});
     }
     for (size_t i = 0; i < t.spans.size(); i++) {
-      t.cells.push_back({no_size(), px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1)});
+      t.cells.push_back({no_size(), false, px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1)});
     }
-    t.form(GLAY_TABLE_MERGE_SAME_CELLS);
+    t.form(false);
     size_t n = 0;
     EXPECT_EQ(glay__table_measure(nullptr, &t.in, t.measure.data(), &n, nullptr), GLAY_OK);
     return n;
