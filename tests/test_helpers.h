@@ -145,9 +145,11 @@ struct Page {
   // `pseudo_state`), which the document matches selectors with.
   // `layout_interface`: what answers the document's used values and timelines (cssom.h), or nothing.
   // `whole`: a whole document's markup, in place of the page built around `body` and `sheet`.
+  // `user_agent`: false for a document without the user agent's rules, some of which no author can override.
   explicit Page(const std::string & body, const std::string & sheet = "", bool quirks = false, bool modules = false,
       const GLAY_Fonts * metric_fonts = nullptr, const GMARK_CSS_Markup_Options * markup_options = nullptr,
-      TopLayer * top = nullptr, const GMARK_CSSOM_Layout_Interface * layout_interface = nullptr, const char * whole = nullptr) {
+      TopLayer * top = nullptr, const GMARK_CSSOM_Layout_Interface * layout_interface = nullptr, const char * whole = nullptr,
+      bool user_agent = true) {
     std::string html = whole ? std::string(whole)
                              : std::string(quirks ? "" : "<!DOCTYPE html>") + "<html><head><style>html,body{margin:0;padding:0}" +
             sheet + "</style></head><body>" + body + "</body></html>";
@@ -190,7 +192,9 @@ struct Page {
       c.environment = &env;
     }
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
-    EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    if (user_agent) {
+      EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_STANDARD, nullptr, nullptr), GMARK_CSS_OK);
+    }
     if (modules) {
       EXPECT_EQ(gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, nullptr, nullptr), GMARK_CSS_OK);
     }

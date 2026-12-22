@@ -74,7 +74,8 @@ const char * const kBoxes = "body{font:20px/1 Ahem}math{font:10px 'radical-boxes
 
 // A page with the hints of MathML's own attributes (`width`, `height`, `mathsize`, `displaystyle`), as a browser has them.
 struct MathPage : Page {
-  MathPage(const std::string & body, const std::string & sheet) : Page(body, sheet, false, true, fonts()) {
+  MathPage(const std::string & body, const std::string & sheet, bool user_agent = true)
+      : Page(body, sheet, false, user_agent, fonts(), nullptr, nullptr, nullptr, nullptr, user_agent) {
     EXPECT_EQ(gmark_cssom_document_register_mathml_presentational_hints(doc, nullptr), GMARK_CSS_OK);
     sync();
   }
@@ -84,8 +85,8 @@ struct Laid {
   MathPage page;
   Context context;
   GLAY_LayoutResult * result = nullptr;
-  explicit Laid(const std::string & body, const std::string & sheet = kStix)
-      : page(body, sheet), context(page, false, GLAY_DOCUMENT_NO_QUIRKS, fonts()) {
+  explicit Laid(const std::string & body, const std::string & sheet = kStix, bool user_agent = true)
+      : page(body, sheet, user_agent), context(page, false, GLAY_DOCUMENT_NO_QUIRKS, fonts()) {
     const GLAY_Environment env = viewport(4000, 600);
     GLAY_Error e{};
     EXPECT_EQ(glay_context_layout(context.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
@@ -468,6 +469,94 @@ TEST(MathSchemata, TheFontIsTheOneTheTextIsSetIn) {
       at.push_back(Px(glay_fragment_child_offset(f, i).inline_offset));
     }
     EXPECT_NE(std::find(at.begin(), at.end(), 50), at.end()) << adjust;
+  }
+}
+
+// The ink of a box that holds it in, a scroll container or one with layout containment, is the box's: a sign over it is as
+// tall as one over a space of that size.
+TEST(MathSchemata, InkThatIsHeldInCountsToTheEdgeOfTheBox) {
+  const auto sign = [](const std::string & child) {
+    Laid l("<math><msqrt id=a>" + child + "</msqrt></math>", kStix);
+    EXPECT_TRUE(l.context.refused.features.empty());
+    return size(l.at("#a"));
+  };
+  const auto cut = [&](const char * style) {
+    return sign(std::string("<mrow style='height:2000px;") + style + "'>" + space(30, 2600, 900) + "</mrow>");
+  };
+  const auto want = sign(space(30, 2000, 0));
+  EXPECT_NE(cut(""), want);
+  EXPECT_EQ(cut("overflow:hidden"), want);
+  EXPECT_EQ(cut("contain:layout"), want);
+}
+
+// The user-agent sheet makes every formula horizontal with `!important`, so only a document without it has one in a column. It is
+// the row that it is horizontally, turned: `vertical-lr` alone starts its block at the line-under side.
+struct Turned {
+  std::vector<int64_t> all;
+  bool under_first;
+  void one(const GLAY_Fragment * f) {
+    const auto add = [&](GLAY_Unit u) { all.push_back(glay_unit_to_raw(u)); };
+    const int64_t block = glay_unit_to_raw(glay_fragment_size(f).block_size);
+    const auto place = [&](GLAY_LogicalOffset at, int64_t size) {
+      add(at.inline_offset);
+      all.push_back(under_first ? block - glay_unit_to_raw(at.block_offset) - size : glay_unit_to_raw(at.block_offset));
+    };
+    add(glay_fragment_size(f).inline_size);
+    all.push_back(block);
+    const GLAY_Baselines b = glay_fragment_baselines(f);
+    all.push_back(!b.has_first ? -1 : under_first ? block - glay_unit_to_raw(b.first) : glay_unit_to_raw(b.first));
+    const GLAY_FragmentMath * m = glay_fragment_math(f);
+    for (size_t k = 0; m && k < m->count; k++) {
+      place(m->items[k].rect.offset, glay_unit_to_raw(m->items[k].rect.size.block_size));
+      add(m->items[k].rect.size.inline_size);
+      add(m->items[k].rect.size.block_size);
+      add(m->items[k].ascent);
+    }
+    for (size_t k = 0; k < glay_fragment_child_count(f); k++) {
+      const GLAY_Fragment * c = glay_fragment_child(f, k);
+      place(glay_fragment_child_offset(f, k), glay_unit_to_raw(glay_fragment_size(c).block_size));
+      one(c);
+    }
+  }
+};
+
+TEST(MathSchemata, AFormulaInAColumnIsARowTurned) {
+  const std::string sheet = std::string(kStix) + "html,body{display:block}head{display:none}math{display:block math;inline-size:3000px}math *{display:block math}";
+  // (The hints of `mspace` for its size are physical.)
+  const auto turned = [](int inline_size, int height, int depth) {
+    return "<mspace height=" + std::to_string(height) + "px depth=" + std::to_string(depth) + "px style='inline-size:" + std::to_string(inline_size) +
+           "px;block-size:" + std::to_string(height + depth) + "px'></mspace>";
+  };
+  const std::string a = turned(30, 300, 70), b = turned(300, 50, 400), c = turned(10, 90, 0);
+  const std::string bodies[] = {"<msqrt>" + a + "</msqrt>", "<mroot>" + a + c + "</mroot>", "<mfrac>" + a + b + "</mfrac>", "<mfrac linethickness=0>" + b + a + "</mfrac>",
+      a + b, "<mo>(</mo>" + a + "<mo>)</mo>", "<msubsup>" + a + b + c + "</msubsup>", "<munderover>" + a + b + c + "</munderover>",
+      "<mmultiscripts>" + a + c + b + "<mprescripts></mprescripts>" + b + c + "</mmultiscripts>", "<mpadded height=900px depth=11px voffset=20px>" + a + "</mpadded>",
+      "<mrow class=m>" + a + b + "</mrow>" + a, "<mfrac class=p>" + a + "<msqrt class=m>" + b + "</msqrt></mfrac>" + c, "<mrow class=p><mo class=m>(</mo>" + a + "</mrow>",
+      "<mrow class=s>" + a + "</mrow>" + b, "<msqrt><mpadded class=q height=100px depth=30px>" + a + "</mpadded></msqrt>"};
+  const struct {
+    const char * mode, * over, * under;
+  } modes[] = {{"vertical-rl", "right", "left"}, {"sideways-rl", "right", "left"}, {"sideways-lr", "left", "right"}, {"vertical-lr", "right", "left"}};
+  const auto edges = [](const std::string & over, const std::string & under) {
+    return ".m{margin-" + over + ":31px;margin-" + under + ":-17px}.p{padding-" + over + ":13px;border-" + under + ":7px solid}.q{border-" + over + ":5px solid}.s{overflow:hidden;block-size:90px}";
+  };
+  for (const std::string & inside : bodies) {
+    const std::string body = "<math id=a>" + inside + "</math>";
+    // (What is cut off is cut at the block's end, which is the other side in `vertical-lr`.)
+    const bool cut = inside.find("class=s") != std::string::npos;
+    Laid row(body, sheet + edges("top", "bottom"), false);
+    Turned want{{}, false};
+    want.one(row.at("#a"));
+    EXPECT_GT(want.all.size(), 6u);
+    for (const auto & mode : modes) {
+      const bool lr = std::strcmp(mode.mode, "vertical-lr") == 0;
+      Laid column(body, sheet + edges(mode.over, mode.under) + "math{writing-mode:" + mode.mode + "}", false);
+      EXPECT_TRUE(column.context.refused.features.empty()) << mode.mode;
+      Turned got{{}, lr};
+      got.one(column.at("#a"));
+      if (!cut || !lr) {
+        EXPECT_EQ(got.all, want.all) << mode.mode << " " << inside;
+      }
+    }
   }
 }
 

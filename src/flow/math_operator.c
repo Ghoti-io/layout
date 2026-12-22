@@ -456,7 +456,8 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   l->placed = true;
   l->pos = rect.size.block_size;
   l->baselines.has_first = l->baselines.has_last = true;
-  l->baselines.first = l->baselines.last = glay_unit_add(rect.offset.block_offset, ascent, &l->clamped);
+  l->baselines.first = l->baselines.last = glay_unit_add(rect.offset.block_offset,
+      glay__inline_over_at_block_start(&l->flow) ? ascent : descent, &l->clamped);
   glay__block_inflow_reach(l, glay_unit_add(rect.offset.inline_offset, s.width, &l->clamped),
       glay_unit_add(rect.offset.block_offset, rect.size.block_size, &l->clamped));
   l->math_content.has_ink = true;

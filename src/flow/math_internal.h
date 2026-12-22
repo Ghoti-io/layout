@@ -107,6 +107,7 @@ typedef struct GLAY_MathArrangement {
    *  @{ */
   GLAY_Unit available;            ///< The content box's inline size, which `content` is at the start of, whatever its own.
   GLAY_LogicalOffset origin;      ///< Where the content box starts in the border box.
+  bool under_first;               ///< It starts at its line-under side (`vertical-lr`); glay__math_rect() has regard to it.
   GLAY_FragmentBuilder * builder; ///< The box's fragment, for glay__math_draw(); NULL while its size is found, when nothing is drawn.
   /** @} */
   bool * clamped;

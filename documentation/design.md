@@ -496,7 +496,7 @@ by hand, in the same way.
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
-| MathML Core layout but for rows, tokens, operators, fractions, radicals, spaces, padding, scripts and limits, which are built | 8.11 to 8.15 | modes of its own (§20) |
+| The tables of MathML Core; the rest of its layout is built | 8.12 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -531,7 +531,6 @@ Step 8 is owned in the same way:
 
 | Slice | Builds |
 | --- | --- |
-| 8.11 | the properties of CSS on boxes of a formula, formulas as items, changes |
 | 8.12 | `mtable` |
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
@@ -6228,6 +6227,12 @@ set in it: at the size `font-size-adjust` gives it, and at the location of
 `font-variation-settings` and the optical size (`glay__math_font_of()`). The location is
 made for one arrangement; an item that is drawn keeps its own copy.
 
+**In a column** a formula is the row it is, turned. No page asks for one, since the user-agent
+sheet makes formulas horizontal with `!important`; a document without that sheet can. The
+arithmetic measures from the line-over side, which in `vertical-lr` is not where the block
+starts: `math.c` turns the metrics of children, places, rectangles and baselines about
+there, and no arrange function knows of it. Text in a column stands by its line, not its ink.
+
 **In a line** a `math` is an atomic inline on its own baseline.
 
 **Out of flow.** A box of a formula that is positioned has its static position at the start
@@ -6243,7 +6248,6 @@ the text has them without effect there too, and both browsers align it.
 on each axis that is contained, or as `contain-intrinsic-size` says. MathML Core does not say
 what containment does to a formula. Chromium contains the inline size of some kinds of
 elements and no block size, and Firefox contains none.
-
 
 **Intrinsic sizes and the italic correction.** No size and no place in a row counts an
 italic correction, though the text adds one: neither browser does.

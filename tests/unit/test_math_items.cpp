@@ -130,6 +130,34 @@ std::vector<Placed> walk(const GLAY_Fragment * f, size_t item, unsigned turns, s
 
 } // namespace
 
+// The location of a font is made for one arrangement; a fragment outlives that, so each of its items has a copy.
+TEST(MathItems, ALocationIsCopied) {
+  std::vector<GFNT_F2Dot14> first = {100, -200, 300}, second = {400};
+  GFNT_Variation at[2] = {{first.data(), first.size(), {}}, {second.data(), second.size(), {}}};
+  GLAY_MathStretched run[2] = {};
+  GLAY_MathItem items[2] = {};
+  for (int i = 0; i < 2; i++) {
+    items[i].kind = GLAY_MATH_ITEM_GLYPHS;
+    items[i].glyphs = &run[i];
+    items[i].variation = &at[i];
+    items[i].face = math_fonts::pinned("STIXTwoMath-Regular.otf");
+    items[i].size_px = 16;
+  }
+  Counting c;
+  GLAY_Fragment * f = fragment(&c.a, {items[0], items[1]}, flow(GMARK_CSS_WRITING_MODE_HORIZONTAL_TB));
+  ASSERT_NE(f, nullptr);
+  first.assign(3, 7);
+  second.assign(1, 7);
+  at[0].count = at[1].count = 0;
+  const GLAY_FragmentMath * m = glay_fragment_math(f);
+  ASSERT_EQ(m->count, 2u);
+  const auto read = [&](size_t i) { return std::vector<GFNT_F2Dot14>(m->items[i].variation->coords, m->items[i].variation->coords + m->items[i].variation->count); };
+  EXPECT_EQ(read(0), (std::vector<GFNT_F2Dot14>{100, -200, 300}));
+  EXPECT_EQ(read(1), (std::vector<GFNT_F2Dot14>{400}));
+  glay_fragment_unref(f);
+  EXPECT_EQ(c.live, 0);
+}
+
 // The parenthesis at 5000 px: glyph 4862, three times 4861 and 4860, 5302 px high from the baseline up and 484 wide. The
 // construction is freed before the walk, which reads the fragment's own copy.
 TEST(MathItems, AStretchedGlyphIsWalkedInEveryWritingMode) {

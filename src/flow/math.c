@@ -147,7 +147,10 @@ GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inlin
     GLAY_Unit block_size) {
   GLAY_LogicalRect r;
   r.offset.inline_offset = glay_unit_add(m->origin.inline_offset, inline_offset, m->clamped);
-  r.offset.block_offset = glay_unit_add(m->origin.block_offset, glay_unit_sub(m->content.ascent, rise, m->clamped), m->clamped);
+  r.offset.block_offset = glay_unit_add(m->origin.block_offset,
+      m->under_first ? glay_unit_sub(glay_unit_add(m->content.descent, rise, m->clamped), block_size, m->clamped)
+                     : glay_unit_sub(m->content.ascent, rise, m->clamped),
+      m->clamped);
   r.size.inline_size = inline_size;
   r.size.block_size = block_size;
   return r;
@@ -364,12 +367,18 @@ GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step
   return GLAY_OK;
 }
 
+/* Whether the block starts at the line-under side, as in `vertical-lr` alone: what is above the baseline is then after it. */
+static bool under_first(const BlockLocal * l) {
+  return !glay__inline_over_at_block_start(&l->flow);
+}
+
 static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_MathPass pass, bool draws, GLAY_MathBox * out, GLAY_Error * error) {
   GLAY_MathArrangement m;
   GLAY_TextStore store = {l->allocator, NULL, 0, 0};
   GLAY_Result r;
   memset(&m, 0, sizeof m);
   m.store = &store;
+  m.under_first = under_first(l);
   m.box = l->box;
   m.style = glay__block_style_of(l->box);
   m.props = data->props;
@@ -417,6 +426,8 @@ static GLAY_Unit italic_past(GLAY_Unit italic, GLAY_Unit edge, bool * clamped) {
 }
 
 void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics * out) {
+  GLAY_Unit before, after; /* the baseline, from either edge */
+  bool under;
   memset(out, 0, sizeof *out);
   out->resized = l->math_content.resized;
   if (l->contain_layout) {
@@ -431,11 +442,14 @@ void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics 
   }
   /* "if the line-over border is positive then the ink-over baseline is set to the line-over edge of the border box", and so
      for the line-under one. */
-  if (glay_unit_cmp(l->border.block_start, glay_unit_zero()) > 0) {
-    out->ink_ascent = l->baselines.first;
+  before = l->baselines.first;
+  after = glay_unit_sub(size.block_size, before, &l->clamped);
+  under = under_first(l);
+  if (glay_unit_cmp(under ? l->border.block_end : l->border.block_start, glay_unit_zero()) > 0) {
+    out->ink_ascent = under ? after : before;
   }
-  if (glay_unit_cmp(l->border.block_end, glay_unit_zero()) > 0) {
-    out->ink_descent = glay_unit_sub(size.block_size, l->baselines.first, &l->clamped);
+  if (glay_unit_cmp(under ? l->border.block_start : l->border.block_end, glay_unit_zero()) > 0) {
+    out->ink_descent = under ? before : after;
   }
 }
 
@@ -446,37 +460,42 @@ static void metrics_of(BlockLocal * l, size_t i) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(l->held[i]);
   const GLAY_LogicalSize size = glay_fragment_size_in(f, &l->flow);
   const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
-  GLAY_Baselines b = glay_fragment_baselines(f);
+  const GLAY_Baselines b = glay_fragment_baselines(f);
   GLAY_MathMetrics own = o->math;
   GLAY_MathBox * m = &l->kids[i].metrics;
+  const bool under = under_first(l);
+  const GLAY_Unit margin_over = under ? at->margin_block_end : at->margin_block_start;
+  const GLAY_Unit margin_under = under ? at->margin_block_start : at->margin_block_end;
+  GLAY_Unit over;
   memset(m, 0, sizeof *m);
   m->inline_size = glay_unit_add(glay_unit_add(at->margin_inline_start, size.inline_size, &l->clamped), at->margin_inline_end, &l->clamped);
+  over = under ? glay_unit_sub(size.block_size, b.first, &l->clamped) : b.first; /* the baseline, from the line-over edge */
   if (sc && sc->scroll_container && b.has_first) {
     /* "If the position of a scroll container's first/last baseline is outside its border edge, that baseline's position is
        clamped to the border edge" (CSS Box Alignment 3, 9.1). Its ink ends at its edges too: what is past them is scrolled to. */
-    const GLAY_Unit first = glay_unit_min_of(glay_unit_max_of(b.first, glay_unit_zero()), size.block_size);
-    const GLAY_Unit down = glay_unit_sub(first, b.first, &l->clamped);
-    b.first = first;
-    own.ink_ascent = glay_unit_min_of(glay_unit_add(own.ink_ascent, down, &l->clamped), first);
-    own.ink_descent = glay_unit_min_of(glay_unit_sub(own.ink_descent, down, &l->clamped), glay_unit_sub(size.block_size, first, &l->clamped));
+    const GLAY_Unit held = glay_unit_min_of(glay_unit_max_of(over, glay_unit_zero()), size.block_size);
+    const GLAY_Unit down = glay_unit_sub(held, over, &l->clamped);
+    over = held;
+    own.ink_ascent = glay_unit_min_of(glay_unit_add(own.ink_ascent, down, &l->clamped), over);
+    own.ink_descent = glay_unit_min_of(glay_unit_sub(own.ink_descent, down, &l->clamped), glay_unit_sub(size.block_size, over, &l->clamped));
   }
   if (b.has_first && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
-    m->ascent = glay_unit_add(at->margin_block_start, b.first, &l->clamped);
-    m->descent = glay_unit_add(glay_unit_sub(size.block_size, b.first, &l->clamped), at->margin_block_end, &l->clamped);
+    m->ascent = glay_unit_add(margin_over, over, &l->clamped);
+    m->descent = glay_unit_add(glay_unit_sub(size.block_size, over, &l->clamped), margin_under, &l->clamped);
     /* A margin counts as ink, as a border does, to its outer edge. "The baselines of the margin box are the same as the one of
        the border box", so the text has it out; both pinned browsers have a bar and a radical sign clear of it. */
-    m->ink_ascent = own.has_ink && glay_unit_to_raw(at->margin_block_start) == 0 ? own.ink_ascent : m->ascent;
-    m->ink_descent = own.has_ink && glay_unit_to_raw(at->margin_block_end) == 0 ? own.ink_descent : m->descent;
+    m->ink_ascent = own.has_ink && glay_unit_to_raw(margin_over) == 0 ? own.ink_ascent : m->ascent;
+    m->ink_descent = own.has_ink && glay_unit_to_raw(margin_under) == 0 ? own.ink_descent : m->descent;
     /* It is not what an operator is stretched over (both again). */
-    l->kids[i].over = own.has_ink ? own.ink_ascent : b.first;
-    l->kids[i].under = own.has_ink ? own.ink_descent : glay_unit_sub(size.block_size, b.first, &l->clamped);
+    l->kids[i].over = own.has_ink ? own.ink_ascent : over;
+    l->kids[i].under = own.has_ink ? own.ink_descent : glay_unit_sub(size.block_size, over, &l->clamped);
     m->italic_correction = italic_past(own.italic_correction, at->margin_inline_end, &l->clamped);
   }
   else {
     /* A box with no alphabetic baseline of its own stands on the parent's: one is synthesized from the line-under edge of
        its margin box (CSS Inline 3, 4.1), as for any atomic inline. */
     m->ascent = m->ink_ascent = glay_unit_add(glay_unit_add(at->margin_block_start, size.block_size, &l->clamped), at->margin_block_end, &l->clamped);
-    l->kids[i].over = glay_unit_add(size.block_size, at->margin_block_end, &l->clamped);
+    l->kids[i].over = glay_unit_add(size.block_size, margin_under, &l->clamped);
     l->kids[i].under = glay_unit_zero();
   }
 }
@@ -583,6 +602,11 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       (l->math_shape != GLAY_MATH_SHAPE_ROW && (r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, true, &content, error)) != GLAY_OK)) {
     return r;
   }
+  if (under_first(l) && glay__box_math(l->box)->element == GLAY_MATH_ELEMENT_SPACE && !l->atom_count &&
+      l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    /* A space has no content, and its ascent is from the line-over side of a box that `depth` and the style sheet size too. */
+    content.descent = glay_unit_sub(l->content_block.value, content.ascent, &l->clamped);
+  }
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = glay__block_content_block_start(l);
   if (glay__box_math(l->box)->centered && glay_unit_cmp(l->content_inline, content.inline_size) > 0) {
@@ -596,7 +620,7 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     GLAY_LogicalOffset at;
     at.inline_offset = glay_unit_add(origin.inline_offset, k->place.inline_offset, &l->clamped);
     at.block_offset = glay_unit_add(origin.block_offset,
-        glay__math_block_offset(&content, k->place.rise, k->metrics.ascent, k->metrics.descent, false, &l->clamped), &l->clamped);
+        glay__math_block_offset(&content, k->place.rise, k->metrics.ascent, k->metrics.descent, under_first(l), &l->clamped), &l->clamped);
     if ((r = put(data, l, i, at, error)) != GLAY_OK) {
       return r;
     }
@@ -606,7 +630,7 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   l->placed = true;
   l->pos = glay_unit_add(content.ascent, content.descent, &l->clamped);
   l->baselines.has_first = l->baselines.has_last = true;
-  l->baselines.first = l->baselines.last = glay_unit_add(origin.block_offset, content.ascent, &l->clamped);
+  l->baselines.first = l->baselines.last = glay_unit_add(origin.block_offset, under_first(l) ? content.descent : content.ascent, &l->clamped);
   l->math_content.has_ink = l->atom_count != 0;
   l->math_content.ink_ascent = content.ink_ascent;
   l->math_content.ink_descent = content.ink_descent;
