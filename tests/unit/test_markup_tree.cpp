@@ -11,6 +11,7 @@
 
 extern "C" {
 #include "../../src/math/embellish_internal.h"
+#include "../../src/style/refusal_internal.h"
 }
 
 #include <gtest/gtest.h>
@@ -957,7 +958,19 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
   w->seen.push_back({id + pseudo_name(pseudo), property->name});
   return w->stop_after == 0 || w->seen.size() < w->stop_after;
 }
-// fit-tolerance is out of scope, so it stays refused as the slices build the rest.
+// Three properties refused by a table of the test's own, one of them inherited: what the check does is the same whichever they are,
+// and those of the ledger become fewer.
+std::vector<GLAY_PropertyEntry> own_table() {
+  std::vector<GLAY_PropertyEntry> out;
+  for (const char * name : {"break-inside", "fit-tolerance", "orphans"}) {
+    GLAY_PropertyEntry e{};
+    e.name = name;
+    e.role = GLAY_PROPERTY_LAYOUT;
+    out.push_back(e);
+  }
+  return out;
+}
+
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{fit-tolerance:1px} #d{fit-tolerance:2px} #a::before{content:'x';fit-tolerance:3px} "
     "#h{orphans:3} head,body{orphans:2} #a::first-line{fit-tolerance:4px}</style></head>"
@@ -967,7 +980,8 @@ const char * kRefusalPage =
 TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   Page p(kRefusalPage);
   GLAY_RefusalCheck * check = nullptr;
-  ASSERT_EQ(glay_refusal_check_create(registry(), nullptr, &check, nullptr), GLAY_OK);
+  const std::vector<GLAY_PropertyEntry> table = own_table();
+  ASSERT_EQ(glay__refusal_check_create(table.data(), table.size(), registry(), nullptr, &check, nullptr), GLAY_OK);
   Walk w;
   size_t count = 0;
   GLAY_Error e{};

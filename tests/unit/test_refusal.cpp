@@ -9,6 +9,10 @@
 // Which unbuilt properties a style uses (refusal.h, design.md §9): every property the ledger gives layout or
 // layout-inline and layout does not implement is asked of markup, and a value other than its initial one is refused.
 
+extern "C" {
+#include "../../src/style/refusal_internal.h"
+}
+
 #include <gtest/gtest.h>
 
 #include <ghoti.io/layout/layout.h>
@@ -22,6 +26,19 @@
 
 namespace {
 
+// Three properties refused by a table of the test's own, one of them inherited: what the check does is the same whichever they are,
+// and those of the ledger become fewer.
+std::vector<GLAY_PropertyEntry> own_table() {
+  std::vector<GLAY_PropertyEntry> out;
+  for (const char * name : {"break-inside", "fit-tolerance", "orphans"}) {
+    GLAY_PropertyEntry e{};
+    e.name = name;
+    e.role = GLAY_PROPERTY_LAYOUT;
+    out.push_back(e);
+  }
+  return out;
+}
+
 class Styles {
 public:
   Styles() {
@@ -30,8 +47,10 @@ public:
     GMARK_CSS_Compute_Options options = gmark_css_compute_options_default();
     EXPECT_EQ(gmark_css_compute_context_new(registry_, &env_, &options, &context_, nullptr), GMARK_CSS_OK);
     EXPECT_EQ(glay_refusal_check_create(registry_, nullptr, &check_, nullptr), GLAY_OK);
+    EXPECT_EQ(glay__refusal_check_create(table_.data(), table_.size(), registry_, nullptr, &own_, nullptr), GLAY_OK);
   }
   ~Styles() {
+    glay_refusal_check_destroy(own_);
     glay_refusal_check_destroy(check_);
     gmark_css_compute_context_free(context_);
     gmark_css_registry_free(registry_);
@@ -53,12 +72,15 @@ public:
   }
   const GMARK_CSS_Registry * registry() const { return registry_; }
   const GLAY_RefusalCheck * check() const { return check_; }
+  const GLAY_RefusalCheck * own() const { return own_; } // of own_table()
 
 private:
   GMARK_CSS_Registry * registry_ = nullptr;
   GMARK_CSS_Environment env_{};
   GMARK_CSS_Compute_Context * context_ = nullptr;
   GLAY_RefusalCheck * check_ = nullptr;
+  std::vector<GLAY_PropertyEntry> table_ = own_table();
+  GLAY_RefusalCheck * own_ = nullptr;
 };
 
 const Styles & styles() {
@@ -72,12 +94,12 @@ bool collect(void * user, const GLAY_PropertyEntry * property) {
 }
 
 // The names refused in the style of `decls`, in the ledger's order.
-std::vector<std::string> refused(const std::string & decls) {
+std::vector<std::string> refused(const std::string & decls, const GLAY_RefusalCheck * check = styles().check()) {
   GMARK_CSS_Computed_Style * s = styles().style(decls);
   std::vector<std::string> r;
   size_t count = 0;
   GLAY_Error e{};
-  EXPECT_EQ(glay_refusal_check_style(styles().check(), s, collect, &r, &count, &e), GLAY_OK) << decls << ": " << (e.field ? e.field : "");
+  EXPECT_EQ(glay_refusal_check_style(check, s, collect, &r, &count, &e), GLAY_OK) << decls << ": " << (e.field ? e.field : "");
   EXPECT_EQ(count, r.size());
   gmark_css_computed_free(s);
   return r;
@@ -133,7 +155,7 @@ TEST(Refusal, AnAliasOrAShorthandIsRefusedThroughWhatItSets) {
 }
 
 TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
-  std::vector<std::string> r = refused("orphans: 3; break-inside: avoid");
+  std::vector<std::string> r = refused("orphans: 3; break-inside: avoid", styles().own());
   EXPECT_TRUE(has(r, "orphans"));
   EXPECT_TRUE(has(r, "break-inside"));
   EXPECT_FALSE(has(r, "break-before"));
@@ -151,7 +173,7 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
   EXPECT_TRUE(refused("width: auto").empty());
   EXPECT_TRUE(refused("margin-top: 0px").empty());
   EXPECT_TRUE(refused("display: initial").empty());
-  EXPECT_TRUE(refused("orphans: 2; break-inside: auto").empty());
+  EXPECT_TRUE(refused("orphans: 2; break-inside: auto", styles().own()).empty());
   EXPECT_TRUE(refused("wrap-flow: auto; fit-tolerance: normal").empty());
   EXPECT_TRUE(refused("zoom: 1").empty());
 }
@@ -259,7 +281,7 @@ struct Fake {
   int shape = 0;
   int r = 0, c = 0, s = 0, x = 0;
   std::string decls(const void * n) const {
-    return n == &r ? "break-inside: avoid" : n == &c ? "orphans: 3" : "wrap-flow: both";
+    return n == &r ? "break-inside: avoid" : n == &c ? "orphans: 3" : "fit-tolerance: 1px";
   }
 };
 GLAY_Node fake_root(void * u) { return &static_cast<Fake *>(u)->r; }
@@ -303,7 +325,7 @@ TEST(Refusal, TheWalkNeverLeavesTheRoot) {
     t.style = fake_style;
     t.text = fake_text;
     std::vector<std::string> got;
-    ASSERT_EQ(glay_refusal_check_tree(styles().check(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
+    ASSERT_EQ(glay_refusal_check_tree(styles().own(), &t, fake_collect, &got, nullptr, nullptr), GLAY_OK) << shape;
     // R, then C; never S's float.
     EXPECT_EQ(got, (std::vector<std::string>{"break-inside", "orphans"})) << shape;
   }

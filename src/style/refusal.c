@@ -21,6 +21,7 @@
 // Which unbuilt properties a style uses (refusal.h, design.md §9).
 
 #include "../core/error_internal.h"
+#include "refusal_internal.h"
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/layout/refusal.h>
 
@@ -51,6 +52,11 @@ static bool refusable(const GLAY_PropertyEntry * e) {
 
 GLAY_Result glay_refusal_check_create(const GMARK_CSS_Registry * registry, const GLAY_Allocator * allocator,
     GLAY_RefusalCheck ** out, GLAY_Error * error) {
+  return glay__refusal_check_create(glay_property_ledger_at(0), glay_property_ledger_count(), registry, allocator, out, error);
+}
+
+GLAY_Result glay__refusal_check_create(const GLAY_PropertyEntry * entries, size_t total, const GMARK_CSS_Registry * registry,
+    const GLAY_Allocator * allocator, GLAY_RefusalCheck ** out, GLAY_Error * error) {
   if (!out) {
     return fail(error, GLAY_ERR_INVALID, "No place for the check", "out");
   }
@@ -59,10 +65,9 @@ GLAY_Result glay_refusal_check_create(const GMARK_CSS_Registry * registry, const
     return fail(error, GLAY_ERR_INVALID, "No registry", "registry");
   }
   const GLAY_Allocator * al = allocator ? allocator : glay_allocator_default();
-  size_t total = glay_property_ledger_count();
   size_t count = 0;
   for (size_t i = 0; i < total; i++) {
-    if (refusable(glay_property_ledger_at(i))) {
+    if (refusable(&entries[i])) {
       count++;
     }
   }
@@ -73,7 +78,7 @@ GLAY_Result glay_refusal_check_create(const GMARK_CSS_Registry * registry, const
   check->allocator = al;
   check->content = gmark_css_registry_find_property(registry, "content", 7);
   for (size_t i = 0; i < total; i++) {
-    const GLAY_PropertyEntry * e = glay_property_ledger_at(i);
+    const GLAY_PropertyEntry * e = &entries[i];
     if (!refusable(e)) {
       continue;
     }
