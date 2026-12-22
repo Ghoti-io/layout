@@ -538,6 +538,29 @@ TEST(MarkupTree, FramesHaveTheirAttributes) {
   }
   EXPECT_FALSE(root.frame_border);
   EXPECT_EQ(root.frameset_border_width, -1);
+  // A `border` that is there is a width whatever it says; only none at all leaves it to the frameset around.
+  const struct {
+    const char * value;
+    int32_t width;
+  } borders[] = {{"0", 0}, {"7.9", 7}, {"10px", 10}, {"", 0}, {"abc", 0}, {"-3", 1}, {"99999999999", INT32_MAX}};
+  for (const auto & b : borders) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#i"), nullptr, nullptr, "border", b.value, std::strlen(b.value)), GMARK_TREE_OK);
+    EXPECT_EQ(of("#i").frameset_border_width, b.width) << b.value;
+  }
+  // `frameborder`: of a frame a word that begins with "y", or a number other than 0; of a frameset four words, and any other
+  // says nothing: #i is in a frameset with borders.
+  const struct {
+    const char * value;
+    bool frame, frameset;
+  } words[] = {{"", false, true}, {"x", false, true}, {"off", false, true}, {"2", true, true}, {"-1", true, true}, {"1x", true, true},
+      {"y", true, true}, {"Yellow", true, true}, {"0", false, false}, {"no", false, false}, {"NO", false, false}, {"0x", false, true}};
+  for (const auto & w : words) {
+    for (const char * id : {"#h", "#i"}) {
+      ASSERT_EQ(gmark_tree_element_set_attribute(p.el(id), nullptr, nullptr, "frameborder", w.value, std::strlen(w.value)), GMARK_TREE_OK);
+    }
+    EXPECT_EQ(of("#h").frame_border, w.frame) << w.value;
+    EXPECT_EQ(of("#i").frame_border, w.frameset) << w.value;
+  }
 }
 
 // The alpha of an image is the caller's, and without one the table has no such callback.

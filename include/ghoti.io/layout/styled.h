@@ -167,11 +167,13 @@ typedef struct GLAY_HtmlRendering {
   size_t frameset_columns_length;
   const char * frameset_rows;
   size_t frameset_rows_length;
-  /** A `frameset` or `frame` "has a border", its own `frameborder` or else the nearest frameset's around it deciding. */
+  /** A `frameset` or `frame` "has a border", its own `frameborder` or else the nearest frameset's around it deciding,
+      of those whose value says something: of a frameset's only `0`, `1`, `no` and `yes` do, as in both pinned browsers. */
   bool frame_border;
   uint8_t frame_border_color[3]; ///< Its "frame border color", as RGB.
   /** A `frameset`'s `border` attribute in CSS pixels, which the Standard gives no meaning to and browsers take for the
-      width of its borders; -1 where it has none that is a number, and for every other element. */
+      width of its borders; -1 only where it has no such attribute, and for every other element. One that is no number is 0,
+      as in browsers, and a negative one 1, as in Chromium. */
   int32_t frameset_border_width;
 } GLAY_HtmlRendering;
 

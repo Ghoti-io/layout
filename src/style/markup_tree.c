@@ -889,12 +889,42 @@ static GLAY_Result cb_cell_spans(void * user, GLAY_Node element, uint32_t * colu
   return GLAY_OK;
 }
 
+/* A frameset's `border` in px, of which the Standard says nothing: the integer it begins with; 0 for one that is no number, as in
+   both pinned browsers; and 1 for a negative one, as in Chromium (Firefox has 0). */
+static int32_t frameset_border(const GMARK_Tree_Attribute * at) {
+  int32_t width = 0;
+  if (!at->value || !gmark_css_html_parse_integer(at->value, at->value_length, &width)) {
+    return 0;
+  }
+  return width < 0 ? 1 : width;
+}
+
+/* Whether a `frameborder` gives a frame or frameset a border: 1, 0, or -1 for one that says nothing.
+
+   The text has a border where the first character is "1", "y" or "Y", and none for any other value. For a frameset both pinned
+   browsers know the values 0, 1, no and yes, and take any other for none at all, which is done here. For a frame Firefox does the same,
+   and Chromium has a border for a number other than 0: where they agree (`2`) against the text there is one, else the text is kept. */
+static int frame_bordered(const GMARK_Tree_Attribute * at, bool frameset) {
+  const char * v = at->value ? at->value : "";
+  const size_t n = at->value ? at->value_length : 0;
+  int32_t number = 0;
+  if (!frameset) {
+    return n && (v[0] == 'y' || v[0] == 'Y' || (gmark_css_html_parse_integer(v, n, &number) && number));
+  }
+  if (n == 1 && (v[0] == '0' || v[0] == '1')) {
+    return v[0] == '1';
+  }
+  if (n == 2 && (v[0] | 0x20) == 'n' && (v[1] | 0x20) == 'o') {
+    return 0;
+  }
+  return n == 3 && (v[0] | 0x20) == 'y' && (v[1] | 0x20) == 'e' && (v[2] | 0x20) == 's' ? 1 : -1;
+}
+
 /* "Frames and framesets": whether a frame or frameset has a border, and its color, each from the nearest of it and the
    framesets around it whose attribute says (an unreadable color says nothing); and a frameset's own attributes. */
 static void frame_attributes(const GMARK_Tree_Node * n, bool frameset, GLAY_HtmlRendering * out) {
   GMARK_Tree_Attribute at;
   bool bordered = false, colored = false;
-  int32_t width;
   if (frameset) {
     if (gmark_tree_element_get_attribute(n, NULL, "cols", &at)) {
       out->frameset_columns = at.value;
@@ -904,18 +934,17 @@ static void frame_attributes(const GMARK_Tree_Node * n, bool frameset, GLAY_Html
       out->frameset_rows = at.value;
       out->frameset_rows_length = at.value_length;
     }
-    if (gmark_tree_element_get_attribute(n, NULL, "border", &at) && at.value &&
-        gmark_css_html_parse_non_negative_integer(at.value, at.value_length, &width)) {
-      out->frameset_border_width = width;
+    if (gmark_tree_element_get_attribute(n, NULL, "border", &at)) {
+      out->frameset_border_width = frameset_border(&at);
     }
   }
   out->frame_border = true;
   memset(out->frame_border_color, 0x80, sizeof out->frame_border_color); // gray
   while (n && !(bordered && colored)) {
     if (!bordered && gmark_tree_element_get_attribute(n, NULL, "frameborder", &at)) {
-      char c = at.value && at.value_length ? at.value[0] : 0;
-      out->frame_border = c == '1' || c == 'y' || c == 'Y';
-      bordered = true;
+      const int says = frame_bordered(&at, frameset);
+      out->frame_border = says != 0;
+      bordered = says >= 0;
     }
     if (!colored && gmark_tree_element_get_attribute(n, NULL, "bordercolor", &at) && at.value) {
       colored = gmark_css_html_parse_legacy_color(at.value, at.value_length, out->frame_border_color);
@@ -925,6 +954,7 @@ static void frame_attributes(const GMARK_Tree_Node * n, bool frameset, GLAY_Html
     if (!name || strcmp(name, "frameset") != 0) {
       break;
     }
+    frameset = true;
   }
 }
 
