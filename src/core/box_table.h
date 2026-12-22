@@ -30,6 +30,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/box.h>
+#include <ghoti.io/layout/macros.h>
 
 #include <stdint.h>
 
