@@ -1722,6 +1722,11 @@ tree without it is refused when it is made.
   larger again, without end. (Re-read at step 3.9e2 against the pinned text.) A margin that
   collapses through the end of a filled box still does, since its computed
   height is `auto`.
+- **A flex or grid container that fills** is laid out in the filled size, as in
+  a `min-height` that no `max-height` takes from: its items stretch, flex and
+  pack in it, and take percentages of it. Chromium does so but for a column's
+  main axis, where it takes the percentages and neither flexes nor packs, and
+  the text of Flexbox 9.5 and 9.7 reads the used size in both.
 - The body fill's condition reads only what is built. `position`, `float` and
   `column-span` are refused until their steps, which add their own conditions to
   it.

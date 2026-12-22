@@ -822,6 +822,13 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       content = glay_unit_max_of(glay_unit_sub(l->fill_size, pb_block, &l->clamped), l->min_block);
       l->child_available_block.kind = GLAY_SIZE_DEFINITE;
       l->child_available_block.value = glay_unit_max_of(content, glay_unit_zero());
+      if (data->flex) {
+        /* A flex or grid container's lines and tracks are laid out in the size it is set to: a least size, as a
+           min-height is, that no max-height takes from (step 3). Its items' percentages are of it (Chromium; Firefox
+           has neither quirk). */
+        l->min_block = l->child_available_block.value;
+        l->child_percent_block = l->child_available_block;
+      }
     }
   }
   if (!is_zero(l->gutter_block) && l->content_block.kind == GLAY_SIZE_DEFINITE) {

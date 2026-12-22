@@ -859,6 +859,28 @@ TEST(Flex, QuirksPercentageWalkStopsAtFlexContainer) {
   EXPECT_EQ(l.at(p.el("#r")).h, px(10));
 }
 
+// Quirks mode's html and body elements fill the viewport (Quirks 3.6 and 3.7). A flex container that does is laid out in
+// that size: its items stretch, flex and pack in it, take percentages of it, and make it larger where they do not fit.
+TEST(Flex, TheFillQuirkIsTheContainersLeastSize) {
+  const struct {
+    const char * css;
+    Rect a, b;
+  } cases[] = {{"display:flex", R(0, 0, 10, 600), R(10, 0, 10, 300)},
+      {"display:flex;align-items:end", R(0, 600, 10, 0), R(10, 300, 10, 300)},
+      {"display:flex;flex-direction:column;justify-content:end", R(0, 300, 10, 0), R(0, 300, 10, 300)},
+      {"display:flex;max-height:50px", R(0, 0, 10, 600), R(10, 0, 10, 300)},
+      {"display:grid", R(0, 0, 10, 300), R(0, 300, 10, 150)}, {"display:-webkit-box", R(0, 0, 10, 600), R(10, 0, 10, 300)}};
+  for (const auto & k : cases) {
+    std::string css = std::string("html,body{margin:0}body{") + k.css + "}#a,#b{width:10px}#b{height:50%}";
+    Page p("<div id=a></div><div id=b></div>", css.c_str(), true);
+    Context cx(p, true, GLAY_DOCUMENT_QUIRKS);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, viewport(800, 600)));
+    EXPECT_EQ(l.at(p.el("#a")), k.a) << k.css;
+    EXPECT_EQ(l.at(p.el("#b")), k.b) << k.css;
+  }
+}
+
 // A pseudo-element that is a flex or grid container is laid out as an element is: an item ordered and aligned by its own
 // style, or a positioned box.
 TEST(Flex, APseudoElementThatIsAContainer) {

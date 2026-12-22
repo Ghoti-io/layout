@@ -1828,15 +1828,6 @@ static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS
   return r;
 }
 
-/* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
-   (flex.c). */
-static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_FillQuirk fill,
-    GLAY_Error * error) {
-  return fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS
-      ? glay__gen_refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)
-      : GLAY_OK;
-}
-
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * style = NULL;
@@ -2201,8 +2192,7 @@ placed:
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && place->item) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK ||
-      (display.flex && (r = flex_container_check(c, n, pseudo, fill, error)) != GLAY_OK)) {
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && place->item) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
     goto done;
   }
   if (glay__gen_tabular(out->part) && out->part != GLAY_TABLE_BOX_WRAPPER) {

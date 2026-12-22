@@ -1,0 +1,7 @@
+<html id="html"><meta charset="utf-8">
+<title>quirks-fill-flex-row</title>
+<meta name="spec" content="quirks §3.6, §3.7">
+<meta name="assert" content="A body that is a row flex container is at least as high as the viewport less its margins; items stretch to it, align in it and take percentages of it. (No doctype: the document is in quirks mode.)">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>html,body{margin:0;padding:0}body{font:10px/10px Ahem}body{display:flex;margin:10px 5px 20px;border:3px solid;padding:4px}</style>
+<body id="body"><div id=a style="width:10px"></div><div id=b style="width:10px;height:50%"></div><div id=c style="width:10px;height:20px;align-self:end"></div><div id=d style="width:10px;height:20px;align-self:center"></div><div id=e style="width:10px;align-self:start"><div id=e1 style="height:50%"></div>X</div><div id=f style="width:10px"><div id=f1 style="height:50%"></div></div>
