@@ -76,6 +76,12 @@ struct GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment);
 void glay__measure_result_set_asks(GLAY_MeasureResult * result, struct GLAY_SubgridAsks * asks);
 struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result);
 
+/* A math box's italic correction as its measure finds it, which its parent's min-content and max-content sizes hold too
+   (MathML Core, "Box Model": "during calculation of min-content inline size and max-content inline size"); 0 where the
+   mode set none. The layout's is in GLAY_LayoutOutputs::math. */
+void glay__measure_result_set_math_italic(GLAY_MeasureResult * result, GLAY_Unit italic_correction);
+GLAY_Unit glay__measure_result_math_italic(const GLAY_MeasureResult * result);
+
 /* `tracks`, of the builder's allocator, is taken over. */
 void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks);
 /* NULL for a box that is no grid container. */

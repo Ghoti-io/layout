@@ -400,6 +400,36 @@ TEST(Fragment, KeepsATablesRecord) {
   }
 }
 
+// A math box's ink and italic correction reach its parent through its layout, and the correction through its measure too.
+TEST(LayoutResult, KeepsWhatAMathBoxSaysOfItself) {
+  GLAY_ConstraintSpace key;
+  glay_space_init(&key);
+  GLAY_Dependencies deps;
+  glay_deps_init(&deps);
+  GLAY_Fragment * f = Leaf(nullptr, 1, 1);
+  GLAY_LayoutOutputs out{};
+  GLAY_LayoutResult * r = nullptr;
+  ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &deps, &key, &r, nullptr), GLAY_OK);
+  EXPECT_FALSE(glay_layout_result_outputs(r)->math.has_ink);
+  EXPECT_EQ(glay_unit_to_raw(glay_layout_result_outputs(r)->math.italic_correction), 0);
+  glay_layout_result_unref(r);
+  out.math = {true, U(7), U(-2), U(3)};
+  ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &deps, &key, &r, nullptr), GLAY_OK);
+  const GLAY_MathMetrics & m = glay_layout_result_outputs(r)->math;
+  EXPECT_TRUE(m.has_ink);
+  EXPECT_EQ(glay_unit_to_raw(m.ink_ascent), 7 * 64);
+  EXPECT_EQ(glay_unit_to_raw(m.ink_descent), -2 * 64);
+  EXPECT_EQ(glay_unit_to_raw(m.italic_correction), 3 * 64);
+  glay_layout_result_unref(r);
+  glay_fragment_unref(f);
+  GLAY_MeasureResult * measured = nullptr;
+  ASSERT_EQ(glay_measure_result_create(nullptr, U(1), U(2), false, &deps, &key, &measured, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_unit_to_raw(glay__measure_result_math_italic(measured)), 0);
+  glay__measure_result_set_math_italic(measured, U(5));
+  EXPECT_EQ(glay_unit_to_raw(glay__measure_result_math_italic(measured)), 5 * 64);
+  glay_measure_result_unref(measured);
+}
+
 // A result keeps the best break it was given, and refuses a shortage of nothing.
 TEST(LayoutResult, KeepsWhatItSaysOfBreaks) {
   Counter & c = Fresh();

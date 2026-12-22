@@ -208,6 +208,7 @@
 #define GLAY_TextSource GHOTIIO_LAYOUT(GLAY_TextSource)
 #define GLAY_Highlight GHOTIIO_LAYOUT(GLAY_Highlight)
 #define GLAY_LineGrid GHOTIIO_LAYOUT(GLAY_LineGrid)
+#define GLAY_MathMetrics GHOTIIO_LAYOUT(GLAY_MathMetrics)
 #define GLAY_MathStretch GHOTIIO_LAYOUT(GLAY_MathStretch)
 #define GLAY_MathStretchKind GHOTIIO_LAYOUT(GLAY_MathStretchKind)
 #define GLAY_Page GHOTIIO_LAYOUT(GLAY_Page)

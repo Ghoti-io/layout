@@ -430,6 +430,21 @@ typedef struct GLAY_LayoutRefusal {
   const char * step;     ///< Static: the step that builds it.
 } GLAY_LayoutRefusal;
 
+/**
+ * @brief What a math box tells its parent of its border box, besides its size and its baselines (MathML Core, "Box Model").
+ *
+ * The text's "top accent attachment" is not here: it would place an accent over its base, and an accent is centered by its
+ * inline size, as browsers do.
+ */
+typedef struct GLAY_MathMetrics {
+  /** Whether the box has an ink ascent and descent. Without, its ink-over and ink-under baselines are its line-over and
+      line-under edges, the text's "if not specified". */
+  bool has_ink;
+  GLAY_Unit ink_ascent;        ///< From its alphabetic baseline up to its ink-over baseline; negative where all ink is below.
+  GLAY_Unit ink_descent;       ///< From its alphabetic baseline down to its ink-under baseline.
+  GLAY_Unit italic_correction; ///< How far it slants past its inline end; 0 for none, which the text gives the same meaning.
+} GLAY_MathMetrics;
+
 /** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
@@ -461,6 +476,7 @@ typedef struct GLAY_LayoutOutputs {
   bool has_shortage;
   GLAY_Unit shortage;            ///< Greater than zero.
   GLAY_Unit tallest_unbreakable; ///< The block size of the tallest piece in it that no break may divide; never negative.
+  GLAY_MathMetrics math;         ///< Of a math box: what its parent sets it by, besides its size and baselines (zeroed: nothing).
 } GLAY_LayoutOutputs;
 
 /** @brief A layout's whole answer: fragment, outputs, dependency report and the space it was made for. */
