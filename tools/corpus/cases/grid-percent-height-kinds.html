@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-percent-height-kinds</title>
+<meta name="spec" content="css-grid-2 #column-align">
+<meta name="assert" content="an item whose height is a percentage of a content-sized row is aligned by a baseline of its own and never by one synthesized from its box, as both browsers have it">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><img id="a1" src="/images/png-40x20.png" style="width:100%;height:100%"><div id="a2" style="height:100px"><br></div></div>
+<div id="b" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><img id="b1" src="/images/png-40x20.png" style="width:30px;height:50%"><div id="b2" style="height:100px">X</div></div>
+<div id="c" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><img id="c1" src="/images/png-40x20.png" style="height:50%"><div id="c2" style="height:100px">X</div></div>
+<div id="d" class="g" style="grid-template-columns:repeat(2,50px);align-items:last baseline"><img id="d1" src="/images/png-40x20.png" style="height:50%"><div id="d2" style="font-size:40px">X</div></div>
+<div id="e" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="e1" style="padding-top:20px">X</div><div id="e2" style="height:20%;writing-mode:vertical-rl">X</div></div>
+<div id="f" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="f1" style="padding-top:20px">X</div><div id="f2" style="height:20%">X</div></div>
+<div id="g" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="g1" style="padding-top:20px">X</div><div id="g2" style="height:20%;aspect-ratio:1">X</div></div>
+<div id="h" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="h1" style="padding-top:20px">X</div><div id="h2" style="height:20%;display:flex">X</div></div>
+<div id="j" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="j1" style="padding-top:20px">X</div><div id="j2" style="height:20%"></div></div>
+<div id="k" class="g" style="grid-template-columns:repeat(2,50px);align-items:baseline"><div id="k1" style="padding-top:20px">X</div><div id="k2" style="height:20%;border:20px solid;border-width:20px 0">X</div></div>
+<div id="l" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><img id="l1" src="/images/png-40x20.png" style="width:100%;height:100%"><div id="l2" style="height:100px"><br></div></div>
+<div id="m" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><img id="m1" src="/images/png-40x20.png" style="width:30px;height:50%"><div id="m2" style="height:100px">X</div></div>
+<div id="n" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><img id="n1" src="/images/png-40x20.png" style="height:50%"><div id="n2" style="height:100px">X</div></div>
+<div id="o" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:last baseline"><img id="o1" src="/images/png-40x20.png" style="height:50%"><div id="o2" style="font-size:40px">X</div></div>
+<div id="p" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="p1" style="padding-top:20px">X</div><div id="p2" style="height:20%;writing-mode:vertical-rl">X</div></div>
+<div id="q" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="q1" style="padding-top:20px">X</div><div id="q2" style="height:20%">X</div></div>
+<div id="r" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="r1" style="padding-top:20px">X</div><div id="r2" style="height:20%;aspect-ratio:1">X</div></div>
+<div id="s" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="s1" style="padding-top:20px">X</div><div id="s2" style="height:20%;display:flex">X</div></div>
+<div id="t" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="t1" style="padding-top:20px">X</div><div id="t2" style="height:20%;overflow:hidden">X</div></div>
+<div id="u" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="u1" style="padding-top:20px">X</div><div id="u2" style="height:20%"></div></div>
+<div id="v" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="v1" style="padding-top:20px">X</div><div id="v2" style="height:20%;border:20px solid;border-width:20px 0">X</div></div>
+<div id="w" class="g" style="grid-template-columns:repeat(3,50px);align-items:baseline"><div id="w1" style="padding-top:20px">X</div><div id="w2" class="s r" style="grid-column:span 2;align-items:baseline"><div id="w3" style="height:20%"></div><div id="w4" style="height:20%">X</div></div></div>
+<div id="x" class="g" style="grid-template-columns:repeat(3,50px);height:100px;align-items:baseline"><div id="x1" style="padding-top:20px">X</div><div id="x2" class="s r" style="grid-column:span 2;align-items:baseline"><div id="x3" style="height:20%"></div><div id="x4" style="height:20%">X</div></div></div>
+<div id="y" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="y1" style="padding:20px 0;border:20px solid;border-width:20px 0">X</div><div id="y2" style="height:20%;writing-mode:vertical-rl;border:20px solid;border-width:20px 0">X</div></div>
+<div id="z" class="g" style="grid-template-columns:repeat(2,50px);height:100px;align-items:baseline"><div id="z1" style="padding:20px 0;border:20px solid;border-width:20px 0">X</div><div id="z2" style="height:20%"></div></div>

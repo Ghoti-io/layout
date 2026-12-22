@@ -5323,9 +5323,11 @@ the text is followed).
 * `align-content: last baseline` on a grid container leaves the tracks at the
   start. Its fallback alignment is `safe end`.
 * An item whose block size is a percentage of a row sized from its items is aligned
-  by its baseline. By the text (`#column-align`) it takes no part and has its
-  fallback alignment, which holds here for the same item in a column, and for
-  baseline alignment of its content.
+  by its baseline where it has one of its own. By the text (`#column-align`) it
+  takes no part and has its fallback alignment, which holds here where the
+  baseline would be synthesized from its box (a replaced, an empty or an
+  orthogonal item), for the same item in a column, and for baseline alignment of
+  its content.
 
 In how items that span several tracks size them (12.5) the text is followed where
 browsers have not caught up: under a max-content constraint `auto` minimums are

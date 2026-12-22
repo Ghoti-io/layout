@@ -653,6 +653,20 @@ TEST(Grid, AsBrowsersAlign) {
   EXPECT_EQ(f.at("#l").y - f.at("#k").y, px(16));
 }
 
+// Such an item that has no baseline of its own (it is empty, or its lines run the other way) keeps its fallback alignment, and
+// leaves the others where they were and the row as high as they make it.
+TEST(Grid, APercentageHeightWithoutABaselineIsNotAligned) {
+  for (const char * item : {"<div id=a style='height:20%;padding:20px 0'></div>",
+           "<div id=a style='height:20%;padding:20px 0;writing-mode:vertical-rl'>X</div>"}) {
+    GridPage f(std::string("<div id=g class=g style='grid-template-columns:50px 50px 50px;align-items:baseline;height:100px'>"
+                           "<div id=b style='padding:20px 0 60px'>X</div>") + item + "<div id=c style='align-self:stretch'></div></div>");
+    ASSERT_EQ(f.status, GLAY_OK) << item;
+    EXPECT_EQ(f.at("#a").y, f.at("#g").y) << item;
+    EXPECT_EQ(f.at("#b").y, f.at("#g").y) << item;
+    EXPECT_EQ(f.at("#c").h, px(100)) << item;
+  }
+}
+
 // A line's number and a span may be calculations, which are integers when layout reads them; a span is at least one.
 TEST(Grid, CalculatedLines) {
   GridPage f("<div class=g style='grid-template-columns:repeat(6,30px);position:relative'><div id=a style='grid-area:calc(1)/calc(1 + 1)'>"

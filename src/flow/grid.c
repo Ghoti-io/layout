@@ -57,6 +57,7 @@ typedef struct GridItem {
   bool flipped;                /* its block-start edge is the container's block-end edge; */
   bool percent_block;          /* its block size reads a percentage of the area; */
   bool percent_inline;         /* its inline size does; */
+  bool cyclic_block;           /* its rows are sized from their items and its block size from them; */
   bool ortho;                  /* its inline axis is the container's block axis (CSS Writing Modes 4, 7.3); */
   bool replaced;               /* a replaced element, sized by glay__replaced_size() and not stretched by `normal` */
   bool has_ratio;              /* a non-replaced box with a preferred aspect ratio, which `normal` does not stretch in */
@@ -1418,7 +1419,10 @@ static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, const GL
       it->shares = 0;
     }
     else {
-      /* (nor would the item itself be aligned by its baseline, by the text; both pinned browsers align it) */
+      /* (nor would the item itself be aligned by its baseline, by the text; both pinned browsers align one that has a
+         baseline of its own: an orthogonal one has none in this axis, and `base_distances()` sees the others) */
+      it->cyclic_block = true;
+      it->baseline = it->baseline && !it->ortho;
       it->content_share = 0;
     }
   }
@@ -1466,6 +1470,10 @@ static void base_distance(const GLAY_GridInput * in, GridItem * it, GLAY_Unit si
 static void base_distances(const GLAY_GridInput * in, GridItem * it, const GLAY_Fragment * f) {
   const GLAY_Unit size = glay_fragment_size_in(f, &in->flow).block_size;
   const GLAY_Baselines b = item_baselines(in, it, f);
+  if (it->cyclic_block && it->baseline && !(by_last(it) ? b.has_last : b.has_first)) {
+    it->baseline = false; /* a baseline synthesized from a size that depends on the rows: its fallback alignment */
+    return;
+  }
   for (int k = 0; k < 2; k++) {
     base_distance(in, it, size, &b, k);
   }
