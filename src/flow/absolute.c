@@ -36,6 +36,7 @@
 #include "inline_internal.h"
 
 #include "../core/box_internal.h"
+#include "../core/box_math.h"
 
 GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_Oof * entry, GLAY_Error * error) {
   if (list->count == list->cap) {
@@ -341,6 +342,14 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
     out.side = SIDE_ANCHOR;
   }
   return out;
+}
+
+/* Whether the box stays at the start of its static-position rectangle: "align-self, justify-self have no effects on MathML
+   elements" (MathML Core, "CSS styling"), nor has a formula's box any for its children, whatever they are. In a flex or a
+   grid container both pinned browsers align a formula all the same, and so do we (the corpus's math-static-position). */
+static bool static_unaligned(const GLAY_Box * box, bool grid_child) {
+  const GLAY_Box * parent = glay_box_parent(box);
+  return (parent && glay__box_math(parent)) || (!grid_child && glay__box_math(box));
 }
 
 /* One inset of the box on axis `a`, its anchor functions resolved (glay__inset() where it has none). */
@@ -715,8 +724,10 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       else {
-        Align st = alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
-            items_justify_only, a);
+        static const Align unaligned = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
+        Align st = static_unaligned(e->box, grid_child) ? unaligned
+                                                        : alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
+                                                              items_justify_only, a);
         g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
         g->safe_static[a] = grid_child && st.safety == GLAY_ALIGN_SAFE;
         g->static_low[a] = static_low;

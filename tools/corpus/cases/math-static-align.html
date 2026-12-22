@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-static-align</title>
+<meta name="spec" content="https://w3c.github.io/mathml-core/#layout-algorithms">
+<meta name="assert" content="place-self on an absolutely positioned formula in a block, a flex and a grid container, and in a formula">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font: 20px Ahem; } math * { font-size: 20px } .o { width: 300px; height:60px; border: 1px solid; position:relative } .a { position:absolute; place-self:center }
+section { position: absolute; width: 310px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2" class="a"><mtext id="e3">X</mtext></math></div></section>
+<section style="left: 310px; top: 0px"><div id="e4" class="o"><math id="e5" class="a" display="block"><mtext id="e6">X</mtext></math></div></section>
+<section style="left: 620px; top: 0px"><div id="e7" class="o">XX<math id="e8" class="a"><mtext id="e9">X</mtext></math></div></section>
+<section style="left: 930px; top: 0px"><div id="e10" class="o" style="display:flex"><math id="e11" class="a"><mtext id="e12">X</mtext></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e13" class="o" style="display:grid"><math id="e14" class="a"><mtext id="e15">X</mtext></math></div></section>
+<section style="left: 310px; top: 240px"><div id="e16" class="o" style="display:flex;justify-content:center;align-items:end"><math id="e17" style="position:absolute"><mtext id="e18">X</mtext></math></div></section>
+<section style="left: 620px; top: 240px"><div id="e19" class="o"><math id="e20" display="block" class="a" style="inset:0;width:fit-content;height:fit-content"><mtext id="e21">X</mtext></math></div></section>
+<section style="left: 930px; top: 240px"><div id="e22" class="o"><math id="e23"><mrow id="e24" style="padding:20px"><mtext id="e25" class="a">X</mtext><mtext id="e26">X</mtext></mrow></math></div></section>
+<section style="left: 0px; top: 480px"><div id="e27" class="o"><math id="e28"><mrow id="e29" style="padding:20px"><mtext id="e30" class="a" style="top:0">X</mtext><mtext id="e31">X</mtext></mrow></math></div></section>
+<section style="left: 310px; top: 480px"><div id="e32" class="o"><math id="e33"><mrow id="e34" style="padding:20px"><mtext id="e35" class="a" style="right:0">X</mtext><mtext id="e36">X</mtext></mrow></math></div></section>

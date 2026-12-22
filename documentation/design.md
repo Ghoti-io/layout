@@ -6230,6 +6230,12 @@ made for one arrangement; an item that is drawn keeps its own copy.
 
 **In a line** a `math` is an atomic inline on its own baseline.
 
+**Out of flow.** A box of a formula that is positioned has its static position at the start
+corner of the content box it would be in, and "`align-self`, `justify-self` have no effects on
+MathML elements": no box in a formula moves by them there, nor does a `math` in a block
+container. In a flex or a grid container, and where its insets are set, a `math` is aligned:
+the text has them without effect there too, and both browsers align it.
+
 **Intrinsic sizes and the italic correction.** No size and no place in a row counts an
 italic correction, though the text adds one: neither browser does.
 

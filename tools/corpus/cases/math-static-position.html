@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-static-position</title>
+<meta name="spec" content="https://w3c.github.io/mathml-core/#layout-algorithms">
+<meta name="assert" content="the static position in each kind of box of a formula, where align-self and justify-self have no effect">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font: 20px Ahem; }
+.o { width: 300px; border: 1px solid; position:relative }
+.a { position:absolute }
+math * { font-size: 20px }
+section { position: absolute; width: 310px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2"><mtext id="e3">XX</mtext><mtext id="e4" class="a">X</mtext><mtext id="e5">X</mtext></math></div></section>
+<section style="left: 310px; top: 0px"><div id="e6" class="o"><math id="e7"><mtext id="e8">XX</mtext><mrow id="e9" style="padding:5px 7px"><mtext id="e10">X</mtext><mrow id="e11" class="a"><mtext id="e12">X</mtext></mrow><mtext id="e13">X</mtext></mrow></math></div></section>
+<section style="left: 620px; top: 0px"><div id="e14" class="o"><math id="e15"><mfrac id="e16" style="padding:5px 7px"><mtext id="e17">X</mtext><mrow id="e18" class="a"><mtext id="e19">XXX</mtext></mrow><mtext id="e20">X</mtext></mfrac></math></div></section>
+<section style="left: 930px; top: 0px"><div id="e21" class="o"><math id="e22"><msqrt id="e23" style="padding:5px 7px"><mtext id="e24">X</mtext><mrow id="e25" class="a"><mtext id="e26">XXX</mtext></mrow><mtext id="e27">X</mtext></msqrt></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e28" class="o"><math id="e29"><msqrt id="e30" style="padding:5px 7px"><mrow id="e31" class="a"><mtext id="e32">XXX</mtext></mrow></msqrt></math></div></section>
+<section style="left: 310px; top: 240px"><div id="e33" class="o"><math id="e34"><mroot id="e35" style="padding:5px 7px"><mtext id="e36">X</mtext><mrow id="e37" class="a"><mtext id="e38">XXX</mtext></mrow><mtext id="e39">X</mtext></mroot></math></div></section>
+<section style="left: 620px; top: 240px"><div id="e40" class="o"><math id="e41"><mpadded id="e42" lspace="10px" voffset="3px" style="padding:5px 7px"><mtext id="e43">X</mtext><mrow id="e44" class="a"><mtext id="e45">XXX</mtext></mrow><mtext id="e46">X</mtext></mpadded></math></div></section>
+<section style="left: 930px; top: 240px"><div id="e47" class="o"><math id="e48" display="block" style="padding:5px 7px"><mtext id="e49">X</mtext><mrow id="e50" class="a"><mtext id="e51">XXX</mtext></mrow><mtext id="e52">X</mtext></math></div></section>
+<section style="left: 0px; top: 480px"><div id="e53" class="o"><math id="e54" style="padding:5px 7px"><mtext id="e55">X</mtext><mrow id="e56" class="a" style="margin:3px 4px"><mtext id="e57">XXX</mtext></mrow><mtext id="e58">X</mtext></math></div></section>
+<section style="left: 310px; top: 480px"><div id="e59" class="o"><math id="e60" style="padding:5px 7px"><mtext id="e61">X</mtext><mrow id="e62" class="a" style="left:10px"><mtext id="e63">XXX</mtext></mrow><mtext id="e64">X</mtext></math></div></section>
+<section style="left: 620px; top: 480px"><div id="e65" class="o"><math id="e66" style="padding:5px 7px"><mtext id="e67">X</mtext><mrow id="e68" class="a" style="top:10px;right:0"><mtext id="e69">XXX</mtext></mrow><mtext id="e70">X</mtext></math></div></section>
+<section style="left: 930px; top: 480px"><div id="e71" class="o"><math id="e72" style="padding:5px 7px;position:relative"><mtext id="e73">X</mtext><mrow id="e74" class="a" style="top:10px;right:0"><mtext id="e75">XXX</mtext></mrow><mtext id="e76">X</mtext></math></div></section>
+<section style="left: 0px; top: 720px"><div id="e77" class="o"><math id="e78" style="padding:5px 7px"><mfrac id="e79" style="position:relative"><mtext id="e80">X</mtext><mrow id="e81"><mtext id="e82" class="a" style="inset:0">XXX</mtext><mtext id="e83">X</mtext></mrow></mfrac></math></div></section>
+<section style="left: 310px; top: 720px"><div id="e84" class="o"><math id="e85" dir="rtl" style="padding:5px 7px;"><mtext id="e86">X</mtext><mrow id="e87" class="a"><mtext id="e88">XXX</mtext></mrow><mtext id="e89">X</mtext></math></div></section>
+<section style="left: 620px; top: 720px"><div id="e90" class="o"><math id="e91" dir="rtl" style="padding:5px 7px;"><mfrac id="e92" style="padding:5px 7px"><mtext id="e93">X</mtext><mrow id="e94" class="a"><mtext id="e95">XXX</mtext></mrow><mtext id="e96">X</mtext></mfrac></math></div></section>
+<section style="left: 930px; top: 720px"><div id="e97" class="o"><math id="e98" style="padding:5px 7px;"><mrow id="e99" dir="rtl" style="padding:5px 7px"><mtext id="e100">X</mtext><mrow id="e101" class="a" dir="ltr"><mtext id="e102">XXX</mtext></mrow><mtext id="e103">X</mtext></mrow></math></div></section>
+<section style="left: 0px; top: 960px"><div id="e104" class="o" style="writing-mode:vertical-rl;height:200px"><math id="e105" style="padding:5px 7px;"><mtext id="e106">X</mtext><mrow id="e107" class="a"><mtext id="e108">XXX</mtext></mrow><mtext id="e109">X</mtext></math></div></section>
+<section style="left: 310px; top: 960px"><div id="e110" class="o" style="writing-mode:vertical-lr;height:200px"><math id="e111" style="padding:5px 7px;"><mfrac id="e112" style="padding:5px 7px"><mtext id="e113">X</mtext><mrow id="e114" class="a"><mtext id="e115">XXX</mtext></mrow><mtext id="e116">X</mtext></mfrac></math></div></section>
+<section style="left: 620px; top: 960px"><div id="e117" class="o"><math id="e118" class="a"><mtext id="e119">X</mtext></math>XXX</div></section>
+<section style="left: 930px; top: 960px"><div id="e120" class="o"><math id="e121" class="a" display="block" style="left:0;right:0"><mtext id="e122">X</mtext></math>XXX</div></section>
+<section style="left: 0px; top: 1200px"><div id="e123" class="o"><math id="e124" class="a" display="block" style="left:0;right:0;margin:auto;width:100px;height:30px;top:0;bottom:0"><mtext id="e125">X</mtext></math>XXX</div></section>
+<section style="left: 310px; top: 1200px"><div id="e126" class="o"><math id="e127"><mtext id="e128" style="position:relative;left:5px;top:6px">X</mtext><mfrac id="e129" style="position:relative;left:10%;bottom:6px"><mtext id="e130">X</mtext><mtext id="e131">X</mtext></mfrac><mtext id="e132">X</mtext></math></div></section>
+<section style="left: 620px; top: 1200px"><div id="e133" class="o" style="height:100px"><math id="e134" display="block" style="height:80px"><mtext id="e135" style="position:relative;top:50%">X</mtext></math></div></section>
+<section style="left: 930px; top: 1200px"><div id="e136" class="o"><math id="e137"><mrow id="e138"><mtext id="e139" class="a" style="width:50%;height:50%">X</mtext><mtext id="e140">X</mtext></mrow></math></div></section>
+<section style="left: 0px; top: 1440px"><div id="e141" class="o"><math id="e142"><mrow id="e143"><mfrac id="e144" class="a" style="width:100px;height:80px"><mtext id="e145">X</mtext><mtext id="e146">X</mtext></mfrac><msqrt id="e147" class="a" style="width:100px;left:50px;box-sizing:border-box;padding:4px"><mtext id="e148">X</mtext></msqrt><mtext id="e149">X</mtext></mrow></math></div></section>
+<section style="left: 310px; top: 1440px"><div id="e150" class="o"><math id="e151"><mrow id="e152"><mtext id="e153" style="position:fixed">X</mtext><mtext id="e154">X</mtext></mrow></math></div></section>
+<section style="left: 620px; top: 1440px"><div id="e155" class="o"><math id="e156"><mrow id="e157"><mtext id="e158">X</mtext><mtext id="e159" class="a" style="align-self:center;justify-self:end">X</mtext></mrow></math></div></section>
+<section style="left: 930px; top: 1440px"><div id="e160" class="o"><math id="e161"><mrow id="e162"><mtext id="e163">X</mtext><div id="e164" class="a">XX</div><span id="e165" class="a">XX</span></mrow></math></div></section>
+<section style="left: 0px; top: 1680px"><div id="e166" class="o"><math id="e167"><mrow id="e168"><mtext id="e169">X<span id="e170" class="a">XX</span>X</mtext></mrow></math></div></section>
+<section style="left: 310px; top: 1680px"><div id="e171" class="o"><math id="e172" display="block" style="height:60px;align-content:center"><mtext id="e173">X</mtext></math></div></section>
+<section style="left: 620px; top: 1680px"><div id="e174" class="o"><math id="e175" display="block" style="height:60px;justify-content:end;justify-items:end;text-align:right"><mtext id="e176">X</mtext></math></div></section>
+<section style="left: 930px; top: 1680px"><div id="e177" class="o"><math id="e178" display="block" style="height:60px;"><mrow id="e179" style="align-content:end;height:50px"><mtext id="e180">X</mtext></mrow><mtext id="e181" style="align-self:end;justify-self:end;align-content:center;height:40px">X</mtext></math></div></section>
+<section style="left: 0px; top: 1920px"><div id="e182" class="o"><math id="e183" style="padding:5px 7px"><mtext id="e184">X</mtext><mtext id="e185" class="a" style="align-self:end">X</mtext></math></div></section>
+<section style="left: 310px; top: 1920px"><div id="e186" class="o"><math id="e187" style="padding:5px 7px"><mtext id="e188">X</mtext><mtext id="e189" class="a" style="justify-self:end">X</mtext></math></div></section>
+<section style="left: 620px; top: 1920px"><div id="e190" class="o"><math id="e191" style="padding:5px 7px;justify-items:center;align-items:center"><mtext id="e192">X</mtext><mtext id="e193" class="a">XXX</mtext></math></div></section>
+<section style="left: 930px; top: 1920px"><div id="e194" class="o"><math id="e195" style="padding:5px 7px;"><mtext id="e196">X</mtext><mtext id="e197" class="a" style="inset:0;align-self:center;justify-self:center">X</mtext></math></div></section>
+<section style="left: 0px; top: 2160px"><div id="e198" class="o"><math id="e199" style="padding:5px 7px;"><mtext id="e200">X</mtext><mrow id="e201" class="a" style="inset:0;align-self:end;justify-self:start"><mtext id="e202">X</mtext></mrow></math></div></section>
+<section style="left: 310px; top: 2160px"><div id="e203" class="o"><math id="e204" style="padding:5px 7px;"><mtext id="e205">X</mtext><mrow id="e206" class="a" style="inset:0;width:50px;height:5px;margin:auto"><mtext id="e207">X</mtext></mrow></math></div></section>
+<section style="left: 620px; top: 2160px"><div id="e208" class="o" style="height:100px"><math id="e209" class="a" style="inset:0;place-self:center"><mtext id="e210">X</mtext></math></div></section>
+<section style="left: 930px; top: 2160px"><div id="e211" class="o" style="height:100px"><math id="e212" class="a" style="place-self:center"><mtext id="e213">X</mtext></math></div></section>
+<section style="left: 0px; top: 2400px"><div id="e214" class="o" style="height:100px"><math id="e215" style="vertical-align:top"><mtext id="e216">X</mtext></math>X<math id="e217" style="vertical-align:middle"><mtext id="e218">X</mtext></math><math id="e219" style="vertical-align:5px"><mtext id="e220" style="vertical-align:10px">X</mtext></math></div></section>
+<section style="left: 310px; top: 2400px"><div id="e221" class="o" style="height:100px">XX<math id="e222" class="a" style="place-self:end"><mtext id="e223">X</mtext></math></div></section>
+<section style="left: 620px; top: 2400px"><div id="e224" class="o" style="height:100px"><math id="e225" class="a" style="inset:0;place-self:center;"><mrow id="e226" style="padding:5px"><mtext id="e227" class="a" style="place-self:end">X</mtext></mrow></math></div></section>
