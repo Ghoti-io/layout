@@ -261,10 +261,14 @@ GLAY_Result glay__rhythm_orthogonal(BlockLocal * l, const GLAY_Box * box, const 
   GLAY_Unit margins;
   int64_t extra;
   GLAY_Result r;
-  if (l->data->atomic || l->data->embedded || !l->orthogonal ||
-      (r = glay__rhythm_inside(l->data->props, box, &rhythm, &l->clamped, error)) != GLAY_OK || !rhythm.step ||
-      (r = own_margins(l, box, flow, &margins, &l->clamped, error)) != GLAY_OK) {
-    return l->data->atomic || l->data->embedded || !l->orthogonal ? GLAY_OK : r;
+  if (l->data->atomic || l->data->embedded || !l->orthogonal) {
+    return GLAY_OK;
+  }
+  if ((r = glay__rhythm_inside(l->data->props, box, &rhythm, &l->clamped, error)) != GLAY_OK || !rhythm.step) {
+    return r;
+  }
+  if ((r = own_margins(l, box, flow, &margins, &l->clamped, error)) != GLAY_OK) {
+    return r;
   }
   extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(l->inline_size, margins, &l->clamped)), rhythm.step, rhythm.round);
   l->inline_size = glay_unit_max_of(glay_unit_add(l->inline_size, glay_unit_from_raw(extra, &l->clamped), &l->clamped), glay_unit_zero());
