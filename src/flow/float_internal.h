@@ -123,6 +123,32 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
 GLAY_Result glay__float_add(const GLAY_Limits * limits, const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,
     const GLAY_Exclusion * placed, GLAY_ExclusionSpace ** out, GLAY_Error * error);
 
+/** One float in a paragraph's text (design.md §12, "Floats"): its block container lays it out, as an atomic inline, and the
+    paragraph finds its place. */
+typedef struct GLAY_InlineFloat {
+  const GLAY_Box * box;
+  const GLAY_Fragment * fragment; ///< Its border box.
+  GLAY_Edges margins;             ///< glay__float_margins(), in the block container's flow.
+  GLAY_ExclusionSide side;        ///< glay__float_side().
+  unsigned clear;                 ///< glay__clear_sides().
+} GLAY_InlineFloat;
+
+/**
+ * The floats round a paragraph and in it. The paragraph adds each of its floats' fragments to the builder, where its text
+ * is laid out, and names none among the out-of-flow boxes; a float is no line and no content of the block container.
+ */
+typedef struct GLAY_InlineFloats {
+  GLAY_ContextFrame frame;            ///< Of the block container's border box.
+  GLAY_LogicalRect content;           ///< Its content box in the context: the edges of lines and floats, and the first line's top.
+  GLAY_ExclusionSpace * before;       ///< The floats before the paragraph; borrowed. NULL: none.
+  const GLAY_InlineFloat * floats;    ///< Its own, in glay__inline_next_float() order.
+  size_t count;
+  const GLAY_Limits * limits;         ///< Their `max_floats`.
+  /* What the paragraph answers. */
+  GLAY_ExclusionSpace * after;        ///< Every float now: a reference, the caller's; `before` itself where none was added.
+  bool reads;                         ///< What `before` holds placed a line or a float.
+} GLAY_InlineFloats;
+
 #ifdef __cplusplus
 }
 #endif

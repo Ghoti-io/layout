@@ -1415,8 +1415,8 @@ TEST(Br, Refusals) {
     const char * feature;
   } cases[] = {
       {"<div>X<br>Y</div>", "", nullptr},
-      {"<div>X<br clear=all>Y</div>", "", "clear (7.F2,7.F3)"},
-      {"<div>X<br>Y</div>", "br{clear:left}", "clear (7.F2,7.F3)"},
+      {"<div>X<br clear=all>Y</div>", "", "clear on a br (7.F3)"},
+      {"<div>X<br>Y</div>", "br{clear:left}", "clear on a br (7.F3)"},
       {"<div>X<br>Y</div>", "br{display:inline-block}", nullptr},
       {"<div>X<br>Y</div>", "br{margin-left:3px}", nullptr},
       {"<div>X<br>Y</div>", "br{padding-top:3px}", nullptr}, // block-axis: a br's own box has no part in its line

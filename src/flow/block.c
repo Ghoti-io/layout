@@ -592,7 +592,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     max.kind = GLAY_SV_NONE;
     size.calc = min.calc = max.calc = NULL;
   }
-  out_of_flow = glay__box_out_of_flow(box) != GLAY_IN_FLOW;
+  out_of_flow = glay__box_abspos(box);
   if (!measuring && (l->orthogonal || out_of_flow) && !data->anonymous &&
       !l->flex_item && (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE &&
       size.kind == GLAY_SV_AUTO) {
@@ -1652,7 +1652,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   if (data->embedded) {
     glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
   }
-  if (glay__box_out_of_flow(glay_step_box(step)) != GLAY_IN_FLOW) {
+  if (glay__box_abspos(glay_step_box(step))) {
     /* Whether its containing block stretches it (glay__block_begin()). */
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
         l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);

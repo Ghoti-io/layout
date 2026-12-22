@@ -3,6 +3,9 @@
 -	7.T1
 -	8
 ::first-letter: float	7.F5
+clear	7.F2
+clear of page floats	7.Z4
+clear on a br	7.F3
 continue: discard	7.R1
 display: inline math	8
 display: inline-table	7.T1
@@ -15,7 +18,12 @@ display: table-footer-group	7.T1
 display: table-header-group	7.T1
 display: table-row	7.T1
 display: table-row-group	7.T1
+float	7.F2
+float in text	7.F3
 float on a box inside a ruby box	7.F5
+float on the root element	7.F2
+float: a page float	7.Z4
+float: footnote	7.Z5
 fragmentation of a block box	7.B1
 fragmentation of a replaced element	7.B3
 frameset	7.T8

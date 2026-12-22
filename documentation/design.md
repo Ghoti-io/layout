@@ -1020,7 +1020,7 @@ square", and each browser draws one of its own size: the item's content is at
 26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
 tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
 so the content is ruled at 40px (neither browser), on the line's top, and the
-list at 20px (Chromium's, both). The `br` with `clear` is refused: `clear` waits on floats in text (7.F3).
+list at 20px (Chromium's, both). The `br` with `clear` is refused, as `clear on a br` (7.F3).
 
 The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
 Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
@@ -1534,14 +1534,21 @@ anywhere.
   collapse: it is placed at its margins in the initial containing block, whose
   size is the viewport and whose writing mode is the principal one (below).
 - Clearance and floats are slice 7.F2's. Until then a space's exclusions and its
-  margin strut on entry are not read ("Floats", below, is what is there). A
+  margin strut on entry are not read ("Floats", below, is what is there), and a
+  float is refused by the layout that meets it: `float` in block layout (7.F2),
+  `float in text` in a paragraph (7.F3). The reporting form gives it no fragment. A
   scroll container is an independent formatting context too ("Overflow",
   below), and so is a box with layout or paint containment ("Containment",
   below).
 
-**Floats** (7.F1; CSS 2 §9.5). What is built is the geometry, which no layout
-mode calls yet.
+**Floats** (7.F1; CSS 2 §9.5). What is built is the boxes, and the geometry,
+which no layout mode calls yet.
 
+- *Its box* is an out-of-flow child of the box it is met in, a block container
+  or an inline box alike (`GLAY_OOF_FLOAT`), as an absolutely positioned one is:
+  it breaks no inline box and neither starts nor ends the anonymous block box of
+  the inline content around it. It is block-level (§9.7) and establishes an
+  independent formatting context. A flex or grid item does not float.
 - *The exclusion space* is a persistent value (`exclusion.c`). Adding a float
   copies one path of each of its two trees and shares the rest, so a layout that
   is only tried may add to its own copy, and an addition that runs out of memory

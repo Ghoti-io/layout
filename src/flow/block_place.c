@@ -732,6 +732,12 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (kind == GLAY_IN_FLOW) {
       break;
     }
+    if (kind == GLAY_OOF_FLOAT) {
+      if ((r = glay__block_refusal_add(l->allocator, l, b, "float", "7.F2", error)) != GLAY_OK) {
+        return r;
+      }
+      continue;
+    }
     if (!l->leading) {
       at = glay_unit_add(glay_unit_add(at, l->pos, &l->clamped), glay_margin_strut_sum(&l->strut), &l->clamped);
     }
@@ -1340,6 +1346,22 @@ static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* The floats that the lines met, among the out-of-flow boxes from `from` on: refused, and taken off the list. */
+static GLAY_Result floats_in_text(BlockLocal * l, size_t from, GLAY_Error * error) {
+  size_t n = from;
+  for (size_t i = from; i < l->oof.count; i++) {
+    GLAY_Result r;
+    if (!glay__box_floats(l->oof.items[i].box)) {
+      l->oof.items[n++] = l->oof.items[i];
+    }
+    else if ((r = glay__block_refusal_add(l->allocator, l, l->oof.items[i].box, "float in text", "7.F3", error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  l->oof.count = n;
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
@@ -1353,13 +1375,13 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   data->inl->inset.inline_size = l->content_inline;
   data->inl->inset.block_size = l->inset_block;
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
-           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, glay_step_allocator(step),
+           l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, NULL, glay_step_allocator(step),
            &io, &l->clamped, error);
   data->inl->columns = NULL;
   if (r != GLAY_OK) {
     return r;
   }
-  if ((r = oof_from_atoms(l, error)) != GLAY_OK) {
+  if ((r = floats_in_text(l, oofs, error)) != GLAY_OK || (r = oof_from_atoms(l, error)) != GLAY_OK) {
     return r;
   }
   if (l->oof.count > oofs + 1) {

@@ -118,15 +118,24 @@ uint64_t glay__box_new_pass(const GLAY_Box * box);
 
 /** Changes whenever a box of the tree is added, moved or restyled, and is never zero. */
 uint64_t glay__box_epoch(const GLAY_Box * box);
-/* An absolutely or fixed positioned box (CSS Positioned Layout 3), and what its outer display was before it was
-   blockified, which says where it would have been in flow (CSS 2 §10.6.4). */
+/* A box out of the normal flow (CSS 2 §9.3): an absolutely or fixed positioned one (CSS Positioned Layout 3), with what
+   its outer display was before it was blockified, which says where it would have been in flow (CSS 2 §10.6.4), or a
+   float (§9.5), a block-level child of the block container or the inline box it is met in. */
 typedef enum GLAY_OutOfFlowBox {
   GLAY_IN_FLOW = 0,
   GLAY_OOF_WAS_BLOCK,   /* block-level: its static position is where the next block would be */
   GLAY_OOF_WAS_INLINE,  /* inline-level: at its place in a line */
+  GLAY_OOF_FLOAT,       /* a float */
 } GLAY_OutOfFlowBox;
 void glay__box_set_out_of_flow(GLAY_Box * box, GLAY_OutOfFlowBox kind);
 GLAY_OutOfFlowBox glay__box_out_of_flow(const GLAY_Box * box);
+static inline bool glay__box_floats(const GLAY_Box * box) {
+  return glay__box_out_of_flow(box) == GLAY_OOF_FLOAT;
+}
+/* Whether it is absolutely or fixed positioned: its containing block sizes and places it, not its parent. */
+static inline bool glay__box_abspos(const GLAY_Box * box) {
+  return glay__box_out_of_flow(box) != GLAY_IN_FLOW && !glay__box_floats(box);
+}
 /* The style a box is set in on a first formatted line a ::first-line styles (CSS Pseudo 4, 2.4), or NULL where that is
    its own style: owned by whoever owns its style (the layout context), which sets it once and releases it with the box. */
 void glay__box_set_line_style(GLAY_Box * box, const void * style);
@@ -295,7 +304,7 @@ const GLAY_BoxHtml * glay__box_html(const GLAY_Box * box);
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree);
 GLAY_BoxTree * glay__box_tree(const GLAY_Box * box);
 
-/* The first of `b` and its following siblings that is in flow, skipping absolutely and fixed positioned boxes, which
+/* The first of `b` and its following siblings that is in flow, skipping floats and absolutely and fixed positioned boxes, which
    take no part in their parent's formatting context. */
 static inline const GLAY_Box * glay__inflow_from(const GLAY_Box * b) {
   while (b && glay__box_out_of_flow(b)) {

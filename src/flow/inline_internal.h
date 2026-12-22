@@ -39,6 +39,7 @@
 
 #include "../core/fragment_internal.h"
 #include "../style/fonts_internal.h"
+#include "float_internal.h"
 #include "flow_internal.h"
 #include "text_internal.h"
 
@@ -244,6 +245,9 @@ bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,
     the order its paragraph holds them in: inside its inline boxes, not inside another atomic inline. NULL: none. */
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);
+/** The next float of the inline formatting context of `owner` after `after` (NULL: the first), as
+    glay__inline_next_atom() goes: a float in another float, or in an atomic inline, is theirs. NULL: none. */
+const GLAY_Box * glay__inline_next_float(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);
 /** Whether a box is a text run's box. */
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a box is a forced line break's (an HTML `br`), whose text is one segment break that always ends its line. */
@@ -484,12 +488,13 @@ double glay__inline_static_offset(const GLAY_InlineEnv * env, const GMARK_CSS_Co
  * a block-axis percentage of a box in it resolves against (an inline initial letter's `height`; NULL: indefinite).
  * `group` is the group alignment its line boxes are in (CSS Text 4, `text-group-align`; zeroed: none). `oofs` receives
  * the out-of-flow boxes among them with their static-position rectangles (CSS Positioned Layout 3, 3.1), from the
- * line's fragment or, below the last line, from `builder`'s border box.
+ * line's fragment or, below the last line, from `builder`'s border box. `floats` holds the floats around the paragraph and
+ * its own (NULL: there are none around it, and its own go to `oofs`, for the caller to refuse).
  */
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
-    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
-    GLAY_Error * error);
+    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats, const GLAY_Allocator * a, GLAY_InlineOut * out,
+    bool * clamped, GLAY_Error * error);
 
 /**
  * The min-content and max-content sizes of the inline formatting context of `box` (glay__inline_owner()), its content

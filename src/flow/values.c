@@ -166,6 +166,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"align-items", &p->align_items},
       {"justify-items", &p->justify_items},
       {"position", &p->position},
+      {"clear", &p->clear},
       {"z-index", &p->z_index},
       {"opacity", &p->opacity},
       {"mix-blend-mode", &p->mix_blend_mode},

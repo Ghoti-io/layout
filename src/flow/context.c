@@ -46,6 +46,7 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
+#include "float_internal.h"
 #include "gen_internal.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
@@ -1139,6 +1140,25 @@ static uint32_t top_rendered(const GLAY_Context * c, GLAY_Node n, const GMARK_CS
   return at && glay__is_keyword(gmark_css_computed_root(style, c->props.overlay), "auto") ? at : 0;
 }
 
+/* Whether `value` of `float` is one of CSS 2's or CSS Logical 1's, which put a box beside the lines; the others but `none`
+   are CSS Page Floats 3's. */
+static bool floats_beside(const GMARK_CSS_Value * value) {
+  static const GMARK_CSS_Flow flow; /* (which side it is does not matter here) */
+  GLAY_ExclusionSide side;
+  return glay__float_side(value, &flow, &side);
+}
+
+/* `clear` other than `none`: refused as `feature` by `step`, a value of CSS Page Floats 3's as its own. */
+static GLAY_Result clear_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    const char * feature, const char * step, GLAY_Error * error) {
+  static const GMARK_CSS_Flow flow;
+  unsigned sides;
+  if (!glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides)) {
+    return glay__gen_refuse(c, n, pseudo, "clear of page floats", "7.Z4", error);
+  }
+  return sides ? glay__gen_refuse(c, n, pseudo, feature, step, error) : GLAY_OK;
+}
+
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
    inline formatting context (a block container with inline content, an inline box, text), so a block box with no
    inline content reads none of them. */
@@ -1153,13 +1173,18 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
     return true; /* an embedded root is placed by the rectangle it is given, not by these */
   }
   if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
-    if (w->roles & LEDGER_ITEM) {
-      return true; /* neither applies to a flex item (CSS Flexbox 1, 4) */
+    if (w->roles & LEDGER_UNFLOATED) {
+      return true; /* neither applies to a flex item (CSS Flexbox 1, 4) or to an inline-level box */
     }
     GLAY_Position position = glay__position(&w->c->props, w->style);
     if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
       return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
     }
+    if (strcmp(e->name, "float") == 0) {
+      return true; /* read where the box is made (element_in()): the layout that would place the float refuses it */
+    }
+    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, "clear", "7.F2", w->error);
+    return w->status == GLAY_OK;
   }
   if (w->base) {
     GMARK_CSS_Property_Id id = gmark_css_registry_find_property(w->c->registry, e->name, strlen(e->name));
@@ -1279,7 +1304,7 @@ GLAY_Result glay__gen_inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
     return r;
   }
   if ((r = hyphens_check(c, n, style, &ir, error)) != GLAY_OK ||
-      (r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
+      (r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE | LEDGER_UNFLOATED, error)) != GLAY_OK) {
     return r;
   }
   *ok = true;
@@ -1638,7 +1663,7 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
       goto done;
     }
   }
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (inline_level || (place && place->item) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
     goto done;
   }
   {
@@ -1934,6 +1959,25 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
       out->oof = display_before(style);
     }
+    else if (!out->top && !(place && (place->item || place->ruby))) {
+      /* CSS 2 §9.5. A flex or grid item does not float (CSS Flexbox 1, 4), and a top layer box is positioned. */
+      const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
+      if (glay__is_keyword(v, "none")) {
+      }
+      else if (!floats_beside(v)) {
+        r = glay__is_keyword(v, "footnote") ? glay__gen_refuse(c, n, pseudo, "float: footnote", "7.Z5", error)
+                                            : glay__gen_refuse(c, n, pseudo, "float: a page float", "7.Z4", error);
+      }
+      else if (is_root) {
+        r = glay__gen_refuse(c, n, pseudo, "float on the root element", "7.F2", error);
+      }
+      else {
+        out->oof = GLAY_OOF_FLOAT;
+      }
+      if (r != GLAY_OK) {
+        goto done;
+      }
+    }
   }
   if (place && place->item && !out->top && !embedded_root && pseudo != GLAY_PSEUDO_NONE) {
     /* Blockified, as every item is (CSS Flexbox 1, 4). markup knows the parent box of a ::before and an ::after; a scroll
@@ -1996,7 +2040,7 @@ placed:
     }
   }
   if (out->oof && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) && !place->ruby) {
-    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup did not blockify an absolutely positioned box", "display");
+    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a float or an absolutely positioned box", "display");
     goto done;
   }
   if (!embedded_root && pseudo != GLAY_PSEUDO_BACKDROP && !glay__pseudo_scroll_group(pseudo)) { /* `content` replaces nothing of these */
@@ -2042,7 +2086,8 @@ placed:
        (`inline-block`, `run-in`, `inline list-item`) is the same break (both pinned browsers break there too), and the
        br's own margins, borders and padding belong to no box and take no room; `block` makes an ordinary empty block
        box, as in both. */
-    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK ||
+        (r = clear_refuse(c, n, pseudo, style, "clear on a br", "7.F3", error)) != GLAY_OK) {
       goto done;
     }
     out->makes_box = true;
@@ -2057,7 +2102,7 @@ placed:
       html_named(c, n, "wbr")) {
     /* The HTML Standard's rendering (`wbr { display-outside: break-opportunity; }`): a line break opportunity and no
        box, as a `br` is a break (break_opportunity()). */
-    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
+    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK) {
       goto done;
     }
     out->makes_box = true;
@@ -2114,7 +2159,7 @@ placed:
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (place && place->item ? LEDGER_ITEM : 0), error)) != GLAY_OK ||
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && place->item) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK ||
       (display.flex && (r = flex_container_check(c, n, pseudo, fill, error)) != GLAY_OK)) {
     goto done;
   }
@@ -2156,14 +2201,14 @@ placed:
     return GLAY_OK;
   }
   /* Quirks Mode Standard §3.7 applies the body's fill to one that is not inline-level, absolutely positioned, floated
-     or a column spanner: here an inline-level body is an inline box, which takes no fill mode, and `float` and
-     `column-span` are refused by the ledger unless initial (a refused value reads as its initial value), so those
-     conditions hold; the step that builds each adds its condition here (design.md §12). The html element's fill has no
+     or a column spanner: here an inline-level body is an inline box, which takes no fill mode, and `column-span` is
+     refused by the ledger unless initial (a refused value reads as its initial value), so that condition holds; the step
+     that builds it adds its condition here (design.md §12). The html element's fill has no
      such condition. */
   if (out->oof && fill == GLAY_FILL_BODY) {
     fill = GLAY_FILL_NONE;
   }
-  /* An absolutely positioned box establishes an independent formatting context (CSS Display 3, 2.1). */
+  /* A float and an absolutely positioned box establish an independent formatting context (CSS 2 §9.4.1). */
   out->flex = display.flex;
   out->mode = embedded_root ? &c->embedded_mode
               : display.grid ? &c->grid_modes[fill][is_root ? 2 : 1]

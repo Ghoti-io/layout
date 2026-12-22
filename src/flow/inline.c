@@ -436,6 +436,22 @@ const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_B
   return k;
 }
 
+const GLAY_Box * glay__inline_next_float(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after) {
+  const GLAY_Box * k = after ? after : owner;
+  do {
+    const GLAY_Box * in = k == owner || (glay_box_mode(k) == &env->inline_mode && !glay__box_out_of_flow(k)) ? glay_box_first_child(k) : NULL;
+    if (in) {
+      k = in;
+      continue;
+    }
+    while (k != owner && !glay_box_next_sibling(k)) {
+      k = glay_box_parent(k);
+    }
+    k = k == owner ? NULL : glay_box_next_sibling(k);
+  } while (k && !glay__box_floats(k));
+  return k;
+}
+
 bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return glay_box_mode(box) == &env->text_mode;
 }
@@ -4186,7 +4202,7 @@ static GLAY_Result columns_pin(GLAY_InlineEnv * env, const GLAY_Box * box, const
 
 GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline,
     const GLAY_Size * percent_block, GLAY_LogicalOffset origin, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_LineClamp * clamp,
-    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs,
+    const GLAY_TextGroup * group, GLAY_FragmentBuilder * builder, GLAY_OofList * oofs, GLAY_InlineFloats * floats,
     const GLAY_Allocator * a, GLAY_InlineOut * out, bool * clamped,
     GLAY_Error * error) {
   Para p, q;
@@ -4204,6 +4220,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   ParaLetter pl;
   GLAY_Size letter_basis[2];
   GLAY_Result r;
+  (void)floats; /* placed with floats in text (7.F3) */
   memset(out, 0, sizeof *out);
   memset(&q, 0, sizeof q);
   memset(&em, 0, sizeof em);

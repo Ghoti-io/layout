@@ -296,7 +296,9 @@ struct GLAY_Context {
   size_t name_count;
 };
 
-enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2, LEDGER_ITEM = 4 }; /* LEDGER_ITEM: of a flex item */
+/* LEDGER_UNFLOATED: of a box that `float` and `clear` do not apply to: a flex or grid item, and an inline-level box but a `br` (a
+   float is block-level, and `clear` applies to block-level boxes: CSS 2 §9.5.2). */
+enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2, LEDGER_UNFLOATED = 4 };
 
 typedef struct TopElement {
   GLAY_Node node;
@@ -329,7 +331,7 @@ typedef struct Made {
   bool skips;          /* it skips its contents (CSS Containment 2, 4): they generate no boxes */
   GLAY_BoxSkip skip;   /* that, for the box (with its last remembered size), whether or not it has contents to skip */
   bool style_contain;  /* style containment (3.4): counters inside are scoped to it */
-  GLAY_OutOfFlowBox oof; /* absolutely or fixed positioned, and what it was in flow */
+  GLAY_OutOfFlowBox oof; /* a float; or absolutely or fixed positioned, and what it was in flow */
   uint32_t top;          /* a box of the top layer: its rank in painting it (glay__box_top()); 0 for one that is not */
   bool flex;       /* a flex container: the boxes in it are its items */
   bool fieldset;   /* an HTML fieldset's box, and its rendered legend (box_internal.h) */
