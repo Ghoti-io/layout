@@ -769,7 +769,7 @@ typedef struct GLAY_ReplacedSpace {
   bool stretch_inline;
   /** And its automatic block size: an absolutely positioned box's `align-self: stretch`. */
   bool stretch_block;
-  /** An atomic initial letter's automatic block size, its border box's (inline.c, glay__inline_letter_block()): its
+  /** An atomic initial letter's automatic block size, its border box's (inline_letter.c, glay__inline_letter_block()): its
       block size where its computed one is automatic. Indefinite for any other box. */
   GLAY_Size letter_block;
   /** A flex item's sizes its container imposes (CSS Flexbox 1, 9.7, 9.4): the flexed main size and the cross size, border box,

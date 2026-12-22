@@ -684,7 +684,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
         a.base_first = a.base_last = real_at[j++];
       }
       /* (What an annotation holds, text, inline boxes, atomic inlines, forced line breaks and nested rubies, is laid out
-         in it and checked there: inline.c, ann_content().) */
+         in it and checked there: inline_ruby.c, ann_content().) */
       if ((r = add_annotation(f, a)) != GLAY_OK) {
         goto done;
       }

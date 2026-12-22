@@ -2988,7 +2988,8 @@ positions, edges and sizes. The readings built:
   normal text"): the block container's paragraph laid out from its start to the
   letter's end for the first, so an outside marker and the start of an inline
   box the letter is in are there, and from the letter's start for the others
-  (`letter_only_make()`). The letter's line sits on each as on the first line,
+  (`glay__inline_letter_only_make()`). The letter's line sits on each as on the
+  first line,
   its baseline where its alignment puts it. The next line box is below the
   letter's margin box on the one before, a line beside it having no room, and
   at least that line box's height below; a raised letter moves each line down
@@ -3024,7 +3025,8 @@ positions, edges and sizes. The readings built:
   them, suppresses the rest: the letter's later lines and the text among them.
   The block ends at the margin box of the letter's last line kept.
 - The block overflow ellipsis then goes on a line box whose only content is a
-  line of the letter (`letter_mark()`). CSS Overflow 4 leaves open whose mark
+  line of the letter (`glay__inline_letter_mark()`). CSS Overflow 4 leaves open
+  whose mark
   that is; the reading built takes each of its sentences as on any line. The
   mark "is wrapped in an anonymous inline whose parent is the block container's
   root inline box", in that box's style, and "placed after any remaining
@@ -3070,7 +3072,8 @@ An initial letter's content may hold inline boxes: an inline box in it, or the
 `::first-letter`s nested in an outer one (CSS Pseudo 4 §3.2), the outermost
 whose ancestors there have `initial-letter: normal` being the letter
 (Applicability). Its own paragraph is then made as any other is
-(`paragraph_make()`), rooted at the letter, every box and run in it set at the
+(`glay__inline_paragraph_make()`), rooted at the letter, every box and run in it
+set at the
 letter's used size; "These used font size calculations do not affect the
 computed font-size" (§7.2). The letter's edges are its fragment's; each box in
 it is a fragment in the letter's, with its own edges, from that paragraph's

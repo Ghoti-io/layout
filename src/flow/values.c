@@ -701,7 +701,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   if (out->ruby != GLAY_RUBY_NONE) {
     /* CSS Ruby 1, 2.1: a ruby container (`ruby`, `inline ruby`, which markup keeps as the one keyword) and the internal
        ruby boxes are inline boxes in their parent's inline formatting context; the inline layout reads the part from
-       the style (inline.c) and pairs the parts (ruby.c). */
+       the style (inline_ruby.c) and pairs the parts (ruby.c). */
     out->kind = GLAY_DISPLAY_INLINE;
     return GLAY_OK;
   }

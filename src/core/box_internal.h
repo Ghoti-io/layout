@@ -141,7 +141,7 @@ GLAY_Result glay__box_tree_append_detached(GLAY_BoxTree * tree, GLAY_Box * paren
 void glay__box_set_line_twin(GLAY_Box * box, GLAY_Box * twin);
 GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
 /* An atomic inline that box generation made its block container's initial letter (CSS Inline 3, Initial Letter Layout:
-   an atomic initial letter), every value it has taken: its automatic block size is the letter's (inline.c,
+   an atomic initial letter), every value it has taken: its automatic block size is the letter's (inline_letter.c,
    glay__inline_letter_block()), and its line places it as the letter. Its line twin is marked with it. */
 void glay__box_set_atomic_letter(GLAY_Box * box);
 /** Make `box` one of the top layer (CSS Positioned Layout 4), painted at `rank` among them, from 1; 0: not one. */

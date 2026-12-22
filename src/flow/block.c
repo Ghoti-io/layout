@@ -244,7 +244,7 @@ void glay__block_clamp_snap(BlockLocal * l) {
 }
 
 /* An opportunity between two of the box's in-flow children, or at a line-clamp container's start: counted as the lines of
-   an inline formatting context count theirs (inline.c, clamp_meet()). True when it is the clamp point. */
+   an inline formatting context count theirs (inline_clamp.c, glay__inline_clamp_meet()). True when it is the clamp point. */
 static bool clamp_opportunity(BlockLocal * l, size_t children) {
   if (!l->clamp.active || l->clamp_found) {
     return false;

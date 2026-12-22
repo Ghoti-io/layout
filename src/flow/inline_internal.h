@@ -395,12 +395,12 @@ bool glay__ruby_in_annotation(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a plan is consistent with itself and its boxes: it names its container or its first box; every base and
     annotation it counts is held; every run reaches its last box among its siblings; every annotation spans bases the
     plan holds, in a segment it holds. ::GLAY_ERR_INTERNAL, with a message, when it is not. Every reader of a plan
-    (inline.c's verdict, which box generation's check and the inline layout both go through) begins with it, so an
+    (inline_ruby.c's verdict, which box generation's check and the inline layout both go through) begins with it, so an
     inconsistent plan is never indexed. */
 GLAY_Result glay__ruby_plan_check(const GLAY_RubyPlan * plan, GLAY_Error * error);
 
 /**
- * What layout cannot lay out of a planned ruby, beyond the plan's own refusal (inline.c): the properties layout-inline's
+ * What layout cannot lay out of a planned ruby, beyond the plan's own refusal (inline_ruby.c): the properties layout-inline's
  * annotations take, the line height, the text the annotations hold. Refused through `refuse`; `*taken` false when
  * there is one, and the ruby is then laid out as the inline boxes it is made of. Box generation and the layout ask the
  * same question.
@@ -455,7 +455,7 @@ bool glay__inline_reads_columns(const GLAY_InlineEnv * env, const GLAY_Box * own
  * The columns' heights, found with every percentage in them cyclic (`atoms` laid out so), for a container whose content
  * box is `width` wide: each column's GLAY_InlineColumn::basis is what a percentage in it then resolves against. With
  * GLAY_InlineEnv::columns set to them, glay__inline_layout() and glay__inline_measure() resolve them and keep each column
- * that height. `pass` is paragraph_make()'s (0 laid out; 2 a measure's, the atomic inlines outside the columns at their
+ * that height. `pass` is glay__inline_paragraph_make()'s (0 laid out; 2 a measure's, the atomic inlines outside the columns at their
  * contributions).
  */
 GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,

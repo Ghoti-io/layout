@@ -1174,7 +1174,7 @@ void glay__block_inflow_reach(BlockLocal * l, GLAY_Unit inline_end, GLAY_Unit bl
 }
 
 /* A line box placed at `at` (in this box's flow) as in-flow content: its block extent, and along it what it holds, its
-   overflow (its text's extent and what its inline boxes and atomic inlines add, inline.c) as layout placed it, before
+   overflow (its text's extent and what its inline boxes and atomic inlines add, inline_lines.c) as layout placed it, before
    any transform: a transformed atomic inline adds its projected box to the scrollable overflow (its contribution), and
    the end padding is not added past that (both pinned browsers, the corpus's transform-end-padding). */
 static void inflow_line(BlockLocal * l, const GLAY_Fragment * line, GLAY_LogicalOffset at) {

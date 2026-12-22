@@ -23,7 +23,7 @@
  *
  * The public text accessor for painting (paint_text.h): a line fragment's runs, with where each is, what it is of, and
  * the bytes of the box's text it stands for; the annotations, overflow marks and leaders of the line; and the styles of
- * the highlight pseudo-elements. The line's data is inline.c's (one view of it, in inline_internal.h); this file only
+ * the highlight pseudo-elements. The line's data is inline_lines.c's (one view of it, in inline_internal.h); this file only
  * puts the views in the shape a painter reads, and does the arithmetic of mapping a byte to its box and back.
  */
 
