@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-ruby</title>
+<meta name="spec" content="css-ruby-1 2.1; css2 9.5, 9.5.1">
+<meta name="assert" content="A float in a ruby base or annotation, and a floated ruby box, goes to the edge of the block container and the ruby is beside it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 110px; }
+.t { display: flow-root; position: relative; width: 300px; }
+</style>
+<!-- base left -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1o style="width:200px">XX<ruby id=c1r>X<b id=c1f style="float:left;width:30px;height:30px;"></b>X<i id=c1m style="display:inline-block;width:5px;height:5px;"></i><rt id=c1t>ZZ</rt></ruby><i id=c1e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c1n style="height:2px"></div></div></div>
+<!-- rt left -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2o style="width:200px">XX<ruby id=c2r>XX<i id=c2m style="display:inline-block;width:5px;height:5px;"></i><rt id=c2t>Z<b id=c2f style="float:left;width:30px;height:30px;"></b>Z</rt></ruby><i id=c2e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c2n style="height:2px"></div></div></div>
+<!-- float rt left -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3o style="width:200px">XX<ruby id=c3r>XX<rt id=c3t style="float:left">ZZ</rt></ruby><i id=c3e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c3n style="height:2px"></div></div></div>
+<!-- float rb left -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4o style="width:200px">XX<ruby id=c4r><rb id=c4b style="float:left">XX</rb><rt id=c4t>ZZ</rt></ruby><i id=c4e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c4n style="height:2px"></div></div></div>
+<!-- base right -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5o style="width:200px">XX<ruby id=c5r>X<b id=c5f style="float:right;width:30px;height:30px;"></b>X<i id=c5m style="display:inline-block;width:5px;height:5px;"></i><rt id=c5t>ZZ</rt></ruby><i id=c5e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c5n style="height:2px"></div></div></div>
+<!-- rt right -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6o style="width:200px">XX<ruby id=c6r>XX<i id=c6m style="display:inline-block;width:5px;height:5px;"></i><rt id=c6t>Z<b id=c6f style="float:right;width:30px;height:30px;"></b>Z</rt></ruby><i id=c6e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c6n style="height:2px"></div></div></div>
+<!-- float rt right -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="width:200px">XX<ruby id=c7r>XX<rt id=c7t style="float:right">ZZ</rt></ruby><i id=c7e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c7n style="height:2px"></div></div></div>
+<!-- float rb right -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8o style="width:200px">XX<ruby id=c8r><rb id=c8b style="float:right">XX</rb><rt id=c8t>ZZ</rt></ruby><i id=c8e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c8n style="height:2px"></div></div></div>
+<!-- ruby only float -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9o style="width:200px"><ruby id=c9r><b id=c9f style="float:left;width:30px;height:30px;"></b><rt id=c9t>ZZ</rt></ruby><i id=c9e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c9n style="height:2px"></div></div></div>
+<!-- two rubies -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10o style="width:200px"><ruby id=c10r>X<b id=c10f style="float:left;width:30px;height:30px;"></b><rt>ZZ</rt></ruby><ruby id=c10q>X<b id=c10g style="float:left;width:30px;height:30px;"></b><rt>ZZ</rt></ruby><i id=c10e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c10n style="height:2px"></div></div></div>
+<!-- rt1 wide -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11o style="width:200px"><ruby>XX<rt><b id=c11f style="float:left;width:190px;height:30px;"></b></rt>YY<rt>Z</rt></ruby><i id=c11e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c11n style="height:2px"></div></div></div>
+<!-- second line rt -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12o style="width:120px">XXXXX <ruby>XX<rt><b id=c12f style="float:left;width:30px;height:30px;"></b></rt>YY<rt>Z</rt></ruby><i id=c12e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c12n style="height:2px"></div></div></div>
+<!-- nested -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13o style="width:200px"><ruby><ruby>X<b id=c13f style="float:left;width:30px;height:30px;"></b>X<rt>Z</rt></ruby><rt>QQ</rt></ruby><i id=c13e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c13n style="height:2px"></div></div></div>
+<!-- span in rt -->
+<div class="w"><div id=c14 class="t" style=""><div id=c14o style="width:200px"><ruby>XX<rt><span>Z<b id=c14f style="float:left;width:30px;height:30px;"></b>Z</span></rt></ruby><i id=c14e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c14n style="height:2px"></div></div></div>
+<!-- order -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15o style="width:200px">X<ruby>X<b id=c15f style="float:left;width:30px;height:30px;"></b>X<rt>Z<b id=c15g style="float:left;width:20px;height:30px;"></b></rt>Y<b id=c15h style="float:left;width:10px;height:30px;"></b><rt>Z</rt></ruby><i id=c15e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c15n style="height:2px"></div></div></div>
+<!-- block ruby right -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16o style="width:200px"><ruby style="display:block ruby">X<b id=c16f style="float:right;width:30px;height:30px;"></b>X<rt>ZZ</rt></ruby><i id=c16e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c16n style="height:2px"></div></div></div>
+<!-- float rt with -->
+<div class="w"><div id=c17 class="t" style=""><div id=c17o style="width:200px"><ruby>XX<rt id=c17f style="float:left">AB</rt><rt>Z</rt></ruby><i id=c17e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c17n style="height:2px"></div></div></div>
+<!-- float ruby in ruby -->
+<div class="w"><div id=c18 class="t" style=""><div id=c18o style="width:200px"><ruby>XX<ruby id=c18f style="float:left">AB<rt>C</rt></ruby><rt>Z</rt></ruby><i id=c18e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c18n style="height:2px"></div></div></div>
+<!-- rtl -->
+<div class="w"><div id=c19 class="t" style=""><div id=c19o style="width:200px;direction:rtl"><ruby>X<b id=c19f style="float:left;width:30px;height:30px;"></b>X<rt>Z</rt></ruby><i id=c19e style="display:inline-block;width:5px;height:5px;"></i></div><div id=c19n style="height:2px"></div></div></div>
+<!-- ruby mid -->
+<div class="w"><div id=c20 class="t" style=""><div id=c20o style="width:60px"><ruby><rb id=c20a>X<b id=c20f style="float:left;width:30px;height:30px"></b>X</rb><rt>Z</rt><rb id=c20b>YY</rb><rt>Z</rt></ruby><i id=c20e style="display:inline-block;width:5px;height:5px"></i></div><div id=c20n style="height:2px"></div></div></div>
+<!-- ruby second -->
+<div class="w"><div id=c21 class="t" style=""><div id=c21o style="width:60px"><ruby><rb id=c21a>XX</rb><rt>Z</rt><rb id=c21b><b id=c21f style="float:left;width:30px;height:30px"></b>YY</rb><rt>Z</rt></ruby><i id=c21e style="display:inline-block;width:5px;height:5px"></i></div><div id=c21n style="height:2px"></div></div></div>
+<!-- ruby one -->
+<div class="w"><div id=c22 class="t" style=""><div id=c22o style="width:60px"><ruby><rb id=c22a><b id=c22f style="float:left;width:30px;height:30px"></b>XX</rb><rt>Z</rt></ruby><i id=c22e style="display:inline-block;width:5px;height:5px"></i></div><div id=c22n style="height:2px"></div></div></div>

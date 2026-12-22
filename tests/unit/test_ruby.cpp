@@ -328,27 +328,42 @@ TEST(Ruby, VerticalText) {
   EXPECT_EQ(l.at(p.el("#t3")), R(20, 220, 10, 40));
 }
 
-// What another step builds is refused for that step, by name; the ruby is then laid out as the inline boxes it is made of.
-TEST(Ruby, RefusalsNameTheirStep) {
-  const struct {
-    const char * body;
-    const char * style;
-    const char * feature;
-    const char * step;
-  } cases[] = {
-      // In flow, inlinified (Ruby.ABlockInsideIsInlinified); floated, not built (absolutely positioned boxes are:
-      // Position.AutoInsetsStandWhereTheBoxWouldHave).
-      {"<ruby>X<span style='float:left'>X</span><rt>p</rt></ruby>", "", "float on a box inside a ruby box", "7.F5"},
-      {"<span style='display:block ruby'>X<span style='float:left'>X</span><rt>p</rt></span>", "", "float on a box inside a ruby box",
-          "7.F5"},
+// CSS Ruby 1, 2.1: floats "are trapped by the ruby container's containing block, not any of the ruby box types": one in a base
+// or an annotation goes to the edge of the block container and shortens the line, and the ruby is made of the rest. The float of
+// an annotation comes after the base it is over: one as wide as the block goes below the line, and one with room beside it
+// is placed in document order after a float of the base. A floated annotation annotates nothing.
+TEST(Ruby, AFloatInARubyIsTheBlockContainers) {
+  Page p("<div id=a>YY<ruby id=ra>X<i id=fa></i>X<rt id=ta>p</rt></ruby></div>"
+         "<div id=b>YY<ruby id=rb>XX<rt id=tb>p<i id=fb></i></rt></ruby></div>"
+         "<div id=c><ruby id=rc>XX<rt>p<i id=fc style='width:100px'></i></rt></ruby></div>"
+         "<div id=d><ruby id=rd>X<i id=fd></i>X<rt>p<i id=fe style='width:20px'></i></rt></ruby></div>"
+         "<div id=e><ruby id=re>XX<rt id=te style='float:right'>pp</rt></ruby></div>"
+         "<div id=f style='width:160px'><ruby>XX<rt>p<i id=ff style='width:60px'></i></rt><rb><span style='padding-left:70px'></span>X</rb>"
+         "<rt>p</rt></ruby></div>",
+      std::string(kBase) + "#a,#b,#c,#d,#e,#f{width:120px;display:flow-root}i{float:left;width:30px;height:10px}", false, true);
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  const auto at = [&](const char * id, const char * in) {
+    const Rect r = l.at(p.el(id)), o = l.at(p.el(in));
+    return std::vector<int64_t>{r.x - o.x, r.y - o.y, r.w};
   };
-  for (const auto & k : cases) {
-    Page p(std::string("<div>Y") + k.body + "Y</div>", std::string(kBase) + k.style, false, true);
-    Context cx(p, false);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_TRUE(refused(cx, k.feature, k.step)) << k.body << ": " << all(cx);
-  }
+  using V = std::vector<int64_t>;
+  EXPECT_EQ(at("#fa", "#a"), (V{0, 0, px(30)}));
+  EXPECT_EQ(at("#ra", "#a")[0], px(70));
+  EXPECT_EQ(at("#ra", "#a")[2], px(40));
+  EXPECT_EQ(at("#ta", "#a")[1], 0);
+  EXPECT_EQ(at("#fb", "#b"), (V{0, 0, px(30)}));
+  EXPECT_EQ(at("#rb", "#b"), at("#ra", "#a"));
+  EXPECT_EQ(at("#rc", "#c")[0], 0);
+  EXPECT_EQ(at("#fc", "#c"), (V{0, at("#rc", "#c")[1] + px(20), px(100)}));
+  EXPECT_EQ(at("#fd", "#d"), (V{0, 0, px(30)}));
+  EXPECT_EQ(at("#fe", "#d"), (V{px(30), 0, px(20)}));
+  EXPECT_EQ(at("#rd", "#d")[0], px(50));
+  EXPECT_EQ(at("#te", "#e")[0] + at("#te", "#e")[2], px(120));
+  EXPECT_EQ(at("#re", "#e"), (V{0, 0, px(40)}));
+  // What the next base begins with comes after the float: 40px of the line are taken where it is met, not 110.
+  EXPECT_EQ(at("#ff", "#f"), (V{0, 0, px(60)}));
 }
 
 // Under `ruby-merge: merge` nothing is hidden (CSS Ruby 1, 2.4), an annotation with nothing to merge with included, and

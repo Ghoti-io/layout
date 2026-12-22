@@ -14032,6 +14032,187 @@ float-line-clamp	c23	height	chromium	css-overflow-4 §continue: floats in a line
 float-line-clamp	c23o	height	chromium	css-overflow-4 §continue: floats in a line-clamp container "do not introduce any clearance that would make the line-clamp container increase its height", with a clamp point or without one
 float-line-clamp	c23n	y	chromium	css-overflow-4 §continue: floats in a line-clamp container "do not introduce any clearance that would make the line-clamp container increase its height", with a clamp point or without one
 float-line-clamp	c25o	scrollHeight	2560	against both: css-overflow-4 §continue: floats in a line-clamp container "do not contribute to the scrollable overflow area"
+float-ruby	c1	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1m	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c1n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2m	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2m	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2t	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c2n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c3r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c3r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c3t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c3t	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4b	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4b	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c4e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5m	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5m	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c5n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6m	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6t	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c6n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c7r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c7t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c7t	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c7e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c8r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c8b	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c8b	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c8t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c8e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9t	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9t	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c9n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10r	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10r	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10r	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10q	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10q	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10q	width	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10g	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10g	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c10n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c11n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c12n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c13n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c14n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c15	height	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15o	height	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15f	x	0	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15f	y	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15g	x	1920	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15h	x	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15h	y	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15e	x	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15e	y	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c15n	y	firefox	css2 §9.5.1: a float is placed after the floats of earlier elements in the source, and the base comes before its annotation
+float-ruby	c16	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c16o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c16f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c16f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c16e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c16n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c17f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c17f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18f	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c18n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19o	height	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19f	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19f	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19e	x	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19e	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c19n	y	firefox	css-ruby-1 §2.1: "floats, for example, are trapped by the ruby container's containing block, not any of the ruby box types"
+float-ruby	c20	height	3328	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20o	height	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20a	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20a	width	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20f	x	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20f	y	133760	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20b	x	chromium	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20b	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20e	x	chromium	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20e	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20n	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21	height	3840	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21o	height	3200	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21b	x	2560	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21b	y	141440	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21b	width	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21f	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21e	y	143424	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c21n	y	144000	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22	height	3968	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22o	height	3840	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22a	x	chromium	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22a	y	150400	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22a	width	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22f	y	firefox	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22e	y	151104	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c22n	y	151680	css2 §9.5: "If a shortened line box is too small to contain any content, then the line box is shifted downward", and the line is placed as both browsers place it with the float in plain text
+float-ruby	c20a	x	1920	follows c20f y: the text of the first base is beside the float
+float-ruby	c21e	x	1920	follows c21b y: the float is below the line of the two bases, so the next line is beside it
+float-ruby	c22e	x	2560	follows c22a y: the base is below the float, with room after it
 table-absolute	n26	width	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it
 table-absolute	n27	width	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it
 table-absolute	n28	x	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it

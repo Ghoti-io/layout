@@ -2016,7 +2016,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if (at == GLAY_POSITION_ABSOLUTE || at == GLAY_POSITION_FIXED) {
       out->oof = display_before(style);
     }
-    else if (!out->top && !(place && (place->item || place->ruby || place->math))) {
+    else if (!out->top && !(place && (place->item || place->math))) {
       /* CSS 2 §9.5. A flex or grid item does not float (CSS Flexbox 1, 4), nor a child of a math box (MathML Core), and a top
          layer box is positioned. */
       const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
@@ -2071,27 +2071,17 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
        though one with an inline flow display is an inline box like any other (both pinned browsers, in a ruby). */
     display.kind = GLAY_DISPLAY_INLINE_BLOCK;
   }
-  if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
+  if (place && place->ruby && !out->oof && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
       display.kind != GLAY_DISPLAY_CONTENTS && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
     /* (Inlinification "has no effect on layout-internal boxes", CSS Display 3, 2.7: an anonymous inline-table goes around
        a part of a table.) CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
        inlinifies its own in-flow children in turn (CSS Display 3, 2.7), which markup computes: no in-flow box inside a
-       ruby box is block-level. One that is, is out of flow, a float or an absolutely positioned box, which make no box
-       here (their steps, 7 and 4, are not built). */
-    const GMARK_CSS_Value * pos = gmark_css_computed_root(style, c->inl.p.position);
-    if (!glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none")) {
-      r = glay__gen_refuse(c, n, pseudo, "float on a box inside a ruby box", "7.F5", error);
-    }
-    else if (glay__is_keyword(pos, "absolute") || glay__is_keyword(pos, "fixed")) {
-      goto placed; /* out of flow: it takes no part in the ruby (inline_ruby.c, ruby_oofs()) */
-    }
-    else {
-      r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby box, which "
-                                          "CSS Ruby 1, 2.2 inlinifies", "display");
-    }
+       ruby box is block-level. One that is, is a float or absolutely positioned, and takes no part in the ruby (inline_ruby.c,
+       ruby_oofs()). */
+    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby box, which "
+                                        "CSS Ruby 1, 2.2 inlinifies", "display");
     goto done;
   }
-placed:
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
     goto done;
   }

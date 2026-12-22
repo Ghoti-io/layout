@@ -1622,6 +1622,10 @@ static GLAY_Result ruby_oofs(Build * b, const GLAY_Box * root, const GLAY_Box * 
             return r;
           }
           b->oofs[b->oof_count - 1].at = at;
+          /* (Of the boxes the ruby has, those that begin before it.) */
+          for (size_t e = b->ecount; e > 0 && b->elems[e - 1].box && glay__box_tree_order(k, b->elems[e - 1].box) < 0; e--) {
+            b->oofs[b->oof_count - 1].elems = e - 1;
+          }
         }
       }
       else if (!glay__inline_atomic(b->env, k) && glay_box_first_child(k)) {

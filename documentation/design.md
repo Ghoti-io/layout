@@ -2383,8 +2383,14 @@ run-in: a form control or a fieldset whose `display` is a part of a table
 (inlinification leaves a layout-internal display alone, but these make a block
 container whatever part they name), a marker group and scroll buttons, which
 go beside their scroll container and not in it, and the formula in a `math` of
-an inline flow display. A float or an absolutely positioned box inside a ruby box is
-refused (7 and 4).
+an inline flow display.
+
+A float inside a ruby box takes no part in the ruby. Floats "are trapped by the ruby container's containing
+block, not any of the ruby box types" (CSS Ruby 1, 2.1), so it is one of the floats of the paragraph the ruby is in: it goes to
+the edge of the block container, and the ruby is made of what is left. Its anchor is where it stands in a base, or for
+one in an annotation where the next base begins (the end of the ruby after the last), since the
+base comes before its annotation in the document. An atomic inline in either keeps its own floats. Firefox does
+so, but takes an annotation's floats before its base's; Chromium keeps the float in the base or annotation.
 
 An annotation of font size 0 (`rt { font-size: 0 }`, or emphasis marks on text
 of size 0) is given to layout-inline as any other is: it takes no room of its
