@@ -2466,7 +2466,10 @@ with an anonymous empty base put between them: a column of its own, as wide as
 the wider. It is one of layout-inline's annotations (`white_space`), in the
 style of the level it is in, and it takes no room across the line: an
 annotation container is sized "to contain exactly all of its ruby annotations'
-margin boxes" ("Block-axis Interlinear Layout"), which it is not. Each level
+margin boxes" ("Block-axis Interlinear Layout"), which it is not. A line break
+in it is converted as any in an annotation is (2.2, "Suppress line breaks"), read
+against the characters its neighbors end and begin with, so it is a space, or
+nothing between two that a break is removed between. Each level
 pairs its annotations with the segment's bases in order. An annotation past the
 bases pairs with an anonymous empty base, which is an object of no advance
 that is measured across the line as text of its ruby container would be

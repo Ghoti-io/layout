@@ -96,10 +96,12 @@ static bool spaces_collapse(GLAYINLINE_WhiteSpaceCollapse c) {
    the text layout-inline would make of it, so it is made here whichever of the two it is under); and the break is made
    a space, or removed by the rule layout-inline applies to every segment break (glayinline_segment_break_removed(), in
    the annotation's content language `lang`), or removed at the annotation's start or end, where it is a collapsible
-   space at the start or end of its line (phase II). `mode` (n long): each byte's white-space-collapse, kept in step
+   space at the start or end of its line (phase II). Inter-annotation white space (2.2 step 6) is between two annotations
+   and at neither end of a line: `sides`, not NULL for it, are the characters the annotations on either side of it end and
+   begin with (0: none), which its breaks are read against. `mode` (n long): each byte's white-space-collapse, kept in step
    with the text made (each byte of it the mode it came from, a break's space its break's); NULL: `s`'s for all. */
 static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_ContentLanguage lang, char * t,
-    size_t * n, size_t * map, GLAYINLINE_WhiteSpaceCollapse * mode) {
+    size_t * n, const uint32_t * sides, size_t * map, GLAYINLINE_WhiteSpaceCollapse * mode) {
   WhiteSpace ws;
   Verdict v = glay__inline_read_white_space(env, s, &ws);
   size_t o = 0, i = 0, n0 = *n;
@@ -112,7 +114,7 @@ static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
   }
   while (i < *n) {
     GLAYINLINE_WhiteSpaceCollapse mi = mode ? mode[i] : ws.collapse;
-    uint32_t after = 0;
+    uint32_t after = sides ? sides[1] : 0;
     if ((t[i] != '\n' && t[i] != '\r') || mi == GLAYINLINE_WHITE_SPACE_COLLAPSE_DISCARD) {
       if (map) {
         map[i] = o;
@@ -142,7 +144,8 @@ static Verdict ruby_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     if (i < *n) {
       guni_utf8_decode(t + i, *n - i, &after, NULL);
     }
-    if (o && i < *n && !glayinline_segment_break_removed(glay__inline_char_before(t, o), after, lang)) {
+    if ((sides || (o && i < *n)) &&
+        !glayinline_segment_break_removed(o || !sides ? glay__inline_char_before(t, o) : sides[0], after, lang)) {
       if (mode) {
         mode[o] = mi;
       }
@@ -915,11 +918,11 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
 
 /* Annotation content `first` to `last` (to the end when NULL; ruby.c's plan) of annotation box `own` (NULL: an
    anonymous annotation) as layout-inline takes it, in style `as` and language `lang`, into `o`: its text,
-   white space processed (ruby_space(); NULL when empty), its spans and boxes over that text (the annotation box first,
+   white space processed (ruby_space(), with `sides`; NULL when empty), its spans and boxes over that text (the annotation box first,
    its inline boxes, nested rubies' boxes, and anonymous boxes of white space of their own), the annotations of the
    rubies nested in it as its children, and in `*extent` the most room those annotations take across the line. */
 static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const GLAY_Box * first, const GLAY_Box * last, bool line,
-    const GMARK_CSS_Computed_Style * as, GLAYINLINE_ContentLanguage lang, unsigned depth,
+    const GMARK_CSS_Computed_Style * as, GLAYINLINE_ContentLanguage lang, const uint32_t * sides, unsigned depth,
     RubyAnn * o, double * extent, Verdict * v, GLAY_Error * error) {
   AnnMake m;
   size_t * map = NULL;
@@ -971,7 +974,7 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
         mode[k] = c;
       }
     }
-    if (!glay__inline_taken(*v = ruby_space(env, as, lang, m.text.t, &m.text.n, map, mode))) {
+    if (!glay__inline_taken(*v = ruby_space(env, as, lang, m.text.t, &m.text.n, sides, map, mode))) {
       goto done;
     }
     for (size_t i = 0; i < m.kid_count; i++) {
@@ -1258,6 +1261,59 @@ done:
   return r;
 }
 
+/* The character that is not white space nearest the end (`end`) or the start of the text of the sibling boxes `first` to
+   `last` (to the last when NULL), as its line holds it: an atomic inline is U+FFFC, and a nested ruby's annotations are
+   in no line of it. 0: none. */
+static uint32_t facing_char(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, bool end) {
+  const GLAY_Box * const top = first ? glay_box_parent(first) : NULL;
+  const GLAY_Box * b = first;
+  uint32_t found = 0;
+  while (b) {
+    const GLAY_Box * next = NULL;
+    GLAY_RubyRole role = glay__ruby_role(env, b);
+    if (glay__inline_atomic(env, b)) {
+      found = 0xFFFC;
+    }
+    else if (role != GLAY_RUBY_TEXT && role != GLAY_RUBY_TEXT_CONTAINER) {
+      size_t n = 0, i = 0;
+      const char * t = glay_box_text(b, &n);
+      while (t && i < n) {
+        uint32_t cp = 0;
+        i += guni_utf8_decode(t + i, n - i, &cp, NULL);
+        if (cp != ' ' && cp != '\t' && cp != '\n' && cp != '\r') {
+          found = cp;
+          if (!end) {
+            break;
+          }
+        }
+      }
+      next = glay__inflow_first(b);
+    }
+    if (found && !end) {
+      break;
+    }
+    while (!next) {
+      if (b == last || (!(next = glay__inflow_next(b)) && (!(b = glay_box_parent(b)) || b == top))) {
+        return found;
+      }
+    }
+    b = next;
+  }
+  return found;
+}
+
+/* What the annotations on either side of inter-annotation white space `i` of `plan`, in its level, end and begin with. */
+static void white_space_sides(const GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, size_t i, uint32_t sides[2]) {
+  const GLAY_RubyAnnotation * a = &plan->annotations[i];
+  sides[0] = sides[1] = 0;
+  for (int s = 0; s < 2; s++) {
+    const GLAY_RubyAnnotation * n = s ? (i + 1 < plan->annotation_count ? a + 1 : NULL) : (i ? a - 1 : NULL);
+    if (n && n->segment == a->segment && n->level == a->level) {
+      sides[s] = facing_char(env, n->first, n->last, !s);
+    }
+  }
+}
+
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
 static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
@@ -1301,6 +1357,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       GLAYINLINE_RubyOverhang overhang = GLAYINLINE_RUBY_OVERHANG_NONE; /* set by read_ruby_level(), which GCC cannot always see */
       bool merges = false, merge_auto = false, hidden = false, own_text = false, emphasis = false;
       double asize = 0, nested = 0;
+      uint32_t sides[2];
       if (!a || a->segment != seg || a->level != level) {
         /* A level ends: its room on its side. */
         if (level != SIZE_MAX && level_side < 2) {
@@ -1352,8 +1409,12 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       }
       /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
          line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
+      if (a->white_space) {
+        white_space_sides(env, plan, i, sides);
+      }
       if ((r = ann_content(env, a->box, a->first, a->last, line, as,
-               glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)), depth,
+               glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)),
+               a->white_space ? sides : NULL, depth,
                &held, &nested, v, error)) != GLAY_OK ||
           !glay__inline_taken(*v)) {
         goto deliver;

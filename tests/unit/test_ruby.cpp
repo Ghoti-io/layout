@@ -1043,6 +1043,27 @@ TEST(Ruby, InterAnnotationWhiteSpaceHasAColumn) {
       {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rtc style='display:ruby-text-container;font-size:5px'><rt id=t1>pppp</rt> "
        "<rt id=t2>pppp</rt></rtc></ruby>",
           R(20, 10, 40, 20), R(65, 10, 40, 20), R(20, 0, 40, 10), R(65, 0, 40, 10)},
+      // A line break in it is a space, whatever its white-space (2.2, "Suppress line breaks").
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pppp</rt> \n  <rt id=t2>pppp</rt></ruby>", R(20, 10, 40, 20),
+          R(80, 10, 40, 20), R(20, 0, 40, 10), R(80, 0, 40, 10)},
+      {"<ruby style='white-space:pre'><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pppp</rt>\n<rt id=t2>pppp</rt></ruby>",
+          R(20, 10, 40, 20), R(80, 10, 40, 20), R(20, 0, 40, 10), R(80, 0, 40, 10)},
+      // Beside a zero width space it is removed (CSS Text 3, 4.1.3), read from the annotations on either side: from the
+      // end of the one before, and the start of the one after.
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pp<b>pp&#x200B;</b> </rt>\n<rt id=t2>pppp</rt></ruby>",
+          R(20, 10, 40, 20), R(60, 10, 40, 20), R(20, 0, 40, 10), R(60, 0, 40, 10)},
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pppp</rt>\n<rt id=t2> <b>&#x200B;pp</b>pp</rt></ruby>",
+          R(20, 10, 40, 20), R(60, 10, 40, 20), R(20, 0, 40, 10), R(60, 0, 40, 10)},
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pp&#x200B;pp</rt>\n<rt id=t2>pp&#x200B;pp</rt></ruby>",
+          R(20, 10, 40, 20), R(80, 10, 40, 20), R(20, 0, 40, 10), R(80, 0, 40, 10)},
+      // An atomic inline is a character of its own there.
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1>pp&#x200B;<i style='display:inline-block;width:20px'></i></rt>\n"
+       "<rt id=t2>pppp</rt></ruby>",
+          R(20, 10, 40, 20), R(80, 10, 40, 20), R(20, 0, 40, 10), R(80, 0, 40, 10)},
+      // A nested ruby's annotation is in no line of the annotation it is in: the character before the break is its base's.
+      {"<ruby><rb id=b1>XX</rb><rb id=b2>XX</rb><rt id=t1><ruby><rb>pppp</rb><rt style='font-size:0'>p&#x200B;</rt></ruby></rt>\n"
+       "<rt id=t2>pppp</rt></ruby>",
+          R(20, 10, 40, 20), R(80, 10, 40, 20), R(20, 0, 40, 10), R(80, 0, 40, 10)},
   };
   for (const auto & k : cases) {
     Page p(std::string("<div id=a>Y") + k.body + "Y</div>", kBase, false, true);
