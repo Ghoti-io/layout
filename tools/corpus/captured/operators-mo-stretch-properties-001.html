@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-stretch-properties-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #dictionary-based-attributes">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Stretch properties</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<meta name="assert" content="Verify ">
+
+
+
+<style>
+  math {
+      font: 25px/1 Ahem;
+  }
+  @font-face {
+      font-family: operators;
+      src: url("/fonts/math/operators.woff");
+  }
+  mo {
+      font-family: operators;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <!-- Some non-element nodes before -->
+        <mo id="mo_prefix_vertical_line" style="color: green">|</mo>
+        <mn id="mn_vertical_line">|</mn>
+        <mspace depth="3em" height="3em" id="c5" style="background: blue" width="1em"></mspace>
+        <mo id="mo_infix_vertical_line" lspace="0" rspace="0">|</mo>
+        <mo id="mo_postfix_vertical_line" style="color: green">|</mo>
+        <!-- Some non-element nodes after -->
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-minsize-maxsize-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #dictionary-based-attributes">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Edge cases for minsize and maxsize</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<meta name="assert" content="Verify edge cases for minsize and maxsize .">
+
+
+
+<style>
+  math {
+      font: 25px/1 Ahem;
+  }
+  @font-face {
+      font-family: operators;
+      src: url("/fonts/math/operators.woff"); /* AxisHeight == 0 */
+  }
+  mo {
+      font-family: operators;
+  }
+  @font-face {
+    font-family: stretchy;
+    src: url("/fonts/math/stretchy.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <mspace height="5em" id="c5" style="background: blue" width="1em"></mspace>
+        <mo id="negative_minsize" minsize="-10em" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c6"><mn id="c7"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c8">
+    <math id="c9">
+      <mrow id="c10">
+        <mspace height="5em" id="c11" style="background: blue" width="1em"></mspace>
+        <mo id="maxsize_less_than_minsize" maxsize="2em" minsize="7em" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c12"><mn id="c13"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c14">
+    <math id="c15">
+      <mrow id="c16">
+        <mspace height="5em" id="c17" style="background: blue" width="1em"></mspace>
+        <mo id="minsize_less_than_negative_maxsize" maxsize="-1em" minsize="-2em" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c18"><mn id="c19"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c20">
+    <math id="c21">
+      <mrow id="c22">
+        <mspace height="0em" id="zero_target_size_with_minsize_math_axis" style="background: blue" width="1em"></mspace>
+        <mo id="zero_target_size_with_minsize" minsize="2em" stretchy="true" symmetric="true">⥯</mo>
+        <mpadded depth="0" height="0" id="c23"><mn id="c24"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c25">
+    <math id="c26">
+      <mrow id="c27">
+        <mspace height="6em" id="c28" style="background: blue" width="1em"></mspace>
+        <mo id="percent_minsize" minsize="1200%" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c29"><mn id="c30"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c31">
+    <math id="c32">
+      <mrow id="c33">
+        <mspace height="6em" id="c34" style="background: blue" width="1em"></mspace>
+        <mo id="percent_maxsize" maxsize="300%" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c35"><mn id="c36"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c37">
+    <math id="c38">
+      <mrow id="c39">
+        <mspace height=".5em" id="c40" style="background: blue" width="1em"></mspace>
+        <mo id="default_minsize" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c41"><mn id="c42"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c43">
+    <math id="c44">
+      <mrow id="c45">
+        <mspace height=".25em" id="c46" style="background: blue" width="1em"></mspace>
+        <mo id="default_minsize_2" stretchy="true" style="font-family: stretchy" symmetric="false">↨</mo>
+        <mpadded depth="0" height="0" id="c47"><mn id="c48"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c49">
+    <math id="c50">
+      <mrow id="c51">
+        <mspace height="300em" id="c52" style="background: blue" width="1em"></mspace>
+        <mo id="default_maxsize" stretchy="true" symmetric="false">⥯</mo>
+        <mpadded depth="0" height="0" id="c53"><mn id="c54"><!-- not space like --></mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

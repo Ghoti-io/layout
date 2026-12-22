@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #inner-box-and-requested-parameters; mathml-core #layout-algorithms">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Baseline of mpadded with padding and border</title>
+
+
+<meta name="assert" content="Verify that padding and border are taken into account for the baseline of an mpadded element, including when it is empty.">
+<style>
+  math {
+    font-size: 20px;
+  }
+  mpadded {
+    border: 0 solid black;
+  }
+</style>
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace height="50px" id="empty-top-ref" width="10px"></mspace>
+      <mpadded depth="10px" height="20px" id="empty-top" style="padding-top: 10px; border-top-width: 5px;" width="10px"></mpadded>
+    </math>
+  </p>
+  <p id="c4">
+    <math id="c5">
+      <mspace height="50px" id="empty-all-ref" width="10px"></mspace>
+      <mpadded depth="10px" height="20px" id="empty-all" style="padding: 7px 3px 11px 3px; border-width: 4px 2px 6px 2px;" width="10px"></mpadded>
+    </math>
+  </p>
+  <p id="c6">
+    <math id="c7">
+      <mspace height="50px" id="nonempty-top-ref" width="10px"></mspace>
+      <mpadded depth="10px" height="20px" id="nonempty-top" style="padding-top: 10px; border-top-width: 5px;" width="10px"><mspace depth="5px" height="10px" id="c8" width="10px"></mspace></mpadded>
+    </math>
+  </p>
+
+
+</body></html>

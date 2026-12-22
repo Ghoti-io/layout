@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/legacy-mstyle-attributes.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="chapter3.html #presm.mstyle; mathml-core #style-change-mstyle; mathml-core #space-mspace; mathml-core #fractions-mfrac; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #string-literal-ms; chapter3.html #presm.menclose">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Legacy mstyle attributes</title>
+
+
+
+
+
+
+
+<meta name="assert" content="Legacy mstyle attributes are ignored">
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <!-- Note: In earlier versions of MathML, putting some attributes on the
+       mstyle element was supposed to produce the same rendering as putting them
+       on the all descendants (with some exceptions). In MathML Core, relevant
+       style attributes are implemented as CSS properties and are no longer
+       specific to the mstyle element. The tests below verify that attributes
+       on mstyle that are not mapped to CSS have no effect.
+    -->
+  <p class="TestContainer" id="mspace">
+    <math id="c2">
+      <mstyle depth="50px" height="50px" id="c3" width="50px">
+        <mspace id="c4" style="background: lightblue"></mspace>
+      </mstyle>
+    </math>
+    <math id="c5">
+      <mstyle id="c6">
+        <mspace id="c7" style="background: lightblue"></mspace>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="mfrac">
+    <math id="c8">
+      <mstyle id="c9" linethickness="50px">
+        <mfrac id="c10">
+          <mn id="c11">1</mn>
+          <mn id="c12">2</mn>
+        </mfrac>
+      </mstyle>
+    </math>
+    <math id="c13">
+      <mstyle id="c14">
+        <mfrac id="c15">
+          <mn id="c16">1</mn>
+          <mn id="c17">2</mn>
+        </mfrac>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="mo">
+    <math displaystyle="true" id="c18">
+      <mstyle id="c19" lspace="50px" rspace="50px">
+        <mn id="c20">1</mn>
+        <mo id="c21">A</mo>
+        <mn id="c22">2</mn>
+      </mstyle>
+      <mstyle id="c23" largeop="false" movablelimits="false">
+        <munder id="c24">
+          <mo id="c25">∑</mo>
+          <mn id="c26">3</mn>
+        </munder>
+      </mstyle>
+      <!-- Note: accent was a shared attribute name for mover and mo, so
+           make mstyle an ancestor of mo but not of mover. -->
+      <mover id="c27">
+        <mn id="c28">4</mn>
+        <mstyle accent="false" id="c29"><mo id="c30">⇀</mo></mstyle>
+      </mover>
+      <mstyle id="c31" maxsize="20px" stretchy="false" symmetric="false">
+        <mrow id="c32">
+          <mo id="c33">|</mo>
+          <mspace height="100px" id="c34"></mspace>
+        </mrow>
+      </mstyle>
+      <mstyle id="c35" minsize="100px">
+        <mrow id="c36">
+          <mo id="c37">|</mo>
+          <mn id="c38">4</mn>
+        </mrow>
+      </mstyle>
+      <mstyle form="prefix" id="c39">
+        <mrow id="c40">
+          <mn id="c41">1</mn>
+          <!-- Infix and prefix forms of − do not have the same lspace/rspace
+               values in the operator dictionary -->
+          <mo id="c42">−</mo>
+          <mn id="c43">2</mn>
+        </mrow>
+      </mstyle>
+    </math>
+    <math displaystyle="true" id="c44">
+      <mstyle id="c45">
+        <mn id="c46">1</mn>
+        <mo id="c47">A</mo>
+        <mn id="c48">2</mn>
+      </mstyle>
+      <mstyle id="c49">
+        <munder id="c50">
+          <mo id="c51">∑</mo>
+          <mn id="c52">3</mn>
+        </munder>
+      </mstyle>
+      <mover id="c53">
+        <mn id="c54">4</mn>
+        <mstyle id="c55"><mo id="c56">⇀</mo></mstyle>
+      </mover>
+      <mstyle id="c57">
+        <mrow id="c58">
+          <mo id="c59">|</mo>
+          <mspace height="100px" id="c60"></mspace>
+        </mrow>
+      </mstyle>
+      <mstyle id="c61">
+        <mrow id="c62">
+          <mo id="c63">|</mo>
+          <mn id="c64">4</mn>
+        </mrow>
+      </mstyle>
+      <mstyle id="c65">
+        <mrow id="c66">
+          <mn id="c67">1</mn>
+          <mo id="c68">−</mo>
+          <mn id="c69">2</mn>
+        </mrow>
+      </mstyle>
+    </math>
+  </p>
+  <!-- notation attribute is from MathML3's menclose element -->
+  <p class="TestContainer" id="menclose">
+    <math id="c70">
+      <mstyle id="c71" notation="box">
+        <mn id="c72">1</mn>
+      </mstyle>
+    </math>
+    <math id="c73">
+      <mstyle id="c74">
+        <mn id="c75">1</mn>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="ms">
+    <math id="c76">
+      <mstyle id="c77" lquote="AAAA" rquote="BBBB">
+        <ms id="c78">1</ms>
+      </mstyle>
+    </math>
+    <math id="c79">
+      <mstyle id="c80">
+        <ms id="c81">1</ms>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="mpadded">
+    <math id="c82">
+      <mstyle depth="50px" height="50px" id="c83" lspace="10px" voffset="15px" width="100px">
+        <mpadded id="c84" style="background: lightblue">
+          <mspace height="10px" id="c85" style="background: black" width="10px"></mspace>
+        </mpadded>
+      </mstyle>
+    </math>
+    <math id="c86">
+      <mstyle id="c87">
+        <mpadded id="c88" style="background: lightblue">
+          <mspace height="10px" id="c89" style="background: black" width="10px"></mspace>
+        </mpadded>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="mover">
+    <math id="c90">
+      <mstyle accent="true" id="c91">
+        <mover id="c92">
+          <mn id="c93">1</mn>
+          <mn id="c94">2</mn>
+        </mover>
+      </mstyle>
+    </math>
+    <math id="c95">
+      <mstyle id="c96">
+        <mover id="c97">
+          <mn id="c98">1</mn>
+          <mn id="c99">2</mn>
+        </mover>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="munder">
+    <math id="c100">
+      <mstyle accentunder="true" id="c101">
+        <munder id="c102">
+          <mn id="c103">1</mn>
+          <mn id="c104">2</mn>
+        </munder>
+      </mstyle>
+    </math>
+    <math id="c105">
+      <mstyle id="c106">
+        <munder id="c107">
+          <mn id="c108">1</mn>
+          <mn id="c109">2</mn>
+        </munder>
+      </mstyle>
+    </math>
+  </p>
+  <p class="TestContainer" id="munderover">
+    <math id="c110">
+      <mstyle accent="true" id="c111">
+        <munderover id="c112">
+          <mn id="c113">1</mn>
+          <mn id="c114">2</mn>
+          <mn id="c115">3</mn>
+        </munderover>
+      </mstyle>
+      <mstyle accentunder="true" id="c116">
+        <munderover id="c117">
+          <mn id="c118">1</mn>
+          <mn id="c119">2</mn>
+          <mn id="c120">3</mn>
+        </munderover>
+      </mstyle>
+    </math>
+    <math id="c121">
+      <mstyle id="c122">
+        <munderover id="c123">
+          <mn id="c124">1</mn>
+          <mn id="c125">2</mn>
+          <mn id="c126">3</mn>
+        </munderover>
+      </mstyle>
+      <mstyle id="c127">
+        <munderover id="c128">
+          <mn id="c129">1</mn>
+          <mn id="c130">2</mn>
+          <mn id="c131">3</mn>
+        </munderover>
+      </mstyle>
+    </math>
+  </p>
+
+
+</body></html>

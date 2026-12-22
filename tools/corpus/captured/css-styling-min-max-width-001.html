@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/min-max-width-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #layout-algorithms; mathml-core #layout-of-operators">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>MathML: min-width and max-width apply to the intrinsic width contributions of MathML elements</title>
+
+
+<meta name="assert" content="A size specified for the content box of a MathML element (via width, height or related properties such as min-width and max-width) is used instead of the one of its math content, and an operator's lspace and rspace go around its box.">
+
+
+
+<style>
+.container {
+    float: left;
+    clear: left;
+}
+</style>
+</head><body id="c1">
+<div class="container" data-expected-width="10" id="c2"><math id="c3"><mrow id="c4" style="max-width: 10px"><mi id="c5">x</mi><mi id="c6">x</mi><mi id="c7">x</mi><mi id="c8">x</mi><mi id="c9">x</mi></mrow></math></div>
+<div class="container" data-expected-width="200" id="c10"><math id="c11"><mrow id="c12" style="min-width: 200px"><mi id="c13">x</mi></mrow></math></div>
+<div class="container" data-expected-width="200" id="c14"><math id="c15"><mi id="c16" style="min-width: 200px">x</mi></math></div>
+<div class="container" data-expected-width="200" id="c17"><math id="c18"><mo id="c19" lspace="0" rspace="0" style="min-width: 200px">+</mo></math></div>
+<div class="container" data-expected-width="220" id="c20"><math id="c21"><mo id="c22" lspace="10px" rspace="10px" style="min-width: 200px">+</mo></math></div>
+<div class="container" data-expected-width="25" id="c23"><math id="c24"><mo id="c25" lspace="10px" rspace="10px" style="max-width: 5px">+</mo></math></div>
+
+</body></html>

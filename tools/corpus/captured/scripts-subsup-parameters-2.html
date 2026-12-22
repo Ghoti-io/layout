@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-parameters-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Subscripts and Superscripts parameters</title>
+
+<meta name="assert" content="Elements msub, msup, subsup and msubsup correctly use the italic correction from the MATH table.">
+
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: largeop-displayoperatorminheight5000;
+    src: url("/fonts/math/largeop-displayoperatorminheight5000.woff");
+  }
+  @font-face {
+    font-family: largeop-displayoperatorminheight2000-2AFF-italiccorrection3000;
+    src: url("/fonts/math/largeop-displayoperatorminheight2000-2AFF-italiccorrection3000.woff");
+  }
+  @font-face {
+    font-family: largeop-displayoperatorminheight7000-2AFF-italiccorrection5000;
+    src: url("/fonts/math/largeop-displayoperatorminheight7000-2AFF-italiccorrection5000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <h2 id="c2">Null Italic Correction</h2>
+  <p id="c3">
+    <math displaystyle="true" id="c4" style="font-family: largeop-displayoperatorminheight5000;">
+      <msub id="c5">
+        <mo id="base001" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub001" style="background: blue" width="1em"></mspace>
+      </msub>
+    </math>
+    <math displaystyle="true" id="c6" style="font-family: largeop-displayoperatorminheight5000;">
+      <msup id="c7">
+        <mo id="base002" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sup002" style="background: blue" width="1em"></mspace>
+      </msup>
+    </math>
+    <math displaystyle="true" id="c8" style="font-family: largeop-displayoperatorminheight5000;">
+      <msubsup id="c9">
+        <mo id="base003" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub003" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup003" style="background: green" width="1em"></mspace>
+      </msubsup>
+    </math>
+    <math displaystyle="true" id="c10" style="font-family: largeop-displayoperatorminheight5000;">
+      <mmultiscripts id="c11">
+        <mo id="base004" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub004" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup004" style="background: green" width="1em"></mspace>
+        <mprescripts id="c12"></mprescripts>
+        <mspace height="1em" id="sub005" style="background: magenta" width="1em"></mspace>
+        <mspace height="1em" id="sup005" style="background: cyan" width="1em"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <h2 id="c13">NonNull Italic Correction (MathGlyphVariantRecord)</h2>
+  <p id="c14">
+    <math displaystyle="true" id="c15" style="font-family: largeop-displayoperatorminheight2000-2AFF-italiccorrection3000;">
+      <msub id="c16">
+        <mo id="base011" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub011" style="background: blue" width="1em"></mspace>
+      </msub>
+    </math>
+    <math displaystyle="true" id="c17" style="font-family: largeop-displayoperatorminheight2000-2AFF-italiccorrection3000;">
+      <msup id="c18">
+        <mo id="base012" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sup012" style="background: blue" width="1em"></mspace>
+      </msup>
+    </math>
+    <math displaystyle="true" id="c19" style="font-family: largeop-displayoperatorminheight2000-2AFF-italiccorrection3000;">
+      <msubsup id="c20">
+        <mo id="base013" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub013" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup013" style="background: green" width="1em"></mspace>
+      </msubsup>
+    </math>
+    <math displaystyle="true" id="c21" style="font-family: largeop-displayoperatorminheight2000-2AFF-italiccorrection3000;">
+      <mmultiscripts id="c22">
+        <mo id="base014" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub014" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup014" style="background: green" width="1em"></mspace>
+        <mprescripts id="c23"></mprescripts>
+        <mspace height="1em" id="sub015" style="background: magenta" width="1em"></mspace>
+        <mspace height="1em" id="sup015" style="background: cyan" width="1em"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <h2 id="c24">NonNull Italic Correction (GlyphAssembly)</h2>
+  <p id="c25">
+    <math displaystyle="true" id="c26" style="font-family: largeop-displayoperatorminheight7000-2AFF-italiccorrection5000;">
+      <msub id="c27">
+        <mo id="base021" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub021" style="background: blue" width="1em"></mspace>
+      </msub>
+    </math>
+    <math displaystyle="true" id="c28" style="font-family: largeop-displayoperatorminheight7000-2AFF-italiccorrection5000;">
+      <msup id="c29">
+        <mo id="base022" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sup022" style="background: blue" width="1em"></mspace>
+      </msup>
+    </math>
+    <math displaystyle="true" id="c30" style="font-family: largeop-displayoperatorminheight7000-2AFF-italiccorrection5000;">
+      <msubsup id="c31">
+        <mo id="base023" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub023" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup023" style="background: green" width="1em"></mspace>
+      </msubsup>
+    </math>
+    <math displaystyle="true" id="c32" style="font-family: largeop-displayoperatorminheight7000-2AFF-italiccorrection5000;">
+      <mmultiscripts id="c33">
+        <mo id="base024" lspace="0px" rspace="0px">⫿</mo>
+        <mspace height="1em" id="sub024" style="background: blue" width="1em"></mspace>
+        <mspace height="1em" id="sup024" style="background: green" width="1em"></mspace>
+        <mprescripts id="c34"></mprescripts>
+        <mspace height="1em" id="sub025" style="background: magenta" width="1em"></mspace>
+        <mspace height="1em" id="sup025" style="background: cyan" width="1em"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

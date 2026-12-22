@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-parameters-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Subscripts and Superscripts parameters</title>
+
+<meta name="assert" content="Elements msub, msup, subsup and msubsup correctly use the subscript and superscript parameters from the MATH table.">
+
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: spaceafterscript3000;
+    src: url("/fonts/math/scripts-spaceafterscript3000.woff");
+  }
+  @font-face {
+    font-family: superscriptshiftup7000;
+    src: url("/fonts/math/scripts-superscriptshiftup7000.woff");
+  }
+  @font-face {
+    font-family: superscriptshiftupcramped5000;
+    src: url("/fonts/math/scripts-superscriptshiftupcramped5000.woff");
+  }
+  @font-face {
+    font-family: subscriptshiftdown6000;
+    src: url("/fonts/math/scripts-subscriptshiftdown6000.woff");
+  }
+  @font-face {
+    font-family: subsuperscriptgapmin11000;
+    src: url("/fonts/math/scripts-subsuperscriptgapmin11000.woff");
+  }
+  @font-face {
+    font-family: subsuperscriptgapmin11000superscriptbottommaxwithsubscript3000;
+    src: url("/fonts/math/scripts-subsuperscriptgapmin11000-superscriptbottommaxwithsubscript3000.woff");
+  }
+  @font-face {
+    font-family: subscripttopmax4000;
+    src: url("/fonts/math/scripts-subscripttopmax4000.woff");
+  }
+  @font-face {
+    font-family: superscriptbottommin8000;
+    src: url("/fonts/math/scripts-superscriptbottommin8000.woff");
+  }
+  @font-face {
+    font-family: subscriptbaselinedropmin9000;
+    src: url("/fonts/math/scripts-subscriptbaselinedropmin9000.woff");
+  }
+  @font-face {
+    font-family: superscriptbaselinedropmax10000;
+    src: url("/fonts/math/scripts-superscriptbaselinedropmax10000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+    <p id="c2">
+      <math id="c3" style="font-family: spaceafterscript3000;">
+        <msub id="c4">
+          <mspace height="2em" id="c5" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub001" style="background: red" width="1em"></mspace>
+        </msub>
+        <mspace height="1em" id="ref001" style="background: green" width="1em"></mspace>
+      </math>
+      <math id="c6" style="font-family: spaceafterscript3000;">
+        <msup id="c7">
+          <mspace height="2em" id="c8" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sup002" style="background: red" width="1em"></mspace>
+        </msup>
+        <mspace height="1em" id="ref002" style="background: green" width="1em"></mspace>
+      </math>
+      <math id="c9" style="font-family: spaceafterscript3000;">
+        <msubsup id="c10">
+          <mspace height="2em" id="c11" style="background: blue" width="2em"></mspace>
+          <mspace id="c12"></mspace>
+          <mspace height="1em" id="sup003" style="background: red" width="1em"></mspace>
+        </msubsup>
+        <mspace height="1em" id="ref003" style="background: green" width="1em"></mspace>
+      </math>
+      <math id="c13" style="font-family: spaceafterscript3000;">
+        <mmultiscripts id="c14">
+          <mspace height="2em" id="c15" style="background: blue" width="2em"></mspace>
+          <none id="c16"></none>
+          <mspace height="1em" id="sup0041" style="background: red" width="1em"></mspace>
+          <none id="c17"></none>
+          <mspace height="1em" id="sup0042" style="background: red" width="1em"></mspace>
+          <none id="c18"></none>
+          <mspace height="1em" id="sup0043" style="background: red" width="1em"></mspace>
+        </mmultiscripts>
+        <mspace height="1em" id="ref004" style="background: green" width="1em"></mspace>
+      </math>
+    </p>
+    <hr id="c19">
+    <p id="c20">
+      <math id="c21" style="font-family: superscriptshiftup7000;">
+        <mspace height="1em" id="ref101" style="background: green" width="1em"></mspace>
+        <msup id="c22">
+          <mspace height="2em" id="c23" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sup102" style="background: red" width="1em"></mspace>
+        </msup>
+        <msubsup id="c24">
+          <mspace height="2em" id="c25" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="c26" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="sup103" style="background: red" width="1em"></mspace>
+        </msubsup>
+        <mmultiscripts id="c27">
+          <mspace height="2em" id="c28" style="background: blue" width="2em"></mspace>
+          <none id="c29"></none>
+          <mspace height="1em" id="sup1041" style="background: red" width="1em"></mspace>
+          <none id="c30"></none>
+          <mspace height="1em" id="sup1042" style="background: red" width="1em"></mspace>
+          <none id="c31"></none>
+          <mspace height="1em" id="sup1043" style="background: red" width="1em"></mspace>
+        </mmultiscripts>
+      </math>
+    </p>
+    <hr id="c32">
+    <p id="c33">
+      <math id="c34" style="font-family: superscriptshiftupcramped5000;">
+        <msqrt id="c35">
+          <mspace height="1em" id="ref201" style="background: green" width="1em"></mspace>
+          <msup id="c36">
+            <mspace height="2em" id="c37" style="background: blue" width="2em"></mspace>
+            <mspace height="1em" id="sup202" style="background: red" width="1em"></mspace>
+          </msup>
+          <msubsup id="c38">
+            <mspace height="2em" id="c39" style="background: blue" width="2em"></mspace>
+            <mspace height="1em" id="c40" style="background: blue" width="1em"></mspace>
+            <mspace height="1em" id="sup203" style="background: red" width="1em"></mspace>
+          </msubsup>
+          <mmultiscripts id="c41">
+            <mspace height="2em" id="c42" style="background: blue" width="2em"></mspace>
+            <none id="c43"></none>
+            <mspace height="1em" id="sup2041" style="background: red" width="1em"></mspace>
+            <none id="c44"></none>
+            <mspace height="1em" id="sup2042" style="background: red" width="1em"></mspace>
+            <none id="c45"></none>
+            <mspace height="1em" id="sup2043" style="background: red" width="1em"></mspace>
+          </mmultiscripts>
+        </msqrt>
+      </math>
+    </p>
+    <hr id="c46">
+    <p id="c47">
+      <math id="c48" style="font-family: subscriptshiftdown6000;">
+        <mspace height="1em" id="ref300" style="background: green" width="1em"></mspace>
+        <msub id="c49">
+          <mspace height="2em" id="c50" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub301" style="background: red" width="1em"></mspace>
+        </msub>
+        <msubsup id="c51">
+          <mspace height="2em" id="c52" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub302" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="c53" style="background: blue" width="1em"></mspace>
+        </msubsup>
+        <mmultiscripts id="c54">
+          <mspace height="2em" id="c55" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub303" style="background: red" width="1em"></mspace>
+          <none id="c56"></none>
+          <mspace height="1em" id="sub304" style="background: red" width="1em"></mspace>
+          <none id="c57"></none>
+        </mmultiscripts>
+      </math>
+    </p>
+    <hr id="c58">
+    <p id="c59">
+      <math id="c60" style="font-family: subsuperscriptgapmin11000;">
+        <msubsup id="c61">
+          <mspace height="2em" id="c62" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub4011" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="sup4012" style="background: red" width="1em"></mspace>
+        </msubsup>
+        <mmultiscripts id="c63">
+          <mspace height="2em" id="c64" style="background: blue" width="2em"></mspace>
+          <none id="c65"></none>
+          <none id="c66"></none>
+          <mspace height="1em" id="sub4021" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="sup4022" style="background: red" width="1em"></mspace>
+        </mmultiscripts>
+      </math>
+    </p>
+    <hr id="c67">
+    <p id="c68">
+      <math id="c69" style="font-family: subsuperscriptgapmin11000superscriptbottommaxwithsubscript3000;">
+        <mspace height="1em" id="ref500" style="background: green" width="1em"></mspace>
+        <msubsup id="c70">
+          <mspace height="2em" id="c71" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub501" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="sup501" style="background: red" width="1em"></mspace>
+        </msubsup>
+        <mmultiscripts id="c72">
+          <mspace height="2em" id="c73" style="background: blue" width="2em"></mspace>
+          <none id="c74"></none>
+          <none id="c75"></none>
+          <mspace height="1em" id="sub502" style="background: red" width="1em"></mspace>
+          <mspace height="1em" id="sup502" style="background: red" width="1em"></mspace>
+        </mmultiscripts>
+      </math>
+    </p>
+    <hr id="c76">
+    <p id="c77">
+      <math id="c78" style="font-family: subscripttopmax4000;">
+        <mspace height="1em" id="ref600" style="background: green" width="1em"></mspace>
+        <msub id="c79">
+          <mspace height="2em" id="c80" style="background: blue" width="2em"></mspace>
+          <mspace height="10em" id="sub601" style="background: red" width="1em"></mspace>
+        </msub>
+      </math>
+    </p>
+    <hr id="c81">
+    <p id="c82">
+      <math id="c83" style="font-family: superscriptbottommin8000;">
+        <mspace height="1em" id="ref700" style="background: green" width="1em"></mspace>
+        <msup id="c84">
+          <mspace height="2em" id="c85" style="background: blue" width="2em"></mspace>
+          <mspace depth="1em" id="sub701" style="background: red" width="1em"></mspace>
+        </msup>
+      </math>
+    </p>
+    <hr id="c86">
+    <p id="c87">
+      <math id="c88" style="font-family: subscriptbaselinedropmin9000;">
+        <msub id="c89">
+          <mspace height="2em" id="base801" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sub801" style="background: red" width="1em"></mspace>
+        </msub>
+      </math>
+    </p>
+    <hr id="c90">
+    <p id="c91">
+      <math id="c92" style="font-family: superscriptbaselinedropmax10000;">
+        <msup id="c93">
+          <mspace height="15em" id="base901" style="background: blue" width="2em"></mspace>
+          <mspace height="1em" id="sup901" style="background: red" width="1em"></mspace>
+        </msup>
+      </math>
+    </p>
+
+
+</body></html>

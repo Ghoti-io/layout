@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-6-rtl.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>mprescripts RTL</title>
+
+<meta name="assert" content="Position and size of mprescripts in mmultiscript element with dir=rtl.">
+
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<style>
+  math, mspace {
+    font: 25px/1 Ahem;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math dir="rtl" id="c3">
+      <mmultiscripts data-name="rtl 2 postscripts" id="c4">
+        <mspace depth="15px" height="15px" id="c5" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c6" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c7" style="background: black" width="30px"></mspace>
+        <mprescripts id="c8"></mprescripts>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c9">
+    <math dir="rtl" id="c10">
+      <mmultiscripts data-name="rtl 2 prescripts" id="c11">
+        <mspace depth="15px" height="15px" id="c12" style="background: black" width="30px"></mspace>
+        <mprescripts id="c13"></mprescripts>
+        <mspace depth="15px" height="15px" id="c14" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c15" style="background: black" width="30px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c16">
+    <math dir="rtl" id="c17">
+      <mmultiscripts data-name="rtl 2 prescripts, 4 postscripts" id="c18">
+        <mspace depth="15px" height="15px" id="c19" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c20" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c21" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c22" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c23" style="background: black" width="30px"></mspace>
+        <mprescripts id="c24"></mprescripts>
+        <mspace depth="15px" height="15px" id="c25" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c26" style="background: black" width="30px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c27">
+    <math dir="rtl" id="c28">
+      <mmultiscripts data-name="rtl 4 prescripts, 2 postscripts" id="c29">
+        <mspace depth="15px" height="15px" id="c30" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c31" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c32" style="background: black" width="30px"></mspace>
+        <mprescripts id="c33"></mprescripts>
+        <mspace depth="15px" height="15px" id="c34" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c35" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c36" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c37" style="background: black" width="30px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c38">
+    <math dir="rtl" id="c39">
+      <mmultiscripts data-name="rtl prescripts with padding/border/margin" id="c40">
+        <mspace depth="15px" height="15px" id="c41" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c42" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c43" style="background: black" width="30px"></mspace>
+        <mprescripts id="c44" style="background: blue;
+                            padding-top: 10px; border-top: 20px solid green;
+                            padding-bottom: 10px; border-bottom: 20px solid green;
+                            padding-left: 15px; border-left: 25px solid green;
+                            padding-right: 15px; border-right: 25px solid green;
+                            margin-top: 50px;"></mprescripts>
+        <mspace depth="15px" height="15px" id="c45" style="background: black" width="30px"></mspace>
+        <mspace depth="15px" height="15px" id="c46" style="background: black" width="30px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

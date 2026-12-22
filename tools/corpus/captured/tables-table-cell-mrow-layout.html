@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/tables/table-cell-mrow-layout.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #table-or-matrix-mtable">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Table cell mrow layout</title>
+
+<meta name="assert" content="Table cell relies on the mrow layout for their children.">
+
+
+
+
+<style>
+  /* Remove default padding, since there is none on reference mrow element. */
+  mtd { padding: 0; }
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mtable id="mtable">
+        <mtr id="c4">
+          <mtd id="mtd">
+            <mspace depth="20px" height="20px" id="c5" style="background: blue" width="10px"></mspace>
+            <mspace depth="10px" height="30px" id="c6" style="background: lightblue" width="10px"></mspace>
+            <mspace depth="30px" height="10px" id="c7" style="background: black" width="10px"></mspace>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c8">
+    <math id="c9">
+      <mrow id="mtd-reference">
+        <mspace depth="20px" height="20px" id="c10" style="background: blue" width="10px"></mspace>
+        <mspace depth="10px" height="30px" id="c11" style="background: lightblue" width="10px"></mspace>
+        <mspace depth="30px" height="10px" id="c12" style="background: black" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p id="c13">
+    <math id="c14">
+      <mtable id="mtable-reference">
+        <mtr id="c15">
+          <mtd id="c16">
+            <mrow id="c17">
+              <mspace depth="20px" height="20px" id="c18" style="background: blue" width="10px"></mspace>
+              <mspace depth="10px" height="30px" id="c19" style="background: lightblue" width="10px"></mspace>
+              <mspace depth="30px" height="10px" id="c20" style="background: black" width="10px"></mspace>
+            </mrow>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+
+
+
+</body></html>

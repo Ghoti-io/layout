@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/radicals/glyph-level-mirroring.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #radicals-msqrt-mroot">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>Glyph-level mirroring</title>
+
+    <meta name="assert" content="Radicals should be mirrored when using RTL text direction">
+
+
+
+
+
+    <style>
+      /* This font contains the 0x221A character (radical), and a mirrored
+         version using the rtlm font feature (radical.rtlm). The base,
+         variant and assembly widths of the original character are 4em,
+         while the ones from the rtlm version are 1em. */
+      @font-face {
+        font-family: rtlm;
+        src: url("/fonts/math/radical-rtlm.woff");
+      }
+      math {
+        font-family: rtlm;
+        font-size: 16px;
+      }
+      mspace {
+        width: 1em;
+        background: cornflowerblue;
+      }
+    </style>
+
+
+  </head>
+
+  <body id="c1">
+    <div id="log"></div>
+    <p id="c2">
+      <math id="c3">
+        <msqrt id="c4">
+          <mspace height="0.5em" id="c5"></mspace>
+        </msqrt>
+      </math>
+      <math dir="rtl" id="c6">
+        <msqrt id="c7">
+          <mspace height="0.5em" id="c8"></mspace>
+        </msqrt>
+      </math>
+    </p>
+    <hr id="c9">
+    <p id="c10">
+      <math id="c11">
+        <msqrt id="c12">
+          <mspace height="1em" id="c13"></mspace>
+        </msqrt>
+      </math>
+      <math dir="rtl" id="c14">
+        <msqrt id="c15">
+          <mspace height="1em" id="c16"></mspace>
+        </msqrt>
+      </math>
+    </p>
+    <hr id="c17">
+    <p id="c18">
+      <math id="c19">
+        <msqrt id="c20">
+          <mspace height="4em" id="c21"></mspace>
+        </msqrt>
+      </math>
+      <math dir="rtl" id="c22">
+        <msqrt id="c23">
+          <mspace height="4em" id="c24"></mspace>
+        </msqrt>
+      </math>
+    </p>
+
+
+</body></html>

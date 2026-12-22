@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/displaystyle-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #css-styling; mathml-core #the-displaystyle-and-scriptlevel-attributes; mathml-core #the-math-style-property">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>displaystyle</title>
+
+
+
+<meta name="assert" content="Verify interaction between automatic displaystyle and specified displaystyle on descendants.">
+<style>
+  @font-face {
+    font-family: TestFont;
+    src: url("/fonts/math/largeop-displayoperatorminheight5000.woff");
+  }
+  math, math *  {
+    font-family: TestFont;
+    font-size: 10px;
+  }
+</style>
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <math displaystyle="TrUe" id="c2">
+    <mtable id="c3">
+      <mtr id="c4">
+        <mtd id="c5">
+          <mstyle displaystyle="FaLsE" id="c6">
+            <mo id="cell_false">⫿</mo>
+          </mstyle>
+        </mtd>
+        <mtd id="c7">
+          <mstyle displaystyle="TrUe" id="c8">
+            <mo id="cell_true">⫿</mo>
+          </mstyle>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+  <math id="c9">
+    <mfrac id="c10">
+      <mstyle displaystyle="TrUe" id="c11">
+        <mo id="mfrac_numerator">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c12">
+        <mo id="mfrac_denominator">⫿</mo>
+      </mstyle>
+    </mfrac>
+  </math>
+  <math displaystyle="TrUe" id="c13">
+    <mroot id="c14">
+      <mstyle displaystyle="FaLsE" id="c15">
+        <mo id="mroot_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c16">
+        <mo id="mroot_index">⫿</mo>
+      </mstyle>
+    </mroot>
+  </math>
+  <math displaystyle="TrUe" id="c17">
+    <msub id="c18">
+      <mstyle displaystyle="FaLsE" id="c19">
+        <mo id="msub_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c20">
+        <mo id="msub_subscript">⫿</mo>
+      </mstyle>
+    </msub>
+  </math>
+  <math displaystyle="TrUe" id="c21">
+    <msup id="c22">
+      <mstyle displaystyle="FaLsE" id="c23">
+        <mo id="msup_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c24">
+        <mo id="msup_superscript">⫿</mo>
+      </mstyle>
+    </msup>
+  </math>
+  <math displaystyle="TrUe" id="c25">
+    <msubsup id="c26">
+      <mstyle displaystyle="FaLsE" id="c27">
+        <mo id="msubsup_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c28">
+        <mo id="msubsup_subscript">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c29">
+        <mo id="msubsup_superscript">⫿</mo>
+      </mstyle>
+    </msubsup>
+  </math>
+  <math displaystyle="TrUe" id="c30">
+    <mmultiscripts id="c31">
+      <mstyle displaystyle="FaLsE" id="c32">
+        <mo id="mmultiscripts_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c33">
+        <mo id="mmultiscripts_subscript">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c34">
+        <mo id="mmultiscripts_superscript">⫿</mo>
+      </mstyle>
+      <mprescripts id="c35"></mprescripts>
+      <mstyle displaystyle="TrUe" id="c36">
+        <mo id="mmultiscripts_presubscript">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c37">
+        <mo id="mmultiscripts_presuperscript">⫿</mo>
+      </mstyle>
+    </mmultiscripts>
+  </math>
+  <math displaystyle="TrUe" id="c38">
+    <munder id="c39">
+      <mstyle displaystyle="FaLsE" id="c40">
+        <mo id="munder_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c41">
+        <mo id="munder_underscript">⫿</mo>
+      </mstyle>
+    </munder>
+  </math>
+  <math displaystyle="TrUe" id="c42">
+    <mover id="c43">
+      <mstyle displaystyle="FaLsE" id="c44">
+        <mo id="mover_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c45">
+        <mo id="mover_overscript">⫿</mo>
+      </mstyle>
+    </mover>
+  </math>
+  <math displaystyle="TrUe" id="c46">
+    <munderover id="c47">
+      <mstyle displaystyle="FaLsE" id="c48">
+        <mo id="munderover_base">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c49">
+        <mo id="munderover_underscript">⫿</mo>
+      </mstyle>
+      <mstyle displaystyle="TrUe" id="c50">
+        <mo id="munderover_overscript">⫿</mo>
+      </mstyle>
+    </munderover>
+  </math>
+
+
+</body></html>

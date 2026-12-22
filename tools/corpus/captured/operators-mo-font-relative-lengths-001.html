@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-font-relative-lengths-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #dictionary-based-attributes; mathml-core #embellished-operators; mathml-core #definition-of-space-like-elements; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Font-relative lengths on an operator</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+
+<meta name="assert" content="Verify font-relative lengths refer to the core operator, not the embellished operator">
+
+
+
+<style>
+  math {
+      font: 100px/1 Ahem;
+  }
+  @font-face {
+      font-family: operators;
+      src: url("/fonts/math/operators.woff");
+  }
+  mo {
+      font-family: operators;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <mspace depth="1em" height="1em" id="before1" style="background: blue" width="1em"></mspace>
+        <mrow id="c5" style="font-size: 50%;">
+          <mo id="operator1" lspace="1em" minsize="8em" rspace="0em">⥯</mo>
+          <mspace depth=".5em" height=".5em" id="after1" style="background: green" width="1em"></mspace>
+        </mrow>
+        <mn id="c6"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+  <p id="c7">
+    <math id="c8">
+      <mrow id="c9">
+        <mrow id="c10" style="font-size: 200%">
+          <mspace depth=".5em" height=".5em" id="before2" style="background: green" width="1em"></mspace>
+          <mo id="operator2" lspace="0em" maxsize="1em" rspace="1em">⥯</mo>
+        </mrow>
+        <mspace depth="2em" height="2em" id="after2" style="background: blue" width="1em"></mspace>
+        <mn id="c11"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

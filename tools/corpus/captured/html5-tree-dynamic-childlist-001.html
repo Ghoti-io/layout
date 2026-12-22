@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/dynamic-childlist-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded; mathml-core #dom-and-javascript; mathml-core #fractions-mfrac; mathml-core #prescripts-and-tensor-indices-mmultiscripts; mathml-core #radicals-msqrt-mroot; mathml-core #space-mspace; mathml-core #subscripts-and-superscripts-msub-msup-msubsup; mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Dynamic childlist of MathML elements</title>
+
+
+
+
+
+
+
+
+
+<meta name="assert" content="Dynamically modify DOM tree of some MathML elements by adding or removing children.">
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mfrac id="mfrac-reference-1">
+        <mspace height="10px" id="c4" style="background: black;" width="10px"></mspace>
+      </mfrac>
+      <mfrac id="mfrac-reference-2">
+        <mspace height="10px" id="c5" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c6" style="background: black;" width="10px"></mspace>
+      </mfrac>
+      <mfrac id="mfrac-reference-3">
+        <mspace height="10px" id="c7" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c8" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c9" style="background: black;" width="10px"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <p id="c10">
+    <math id="c11">
+      <mfrac data-reference="mfrac-reference-2" data-title="Adding missing children to mfrac" id="c12">
+      <mspace height="10px" id="c13" style="background: black;" width="10px"></mspace><mspace height="20px" id="c14" style="background: black;" width="10px"></mspace></mfrac>
+    </math>
+  </p>
+  <p id="c15">
+    <math id="c16">
+      <mfrac data-reference="mfrac-reference-1" data-title="Removing child from valid mfrac" id="c17">
+        <mspace height="10px" id="c18" style="background: black;" width="10px"></mspace>
+
+      </mfrac>
+    </math>
+  </p>
+  <p id="c19">
+    <math id="c20">
+      <mfrac data-reference="mfrac-reference-3" data-title="Adding child to valid mfrac" id="c21">
+        <mspace height="10px" id="c22" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c23" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c24" style="background: black;" width="10px"></mspace></mfrac>
+    </math>
+  </p>
+  <p id="c25">
+    <math id="c26">
+      <mfrac data-reference="mfrac-reference-2" data-title="Removing extra child from mfrac" id="c27">
+        <mspace height="10px" id="c28" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c29" style="background: black;" width="10px"></mspace>
+
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c30">
+  <p id="c31">
+    <math id="c32">
+      <munder id="munder-reference-1">
+        <mspace height="10px" id="c33" style="background: black;" width="10px"></mspace>
+      </munder>
+      <munder id="munder-reference-2">
+        <mspace height="10px" id="c34" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c35" style="background: black;" width="10px"></mspace>
+      </munder>
+      <munder id="munder-reference-3">
+        <mspace height="10px" id="c36" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c37" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c38" style="background: black;" width="10px"></mspace>
+      </munder>
+    </math>
+  </p>
+  <p id="c39">
+    <math id="c40">
+      <munder data-reference="munder-reference-2" data-title="Adding missing children to munder" id="c41">
+      <mspace height="10px" id="c42" style="background: black;" width="10px"></mspace><mspace height="20px" id="c43" style="background: black;" width="10px"></mspace></munder>
+    </math>
+  </p>
+  <p id="c44">
+    <math id="c45">
+      <munder data-reference="munder-reference-1" data-title="Removing child from valid munder" id="c46">
+        <mspace height="10px" id="c47" style="background: black;" width="10px"></mspace>
+
+      </munder>
+    </math>
+  </p>
+  <p id="c48">
+    <math id="c49">
+      <munder data-reference="munder-reference-3" data-title="Adding child to valid munder" id="c50">
+        <mspace height="10px" id="c51" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c52" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c53" style="background: black;" width="10px"></mspace></munder>
+    </math>
+  </p>
+  <p id="c54">
+    <math id="c55">
+      <munder data-reference="munder-reference-2" data-title="Removing extra child from munder" id="c56">
+        <mspace height="10px" id="c57" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c58" style="background: black;" width="10px"></mspace>
+
+      </munder>
+    </math>
+  </p>
+  <hr id="c59">
+  <p id="c60">
+    <math id="c61">
+      <mover id="mover-reference-1">
+        <mspace height="10px" id="c62" style="background: black;" width="10px"></mspace>
+      </mover>
+      <mover id="mover-reference-2">
+        <mspace height="10px" id="c63" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c64" style="background: black;" width="10px"></mspace>
+      </mover>
+      <mover id="mover-reference-3">
+        <mspace height="10px" id="c65" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c66" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c67" style="background: black;" width="10px"></mspace>
+      </mover>
+    </math>
+  </p>
+  <p id="c68">
+    <math id="c69">
+      <mover data-reference="mover-reference-2" data-title="Adding missing children to mover" id="c70">
+      <mspace height="10px" id="c71" style="background: black;" width="10px"></mspace><mspace height="20px" id="c72" style="background: black;" width="10px"></mspace></mover>
+    </math>
+  </p>
+  <p id="c73">
+    <math id="c74">
+      <mover data-reference="mover-reference-1" data-title="Removing child from valid mover" id="c75">
+        <mspace height="10px" id="c76" style="background: black;" width="10px"></mspace>
+
+      </mover>
+    </math>
+  </p>
+  <p id="c77">
+    <math id="c78">
+      <mover data-reference="mover-reference-3" data-title="Adding child to valid mover" id="c79">
+        <mspace height="10px" id="c80" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c81" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c82" style="background: black;" width="10px"></mspace></mover>
+    </math>
+  </p>
+  <p id="c83">
+    <math id="c84">
+      <mover data-reference="mover-reference-2" data-title="Removing extra child from mover" id="c85">
+        <mspace height="10px" id="c86" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c87" style="background: black;" width="10px"></mspace>
+
+      </mover>
+    </math>
+  </p>
+  <hr id="c88">
+  <p id="c89">
+    <math id="c90">
+      <munderover id="munderover-reference-2">
+        <mspace height="10px" id="c91" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c92" style="background: black;" width="10px"></mspace>
+      </munderover>
+      <munderover id="munderover-reference-3">
+        <mspace height="10px" id="c93" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c94" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c95" style="background: black;" width="10px"></mspace>
+      </munderover>
+      <munderover id="munderover-reference-4">
+        <mspace height="10px" id="c96" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c97" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c98" style="background: black;" width="10px"></mspace>
+        <mspace height="40px" id="c99" style="background: black;" width="10px"></mspace>
+      </munderover>
+    </math>
+  </p>
+  <p id="c100">
+    <math id="c101">
+      <munderover data-reference="munderover-reference-3" data-title="Adding missing children to munderover" id="c102">
+      <mspace height="10px" id="c103" style="background: black;" width="10px"></mspace><mspace height="20px" id="c104" style="background: black;" width="10px"></mspace><mspace height="30px" id="c105" style="background: black;" width="10px"></mspace></munderover>
+    </math>
+  </p>
+  <p id="c106">
+    <math id="c107">
+      <munderover data-reference="munderover-reference-2" data-title="Removing child from valid munderover" id="c108">
+        <mspace height="10px" id="c109" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c110" style="background: black;" width="10px"></mspace>
+
+      </munderover>
+    </math>
+  </p>
+  <p id="c111">
+    <math id="c112">
+      <munderover data-reference="munderover-reference-4" data-title="Adding child to valid munderover" id="c113">
+        <mspace height="10px" id="c114" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c115" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c116" style="background: black;" width="10px"></mspace>
+      <mspace height="40px" id="c117" style="background: black;" width="10px"></mspace></munderover>
+    </math>
+  </p>
+  <p id="c118">
+    <math id="c119">
+      <munderover data-reference="munderover-reference-3" data-title="Removing extra child from munderover" id="c120">
+        <mspace height="10px" id="c121" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c122" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c123" style="background: black;" width="10px"></mspace>
+
+      </munderover>
+    </math>
+  </p>
+  <hr id="c124">
+  <p id="c125">
+    <math id="c126">
+      <msub id="msub-reference-1">
+        <mspace height="10px" id="c127" style="background: black;" width="10px"></mspace>
+      </msub>
+      <msub id="msub-reference-2">
+        <mspace height="10px" id="c128" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c129" style="background: black;" width="10px"></mspace>
+      </msub>
+      <msub id="msub-reference-3">
+        <mspace height="10px" id="c130" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c131" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c132" style="background: black;" width="10px"></mspace>
+      </msub>
+    </math>
+  </p>
+  <p id="c133">
+    <math id="c134">
+      <msub data-reference="msub-reference-2" data-title="Adding missing children to msub" id="c135">
+      <mspace height="10px" id="c136" style="background: black;" width="10px"></mspace><mspace height="20px" id="c137" style="background: black;" width="10px"></mspace></msub>
+    </math>
+  </p>
+  <p id="c138">
+    <math id="c139">
+      <msub data-reference="msub-reference-1" data-title="Removing child from valid msub" id="c140">
+        <mspace height="10px" id="c141" style="background: black;" width="10px"></mspace>
+
+      </msub>
+    </math>
+  </p>
+  <p id="c142">
+    <math id="c143">
+      <msub data-reference="msub-reference-3" data-title="Adding child to valid msub" id="c144">
+        <mspace height="10px" id="c145" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c146" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c147" style="background: black;" width="10px"></mspace></msub>
+    </math>
+  </p>
+  <p id="c148">
+    <math id="c149">
+      <msub data-reference="msub-reference-2" data-title="Removing extra child from msub" id="c150">
+        <mspace height="10px" id="c151" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c152" style="background: black;" width="10px"></mspace>
+
+      </msub>
+    </math>
+  </p>
+  <hr id="c153">
+  <p id="c154">
+    <math id="c155">
+      <msup id="msup-reference-1">
+        <mspace height="10px" id="c156" style="background: black;" width="10px"></mspace>
+      </msup>
+      <msup id="msup-reference-2">
+        <mspace height="10px" id="c157" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c158" style="background: black;" width="10px"></mspace>
+      </msup>
+      <msup id="msup-reference-3">
+        <mspace height="10px" id="c159" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c160" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c161" style="background: black;" width="10px"></mspace>
+      </msup>
+    </math>
+  </p>
+  <p id="c162">
+    <math id="c163">
+      <msup data-reference="msup-reference-2" data-title="Adding missing children to msup" id="c164">
+      <mspace height="10px" id="c165" style="background: black;" width="10px"></mspace><mspace height="20px" id="c166" style="background: black;" width="10px"></mspace></msup>
+    </math>
+  </p>
+  <p id="c167">
+    <math id="c168">
+      <msup data-reference="msup-reference-1" data-title="Removing child from valid msup" id="c169">
+        <mspace height="10px" id="c170" style="background: black;" width="10px"></mspace>
+
+      </msup>
+    </math>
+  </p>
+  <p id="c171">
+    <math id="c172">
+      <msup data-reference="msup-reference-3" data-title="Adding child to valid msup" id="c173">
+        <mspace height="10px" id="c174" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c175" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c176" style="background: black;" width="10px"></mspace></msup>
+    </math>
+  </p>
+  <p id="c177">
+    <math id="c178">
+      <msup data-reference="msup-reference-2" data-title="Removing extra child from msup" id="c179">
+        <mspace height="10px" id="c180" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c181" style="background: black;" width="10px"></mspace>
+
+      </msup>
+    </math>
+  </p>
+  <hr id="c182">
+  <p id="c183">
+    <math id="c184">
+      <msubsup id="msubsup-reference-2">
+        <mspace height="10px" id="c185" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c186" style="background: black;" width="10px"></mspace>
+      </msubsup>
+      <msubsup id="msubsup-reference-3">
+        <mspace height="10px" id="c187" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c188" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c189" style="background: black;" width="10px"></mspace>
+      </msubsup>
+      <msubsup id="msubsup-reference-4">
+        <mspace height="10px" id="c190" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c191" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c192" style="background: black;" width="10px"></mspace>
+        <mspace height="40px" id="c193" style="background: black;" width="10px"></mspace>
+      </msubsup>
+    </math>
+  </p>
+  <p id="c194">
+    <math id="c195">
+      <msubsup data-reference="msubsup-reference-3" data-title="Adding missing children to msubsup" id="c196">
+      <mspace height="10px" id="c197" style="background: black;" width="10px"></mspace><mspace height="20px" id="c198" style="background: black;" width="10px"></mspace><mspace height="30px" id="c199" style="background: black;" width="10px"></mspace></msubsup>
+    </math>
+  </p>
+  <p id="c200">
+    <math id="c201">
+      <msubsup data-reference="msubsup-reference-2" data-title="Removing child from valid msubsup" id="c202">
+        <mspace height="10px" id="c203" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c204" style="background: black;" width="10px"></mspace>
+
+      </msubsup>
+    </math>
+  </p>
+  <p id="c205">
+    <math id="c206">
+      <msubsup data-reference="msubsup-reference-4" data-title="Adding child to valid msubsup" id="c207">
+        <mspace height="10px" id="c208" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c209" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c210" style="background: black;" width="10px"></mspace>
+      <mspace height="40px" id="c211" style="background: black;" width="10px"></mspace></msubsup>
+    </math>
+  </p>
+  <p id="c212">
+    <math id="c213">
+      <msubsup data-reference="msubsup-reference-3" data-title="Removing extra child from msubsup" id="c214">
+        <mspace height="10px" id="c215" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c216" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c217" style="background: black;" width="10px"></mspace>
+
+      </msubsup>
+    </math>
+  </p>
+  <hr id="c218">
+  <p id="c219">
+    <math id="c220">
+      <mroot id="mroot-reference-1">
+        <mspace height="10px" id="c221" style="background: black;" width="10px"></mspace>
+      </mroot>
+      <mroot id="mroot-reference-2">
+        <mspace height="10px" id="c222" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c223" style="background: black;" width="10px"></mspace>
+      </mroot>
+      <mroot id="mroot-reference-3">
+        <mspace height="10px" id="c224" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c225" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c226" style="background: black;" width="10px"></mspace>
+      </mroot>
+    </math>
+  </p>
+  <p id="c227">
+    <math id="c228">
+      <mroot data-reference="mroot-reference-2" data-title="Adding missing children to mroot" id="c229">
+      <mspace height="10px" id="c230" style="background: black;" width="10px"></mspace><mspace height="20px" id="c231" style="background: black;" width="10px"></mspace></mroot>
+    </math>
+  </p>
+  <p id="c232">
+    <math id="c233">
+      <mroot data-reference="mroot-reference-1" data-title="Removing child from valid mroot" id="c234">
+        <mspace height="10px" id="c235" style="background: black;" width="10px"></mspace>
+
+      </mroot>
+    </math>
+  </p>
+  <p id="c236">
+    <math id="c237">
+      <mroot data-reference="mroot-reference-3" data-title="Adding child to valid mroot" id="c238">
+        <mspace height="10px" id="c239" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c240" style="background: black;" width="10px"></mspace>
+      <mspace height="30px" id="c241" style="background: black;" width="10px"></mspace></mroot>
+    </math>
+  </p>
+  <p id="c242">
+    <math id="c243">
+      <mroot data-reference="mroot-reference-2" data-title="Removing extra child from mroot" id="c244">
+        <mspace height="10px" id="c245" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c246" style="background: black;" width="10px"></mspace>
+
+      </mroot>
+    </math>
+  </p>
+  <hr id="c247">
+  <p id="c248">
+    <math id="c249">
+      <msqrt id="msqrt-reference-0">
+      </msqrt>
+      <msqrt id="msqrt-reference-2">
+        <mspace height="10px" id="c250" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c251" style="background: black;" width="10px"></mspace>
+       </msqrt>
+    </math>
+  </p>
+  <p id="c252">
+    <math id="c253">
+      <msqrt data-reference="msqrt-reference-0" data-title="Removing children from msqrt" id="c254">
+
+
+
+      </msqrt>
+    </math>
+  </p>
+  <p id="c255">
+    <math id="c256">
+      <msqrt data-reference="msqrt-reference-2" data-title="Adding children to msqrt" id="c257">
+        <mspace height="10px" id="c258" style="background: black;" width="10px"></mspace>
+      <mspace height="20px" id="c259" style="background: black;" width="10px"></mspace></msqrt>
+    </math>
+  </p>
+  <hr id="c260">
+  <p id="c261">
+    <math id="c262">
+      <mpadded id="mpadded-reference-0">
+      </mpadded>
+      <mpadded id="mpadded-reference-2">
+        <mspace height="10px" id="c263" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c264" style="background: black;" width="10px"></mspace>
+       </mpadded>
+    </math>
+  </p>
+  <p id="c265">
+    <math id="c266">
+      <mpadded data-reference="mpadded-reference-0" data-title="Removing children from mpadded" id="c267">
+
+
+
+      </mpadded>
+    </math>
+  </p>
+  <p id="c268">
+    <math id="c269">
+      <mpadded data-reference="mpadded-reference-2" data-title="Adding children to mpadded" id="c270">
+        <mspace height="10px" id="c271" style="background: black;" width="10px"></mspace>
+      <mspace height="20px" id="c272" style="background: black;" width="10px"></mspace></mpadded>
+    </math>
+  </p>
+  <hr id="c273">
+  <p id="c274">
+    <math id="c275">
+      <mspace height="70px" id="mspace-reference-0" style="background: blue" width="30px">
+      </mspace>
+      <mspace height="70px" id="mspace-reference-2" style="background: green" width="30px">
+        <mspace height="10px" id="c276" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c277" style="background: black;" width="10px"></mspace>
+       </mspace>
+    </math>
+  </p>
+  <p id="c278">
+    <math id="c279">
+      <mspace data-reference="mspace-reference-0" data-title="Removing children from mspace" height="70px" id="c280" style="background: lightblue" width="30px">
+
+
+
+      </mspace>
+    </math>
+  </p>
+  <p id="c281">
+    <math id="c282">
+      <mspace data-reference="mspace-reference-2" data-title="Adding children to mspace" height="70px" id="c283" style="background: lightgreen" width="30px">
+        <mspace height="10px" id="c284" style="background: black;" width="10px"></mspace>
+      <mspace height="20px" id="c285" style="background: black;" width="10px"></mspace></mspace>
+    </math>
+  </p>
+  <hr id="c286">
+  <p id="c287">
+    <math id="c288">
+      <mmultiscripts id="mmultiscripts-reference-0">
+      </mmultiscripts>
+      <mmultiscripts id="mmultiscripts-reference-1">
+        <mspace height="10px" id="c289" style="background: black;" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="mmultiscripts-reference-2">
+        <mspace height="10px" id="c290" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c291" style="background: black;" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="mmultiscripts-reference-3">
+        <mspace height="10px" id="c292" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c293" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c294" style="background: black;" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="mmultiscripts-reference-6">
+        <mspace height="10px" id="c295" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c296" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c297" style="background: black;" width="10px"></mspace>
+        <mspace height="40px" id="c298" style="background: black;" width="10px"></mspace>
+        <mspace height="50px" id="c299" style="background: black;" width="10px"></mspace>
+        <mprescripts id="c300"></mprescripts>
+      </mmultiscripts>
+      <mmultiscripts id="mmultiscripts-reference-8">
+        <mspace height="10px" id="c301" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c302" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c303" style="background: black;" width="10px"></mspace>
+        <mspace height="40px" id="c304" style="background: black;" width="10px"></mspace>
+        <mspace height="50px" id="c305" style="background: black;" width="10px"></mspace>
+        <mprescripts id="c306"></mprescripts>
+        <mspace height="70px" id="c307" style="background: black;" width="10px"></mspace>
+        <mspace height="80px" id="c308" style="background: black;" width="10px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c309">
+    <math id="c310">
+      <mmultiscripts data-reference="mmultiscripts-reference-0" data-title="multiscripts child count from 3 to 0" id="c311">
+
+
+
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c312">
+    <math id="c313">
+      <mmultiscripts data-reference="mmultiscripts-reference-1" data-title="multiscripts child count from 3 to 1" id="c314">
+        <mspace height="10px" id="c315" style="background: black;" width="10px"></mspace>
+
+
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c316">
+    <math id="c317">
+      <mmultiscripts data-reference="mmultiscripts-reference-2" data-title="multiscripts child count from 3 to 2" id="c318">
+        <mspace height="10px" id="c319" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c320" style="background: black;" width="10px"></mspace>
+
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c321">
+    <math id="c322">
+      <mmultiscripts data-reference="mmultiscripts-reference-3" data-title="multiscripts child count from 0 to 3" id="c323">
+      <mspace height="10px" id="c324" style="background: black;" width="10px"></mspace><mspace height="20px" id="c325" style="background: black;" width="10px"></mspace><mspace height="30px" id="c326" style="background: black;" width="10px"></mspace></mmultiscripts>
+    </math>
+  </p>
+  <p id="c327">
+    <math id="c328">
+      <mmultiscripts data-reference="mmultiscripts-reference-6" data-title="multiscripts child count from 3 to 6" id="c329">
+        <mspace height="10px" id="c330" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c331" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c332" style="background: black;" width="10px"></mspace>
+      <mspace height="40px" id="c333" style="background: black;" width="10px"></mspace><mspace height="50px" id="c334" style="background: black;" width="10px"></mspace><mprescripts id="c335"></mprescripts></mmultiscripts>
+    </math>
+  </p>
+  <p id="c336">
+    <math id="c337">
+      <mmultiscripts data-reference="mmultiscripts-reference-8" data-title="multiscripts child count from 3 to 8" id="c338">
+        <mspace height="10px" id="c339" style="background: black;" width="10px"></mspace>
+        <mspace height="20px" id="c340" style="background: black;" width="10px"></mspace>
+        <mspace height="30px" id="c341" style="background: black;" width="10px"></mspace>
+      <mspace height="40px" id="c342" style="background: black;" width="10px"></mspace><mspace height="50px" id="c343" style="background: black;" width="10px"></mspace><mprescripts id="c344"></mprescripts><mspace height="70px" id="c345" style="background: black;" width="10px"></mspace><mspace height="80px" id="c346" style="background: black;" width="10px"></mspace></mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

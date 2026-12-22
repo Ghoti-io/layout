@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/padding-border-margin/padding-border-block-math-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #the-top-level-math-element; mathml-core #layout-algorithms">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Padding and border on a block math element</title>
+
+
+<meta name="assert" content="Verify that horizontal padding and border on a math element with display: block math are taken into account, including when the content is centered and when it overflows.">
+
+
+
+<style>
+  .container {
+    position: relative;
+  }
+  math {
+    margin: 0;
+  }
+  mspace {
+    background: blue;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+  <div class="container" id="c2" style="width: 400px;">
+    <math display="block" id="centered-padding" style="padding-left: 20px; padding-right: 30px;">
+      <mspace height="50px" id="c3" width="50px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c4" style="width: 400px;">
+    <math display="block" id="centered-border" style="border-left: 20px solid transparent; border-right: 30px solid transparent;">
+      <mspace height="50px" id="c5" width="50px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c6" style="width: 400px;">
+    <math dir="rtl" display="block" id="centered-padding-rtl" style="padding-left: 20px; padding-right: 30px;">
+      <mspace height="50px" id="c7" width="50px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c8" style="display: inline-block;">
+    <math display="block" id="shrink-to-fit-padding" style="padding-left: 20px; padding-right: 30px;">
+      <mspace height="50px" id="c9" width="50px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c10" style="display: inline-block;">
+    <math display="block" id="shrink-to-fit-border" style="border-left: 20px solid transparent; border-right: 30px solid transparent;">
+      <mspace height="50px" id="c11" width="50px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c12" style="width: 100px;">
+    <math display="block" id="overflow-padding" style="padding-left: 20px; padding-right: 30px;">
+      <mspace height="50px" id="c13" width="200px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c14" style="width: 100px;">
+    <math display="block" id="overflow-border" style="border-left: 20px solid transparent; border-right: 30px solid transparent;">
+      <mspace height="50px" id="c15" width="200px"></mspace>
+    </math>
+  </div>
+
+  <div class="container" id="c16" style="width: 100px;">
+    <math dir="rtl" display="block" id="overflow-padding-rtl" style="padding-left: 30px; padding-right: 20px;">
+      <mspace height="50px" id="c17" width="200px"></mspace>
+    </math>
+  </div>
+
+
+</body></html>

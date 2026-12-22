@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #script-and-limit-schemata">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>scripts rendering from in-flow children</title>
+
+    <meta name="assert" content="Verify rendering of scripts and limits is only affected by in-flow children.">
+    <style>
+      .oof1 {
+          position: absolute;
+      }
+      .oof2 {
+          position: fixed;
+      }
+      .nobox {
+          display: none;
+      }
+    </style>
+
+
+
+
+  </head>
+  <body id="c1">
+    <div id="log"></div>
+    <div id="container">
+      <math id="mmultiscripts">
+        <mmultiscripts id="c2">
+          <mspace class="oof1" id="c3" width="32px"></mspace>
+          <mspace class="oof2" id="c4" width="16px"></mspace>
+          <mspace class="nobox" id="c5" width="8px"></mspace>
+          <mspace height="24px" id="c6" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c7" width="32px"></mspace>
+          <mspace class="oof2" id="c8" width="16px"></mspace>
+          <mspace class="nobox" id="c9" width="8px"></mspace>
+          <mspace height="8px" id="c10" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c11" width="32px"></mspace>
+          <mspace class="oof2" id="c12" width="16px"></mspace>
+          <mspace class="nobox" id="c13" width="8px"></mspace>
+          <mspace height="16px" id="c14" style="background: lightgreen" width="32px"></mspace>
+          <mspace class="oof1" id="c15" width="32px"></mspace>
+          <mspace class="oof2" id="c16" width="16px"></mspace>
+          <mspace class="nobox" id="c17" width="8px"></mspace>
+          <mspace height="48px" id="c18" style="background: lightgreen" width="96px"></mspace>
+          <mspace class="oof1" id="c19" width="32px"></mspace>
+          <mspace class="oof2" id="c20" width="16px"></mspace>
+          <mspace class="nobox" id="c21" width="8px"></mspace>
+          <mspace height="32px" id="c22" style="background: lightgreen" width="48px"></mspace>
+          <mspace class="oof1" id="c23" width="32px"></mspace>
+          <mspace class="oof2" id="c24" width="16px"></mspace>
+          <mspace class="nobox" id="c25" width="8px"></mspace>
+          <mprescripts id="c26"></mprescripts>
+          <mspace class="oof1" id="c27" width="32px"></mspace>
+          <mspace class="oof2" id="c28" width="16px"></mspace>
+          <mspace class="nobox" id="c29" width="8px"></mspace>
+          <mspace height="16px" id="c30" style="background: lightsalmon" width="32px"></mspace>
+          <mspace class="oof1" id="c31" width="32px"></mspace>
+          <mspace class="oof2" id="c32" width="16px"></mspace>
+          <mspace class="nobox" id="c33" width="8px"></mspace>
+          <mspace height="48px" id="c34" style="background: lightsalmon" width="16px"></mspace>
+          <mspace class="oof1" id="c35" width="32px"></mspace>
+          <mspace class="oof2" id="c36" width="16px"></mspace>
+          <mspace class="nobox" id="c37" width="8px"></mspace>
+        </mmultiscripts>
+
+        <mmultiscripts id="c38">
+          <mspace height="24px" id="c39" style="background: lightblue" width="128px"></mspace>
+          <mspace height="8px" id="c40" style="background: lightgreen" width="64px"></mspace>
+          <mspace height="16px" id="c41" style="background: lightgreen" width="32px"></mspace>
+          <mspace height="48px" id="c42" style="background: lightgreen" width="96px"></mspace>
+          <mspace height="32px" id="c43" style="background: lightgreen" width="48px"></mspace>
+          <mprescripts id="c44"></mprescripts>
+          <mspace height="16px" id="c45" style="background: lightsalmon" width="32px"></mspace>
+          <mspace height="48px" id="c46" style="background: lightsalmon" width="16px"></mspace>
+        </mmultiscripts>
+      </math>
+
+      <math id="munder">
+        <munder id="c47">
+          <mspace class="oof1" id="c48" width="32px"></mspace>
+          <mspace class="oof2" id="c49" width="16px"></mspace>
+          <mspace class="nobox" id="c50" width="8px"></mspace>
+          <mspace height="24px" id="c51" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c52" width="32px"></mspace>
+          <mspace class="oof2" id="c53" width="16px"></mspace>
+          <mspace class="nobox" id="c54" width="8px"></mspace>
+          <mspace height="8px" id="c55" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c56" width="32px"></mspace>
+          <mspace class="oof2" id="c57" width="16px"></mspace>
+          <mspace class="nobox" id="c58" width="8px"></mspace>
+        </munder>
+
+        <munder id="c59">
+          <mspace height="24px" id="c60" style="background: lightblue" width="128px"></mspace>
+          <mspace height="8px" id="c61" style="background: lightgreen" width="64px"></mspace>
+        </munder>
+      </math>
+
+      <math id="mover">
+        <mover id="c62">
+          <mspace class="oof1" id="c63" width="32px"></mspace>
+          <mspace class="oof2" id="c64" width="16px"></mspace>
+          <mspace class="nobox" id="c65" width="8px"></mspace>
+          <mspace height="24px" id="c66" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c67" width="32px"></mspace>
+          <mspace class="oof2" id="c68" width="16px"></mspace>
+          <mspace class="nobox" id="c69" width="8px"></mspace>
+          <mspace height="16px" id="c70" style="background: lightsalmon" width="32px"></mspace>
+          <mspace class="oof1" id="c71" width="32px"></mspace>
+          <mspace class="oof2" id="c72" width="16px"></mspace>
+          <mspace class="nobox" id="c73" width="8px"></mspace>
+        </mover>
+
+        <mover id="c74">
+          <mspace height="24px" id="c75" style="background: lightblue" width="128px"></mspace>
+          <mspace height="16px" id="c76" style="background: lightsalmon" width="32px"></mspace>
+        </mover>
+      </math>
+
+      <math id="munderover">
+        <munderover id="c77">
+          <mspace class="oof1" id="c78" width="32px"></mspace>
+          <mspace class="oof2" id="c79" width="16px"></mspace>
+          <mspace class="nobox" id="c80" width="8px"></mspace>
+          <mspace height="24px" id="c81" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c82" width="32px"></mspace>
+          <mspace class="oof2" id="c83" width="16px"></mspace>
+          <mspace class="nobox" id="c84" width="8px"></mspace>
+          <mspace height="8px" id="c85" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c86" width="32px"></mspace>
+          <mspace class="oof2" id="c87" width="16px"></mspace>
+          <mspace class="nobox" id="c88" width="8px"></mspace>
+          <mspace height="16px" id="c89" style="background: lightsalmon" width="32px"></mspace>
+          <mspace class="oof1" id="c90" width="32px"></mspace>
+          <mspace class="oof2" id="c91" width="16px"></mspace>
+          <mspace class="nobox" id="c92" width="8px"></mspace>
+        </munderover>
+
+        <munderover id="c93">
+          <mspace height="24px" id="c94" style="background: lightblue" width="128px"></mspace>
+          <mspace height="8px" id="c95" style="background: lightgreen" width="64px"></mspace>
+          <mspace height="16px" id="c96" style="background: lightsalmon" width="32px"></mspace>
+        </munderover>
+      </math>
+
+      <math id="msub">
+        <msub id="c97">
+          <mspace class="oof1" id="c98" width="32px"></mspace>
+          <mspace class="oof2" id="c99" width="16px"></mspace>
+          <mspace class="nobox" id="c100" width="8px"></mspace>
+          <mspace height="24px" id="c101" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c102" width="32px"></mspace>
+          <mspace class="oof2" id="c103" width="16px"></mspace>
+          <mspace class="nobox" id="c104" width="8px"></mspace>
+          <mspace height="8px" id="c105" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c106" width="32px"></mspace>
+          <mspace class="oof2" id="c107" width="16px"></mspace>
+          <mspace class="nobox" id="c108" width="8px"></mspace>
+        </msub>
+
+        <msub id="c109">
+          <mspace height="24px" id="c110" style="background: lightblue" width="128px"></mspace>
+          <mspace height="8px" id="c111" style="background: lightgreen" width="64px"></mspace>
+        </msub>
+      </math>
+
+      <math id="msup">
+        <msup id="c112">
+          <mspace class="oof1" id="c113" width="32px"></mspace>
+          <mspace class="oof2" id="c114" width="16px"></mspace>
+          <mspace class="nobox" id="c115" width="8px"></mspace>
+          <mspace height="24px" id="c116" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c117" width="32px"></mspace>
+          <mspace class="oof2" id="c118" width="16px"></mspace>
+          <mspace class="nobox" id="c119" width="8px"></mspace>
+          <mspace height="16px" id="c120" style="background: lightsalmon" width="32px"></mspace>
+          <mspace class="oof1" id="c121" width="32px"></mspace>
+          <mspace class="oof2" id="c122" width="16px"></mspace>
+          <mspace class="nobox" id="c123" width="8px"></mspace>
+        </msup>
+
+        <msup id="c124">
+          <mspace height="24px" id="c125" style="background: lightblue" width="128px"></mspace>
+          <mspace height="16px" id="c126" style="background: lightsalmon" width="32px"></mspace>
+        </msup>
+      </math>
+
+      <math id="msubsup">
+        <msubsup id="c127">
+          <mspace class="oof1" id="c128" width="32px"></mspace>
+          <mspace class="oof2" id="c129" width="16px"></mspace>
+          <mspace class="nobox" id="c130" width="8px"></mspace>
+          <mspace height="24px" id="c131" style="background: lightblue" width="128px"></mspace>
+          <mspace class="oof1" id="c132" width="32px"></mspace>
+          <mspace class="oof2" id="c133" width="16px"></mspace>
+          <mspace class="nobox" id="c134" width="8px"></mspace>
+          <mspace height="8px" id="c135" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c136" width="32px"></mspace>
+          <mspace class="oof2" id="c137" width="16px"></mspace>
+          <mspace class="nobox" id="c138" width="8px"></mspace>
+          <mspace height="16px" id="c139" style="background: lightsalmon" width="32px"></mspace>
+          <mspace class="oof1" id="c140" width="32px"></mspace>
+          <mspace class="oof2" id="c141" width="16px"></mspace>
+          <mspace class="nobox" id="c142" width="8px"></mspace>
+        </msubsup>
+
+        <msubsup id="c143">
+          <mspace height="24px" id="c144" style="background: lightblue" width="128px"></mspace>
+          <mspace height="8px" id="c145" style="background: lightgreen" width="64px"></mspace>
+          <mspace height="16px" id="c146" style="background: lightsalmon" width="32px"></mspace>
+        </msubsup>
+      </math>
+    </div>
+
+
+</body></html>

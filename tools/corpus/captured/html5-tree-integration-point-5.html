@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/integration-point-5.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #html-and-svg">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>MathML sibling of SVG with foreignObject[overflow=visible]</title>
+
+
+<meta name="assert" content="Verify that an SVG containing a foreignObject with visible overflow does not affect layout of MathML siblings.">
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <math id="c2">
+    <mfrac id="mfrac">
+      <mspace height="40px" id="c3" style="background: cyan" width="30px"></mspace>
+      <mspace height="60px" id="c4" style="background: yellow" width="50px"></mspace>
+    </mfrac>
+  </math>
+  <svg height="200px" id="c5" style="background: lightblue" width="200px">
+    <foreignObject height="200px" id="c6" overflow="visible" width="200px">
+      <div id="c7" xmlns="http://www.w3.org/1999/xhtml">
+        This is a foreignObject
+      </div>
+    </foreignObject>
+  </svg>
+
+
+</body></html>

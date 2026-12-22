@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/mpadded-percentage-002.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title></title>
+
+    <meta name="assert" content="Percentage values are interpreted as the default value">
+
+
+
+
+    <style>
+      .testedElement {
+          background: red;
+      }
+    </style>
+  </head>
+  <body id="c1">
+    <div id="log"></div>
+
+    <p id="c2">
+      <math id="c3">
+        <mpadded id="reference">
+          <mspace depth="30px" height="20px" id="c4" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+    <p id="c5">
+      <math id="c6">
+        <mpadded class="testedElement" id="c7" width="200%">
+          <mspace depth="30px" height="20px" id="c8" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+    <p id="c9">
+      <math id="c10">
+        <mpadded class="testedElement" height="200%" id="c11">
+          <mspace depth="30px" height="20px" id="c12" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+    <p id="c13">
+      <math id="c14">
+        <mpadded class="testedElement" depth="200%" id="c15">
+          <mspace depth="30px" height="20px" id="c16" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+    <p id="c17">
+      <math id="c18">
+        <mpadded class="testedElement" id="c19" lspace="200%">
+          <mspace depth="30px" height="20px" id="c20" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+    <p id="c21">
+      <math id="c22">
+        <mpadded class="testedElement" id="c23" voffset="200%">
+          <mspace depth="30px" height="20px" id="c24" style="background: blue" width="10px"></mspace>
+        </mpadded>
+      </math>
+    </p>
+
+
+
+</body></html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/space-like-002.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #definition-of-space-like-elements; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Space-like elements</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Verify definition of space-like elements">
+
+
+
+<style>
+  /* Default spacing of operator 'X' is 0.2777777777777778em so quite different
+     from the measured/specified 0em and 1em. */
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+  mn {
+      color: black;
+  }
+  mo {
+      color: yellow;
+  }
+  .testedElement, .testedElement * {
+      color: blue !important;
+      background: blue !important;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mn id="c4">X</mn>
+      <mrow id="c5">
+        <!-- maction is space-like when its first child exists and is space-like -->
+        <maction actiontype="statusline" class="testedElement" id="maction1">
+          <mtext id="c6">X</mtext>
+          <mtext id="c7">STATUS MESSAGE</mtext>
+        </maction>
+        <mo id="c8" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c9">X</mn>
+    </math>
+  </p>
+  <p id="c10">
+    <math id="c11">
+      <mn id="c12">X</mn>
+      <mrow id="c13">
+        <!-- maction is not space-like when its first does not exist-like -->
+        <maction actiontype="statusline" class="testedElement" id="maction2">
+        </maction>
+        <mo id="c14" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c15">X</mn>
+    </math>
+  </p>
+  <p id="c16">
+    <math id="c17">
+      <mn id="c18">X</mn>
+      <mrow id="c19">
+        <!-- maction is not space-like when its first is not space-like -->
+        <maction actiontype="statusline" class="testedElement" id="maction3">
+          <mn id="c20">1</mn>
+          <mtext id="c21">STATUS MESSAGE</mtext>
+        </maction>
+        <mo id="c22" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c23">X</mn>
+    </math>
+  </p>
+  <p id="c24">
+    <math id="c25">
+      <mn id="c26">X</mn>
+      <mrow id="c27">
+        <!-- semantics is space-like when its first child exists and is space-like -->
+        <semantics actiontype="statusline" class="testedElement" id="semantics1">
+          <mtext id="c28">X</mtext>
+          <annotation id="c29">TEXT ANNOTATION</annotation>
+        </semantics>
+        <mo id="c30" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c31">X</mn>
+    </math>
+  </p>
+  <p id="c32">
+    <math id="c33">
+      <mn id="c34">X</mn>
+      <mrow id="c35">
+        <!-- semantics is not space-like when its first does not exist-like -->
+        <semantics actiontype="statusline" class="testedElement" id="semantics2">
+        </semantics>
+        <mo id="c36" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c37">X</mn>
+    </math>
+  </p>
+  <p id="c38">
+    <math id="c39">
+      <mn id="c40">X</mn>
+      <mrow id="c41">
+        <!-- semantics is not space-like when its first is not space-like -->
+        <semantics actiontype="statusline" class="testedElement" id="semantics3">
+          <mn id="c42">1</mn>
+          <annotation id="c43">TEXT ANNOTATION</annotation>
+        </semantics>
+        <mo id="c44" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c45">X</mn>
+    </math>
+  </p>
+
+
+</body></html>

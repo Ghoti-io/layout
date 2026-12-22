@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/fractions/frac-linethickness-002.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #fractions-mfrac; mathml-core #dom-and-javascript">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>fractions linethickness</title>
+
+
+    <meta name="assert" content="Verifies fraction with positive, negative, percent and named space linethickness values.">
+
+
+
+
+    <style type="text/css">
+      @font-face {
+        font-family: TestFont;
+        src: url("/fonts/math/fraction-rulethickness10000.woff");
+      }
+      math {
+        /* FractionRuleThickness = 10000 * 10 / 1000 = 100px; */
+        font-family: "TestFont";
+        font-size: 10px;
+      }
+    </style>
+
+  </head>
+  <body id="c1">
+    <math id="c2">
+      <mfrac id="positive" linethickness="5.67em">
+        <mspace height="10px" id="c3" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c4" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c5">
+      <mfrac id="negative" linethickness="-1.23em">
+        <mspace height="10px" id="c6" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c7" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c8">
+      <mfrac id="percent" linethickness="234%">
+        <mspace height="10px" id="c9" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c10" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c11">
+      <mfrac id="namedspace" linethickness="veryverythickmathspace">
+        <mspace height="10px" id="c12" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c13" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c14">
+      <mfrac id="calc" linethickness="calc(20px)">
+        <mspace height="10px" id="c15" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c16" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c17">
+      <mfrac id="dynamic-attach" linethickness="400%">
+        <mspace height="10px" id="c18" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c19" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c20">
+      <mfrac id="dynamic-modify" linethickness="200%">
+        <mspace height="10px" id="c21" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c22" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+    <math id="c23">
+      <mfrac id="dynamic-remove">
+        <mspace height="10px" id="c24" style="background: blue" width="20px"></mspace>
+        <mspace height="10px" id="c25" style="background: cyan" width="20px"></mspace>
+      </mfrac>
+    </math>
+
+
+</body></html>

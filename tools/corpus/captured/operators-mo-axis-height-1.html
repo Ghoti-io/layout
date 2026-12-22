@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-axis-height-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #operator-fence-separator-or-accent-mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>mo axis height</title>
+
+<meta name="assert" content="Element mo correctly uses the axis height parameter from the MATH table.">
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: axisheight5000-verticalarrow14000;
+    src: url("/fonts/math/axisheight5000-verticalarrow14000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline1" style="background: blue" width="50px"></mspace>
+      <mpadded id="c4" voffset="50px"><mspace height="1px" id="c5" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c6">
+        <mo id="mo1" style="color: green" symmetric="true">↨</mo>
+        <mpadded height="50px" id="c7" style="background: gray" width="10px"><mn id="c8">1</mn></mpadded>
+      </mrow>
+    </math>
+    <math id="c9" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline2" style="background: blue" width="50px"></mspace>
+      <mpadded id="c10" voffset="50px"><mspace height="1px" id="c11" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c12">
+        <mo id="mo2" style="color: green" symmetric="true">↨</mo>
+        <mpadded height="200px" id="target2" style="background: gray" width="10px"><mn id="c13">2</mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c14">
+    <math id="c15" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline3" style="background: blue" width="50px"></mspace>
+      <mpadded id="c16" voffset="50px"><mspace height="1px" id="c17" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c18">
+        <mo id="mo3" minsize="14em" style="color: green">↨</mo>
+        <mpadded depth="0px" height="0px" id="target3" style="background: gray" width="10px"><mn id="c19">3</mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c20">
+    <math id="c21" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline4" style="background: blue" width="50px"></mspace>
+      <mpadded id="c22" voffset="50px"><mspace height="1px" id="c23" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c24">
+        <mo id="mo4" minsize="14em" style="color: green">↨</mo>
+        <mpadded depth="1em" height="6em" id="target4" style="background: gray" width="10px"><mn id="c25">4</mn></mpadded>
+      </mrow>
+    </math>
+    <math id="c26" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline5" style="background: blue" width="50px"></mspace>
+      <mpadded id="c27" voffset="50px"><mspace height="1px" id="c28" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c29">
+        <mo id="mo5" minsize="14em" style="color: green">↨</mo>
+        <mpadded depth="3em" height="4em" id="target5" style="background: gray" width="10px"><mn id="c30">5</mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+  <p id="c31">
+    <math id="c32" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline6" style="background: blue" width="50px"></mspace>
+      <mpadded id="c33" voffset="50px"><mspace height="1px" id="c34" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c35">
+        <mo id="mo6" maxsize="14em" style="color: green">↨</mo>
+        <mpadded depth="22em" height="6em" id="target6" style="background: gray" width="10px"><mn id="c36">6</mn></mpadded>
+      </mrow>
+    </math>
+    <math id="c37" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline7" style="background: blue" width="50px"></mspace>
+      <mpadded id="c38" voffset="50px"><mspace height="1px" id="c39" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c40">
+        <mo id="mo7" maxsize="14em" style="color: green">↨</mo>
+        <mpadded depth="24em" height="4em" id="target7" style="background: gray" width="10px"><mn id="c41">7</mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+
+
+  <p id="c42">
+    <math id="c43" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline8" style="background: blue" width="50px"></mspace>
+      <mpadded id="c44" voffset="50px"><mspace height="1px" id="c45" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c46">
+        <mo id="mo8" minsize="14em" style="color: green" symmetric="true">↨</mo>
+        <mpadded depth="1em" height="6em" id="target8" style="background: gray" width="10px"><mn id="c47">8</mn></mpadded>
+      </mrow>
+    </math>
+    <math id="c48" style="font-family: axisheight5000-verticalarrow14000;">
+      <mspace height="1px" id="baseline9" style="background: blue" width="50px"></mspace>
+      <mpadded id="c49" voffset="50px"><mspace height="1px" id="c50" style="background: cyan" width="50px"></mspace></mpadded>
+      <mrow id="c51">
+        <mo id="mo9" maxsize="14em" style="color: green" symmetric="true">↨</mo>
+        <mpadded depth="24em" height="6em" id="target9" style="background: gray" width="10px"><mn id="c52">9</mn></mpadded>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

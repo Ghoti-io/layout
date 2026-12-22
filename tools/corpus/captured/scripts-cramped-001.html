@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/cramped-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup; mathml-core #fractions-mfrac; mathml-core #radicals-msqrt-mroot; mathml-core #displaystyle-and-scriptlevel-in-scripts; mathml-core #user-agent-stylesheet">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Cramped elements</title>
+
+
+
+
+
+<meta name="assert" content="Verify default calculation of math-shift on MathML elements">
+
+
+
+
+
+<style>
+  math {
+      font-family: superscriptshiftupcramped5000;
+  }
+  math, math * {
+      font-size: 10px;
+      background: lightyellow;
+  }
+  @font-face {
+    font-family: superscriptshiftupcramped5000;
+    src: url("/fonts/math/scripts-superscriptshiftupcramped5000.woff");
+  }
+  .testedElement *:first-child {
+      background: lightblue;
+  }
+  .testedElement *:last-child {
+      background: pink;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="math-001">
+      <msup class="testedElement" id="c3">
+        <mspace height="2em" id="c4" width="2em"></mspace>
+        <mspace height="1em" id="c5" width="1em"></mspace>
+      </msup>
+    </math>
+    <math id="c6">
+      <mrow id="mrow-001">
+        <msup class="testedElement" id="c7">
+          <mspace height="2em" id="c8" width="2em"></mspace>
+          <mspace height="1em" id="c9" width="1em"></mspace>
+        </msup>
+      </mrow>
+    </math>
+  </p>
+  <p id="c10">
+    <math id="c11">
+      <msqrt id="c12">
+        <!-- This is a child of a msqrt so it is cramped. As a consequence,
+             all its descendants are cramped too. -->
+        <munderover id="c13">
+          <mover id="c14">
+            <munder id="c15">
+              <msubsup id="c16">
+                <msup id="c17">
+                  <msub id="c18">
+                    <mfrac id="c19">
+                      <mrow id="mrow-002">
+                        <msup class="testedElement" id="c20">
+                          <mspace height="2em" id="c21" width="2em"></mspace>
+                          <mspace height="1em" id="c22" width="1em"></mspace>
+                        </msup>
+                      </mrow>
+                      <mspace id="c23"></mspace>
+                    </mfrac>
+                    <mspace id="c24"></mspace>
+                  </msub>
+                  <mspace id="c25"></mspace>
+                </msup>
+                <mspace id="c26"></mspace>
+                <mspace id="c27"></mspace>
+              </msubsup>
+              <mspace id="c28"></mspace>
+            </munder>
+            <mspace id="c29"></mspace>
+          </mover>
+          <mspace id="c30"></mspace>
+          <mspace id="c31"></mspace>
+        </munderover>
+      </msqrt>
+    </math>
+  </p>
+  <p id="c32">
+    <math id="c33">
+      <msqrt id="msqrt-001">
+        <mn id="c34">0</mn>
+        <mn id="c35">1</mn>
+        <msup class="testedElement" id="c36">
+          <mspace height="2em" id="c37" width="2em"></mspace>
+          <mspace height="1em" id="c38" width="1em"></mspace>
+        </msup>
+        <mn id="c39">3</mn>
+        <mn id="c40">4</mn>
+      </msqrt>
+    </math>
+  </p>
+  <p id="c41">
+    <math id="c42">
+      <mroot id="mroot-001">
+        <mn id="c43">0</mn>
+        <msup class="testedElement" id="c44">
+          <mspace height="2em" id="c45" width="2em"></mspace>
+          <mspace height="1em" id="c46" width="1em"></mspace>
+        </msup>
+      </mroot>
+    </math>
+  </p>
+  <p id="c47">
+    <math id="c48">
+      <mroot id="mroot-002">
+        <msup class="testedElement" id="c49">
+          <mspace height="2em" id="c50" width="2em"></mspace>
+          <mspace height="1em" id="c51" width="1em"></mspace>
+        </msup>
+        <mn id="c52">1</mn>
+      </mroot>
+    </math>
+  </p>
+  <p id="c53">
+    <math id="c54">
+      <mfrac id="mfrac-001">
+        <msup class="testedElement" id="c55">
+          <mspace height="2em" id="c56" width="2em"></mspace>
+          <mspace height="1em" id="c57" width="1em"></mspace>
+        </msup>
+        <mn id="c58">1</mn>
+      </mfrac>
+    </math>
+  </p>
+  <p id="c59">
+    <math id="c60">
+      <mfrac id="mfrac-002">
+        <mn id="c61">0</mn>
+        <msup class="testedElement" id="c62">
+          <mspace height="2em" id="c63" width="2em"></mspace>
+          <mspace height="1em" id="c64" width="1em"></mspace>
+        </msup>
+      </mfrac>
+    </math>
+  </p>
+  <p id="c65">
+    <math id="c66">
+      <msub id="msub-001">
+        <msup class="testedElement" id="c67">
+          <mspace height="2em" id="c68" width="2em"></mspace>
+          <mspace height="1em" id="c69" width="1em"></mspace>
+        </msup>
+        <mn id="c70">1</mn>
+      </msub>
+    </math>
+  </p>
+  <p id="c71">
+    <math id="c72">
+      <msub id="msub-002">
+        <mn id="c73">0</mn>
+        <msup class="testedElement" id="c74">
+          <mspace height="2em" id="c75" width="2em"></mspace>
+          <mspace height="1em" id="c76" width="1em"></mspace>
+        </msup>
+      </msub>
+    </math>
+  </p>
+  <p id="c77">
+    <math id="c78">
+      <msup id="msup-001">
+        <msup class="testedElement" id="c79">
+          <mspace height="2em" id="c80" width="2em"></mspace>
+          <mspace height="1em" id="c81" width="1em"></mspace>
+        </msup>
+        <mn id="c82">1</mn>
+      </msup>
+    </math>
+  </p>
+  <p id="c83">
+    <math id="c84">
+      <msup id="msup-002">
+        <mn id="c85">0</mn>
+        <msup class="testedElement" id="c86">
+          <mspace height="2em" id="c87" width="2em"></mspace>
+          <mspace height="1em" id="c88" width="1em"></mspace>
+        </msup>
+      </msup>
+    </math>
+  </p>
+  <p id="c89">
+    <math id="c90">
+      <msubsup id="msubsup-001">
+        <msup class="testedElement" id="c91">
+          <mspace height="2em" id="c92" width="2em"></mspace>
+          <mspace height="1em" id="c93" width="1em"></mspace>
+        </msup>
+        <mn id="c94">1</mn>
+        <mn id="c95">2</mn>
+      </msubsup>
+    </math>
+  </p>
+  <p id="c96">
+    <math id="c97">
+      <msubsup id="msubsup-002">
+        <mn id="c98">0</mn>
+        <msup class="testedElement" id="c99">
+          <mspace height="2em" id="c100" width="2em"></mspace>
+          <mspace height="1em" id="c101" width="1em"></mspace>
+        </msup>
+        <mn id="c102">2</mn>
+      </msubsup>
+    </math>
+  </p>
+  <p id="c103">
+    <math id="c104">
+      <msubsup id="msubsup-003">
+        <mn id="c105">0</mn>
+        <mn id="c106">1</mn>
+        <msup class="testedElement" id="c107">
+          <mspace height="2em" id="c108" width="2em"></mspace>
+          <mspace height="1em" id="c109" width="1em"></mspace>
+        </msup>
+      </msubsup>
+    </math>
+  </p>
+  <p id="c110">
+    <math id="c111">
+      <munder id="munder-001">
+        <msup class="testedElement" id="c112">
+          <mspace height="2em" id="c113" width="2em"></mspace>
+          <mspace height="1em" id="c114" width="1em"></mspace>
+        </msup>
+        <mn id="c115">1</mn>
+      </munder>
+    </math>
+  </p>
+  <p id="c116">
+    <math id="c117">
+      <munder id="munder-002">
+        <mn id="c118">0</mn>
+        <msup class="testedElement" id="c119">
+          <mspace height="2em" id="c120" width="2em"></mspace>
+          <mspace height="1em" id="c121" width="1em"></mspace>
+        </msup>
+      </munder>
+    </math>
+  </p>
+  <p id="c122">
+    <math id="c123">
+      <mover id="mover-001">
+        <msup class="testedElement" id="c124">
+          <mspace height="2em" id="c125" width="2em"></mspace>
+          <mspace height="1em" id="c126" width="1em"></mspace>
+        </msup>
+        <mn id="c127">1</mn>
+      </mover>
+    </math>
+  </p>
+  <p id="c128">
+    <math id="c129">
+      <mover id="mover-002">
+        <mn id="c130">0</mn>
+        <msup class="testedElement" id="c131">
+          <mspace height="2em" id="c132" width="2em"></mspace>
+          <mspace height="1em" id="c133" width="1em"></mspace>
+        </msup>
+      </mover>
+    </math>
+  </p>
+  <p id="c134">
+    <math id="c135">
+      <mover accent="true" id="mover-003">
+        <msup class="testedElement" id="c136">
+          <mspace height="2em" id="c137" width="2em"></mspace>
+          <mspace height="1em" id="c138" width="1em"></mspace>
+        </msup>
+        <mn id="c139">1</mn>
+      </mover>
+    </math>
+  </p>
+  <p id="c140">
+    <math id="c141">
+      <mover accent="true" id="mover-004">
+        <mn id="c142">0</mn>
+        <msup class="testedElement" id="c143">
+          <mspace height="2em" id="c144" width="2em"></mspace>
+          <mspace height="1em" id="c145" width="1em"></mspace>
+        </msup>
+      </mover>
+    </math>
+  </p>
+  <p id="c146">
+    <math id="c147">
+      <munderover id="munderover-001">
+        <msup class="testedElement" id="c148">
+          <mspace height="2em" id="c149" width="2em"></mspace>
+          <mspace height="1em" id="c150" width="1em"></mspace>
+        </msup>
+        <mn id="c151">1</mn>
+        <mn id="c152">2</mn>
+      </munderover>
+    </math>
+  </p>
+  <p id="c153">
+    <math id="c154">
+      <munderover id="munderover-002">
+        <mn id="c155">0</mn>
+        <msup class="testedElement" id="c156">
+          <mspace height="2em" id="c157" width="2em"></mspace>
+          <mspace height="1em" id="c158" width="1em"></mspace>
+        </msup>
+        <mn id="c159">2</mn>
+      </munderover>
+    </math>
+  </p>
+  <p id="c160">
+    <math id="c161">
+      <munderover id="munderover-003">
+        <mn id="c162">0</mn>
+        <mn id="c163">1</mn>
+        <msup class="testedElement" id="c164">
+          <mspace height="2em" id="c165" width="2em"></mspace>
+          <mspace height="1em" id="c166" width="1em"></mspace>
+        </msup>
+      </munderover>
+    </math>
+  </p>
+  <p id="c167">
+    <math id="c168">
+      <munderover accent="true" id="munderover-004">
+        <msup class="testedElement" id="c169">
+          <mspace height="2em" id="c170" width="2em"></mspace>
+          <mspace height="1em" id="c171" width="1em"></mspace>
+        </msup>
+        <mn id="c172">1</mn>
+        <mn id="c173">2</mn>
+      </munderover>
+    </math>
+  </p>
+  <p id="c174">
+    <math id="c175">
+      <munderover accent="true" id="munderover-005">
+        <mn id="c176">0</mn>
+        <msup class="testedElement" id="c177">
+          <mspace height="2em" id="c178" width="2em"></mspace>
+          <mspace height="1em" id="c179" width="1em"></mspace>
+        </msup>
+        <mn id="c180">2</mn>
+      </munderover>
+    </math>
+  </p>
+  <p id="c181">
+    <math id="c182">
+      <munderover accent="true" id="munderover-006">
+        <mn id="c183">0</mn>
+        <mn id="c184">1</mn>
+        <msup class="testedElement" id="c185">
+          <mspace height="2em" id="c186" width="2em"></mspace>
+          <mspace height="1em" id="c187" width="1em"></mspace>
+        </msup>
+      </munderover>
+    </math>
+  </p>
+  <p id="c188">
+    <math id="c189">
+      <mmultiscripts id="mmultiscripts-001">
+        <msup class="testedElement" id="c190">
+          <mspace height="2em" id="c191" width="2em"></mspace>
+          <mspace height="1em" id="c192" width="1em"></mspace>
+        </msup>
+        <mn id="c193">1</mn>
+        <mn id="c194">2</mn>
+        <mn id="c195">3</mn>
+        <mn id="c196">4</mn>
+        <mn id="c197">5</mn>
+        <mn id="c198">6</mn>
+        <mprescripts id="c199"></mprescripts>
+        <mn id="c200">7</mn>
+        <mn id="c201">8</mn>
+        <mn id="c202">9</mn>
+        <mn id="c203">10</mn>
+        <mn id="c204">11</mn>
+        <mn id="c205">12</mn>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c206">
+    <math id="c207">
+      <mmultiscripts id="mmultiscripts-002">
+        <mn id="c208">0</mn>
+        <mn id="c209">1</mn>
+        <mn id="c210">2</mn>
+        <msup class="testedElement" id="c211">
+          <mspace height="2em" id="c212" width="2em"></mspace>
+          <mspace height="1em" id="c213" width="1em"></mspace>
+        </msup>
+        <mn id="c214">4</mn>
+        <mn id="c215">5</mn>
+        <mn id="c216">6</mn>
+        <mprescripts id="c217"></mprescripts>
+        <mn id="c218">7</mn>
+        <mn id="c219">8</mn>
+        <mn id="c220">9</mn>
+        <mn id="c221">10</mn>
+        <mn id="c222">11</mn>
+        <mn id="c223">12</mn>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c224">
+    <math id="c225">
+      <mmultiscripts id="mmultiscripts-003">
+        <mn id="c226">0</mn>
+        <mn id="c227">1</mn>
+        <mn id="c228">2</mn>
+        <mn id="c229">3</mn>
+        <msup class="testedElement" id="c230">
+          <mspace height="2em" id="c231" width="2em"></mspace>
+          <mspace height="1em" id="c232" width="1em"></mspace>
+        </msup>
+        <mn id="c233">5</mn>
+        <mn id="c234">6</mn>
+        <mprescripts id="c235"></mprescripts>
+        <mn id="c236">7</mn>
+        <mn id="c237">8</mn>
+        <mn id="c238">9</mn>
+        <mn id="c239">10</mn>
+        <mn id="c240">11</mn>
+        <mn id="c241">12</mn>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c242">
+    <math id="c243">
+      <mmultiscripts id="mmultiscripts-004">
+        <mn id="c244">0</mn>
+        <mn id="c245">1</mn>
+        <mn id="c246">2</mn>
+        <mn id="c247">3</mn>
+        <mn id="c248">4</mn>
+        <mn id="c249">5</mn>
+        <mn id="c250">6</mn>
+        <mprescripts id="c251"></mprescripts>
+        <mn id="c252">7</mn>
+        <mn id="c253">8</mn>
+        <msup class="testedElement" id="c254">
+          <mspace height="2em" id="c255" width="2em"></mspace>
+          <mspace height="1em" id="c256" width="1em"></mspace>
+        </msup>
+        <mn id="c257">10</mn>
+        <mn id="c258">11</mn>
+        <mn id="c259">12</mn>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c260">
+    <math id="c261">
+      <mmultiscripts id="mmultiscripts-005">
+        <mn id="c262">0</mn>
+        <mn id="c263">1</mn>
+        <mn id="c264">2</mn>
+        <mn id="c265">3</mn>
+        <mn id="c266">4</mn>
+        <mn id="c267">5</mn>
+        <mn id="c268">6</mn>
+        <mprescripts id="c269"></mprescripts>
+        <mn id="c270">7</mn>
+        <mn id="c271">8</mn>
+        <mn id="c272">9</mn>
+        <msup class="testedElement" id="c273">
+          <mspace height="2em" id="c274" width="2em"></mspace>
+          <mspace height="1em" id="c275" width="1em"></mspace>
+        </msup>
+        <mn id="c276">11</mn>
+        <mn id="c277">12</mn>
+      </mmultiscripts>
+    </math>
+  </p>
+  <p id="c278">
+    <math id="css-001" style="math-shift: normal">
+      <msup class="testedElement" id="c279">
+        <mspace height="2em" id="c280" width="2em"></mspace>
+        <mspace height="1em" id="c281" width="1em"></mspace>
+      </msup>
+    </math>
+    <math id="css-002" style="math-shift: compact">
+      <msup class="testedElement" id="c282">
+        <mspace height="2em" id="c283" width="2em"></mspace>
+        <mspace height="1em" id="c284" width="1em"></mspace>
+      </msup>
+    </math>
+    <math id="css-003" style="math-shift: normal">
+      <msup class="testedElement" id="c285" style="math-shift: compact">
+        <mspace height="2em" id="c286" width="2em"></mspace>
+        <mspace height="1em" id="c287" width="1em"></mspace>
+      </msup>
+    </math>
+    <math id="css-004" style="math-shift: compact">
+      <msup class="testedElement" id="c288" style="math-shift: normal">
+        <mspace height="2em" id="c289" width="2em"></mspace>
+        <mspace height="1em" id="c290" width="1em"></mspace>
+      </msup>
+    </math>
+  </p>
+
+
+</body></html>

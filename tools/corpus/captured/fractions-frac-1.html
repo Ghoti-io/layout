@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/fractions/frac-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #fractions-mfrac; mathml-core #fraction-with-nonzero-line-thickness; mathml-core #fraction-with-zero-line-thickness">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Fraction</title>
+
+
+
+<meta name="assert" content="Verify fraction metrics for different sizes of numerator and denominator.">
+
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<style>
+  math, mspace {
+    /* OS/2.sxHeight = 800 */
+    /* post.underlineThickness == 20 */
+    font-family: Ahem, math;
+    font-size: 10px;
+  }
+  div.shrink-wrap {
+    background: yellow;
+    display: inline-block;
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace depth="1em" height="0em" id="baseline" style="background: black" width="1em"></mspace>
+      <mfrac id="frac0">
+        <mspace height="15px" id="frac0num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac0den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac1">
+        <mspace height="15px" id="frac1num" style="background: blue" width="30px"></mspace>
+        <mspace height="15px" id="frac1den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac2">
+        <mspace height="15px" id="frac2num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac2den" style="background: green" width="30px"></mspace>
+      </mfrac>
+      <mfrac id="frac3">
+        <mspace height="30px" id="frac3num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac3den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac4">
+        <mspace height="15px" id="frac4num" style="background: blue" width="15px"></mspace>
+        <mspace height="30px" id="frac4den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac5" linethickness="0px">
+        <mspace height="15px" id="frac5num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac5den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac6" linethickness="0px">
+        <mspace height="15px" id="frac6num" style="background: blue" width="30px"></mspace>
+        <mspace height="15px" id="frac6den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac7" linethickness="0px">
+        <mspace height="15px" id="frac7num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac7den" style="background: green" width="30px"></mspace>
+      </mfrac>
+      <mfrac id="frac8" linethickness="0px">
+        <mspace height="30px" id="frac8num" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="frac8den" style="background: green" width="15px"></mspace>
+      </mfrac>
+      <mfrac id="frac9" linethickness="0px">
+        <mspace height="15px" id="frac9num" style="background: blue" width="15px"></mspace>
+        <mspace height="30px" id="frac9den" style="background: green" width="15px"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <div class="shrink-wrap" id="c4">
+    <math id="c5">
+      <mfrac id="c6">
+        <mspace height="15px" id="c7" style="background: blue" width="30px"></mspace>
+        <mspace height="15px" id="c8" style="background: green" width="15px"></mspace>
+      </mfrac>
+    </math>
+  </div>
+  <div class="shrink-wrap" id="c9">
+    <math id="c10">
+      <mfrac id="c11">
+        <mspace height="15px" id="c12" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="c13" style="background: green" width="30px"></mspace>
+      </mfrac>
+    </math>
+  </div>
+  <div class="shrink-wrap" id="c14">
+    <math id="c15">
+      <mfrac id="c16" linethickness="0px">
+        <mspace height="15px" id="c17" style="background: blue" width="30px"></mspace>
+        <mspace height="15px" id="c18" style="background: green" width="15px"></mspace>
+      </mfrac>
+    </math>
+  </div>
+  <div class="shrink-wrap" id="c19">
+    <math id="c20">
+      <mfrac id="c21" linethickness="0px">
+        <mspace height="15px" id="c22" style="background: blue" width="15px"></mspace>
+        <mspace height="15px" id="c23" style="background: green" width="30px"></mspace>
+      </mfrac>
+    </math>
+  </div>
+
+
+</body></html>

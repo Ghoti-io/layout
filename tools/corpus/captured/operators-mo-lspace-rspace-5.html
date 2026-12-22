@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-lspace-rspace-5.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #operator-fence-separator-or-accent-mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta charset="utf-8">
+<title>lspace/rspace attributes</title>
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<meta name="assert" content="lspace/rspace is added around embellished operators">
+
+<style>
+  @font-face {
+    font-family: stretchy;
+    src: url("/fonts/math/stretchy.woff");
+  }
+  @font-face {
+    font-family: largeop;
+    src: url("/fonts/math/largeop-displayoperatorminheight3000-2AFF-axisheight1000.woff");
+  }
+  div {
+      margin-bottom: 50px;
+  }
+  math {
+      font-size: 25px;
+      line-height: 1;
+      font-family: stretchy, largeop, Ahem;
+  }
+</style>
+
+</head><body id="c1"><div id="log"></div>
+<div id="c2">
+  <math id="c3">
+    <mrow id="c4">
+      <mn id="c5">22</mn>
+      <mo data-title="child of mrow, not embellished, LTR, normal text" id="c6" lspace="1em" rspace="2em">+++</mo>
+      <mn id="c7">4444</mn>
+      <mo data-title="child of mrow, not embellished, LTR, largeop variant" id="c8" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+      <mn id="c9">55555</mn>
+      <mo data-title="child of mrow, not embellished, LTR, stretchy variant" id="c10" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      <mn id="c11">666666</mn>
+      <mo data-title="child of mrow, not embellished, LTR, glyph assembly" id="c12" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+      <mn id="c13">7777777</mn>
+    </mrow>
+  </math>
+  <math id="c14">
+    <mn id="c15">22</mn>
+    <mo data-title="child of math, not embellished, LTR, normal text" id="c16" lspace="1em" rspace="2em">+++</mo>
+    <mn id="c17">4444</mn>
+    <mo data-title="child of math, not embellished, LTR, largeop variant" id="c18" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+    <mn id="c19">55555</mn>
+    <mo data-title="child of math, not embellished, LTR, stretchy variant" id="c20" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+    <mn id="c21">666666</mn>
+    <mo data-title="child of math, not embellished, LTR, glyph assembly" id="c22" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+    <mn id="c23">7777777</mn>
+  </math>
+  <math id="c24">
+    <mtable id="c25">
+      <mtr id="c26">
+        <mtd id="c27">
+          <mn id="c28">22</mn>
+          <mo data-title="child of mtd, not embellished, LTR, normal text" id="c29" lspace="1em" rspace="2em">+++</mo>
+          <mn id="c30">4444</mn>
+          <mo data-title="child of mtd, not embellished, LTR, largeop variant" id="c31" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+          <mn id="c32">55555</mn>
+          <mo data-title="child of mtd, not embellished, LTR, stretchy variant" id="c33" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+          <mn id="c34">666666</mn>
+          <mo data-title="child of mtd, not embellished, LTR, glyph assembly" id="c35" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+          <mn id="c36">7777777</mn>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+  <math id="c37">
+    <mrow id="c38">
+      <mn id="c39">22</mn>
+      <mrow data-title="child of mrow, embellished, LTR, normal text" id="c40">
+        <mo id="c41" lspace="1em" rspace="2em">+++</mo>
+      </mrow>
+      <mn id="c42">4444</mn>
+      <mrow data-title="child of mrow, embellished, LTR, largeop variant" id="c43">
+        <mo id="c44" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+      </mrow>
+      <mn id="c45">55555</mn>
+      <mrow data-title="child of mrow, embellished, LTR, stretchy variant" id="c46">
+        <mo id="c47" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      </mrow>
+      <mn id="c48">666666</mn>
+      <mrow data-title="child of mrow, embellished, LTR, glyph assembly" id="c49">
+        <mo id="c50" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+      </mrow>
+      <mn id="c51">7777777</mn>
+    </mrow>
+  </math>
+  <math id="c52">
+    <mn id="c53">22</mn>
+    <mrow data-title="child of math, embellished, LTR, normal text" id="c54">
+      <mo id="c55" lspace="1em" rspace="2em">+++</mo>
+    </mrow>
+    <mn id="c56">4444</mn>
+    <mrow data-title="child of math, embellished, LTR, largeop variant" id="c57">
+      <mo id="c58" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+    </mrow>
+    <mn id="c59">55555</mn>
+    <mrow data-title="child of math, embellished, LTR, stretchy variant" id="c60">
+      <mo id="c61" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      </mrow>
+    <mn id="c62">666666</mn>
+    <mrow data-title="child of math, embellished, LTR, glyph assembly" id="c63">
+      <mo id="c64" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+    </mrow>
+    <mn id="c65">7777777</mn>
+  </math>
+  <math id="c66">
+    <mtable id="c67">
+      <mtr id="c68">
+        <mtd id="c69">
+          <mn id="c70">22</mn>
+          <mrow data-title="child of mtd, embellished, LTR, normal text" id="c71">
+            <mo id="c72" lspace="1em" rspace="2em">+++</mo>
+          </mrow>
+          <mn id="c73">4444</mn>
+          <mrow data-title="child of mtd, embellished, LTR, largeop variant" id="c74">
+            <mo id="c75" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+          </mrow>
+          <mn id="c76">55555</mn>
+          <mrow data-title="child of mtd, embellished, LTR, stretchy variant" id="c77">
+            <mo id="c78" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+          </mrow>
+          <mn id="c79">666666</mn>
+          <mrow data-title="child of mtd, embellished, LTR, glyph assembly" id="c80">
+            <mo id="c81" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+          </mrow>
+          <mn id="c82">7777777</mn>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+</div>
+
+
+
+<div id="c83">
+  <math dir="rtl" id="c84">
+    <mrow id="c85">
+      <mn id="c86">22</mn>
+      <mo data-title="child of mrow, not embellished, RTL, normal text" id="c87" lspace="1em" rspace="2em">+++</mo>
+      <mn id="c88">4444</mn>
+      <mo data-title="child of mrow, not embellished, RTL, largeop variant" id="c89" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+      <mn id="c90">55555</mn>
+      <mo data-title="child of mrow, not embellished, RTL, stretchy variant" id="c91" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      <mn id="c92">666666</mn>
+      <mo data-title="child of mrow, not embellished, RTL, glyph assembly" id="c93" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+      <mn id="c94">7777777</mn>
+    </mrow>
+  </math>
+  <math dir="rtl" id="c95">
+    <mn id="c96">22</mn>
+    <mo data-title="child of math, not embellished, RTL, normal text" id="c97" lspace="1em" rspace="2em">+++</mo>
+    <mn id="c98">4444</mn>
+    <mo data-title="child of math, not embellished, RTL, largeop variant" id="c99" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+    <mn id="c100">55555</mn>
+    <mo data-title="child of math, not embellished, RTL, stretchy variant" id="c101" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+    <mn id="c102">666666</mn>
+    <mo data-title="child of math, not embellished, RTL, glyph assembly" id="c103" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+    <mn id="c104">7777777</mn>
+  </math>
+  <math dir="rtl" id="c105">
+    <mtable id="c106">
+      <mtr id="c107">
+        <mtd id="c108">
+          <mn id="c109">22</mn>
+          <mo data-title="child of mtd, not embellished, RTL, normal text" id="c110" lspace="1em" rspace="2em">+++</mo>
+          <mn id="c111">4444</mn>
+          <mo data-title="child of mtd, not embellished, RTL, largeop variant" id="c112" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+          <mn id="c113">55555</mn>
+          <mo data-title="child of mtd, not embellished, RTL, stretchy variant" id="c114" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+          <mn id="c115">666666</mn>
+          <mo data-title="child of mtd, not embellished, RTL, glyph assembly" id="c116" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+          <mn id="c117">7777777</mn>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+  <math dir="rtl" id="c118">
+    <mrow id="c119">
+      <mn id="c120">22</mn>
+      <mrow data-title="child of mrow, embellished, RTL, normal text" id="c121">
+        <mo id="c122" lspace="1em" rspace="2em">+++</mo>
+      </mrow>
+      <mn id="c123">4444</mn>
+      <mrow data-title="child of mrow, embellished, RTL, largeop variant" id="c124">
+        <mo id="c125" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+      </mrow>
+      <mn id="c126">55555</mn>
+      <mrow data-title="child of mrow, embellished, RTL, stretchy variant" id="c127">
+        <mo id="c128" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      </mrow>
+      <mn id="c129">666666</mn>
+      <mrow data-title="child of mrow, embellished, RTL, glyph assembly" id="c130">
+        <mo id="c131" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+      </mrow>
+      <mn id="c132">7777777</mn>
+    </mrow>
+  </math>
+  <math dir="rtl" id="c133">
+    <mn id="c134">22</mn>
+    <mrow data-title="child of math, embellished, RTL, normal text" id="c135">
+      <mo id="c136" lspace="1em" rspace="2em">+++</mo>
+    </mrow>
+    <mn id="c137">4444</mn>
+    <mrow data-title="child of math, embellished, RTL, largeop variant" id="c138">
+      <mo id="c139" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+    </mrow>
+    <mn id="c140">55555</mn>
+    <mrow data-title="child of math, embellished, RTL, stretchy variant" id="c141">
+      <mo id="c142" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+      </mrow>
+    <mn id="c143">666666</mn>
+    <mrow data-title="child of math, embellished, RTL, glyph assembly" id="c144">
+      <mo id="c145" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+    </mrow>
+    <mn id="c146">7777777</mn>
+  </math>
+  <math dir="rtl" id="c147">
+    <mtable id="c148">
+      <mtr id="c149">
+        <mtd id="c150">
+          <mn id="c151">22</mn>
+          <mrow data-title="child of mtd, embellished, RTL, normal text" id="c152">
+            <mo id="c153" lspace="1em" rspace="2em">+++</mo>
+          </mrow>
+          <mn id="c154">4444</mn>
+          <mrow data-title="child of mtd, embellished, RTL, largeop variant" id="c155">
+            <mo id="c156" largeop="true" lspace="3em" rspace="4em">⫿</mo>
+          </mrow>
+          <mn id="c157">55555</mn>
+          <mrow data-title="child of mtd, embellished, RTL, stretchy variant" id="c158">
+            <mo id="c159" lspace="5em" minsize="2em" rspace="6em" stretchy="true">⥜</mo>
+          </mrow>
+          <mn id="c160">666666</mn>
+          <mrow data-title="child of mtd, embellished, RTL, glyph assembly" id="c161">
+            <mo id="c162" lspace="7em" minsize="10em" rspace="8em" stretchy="true">⥜</mo>
+          </mrow>
+          <mn id="c163">7777777</mn>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+</div>
+</body></html>

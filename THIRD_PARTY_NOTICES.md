@@ -138,8 +138,30 @@ Title to copyright in this work will at all times remain with copyright
 holders.
 ```
 
+## Captured web platform tests
+
+The documents and rectangles under `tools/corpus/captured/` are made by
+`tools/corpus/capture.py` from pages of the web platform tests,
+<https://github.com/web-platform-tests/wpt>, `mathml/`, at the commit in
+`tools/wpt/COMMIT`. Each names its page. The scripts are taken out, and what they
+had made of the page is saved. The tests' license, the 3-Clause BSD License,
+verbatim:
+
+```text
+Copyright © web-platform-tests contributors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Test fonts
 
 The fonts the tests and the corpus set text in are not part of the library;
 `tools/fonts/fetch.sh` fetches them, and each comes with its own license, which
-`tools/fonts/FONTS` lists beside it.
+`tools/fonts/FONTS` lists beside it. `tools/math-fonts/fetch.sh` and
+`tools/math-fonts/FONTS` do the same for the math fonts.

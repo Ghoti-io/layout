@@ -1,0 +1,219 @@
+# Every testharness page capture.py was given: the page, its document here, kept or dropped, and the reason
+# it was dropped or how many of its own tests each browser passes.
+mathml/presentation-markup/direction/direction.html	direction-direction	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/fractions/default-mfrac-padding-style.html	fractions-default-mfrac-padding-style	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/fractions/frac-1.html	fractions-frac-1	kept	chromium 5/5 firefox 4/5
+mathml/presentation-markup/fractions/frac-linethickness-002.html	fractions-frac-linethickness-002	kept	chromium 6/6 firefox 5/6
+mathml/presentation-markup/fractions/frac-parameters-1.html	fractions-frac-parameters-1	kept	chromium 20/20 firefox 20/20
+mathml/presentation-markup/fractions/frac-parameters-2.html	fractions-frac-parameters-2	kept	chromium 13/13 firefox 13/13
+mathml/presentation-markup/fractions/frac-parameters-3.html	fractions-frac-parameters-3	kept	chromium 4/4 firefox 0/4
+mathml/presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html	mpadded-legacy-orthogonal-pseudo-units	kept	chromium 7/7 firefox 1/7
+mathml/presentation-markup/mpadded/mpadded-001.html	mpadded-mpadded-001	kept	chromium 9/9 firefox 9/9
+mathml/presentation-markup/mpadded/mpadded-002.html	mpadded-mpadded-002	kept	chromium 10/10 firefox 9/10
+mathml/presentation-markup/mpadded/mpadded-003.html	mpadded-mpadded-003	kept	chromium 5/5 firefox 3/5
+mathml/presentation-markup/mpadded/mpadded-percentage-002.html	mpadded-mpadded-percentage-002	kept	chromium 5/5 firefox 2/5
+mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html	mpadded-mpadded-rendering-from-in-flow	kept	chromium 1/1 firefox 0/1
+mathml/presentation-markup/mrow/inferred-mrow-baseline.html	mrow-inferred-mrow-baseline	kept	chromium 14/14 firefox 14/14
+mathml/presentation-markup/mrow/inferred-mrow-stretchy.html	mrow-inferred-mrow-stretchy	kept	chromium 14/14 firefox 12/14
+mathml/presentation-markup/mrow/legacy-mrow-like-elements-001.html	mrow-legacy-mrow-like-elements-001	kept	chromium 16/16 firefox 8/16
+mathml/presentation-markup/mrow/legacy-mstyle-attributes.html	mrow-legacy-mstyle-attributes	kept	chromium 9/9 firefox 9/9
+mathml/presentation-markup/mrow/merror-001.html	mrow-merror-001	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/mrow/mphantom-001.html	mrow-mphantom-001	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/mrow/mrow-fallback-001.html	mrow-mrow-fallback-001	kept	chromium 47/47 firefox 40/47
+mathml/presentation-markup/mrow/mrow-fallback-002.html	mrow-mrow-fallback-002	kept	chromium 47/47 firefox 47/47
+mathml/presentation-markup/mrow/mrow-preferred-width.html	mrow-mrow-preferred-width	kept	chromium 3/3 firefox 2/3
+mathml/presentation-markup/mrow/no-spacing.html	mrow-no-spacing	kept	chromium 46/54 firefox 24/54
+mathml/presentation-markup/mrow/spacing-002.html	mrow-spacing-002	kept	chromium 4/4 firefox 0/4
+mathml/presentation-markup/mrow/spacing.html	mrow-spacing	kept	chromium 12/12 firefox 11/12
+mathml/presentation-markup/mrow/stretch-along-block-axis-001.html	mrow-stretch-along-block-axis-001	kept	chromium 5/5 firefox 3/5
+mathml/presentation-markup/operators/character-level-mirroring.html	operators-character-level-mirroring	kept	chromium 3/3 firefox 3/3
+mathml/presentation-markup/operators/display-operator-min-height-default-font.html	operators-display-operator-min-height-default-font	kept	chromium 0/1 firefox 0/1
+mathml/presentation-markup/operators/display-operator-min-height-no-workaround.html	operators-display-operator-min-height-no-workaround	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/embellished-operator-001.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/embellished-operator-002.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/embellished-operator-003.html	operators-embellished-operator-003	kept	chromium 14/14 firefox 8/14
+mathml/presentation-markup/operators/embellished-operator-004.html	operators-embellished-operator-004	kept	chromium 10/10 firefox 6/10
+mathml/presentation-markup/operators/embellished-operator-dynamic-002.html	-	dropped	chromium: alone, the document is laid out otherwise: x of #container1 is 36959 and then 39359 units
+mathml/presentation-markup/operators/largeop-hit-testing.html	operators-largeop-hit-testing	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/mo-axis-height-1.html	operators-mo-axis-height-1	kept	chromium 9/9 firefox 4/9
+mathml/presentation-markup/operators/mo-font-relative-lengths-001.html	operators-mo-font-relative-lengths-001	kept	chromium 4/4 firefox 2/4
+mathml/presentation-markup/operators/mo-lspace-rspace-5.html	operators-mo-lspace-rspace-5	kept	chromium 48/48 firefox 0/48
+mathml/presentation-markup/operators/mo-lspace-rspace-with-positive-scriptlevel.html	operators-mo-lspace-rspace-with-positive-scriptlevel	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/mo-minsize-maxsize-001.html	operators-mo-minsize-maxsize-001	kept	chromium 6/6 firefox 4/6
+mathml/presentation-markup/operators/mo-no-vertical-adjustment-for-basic-binary-operators.html	operators-mo-no-vertical-adjustment-for-basic-binary-operators	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/mo-stretch-properties-001.html	operators-mo-stretch-properties-001	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html	operators-mo-stretch-properties-dynamic-001	kept	chromium 5/5 firefox 5/5
+mathml/presentation-markup/operators/operator-dictionary-combining-default.html	-	dropped	chromium: alone, the document is laid out otherwise: height of #c1 is 14976 and then 7680 units
+mathml/presentation-markup/operators/operator-dictionary-combining.html	-	dropped	chromium: alone, the document is laid out otherwise: width of #c1 is 79936 and then 80896 units
+mathml/presentation-markup/operators/operator-dictionary-largeop-001.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-largeop-002.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-largeop-003.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-largeop-004.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-largeop-005.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-largeop-006.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-001.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-002.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-003.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-004.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-005.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-movablelimits-006.html	-	dropped	the browsers leave different documents: chromium '1">\n  <div id="log"></div>\n\n\n<div id="c2" style="display: no', firefox '1">\n  <div id="log"></div>\n\n\n</body></html>\n'
+mathml/presentation-markup/operators/operator-dictionary-multi-char.html	operators-operator-dictionary-multi-char	kept	chromium 20/20 firefox 20/20
+mathml/presentation-markup/operators/operator-dictionary-spacing-001.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-spacing-002.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-spacing-003.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-spacing-004.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-spacing-005.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-spacing-006.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-001.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-002.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-003.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-004.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-005.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-stretchy-006.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-001.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-002.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-003.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-004.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-005.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/operator-dictionary-symmetric-006.html	-	dropped	more than 600 elements
+mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html	operators-size-and-position-of-stretchy-fences-with-default-font-001	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/operators/stretchy-largeop-with-default-font-1.html	operators-stretchy-largeop-with-default-font-1	kept	chromium 0/1 firefox 1/1
+mathml/presentation-markup/operators/stretchy-largeop-with-default-font-2.html	operators-stretchy-largeop-with-default-font-2	kept	chromium 0/1 firefox 1/1
+mathml/presentation-markup/operators/stretchy-largeop-with-default-font-3.html	operators-stretchy-largeop-with-default-font-3	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/operators/symmetric-largeop.html	operators-symmetric-largeop	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/radicals/glyph-level-mirroring.html	radicals-glyph-level-mirroring	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/radicals/root-parameters-1.html	radicals-root-parameters-1	kept	chromium 7/7 firefox 7/7
+mathml/presentation-markup/radicals/root-parameters-2.html	radicals-root-parameters-2	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/scripts/cramped-001.html	scripts-cramped-001	kept	chromium 15/15 firefox 15/15
+mathml/presentation-markup/scripts/empty-underover.html	scripts-empty-underover	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/scripts/scripts-rendering-from-in-flow.html	scripts-scripts-rendering-from-in-flow	kept	chromium 7/7 firefox 0/7
+mathml/presentation-markup/scripts/subsup-1.html	scripts-subsup-1	kept	chromium 5/5 firefox 5/5
+mathml/presentation-markup/scripts/subsup-2.html	scripts-subsup-2	kept	chromium 4/6 firefox 6/6
+mathml/presentation-markup/scripts/subsup-3.html	scripts-subsup-3	kept	chromium 3/5 firefox 4/5
+mathml/presentation-markup/scripts/subsup-4.html	scripts-subsup-4	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/scripts/subsup-5.html	scripts-subsup-5	kept	chromium 3/3 firefox 3/3
+mathml/presentation-markup/scripts/subsup-6-rtl.html	scripts-subsup-6-rtl	kept	chromium 5/5 firefox 5/5
+mathml/presentation-markup/scripts/subsup-6.html	scripts-subsup-6	kept	chromium 5/5 firefox 5/5
+mathml/presentation-markup/scripts/subsup-parameters-1.html	scripts-subsup-parameters-1	kept	chromium 10/10 firefox 10/10
+mathml/presentation-markup/scripts/subsup-parameters-2.html	scripts-subsup-parameters-2	kept	chromium 3/3 firefox 2/3
+mathml/presentation-markup/scripts/underover-1.html	scripts-underover-1	kept	chromium 5/5 firefox 4/5
+mathml/presentation-markup/scripts/underover-parameters-1.html	scripts-underover-parameters-1	kept	chromium 4/4 firefox 4/4
+mathml/presentation-markup/scripts/underover-parameters-2.html	scripts-underover-parameters-2	kept	chromium 4/4 firefox 0/4
+mathml/presentation-markup/scripts/underover-parameters-3.html	-	dropped	the browsers leave different documents: chromium '\n        <munder accentunder="FaLsE" id="el0051" style="back', firefox '\n        <munder accentunder="invalid" id="el0051" style="ba'
+mathml/presentation-markup/scripts/underover-parameters-4.tentative.html	scripts-underover-parameters-4-tentative	kept	chromium 3/6 firefox 2/6
+mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html	scripts-underover-parameters-and-embellished-operator-1	kept	chromium 4/4 firefox 4/4
+mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-2.html	scripts-underover-parameters-and-embellished-operator-2	kept	chromium 4/4 firefox 0/4
+mathml/presentation-markup/spaces/mspace-width-height-001.html	spaces-mspace-width-height-001	kept	chromium 4/4 firefox 4/4
+mathml/presentation-markup/spaces/space-1.html	spaces-space-1	kept	chromium 9/9 firefox 9/9
+mathml/presentation-markup/spaces/space-like-001.html	spaces-space-like-001	kept	chromium 14/14 firefox 13/14
+mathml/presentation-markup/spaces/space-like-002.html	spaces-space-like-002	kept	chromium 6/6 firefox 6/6
+mathml/presentation-markup/spaces/space-like-003.html	spaces-space-like-003	kept	chromium 15/15 firefox 15/15
+mathml/presentation-markup/spaces/space-like-004.html	spaces-space-like-004	kept	chromium 4/4 firefox 2/4
+mathml/presentation-markup/tables/dynamic-table-001.html	tables-dynamic-table-001	kept	chromium 9/9 firefox 9/9
+mathml/presentation-markup/tables/table-001.html	tables-table-001	kept	chromium 6/6 firefox 6/6
+mathml/presentation-markup/tables/table-002.html	tables-table-002	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/tables/table-003.html	tables-table-003	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/tables/table-axis-height.html	tables-table-axis-height	kept	chromium 1/1 firefox 1/1
+mathml/presentation-markup/tables/table-cell-mrow-layout.html	tables-table-cell-mrow-layout	kept	chromium 2/2 firefox 2/2
+mathml/presentation-markup/tables/table-default-styles-001.html	tables-table-default-styles-001	kept	chromium 8/10 firefox 4/10
+mathml/presentation-markup/tokens/mtext-non-text-child-ink-overflow.html	tokens-mtext-non-text-child-ink-overflow	kept	chromium 5/5 firefox 1/5
+mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html	tokens-tokens-rendering-from-in-flow	kept	chromium 5/5 firefox 0/5
+mathml/relations/css-styling/animated-display-mtd.html	css-styling-animated-display-mtd	kept	chromium 0/6 firefox 2/6
+mathml/relations/css-styling/attribute-mapping-001.html	css-styling-attribute-mapping-001	kept	chromium 165/165 firefox 165/165
+mathml/relations/css-styling/attribute-mapping-002.html	-	dropped	the browsers leave different documents: chromium '><math id="c33"><mrow id="c34" style="text-transform: upperc', firefox '><math id="c33"><mrow id="c34"><mi class="element text-conta'
+mathml/relations/css-styling/default-font-family.html	css-styling-default-font-family	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/default-properties-on-semantics-and-maction.html	css-styling-default-properties-on-semantics-and-maction	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/default-properties-on-the-math-root.html	css-styling-default-properties-on-the-math-root	kept	chromium 8/8 firefox 8/8
+mathml/relations/css-styling/display-2.html	css-styling-display-2	kept	chromium 14/17 firefox 1/17
+mathml/relations/css-styling/display-contents.html	css-styling-display-contents	kept	chromium 1/1 firefox 1/1
+mathml/relations/css-styling/display-with-overflow-002.html	-	dropped	chromium: alone, the document is laid out otherwise: x of #c2 is -5568 and then 1792 units
+mathml/relations/css-styling/displaystyle-1.html	css-styling-displaystyle-1	kept	chromium 36/36 firefox 36/36
+mathml/relations/css-styling/displaystyle-2.html	css-styling-displaystyle-2	kept	chromium 27/27 firefox 27/27
+mathml/relations/css-styling/displaystyle-3.html	css-styling-displaystyle-3	kept	chromium 6/6 firefox 6/6
+mathml/relations/css-styling/floats/not-floating-001.html	css-styling-floats-not-floating-001	kept	chromium 24/24 firefox 19/24
+mathml/relations/css-styling/ignored-properties-001.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/lengths-2.html	css-styling-lengths-2	kept	chromium 4/6 firefox 5/6
+mathml/relations/css-styling/lengths-vi-vb-units.html	-	dropped	has embedded content or an open dialog
+mathml/relations/css-styling/mathvariant-auto-selection.html	css-styling-mathvariant-auto-selection	kept	chromium 0/0 firefox 0/0
+mathml/relations/css-styling/min-max-width-001.html	css-styling-min-max-width-001	kept	chromium 6/6 firefox 4/6
+mathml/relations/css-styling/min-max-width-002.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/multi-column-layout.html	css-styling-multi-column-layout	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/not-participating-to-parent-layout.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/out-of-flow/absolutely-positioned-002.html	css-styling-out-of-flow-absolutely-positioned-002	kept	chromium 26/26 firefox 0/26
+mathml/relations/css-styling/out-of-flow/absolutely-positioned-003.html	-	dropped	the browsers leave different documents: chromium '></mrow></math><math id="c168" style="display: none;"><mrow ', firefox '></mrow></math><math id="c168"><mrow id="c169" style="positi'
+mathml/relations/css-styling/out-of-flow/absolutely-positioned-004.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/out-of-flow/all-mathml-containers.html	css-styling-out-of-flow-all-mathml-containers	kept	chromium 50/50 firefox 0/50
+mathml/relations/css-styling/overflow/computed-value-001.html	-	dropped	chromium: alone, the document is laid out otherwise: height of #c1 is 3664 and then 2704 units
+mathml/relations/css-styling/padding-border-margin/border-001.html	css-styling-padding-border-margin-border-001	kept	chromium 6/6 firefox 6/6
+mathml/relations/css-styling/padding-border-margin/border-002.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/padding-border-margin/margin-001.html	css-styling-padding-border-margin-margin-001	kept	chromium 6/6 firefox 6/6
+mathml/relations/css-styling/padding-border-margin/margin-002.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/padding-border-margin/margin-003.html	css-styling-padding-border-margin-margin-003	kept	chromium 17/17 firefox 17/17
+mathml/relations/css-styling/padding-border-margin/padding-001.html	css-styling-padding-border-margin-padding-001	kept	chromium 6/6 firefox 6/6
+mathml/relations/css-styling/padding-border-margin/padding-002.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/padding-border-margin/padding-border-block-math-001.html	css-styling-padding-border-margin-padding-border-block-math-001	kept	chromium 3/8 firefox 8/8
+mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html	css-styling-padding-border-margin-padding-border-mpadded-baseline	kept	chromium 3/3 firefox 3/3
+mathml/relations/css-styling/parsing/math-depth-computed.html	css-styling-parsing-math-depth-computed	kept	chromium 5/5 firefox 5/5
+mathml/relations/css-styling/parsing/math-depth-invalid.html	css-styling-parsing-math-depth-invalid	kept	chromium 10/10 firefox 10/10
+mathml/relations/css-styling/parsing/math-depth-valid.html	css-styling-parsing-math-depth-valid	kept	chromium 5/5 firefox 5/5
+mathml/relations/css-styling/parsing/math-shift-computed.html	css-styling-parsing-math-shift-computed	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/parsing/math-shift-invalid.html	css-styling-parsing-math-shift-invalid	kept	chromium 3/3 firefox 3/3
+mathml/relations/css-styling/parsing/math-shift-valid.html	css-styling-parsing-math-shift-valid	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/parsing/math-style-computed.html	css-styling-parsing-math-style-computed	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/parsing/math-style-invalid.html	css-styling-parsing-math-style-invalid	kept	chromium 3/3 firefox 3/3
+mathml/relations/css-styling/parsing/math-style-valid.html	css-styling-parsing-math-style-valid	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/scriptlevel-001.html	css-styling-scriptlevel-001	kept	chromium 16/16 firefox 15/16
+mathml/relations/css-styling/size-containment-001.tentative.html	css-styling-size-containment-001-tentative	kept	chromium 44/44 firefox 0/44
+mathml/relations/css-styling/width-height-001.html	-	dropped	more than 600 elements
+mathml/relations/css-styling/width-height-004.html	css-styling-width-height-004	kept	chromium 20/20 firefox 20/20
+mathml/relations/css-styling/width-height-005.html	css-styling-width-height-005	kept	chromium 40/40 firefox 40/40
+mathml/relations/css-styling/width-height-006.html	css-styling-width-height-006	kept	chromium 26/26 firefox 26/26
+mathml/relations/css-styling/writing-mode/force-horizontal-tb.html	-	dropped	chromium: alone, the document is laid out otherwise: height of #c1 is 7162 and then 7546 units
+mathml/relations/css-styling/writing-mode/writing-mode-001.html	css-styling-writing-mode-writing-mode-001	kept	chromium 2/2 firefox 2/2
+mathml/relations/css-styling/writing-mode/writing-mode-002.html	css-styling-writing-mode-writing-mode-002	kept	chromium 30/30 firefox 24/30
+mathml/relations/html5-tree/a-hreflang-getter.html	html5-tree-a-hreflang-getter	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-hreflang-setter.html	html5-tree-a-hreflang-setter	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-keydown-enter.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/a-ping.html	html5-tree-a-ping	kept	chromium 0/3 firefox 0/3
+mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html	html5-tree-a-referrerpolicy-getter-setter	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-rel-getter-setter.html	html5-tree-a-rel-getter-setter	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-rel-policy.html	-	dropped	firefox: no harness
+mathml/relations/html5-tree/a-type-getter-001.html	html5-tree-a-type-getter-001	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-type-getter-002.html	html5-tree-a-type-getter-002	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/a-type-setter.html	html5-tree-a-type-setter	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/anchor-hyperlinkutils-getter-setter.html	html5-tree-anchor-hyperlinkutils-getter-setter	kept	chromium 1/15 firefox 1/15
+mathml/relations/html5-tree/anchor-hyperlinkutils-getter.html	html5-tree-anchor-hyperlinkutils-getter	kept	chromium 0/10 firefox 0/10
+mathml/relations/html5-tree/anchor-visited-privacy.html	html5-tree-anchor-visited-privacy	kept	chromium 0/1 firefox 1/1
+mathml/relations/html5-tree/attribute-overflow.html	-	dropped	firefox: x of #child-lspace is not a whole number of units: 17895698
+mathml/relations/html5-tree/attributeStyleMap-getter-setter.html	html5-tree-attributestylemap-getter-setter	kept	chromium 32/32 firefox 32/32
+mathml/relations/html5-tree/attributeStyleMap-getter.html	html5-tree-attributestylemap-getter	kept	chromium 32/32 firefox 32/32
+mathml/relations/html5-tree/autofocus-001.html	html5-tree-autofocus-001	kept	chromium 0/1 firefox 1/1
+mathml/relations/html5-tree/autofocus-002.html	html5-tree-autofocus-002	kept	chromium 0/1 firefox 1/1
+mathml/relations/html5-tree/autofocus-003.html	html5-tree-autofocus-003	kept	chromium 1/1 firefox 1/1
+mathml/relations/html5-tree/autofocus-004.html	html5-tree-autofocus-004	kept	chromium 1/2 firefox 2/2
+mathml/relations/html5-tree/canvas-visited-privacy.html	-	dropped	has embedded content or an open dialog
+mathml/relations/html5-tree/class-2.html	html5-tree-class-2	kept	chromium 1/1 firefox 1/1
+mathml/relations/html5-tree/clipboard-event-handlers.html	html5-tree-clipboard-event-handlers	kept	chromium 9/9 firefox 9/9
+mathml/relations/html5-tree/content-editable.html	html5-tree-content-editable	kept	chromium 2/2 firefox 2/2
+mathml/relations/html5-tree/css-inline-style-interface.html	html5-tree-css-inline-style-interface	kept	chromium 33/33 firefox 33/33
+mathml/relations/html5-tree/display-1.html	html5-tree-display-1	kept	chromium 11/11 firefox 11/11
+mathml/relations/html5-tree/dynamic-childlist-001.html	html5-tree-dynamic-childlist-001	kept	chromium 44/44 firefox 41/44
+mathml/relations/html5-tree/dynamic-childlist-002.html	-	dropped	more than 600 elements
+mathml/relations/html5-tree/dynamic-href-002.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/focus-blur-001.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/href-click-003.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/href-click-004.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/href-navigation.html	-	dropped	firefox: no harness
+mathml/relations/html5-tree/href-target-base.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/html-or-svg-or-mathml-element-interfaces.html	html5-tree-html-or-svg-or-mathml-element-interfaces	kept	chromium 4/5 firefox 5/5
+mathml/relations/html5-tree/integration-point-4.html	html5-tree-integration-point-4	kept	chromium 2/2 firefox 2/2
+mathml/relations/html5-tree/integration-point-5.html	html5-tree-integration-point-5	kept	chromium 2/2 firefox 2/2
+mathml/relations/html5-tree/math-global-event-handlers.html	html5-tree-math-global-event-handlers	kept	chromium 0/0 firefox 0/0
+mathml/relations/html5-tree/style-src-attr-meta.html	html5-tree-style-src-attr-meta	kept	chromium 288/288 firefox 288/288
+mathml/relations/html5-tree/style-src-elem-meta.html	html5-tree-style-src-elem-meta	kept	chromium 320/320 firefox 320/320
+mathml/relations/html5-tree/tabindex-001.html	-	dropped	the browsers leave different documents: chromium 'pt:alert(\'fail\')" id="el-link" tabindex="9999999999"></seman', firefox 'pt:alert(\'fail\')" id="el-link"></semantics>\n        </math>\n'
+mathml/relations/html5-tree/tabindex-002.html	-	dropped	needs testdriver.js
+mathml/relations/html5-tree/tabindex-003.html	html5-tree-tabindex-003	kept	chromium 218/224 firefox 224/224
+mathml/relations/html5-tree/tabindex-focus-001.html	html5-tree-tabindex-focus-001	kept	chromium 0/1 firefox 0/1
+mathml/relations/html5-tree/unique-identifier-2.html	html5-tree-unique-identifier-2	kept	chromium 1/1 firefox 1/1
+mathml/relations/text-and-math/basic-mathematical-alphanumeric-symbols-with-default-font.html	text-and-math-basic-mathematical-alphanumeric-symbols-with-default-font	kept	chromium 0/3 firefox 0/3

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/mpadded-rendering-from-in-flow.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>mpadded rendering from in-flow children</title>
+
+    <meta name="assert" content="Verify rendering of mpadded is only affected by in-flow children.">
+    <style>
+      .oof1 {
+          position: absolute;
+      }
+      .oof2 {
+          position: fixed;
+      }
+      .nobox {
+          display: none;
+      }
+    </style>
+
+
+
+
+  </head>
+  <body id="c1">
+    <div id="log"></div>
+    <div id="c2">
+      <math id="mpadded">
+        <mpadded depth="2em" height="1em" id="c3" lspace="3em" style="background: lightblue" voffset="-1em" width="8em">
+          <mspace class="oof1" id="c4" width="32px"></mspace>
+          <mspace class="oof2" id="c5" width="16px"></mspace>
+          <mspace class="nobox" id="c6" width="8px"></mspace>
+          <mspace height="8px" id="c7" style="background: lightgreen" width="64px"></mspace>
+          <mspace class="oof1" id="c8" width="32px"></mspace>
+          <mspace class="oof2" id="c9" width="16px"></mspace>
+          <mspace class="nobox" id="c10" width="8px"></mspace>
+        </mpadded>
+
+        <mpadded depth="2em" height="1em" id="c11" lspace="3em" style="background: lightblue" voffset="-1em" width="8em">
+          <mspace height="8px" id="c12" style="background: lightgreen" width="64px"></mspace>
+        </mpadded>
+      </math>
+    </div>
+
+
+</body></html>

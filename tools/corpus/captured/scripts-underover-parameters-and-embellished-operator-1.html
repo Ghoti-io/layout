@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/underover-parameters-and-embellished-operator-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Underscripts and Overscripts parameters (embellished operators)</title>
+
+<meta name="assert" content="Elements munder, mover, munderover (with an embelished operator base) correctly use the limit parameters from the MATH table.">
+
+
+
+
+<style>
+  math, mspace, mo {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: lowerlimitbaselinedropmin3000;
+    src: url("/fonts/math/limits-lowerlimitbaselinedropmin3000.woff");
+  }
+  @font-face {
+    font-family: lowerlimitgapmin11000;
+    src: url("/fonts/math/limits-lowerlimitgapmin11000.woff");
+  }
+  @font-face {
+    font-family: upperlimitbaselinerisemin5000;
+    src: url("/fonts/math/limits-upperlimitbaselinerisemin5000.woff");
+  }
+  @font-face {
+    font-family: upperlimitgapmin7000;
+    src: url("/fonts/math/limits-upperlimitgapmin7000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+    <p id="c2">
+      <math id="c3" style="font-family: lowerlimitbaselinedropmin3000;">
+        <mspace height="1em" id="ref0001" style="background: green" width="3em"></mspace>
+        <munder id="c4">
+          <mrow id="c5"><mrow id="c6"><mo id="c7" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace depth="1em" id="under00011" style="background: blue" width="3em"></mspace>
+        </munder>
+        <munderover id="c8">
+          <mrow id="c9"><mrow id="c10"><mo id="c11" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace depth="1em" id="under00012" style="background: blue" width="3em"></mspace>
+          <mspace height="1em" id="c12" style="background: black" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c13">
+    <p id="c14">
+      <math id="c15" style="font-family: lowerlimitgapmin11000;">
+        <mspace height="1em" id="ref0002" style="background: green" width="3em"></mspace>
+        <munder id="c16">
+          <mrow id="c17"><mrow id="c18"><mo id="c19" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace depth="1em" id="under00021" style="background: blue" width="3em"></mspace>
+        </munder>
+        <munderover id="c20">
+          <mrow id="c21"><mrow id="c22"><mo id="c23" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace depth="1em" id="under00022" style="background: blue" width="3em"></mspace>
+          <mspace height="1em" id="c24" style="background: black" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c25">
+    <p id="c26">
+      <math id="c27" style="font-family: upperlimitbaselinerisemin5000;">
+        <mspace height="1em" id="ref0003" style="background: green" width="3em"></mspace>
+        <mover id="c28">
+          <mrow id="c29"><mrow id="c30"><mo id="c31" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace height="1em" id="over00031" style="background: blue" width="3em"></mspace>
+        </mover>
+        <munderover id="c32">
+          <mrow id="c33"><mrow id="c34"><mo id="c35" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace height="1em" id="c36" style="background: black" width="3em"></mspace>
+          <mspace height="1em" id="over00032" style="background: blue" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c37">
+    <p id="c38">
+      <math id="c39" style="font-family: upperlimitgapmin7000;">
+        <mspace height="1em" id="ref0004" style="background: green" width="3em"></mspace>
+        <mover id="c40">
+          <mrow id="c41"><mrow id="c42"><mo id="c43" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace depth="1em" id="over00041" style="background: blue" width="3em"></mspace>
+        </mover>
+        <munderover id="c44">
+          <mrow id="c45"><mrow id="c46"><mo id="c47" movablelimits="false">∑</mo></mrow></mrow>
+          <mspace height="1em" id="c48" style="background: black" width="3em"></mspace>
+          <mspace depth="1em" id="over00042" style="background: blue" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+
+
+</body></html>

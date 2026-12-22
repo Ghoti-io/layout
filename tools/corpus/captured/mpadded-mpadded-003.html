@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/mpadded-003.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>mpadded</title>
+
+<meta name="assert" content="Verify metrics of mpadded element with voffset and lspace">
+
+
+
+<style>
+div.shrink-wrap {
+  background: yellow;
+  display: inline-block;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div id="static_tests">
+    <span id="baseline" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c2">
+      <mpadded id="c3" lspace="5px" style="background: black"><mspace depth="15px" height="20px" id="c4" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c5" lspace="-5px" style="background: black"><mspace depth="15px" height="20px" id="c6" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c7" lspace="5%" style="background: black"><mspace depth="15px" height="20px" id="c8" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c9" lspace="-5%" style="background: black"><mspace depth="15px" height="20px" id="c10" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c11" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c12" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c13" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c14" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c15" style="background: black" voffset="10%"><mspace depth="15px" height="20px" id="c16" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c17" style="background: black" voffset="-10%"><mspace depth="15px" height="20px" id="c18" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c19" lspace="5px" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c20" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c21" lspace="5px" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c22" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+    </math>
+  </div>
+  <div id="static_tests_rtl">
+    <math dir="rtl" id="c23">
+      <mpadded id="c24" lspace="5px" style="background: black"><mspace depth="15px" height="20px" id="c25" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c26" lspace="-5px" style="background: black"><mspace depth="15px" height="20px" id="c27" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c28" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c29" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c30" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c31" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c32" lspace="5px" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c33" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c34" lspace="5px" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c35" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+    </math>
+  </div>
+  <div id="dynamic_tests">
+    <math id="c36">
+      <mpadded id="c37" lspace="5px" style="background: black"><mspace depth="15px" height="20px" id="c38" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c39" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c40" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c41" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c42" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c43" lspace="5px" style="background: black"><mspace depth="15px" height="20px" id="c44" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c45" lspace="15px" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c46" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      <mpadded id="c47" lspace="5px" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c48" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+    </math>
+  </div>
+  <div id="c49">
+    <div class="shrink-wrap" id="c50">
+      <math id="c51">
+        <mpadded id="c52" lspace="5px" style="background: black"><mspace depth="15px" height="20px" id="c53" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+    <div class="shrink-wrap" id="c54">
+      <math id="c55">
+        <mpadded id="c56" lspace="-5px" style="background: black"><mspace depth="15px" height="20px" id="c57" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+    <div class="shrink-wrap" id="c58">
+      <math id="c59">
+        <mpadded id="c60" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c61" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+    <div class="shrink-wrap" id="c62">
+      <math id="c63">
+        <mpadded id="c64" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c65" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+    <div class="shrink-wrap" id="c66">
+      <math id="c67">
+        <mpadded id="c68" lspace="5px" style="background: black" voffset="10px"><mspace depth="15px" height="20px" id="c69" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+    <div class="shrink-wrap" id="c70">
+      <math id="c71">
+        <mpadded id="c72" lspace="5px" style="background: black" voffset="-10px"><mspace depth="15px" height="20px" id="c73" style="background: green; opacity: .5" width="10px"></mspace></mpadded>
+      </math>
+    </div>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Subscripts and Superscripts metrics</title>
+
+<meta name="assert" content="Basic metrics for the mmultiscript element.">
+
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<style>
+  math, mspace {
+      font: 25px/1 Ahem, math;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace depth="0px" height="2px" id="baseline" style="background: blue" width="30px"></mspace>
+      <mmultiscripts id="msub" style="background: green">
+        <mspace depth="15px" height="15px" id="msubBase" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="msubSub" style="background: black" width="10px"></mspace>
+        <none id="c4"></none>
+      </mmultiscripts>
+      <mmultiscripts id="msup" style="background: green">
+        <mspace depth="15px" height="15px" id="msupBase" style="background: black" width="30px"></mspace>
+        <none id="c5"></none>
+        <mspace depth="5px" height="5px" id="msupSup" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="msubsup" style="background: green">
+        <mspace depth="15px" height="15px" id="msubsupBase" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="msubsupSub" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="msubsupSup" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="premsub" style="background: green">
+        <mspace depth="15px" height="15px" id="premsubBase" style="background: black" width="30px"></mspace>
+        <mprescripts id="c6"></mprescripts>
+        <mspace depth="5px" height="5px" id="premsubSub" style="background: black" width="10px"></mspace>
+        <none id="c7"></none>
+      </mmultiscripts>
+      <mmultiscripts id="premsup" style="background: green">
+        <mspace depth="15px" height="15px" id="premsupBase" style="background: black" width="30px"></mspace>
+        <mprescripts id="c8"></mprescripts>
+        <none id="c9"></none>
+        <mspace depth="5px" height="5px" id="premsupSup" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="premsubsup" style="background: green">
+        <mspace depth="15px" height="15px" id="premsubsupBase" style="background: black" width="30px"></mspace>
+        <mprescripts id="c10"></mprescripts>
+        <mspace depth="5px" height="5px" id="premsubsupSub" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="premsubsupSup" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

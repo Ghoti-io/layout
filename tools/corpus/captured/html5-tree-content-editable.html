@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/content-editable.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #html-and-svg">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>MathML inside content-editable</title>
+
+<meta name="assert" content="Verify that putting MathML inside a content-editable div shouldn't affect its layout.">
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div contenteditable="true" id="c2">
+    This is
+    <math id="c3">
+      <mfrac id="mfrac">
+        <mspace height="40px" id="c4" style="background: cyan" width="30px"></mspace>
+        <mspace height="60px" id="c5" style="background: yellow" width="50px"></mspace>
+      </mfrac>
+    </math>
+    a content editable div
+  </div>
+
+
+</body></html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/inferred-mrow-stretchy.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #horizontally-group-sub-expressions-mrow; mathml-core #radicals-msqrt-mroot; mathml-core #style-change-mstyle; mathml-core #error-message-merror; mathml-core #making-sub-expressions-invisible-mphantom; mathml-core #the-top-level-math-element; chapter3.html #presm.menclose; mathml-core #adjust-space-around-content-mpadded; mathml-core #operator-fence-separator-or-accent-mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Stretchy in inferred mrows</title>
+
+
+
+
+
+
+
+
+
+<meta name="assert" content="Operators can stretch inside mrow-like elements.">
+
+
+
+
+<style>
+  mo {
+    font-size: 10px;
+    font-family: axisheight5000-verticalarrow14000;
+  }
+  @font-face {
+    font-family: axisheight5000-verticalarrow14000;
+    src: url("/fonts/math/axisheight5000-verticalarrow14000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+<!-- mo operators below should stretch to cover the height of the mspace
+     sibling. The mn element ensures its parent is not an embellished operator,
+     so that this test really verifies the stretching is performed during the
+     layout of the parent and not as part of the stretching of an embellished
+     operator during the layout of the <math> ancestor. -->
+    <math id="c3"><mrow id="c4"><mo id="moMrow">↨</mo><mspace height="100px" id="c5" style="background: blue" width="1px"></mspace><mn id="c6"></mn></mrow></math>
+    <math id="c7"><msqrt id="c8"><mo id="moSqrt">↨</mo><mspace height="100px" id="c9" style="background: magenta" width="1px"></mspace><mn id="c10"></mn></msqrt></math>
+    <math id="c11"><mstyle id="c12"><mo id="moStyle">↨</mo><mspace height="100px" id="c13" style="background: magenta" width="1px"></mspace><mn id="c14"></mn></mstyle></math>
+    <math id="c15"><merror id="c16"><mo id="moError">↨</mo><mspace height="100px" id="c17" style="background: magenta" width="1px"></mspace><mn id="c18"></mn></merror></math>
+    <math id="c19"><mphantom id="c20"><mo id="moPhantom" style="visibilty: visible;">↨</mo><mspace height="100px" id="c21" style="background: magenta" width="1px"></mspace><mn id="c22"></mn></mphantom></math>
+    <math id="c23"><mo id="moMath">↨</mo><mspace height="100px" id="c24" style="background: magenta" width="1px"></mspace><mn id="c25"></mn></math>
+    <!-- menclose is treated as <unknown> in MathML Core -->
+    <math id="c26"><menclose id="c27" notation="box"><mo id="moMenclose">↨</mo><mspace height="100px" id="c28" style="background: magenta" width="1px"></mspace><mn id="c29"></mn></menclose></math>
+    <math id="c30"><mpadded id="c31" lspace="10px"><mo id="moMpadded">↨</mo><mspace height="100px" id="c32" style="background: magenta" width="1px"></mspace><mn id="c33"></mn></mpadded></math>
+    <math id="c34"><unknown id="c35"><mo id="moUnknown">↨</mo><mspace height="100px" id="c36" style="background: magenta" width="1px"></mspace><mn id="c37"></mn></unknown></math>
+    <math id="c38"><mtable id="c39"><mtr id="c40"><mtd id="c41"><mo id="moMtd">↨</mo><mspace height="100px" id="c42" style="background: magenta" width="1px"></mspace><mn id="c43"></mn></mtd></mtr></mtable></math>
+    <math id="c44"><none id="c45"><mo id="moNone">↨</mo><mspace height="100px" id="c46" style="background: magenta" width="1px"></mspace><mn id="c47"></mn></none></math>
+    <math id="c48"><mprescripts id="c49"><mo id="moMprescripts">↨</mo><mspace height="100px" id="c50" style="background: magenta" width="1px"></mspace><mn id="c51"></mn></mprescripts></math>
+    <math id="c52"><mfenced id="c53"><mo id="moMfenced">↨</mo><mspace height="100px" id="c54" style="background: magenta" width="1px"></mspace><mn id="c55"></mn></mfenced></math>
+    <math id="c56"><a id="c57"><mo id="moA">↨</mo><mspace height="100px" id="c58" style="background: magenta" width="1px"></mspace><mn id="c59"></mn></a></math>
+  </p>
+
+
+</body></html>

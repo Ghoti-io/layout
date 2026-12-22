@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/padding-border-margin/padding-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #layout-algorithms">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>padding</title>
+
+<meta name="assert" content="Verify that padding is taken into account.">
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <mrow id="mrow-padding" style="padding-left: 20px;
+                     padding-right: 30px;
+                     padding-top: 40px;
+                     padding-bottom: 50px;">
+          <mspace height="50px" id="c5" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+  <p id="c6">
+    <math dir="rtl" id="c7">
+      <mrow id="c8">
+        <mrow id="mrow-padding-rtl" style="padding-left: 20px;
+                     padding-right: 30px;
+                     padding-top: 40px;
+                     padding-bottom: 50px;">
+          <mspace height="50px" id="c9" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+  <p id="c10">
+    <math id="c11">
+      <mrow id="c12">
+        <mrow id="mrow-padding-shorthand" style="padding: 20px;">
+          <mspace height="50px" id="c13" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+  <p id="c14">
+    <math id="c15">
+      <mrow id="c16">
+        <mrow id="mrow-padding-logical" style="padding-inline-start: 20px;
+                     padding-inline-end: 30px;
+                     padding-block-start: 40px;
+                     padding-block-end: 50px;">
+          <mspace height="50px" id="c17" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+  <p id="c18">
+    <math dir="rtl" id="c19">
+      <mrow id="c20">
+        <mrow id="mrow-padding-logical-rtl" style="padding-inline-start: 20px;
+                     padding-inline-end: 30px;
+                     padding-block-start: 40px;
+                     padding-block-end: 50px;">
+          <mspace height="50px" id="c21" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+  <p id="c22">
+    <math id="c23">
+      <mrow id="c24">
+        <mrow id="mrow-padding-logical-shorthand" style="padding-inline: 20px;
+                     padding-block: 30px;">
+          <mspace height="50px" id="c25" width="50px"></mspace>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

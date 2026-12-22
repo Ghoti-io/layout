@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/space-like-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #definition-of-space-like-elements; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Space-like elements</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Verify definition of space-like elements">
+
+
+
+<style>
+  /* Default spacing of operator 'X' is 0.2777777777777778em so quite different
+     from the measured/specified 0em and 1em. */
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+  mn {
+      color: black;
+  }
+  mo {
+      color: yellow;
+  }
+  .testedElement, .testedElement * {
+      color: blue !important;
+      background: blue !important;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mn id="c4">X</mn>
+      <mrow id="c5">
+        <!-- mtext is space-like. -->
+        <mtext class="testedElement" id="mtext">X</mtext>
+        <mo id="c6" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c7">X</mn>
+    </math>
+  </p>
+  <p id="c8">
+    <math id="c9">
+      <mn id="c10">X</mn>
+      <mrow id="c11">
+        <!-- mspace is space-like. -->
+        <mspace class="testedElement" height="10px" id="mspace" width="25px"></mspace>
+        <mo id="c12" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c13">X</mn>
+    </math>
+  </p>
+  <p id="c14">
+    <math id="c15">
+      <mn id="c16">X</mn>
+      <mrow id="c17">
+        <!-- mrow is space-like when it contains only space-like elements. -->
+        <mrow class="testedElement" id="mrow1">
+          <mtext id="c18">X</mtext>
+          <mspace height="10px" id="c19" width="25px"></mspace>
+        </mrow>
+        <mo id="c20" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c21">X</mn>
+    </math>
+  </p>
+  <p id="c22">
+    <math id="c23">
+      <mn id="c24">X</mn>
+      <mrow id="c25">
+        <!-- mrow is not space-like when it contains a non space-like element
+             such as "mn". -->
+        <mrow class="testedElement" id="mrow2">
+          <mn id="c26">X</mn>
+          <mspace height="10px" id="c27" width="25px"></mspace>
+        </mrow>
+        <mo id="c28" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c29">X</mn>
+    </math>
+  </p>
+  <p id="c30">
+    <math id="c31">
+      <mn id="c32">X</mn>
+      <mrow id="c33">
+        <!-- mstyle is space-like when it contains only space-like elements. -->
+        <mstyle class="testedElement" id="mstyle1">
+          <mtext id="c34">X</mtext>
+          <mspace height="10px" id="c35" width="25px"></mspace>
+        </mstyle>
+        <mo id="c36" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c37">X</mn>
+    </math>
+  </p>
+  <p id="c38">
+    <math id="c39">
+      <mn id="c40">X</mn>
+      <mrow id="c41">
+        <!-- mstyle is not space-like when it contains a non space-like element
+             such as "mn". -->
+        <mstyle class="testedElement" id="mstyle2">
+          <mn id="c42">X</mn>
+          <mspace height="10px" id="c43" width="25px"></mspace>
+        </mstyle>
+        <mo id="c44" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c45">X</mn>
+    </math>
+  </p>
+  <p id="c46">
+    <math id="c47">
+      <mn id="c48">X</mn>
+      <mrow id="c49">
+        <!-- mphantom is space-like when it contains only space-like elements.
+          -->
+        <mphantom class="testedElement" id="mphantom1">
+          <mtext id="c50">X</mtext>
+          <mspace height="10px" id="c51" width="25px"></mspace>
+        </mphantom>
+        <mo id="c52" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c53">X</mn>
+    </math>
+  </p>
+  <p id="c54">
+    <math id="c55">
+      <mn id="c56">X</mn>
+      <mrow id="c57">
+        <!-- mphantom is not space-like when it contains a non space-like
+             element such as "mn". -->
+        <mphantom class="testedElement" id="mphantom2">
+          <mn id="c58">X</mn>
+          <mspace height="10px" id="c59" width="25px"></mspace>
+        </mphantom>
+        <mo id="c60" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c61">X</mn>
+    </math>
+  </p>
+  <p id="c62">
+    <math id="c63">
+      <mn id="c64">X</mn>
+      <mrow id="c65">
+        <!-- mpadded is space-like when it contains only space-like elements. -->
+        <mpadded class="testedElement" id="mpadded1">
+          <mtext id="c66">X</mtext>
+          <mspace height="10px" id="c67" width="25px"></mspace>
+        </mpadded>
+        <mo id="c68" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c69">X</mn>
+    </math>
+  </p>
+  <p id="c70">
+    <math id="c71">
+      <mn id="c72">X</mn>
+      <mrow id="c73">
+        <!-- mpadded is not space-like when it contains a non space-like element
+             such as "mn". -->
+        <mpadded class="testedElement" id="mpadded2">
+          <mn id="c74">X</mn>
+          <mspace height="10px" id="c75" width="25px"></mspace>
+        </mpadded>
+        <mo id="c76" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c77">X</mn>
+    </math>
+  </p>
+  <p id="c78">
+    <math id="c79">
+      <mn id="c80">X</mn>
+      <mrow id="c81">
+        <!-- merror is space-like when it contains only space-like elements. -->
+        <merror class="testedElement" id="merror1">
+          <mtext id="c82">X</mtext>
+          <mspace height="10px" id="c83" width="25px"></mspace>
+        </merror>
+        <mo id="c84" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c85">X</mn>
+    </math>
+  </p>
+  <p id="c86">
+    <math id="c87">
+      <mn id="c88">X</mn>
+      <mrow id="c89">
+        <!-- merror is not space-like when it contains a non space-like element
+             such as "mn". -->
+        <merror class="testedElement" id="merror2">
+          <mn id="c90">X</mn>
+          <mspace height="10px" id="c91" width="25px"></mspace>
+        </merror>
+        <mo id="c92" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c93">X</mn>
+    </math>
+  </p>
+  <p id="c94">
+    <math id="c95">
+      <mn id="c96">X</mn>
+      <mrow id="c97">
+        <!-- menclose is space-like when it contains only space-like
+             elements. -->
+        <menclose class="testedElement" id="menclose1">
+          <mtext id="c98">X</mtext>
+          <mspace height="10px" id="c99" width="25px"></mspace>
+        </menclose>
+        <mo id="c100" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c101">X</mn>
+    </math>
+  </p>
+  <p id="c102">
+    <math id="c103">
+      <mn id="c104">X</mn>
+      <mrow id="c105">
+        <!-- menclose is not space-like when it contains a non space-like
+             element such as "mn". -->
+        <menclose class="testedElement" id="menclose2">
+          <mn id="c106">X</mn>
+          <mspace height="10px" id="c107" width="25px"></mspace>
+        </menclose>
+        <mo id="c108" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c109">X</mn>
+    </math>
+  </p>
+
+
+</body></html>

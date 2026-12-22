@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/fractions/frac-parameters-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #fractions-mfrac">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Stack parameters</title>
+
+<meta name="assert" content="Element mfrac correctly uses the stack parameters from the MATH table.">
+
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: bottomdisplaystyleshiftdown5000-axisheight1000;
+    src: url("/fonts/math/stack-bottomdisplaystyleshiftdown5000-axisheight1000.woff");
+  }
+  @font-face {
+    font-family: bottomshiftdown6000-axisheight1000;
+    src: url("/fonts/math/stack-bottomshiftdown6000-axisheight1000.woff");
+  }
+  @font-face {
+    font-family: displaystylegapmin4000;
+    src: url("/fonts/math/stack-displaystylegapmin4000.woff");
+  }
+  @font-face {
+    font-family: gapmin8000;
+    src: url("/fonts/math/stack-gapmin8000.woff");
+  }
+  @font-face {
+    font-family: topdisplaystyleshiftup3000-axisheight1000;
+    src: url("/fonts/math/stack-topdisplaystyleshiftup3000-axisheight1000.woff");
+  }
+  @font-face {
+    font-family: topshiftup9000-axisheight1000;
+    src: url("/fonts/math/stack-topshiftup9000-axisheight1000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math display="block" id="c3" style="font-family: bottomdisplaystyleshiftdown5000-axisheight1000;">
+      <mspace height="1em" id="ref0002" style="background: green" width="3em"></mspace>
+      <mfrac id="c4" linethickness="0px">
+        <mspace id="c5" width="3em"></mspace>
+        <mspace depth="1em" id="den0002" style="background: blue" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c6">
+  <p id="c7">
+    <math displaystyle="true" id="c8" style="font-family: bottomdisplaystyleshiftdown5000-axisheight1000;">
+      <mspace height="1em" id="ref0002b" style="background: green" width="3em"></mspace>
+      <mfrac id="c9" linethickness="0px">
+        <mspace id="c10" width="3em"></mspace>
+        <mspace depth="1em" id="den0002b" style="background: blue" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c11">
+  <p id="c12">
+    <math id="c13" style="font-family: bottomdisplaystyleshiftdown5000-axisheight1000;">
+      <mspace height="1em" id="ref0002c" style="background: green" width="3em"></mspace>
+      <mfrac displaystyle="true" id="c14" linethickness="0px">
+        <mspace id="c15" width="3em"></mspace>
+        <mspace depth="1em" id="den0002c" style="background: blue" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c16">
+  <p id="c17">
+    <math id="c18" style="font-family: bottomshiftdown6000-axisheight1000;">
+      <mspace height="1em" id="ref0003" style="background: green" width="3em"></mspace>
+      <mfrac id="c19" linethickness="0px">
+        <mspace id="c20" width="3em"></mspace>
+        <mspace depth="1em" id="den0003" style="background: blue" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c21">
+  <p id="c22">
+    <math display="block" id="c23" style="font-family: displaystylegapmin4000;">
+      <mfrac id="c24" linethickness="0px">
+        <mspace height="1em" id="num0004" style="background: blue" width="3em"></mspace>
+        <mspace depth="1em" id="den0004" style="background: green" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c25">
+  <p id="c26">
+    <math displaystyle="true" id="c27" style="font-family: displaystylegapmin4000;">
+      <mfrac id="c28" linethickness="0px">
+        <mspace height="1em" id="num0004b" style="background: blue" width="3em"></mspace>
+        <mspace depth="1em" id="den0004b" style="background: green" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c29">
+  <p id="c30">
+    <math id="c31" style="font-family: displaystylegapmin4000;">
+      <mfrac displaystyle="true" id="c32" linethickness="0px">
+        <mspace height="1em" id="num0004c" style="background: blue" width="3em"></mspace>
+        <mspace depth="1em" id="den0004c" style="background: green" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c33">
+  <p id="c34">
+    <math id="c35" style="font-family: gapmin8000;">
+      <mfrac id="c36" linethickness="0px">
+        <mspace height="1em" id="num0005" style="background: blue" width="3em"></mspace>
+        <mspace depth="1em" id="den0005" style="background: green" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c37">
+  <p id="c38">
+    <math display="block" id="c39" style="font-family: topdisplaystyleshiftup3000-axisheight1000;">
+      <mspace depth="1em" id="ref0006" style="background: green" width="3em"></mspace>
+      <mfrac id="c40" linethickness="0px">
+        <mspace height="1em" id="num0006" style="background: blue" width="3em"></mspace>
+        <mspace id="c41" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c42">
+  <p id="c43">
+    <math displaystyle="true" id="c44" style="font-family: topdisplaystyleshiftup3000-axisheight1000;">
+      <mspace depth="1em" id="ref0006b" style="background: green" width="3em"></mspace>
+      <mfrac id="c45" linethickness="0px">
+        <mspace height="1em" id="num0006b" style="background: blue" width="3em"></mspace>
+        <mspace id="c46" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c47">
+  <p id="c48">
+    <math id="c49" style="font-family: topdisplaystyleshiftup3000-axisheight1000;">
+      <mspace depth="1em" id="ref0006c" style="background: green" width="3em"></mspace>
+      <mfrac displaystyle="true" id="c50" linethickness="0px">
+        <mspace height="1em" id="num0006c" style="background: blue" width="3em"></mspace>
+        <mspace id="c51" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c52">
+  <p id="c53">
+    <math id="c54" style="font-family: topshiftup9000-axisheight1000;">
+      <mspace depth="1em" id="ref0007" style="background: green" width="3em"></mspace>
+      <mfrac id="c55" linethickness="0px">
+        <mspace height="1em" id="num0007" style="background: blue" width="3em"></mspace>
+        <mspace id="c56" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c57">
+  <p id="c58">
+    <math displaystyle="true" id="c59" style="font-family: topshiftup9000-axisheight1000;">
+      <mspace depth="1em" id="ref0007b" style="background: green" width="3em"></mspace>
+      <mfrac displaystyle="false" id="c60" linethickness="0px">
+        <mspace height="1em" id="num0007b" style="background: blue" width="3em"></mspace>
+        <mspace id="c61" width="3em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+
+
+</body></html>

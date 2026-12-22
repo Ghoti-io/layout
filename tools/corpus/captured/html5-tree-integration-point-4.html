@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/integration-point-4.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #html-and-svg">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>MathML inside foreignObject</title>
+
+<meta name="assert" content="Verify that MathML can be used inside a foreignObject element.">
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <svg height="400px" id="c2" width="400px">
+    <g id="c3" transform="rotate(90, 200, 200) scale(2)">
+      <foreignObject height="400px" id="c4" requiredExtensions="http://www.w3.org/1998/Math/MathML" width="400px">
+        <math id="c5">
+          <mfrac id="mfrac">
+            <mspace height="40px" id="c6" style="background: cyan" width="30px"></mspace>
+            <mspace height="60px" id="c7" style="background: yellow" width="50px"></mspace>
+          </mfrac>
+        </math>
+      </foreignObject>
+    </g>
+  </svg>
+
+
+</body></html>

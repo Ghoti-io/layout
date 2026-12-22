@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/lengths-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #css-styling; mathml-core #types-for-mathml-attribute-values; mathml-core #legacy-mathml-style-attributes; mathml-core #space-mspace; css-values-4 #relative-lengths">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
+<title>MathML lengths</title>
+
+
+
+
+
+<meta name="assert" content="Verify various cases of the MathML length syntax.">
+
+
+
+
+<style>
+  @font-face {
+    font-family: TestFont;
+    src: url("/fonts/math/css-units.woff");
+  }
+  math {
+    font-family: TestFont;
+    font-size: 10px;
+  }
+  /* For rlh. */
+  html {
+    line-height: 17px;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace id="unitCm" width="2.54cm"></mspace>
+      <mspace id="unitEm" width="12em"></mspace>
+      <mspace id="unitEx" width="100ex"></mspace>
+      <mspace id="unitIn" width="3in"></mspace>
+      <mspace id="unitMm" width="152.4mm"></mspace>
+      <mspace id="unitPc" width="6pc"></mspace>
+      <mstyle id="c4" mathsize="200%"><mspace id="unitPercentage" width="3em"></mspace></mstyle>
+      <mspace id="unitPt" width="72pt"></mspace>
+      <mspace id="unitPx" width="123px"></mspace>
+      <mspace id="unitQ" width="203.2q"></mspace>
+      <mspace id="unitCh" width="10ch"></mspace>
+      <mspace id="unitCap" width="14ch"></mspace>
+      <mspace id="unitIc" width="9ic"></mspace>
+      <mspace id="unitVw" width="35vw"></mspace>
+      <mspace id="unitVh" width="54vh"></mspace>
+      <mspace id="unitVi" width="11vi"></mspace>
+      <mspace id="unitVb" width="4vb"></mspace>
+      <mspace id="unitVmin" width="27vmin"></mspace>
+      <mspace id="unitVmax" width="34vmax"></mspace>
+      <mspace id="unitRem" style="font-size: 3px;" width="8rem"></mspace>
+      <mspace id="unitLh" style="line-height: 12px;" width="5lh"></mspace>
+      <mspace id="unitRlh" style="line-height: 12px;" width="6rlh"></mspace>
+      <mstyle id="c5" mathsize="5"><mspace id="unitNone" width="3em"></mspace></mstyle>
+    </math>
+  </p>
+  <p id="c6">
+    <math id="c7">
+      <mspace id="spaceCm" width="
+
+
+
+2.54cm
+
+
+
+"></mspace>
+      <mspace id="spaceEm" width="
+
+
+
+12em
+
+
+
+"></mspace>
+      <mspace id="spaceEx" width="
+
+
+
+100ex
+
+
+
+"></mspace>
+      <mspace id="spaceIn" width="
+
+
+
+3in
+
+
+
+"></mspace>
+      <mspace id="spaceMm" width="
+
+
+
+152.4mm
+
+
+
+"></mspace>
+      <mspace id="spacePc" width="
+
+
+
+6pc
+
+
+
+"></mspace>
+      <mstyle id="c8" mathsize="200%"><mspace id="spacePercentage" width="
+
+
+
+3em
+
+
+
+"></mspace></mstyle>
+      <mspace id="spacePt" width="
+
+
+
+72pt
+
+
+
+"></mspace>
+      <mspace id="spacePx" width="
+
+
+
+123px
+
+
+
+"></mspace>
+      <mspace id="spaceQ" width="
+
+
+
+203.2q
+
+
+
+"></mspace>
+      <mspace id="spaceCh" width="
+
+
+
+10ch
+
+
+
+"></mspace>
+      <mspace id="spaceCap" width="
+
+
+
+14ch
+
+
+
+"></mspace>
+      <mspace id="spaceIc" width="
+
+
+
+9ic
+
+
+
+"></mspace>
+      <mspace id="spaceVw" width="
+
+
+
+35vw
+
+
+
+"></mspace>
+      <mspace id="spaceVh" width="
+
+
+
+54vh
+
+
+
+"></mspace>
+      <mspace id="spaceVi" width="
+
+
+
+11vi
+
+
+
+"></mspace>
+      <mspace id="spaceVb" width="
+
+
+
+4vb
+
+
+
+"></mspace>
+      <mspace id="spaceVmin" width="
+
+
+
+27vmin
+
+
+
+"></mspace>
+      <mspace id="spaceVmax" width="
+
+
+
+34vmax
+
+
+
+"></mspace>
+      <mspace id="spaceRem" style="font-size: 3px;" width="
+
+
+
+8rem
+
+
+
+"></mspace>
+      <mspace id="spaceLh" style="line-height: 12px;" width="
+
+
+
+5lh
+
+
+
+"></mspace>
+      <mspace id="spaceRlh" style="line-height: 12px;" width="
+
+
+
+6rlh
+
+
+
+"></mspace>
+    </math>
+  </p>
+  <p id="c9">
+    <math id="c10">
+      <mspace id="n0" width="0em"></mspace>
+      <mspace id="n1" width="9em"></mspace>
+      <mspace id="n2" width=".8em"></mspace>
+      <mspace id="n3" width="7.em"></mspace>
+      <mspace id="n4" width="65em"></mspace>
+      <mspace id="n5" width="432em"></mspace>
+      <mspace id="n6" width=".10em"></mspace>
+      <mspace id="n7" width=".789em"></mspace>
+      <mspace id="n8" width="6.5em"></mspace>
+      <mspace id="n9" width="43.21em"></mspace>
+      <mspace id="n10" width="012.345em"></mspace>
+    </math>
+  </p>
+  <p id="c11">
+    <math id="c12">
+      <mspace id="ref"></mspace>
+      <mpadded id="c13" voffset="-0em"><mspace id="N0"></mspace></mpadded>
+      <mpadded id="c14" voffset="-9em"><mspace id="N1"></mspace></mpadded>
+      <mpadded id="c15" voffset="-.8em"><mspace id="N2"></mspace></mpadded>
+      <mpadded id="c16" voffset="-7.em"><mspace id="N3"></mspace></mpadded>
+      <mpadded id="c17" voffset="-65em"><mspace id="N4"></mspace></mpadded>
+      <mpadded id="c18" voffset="-432em"><mspace id="N5"></mspace></mpadded>
+      <mpadded id="c19" voffset="-.10em"><mspace id="N6"></mspace></mpadded>
+      <mpadded id="c20" voffset="-.789em"><mspace id="N7"></mspace></mpadded>
+      <mpadded id="c21" voffset="-6.5em"><mspace id="N8"></mspace></mpadded>
+      <mpadded id="c22" voffset="-43.21em"><mspace id="N9"></mspace></mpadded>
+      <mpadded id="c23" voffset="-012.345em"><mspace id="N10"></mspace></mpadded>
+    </math>
+  </p>
+  <p id="c24">
+    <math id="c25">
+      <mrow id="veryverythinmathspace">
+        <mspace id="c26" width="1em"></mspace>
+        <mspace id="c27" width="veryverythinmathspace"></mspace>
+        <mspace id="c28"></mspace>
+      </mrow>
+      <mrow id="verythinmathspace">
+        <mspace id="c29" width="1em"></mspace>
+        <mspace id="c30" width="verythinmathspace"></mspace>
+        <mspace id="c31"></mspace>
+      </mrow>
+      <mrow id="thinmathspace">
+        <mspace id="c32" width="1em"></mspace>
+        <mspace id="c33" width="thinmathspace"></mspace>
+        <mspace id="c34"></mspace>
+      </mrow>
+      <mrow id="mediummathspace">
+        <mspace id="c35" width="1em"></mspace>
+        <mspace id="c36" width="mediummathspace"></mspace>
+        <mspace id="c37"></mspace>
+      </mrow>
+      <mrow id="thickmathspace">
+        <mspace id="c38" width="1em"></mspace>
+        <mspace id="c39" width="thickmathspace"></mspace>
+        <mspace id="c40"></mspace>
+      </mrow>
+      <mrow id="verythickmathspace">
+        <mspace id="c41" width="1em"></mspace>
+        <mspace id="c42" width="verythickmathspace"></mspace>
+        <mspace id="c43"></mspace>
+      </mrow>
+      <mrow id="veryverythickmathspace">
+        <mspace id="c44" width="1em"></mspace>
+        <mspace id="c45" width="veryverythickmathspace"></mspace>
+        <mspace id="c46"></mspace>
+      </mrow>
+    </math>
+    <math id="c47">
+      <mrow id="negativeveryverythinmathspace">
+        <mspace id="c48" width="1em"></mspace>
+        <mspace id="c49" width="veryverythinmathspace"></mspace>
+        <mspace id="c50"></mspace>
+      </mrow>
+      <mrow id="negativeverythinmathspace">
+        <mspace id="c51" width="1em"></mspace>
+        <mspace id="c52" width="verythinmathspace"></mspace>
+        <mspace id="c53"></mspace>
+      </mrow>
+      <mrow id="negativethinmathspace">
+        <mspace id="c54" width="1em"></mspace>
+        <mspace id="c55" width="thinmathspace"></mspace>
+        <mspace id="c56"></mspace>
+      </mrow>
+      <mrow id="negativemediummathspace">
+        <mspace id="c57" width="1em"></mspace>
+        <mspace id="c58" width="mediummathspace"></mspace>
+        <mspace id="c59"></mspace>
+      </mrow>
+      <mrow id="negativethickmathspace">
+        <mspace id="c60" width="1em"></mspace>
+        <mspace id="c61" width="thickmathspace"></mspace>
+        <mspace id="c62"></mspace>
+      </mrow>
+      <mrow id="negativeverythickmathspace">
+        <mspace id="c63" width="1em"></mspace>
+        <mspace id="c64" width="verythickmathspace"></mspace>
+        <mspace id="c65"></mspace>
+      </mrow>
+      <mrow id="negativeveryverythickmathspace">
+        <mspace id="c66" width="1em"></mspace>
+        <mspace id="c67" width="veryverythickmathspace"></mspace>
+        <mspace id="c68"></mspace>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

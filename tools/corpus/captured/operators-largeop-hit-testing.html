@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/largeop-hit-testing.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Test hit testing on large operators</title>
+<meta name="assert" content="Verify that hit testing works on large operators.">
+
+
+
+
+<style>
+  @font-face {
+    font-family: TestFont;
+    src: url("/fonts/math/largeop-displayoperatorminheight5000.woff");
+  }
+  mo  {
+    font-family: TestFont;
+    font-size: 16px;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <math id="c2">
+    <mtable id="c3">
+      <mtr id="c4">
+        <mtd id="c5">
+          <mstyle displaystyle="false" id="c6">
+            <mo id="reference">⫿</mo>
+          </mstyle>
+        </mtd>
+        <mtd id="c7">
+          <mstyle displaystyle="true" id="c8">
+            <mo id="largeop">⫿</mo>
+          </mstyle>
+        </mtd>
+      </mtr>
+    </mtable>
+  </math>
+
+
+</body></html>

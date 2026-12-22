@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/space-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #space-mspace">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Space</title>
+
+<meta name="assert" content="Verify mspace metrics for different values of height, depth and width">
+
+
+
+<style>
+div.shrink-wrap {
+  background: yellow;
+  display: inline-block;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <span id="baseline" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c3">
+      <mspace id="empty"></mspace>
+      <mspace id="width0" width="25px"></mspace>
+      <mspace id="width1" width="50px"></mspace>
+      <mspace id="width2" width="75px"></mspace>
+      <mspace height="25px" id="height0"></mspace>
+      <mspace height="50px" id="height1"></mspace>
+      <mspace height="75px" id="height2"></mspace>
+      <mspace depth="25px" id="depth0"></mspace>
+      <mspace depth="50px" id="depth1"></mspace>
+      <mspace depth="75px" id="depth2"></mspace>
+      <mspace depth="75px" height="50px" id="mspace0" style="background: green" width="25px"></mspace>
+      <mspace depth="25px" height="75px" id="mspace1" style="background: blue" width="50px"></mspace>
+      <mspace depth="50px" height="25px" id="mspace2" style="background: green" width="75px"></mspace>
+    </math>
+  </p>
+  <div id="c4">
+    <div class="shrink-wrap" id="containerForPreferredWidth">
+      <math id="c5"><mspace depth="50px" height="25px" id="c6" style="background: green" width="75px"></mspace></math>
+    </div>
+  </div>
+  <p id="c7">
+    <span id="baseline2" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c8">
+      <mspace depth="70px" height="60px" id="dynamic-attach" style="background: lightgreen" width="50px"></mspace>
+      <mspace id="dynamic-remove" style="background: lightyellow"></mspace>
+      <mspace depth="70px" height="60px" id="dynamic-modify" style="background: pink" width="50px"></mspace>
+    </math>
+  </p>
+
+
+</body></html>

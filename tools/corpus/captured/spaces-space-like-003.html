@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/space-like-003.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #definition-of-space-like-elements; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Non space-like elements</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Verify definition of space-like elements">
+
+
+
+<style>
+  /* Default spacing of operator 'X' is 0.2777777777777778em so quite different
+     from the measured/specified 0em and 1em. */
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+  mn {
+      color: black;
+  }
+  mo {
+      color: yellow;
+  }
+  .testedElement, .testedElement * {
+      color: blue !important;
+      background: blue !important;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mn id="c4">X</mn>
+      <mrow id="c5">
+        <mroot class="testedElement" id="c6">
+          <mtext id="c7">X</mtext>
+          <mtext id="c8">X</mtext>
+        </mroot>
+        <mo id="c9" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c10">X</mn>
+    </math>
+  </p>
+  <p id="c11">
+    <math id="c12">
+      <mn id="c13">X</mn>
+      <mrow id="c14">
+        <mfrac class="testedElement" id="c15">
+          <mtext id="c16">X</mtext>
+          <mtext id="c17">X</mtext>
+        </mfrac>
+        <mo id="c18" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c19">X</mn>
+    </math>
+  </p>
+  <p id="c20">
+    <math id="c21">
+      <mn id="c22">X</mn>
+      <mrow id="c23">
+        <mi class="testedElement" id="c24" mathvariant="normal">X</mi>
+        <mo id="c25" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c26">X</mn>
+    </math>
+  </p>
+  <p id="c27">
+    <math id="c28">
+      <mn id="c29">X</mn>
+      <mrow id="c30">
+        <mmultiscripts class="testedElement" id="c31">
+          <mtext id="c32">X</mtext>
+          <mtext id="c33">X</mtext>
+          <mtext id="c34">X</mtext>
+        </mmultiscripts>
+        <mo id="c35" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c36">X</mn>
+    </math>
+  </p>
+  <p id="c37">
+    <math id="c38">
+      <mn id="c39">X</mn>
+      <mrow id="c40">
+        <mn class="testedElement" id="c41">X</mn>
+        <mo id="c42" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c43">X</mn>
+    </math>
+  </p>
+  <p id="c44">
+    <math id="c45">
+      <mn id="c46">X</mn>
+      <mrow id="c47">
+        <mo class="testedElement" id="c48" lspace="0" rspace="0">X</mo>
+        <mo id="c49" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c50">X</mn>
+    </math>
+  </p>
+  <p id="c51">
+    <math id="c52">
+      <mn id="c53">X</mn>
+      <mrow id="c54">
+        <mover class="testedElement" id="c55">
+          <mtext id="c56">X</mtext>
+          <mtext id="c57">X</mtext>
+        </mover>
+        <mo id="c58" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c59">X</mn>
+    </math>
+  </p>
+  <p id="c60">
+    <math id="c61">
+      <mn id="c62">X</mn>
+      <mrow id="c63">
+        <munder class="testedElement" id="c64">
+          <mtext id="c65">X</mtext>
+          <mtext id="c66">X</mtext>
+        </munder>
+        <mo id="c67" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c68">X</mn>
+    </math>
+  </p>
+  <p id="c69">
+    <math id="c70">
+      <mn id="c71">X</mn>
+      <mrow id="c72">
+        <ms class="testedElement" id="c73">X</ms>
+        <mo id="c74" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c75">X</mn>
+    </math>
+  </p>
+  <p id="c76">
+    <math id="c77">
+      <mn id="c78">X</mn>
+      <mrow id="c79">
+        <munderover class="testedElement" id="c80">
+          <mtext id="c81">X</mtext>
+          <mtext id="c82">X</mtext>
+          <mtext id="c83">X</mtext>
+        </munderover>
+        <mo id="c84" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c85">X</mn>
+    </math>
+  </p>
+  <p id="c86">
+    <math id="c87">
+      <mn id="c88">X</mn>
+      <mrow id="c89">
+        <msup class="testedElement" id="c90">
+          <mtext id="c91">X</mtext>
+          <mtext id="c92">X</mtext>
+        </msup>
+        <mo id="c93" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c94">X</mn>
+    </math>
+  </p>
+  <p id="c95">
+    <math id="c96">
+      <mn id="c97">X</mn>
+      <mrow id="c98">
+        <msub class="testedElement" id="c99">
+          <mtext id="c100">X</mtext>
+          <mtext id="c101">X</mtext>
+        </msub>
+        <mo id="c102" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c103">X</mn>
+    </math>
+  </p>
+  <p id="c104">
+    <math id="c105">
+      <mn id="c106">X</mn>
+      <mrow id="c107">
+        <msubsup class="testedElement" id="c108">
+          <mtext id="c109">X</mtext>
+          <mtext id="c110">X</mtext>
+          <mtext id="c111">X</mtext>
+        </msubsup>
+        <mo id="c112" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c113">X</mn>
+    </math>
+  </p>
+  <p id="c114">
+    <math id="c115">
+      <mn id="c116">X</mn>
+      <mrow id="c117">
+        <msqrt class="testedElement" id="c118">
+          <mtext id="c119">X</mtext>
+        </msqrt>
+        <mo id="c120" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c121">X</mn>
+    </math>
+  </p>
+  <p id="c122">
+    <math id="c123">
+      <mn id="c124">X</mn>
+      <mrow id="c125">
+        <mtable class="testedElement" id="c126">
+          <mtr id="c127">
+            <mtd id="c128">
+              <mtext id="c129">X</mtext>
+            </mtd>
+          </mtr>
+        </mtable>
+        <mo id="c130" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c131">X</mn>
+    </math>
+  </p>
+
+
+</body></html>

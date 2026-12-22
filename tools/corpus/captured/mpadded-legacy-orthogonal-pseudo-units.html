@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/legacy-orthogonal-pseudo-units.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded; chapter3.html #presm.mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Legacy mpadded pseudo-units relying on orthogonal metrics</title>
+
+
+<meta name="assert" content="Legacy pseudo-units depending on orthogonal metrics">
+
+
+
+
+<style>
+  .testedElement {
+      background: red;
+  }
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+  <p id="c2">
+    <math id="c3">
+      <mpadded id="reference">
+        <mspace depth="30px" height="20px" id="c4" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+
+  <p id="c5">
+    <!-- width cannot use vertical pseudo-units -->
+    <math id="c6">
+      <mpadded class="testedElement" id="c7" width="200%height">
+        <mspace depth="30px" height="20px" id="c8" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+    <math id="c9">
+      <mpadded class="testedElement" id="c10" width="200%depth">
+        <mspace depth="30px" height="20px" id="c11" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+
+  <p id="c12">
+    <!-- lspace cannot use vertical pseudo-units -->
+    <math id="c13">
+      <mpadded class="testedElement" id="c14" lspace="200%height">
+        <mspace depth="30px" height="20px" id="c15" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+    <math id="c16">
+      <mpadded class="testedElement" id="c17" lspace="200%depth">
+        <mspace depth="30px" height="20px" id="c18" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+  <p id="c19">
+    <!-- height cannot use horizontal pseudo-units -->
+    <math id="c20">
+      <mpadded class="testedElement" height="200%width" id="c21">
+        <mspace depth="30px" height="20px" id="c22" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+  <p id="c23">
+    <!-- depth cannot use horizontal pseudo-units -->
+    <math id="c24">
+      <mpadded class="testedElement" depth="200%width" id="c25">
+        <mspace depth="30px" height="20px" id="c26" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+  <p id="c27">
+    <!-- voffset cannot use horizontal pseudo-units -->
+    <math id="c28">
+      <mpadded class="testedElement" id="c29" voffset="200%width">
+        <mspace depth="30px" height="20px" id="c30" style="background: blue" width="10px"></mspace>
+      </mpadded>
+    </math>
+  </p>
+
+
+
+</body></html>

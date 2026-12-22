@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/size-and-position-of-stretchy-fences-with-default-font-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core">
+<meta name="assert" content="Size of nested stretchy fences with inner mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta charset="utf-8">
+<title>Size of nested stretchy fences with inner mo</title>
+
+
+
+
+
+
+</head><body id="c1"><div id="log"></div>
+
+<p id="c2">
+  <math id="c3">
+    <mrow id="c4">
+      <mo id="left1">(</mo>
+      <mrow id="c5">
+        <mo id="c6">(</mo>
+        <mrow id="c7">
+          <mi id="c8">x</mi>
+          <mo id="c9">+</mo>
+          <mi id="c10">y</mi>
+        </mrow>
+        <mo id="c11">)</mo>
+      </mrow>
+      <mo id="right1">)</mo>
+    </mrow>
+  </math>
+  <math id="c12">
+    <mrow id="c13">
+      <mo id="left2">(</mo>
+      <mrow id="c14">
+        <mo id="c15">(</mo>
+        <mrow id="c16">
+          <mi id="c17">x</mi>
+        </mrow>
+        <mo id="c18">)</mo>
+      </mrow>
+      <mo id="right2">)</mo>
+    </mrow>
+  </math>
+</p>
+
+<p id="c19">
+  <math id="c20">
+    <mn id="plus3">+</mn>
+    <mrow id="c21">
+      <mo fence="true" form="prefix" id="left3">(</mo>
+      <mi id="c22">x</mi>
+      <mo fence="true" form="postfix" id="right3">)</mo>
+    </mrow>
+  </math>
+</p>
+
+<p id="c23">
+  <math display="block" id="c24">
+    <mrow id="c25">
+      <mo fence="false" id="left4" maxsize="2.4em" minsize="2.4em" symmetric="true">(</mo>
+      <mfrac id="c26">
+        <msup id="c27">
+          <mi id="c28">∂</mi>
+          <mn id="c29">2</mn>
+        </msup>
+        <mrow id="c30">
+          <mi id="c31">∂</mi>
+          <msup id="c32">
+            <mi id="c33">x</mi>
+            <mn id="c34">2</mn>
+          </msup>
+        </mrow>
+      </mfrac>
+      <mo id="plus4">+</mo>
+      <mfrac id="c35">
+        <msup id="c36">
+          <mi id="c37">∂</mi>
+          <mn id="c38">2</mn>
+        </msup>
+        <mrow id="c39">
+          <mi id="c40">∂</mi>
+          <msup id="c41">
+            <mi id="c42">y</mi>
+            <mn id="c43">2</mn>
+          </msup>
+        </mrow>
+      </mfrac>
+      <mo fence="false" id="right4" maxsize="2.4em" minsize="2.4em" symmetric="true">)</mo>
+    </mrow>
+  </math>
+</p>
+
+
+</body></html>

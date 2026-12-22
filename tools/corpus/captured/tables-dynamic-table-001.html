@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/tables/dynamic-table-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #table-or-matrix-mtable; mathml-core #dom-and-javascript">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Dynamic tabular elements</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Dynamically modify DOM tree of mtables">
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mtable id="reference">
+        <mtr id="c4">
+          <mtd id="c5"><mspace height="10px" id="c6" style="background: blue;" width="10px"></mspace></mtd>
+          <mtd id="c7"><mspace height="10px" id="c8" style="background: blue;" width="20px"></mspace></mtd>
+          <mtd id="c9"><mspace height="10px" id="c10" style="background: blue;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c11">
+          <mtd id="c12"><mspace height="20px" id="c13" style="background: blue;" width="10px"></mspace></mtd>
+          <mtd id="c14"><mspace height="20px" id="c15" style="background: blue;" width="20px"></mspace></mtd>
+          <mtd id="c16"><mspace height="20px" id="c17" style="background: blue;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c18">
+          <mtd id="c19"><mspace height="30px" id="c20" style="background: blue;" width="10px"></mspace></mtd>
+          <mtd id="c21"><mspace height="30px" id="c22" style="background: blue;" width="20px"></mspace></mtd>
+          <mtd id="c23"><mspace height="30px" id="c24" style="background: blue;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c25">
+          <mtd id="c26"><mspace height="40px" id="c27" style="background: blue;" width="10px"></mspace></mtd>
+          <mtd id="c28"><mspace height="40px" id="c29" style="background: blue;" width="20px"></mspace></mtd>
+          <mtd id="c30"><mspace height="40px" id="c31" style="background: blue;" width="30px"></mspace></mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c32">
+    <math id="c33">
+      <mtable data-title="Filling an empty mtable element" id="c34"><mtr id="c35"><mtd id="c36"><mspace height="10px" id="c37" style="background: black;" width="10px"></mspace></mtd><mtd id="c38"><mspace height="10px" id="c39" style="background: black;" width="20px"></mspace></mtd><mtd id="c40"><mspace height="10px" id="c41" style="background: black;" width="30px"></mspace></mtd></mtr><mtr id="c42"><mtd id="c43"><mspace height="20px" id="c44" style="background: black;" width="10px"></mspace></mtd><mtd id="c45"><mspace height="20px" id="c46" style="background: black;" width="20px"></mspace></mtd><mtd id="c47"><mspace height="20px" id="c48" style="background: black;" width="30px"></mspace></mtd></mtr><mtr id="c49"><mtd id="c50"><mspace height="30px" id="c51" style="background: black;" width="10px"></mspace></mtd><mtd id="c52"><mspace height="30px" id="c53" style="background: black;" width="20px"></mspace></mtd><mtd id="c54"><mspace height="30px" id="c55" style="background: black;" width="30px"></mspace></mtd></mtr><mtr id="c56"><mtd id="c57"><mspace height="40px" id="c58" style="background: black;" width="10px"></mspace></mtd><mtd id="c59"><mspace height="40px" id="c60" style="background: black;" width="20px"></mspace></mtd><mtd id="c61"><mspace height="40px" id="c62" style="background: black;" width="30px"></mspace></mtd></mtr></mtable>
+    </math>
+  </p>
+  <p id="c63">
+    <math id="c64">
+      <mtable data-title="Filling empty mtr elements" id="c65">
+        <mtr id="c66"><mtd id="c67"><mspace height="10px" id="c68" style="background: black;" width="10px"></mspace></mtd><mtd id="c69"><mspace height="10px" id="c70" style="background: black;" width="20px"></mspace></mtd><mtd id="c71"><mspace height="10px" id="c72" style="background: black;" width="30px"></mspace></mtd></mtr>
+        <mtr id="c73"><mtd id="c74"><mspace height="20px" id="c75" style="background: black;" width="10px"></mspace></mtd><mtd id="c76"><mspace height="20px" id="c77" style="background: black;" width="20px"></mspace></mtd><mtd id="c78"><mspace height="20px" id="c79" style="background: black;" width="30px"></mspace></mtd></mtr>
+        <mtr id="c80"><mtd id="c81"><mspace height="30px" id="c82" style="background: black;" width="10px"></mspace></mtd><mtd id="c83"><mspace height="30px" id="c84" style="background: black;" width="20px"></mspace></mtd><mtd id="c85"><mspace height="30px" id="c86" style="background: black;" width="30px"></mspace></mtd></mtr>
+        <mtr id="c87"><mtd id="c88"><mspace height="40px" id="c89" style="background: black;" width="10px"></mspace></mtd><mtd id="c90"><mspace height="40px" id="c91" style="background: black;" width="20px"></mspace></mtd><mtd id="c92"><mspace height="40px" id="c93" style="background: black;" width="30px"></mspace></mtd></mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c94">
+    <math id="c95">
+      <mtable data-title="Filling empty mtd elements" id="c96">
+        <mtr id="c97">
+          <mtd id="c98"><mspace height="10px" id="c99" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c100"><mspace height="10px" id="c101" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c102"><mspace height="10px" id="c103" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c104">
+          <mtd id="c105"><mspace height="20px" id="c106" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c107"><mspace height="20px" id="c108" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c109"><mspace height="20px" id="c110" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c111">
+          <mtd id="c112"><mspace height="30px" id="c113" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c114"><mspace height="30px" id="c115" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c116"><mspace height="30px" id="c117" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c118">
+          <mtd id="c119"><mspace height="40px" id="c120" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c121"><mspace height="40px" id="c122" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c123"><mspace height="40px" id="c124" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c125">
+    <math id="c126">
+      <mtable data-title="Filling an empty mtr element" id="c127">
+        <mtr id="c128">
+          <mtd id="c129"><mspace height="10px" id="c130" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c131"><mspace height="10px" id="c132" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c133"><mspace height="10px" id="c134" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c135">
+          <!-- Empty mtr -->
+        <mtd id="c136"><mspace height="20px" id="c137" style="background: black;" width="10px"></mspace></mtd><mtd id="c138"><mspace height="20px" id="c139" style="background: black;" width="20px"></mspace></mtd><mtd id="c140"><mspace height="20px" id="c141" style="background: black;" width="30px"></mspace></mtd></mtr>
+        <mtr id="c142">
+          <mtd id="c143"><mspace height="30px" id="c144" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c145"><mspace height="30px" id="c146" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c147"><mspace height="30px" id="c148" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c149">
+          <mtd id="c150"><mspace height="40px" id="c151" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c152"><mspace height="40px" id="c153" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c154"><mspace height="40px" id="c155" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c156">
+    <math id="c157">
+      <mtable data-title="Filling an empty mtd element" id="c158">
+        <mtr id="c159">
+          <mtd id="c160"><mspace height="10px" id="c161" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c162"><mspace height="10px" id="c163" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c164"><mspace height="10px" id="c165" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c166">
+          <mtd id="c167"><mspace height="20px" id="c168" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c169"><!-- Empty --><mspace height="20px" id="c170" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c171"><mspace height="20px" id="c172" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c173">
+          <mtd id="c174"><mspace height="30px" id="c175" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c176"><mspace height="30px" id="c177" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c178"><mspace height="30px" id="c179" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c180">
+          <mtd id="c181"><mspace height="40px" id="c182" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c183"><mspace height="40px" id="c184" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c185"><mspace height="40px" id="c186" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c187">
+    <math id="c188">
+      <mtable data-title="Adding missing elements" id="c189">
+        <mtr id="c190">
+          <mtd id="c191"><mspace height="10px" id="c192" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c193"><mspace height="10px" id="c194" style="background: black;" width="20px"></mspace></mtd>
+          <!-- Cell missing -->
+        <mtd id="c195"><mspace height="10px" id="c196" style="background: black;" width="30px"></mspace></mtd></mtr>
+        <mtr id="c197">
+          <mtd id="c198"><mspace height="20px" id="c199" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c200"><!-- Empty --><mspace height="20px" id="c201" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c202"><mspace height="20px" id="c203" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c204">
+          <mtd id="c205"><mspace height="30px" id="c206" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c207"><mspace height="30px" id="c208" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c209"><mspace height="30px" id="c210" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <!-- Row missing -->
+      <mtr id="c211"><mtd id="c212"><mspace height="40px" id="c213" style="background: black;" width="10px"></mspace></mtd><mtd id="c214"><mspace height="40px" id="c215" style="background: black;" width="20px"></mspace></mtd><mtd id="c216"><mspace height="40px" id="c217" style="background: black;" width="30px"></mspace></mtd></mtr></mtable>
+    </math>
+  </p>
+  <p id="c218">
+    <math id="c219">
+      <mtable data-title="Removing a row" id="c220">
+        <mtr id="c221">
+          <mtd id="c222"><mspace height="10px" id="c223" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c224"><mspace height="10px" id="c225" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c226"><mspace height="10px" id="c227" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c228">
+          <mtd id="c229"><mspace height="20px" id="c230" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c231"><mspace height="20px" id="c232" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c233"><mspace height="20px" id="c234" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c235">
+          <mtd id="c236"><mspace height="30px" id="c237" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c238"><mspace height="30px" id="c239" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c240"><mspace height="30px" id="c241" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+        <mtr id="c242">
+          <mtd id="c243"><mspace height="40px" id="c244" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c245"><mspace height="40px" id="c246" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c247"><mspace height="40px" id="c248" style="background: black;" width="30px"></mspace></mtd>
+        </mtr>
+
+      </mtable>
+    </math>
+  </p>
+  <p id="c249">
+    <math id="c250">
+      <mtable data-title="Removing a column" id="c251">
+        <mtr id="c252">
+          <mtd id="c253"><mspace height="10px" id="c254" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c255"><mspace height="10px" id="c256" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c257"><mspace height="10px" id="c258" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+        <mtr id="c259">
+          <mtd id="c260"><mspace height="20px" id="c261" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c262"><mspace height="20px" id="c263" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c264"><mspace height="20px" id="c265" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+        <mtr id="c266">
+          <mtd id="c267"><mspace height="30px" id="c268" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c269"><mspace height="30px" id="c270" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c271"><mspace height="30px" id="c272" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+        <mtr id="c273">
+          <mtd id="c274"><mspace height="40px" id="c275" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c276"><mspace height="40px" id="c277" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c278"><mspace height="40px" id="c279" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c280">
+    <math id="c281">
+      <mtable data-title="Removing extra elements" id="c282">
+        <mtr id="c283">
+          <mtd id="c284"><mspace height="10px" id="c285" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c286"><mspace height="10px" id="c287" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c288"><mspace height="10px" id="c289" style="background: black;" width="30px"></mspace></mtd>
+
+          <!-- extra mtd -->
+        </mtr>
+        <mtr id="c290">
+          <mtd id="c291"><mspace height="20px" id="c292" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c293"><mspace height="20px" id="c294" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c295"><mspace height="20px" id="c296" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+        <mtr id="c297">
+          <mtd id="c298"><mspace height="30px" id="c299" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c300"><mspace height="30px" id="c301" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c302"><mspace height="30px" id="c303" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+        <mtr id="c304">
+          <mtd id="c305"><mspace height="40px" id="c306" style="background: black;" width="10px"></mspace></mtd>
+          <mtd id="c307"><mspace height="40px" id="c308" style="background: black;" width="20px"></mspace></mtd>
+          <mtd id="c309"><mspace height="40px" id="c310" style="background: black;" width="30px"></mspace></mtd>
+
+        </mtr>
+         <!-- extra row -->
+      </mtable>
+    </math>
+  </p>
+
+
+
+</body></html>

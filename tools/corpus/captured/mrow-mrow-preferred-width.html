@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/mrow-preferred-width.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #horizontally-group-sub-expressions-mrow; mathml-core #style-change-mstyle; mathml-core #making-sub-expressions-invisible-mphantom; mathml-core #the-top-level-math-element; mathml-core #adjust-space-around-content-mpadded; mathml-core #operator-fence-separator-or-accent-mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Preferred width of mrow-like elements</title>
+
+
+
+
+
+
+<meta name="assert" content="The preferred width of mrow-like elements is the sum of children's width, modulo extra spacing.">
+
+
+
+
+<style>
+div.shrink-wrap {
+  background: yellow;
+  display: inline-block;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div id="mspace-tests">
+    <div id="c2"><div class="shrink-wrap" id="c3">
+      <math id="c4"><mrow class="mrow-like" id="c5"><mspace height="15px" id="c6" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c7" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c8" style="background: black" width="15px"></mspace></mrow></math>
+    </div></div>
+    <div id="c9">
+      <div class="shrink-wrap" id="c10">
+      <math id="c11"><mstyle class="mrow-like" id="c12"><mspace height="15px" id="c13" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c14" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c15" style="background: black" width="15px"></mspace></mstyle></math>
+      </div>
+    </div>
+    <div id="c16">
+      <div class="shrink-wrap" id="c17">
+      <math id="c18"><mphantom class="mrow-like" id="c19"><mspace height="15px" id="c20" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c21" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c22" style="background: black" width="15px"></mspace></mphantom></math>
+      </div>
+    </div>
+    <div id="c23">
+      <div class="shrink-wrap" id="c24">
+      <math class="mrow-like" id="c25"><mspace height="15px" id="c26" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c27" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c28" style="background: black" width="15px"></mspace></math>
+      </div>
+    </div>
+    <div id="c29">
+      <div class="shrink-wrap" id="c30">
+      <math id="c31"><unknown class="mrow-like" id="c32"><mspace height="15px" id="c33" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c34" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c35" style="background: black" width="15px"></mspace></unknown></math>
+      </div>
+    </div>
+    <div id="c36">
+      <div class="shrink-wrap" id="c37">
+        <math class="mrow-like" id="c38"><mspace height="15px" id="c39" style="background: blue" width="30px"></mspace><mspace depth="30px" id="c40" style="background: green" width="20px"></mspace><mspace depth="10px" height="5px" id="c41" style="background: black" width="15px"></mspace></math>
+      </div>
+    </div>
+  </div>
+  <div id="tokens-tests">
+    <div id="c42">
+      <div class="shrink-wrap" id="c43">
+      <math id="c44"><mrow class="mrow-like" id="c45"><mtext id="c46">blah</mtext><mo id="c47" lspace="30px" rspace="20px">|</mo><mn id="c48">2</mn></mrow></math>
+      </div>
+    </div>
+    <div id="c49">
+      <div class="shrink-wrap" id="c50">
+      <math id="c51"><mstyle class="mrow-like" id="c52"><mtext id="c53">blah</mtext><mo id="c54" lspace="30px" rspace="20px">|</mo><mn id="c55">2</mn></mstyle></math>
+      </div>
+    </div>
+    <div id="c56">
+      <div class="shrink-wrap" id="c57">
+      <math id="c58"><mphantom class="mrow-like" id="c59"><mtext id="c60">blah</mtext><mo id="c61" lspace="30px" rspace="20px">|</mo><mn id="c62">2</mn></mphantom></math>
+      </div>
+    </div>
+    <div id="c63">
+      <div class="shrink-wrap" id="c64">
+      <math class="mrow-like" id="c65"><mtext id="c66">blah</mtext><mo id="c67" lspace="30px" rspace="20px">|</mo><mn id="c68">2</mn></math>
+      </div>
+    </div>
+    <div id="c69">
+      <div class="shrink-wrap" id="c70">
+      <math id="c71"><unknown class="mrow-like" id="c72"><mtext id="c73">blah</mtext><mo id="c74" lspace="30px" rspace="20px">|</mo><mn id="c75">2</mn></unknown></math>
+      </div>
+    </div>
+    <div id="c76">
+      <div class="shrink-wrap" id="c77">
+      <math id="c78"><mfenced class="mrow-like" id="c79"><mtext id="c80">blah</mtext><mo id="c81" lspace="30px" rspace="20px">|</mo><mn id="c82">2</mn></mfenced></math>
+      </div>
+    </div>
+    <div id="c83">
+      <div class="shrink-wrap" id="c84">
+      <math id="c85"><a class="mrow-like" id="c86"><mtext id="c87">blah</mtext><mo id="c88" lspace="30px" rspace="20px">|</mo><mn id="c89">2</mn></a></math>
+      </div>
+    </div>
+    <div id="c90">
+      <div class="shrink-wrap" id="c91">
+      <math class="mrow-like" id="c92"><mtext id="c93">blah</mtext><mo id="c94" lspace="30px" rspace="20px">|</mo><mn id="c95">2</mn></math>
+      </div>
+    </div>
+  </div>
+  <div id="embellished-op-tests">
+    <div id="c96">
+      <div class="shrink-wrap" id="c97">
+      <math id="c98"><mrow class="mrow-like" id="c99"><mtext id="c100">blah</mtext><mfrac id="c101"><msub id="c102"><mrow id="c103"><mo id="c104" lspace="30px" rspace="20px">|</mo></mrow><mn id="c105">3</mn></msub><mn id="c106">4</mn></mfrac><mn id="c107">2</mn></mrow></math>
+      </div>
+    </div>
+    <div id="c108">
+      <div class="shrink-wrap" id="c109">
+      <math id="c110"><mstyle class="mrow-like" id="c111"><mtext id="c112">blah</mtext><mfrac id="c113"><msub id="c114"><mrow id="c115"><mo id="c116" lspace="30px" rspace="20px">|</mo></mrow><mn id="c117">3</mn></msub><mn id="c118">4</mn></mfrac><mn id="c119">2</mn></mstyle></math>
+      </div>
+    </div>
+    <div id="c120">
+      <div class="shrink-wrap" id="c121">
+      <math id="c122"><mphantom class="mrow-like" id="c123"><mtext id="c124">blah</mtext><mfrac id="c125"><msub id="c126"><mrow id="c127"><mo id="c128" lspace="30px" rspace="20px">|</mo></mrow><mn id="c129">3</mn></msub><mn id="c130">4</mn></mfrac><mn id="c131">2</mn></mphantom></math>
+      </div>
+    </div>
+    <div id="c132">
+      <div class="shrink-wrap" id="c133">
+      <math class="mrow-like" id="c134"><mtext id="c135">blah</mtext><mfrac id="c136"><msub id="c137"><mrow id="c138"><mo id="c139" lspace="30px" rspace="20px">|</mo></mrow><mn id="c140">3</mn></msub><mn id="c141">4</mn></mfrac><mn id="c142">2</mn></math>
+      </div>
+    </div>
+    <div id="c143">
+      <div class="shrink-wrap" id="c144">
+      <math id="c145"><unknown class="mrow-like" id="c146"><mtext id="c147">blah</mtext><mfrac id="c148"><msub id="c149"><mrow id="c150"><mo id="c151" lspace="30px" rspace="20px">|</mo></mrow><mn id="c152">3</mn></msub><mn id="c153">4</mn></mfrac><mn id="c154">2</mn></unknown></math>
+      </div>
+    </div>
+    <div id="c155">
+      <div class="shrink-wrap" id="c156">
+      <math id="c157"><mfenced class="mrow-like" id="c158"><mtext id="c159">blah</mtext><mfrac id="c160"><msub id="c161"><mrow id="c162"><mo id="c163" lspace="30px" rspace="20px">|</mo></mrow><mn id="c164">3</mn></msub><mn id="c165">4</mn></mfrac><mn id="c166">2</mn></mfenced></math>
+      </div>
+    </div>
+    <div id="c167">
+      <div class="shrink-wrap" id="c168">
+      <math id="c169"><a class="mrow-like" id="c170"><mtext id="c171">blah</mtext><mfrac id="c172"><msub id="c173"><mrow id="c174"><mo id="c175" lspace="30px" rspace="20px">|</mo></mrow><mn id="c176">3</mn></msub><mn id="c177">4</mn></mfrac><mn id="c178">2</mn></a></math>
+      </div>
+    </div>
+    <div id="c179">
+      <div class="shrink-wrap" id="c180">
+      <math class="mrow-like" id="c181"><mtext id="c182">blah</mtext><mfrac id="c183"><msub id="c184"><mrow id="c185"><mo id="c186" lspace="30px" rspace="20px">|</mo></mrow><mn id="c187">3</mn></msub><mn id="c188">4</mn></mfrac><mn id="c189">2</mn></math>
+      </div>
+    </div>
+  </div>
+<p id="c190"></p>
+
+
+</body></html>

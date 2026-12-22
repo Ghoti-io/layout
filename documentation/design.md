@@ -655,6 +655,19 @@ the cases the driver measures the thickness of a scrollbar and of a
 `scrollbar-width: thin` one on a page of its own (15px and 10px in Chromium,
 12px and 6px in Firefox), and the recording's header carries them.
 
+Some web platform tests hold their expectations in a script, which layout does
+not run. `tools/corpus/capture.py` turns those into documents without one: it
+loads each page in both browsers, lets its script finish, saves the document it
+leaves, with an `id` on every element, and records every element's border box as
+above. The saved document is then loaded alone, and is kept only when both
+browsers lay it out exactly as they did the page. A page is also dropped where
+the browsers leave different documents, where it needs input from outside, where
+its script reads no box, and where a font it loads is not pinned; the index says
+which and why. `capture.py verify` measures the saved documents again, and
+`capture.py check`, which needs no browser, plants each defect in turn and holds
+the files to each other. Of the 217 script pages under `mathml/`, 154 are kept,
+with 11,798 rectangles in each browser. They are not scored yet.
+
 A recorded value must be the same every time the case is recorded. One browser
 behaviour is not: Chromium can place the first box on a `ray()` in a containing
 block before it knows that block's size, and does not place it again until

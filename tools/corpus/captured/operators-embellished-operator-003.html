@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/embellished-operator-003.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #embellished-operators; mathml-core #definition-of-space-like-elements; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Embellished operators</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Verify definition of embellished operators">
+
+
+
+
+<style>
+  /* Default spacing of operator 'X' is 0.2777777777777778em so quite different
+     from the measured/specified 0em and 1em. */
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+  mn {
+      color: black;
+  }
+  mtext.space-like {
+      color: lightblue !important;
+  }
+  .testedElement mo {
+      color: yellow !important;
+  }
+  .testedElement, .testedElement * {
+      color: blue !important;
+      background: blue !important;
+  }
+  .oof1 {
+      position: absolute;
+  }
+  .oof2 {
+      position: fixed;
+  }
+  .nobox {
+      display: none;
+  }
+  .allChildrenVisible > *:not(.nobox) {
+      display: inline math;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <!-- <semantics> or <maction> are embellished operators if their children
+       consist (in any order) of one embellished operator and zero or more
+       space-like elements. -->
+  <p id="c2">
+    <math id="c3">
+      <mn id="c4">X</mn>
+      <maction actiontype="statusline" class="testedElement" id="c5">
+        <mo id="c6" lspace="2em" rspace="0em">X</mo>
+        <mn id="c7">STATUS MESSAGE</mn>
+      </maction>
+      <mn id="c8">X</mn>
+    </math>
+  </p>
+  <p id="c9">
+    <math id="c10">
+      <mn id="c11">X</mn>
+      <semantics class="testedElement" id="c12">
+        <mo id="c13" lspace="2em" rspace="0em">X</mo>
+        <annotation id="c14">TEXT ANNOTATION</annotation>
+        <mn id="c15">X</mn>
+      </semantics>
+      <mn id="c16">X</mn>
+    </math>
+  </p>
+
+  <!-- Only in-flow children affect determination of embellished operators. -->
+  <p id="c17">
+    <math id="c18">
+      <mn class="oof1" id="c19">0</mn><mn class="oof2" id="c20">1</mn><mn class="nobox" id="c21">2</mn>
+      <mn id="c22">X</mn>
+      <mn class="oof1" id="c23">0</mn><mn class="oof2" id="c24">1</mn><mn class="nobox" id="c25">2</mn>
+      <maction actiontype="statusline" class="testedElement" id="c26">
+        <mo id="c27" lspace="2em" rspace="0em">X</mo>
+        <mn class="oof1" id="c28">0</mn><mn class="oof2" id="c29">1</mn><mn class="nobox" id="c30">2</mn>
+        <mn id="c31">STATUS MESSAGE</mn>
+        <mn class="oof1" id="c32">0</mn><mn class="oof2" id="c33">1</mn><mn class="nobox" id="c34">2</mn>
+      </maction>
+      <mn class="oof1" id="c35">0</mn><mn class="oof2" id="c36">1</mn><mn class="nobox" id="c37">2</mn>
+      <mn id="c38">X</mn>
+      <mn class="oof1" id="c39">0</mn><mn class="oof2" id="c40">1</mn><mn class="nobox" id="c41">2</mn>
+    </math>
+  </p>
+  <p id="c42">
+    <math id="c43">
+      <mn class="oof1" id="c44">0</mn><mn class="oof2" id="c45">1</mn><mn class="nobox" id="c46">2</mn>
+      <mn id="c47">X</mn>
+      <mn class="oof1" id="c48">0</mn><mn class="oof2" id="c49">1</mn><mn class="nobox" id="c50">2</mn>
+      <semantics class="testedElement" id="c51">
+        <mo id="c52" lspace="2em" rspace="0em">X</mo>
+        <mn class="oof1" id="c53">0</mn><mn class="oof2" id="c54">1</mn><mn class="nobox" id="c55">2</mn>
+        <annotation id="c56">TEXT ANNOTATION</annotation>
+        <mn class="oof1" id="c57">0</mn><mn class="oof2" id="c58">1</mn><mn class="nobox" id="c59">2</mn>
+        <mn id="c60">X</mn>
+        <mn class="oof1" id="c61">0</mn><mn class="oof2" id="c62">1</mn><mn class="nobox" id="c63">2</mn>
+      </semantics>
+      <mn class="oof1" id="c64">0</mn><mn class="oof2" id="c65">1</mn><mn class="nobox" id="c66">2</mn>
+      <mn id="c67">X</mn>
+      <mn class="oof1" id="c68">0</mn><mn class="oof2" id="c69">1</mn><mn class="nobox" id="c70">2</mn>
+    </math>
+  </p>
+
+  <!-- <semantics> or <maction> are not embellished
+       operators if their first in-flow child is not an embellished operator -->
+  <p id="c71">
+    <math id="c72">
+      <mn id="c73">X</mn>
+      <msub class="testedElement" id="c74">
+        <mn id="c75">X</mn>
+        <mo id="c76" lspace="2em" rspace="0em">X</mo>
+      </msub>
+      <mn id="c77">X</mn>
+    </math>
+  </p>
+  <p id="c78">
+    <math id="c79">
+      <mn id="c80">X</mn>
+      <msup class="testedElement" id="c81">
+        <mn id="c82">X</mn>
+        <mo id="c83" lspace="2em" rspace="0em">X</mo>
+      </msup>
+      <mn id="c84">X</mn>
+    </math>
+  </p>
+  <p id="c85">
+    <math id="c86">
+      <mn id="c87">X</mn>
+      <msubsup class="testedElement" id="c88">
+        <mn id="c89">X</mn>
+        <mo id="c90" lspace="2em" rspace="0em">X</mo>
+        <mn id="c91">X</mn>
+      </msubsup>
+      <mn id="c92">X</mn>
+    </math>
+  </p>
+  <p id="c93">
+    <math id="c94">
+      <mn id="c95">X</mn>
+      <munder class="testedElement" id="c96">
+        <mn id="c97">X</mn>
+        <mo id="c98" lspace="2em" rspace="0em">X</mo>
+      </munder>
+      <mn id="c99">X</mn>
+    </math>
+  </p>
+  <p id="c100">
+    <math id="c101">
+      <mn id="c102">X</mn>
+      <mover class="testedElement" id="c103">
+        <mn id="c104">X</mn>
+        <mo id="c105" lspace="2em" rspace="0em">X</mo>
+      </mover>
+      <mn id="c106">X</mn>
+    </math>
+  </p>
+  <p id="c107">
+    <math id="c108">
+      <mn id="c109">X</mn>
+      <munderover class="testedElement" id="c110">
+        <mn id="c111">X</mn>
+        <mo id="c112" lspace="2em" rspace="0em">X</mo>
+      </munderover>
+      <mn id="c113">X</mn>
+    </math>
+  </p>
+  <p id="c114">
+    <math id="c115">
+      <mn id="c116">X</mn>
+      <mmultiscripts class="testedElement" id="c117">
+        <mn id="c118">X</mn>
+        <mo id="c119" lspace="2em" rspace="0em">X</mo>
+        <mn id="c120">X</mn>
+        <mn id="c121">X</mn>
+        <mn id="c122">X</mn>
+      </mmultiscripts>
+      <mn id="c123">X</mn>
+    </math>
+  </p>
+  <p id="c124">
+    <math id="c125">
+      <mn id="c126">X</mn>
+      <mfrac class="testedElement" id="c127">
+        <mn id="c128">X</mn>
+        <mo id="c129" lspace="2em" rspace="0em">X</mo>
+      </mfrac>
+      <mn id="c130">X</mn>
+    </math>
+  </p>
+  <p id="c131">
+    <math id="c132">
+      <mn id="c133">X</mn>
+      <maction actiontype="statusline" class="testedElement" id="c134">
+        <mn id="c135">X</mn>
+        <mo id="c136" lspace="2em" rspace="0em">STATUS MESSAGE</mo>
+      </maction>
+      <mn id="c137">X</mn>
+    </math>
+  </p>
+  <p id="c138">
+    <math id="c139">
+      <mn id="c140">X</mn>
+      <semantics class="testedElement" id="c141">
+        <mrow id="c142">
+          <mn id="c143">X</mn>
+          <mo id="c144" lspace="2em" rspace="0em">X</mo>
+        </mrow>
+        <annotation id="c145">TEXT ANNOTATION</annotation>
+      </semantics>
+      <mn id="c146">X</mn>
+    </math>
+  </p>
+
+  <!-- Only in-flow children affect determination of embellished operators. -->
+  <p id="c147">
+    <math id="c148">
+      <mn class="oof1" id="c149">0</mn><mn class="oof2" id="c150">1</mn><mn class="nobox" id="c151">2</mn>
+      <mn id="c152">X</mn>
+      <mn class="oof1" id="c153">0</mn><mn class="oof2" id="c154">1</mn><mn class="nobox" id="c155">2</mn>
+      <maction actiontype="statusline" class="testedElement" id="c156">
+        <mn id="c157">X</mn>
+        <mn class="oof1" id="c158">0</mn><mn class="oof2" id="c159">1</mn><mn class="nobox" id="c160">2</mn>
+        <mo id="c161" lspace="2em" rspace="0em">STATUS MESSAGE</mo>
+        <mn class="oof1" id="c162">0</mn><mn class="oof2" id="c163">1</mn><mn class="nobox" id="c164">2</mn>
+      </maction>
+      <mn class="oof1" id="c165">0</mn><mn class="oof2" id="c166">1</mn><mn class="nobox" id="c167">2</mn>
+      <mn id="c168">X</mn>
+      <mn class="oof1" id="c169">0</mn><mn class="oof2" id="c170">1</mn><mn class="nobox" id="c171">2</mn>
+    </math>
+  </p>
+  <p id="c172">
+    <math id="c173">
+      <mn class="oof1" id="c174">0</mn><mn class="oof2" id="c175">1</mn><mn class="nobox" id="c176">2</mn>
+      <mn id="c177">X</mn>
+      <mn class="oof1" id="c178">0</mn><mn class="oof2" id="c179">1</mn><mn class="nobox" id="c180">2</mn>
+      <semantics class="testedElement" id="c181">
+        <mrow id="c182">
+          <mn class="oof1" id="c183">0</mn><mn class="oof2" id="c184">1</mn><mn class="nobox" id="c185">2</mn>
+          <mn id="c186">X</mn>
+          <mn class="oof1" id="c187">0</mn><mn class="oof2" id="c188">1</mn><mn class="nobox" id="c189">2</mn>
+          <mo id="c190" lspace="2em" rspace="0em">X</mo>
+          <mn class="oof1" id="c191">0</mn><mn class="oof2" id="c192">1</mn><mn class="nobox" id="c193">2</mn>
+        </mrow>
+        <mn class="oof1" id="c194">0</mn><mn class="oof2" id="c195">1</mn><mn class="nobox" id="c196">2</mn>
+        <annotation id="c197">TEXT ANNOTATION</annotation>
+        <mn class="oof1" id="c198">0</mn><mn class="oof2" id="c199">1</mn><mn class="nobox" id="c200">2</mn>
+      </semantics>
+      <mn class="oof1" id="c201">0</mn><mn class="oof2" id="c202">1</mn><mn class="nobox" id="c203">2</mn>
+      <mn id="c204">X</mn>
+      <mn class="oof1" id="c205">0</mn><mn class="oof2" id="c206">1</mn><mn class="nobox" id="c207">2</mn>
+    </math>
+  </p>
+
+  <!-- Empty <maction> and <semantics> (invalid in MathML3). -->
+  <p id="c208">
+    <math id="c209">
+      <mn id="c210">X</mn>
+      <maction class="testedElement" id="c211">
+      </maction>
+      <mn id="c212">X</mn>
+    </math>
+  </p>
+  <p id="c213">
+    <math id="c214">
+      <mn id="c215">X</mn>
+      <semantics class="testedElement" id="c216">
+      </semantics>
+      <mn id="c217">X</mn>
+    </math>
+  </p>
+
+  <!-- One-child <maction> and <semantics> (invalid in MathML3). -->
+  <p id="c218">
+    <math id="c219">
+      <mn id="c220">X</mn>
+      <maction class="testedElement" id="c221">
+        <mo id="c222" lspace="2em" rspace="0em">X</mo>
+      </maction>
+      <mn id="c223">X</mn>
+    </math>
+  </p>
+  <p id="c224">
+    <math id="c225">
+      <mn id="c226">X</mn>
+      <semantics class="testedElement" id="c227">
+        <mo id="c228" lspace="2em" rspace="0em">X</mo>
+      </semantics>
+      <mn id="c229">X</mn>
+    </math>
+  </p>
+
+  <!-- Complex structure (invalid in MathML3). -->
+  <p id="c230">
+    <math id="c231">
+      <mn class="oof1" id="c232">0</mn><mn class="oof2" id="c233">1</mn><mn class="nobox" id="c234">2</mn>
+      <mn id="c235">X</mn>
+      <mn class="oof1" id="c236">0</mn><mn class="oof2" id="c237">1</mn><mn class="nobox" id="c238">2</mn>
+      <maction class="testedElement allChildrenVisible" id="c239">
+        <mn class="oof1" id="c240">0</mn><mn class="oof2" id="c241">1</mn><mn class="nobox" id="c242">2</mn>
+        <mo id="c243" lspace="2em" rspace="0em">X</mo>
+        <mn class="oof1" id="c244">0</mn><mn class="oof2" id="c245">1</mn><mn class="nobox" id="c246">2</mn>
+        <mtext class="space-like" id="c247">X</mtext>
+        <mn class="oof1" id="c248">0</mn><mn class="oof2" id="c249">1</mn><mn class="nobox" id="c250">2</mn>
+      </maction>
+      <mn class="oof1" id="c251">0</mn><mn class="oof2" id="c252">1</mn><mn class="nobox" id="c253">2</mn>
+      <mn id="c254">X</mn>
+      <mn class="oof1" id="c255">0</mn><mn class="oof2" id="c256">1</mn><mn class="nobox" id="c257">2</mn>
+    </math>
+  </p>
+  <p id="c258">
+    <math id="c259">
+      <mn class="oof1" id="c260">0</mn><mn class="oof2" id="c261">1</mn><mn class="nobox" id="c262">2</mn>
+      <mn id="c263">X</mn>
+      <mn class="oof1" id="c264">0</mn><mn class="oof2" id="c265">1</mn><mn class="nobox" id="c266">2</mn>
+      <semantics class="testedElement allChildrenVisible" id="c267">
+        <mn class="oof1" id="c268">0</mn><mn class="oof2" id="c269">1</mn><mn class="nobox" id="c270">2</mn>
+        <mo id="c271" lspace="2em" rspace="0em">X</mo>
+        <mn class="oof1" id="c272">0</mn><mn class="oof2" id="c273">1</mn><mn class="nobox" id="c274">2</mn>
+        <mtext class="space-like" id="c275">X</mtext>
+        <mn class="oof1" id="c276">0</mn><mn class="oof2" id="c277">1</mn><mn class="nobox" id="c278">2</mn>
+      </semantics>
+      <mn class="oof1" id="c279">0</mn><mn class="oof2" id="c280">1</mn><mn class="nobox" id="c281">2</mn>
+      <mn id="c282">X</mn>
+      <mn class="oof1" id="c283">0</mn><mn class="oof2" id="c284">1</mn><mn class="nobox" id="c285">2</mn>
+    </math>
+  </p>
+
+
+</body></html>

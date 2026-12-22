@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/width-height-005.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #layout-algorithms">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>content position with width/height</title>
+
+<meta name="assert" content="Verify the inline-start of the children of the misc layout algorithms.">
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<style>
+  mn, .text {
+      font: 25px/1 Ahem;
+      color: black;
+  }
+  .test {
+      margin: .5em;
+  }
+  .reference, [data-name] {
+      border: 1px solid blue;
+      margin: 1em;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+  <div class="test" id="c2">
+    <math id="c3">
+      <mrow class="reference" id="c4">
+        <mn id="c5">X</mn>
+        <mn id="c6">X</mn>
+        <mn id="c7">X</mn>
+      </mrow>
+    </math>
+    <math id="c8">
+      <mrow data-name="mrow" id="c9" style="width: 10em">
+        <mn id="c10">X</mn>
+        <mn id="c11">X</mn>
+        <mn id="c12">X</mn>
+      </mrow>
+    </math>
+    <math id="c13">
+      <mrow data-name="mrow (horizontal overflow)" id="c14" style="width: 1em">
+        <mn id="c15">X</mn>
+        <mn id="c16">X</mn>
+        <mn id="c17">X</mn>
+      </mrow>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c18">
+    <math dir="rtl" id="c19">
+      <mrow class="reference" id="c20">
+        <mn id="c21">X</mn>
+        <mn id="c22">X</mn>
+        <mn id="c23">X</mn>
+      </mrow>
+    </math>
+    <math dir="rtl" id="c24">
+      <mrow data-name="RTL mrow" id="c25" style="width: 10em">
+        <mn id="c26">X</mn>
+        <mn id="c27">X</mn>
+        <mn id="c28">X</mn>
+      </mrow>
+    </math>
+    <math dir="rtl" id="c29">
+      <mrow data-name="RTL mrow (horizontal overflow)" id="c30" style="width: 1em">
+        <mn id="c31">X</mn>
+        <mn id="c32">X</mn>
+        <mn id="c33">X</mn>
+      </mrow>
+    </math>
+  </div>
+
+  <div class="test" id="c34">
+    <math id="c35">
+      <mpadded class="reference" id="c36" lspace=".5em" voffset="-1em">
+        <mn id="c37">X</mn>
+        <mn id="c38">X</mn>
+        <mn id="c39">X</mn>
+      </mpadded>
+    </math>
+    <math id="c40">
+      <mpadded data-name="mpadded" id="c41" lspace=".5em" style="width: 10em" voffset="-1em">
+        <mn id="c42">X</mn>
+        <mn id="c43">X</mn>
+        <mn id="c44">X</mn>
+      </mpadded>
+    </math>
+    <math id="c45">
+      <mpadded data-name="mpadded (horizontal overflow)" id="c46" lspace=".5em" style="width: 1em" voffset="-1em">
+        <mn id="c47">X</mn>
+        <mn id="c48">X</mn>
+        <mn id="c49">X</mn>
+      </mpadded>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c50">
+    <math dir="rtl" id="c51">
+      <mpadded class="reference" id="c52" lspace=".5em" voffset="-1em">
+        <mn id="c53">X</mn>
+        <mn id="c54">X</mn>
+        <mn id="c55">X</mn>
+      </mpadded>
+    </math>
+    <math dir="rtl" id="c56">
+      <mpadded data-name="RTL mpadded" id="c57" lspace=".5em" style="width: 10em" voffset="-1em">
+        <mn id="c58">X</mn>
+        <mn id="c59">X</mn>
+        <mn id="c60">X</mn>
+      </mpadded>
+    </math>
+    <math dir="rtl" id="c61">
+      <mpadded data-name="RTL mpadded (horizontal overflow)" id="c62" lspace=".5em" style="width: 1em" voffset="-1em">
+        <mn id="c63">X</mn>
+        <mn id="c64">X</mn>
+        <mn id="c65">X</mn>
+      </mpadded>
+    </math>
+  </div>
+
+  <div class="test" id="c66">
+    <math id="c67">
+      <msqrt class="reference" id="c68">
+        <mn id="c69">X</mn>
+        <mn id="c70">X</mn>
+        <mn id="c71">X</mn>
+      </msqrt>
+    </math>
+    <math id="c72">
+      <msqrt data-name="msqrt" id="c73" style="width: 10em">
+        <mn id="c74">X</mn>
+        <mn id="c75">X</mn>
+        <mn id="c76">X</mn>
+      </msqrt>
+    </math>
+    <math id="c77">
+      <msqrt data-name="msqrt (horizontal overflow)" id="c78" style="width: 1em">
+        <mn id="c79">X</mn>
+        <mn id="c80">X</mn>
+        <mn id="c81">X</mn>
+      </msqrt>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c82">
+    <math dir="rtl" id="c83">
+      <msqrt class="reference" id="c84">
+        <mn id="c85">X</mn>
+        <mn id="c86">X</mn>
+        <mn id="c87">X</mn>
+      </msqrt>
+    </math>
+    <math dir="rtl" id="c88">
+      <msqrt data-name="RTL msqrt" id="c89" style="width: 10em">
+        <mn id="c90">X</mn>
+        <mn id="c91">X</mn>
+        <mn id="c92">X</mn>
+      </msqrt>
+    </math>
+    <math dir="rtl" id="c93">
+      <msqrt data-name="RTL msqrt (horizontal overflow)" id="c94" style="width: 1em">
+        <mn id="c95">X</mn>
+        <mn id="c96">X</mn>
+        <mn id="c97">X</mn>
+      </msqrt>
+    </math>
+  </div>
+
+  <div class="test" id="c98">
+    <math id="c99">
+      <mroot class="reference" id="c100">
+        <mn id="c101">X</mn>
+        <mn id="c102">X</mn>
+      </mroot>
+    </math>
+    <math id="c103">
+      <mroot data-name="mroot" id="c104" style="width: 10em">
+        <mn id="c105">X</mn>
+        <mn id="c106">X</mn>
+      </mroot>
+    </math>
+    <math id="c107">
+      <mroot data-name="mroot (horizontal overflow)" id="c108" style="width: 1em">
+        <mn id="c109">X</mn>
+        <mn id="c110">X</mn>
+      </mroot>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c111">
+    <math dir="rtl" id="c112">
+      <mroot class="reference" id="c113">
+        <mn id="c114">X</mn>
+        <mn id="c115">X</mn>
+      </mroot>
+    </math>
+    <math dir="rtl" id="c116">
+      <mroot data-name="RTL mroot" id="c117" style="width: 10em">
+        <mn id="c118">X</mn>
+        <mn id="c119">X</mn>
+      </mroot>
+    </math>
+    <math dir="rtl" id="c120">
+      <mroot data-name="RTL mroot (horizontal overflow)" id="c121" style="width: 1em">
+        <mn id="c122">X</mn>
+        <mn id="c123">X</mn>
+      </mroot>
+    </math>
+  </div>
+
+  <div class="test" id="c124">
+    <math id="c125">
+      <msub class="reference" id="c126">
+        <mn id="c127">X</mn>
+        <mn id="c128">X</mn>
+      </msub>
+    </math>
+    <math id="c129">
+      <msub data-name="msub" id="c130" style="width: 10em">
+        <mn id="c131">X</mn>
+        <mn id="c132">X</mn>
+      </msub>
+    </math>
+    <math id="c133">
+      <msub data-name="msub (horizontal overflow)" id="c134" style="width: 1em">
+        <mn id="c135">X</mn>
+        <mn id="c136">X</mn>
+      </msub>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c137">
+    <math dir="rtl" id="c138">
+      <msub class="reference" id="c139">
+        <mn id="c140">X</mn>
+        <mn id="c141">X</mn>
+      </msub>
+    </math>
+    <math dir="rtl" id="c142">
+      <msub data-name="RTL msub" id="c143" style="width: 10em">
+        <mn id="c144">X</mn>
+        <mn id="c145">X</mn>
+      </msub>
+    </math>
+    <math dir="rtl" id="c146">
+      <msub data-name="RTL msub (horizontal overflow)" id="c147" style="width: 1em">
+        <mn id="c148">X</mn>
+        <mn id="c149">X</mn>
+      </msub>
+    </math>
+  </div>
+
+  <div class="test" id="c150">
+    <math id="c151">
+      <msup class="reference" id="c152">
+        <mn id="c153">X</mn>
+        <mn id="c154">X</mn>
+      </msup>
+    </math>
+    <math id="c155">
+      <msup data-name="msup" id="c156" style="width: 10em">
+        <mn id="c157">X</mn>
+        <mn id="c158">X</mn>
+      </msup>
+    </math>
+    <math id="c159">
+      <msup data-name="msup (horizontal overflow)" id="c160" style="width: 1em">
+        <mn id="c161">X</mn>
+        <mn id="c162">X</mn>
+      </msup>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c163">
+    <math dir="rtl" id="c164">
+      <msup class="reference" id="c165">
+        <mn id="c166">X</mn>
+        <mn id="c167">X</mn>
+      </msup>
+    </math>
+    <math dir="rtl" id="c168">
+      <msup data-name="RTL msup" id="c169" style="width: 10em">
+        <mn id="c170">X</mn>
+        <mn id="c171">X</mn>
+      </msup>
+    </math>
+    <math dir="rtl" id="c172">
+      <msup data-name="RTL msup (horizontal overflow)" id="c173" style="width: 1em">
+        <mn id="c174">X</mn>
+        <mn id="c175">X</mn>
+      </msup>
+    </math>
+  </div>
+
+  <div class="test" id="c176">
+    <math id="c177">
+      <msubsup class="reference" id="c178">
+        <mn id="c179">X</mn>
+        <mn id="c180">X</mn>
+        <mn id="c181">X</mn>
+      </msubsup>
+    </math>
+    <math id="c182">
+      <msubsup data-name="msubsup" id="c183" style="width: 10em">
+        <mn id="c184">X</mn>
+        <mn id="c185">X</mn>
+        <mn id="c186">X</mn>
+      </msubsup>
+    </math>
+    <math id="c187">
+      <msubsup data-name="msubsup (horizontal overflow)" id="c188" style="width: 1em">
+        <mn id="c189">X</mn>
+        <mn id="c190">X</mn>
+        <mn id="c191">X</mn>
+      </msubsup>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c192">
+    <math dir="rtl" id="c193">
+      <msubsup class="reference" id="c194">
+        <mn id="c195">X</mn>
+        <mn id="c196">X</mn>
+        <mn id="c197">X</mn>
+      </msubsup>
+    </math>
+    <math dir="rtl" id="c198">
+      <msubsup data-name="RTL msubsup" id="c199" style="width: 10em">
+        <mn id="c200">X</mn>
+        <mn id="c201">X</mn>
+        <mn id="c202">X</mn>
+      </msubsup>
+    </math>
+    <math dir="rtl" id="c203">
+      <msubsup data-name="RTL msubsup (horizontal overflow)" id="c204" style="width: 1em">
+        <mn id="c205">X</mn>
+        <mn id="c206">X</mn>
+        <mn id="c207">X</mn>
+      </msubsup>
+    </math>
+  </div>
+
+  <div class="test" id="c208">
+    <math id="c209">
+      <mmultiscripts class="reference" id="c210">
+        <mn id="c211">X</mn>
+        <mn id="c212">X</mn>
+        <mn id="c213">X</mn>
+        <mprescripts id="c214"></mprescripts>
+        <mn id="c215">X</mn>
+        <mn id="c216">X</mn>
+      </mmultiscripts>
+    </math>
+    <math id="c217">
+      <mmultiscripts data-name="mmultiscripts" id="c218" style="width: 10em">
+        <mn id="c219">X</mn>
+        <mn id="c220">X</mn>
+        <mn id="c221">X</mn>
+        <mprescripts id="c222"></mprescripts>
+        <mn id="c223">X</mn>
+        <mn id="c224">X</mn>
+      </mmultiscripts>
+    </math>
+    <math id="c225">
+      <mmultiscripts data-name="mmultiscripts (horizontal overflow)" id="c226" style="width: 1em">
+        <mn id="c227">X</mn>
+        <mn id="c228">X</mn>
+        <mn id="c229">X</mn>
+        <mprescripts id="c230"></mprescripts>
+        <mn id="c231">X</mn>
+        <mn id="c232">X</mn>
+      </mmultiscripts>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c233">
+    <math dir="rtl" id="c234">
+      <mmultiscripts class="reference" id="c235">
+        <mn id="c236">X</mn>
+        <mn id="c237">X</mn>
+        <mn id="c238">X</mn>
+        <mprescripts id="c239"></mprescripts>
+        <mn id="c240">X</mn>
+        <mn id="c241">X</mn>
+      </mmultiscripts>
+    </math>
+    <math dir="rtl" id="c242">
+      <mmultiscripts data-name="RTL mmultiscripts" id="c243" style="width: 10em">
+        <mn id="c244">X</mn>
+        <mn id="c245">X</mn>
+        <mn id="c246">X</mn>
+        <mprescripts id="c247"></mprescripts>
+        <mn id="c248">X</mn>
+        <mn id="c249">X</mn>
+      </mmultiscripts>
+    </math>
+    <math dir="rtl" id="c250">
+      <mmultiscripts data-name="RTL mmultiscripts (horizontal overflow)" id="c251" style="width: 1em">
+        <mn id="c252">X</mn>
+        <mn id="c253">X</mn>
+        <mn id="c254">X</mn>
+        <mprescripts id="c255"></mprescripts>
+        <mn id="c256">X</mn>
+        <mn id="c257">X</mn>
+      </mmultiscripts>
+    </math>
+  </div>
+
+  <div class="test" id="c258">
+    <math id="c259">
+      <mtext class="reference" id="c260">
+        <span class="text" id="c261">X</span>
+        <span class="text" id="c262">X</span>
+        <span class="text" id="c263">X</span>
+      </mtext>
+    </math>
+    <math id="c264">
+      <mtext data-name="mtext" id="c265" style="width: 10em">
+        <span class="text" id="c266">X</span>
+        <span class="text" id="c267">X</span>
+        <span class="text" id="c268">X</span>
+      </mtext>
+    </math>
+    <math id="c269">
+      <mtext data-name="mtext (horizontal overflow)" id="c270" style="width: 1em">
+        <span class="text" id="c271">X</span>
+        <span class="text" id="c272">X</span>
+        <span class="text" id="c273">X</span>
+      </mtext>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c274">
+    <math dir="rtl" id="c275">
+      <mtext class="reference" id="c276">
+        <span class="text" id="c277">X</span>
+        <span class="text" id="c278">X</span>
+        <span class="text" id="c279">X</span>
+      </mtext>
+    </math>
+    <math dir="rtl" id="c280">
+      <mtext data-name="RTL mtext" id="c281" style="width: 10em">
+        <span class="text" id="c282">X</span>
+        <span class="text" id="c283">X</span>
+        <span class="text" id="c284">X</span>
+      </mtext>
+    </math>
+    <math dir="rtl" id="c285">
+      <mtext data-name="RTL mtext (horizontal overflow)" id="c286" style="width: 1em">
+        <span class="text" id="c287">X</span>
+        <span class="text" id="c288">X</span>
+        <span class="text" id="c289">X</span>
+      </mtext>
+    </math>
+  </div>
+
+  <div class="test" id="c290">
+    <math id="c291">
+      <menclose class="reference" id="c292">
+        <mn id="c293">X</mn>
+        <mn id="c294">X</mn>
+        <mn id="c295">X</mn>
+      </menclose>
+    </math>
+    <math id="c296">
+      <menclose data-name="legacy menclose" id="c297" style="width: 10em">
+        <mn id="c298">X</mn>
+        <mn id="c299">X</mn>
+        <mn id="c300">X</mn>
+      </menclose>
+    </math>
+    <math id="c301">
+      <menclose data-name="legacy menclose (horizontal overflow)" id="c302" style="width: 1em">
+        <mn id="c303">X</mn>
+        <mn id="c304">X</mn>
+        <mn id="c305">X</mn>
+      </menclose>
+    </math>
+  </div>
+
+  <div class="test" dir="rtl" id="c306">
+    <math dir="rtl" id="c307">
+      <menclose class="reference" id="c308">
+        <mn id="c309">X</mn>
+        <mn id="c310">X</mn>
+        <mn id="c311">X</mn>
+      </menclose>
+    </math>
+    <math dir="rtl" id="c312">
+      <menclose data-name="RTL legacy menclose" id="c313" style="width: 10em">
+        <mn id="c314">X</mn>
+        <mn id="c315">X</mn>
+        <mn id="c316">X</mn>
+      </menclose>
+    </math>
+    <math dir="rtl" id="c317">
+      <menclose data-name="RTL legacy menclose (horizontal overflow)" id="c318" style="width: 1em">
+        <mn id="c319">X</mn>
+        <mn id="c320">X</mn>
+        <mn id="c321">X</mn>
+      </menclose>
+    </math>
+  </div>
+
+
+
+</body></html>

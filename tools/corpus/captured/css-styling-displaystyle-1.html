@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/displaystyle-1.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #css-styling; mathml-core #the-displaystyle-and-scriptlevel-attributes; mathml-core #the-math-style-property">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>displaystyle</title>
+
+
+
+<meta name="assert" content="Verify that the correct inheritance of the displaystyle value by measuring the size of large operators.">
+<style>
+  @font-face {
+    font-family: TestFont;
+    src: url("/fonts/math/largeop-displayoperatorminheight5000.woff");
+  }
+  math  {
+    font-family: TestFont;
+    font-size: 10px;
+  }
+</style>
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <math id="c2"><mo id="math_default">⫿</mo></math>
+  <math display="InLiNe" id="c3"><mo id="math_inline">⫿</mo></math>
+  <math display="BlOcK" id="c4"><mo id="math_block">⫿</mo></math>
+  <math displaystyle="FaLsE" id="c5"><mo id="math_false">⫿</mo></math>
+  <math displaystyle="TrUe" id="c6"><mo id="math_true">⫿</mo></math>
+  <math display="BlOcK" displaystyle="FaLsE" id="c7">
+    <mo id="math_block_false">⫿</mo>
+  </math>
+  <math display="BlOcK" displaystyle="TrUe" id="c8">
+    <mo id="math_block_true">⫿</mo>
+  </math>
+  <math display="InLiNe" displaystyle="FaLsE" id="c9">
+    <mo id="math_inline_false">⫿</mo>
+  </math>
+  <math display="InLiNe" displaystyle="TrUe" id="c10">
+    <mo id="math_inline_true">⫿</mo>
+  </math>
+  <math id="c11"><mstyle displaystyle="FaLsE" id="c12"><mo id="mstyle_false">⫿</mo></mstyle></math>
+  <math id="c13"><mstyle displaystyle="TrUe" id="c14"><mo id="mstyle_true">⫿</mo></mstyle></math>
+  <math displaystyle="TrUe" id="c15"><mtable id="c16"><mtr id="c17"><mtd id="c18"><mo id="mtable_default">⫿</mo></mtd></mtr></mtable></math>
+  <math id="c19"><mtable displaystyle="TrUe" id="c20"><mtr id="c21"><mtd id="c22"><mo id="mtable_true">⫿</mo></mtd></mtr></mtable></math>
+  <math displaystyle="TrUe" id="c23"><mtable displaystyle="FaLsE" id="c24"><mtr id="c25"><mtd id="c26"><mo id="mtable_false">⫿</mo></mtd></mtr></mtable></math>
+  <math displaystyle="TrUe" id="c27"><mo id="mfrac_sibling">⫿</mo><mfrac id="c28"><mo id="mfrac_numerator">⫿</mo><mo id="mfrac_denominator">⫿</mo></mfrac></math>
+  <math displaystyle="TrUe" id="c29"><mroot id="c30"><mo id="mroot_base">⫿</mo><mo id="mroot_index">⫿</mo></mroot></math>
+  <math displaystyle="TrUe" id="c31"><msub id="c32"><mo id="msub_base">⫿</mo><mo id="msub_subscript">⫿</mo></msub></math>
+  <math displaystyle="TrUe" id="c33"><msup id="c34"><mo id="msup_base">⫿</mo><mo id="msup_supscript">⫿</mo></msup></math>
+  <math displaystyle="TrUe" id="c35"><msubsup id="c36"><mo id="msubsup_base">⫿</mo><mo id="msubsup_subscript">⫿</mo><mo id="msubsup_supscript">⫿</mo></msubsup></math>
+  <math displaystyle="TrUe" id="c37"><mmultiscripts id="c38"><mo id="mmultiscripts_base">⫿</mo><mo id="mmultiscripts_subscript">⫿</mo><mo id="mmultiscripts_supscript">⫿</mo><mprescripts id="c39"></mprescripts><mo id="mmultiscripts_presubscript">⫿</mo><mo id="mmultiscripts_presupscript">⫿</mo></mmultiscripts></math>
+  <math displaystyle="TrUe" id="c40"><munder id="c41"><mo id="munder_base">⫿</mo><mo id="munder_underscript">⫿</mo></munder></math>
+  <math displaystyle="TrUe" id="c42"><mover id="c43"><mo id="mover_base">⫿</mo><mo id="mover_overscript">⫿</mo></mover></math>
+  <math displaystyle="TrUe" id="c44"><munderover id="c45"><mo id="munderover_base">⫿</mo><mo id="munderover_underscript">⫿</mo><mo id="munderover_overscript">⫿</mo></munderover></math>
+
+
+</body></html>

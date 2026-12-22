@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #token-elements">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>tokens rendering from in-flow children</title>
+
+    <meta name="assert" content="Verify rendering of tokens is only affected by in-flow children.">
+    <style>
+      .oof1 {
+          position: absolute;
+      }
+      .oof2 {
+          position: fixed;
+      }
+      .box {
+          display: inline-block;
+          width: 10px;
+          height: 10px;
+      }
+    </style>
+
+
+
+
+  </head>
+  <body id="c1">
+    <div id="log"></div>
+    <div id="container">
+      <math id="mo">
+        <mo id="c2"><span class="box" id="c3" style="background: lightblue"></span><span class="oof1 box" id="c4"></span><span class="oof2 box" id="c5"></span><span class="box" id="c6" style="background: pink"></span><span class="box" id="c7" style="background: yellow"></span><span class="oof1 box" id="c8"></span><span class="oof2 box" id="c9"></span></mo>
+        <mo id="c10"><span class="box" id="c11" style="background: lightblue"></span><span class="box" id="c12" style="background: pink"></span><span class="box" id="c13" style="background: yellow"></span></mo>
+      </math>
+
+      <math id="mi">
+        <mi id="c14"><span class="box" id="c15" style="background: lightblue"></span><span class="oof1 box" id="c16"></span><span class="oof2 box" id="c17"></span><span class="box" id="c18" style="background: pink"></span><span class="box" id="c19" style="background: yellow"></span><span class="oof1 box" id="c20"></span><span class="oof2 box" id="c21"></span></mi>
+        <mi id="c22"><span class="box" id="c23" style="background: lightblue"></span><span class="box" id="c24" style="background: pink"></span><span class="box" id="c25" style="background: yellow"></span></mi>
+      </math>
+
+      <math id="mn">
+        <mn id="c26"><span class="box" id="c27" style="background: lightblue"></span><span class="oof1 box" id="c28"></span><span class="oof2 box" id="c29"></span><span class="box" id="c30" style="background: pink"></span><span class="box" id="c31" style="background: yellow"></span><span class="oof1 box" id="c32"></span><span class="oof2 box" id="c33"></span></mn>
+        <mn id="c34"><span class="box" id="c35" style="background: lightblue"></span><span class="box" id="c36" style="background: pink"></span><span class="box" id="c37" style="background: yellow"></span></mn>
+      </math>
+
+      <math id="ms">
+        <ms id="c38"><span class="box" id="c39" style="background: lightblue"></span><span class="oof1 box" id="c40"></span><span class="oof2 box" id="c41"></span><span class="box" id="c42" style="background: pink"></span><span class="box" id="c43" style="background: yellow"></span><span class="oof1 box" id="c44"></span><span class="oof2 box" id="c45"></span></ms>
+        <ms id="c46"><span class="box" id="c47" style="background: lightblue"></span><span class="box" id="c48" style="background: pink"></span><span class="box" id="c49" style="background: yellow"></span></ms>
+      </math>
+
+      <math id="mtext">
+        <mtext id="c50"><span class="box" id="c51" style="background: lightblue"></span><span class="oof1 box" id="c52"></span><span class="oof2 box" id="c53"></span><span class="box" id="c54" style="background: pink"></span><span class="box" id="c55" style="background: yellow"></span><span class="oof1 box" id="c56"></span><span class="oof2 box" id="c57"></span></mtext>
+        <mtext id="c58"><span class="box" id="c59" style="background: lightblue"></span><span class="box" id="c60" style="background: pink"></span><span class="box" id="c61" style="background: yellow"></span></mtext>
+      </math>
+    </div>
+
+
+</body></html>

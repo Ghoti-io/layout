@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/symmetric-largeop.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core">
+<meta name="assert" content="Test placement of non-stretchy symmetric/non-symmetric largeops with a block-direction intrinsic stretch axis">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Test placement of non-stretchy symmetric/non-symmetric largeops with a block-direction intrinsic stretch axis</title>
+
+
+
+
+
+
+<style>
+@font-face {
+  font-family: TestFont;
+  src: url("/fonts/math/largeop-displayoperatorminheight3000-2AFF-axisheight1000.woff");
+}
+math {
+  font-family: TestFont;
+  font-size: 30px;
+  margin-bottom: 15px; /* to distinguish the tests visually */
+}
+mspace {
+  background-color: green;
+}
+</style>
+
+</head>
+<body id="c1">
+  <div id="container">
+    <math display="block" id="c2">
+      <mrow id="c3">
+          <mo id="c4" largeop="true" symmetric="true">⫿</mo>
+          <mspace height="1em" id="c5" width="1em"></mspace>
+      </mrow>
+    </math>
+    <math display="block" id="c6">
+      <mrow id="c7">
+          <mo id="c8" largeop="true" symmetric="false">⫿</mo>
+          <mspace height="1em" id="c9" width="1em"></mspace>
+      </mrow>
+    </math>
+  </div>
+
+
+</body></html>

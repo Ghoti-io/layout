@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/tabindex-focus-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core">
+<meta name="assert" content="Invalid tabindex">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>Invalid tabindex</title>
+
+
+
+
+<!-- Test default focusability -->
+</head><body id="c1"><math data-focusable="false" id="c2"></math>
+<math data-focusable="false" href="#" id="c3"></math>
+<math id="c4"><a data-focusable="false" id="c5"></a></math>
+<math id="c6"><a data-focusable="true" href="#" id="c7"></a></math>
+
+<!-- Test tabindex=0 focusability -->
+<math data-focusable="true" id="c8" tabindex="0"></math>
+<math id="c9"><a data-focusable="true" id="c10" tabindex="0"></a></math>
+
+<!-- Test tabindex=-1 focusability -->
+<math data-focusable="true" id="c11" tabindex="-1"></math>
+<math id="c12"><a data-focusable="true" id="c13" tabindex="-1"></a></math>
+
+<!-- Test tabindex=invalid focusability -->
+<math data-focusable="false" id="c14" tabindex="invalid"></math>
+<math data-focusable="false" href="#" id="c15" tabindex="invalid"></math>
+<math id="c16"><a data-focusable="false" id="c17" tabindex="invalid"></a></math>
+<math id="c18"><a data-focusable="true" href="#" id="c19" tabindex="invalid"></a></math>
+
+
+</body></html>

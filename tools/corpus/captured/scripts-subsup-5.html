@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-5.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Subscripts and Superscripts metrics</title>
+
+<meta name="assert" content="Verify metrics of scripted elements with tall scripts.">
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace depth="0px" height="2px" id="baseline" style="background: blue" width="30px"></mspace>
+      <msub id="msub">
+        <mspace depth="15px" height="15px" id="msubbase" style="background: black" width="30px"></mspace>
+        <mspace depth="50px" height="50px" id="msubsub" style="background: black" width="10px"></mspace>
+      </msub>
+      <msup id="msup">
+        <mspace depth="15px" height="15px" id="msupbase" style="background: black" width="30px"></mspace>
+        <mspace depth="75px" height="75px" id="msupsup" style="background: black" width="10px"></mspace>
+      </msup>
+      <msubsup id="msubsup">
+        <mspace depth="15px" height="15px" id="msubsupbase" style="background: black" width="30px"></mspace>
+        <mspace depth="50px" height="50px" id="msubsupsub" style="background: black" width="10px"></mspace>
+        <mspace depth="75px" height="75px" id="msubsupsup" style="background: black" width="10px"></mspace>
+      </msubsup>
+      <mmultiscripts id="multi">
+        <mspace depth="15px" height="15px" id="multibase" style="background: black" width="30px"></mspace>
+        <mspace depth="50px" height="50px" id="multipostsub" style="background: black" width="10px"></mspace>
+        <mspace depth="75px" height="75px" id="multipostsup" style="background: black" width="10px"></mspace>
+        <mprescripts id="c4"></mprescripts>
+        <mspace depth="50px" height="50px" id="multipresub" style="background: black" width="10px"></mspace>
+        <mspace depth="75px" height="75px" id="multipresup" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

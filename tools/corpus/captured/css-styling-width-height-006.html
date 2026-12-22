@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/width-height-006.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #layout-algorithms">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>content position with width/height</title>
+
+<meta name="assert" content="Verify the block-start of the children for misc layout algorithms.">
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<style>
+  mn, .text {
+      font: 25px/1 Ahem;
+      color: black;
+  }
+  .test {
+      margin: .5em;
+  }
+  .reference, [data-name] {
+      border: 1px solid blue;
+      margin: 1em;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+  <div class="test" id="c2">
+    <math id="c3">
+      <mspace class="baseline" height="1px" id="c4" style="background: black" width="1em"></mspace>
+      <mrow class="reference" id="c5">
+        <mn id="c6">X</mn>
+        <mn id="c7">X</mn>
+        <mn id="c8">X</mn>
+      </mrow>
+    </math>
+    <math id="c9">
+      <mspace class="baseline" height="1px" id="c10" style="background: black" width="1em"></mspace>
+      <mrow data-name="mrow" id="c11" style="height: 10em">
+        <mn id="c12">X</mn>
+        <mn id="c13">X</mn>
+        <mn id="c14">X</mn>
+      </mrow>
+    </math>
+    <math id="c15">
+      <mspace class="baseline" height="1px" id="c16" style="background: black" width="1em"></mspace>
+      <mrow data-name="mrow (vertical overflow)" id="c17" style="height: 1em">
+        <mn id="c18">X</mn>
+        <mn id="c19">X</mn>
+        <mn id="c20">X</mn>
+      </mrow>
+    </math>
+  </div>
+
+  <div class="test" id="c21">
+    <math id="c22">
+      <mspace class="baseline" height="1px" id="c23" style="background: black" width="1em"></mspace>
+      <mpadded class="reference" id="c24" lspace=".5em" voffset="-1em">
+        <mn id="c25">X</mn>
+        <mn id="c26">X</mn>
+        <mn id="c27">X</mn>
+      </mpadded>
+    </math>
+    <math id="c28">
+      <mspace class="baseline" height="1px" id="c29" style="background: black" width="1em"></mspace>
+      <mpadded data-name="mpadded" id="c30" lspace=".5em" style="height: 10em" voffset="-1em">
+        <mn id="c31">X</mn>
+        <mn id="c32">X</mn>
+        <mn id="c33">X</mn>
+      </mpadded>
+    </math>
+    <math id="c34">
+      <mspace class="baseline" height="1px" id="c35" style="background: black" width="1em"></mspace>
+      <mpadded data-name="mpadded (vertical overflow)" id="c36" lspace=".5em" style="height: 1em" voffset="-1em">
+        <mn id="c37">X</mn>
+        <mn id="c38">X</mn>
+        <mn id="c39">X</mn>
+      </mpadded>
+    </math>
+  </div>
+
+  <div class="test" id="c40">
+    <math id="c41">
+      <mspace class="baseline" height="1px" id="c42" style="background: black" width="1em"></mspace>
+      <msqrt class="reference" id="c43">
+        <mn id="c44">X</mn>
+        <mn id="c45">X</mn>
+        <mn id="c46">X</mn>
+      </msqrt>
+    </math>
+    <math id="c47">
+      <mspace class="baseline" height="1px" id="c48" style="background: black" width="1em"></mspace>
+      <msqrt data-name="msqrt" id="c49" style="height: 10em">
+        <mn id="c50">X</mn>
+        <mn id="c51">X</mn>
+        <mn id="c52">X</mn>
+      </msqrt>
+    </math>
+    <math id="c53">
+      <mspace class="baseline" height="1px" id="c54" style="background: black" width="1em"></mspace>
+      <msqrt data-name="msqrt (vertical overflow)" id="c55" style="height: 1em">
+        <mn id="c56">X</mn>
+        <mn id="c57">X</mn>
+        <mn id="c58">X</mn>
+      </msqrt>
+    </math>
+  </div>
+
+  <div class="test" id="c59">
+    <math id="c60">
+      <mspace class="baseline" height="1px" id="c61" style="background: black" width="1em"></mspace>
+      <mroot class="reference" id="c62">
+        <mn id="c63">X</mn>
+        <mn id="c64">X</mn>
+      </mroot>
+    </math>
+    <math id="c65">
+      <mspace class="baseline" height="1px" id="c66" style="background: black" width="1em"></mspace>
+      <mroot data-name="mroot" id="c67" style="height: 10em">
+        <mn id="c68">X</mn>
+        <mn id="c69">X</mn>
+      </mroot>
+    </math>
+    <math id="c70">
+      <mspace class="baseline" height="1px" id="c71" style="background: black" width="1em"></mspace>
+      <mroot data-name="mroot (vertical overflow)" id="c72" style="height: 1em">
+        <mn id="c73">X</mn>
+        <mn id="c74">X</mn>
+      </mroot>
+    </math>
+  </div>
+
+  <div class="test" id="c75">
+    <math id="c76">
+      <mspace class="baseline" height="1px" id="c77" style="background: black" width="1em"></mspace>
+      <munder class="reference" id="c78">
+        <mn id="c79">X</mn>
+        <mn id="c80">X</mn>
+      </munder>
+    </math>
+    <math id="c81">
+      <mspace class="baseline" height="1px" id="c82" style="background: black" width="1em"></mspace>
+      <munder data-name="munder" id="c83" style="height: 10em">
+        <mn id="c84">X</mn>
+        <mn id="c85">X</mn>
+      </munder>
+    </math>
+    <math id="c86">
+      <mspace class="baseline" height="1px" id="c87" style="background: black" width="1em"></mspace>
+      <munder data-name="munder (vertical overflow)" id="c88" style="height: 1em">
+        <mn id="c89">X</mn>
+        <mn id="c90">X</mn>
+      </munder>
+    </math>
+  </div>
+
+  <div class="test" id="c91">
+    <math id="c92">
+      <mspace class="baseline" height="1px" id="c93" style="background: black" width="1em"></mspace>
+      <mover class="reference" id="c94">
+        <mn id="c95">X</mn>
+        <mn id="c96">X</mn>
+      </mover>
+    </math>
+    <math id="c97">
+      <mspace class="baseline" height="1px" id="c98" style="background: black" width="1em"></mspace>
+      <mover data-name="mover" id="c99" style="height: 10em">
+        <mn id="c100">X</mn>
+        <mn id="c101">X</mn>
+      </mover>
+    </math>
+    <math id="c102">
+      <mspace class="baseline" height="1px" id="c103" style="background: black" width="1em"></mspace>
+      <mover data-name="mover (vertical overflow)" id="c104" style="height: 1em">
+        <mn id="c105">X</mn>
+        <mn id="c106">X</mn>
+      </mover>
+    </math>
+  </div>
+
+  <div class="test" id="c107">
+    <math id="c108">
+      <mspace class="baseline" height="1px" id="c109" style="background: black" width="1em"></mspace>
+      <munderover class="reference" id="c110">
+        <mn id="c111">X</mn>
+        <mn id="c112">X</mn>
+        <mn id="c113">X</mn>
+      </munderover>
+    </math>
+    <math id="c114">
+      <mspace class="baseline" height="1px" id="c115" style="background: black" width="1em"></mspace>
+      <munderover data-name="munderover" id="c116" style="height: 10em">
+        <mn id="c117">X</mn>
+        <mn id="c118">X</mn>
+        <mn id="c119">X</mn>
+      </munderover>
+    </math>
+    <math id="c120">
+      <mspace class="baseline" height="1px" id="c121" style="background: black" width="1em"></mspace>
+      <munderover data-name="munderover (vertical overflow)" id="c122" style="height: 1em">
+        <mn id="c123">X</mn>
+        <mn id="c124">X</mn>
+        <mn id="c125">X</mn>
+      </munderover>
+    </math>
+  </div>
+
+  <div class="test" id="c126">
+    <math id="c127">
+      <mspace class="baseline" height="1px" id="c128" style="background: black" width="1em"></mspace>
+      <msub class="reference" id="c129">
+        <mn id="c130">X</mn>
+        <mn id="c131">X</mn>
+      </msub>
+    </math>
+    <math id="c132">
+      <mspace class="baseline" height="1px" id="c133" style="background: black" width="1em"></mspace>
+      <msub data-name="msub" id="c134" style="height: 10em">
+        <mn id="c135">X</mn>
+        <mn id="c136">X</mn>
+      </msub>
+    </math>
+    <math id="c137">
+      <mspace class="baseline" height="1px" id="c138" style="background: black" width="1em"></mspace>
+      <msub data-name="msub (vertical overflow)" id="c139" style="height: 1em">
+        <mn id="c140">X</mn>
+        <mn id="c141">X</mn>
+      </msub>
+    </math>
+  </div>
+
+  <div class="test" id="c142">
+    <math id="c143">
+      <mspace class="baseline" height="1px" id="c144" style="background: black" width="1em"></mspace>
+      <msup class="reference" id="c145">
+        <mn id="c146">X</mn>
+        <mn id="c147">X</mn>
+      </msup>
+    </math>
+    <math id="c148">
+      <mspace class="baseline" height="1px" id="c149" style="background: black" width="1em"></mspace>
+      <msup data-name="msup" id="c150" style="height: 10em">
+        <mn id="c151">X</mn>
+        <mn id="c152">X</mn>
+      </msup>
+    </math>
+    <math id="c153">
+      <mspace class="baseline" height="1px" id="c154" style="background: black" width="1em"></mspace>
+      <msup data-name="msup (vertical overflow)" id="c155" style="height: 1em">
+        <mn id="c156">X</mn>
+        <mn id="c157">X</mn>
+      </msup>
+    </math>
+  </div>
+
+  <div class="test" id="c158">
+    <math id="c159">
+      <mspace class="baseline" height="1px" id="c160" style="background: black" width="1em"></mspace>
+      <msubsup class="reference" id="c161">
+        <mn id="c162">X</mn>
+        <mn id="c163">X</mn>
+        <mn id="c164">X</mn>
+      </msubsup>
+    </math>
+    <math id="c165">
+      <mspace class="baseline" height="1px" id="c166" style="background: black" width="1em"></mspace>
+      <msubsup data-name="msubsup" id="c167" style="height: 10em">
+        <mn id="c168">X</mn>
+        <mn id="c169">X</mn>
+        <mn id="c170">X</mn>
+      </msubsup>
+    </math>
+    <math id="c171">
+      <mspace class="baseline" height="1px" id="c172" style="background: black" width="1em"></mspace>
+      <msubsup data-name="msubsup (vertical overflow)" id="c173" style="height: 1em">
+        <mn id="c174">X</mn>
+        <mn id="c175">X</mn>
+        <mn id="c176">X</mn>
+      </msubsup>
+    </math>
+  </div>
+
+  <div class="test" id="c177">
+    <math id="c178">
+      <mspace class="baseline" height="1px" id="c179" style="background: black" width="1em"></mspace>
+      <mmultiscripts class="reference" id="c180">
+        <mn id="c181">X</mn>
+        <mn id="c182">X</mn>
+        <mn id="c183">X</mn>
+        <mprescripts id="c184"></mprescripts>
+        <mn id="c185">X</mn>
+        <mn id="c186">X</mn>
+      </mmultiscripts>
+    </math>
+    <math id="c187">
+      <mspace class="baseline" height="1px" id="c188" style="background: black" width="1em"></mspace>
+      <mmultiscripts data-name="mmultiscripts" id="c189" style="height: 10em">
+        <mn id="c190">X</mn>
+        <mn id="c191">X</mn>
+        <mn id="c192">X</mn>
+        <mprescripts id="c193"></mprescripts>
+        <mn id="c194">X</mn>
+        <mn id="c195">X</mn>
+      </mmultiscripts>
+    </math>
+    <math id="c196">
+      <mspace class="baseline" height="1px" id="c197" style="background: black" width="1em"></mspace>
+      <mmultiscripts data-name="mmultiscripts (vertical overflow)" id="c198" style="height: 1em">
+        <mn id="c199">X</mn>
+        <mn id="c200">X</mn>
+        <mn id="c201">X</mn>
+        <mprescripts id="c202"></mprescripts>
+        <mn id="c203">X</mn>
+        <mn id="c204">X</mn>
+      </mmultiscripts>
+    </math>
+  </div>
+
+  <div class="test" id="c205">
+    <math id="c206">
+      <mspace class="baseline" height="1px" id="c207" style="background: black" width="1em"></mspace>
+      <mtext class="reference" id="c208">
+        <span class="text" id="c209">X</span>
+        <span class="text" id="c210">X</span>
+        <span class="text" id="c211">X</span>
+      </mtext>
+    </math>
+    <math id="c212">
+      <mspace class="baseline" height="1px" id="c213" style="background: black" width="1em"></mspace>
+      <mtext data-name="mtext" id="c214" style="height: 10em">
+        <span class="text" id="c215">X</span>
+        <span class="text" id="c216">X</span>
+        <span class="text" id="c217">X</span>
+      </mtext>
+    </math>
+    <math id="c218">
+      <mspace class="baseline" height="1px" id="c219" style="background: black" width="1em"></mspace>
+      <mtext data-name="mtext (vertical overflow)" id="c220" style="height: 1em">
+        <span class="text" id="c221">X</span>
+        <span class="text" id="c222">X</span>
+        <span class="text" id="c223">X</span>
+      </mtext>
+    </math>
+  </div>
+
+  <div class="test" id="c224">
+    <math id="c225">
+      <mspace class="baseline" height="1px" id="c226" style="background: black" width="1em"></mspace>
+      <menclose class="reference" id="c227">
+        <mn id="c228">X</mn>
+        <mn id="c229">X</mn>
+        <mn id="c230">X</mn>
+      </menclose>
+    </math>
+    <math id="c231">
+      <mspace class="baseline" height="1px" id="c232" style="background: black" width="1em"></mspace>
+      <menclose data-name="legacy menclose" id="c233" style="height: 10em">
+        <mn id="c234">X</mn>
+        <mn id="c235">X</mn>
+        <mn id="c236">X</mn>
+      </menclose>
+    </math>
+    <math id="c237">
+      <mspace class="baseline" height="1px" id="c238" style="background: black" width="1em"></mspace>
+      <menclose data-name="legacy menclose (vertical overflow)" id="c239" style="height: 1em">
+        <mn id="c240">X</mn>
+        <mn id="c241">X</mn>
+        <mn id="c242">X</mn>
+      </menclose>
+    </math>
+  </div>
+
+
+
+</body></html>

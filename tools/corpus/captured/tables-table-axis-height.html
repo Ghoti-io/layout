@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/tables/table-axis-height.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #table-or-matrix-mtable">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>table axis height</title>
+
+<meta name="assert" content="Element mtable correctly uses the axis height parameter from the MATH table.">
+
+
+
+
+<style>
+  math, mspace {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: axisheight5000-verticalarrow14000;
+    src: url("/fonts/math/axisheight5000-verticalarrow14000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3" style="font-family: axisheight5000-verticalarrow14000">
+      <mspace height="1px" id="baseline" style="background: green" width="50px"></mspace>
+      <mtable id="table" style="background: blue"><mtr id="c4"><mtd id="c5"><mspace height="1px" id="c6" width="100px"></mspace></mtd></mtr></mtable>
+    </math>
+  </p>
+
+
+</body></html>

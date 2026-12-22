@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/multi-column-layout.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #html-and-svg">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>MathML inside multi-column</title>
+
+<meta name="assert" content="Verify that putting MathML inside a multi-column list shouldn't affect its layout.">
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div id="c2" style="column-width: 10em; list-style-type: decimal;">
+    <ol id="c3">
+      <li id="c4">blah</li>
+      <li id="c5">
+        <math id="c6">
+          <mfrac id="mfrac">
+            <mspace height="40px" id="c7" style="background: cyan" width="30px"></mspace>
+            <mspace height="60px" id="c8" style="background: yellow" width="50px"></mspace>
+          </mfrac>
+      </math></li>
+      <li id="c9">blah</li>
+      <li id="c10">blah</li>
+      <li id="c11">blah</li>
+    </ol>
+  </div>
+
+
+</body></html>

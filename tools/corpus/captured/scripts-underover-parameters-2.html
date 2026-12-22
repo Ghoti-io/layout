@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/underover-parameters-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Underscripts and Overscripts parameters</title>
+
+<meta name="assert" content="Elements munder, mover, munderover correctly use the stretch stack parameters from the MATH table.">
+
+
+
+
+<style>
+  math, mspace, mo {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: bottomshiftdown3000;
+    src: url("/fonts/math/stretchstack-bottomshiftdown3000.woff");
+  }
+  @font-face {
+    font-family: gapbelowmin11000;
+    src: url("/fonts/math/stretchstack-gapbelowmin11000.woff");
+  }
+  @font-face {
+    font-family: topshiftup5000;
+    src: url("/fonts/math/stretchstack-topshiftup5000.woff");
+  }
+  @font-face {
+    font-family: gapabovemin7000;
+    src: url("/fonts/math/stretchstack-gapabovemin7000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+    <p id="c2">
+      <math id="c3" style="font-family: bottomshiftdown3000;">
+        <mspace height="1em" id="ref0001" style="background: green" width="3em"></mspace>
+        <munder id="c4">
+          <mo id="c5">→</mo>
+          <mspace depth="1em" id="under00011" style="background: blue" width="3em"></mspace>
+        </munder>
+        <munderover id="c6">
+          <mo id="c7">→</mo>
+          <mspace depth="1em" id="under00012" style="background: blue" width="3em"></mspace>
+          <mspace height="1em" id="c8" style="background: black" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c9">
+    <p id="c10">
+      <math id="c11" style="font-family: gapbelowmin11000;">
+        <mspace height="1em" id="ref0002" style="background: green" width="3em"></mspace>
+        <munder id="c12">
+          <mo id="c13">→</mo>
+          <mspace depth="1em" id="under00021" style="background: blue" width="3em"></mspace>
+        </munder>
+        <munderover id="c14">
+          <mo id="c15">→</mo>
+          <mspace depth="1em" id="under00022" style="background: blue" width="3em"></mspace>
+          <mspace height="1em" id="c16" style="background: black" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c17">
+    <p id="c18">
+      <math id="c19" style="font-family: topshiftup5000;">
+        <mspace height="1em" id="ref0003" style="background: green" width="3em"></mspace>
+        <mover id="c20">
+          <mo id="c21">→</mo>
+          <mspace height="1em" id="over00031" style="background: blue" width="3em"></mspace>
+        </mover>
+        <munderover id="c22">
+          <mo id="c23">→</mo>
+          <mspace height="1em" id="c24" style="background: black" width="3em"></mspace>
+          <mspace height="1em" id="over00032" style="background: blue" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c25">
+    <p id="c26">
+      <math id="c27" style="font-family: gapabovemin7000;">
+        <mspace height="1em" id="ref0004" style="background: green" width="3em"></mspace>
+        <mover id="c28">
+          <mo id="c29">→</mo>
+          <mspace depth="1em" id="over00041" style="background: blue" width="3em"></mspace>
+        </mover>
+        <munderover id="c30">
+          <mo id="c31">→</mo>
+          <mspace height="1em" id="c32" style="background: black" width="3em"></mspace>
+          <mspace depth="1em" id="over00042" style="background: blue" width="3em"></mspace>
+        </munderover>
+      </math>
+    </p>
+
+
+</body></html>

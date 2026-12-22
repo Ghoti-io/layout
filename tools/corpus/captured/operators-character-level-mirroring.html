@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/character-level-mirroring.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+    <meta charset="utf-8">
+    <title>Character-level mirroring</title>
+    <meta name="assert" content="Operators should be mirrored when using RTL text direction">
+
+
+
+
+
+    <style>
+      /* This font contains the characters 0x007B, 0x0029, 0x007D and 0x0028
+         (left and right parentheses and brackets), which respectively have
+         widths of 1em, 2em, 3em and 4em for any stretch size (base glyph,
+         size variants and glyph assemblies). */
+      @font-face {
+        font-family: operators;
+        src: url("/fonts/math/stretchy-text-direction-asymetrical.woff");
+      }
+      math {
+        font-family: operators;
+        font-size: 16px;
+      }
+      mspace {
+        width: 1em;
+        background: cornflowerblue;
+      }
+    </style>
+
+
+  </head>
+
+  <body id="c1">
+    <div id="log"></div>
+    <p id="c2">
+      <math id="c3">
+        <mrow id="c4">
+          <mo id="c5">{</mo>
+          <mspace height="0.5em" id="c6"></mspace>
+          <mo id="c7">)</mo>
+        </mrow>
+      </math>
+      <math dir="rtl" id="c8">
+        <mrow id="c9">
+          <mo id="c10">{</mo>
+          <mspace height="0.5em" id="c11"></mspace>
+          <mo id="c12">)</mo>
+        </mrow>
+      </math>
+    </p>
+    <hr id="c13">
+    <p id="c14">
+      <math id="c15">
+        <mrow id="c16">
+          <mo id="c17">{</mo>
+          <mspace height="1em" id="c18"></mspace>
+          <mo id="c19">)</mo>
+        </mrow>
+      </math>
+      <math dir="rtl" id="c20">
+        <mrow id="c21">
+          <mo id="c22">{</mo>
+          <mspace height="1em" id="c23"></mspace>
+          <mo id="c24">)</mo>
+        </mrow>
+      </math>
+    </p>
+    <hr id="c25">
+    <p id="c26">
+      <math id="c27">
+        <mrow id="c28">
+          <mo id="c29">{</mo>
+          <mspace height="4em" id="c30"></mspace>
+          <mo id="c31">)</mo>
+        </mrow>
+      </math>
+      <math dir="rtl" id="c32">
+        <mrow id="c33">
+          <mo id="c34">{</mo>
+          <mspace height="4em" id="c35"></mspace>
+          <mo id="c36">)</mo>
+        </mrow>
+      </math>
+    </p>
+
+
+</body></html>

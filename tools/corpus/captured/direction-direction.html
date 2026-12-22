@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/direction/direction.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html dir="rtl"><head>
+<meta name="spec" content="mathml-core #attributes-common-to-html-and-mathml-elements; mathml-core #the-top-level-math-element">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Verify computed direction</title>
+
+
+<meta name="assert" content="Verify computed direction value.">
+
+
+
+</head>
+<body id="c1">
+  <!-- Test the CSS direction and dir attribute on the <math> element. It
+       should be "ltr", except if an explicit dir="rtl" is used. -->
+
+    <p id="c2">שורשי משוואה מודגשת זו <math id="x1"> <mrow id="c3"> <msup id="c4"> <mi id="c5">y</mi> <mn id="c6">3</mn> </msup> <mo id="c7">+</mo> <mi id="c8">p</mi> <mi id="c9">y</mi> <mo id="c10">+</mo> <mi id="c11">q</mi> <mo id="c12">=</mo> <mn id="c13">0</mn> </mrow> </math> מודגשים גם הם</p>
+
+    <p id="c14">שורשי משוואה מודגשת זו <math dir="ltr" id="x2"> <mrow id="c15"> <msup id="c16"> <mi id="c17">y</mi> <mn id="c18">3</mn> </msup> <mo id="c19">+</mo> <mi id="c20">p</mi> <mi id="c21">y</mi> <mo id="c22">+</mo> <mi id="c23">q</mi> <mo id="c24">=</mo> <mn id="c25">0</mn> </mrow> </math> מודגשים גם הם</p>
+
+    <p id="c26">שורשי משוואה מודגשת זו <math dir="invalid" id="x3"> <mrow id="c27"> <msup id="c28"> <mi id="c29">y</mi> <mn id="c30">3</mn> </msup> <mo id="c31">+</mo> <mi id="c32">p</mi> <mi id="c33">y</mi> <mo id="c34">+</mo> <mi id="c35">q</mi> <mo id="c36">=</mo> <mn id="c37">0</mn> </mrow> </math> מודגשים גם הם</p>
+
+    <p id="c38">שורשי משוואה מודגשת זו <math dir="rtl" id="x4"> <mrow id="c39"> <msup id="c40"> <mi id="c41">y</mi> <mn id="c42">3</mn> </msup> <mo id="c43">+</mo> <mi id="c44">p</mi> <mi id="c45">y</mi> <mo id="c46">+</mo> <mi id="c47">q</mi> <mo id="c48">=</mo> <mn id="c49">0</mn> </mrow> </math> מודגשים גם הם</p>
+
+
+
+</body></html>

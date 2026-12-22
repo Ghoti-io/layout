@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/radicals/root-parameters-2.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #radicals-msqrt-mroot">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Radical parameters</title>
+
+<meta name="assert" content="Test edge kerning values for radicals.">
+
+
+
+
+<style>
+  @font-face {
+      font-family: radical-negativekernbeforedegree1000-rulethickness1000;
+      src: url("/fonts/math/radical-negativekernbeforedegree1000-rulethickness1000.woff");
+  }
+  @font-face {
+      font-family: radical-kernafterdegreeminus5000-rulethickness1000;
+      src: url("/fonts/math/radical-kernafterdegreeminus5000-rulethickness1000.woff");
+  }
+  math, mspace {
+      font-size: 10px;
+  }
+  mspace {
+      opacity: .5;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3" style="font-family: radical-negativekernbeforedegree1000-rulethickness1000">
+      <mroot id="mroot001">
+        <mspace height="6em" id="base001" style="background: blue" width="6em"></mspace>
+        <mspace height="6em" id="index001" style="background: green" width="6em"></mspace>
+      </mroot>
+    </math>
+  </p>
+  <hr id="c4">
+  <p id="c5">
+    <math id="c6" style="font-family: radical-kernafterdegreeminus5000-rulethickness1000">
+      <mroot id="mroot002">
+        <mspace height="3em" id="base002" style="background: blue" width="3em"></mspace>
+        <mspace height="3em" id="index002" style="background: green" width="3em"></mspace>
+      </mroot>
+    </math>
+  </p>
+
+
+</body></html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/width-height-004.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #layout-algorithms; mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>content position with width/height</title>
+
+
+<meta name="assert" content="Verify the inline-start of the children of the munder, mover, munderover and mfrac layout algorithms.">
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<style>
+  .test, math {
+      font: 25px/1 Ahem;
+      color: black;
+  }
+  .test {
+      margin: .5em;
+  }
+  [data-name] {
+      width: 7em;
+      border: 1px solid blue;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+  <div class="test" id="c2">
+    <math id="c3">
+      <mfrac data-name="mfrac" id="c4">
+        <mtext id="c5">X</mtext>
+        <mtext id="c6">X</mtext>
+      </mfrac>
+    </math>
+    <math dir="rtl" id="c7">
+      <mfrac data-name="RTL mfrac" id="c8">
+        <mtext id="c9">X</mtext>
+        <mtext id="c10">X</mtext>
+      </mfrac>
+    </math>
+    <math id="c11">
+      <mfrac data-name="mfrac (horizontal overflow)" id="c12">
+        <mtext id="c13">XXXXXXXXXXXX</mtext>
+        <mtext id="c14">XXXXXXXXXXXX</mtext>
+      </mfrac>
+    </math>
+    <math dir="rtl" id="c15">
+      <mfrac data-name="RTL mfrac (horizontal overflow)" id="c16">
+        <mtext id="c17">XXXXXXXXXXXX</mtext>
+        <mtext id="c18">XXXXXXXXXXXX</mtext>
+      </mfrac>
+    </math>
+  </div>
+
+  <div class="test" id="c19">
+    <math id="c20">
+      <mfrac data-name="mfrac without bar" id="c21" linethickness="0">
+        <mtext id="c22">X</mtext>
+        <mtext id="c23">X</mtext>
+      </mfrac>
+    </math>
+    <math dir="rtl" id="c24">
+      <mfrac data-name="RTL mfrac without bar" id="c25" linethickness="0">
+        <mtext id="c26">X</mtext>
+        <mtext id="c27">X</mtext>
+      </mfrac>
+    </math>
+    <math id="c28">
+      <mfrac data-name="mfrac without bar (horizontal overflow)" id="c29" linethickness="0">
+        <mtext id="c30">XXXXXXXXXXXX</mtext>
+        <mtext id="c31">XXXXXXXXXXXX</mtext>
+      </mfrac>
+    </math>
+    <math dir="rtl" id="c32">
+      <mfrac data-name="RTL mfrac without bar (horizontal overflow)" id="c33" linethickness="0">
+        <mtext id="c34">XXXXXXXXXXXX</mtext>
+        <mtext id="c35">XXXXXXXXXXXX</mtext>
+      </mfrac>
+    </math>
+  </div>
+
+  <div class="test" id="c36">
+    <math id="c37">
+      <munder data-name="munder" id="c38">
+        <mtext id="c39">X</mtext>
+        <mtext id="c40">X</mtext>
+      </munder>
+    </math>
+    <math dir="rtl" id="c41">
+      <munder data-name="RTL munder" id="c42">
+        <mtext id="c43">X</mtext>
+        <mtext id="c44">X</mtext>
+      </munder>
+    </math>
+    <math id="c45">
+      <munder data-name="munder (horizontal overflow)" id="c46">
+        <mtext id="c47">XXXXXXXXXXXX</mtext>
+        <mtext id="c48">XXXXXXXXXXXX</mtext>
+      </munder>
+    </math>
+    <math dir="rtl" id="c49">
+      <munder data-name="RTL munder (horizontal overflow)" id="c50">
+        <mtext id="c51">XXXXXXXXXXXX</mtext>
+        <mtext id="c52">XXXXXXXXXXXX</mtext>
+      </munder>
+    </math>
+  </div>
+
+  <div class="test" id="c53">
+    <math id="c54">
+      <mover data-name="mover" id="c55">
+        <mtext id="c56">X</mtext>
+        <mtext id="c57">X</mtext>
+      </mover>
+    </math>
+    <math dir="rtl" id="c58">
+      <mover data-name="RTL mover" id="c59">
+        <mtext id="c60">X</mtext>
+        <mtext id="c61">X</mtext>
+      </mover>
+    </math>
+    <math id="c62">
+      <mover data-name="mover (horizontal overflow)" id="c63">
+        <mtext id="c64">XXXXXXXXXXXX</mtext>
+        <mtext id="c65">XXXXXXXXXXXX</mtext>
+      </mover>
+    </math>
+    <math dir="rtl" id="c66">
+      <mover data-name="RTL mover (horizontal overflow)" id="c67">
+        <mtext id="c68">XXXXXXXXXXXX</mtext>
+        <mtext id="c69">XXXXXXXXXXXX</mtext>
+      </mover>
+    </math>
+  </div>
+
+  <div class="test" id="c70">
+    <math id="c71">
+      <munderover data-name="munderover" id="c72">
+        <mtext id="c73">X</mtext>
+        <mtext id="c74">X</mtext>
+        <mtext id="c75">X</mtext>
+      </munderover>
+    </math>
+    <math dir="rtl" id="c76">
+      <munderover data-name="RTL munderover" id="c77">
+        <mtext id="c78">X</mtext>
+        <mtext id="c79">X</mtext>
+        <mtext id="c80">X</mtext>
+      </munderover>
+    </math>
+    <math id="c81">
+      <munderover data-name="munderover (horizontal overflow)" id="c82">
+        <mtext id="c83">XXXXXXXXXXXX</mtext>
+        <mtext id="c84">XXXXXXXXXXXX</mtext>
+        <mtext id="c85">XXXXXXXXXXXX</mtext>
+      </munderover>
+    </math>
+    <math dir="rtl" id="c86">
+      <munderover data-name="RTL munderover (horizontal overflow)" id="c87">
+        <mtext id="c88">XXXXXXXXXXXX</mtext>
+        <mtext id="c89">XXXXXXXXXXXX</mtext>
+        <mtext id="c90">XXXXXXXXXXXX</mtext>
+      </munderover>
+    </math>
+  </div>
+
+
+
+</body></html>

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/mo-stretch-properties-dynamic-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #dictionary-based-attributes">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Dynamic stretch properties</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<meta name="assert" content="Verify stretchy, symmetric, largeop, minsize and maxsize are updated dynamically.">
+
+
+
+<style>
+  math {
+      font: 25px/1 Ahem;
+  }
+  @font-face {
+      font-family: operators;
+      src: url("/fonts/math/operators.woff");
+  }
+  mo {
+      font-family: operators;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <mspace height="1em" id="c5" style="background: blue" width="1em"></mspace>
+        <mo id="minsize_attach" minsize="4em" stretchy="true" symmetric="false">⥯</mo>
+        <mo id="minsize_modify" minsize="5em" stretchy="true" symmetric="false">⥯</mo>
+        <mo id="minsize_remove" stretchy="true" symmetric="false">⥯</mo>
+        <mn id="c6"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+  <p id="c7">
+    <math id="c8">
+      <mrow id="c9">
+        <mspace height="6em" id="c10" style="background: blue" width="1em"></mspace>
+        <mo id="maxsize_attach" maxsize="4em" stretchy="true" symmetric="false">⥯</mo>
+        <mo id="maxsize_modify" maxsize="5em" stretchy="true" symmetric="false">⥯</mo>
+        <mo id="maxsize_remove" stretchy="true" symmetric="false">⥯</mo>
+        <mn id="c11"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+  <p id="c12">
+    <math displaystyle="true" id="c13">
+      <mspace height="1em" id="c14" style="background: blue" width="1em"></mspace>
+      <mrow id="c15">
+        <mo id="largeop_set_true" largeop="true" stretchy="false">⥯</mo>
+        <mn id="c16"><!-- not space like --></mn>
+      </mrow>
+      <mrow id="c17">
+        <mo id="largeop_set_false" largeop="false" stretchy="false">⥯</mo>
+        <mn id="c18"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+  <p id="c19">
+    <math id="c20">
+      <mrow id="c21">
+        <mspace height="3em" id="c22" style="background: blue" width="1em"></mspace>
+        <mo id="symmetric_set_true" stretchy="true" symmetric="true">⥯</mo>
+        <mo id="symmetric_set_false" stretchy="true" symmetric="false">⥯</mo>
+        <mn id="c23"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+  <p id="c24">
+    <math id="c25">
+      <mrow id="c26">
+        <mspace height="3em" id="c27" style="background: blue" width="1em"></mspace>
+        <mo id="stretchy_set_true" stretchy="true" symmetric="false">⥯</mo>
+        <mo id="stretchy_set_false" stretchy="false" symmetric="false">⥯</mo>
+        <mn id="c28"><!-- not space like --></mn>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

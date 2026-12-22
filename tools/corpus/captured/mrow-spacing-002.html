@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/spacing-002.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #horizontally-group-sub-expressions-mrow; mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>Spacing in mrows</title>
+
+
+<meta name="assert" content="Spacing properly set around operators inside mrow-like elements, testing various positions.">
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<style>
+  math {
+      font: 25px/1 Ahem;
+      background: lightblue;
+  }
+</style>
+
+
+
+
+
+</head><body id="c1"><div id="log"></div>
+<p id="c2">
+  <math id="previousAndNextSibling">
+    <mrow id="c3">
+      <mn id="c4">1</mn>
+      <mo id="c5" lspace="100px" rspace="200px">X</mo>
+      <mn id="c6">2</mn>
+    </mrow>
+  </math>
+</p>
+<p id="c7">
+  <math id="nextSiblingOnly">
+    <mrow id="c8">
+      <mo id="c9" lspace="100px" rspace="200px">X</mo>
+      <mn id="c10">2</mn>
+    </mrow>
+  </math>
+</p>
+<p id="c11">
+  <math id="previousSiblingOnly">
+    <mrow id="c12">
+      <mn id="c13">1</mn>
+      <mo id="c14" lspace="100px" rspace="200px">X</mo>
+    </mrow>
+  </math>
+</p>
+<p id="c15">
+  <math id="noPreviousOrNextSiblings">
+    <mrow id="c16">
+      <mn id="c17">1</mn>
+      <mrow id="c18">
+        <mo id="c19" lspace="100px" rspace="200px">X</mo>
+      </mrow>
+      <mn id="c20">2</mn>
+    </mrow>
+  </math>
+</p>
+</body></html>

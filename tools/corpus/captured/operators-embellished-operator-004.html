@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/operators/embellished-operator-004.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #embellished-operators; mathml-core #layout-of-mrow; mathml-core #the-top-level-math-element; mathml-core #algorithm-for-stretching-operators-along-the-block-axis">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Stretching of core operator with various levels of nested mrows</title>
+
+
+
+
+
+
+<meta name="assert" content="Operators stretch with various levels of nested mrow.">
+
+
+
+
+<style>
+  mo {
+    font-size: 10px;
+    font-family: axisheight5000-verticalarrow14000;
+  }
+  @font-face {
+    font-family: axisheight5000-verticalarrow14000;
+    src: url("/fonts/math/axisheight5000-verticalarrow14000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <!-- The <math> element uses mrow layout. The <mo> child should stretch to
+         at least the size of the <mspace> sibling.
+      -->
+    <math id="c3"><mo data-title="math &gt; mo" id="c4">↨</mo><mspace height="100px" id="c5" style="background: lightblue" width="1px"></mspace></math>
+    <math display="block" id="c6"><mo data-title="Stretching for math[display=block] &gt; mo" id="c7">↨</mo><mspace height="100px" id="c8" style="background: lightblue" width="1px"></mspace></math>
+
+    <!-- The <mrow> child of the <math> element is an embellished operator. Per
+         the "algorithm for stretching operators along the block axis", it
+         should first be laid out with block stretch constraint (ascent=0,
+         descent=0) and then laid out again with a stretch constraint that
+         includes at least the size of the <mspace> descendant. So again the
+         <mo> descendant should stretch at least to the size of the <mspace>.
+      -->
+    <math id="c9"><mrow id="c10"><mo data-title="math &gt; mrow &gt; mo" id="c11">↨</mo><mspace height="100px" id="c12" style="background: lightblue" width="1px"></mspace></mrow></math>
+    <math display="block" id="c13"><mrow id="c14"><mo data-title="Stretching for math[display=block] &gt; mrow &gt; mo" id="c15">↨</mo><mspace height="100px" id="c16" style="background: lightblue" width="1px"></mspace></mrow></math>
+
+    <!-- Same with two nested <mrow>. -->
+    <math id="c17"><mrow id="c18"><mrow id="c19"><mo data-title="math &gt; mrow &gt; mrow &gt; mo" id="c20">↨</mo><mspace height="100px" id="c21" style="background: lightblue" width="1px"></mspace></mrow></mrow></math>
+    <math display="block" id="c22"><mrow id="c23"><mrow id="c24"><mo data-title="Stretching for math[display=block] &gt; mrow &gt; mrow &gt; mo" id="c25">↨</mo><mspace height="100px" id="c26" style="background: lightblue" width="1px"></mspace></mrow></mrow></math>
+
+    <!-- Same with three nested <mrow>. -->
+    <math id="c27"><mrow id="c28"><mrow id="c29"><mrow id="c30"><mo data-title="math &gt; mrow &gt; mrow &gt; mrow &gt; mo" id="c31">↨</mo><mspace height="100px" id="c32" style="background: lightblue" width="1px"></mspace></mrow></mrow></mrow></math>
+    <math display="block" id="c33"><mrow id="c34"><mrow id="c35"><mrow id="c36"><mo data-title="Stretching for math[display=block] &gt; mrow &gt; mrow &gt; mrow &gt; mo" id="c37">↨</mo><mspace height="100px" id="c38" style="background: lightblue" width="1px"></mspace></mrow></mrow></mrow></math>
+
+    <!-- Same with four nested <mrow>. -->
+    <math id="c39"><mrow id="c40"><mrow id="c41"><mrow id="c42"><mrow id="c43"><mo data-title="math &gt; mrow &gt; mrow &gt; mrow &gt; mrow &gt; mo" id="c44">↨</mo><mspace height="100px" id="c45" style="background: lightblue" width="1px"></mspace></mrow></mrow></mrow></mrow></math>
+    <math display="block" id="c46"><mrow id="c47"><mrow id="c48"><mrow id="c49"><mrow id="c50"><mo data-title="Stretching for math[display=block] &gt; mrow &gt; mrow &gt; mrow &gt; mrow &gt; mo" id="c51">↨</mo><mspace height="100px" id="c52" style="background: lightblue" width="1px"></mspace></mrow></mrow></mrow></mrow></math>
+  </p>
+
+
+</body></html>

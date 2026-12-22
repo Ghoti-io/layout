@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/scriptlevel-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #the-mathvariant-attribute; mathml-core #the-displaystyle-and-scriptlevel-attributes">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Automatic scriptlevel</title>
+
+
+<link href="/fonts/ahem.css" rel="stylesheet">
+<meta name="assert" content="Verify automatic scriptlevel changes">
+<style>
+  #container, math {
+      /* Ahem font does not have a MATH table so the font-size scale factor
+         is always 0.71^{computed - inherited math script level} */
+      font: 100px/1 Ahem;
+  }
+</style>
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div id="container">
+    <p id="c2">
+      <math displaystyle="true" id="c3">
+        <mfrac id="mfrac_displaystyle">
+          <mn id="c4">0</mn>
+          <mn id="c5">1</mn>
+        </mfrac>
+      </math>
+
+      <math displaystyle="false" id="c6">
+        <mfrac id="mfrac_notdisplaystyle">
+          <mn id="c7">0</mn>
+          <mn id="c8">1</mn>
+        </mfrac>
+      </math>
+    </p>
+    <p id="c9">
+      <math id="c10">
+        <mroot id="c11">
+          <mn id="c12">0</mn>
+          <mn id="c13">1</mn>
+        </mroot>
+      </math>
+    </p>
+    <p id="c14">
+      <math id="c15">
+        <msub id="c16">
+          <mn id="c17">0</mn>
+          <mn id="c18">1</mn>
+        </msub>
+      </math>
+      <math id="c19">
+        <msup id="c20">
+          <mn id="c21">0</mn>
+          <mn id="c22">1</mn>
+        </msup>
+      </math>
+      <math id="c23">
+        <msubsup id="c24">
+          <mn id="c25">0</mn>
+          <mn id="c26">1</mn>
+          <mn id="c27">2</mn>
+        </msubsup>
+      </math>
+      <math id="c28">
+        <munder id="c29">
+          <mn id="c30">0</mn>
+          <mn id="c31">1</mn>
+        </munder>
+      </math>
+      <math id="c32">
+        <mover id="c33">
+          <mn id="c34">0</mn>
+          <mn id="c35">1</mn>
+        </mover>
+      </math>
+      <math id="c36">
+        <munderover id="c37">
+          <mn id="c38">0</mn>
+          <mn id="c39">1</mn>
+          <mn id="c40">2</mn>
+        </munderover>
+      </math>
+      <math id="c41">
+        <mmultiscripts id="c42">
+          <mn id="c43">0</mn>
+          <mn id="c44">1</mn>
+          <mn id="c45">2</mn>
+          <mn id="c46">3</mn>
+          <mn id="c47">4</mn>
+          <mprescripts id="c48"></mprescripts>
+          <mn id="c49">6</mn>
+          <mn id="c50">7</mn>
+          <mn id="c51">8</mn>
+          <mn id="c52">9</mn>
+        </mmultiscripts>
+      </math>
+    </p>
+    <p id="c53">
+      <math id="c54">
+        <munder accentunder="true" id="munder-accentunder">
+          <mn id="c55">0</mn>
+          <mn id="c56">1</mn>
+        </munder>
+      </math>
+      <math id="c57">
+        <mover accent="true" id="mover-accent">
+          <mn id="c58">0</mn>
+          <mn id="c59">1</mn>
+        </mover>
+      </math>
+      <math id="c60">
+        <munderover accent="true" id="munderover-accent">
+          <mn id="c61">0</mn>
+          <mn id="c62">1</mn>
+          <mn id="c63">2</mn>
+        </munderover>
+      </math>
+      <math id="c64">
+        <munderover accentunder="true" id="munderover-accentunder">
+          <mn id="c65">0</mn>
+          <mn id="c66">1</mn>
+          <mn id="c67">2</mn>
+        </munderover>
+      </math>
+    </p>
+    <p id="c68">
+      <math id="c69">
+        <munderover accent="TrUe" accentunder="TrUe" id="munderover-case-insensitive">
+          <mn id="c70">0</mn>
+          <mn id="c71">1</mn>
+          <mn id="c72">2</mn>
+        </munderover>
+      </math>
+    </p>
+    <p id="c73">
+      <math id="c74">
+        <munderover accentunder="true" id="munderover-dynamic">
+          <mn id="c75">0</mn>
+          <mn id="c76">1</mn>
+          <mn id="c77">2</mn>
+        </munderover>
+      </math>
+    </p>
+  </div>
+
+
+</body></html>

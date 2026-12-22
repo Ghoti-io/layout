@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/mpadded-002.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>mpadded</title>
+
+<meta name="assert" content="Verify metrics of nonempty mpadded element for different values of height, depth and width">
+
+
+
+<style>
+div.shrink-wrap {
+  background: yellow;
+  display: inline-block;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <span id="baseline" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c3">
+      <mpadded id="none"><mspace depth="125px" height="150px" id="c4" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded id="width0" width="25px"><mspace depth="125px" height="150px" id="c5" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded id="width1" width="50px"><mspace depth="125px" height="150px" id="c6" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded id="width2" width="75px"><mspace depth="125px" height="150px" id="c7" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded height="25px" id="height0"><mspace depth="125px" height="150px" id="c8" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded height="50px" id="height1"><mspace depth="125px" height="150px" id="c9" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded height="75px" id="height2"><mspace depth="125px" height="150px" id="c10" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="10%" height="33%" id="percentages" width="50%"><mspace depth="125px" height="150px" id="c11" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+    </math>
+  </p>
+  <p id="c12">
+    <span id="baseline2" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c13">
+      <mpadded depth="25px" id="depth0"><mspace depth="125px" height="150px" id="c14" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="50px" id="depth1"><mspace depth="125px" height="150px" id="c15" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="75px" id="depth2"><mspace depth="125px" height="150px" id="c16" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="75px" height="50px" id="mpadded0" style="background: green" width="25px"><mspace depth="125px" height="150px" id="c17" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="25px" height="75px" id="mpadded1" style="background: blue" width="50px"><mspace depth="125px" height="150px" id="c18" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="50px" height="25px" id="mpadded2" style="background: green" width="75px"><mspace depth="125px" height="150px" id="c19" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+    </math>
+  </p>
+  <div id="c20">
+    <div class="shrink-wrap" id="containerForPreferredWidth">
+      <math id="c21"><mpadded depth="50px" height="25px" id="c22" style="background: green" width="75px"><mspace depth="125px" height="150px" id="c23" style="background: black; opacity: .5" width="100px"></mspace></mpadded></math>
+    </div>
+  </div>
+  <p id="c24">
+    <span id="baseline3" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c25">
+      <mpadded depth="70px" height="60px" id="dynamic-attach" style="background: lightgreen" width="50px"><mspace depth="125px" height="150px" id="c26" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded id="dynamic-remove" style="background: lightyellow"><mspace depth="125px" height="150px" id="c27" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+      <mpadded depth="70px" height="60px" id="dynamic-modify" style="background: pink" width="50px"><mspace depth="125px" height="150px" id="c28" style="background: black; opacity: .5" width="100px"></mspace></mpadded>
+    </math>
+  </p>
+
+
+</body></html>

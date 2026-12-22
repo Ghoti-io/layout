@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/html5-tree/anchor-visited-privacy.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="selectors-4 #link">
+<meta name="assert" content="MathML &#x27;a&#x27; element: :visited privacy security restrictions">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<meta charset="utf-8">
+<title>MathML 'a' element: :visited privacy security restrictions</title>
+
+
+
+<style>
+  #mathLink:any-link {
+    background-color: rgb(0, 255, 0);
+  }
+
+  #mathLink:visited {
+    color: rgb(255, 0, 0);
+  }
+</style>
+
+</head><body id="c1"><math id="c2">
+  <!-- The empty string means the current page, so it's :visited -->
+  <a href="" id="mathLink">
+    <mtext id="c3">x</mtext>
+  </a>
+</math>
+
+</body></html>

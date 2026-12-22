@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/spacing.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #horizontally-group-sub-expressions-mrow; mathml-core #radicals-msqrt-mroot; mathml-core #style-change-mstyle; mathml-core #error-message-merror; mathml-core #making-sub-expressions-invisible-mphantom; mathml-core #the-top-level-math-element; chapter3.html #presm.menclose; mathml-core #adjust-space-around-content-mpadded; mathml-core #operator-fence-separator-or-accent-mo">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Spacing in mrows</title>
+
+
+
+
+
+
+
+
+
+<meta name="assert" content="Spacing is added around operators inside mrow-like elements.">
+
+
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3"><mrow id="Mrow"><mn id="c4">1</mn><mo id="c5" lspace="50px">|</mo><mn id="c6">2</mn></mrow></math>
+    <math id="c7"><msqrt id="Sqrt"><mn id="c8">1</mn><mo id="c9" lspace="50px">|</mo><mn id="c10">2</mn></msqrt></math>
+    <math id="c11"><mstyle id="Style"><mn id="c12">1</mn><mo id="c13" lspace="50px">|</mo><mn id="c14">2</mn></mstyle></math>
+    <math id="c15"><merror id="Error"><mn id="c16">1</mn><mo id="c17" lspace="50px"></mo><mn id="c18">2</mn></merror></math>
+    <math id="c19"><mphantom id="Phantom"><mn id="c20">1</mn><mo id="c21" lspace="50px">|</mo><mn id="c22">2</mn></mphantom></math>
+    <math id="Math"><mn id="c23">1</mn><mo id="c24" lspace="50px">|</mo><mn id="c25">2</mn></math>
+    <!-- menclose is treated as <unknown> in MathML Core -->
+    <math id="c26"><menclose id="Menclose" notation="box"><mn id="c27">1</mn><mo id="c28" lspace="50px">|</mo><mn id="c29">2</mn></menclose></math>
+    <math id="c30"><mpadded id="Mpadded" lspace="10px"><mn id="c31">1</mn><mo id="c32" lspace="50px">|</mo><mn id="c33">2</mn></mpadded></math>
+    <math id="c34"><unknown id="Unknown"><mn id="c35">1</mn><mo id="c36" lspace="50px">|</mo><mn id="c37">2</mn></unknown></math>
+    <math id="c38"><mfenced id="Fenced"><mn id="c39">1</mn><mo id="c40" lspace="50px">|</mo><mn id="c41">2</mn></mfenced></math>
+    <math id="c42"><a id="A"><mn id="c43">1</mn><mo id="c44" lspace="50px">|</mo><mn id="c45">2</mn></a></math>
+    <math id="c46"><mtable id="c47"><mtr id="c48"><mtd id="Mtd"><mn id="c49">1</mn><mo id="c50" lspace="50px">|</mo><mn id="c51">2</mn></mtd></mtr></mtable></math>
+  </p>
+
+
+</body></html>

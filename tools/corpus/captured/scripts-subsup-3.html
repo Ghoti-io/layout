@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/subsup-3.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #subscripts-and-superscripts-msub-msup-msubsup">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Subscripts and Superscripts metrics</title>
+
+<meta name="assert" content="Basic metrics for the mmultiscript element with many scripts.">
+
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+<style>
+  math, mspace {
+    font: 25px/1 Ahem, math;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace depth="0px" height="2px" id="baseline" style="background: blue" width="30px"></mspace>
+      <mmultiscripts id="multi0" style="background: green">
+        <mspace depth="15px" height="15px" id="multi0base" style="background: black" width="30px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="multi1" style="background: green">
+        <mspace depth="15px" height="15px" id="multi1base" style="background: black" width="30px"></mspace>
+        <mprescripts id="c4"></mprescripts>
+      </mmultiscripts>
+      <mmultiscripts id="multi2" style="background: green">
+        <mspace depth="15px" height="15px" id="multi2base" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="multi2postsub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi2postsup1" style="background: black" width="10px"></mspace>
+        <mprescripts id="c5"></mprescripts>
+        <mspace depth="5px" height="5px" id="multi2presub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi2presup1" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="multi3" style="background: green">
+        <mspace depth="15px" height="15px" id="multi3base" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3postsub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3postsup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3postsub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3postsup2" style="background: black" width="10px"></mspace>
+        <mprescripts id="c6"></mprescripts>
+        <mspace depth="5px" height="5px" id="multi3presub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3presup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3presub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi3presup2" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="multi4" style="background: green">
+        <mspace depth="15px" height="15px" id="multi4base" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsup2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsub3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4postsup3" style="background: black" width="10px"></mspace>
+        <mprescripts id="c7"></mprescripts>
+        <mspace depth="5px" height="5px" id="multi4presub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4presup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4presub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4presup2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4presub3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi4presup3" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+      <mmultiscripts id="multi5" style="background: green">
+        <mspace depth="15px" height="15px" id="multi5base" style="background: black" width="30px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsup2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsub3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsup3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsub4" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5postsup4" style="background: black" width="10px"></mspace>
+        <mprescripts id="c8"></mprescripts>
+        <mspace depth="5px" height="5px" id="multi5presub1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presup1" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presub2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presup2" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presub3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presup3" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presub4" style="background: black" width="10px"></mspace>
+        <mspace depth="5px" height="5px" id="multi5presup4" style="background: black" width="10px"></mspace>
+      </mmultiscripts>
+    </math>
+  </p>
+
+
+</body></html>

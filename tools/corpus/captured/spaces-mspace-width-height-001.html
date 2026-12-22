@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/mspace-width-height-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #space-mspace">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Space</title>
+
+<meta name="assert" content="Verify mspace metrics for different values of height, depth and width">
+
+
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+
+    <math id="c2">
+      <!-- Reference baseline -->
+      <mspace depth="100px" height="100px" id="baseline" style="background: black" width="10px"></mspace>
+
+      <!-- width="500px" is a presentational hint
+           setting the element's width property to the corresponding value,
+           overridden by the inline style width: 200px.
+           height="200px" sets the height/line-ascent to 200px. -->
+      <mspace height="200px" id="widthAttributePlusWidthProperty" style="width: 200px; background: green" width="500px"></mspace>
+
+      <!-- height="100px" + depth="200px" are used as a presentational hint
+           setting the element's height property to calc(100px + 200px),
+           overridden by inline style height: 200px.
+           height="100px" sets the line-ascent to 100px. -->
+      <mspace depth="200px" height="100px" id="heightAndDepthAttributesPlusHeightProperty" style="height: 200px; background: blue" width="200px"></mspace>
+
+      <!-- height="300px" is used as a presentational hint
+           setting the element's height property to the corresponding value,
+           overridden by inline style height: 200px.
+           height="300px" sets the line-ascent to 300px. -->
+      <mspace height="300px" id="heightAttributePlusHeightProperty" style="height: 200px; background: magenta" width="200px"></mspace>
+
+      <!-- depth="300px" is used as a presentational hint
+           setting the element's height property to the corresponding value,
+           overridden by inline style height: 200px.
+           The line-ascent defaults to 0. -->
+      <mspace depth="300px" id="depthAttributePlusHeightProperty" style="height: 200px; background: yellow" width="200px"></mspace>
+    </math>
+
+
+
+</body></html>

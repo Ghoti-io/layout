@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/animated-display-mtd.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #table-or-matrix-mtable; mathml-core #css-styling">
+<meta name="assert" content="Animated display / position / float on &lt;mtd&gt; does not blockify children">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>Animated display / position / float on &lt;mtd&gt; does not blockify children</title>
+
+
+
+
+
+<style>
+  @keyframes make-block { from, to { display: block; } }
+  @keyframes make-inline { from, to { display: inline; } }
+  @keyframes make-none { from, to { display: none; } }
+  @keyframes make-contents { from, to { display: contents; } }
+  @keyframes make-abs { from, to { position: absolute; } }
+  @keyframes make-float { from, to { float: left; } }
+
+  #mtdBlock { animation: make-block 1000s; }
+  #mtdInline { animation: make-inline 1000s; }
+  #mtdNone { animation: make-none 1000s; }
+  #mtdContents { animation: make-contents 1000s; }
+  #mtdAbs { animation: make-abs 1000s; }
+  #mtdFloat { animation: make-float 1000s; }
+  mrow { display: inline; }
+</style>
+
+</head><body id="c1"><math id="c2">
+  <mtable id="c3">
+    <mtr id="c4">
+      <mtd id="mtdBlock"><mrow id="childBlock"></mrow></mtd>
+      <mtd id="mtdInline"><mrow id="childInline"></mrow></mtd>
+      <mtd id="mtdNone"><mrow id="childNone"></mrow></mtd>
+      <mtd id="mtdContents"><mrow id="childContents"></mrow></mtd>
+      <mtd id="mtdAbs"><mrow id="childAbs"></mrow></mtd>
+      <mtd id="mtdFloat"><mrow id="childFloat"></mrow></mtd>
+    </mtr>
+  </mtable>
+</math>
+
+
+</body></html>

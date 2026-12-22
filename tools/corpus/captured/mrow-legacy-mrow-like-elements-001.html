@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/legacy-mrow-like-elements-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="chapter3.html #presm.maction; mathml-core #enlivening-expressions; chapter3.html #presm.semantics; mathml-core #semantics-and-presentation">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Legacy maction and semantics elements</title>
+
+
+
+
+<meta name="assert" content="Legacy maction and semantics elements are handled as mrow with special style">
+
+
+
+
+
+<style>
+  mspace:nth-child(2n) {
+      background: lightblue;
+  }
+  mspace:nth-child(2n+1) {
+      background: lightgreen;
+  }
+  mrow.onlyShowFirstChild > :not(:first-child) {
+      display: none;
+  }
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p class="TestContainer" id="semantics">
+    <math id="c2">
+      <semantics id="c3">
+        <mspace height="10px" id="c4" width="10px"></mspace>
+        <mspace depth="10px" id="c5" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c6" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c7" width="10px"></mspace>
+      </semantics>
+    </math>
+    <math id="c8">
+      <mrow class="onlyShowFirstChild" id="c9">
+        <mspace height="10px" id="c10" width="10px"></mspace>
+        <mspace depth="10px" id="c11" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c12" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c13" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="semantics-annotations">
+    <math id="c14">
+      <semantics id="c15">
+        <mspace height="10px" id="c16" width="10px"></mspace>
+        <annotation id="c17">ANNOTATION</annotation>
+        <annotation-xml id="c18">ANNOTATION-XML</annotation-xml>
+      </semantics>
+    </math>
+    <math id="c19">
+      <mrow class="onlyShowFirstChild" id="c20">
+        <mspace height="10px" id="c21" width="10px"></mspace>
+        <annotation id="c22">ANNOTATION</annotation>
+        <annotation-xml id="c23">ANNOTATION-XML</annotation-xml>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction">
+    <math id="c24">
+      <maction id="c25">
+        <mspace height="10px" id="c26" width="10px"></mspace>
+        <mspace depth="10px" id="c27" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c28" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c29" width="10px"></mspace>
+      </maction>
+    </math>
+    <math id="c30">
+      <mrow class="onlyShowFirstChild" id="c31">
+        <mspace height="10px" id="c32" width="10px"></mspace>
+        <mspace depth="10px" id="c33" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c34" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c35" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction-toggle">
+    <math id="c36">
+      <maction actiontype="toggle" id="c37">
+        <mspace height="10px" id="c38" width="10px"></mspace>
+        <mspace depth="10px" id="c39" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c40" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c41" width="10px"></mspace>
+      </maction>
+    </math>
+    <math id="c42">
+      <mrow class="onlyShowFirstChild" id="c43">
+        <mspace height="10px" id="c44" width="10px"></mspace>
+        <mspace depth="10px" id="c45" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c46" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c47" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction-toggle-selection">
+    <math id="c48">
+      <maction actiontype="toggle" id="c49" selection="3">
+        <mspace height="10px" id="c50" width="10px"></mspace>
+        <mspace depth="10px" id="c51" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c52" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c53" width="10px"></mspace>
+      </maction>
+    </math>
+    <math id="c54">
+      <mrow class="onlyShowFirstChild" id="c55">
+        <mspace height="10px" id="c56" width="10px"></mspace>
+        <mspace depth="10px" id="c57" width="10px"></mspace>
+        <mspace depth="5px" height="15px" id="c58" width="10px"></mspace>
+        <mspace depth="15px" height="5px" id="c59" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction-statusline">
+    <math id="c60">
+      <maction actiontype="statusline" id="c61">
+        <mspace height="10px" id="c62" width="10px"></mspace>
+        <mtext id="c63">MESSAGE</mtext>
+      </maction>
+    </math>
+    <math id="c64">
+      <mrow class="onlyShowFirstChild" id="c65">
+        <mspace height="10px" id="c66" width="10px"></mspace>
+        <mtext id="c67">MESSAGE</mtext>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction-tooltip">
+    <math id="c68">
+      <maction actiontype="tooltip" id="c69">
+        <mspace height="10px" id="c70" width="10px"></mspace>
+        <mtext id="c71">MESSAGE</mtext>
+      </maction>
+    </math>
+    <math id="c72">
+      <mrow class="onlyShowFirstChild" id="c73">
+        <mspace height="10px" id="c74" width="10px"></mspace>
+        <mtext id="c75">MESSAGE</mtext>
+      </mrow>
+    </math>
+  </p>
+  <p class="TestContainer" id="maction-input">
+    <math id="c76">
+      <maction actiontype="input" id="c77">
+        <mspace height="10px" id="c78" width="10px"></mspace>
+      </maction>
+    </math>
+    <math id="c79">
+      <mrow class="onlyShowFirstChild" id="c80">
+        <mspace height="10px" id="c81" width="10px"></mspace>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

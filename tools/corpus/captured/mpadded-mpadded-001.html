@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mpadded/mpadded-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>mpadded</title>
+
+<meta name="assert" content="Verify metrics of empty mpadded element for different values of height, depth and width">
+
+
+
+<style>
+div.shrink-wrap {
+  background: yellow;
+  display: inline-block;
+  margin-top: 5px;
+  padding-top: 5px;
+}
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <span id="baseline" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c3">
+      <mpadded id="none"></mpadded>
+      <mpadded id="width0" width="25px"></mpadded>
+      <mpadded id="width1" width="50px"></mpadded>
+      <mpadded id="width2" width="75px"></mpadded>
+      <mpadded height="25px" id="height0"></mpadded>
+      <mpadded height="50px" id="height1"></mpadded>
+      <mpadded height="75px" id="height2"></mpadded>
+      <mpadded depth="25px" id="depth0"></mpadded>
+      <mpadded depth="50px" id="depth1"></mpadded>
+      <mpadded depth="75px" id="depth2"></mpadded>
+      <mpadded depth="75px" height="50px" id="mpadded0" style="background: green" width="25px"></mpadded>
+      <mpadded depth="25px" height="75px" id="mpadded1" style="background: blue" width="50px"></mpadded>
+      <mpadded depth="50px" height="25px" id="mpadded2" style="background: green" width="75px"></mpadded>
+    </math>
+  </p>
+  <div id="c4">
+    <div class="shrink-wrap" id="containerForPreferredWidth">
+      <math id="c5"><mpadded depth="50px" height="25px" id="c6" style="background: green" width="75px"></mpadded></math>
+    </div>
+  </div>
+  <p id="c7">
+    <span id="baseline2" style="display: inline-block; width: 30px; height: 5px; background: blue"></span>
+    <math id="c8">
+      <mpadded depth="70px" height="60px" id="dynamic-attach" style="background: lightgreen" width="50px"></mpadded>
+      <mpadded id="dynamic-remove" style="background: lightyellow"></mpadded>
+      <mpadded depth="70px" height="60px" id="dynamic-modify" style="background: pink" width="50px"></mpadded>
+    </math>
+  </p>
+
+
+</body></html>

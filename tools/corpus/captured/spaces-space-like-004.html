@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/spaces/space-like-004.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #definition-of-space-like-elements; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #layout-of-mrow">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Space-like elements</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+<meta name="assert" content="Verify definition of space-like elements">
+
+
+
+
+<style>
+  /* Default spacing of operator 'X' is 0.2777777777777778em so quite different
+     from the measured/specified 0em and 1em. */
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+  mn {
+      color: black;
+  }
+  mo {
+      color: yellow;
+  }
+  .testedElement, .testedElement * {
+      color: blue !important;
+      background: blue !important;
+  }
+  .oof1 {
+      position: absolute;
+  }
+  .oof2 {
+      position: fixed;
+  }
+  .nobox {
+      display: none;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mn id="c4">X</mn>
+      <mrow id="c5">
+        <!-- This element is space-like because it is made of nested
+             mrow, mstyle, mpadded, mphantom, mtext, mspace
+          -->
+        <mrow class="testedElement" id="complex1">
+          <mtext id="c6">X</mtext>
+          <mstyle id="c7">
+            <mstyle id="c8">
+              <mtext id="c9">X</mtext>
+              <mtext id="c10">X</mtext>
+            </mstyle>
+            <mtext id="c11">X</mtext>
+            <mspace id="c12" width="25px"></mspace>
+            <mpadded id="c13">
+              <mtext id="c14">X</mtext>
+              <mrow id="c15"></mrow>
+              <mtext id="c16">X</mtext>
+              <mspace id="c17" width="25px"></mspace>
+              <mphantom id="c18">
+                <mtext id="c19">X</mtext>
+                <mspace id="c20" width="25px"></mspace>
+              </mphantom>
+              <mrow id="c21">
+                <mtext id="c22">X</mtext>
+                <mtext id="c23">X</mtext>
+              </mrow>
+              <mspace id="c24" width="25px"></mspace>
+            </mpadded>
+            <mspace id="c25" width="25px"></mspace>
+            <mtext id="c26">X</mtext>
+            <mspace id="c27" width="25px"></mspace>
+            <mpadded id="c28">
+              <mphantom id="c29">
+                <mtext id="c30">X</mtext>
+                <mspace id="c31" width="25px"></mspace>
+              </mphantom>
+              <mtext id="c32">X</mtext>
+              <mtext id="c33">X</mtext>
+              <mspace id="c34" width="25px"></mspace>
+              <mtext id="c35">X</mtext>
+              <mtext id="c36">X</mtext>
+              <mspace id="c37" width="25px"></mspace>
+              <mphantom id="c38">
+                <mtext id="c39">X</mtext>
+                <mspace id="c40" width="25px"></mspace>
+              </mphantom>
+              <mtext id="c41">X</mtext>
+              <mtext id="c42">X</mtext>
+              <mspace id="c43" width="25px"></mspace>
+            </mpadded>
+          </mstyle>
+          <mspace id="c44" width="25px"></mspace>
+        </mrow>
+        <mo id="c45" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c46">X</mn>
+    </math>
+  </p>
+  <p id="c47">
+    <math id="c48">
+      <mn class="oof1" id="c49">0</mn><mn class="oof2" id="c50">1</mn><mn class="nobox" id="c51">2</mn>
+      <mn id="c52">X</mn>
+      <mn class="oof1" id="c53">0</mn><mn class="oof2" id="c54">1</mn><mn class="nobox" id="c55">2</mn>
+      <mrow id="c56">
+        <!-- This element is space-like because it is made of nested
+             mrow, mstyle, mpadded, mphantom, mtext, mspace
+          -->
+        <mrow class="testedElement" id="complex1-bis">
+          <mn class="oof1" id="c57">0</mn><mn class="oof2" id="c58">1</mn><mn class="nobox" id="c59">2</mn>
+          <mtext id="c60">X</mtext>
+          <mn class="oof1" id="c61">0</mn><mn class="oof2" id="c62">1</mn><mn class="nobox" id="c63">2</mn>
+          <mstyle id="c64">
+            <mn class="oof1" id="c65">0</mn><mn class="oof2" id="c66">1</mn><mn class="nobox" id="c67">2</mn>
+            <mstyle id="c68">
+              <mn class="oof1" id="c69">0</mn><mn class="oof2" id="c70">1</mn><mn class="nobox" id="c71">2</mn>
+              <mtext id="c72">X</mtext>
+              <mn class="oof1" id="c73">0</mn><mn class="oof2" id="c74">1</mn><mn class="nobox" id="c75">2</mn>
+              <mtext id="c76">X</mtext>
+              <mn class="oof1" id="c77">0</mn><mn class="oof2" id="c78">1</mn><mn class="nobox" id="c79">2</mn>
+            </mstyle>
+            <mn class="oof1" id="c80">0</mn><mn class="oof2" id="c81">1</mn><mn class="nobox" id="c82">2</mn>
+            <mtext id="c83">X</mtext>
+            <mn class="oof1" id="c84">0</mn><mn class="oof2" id="c85">1</mn><mn class="nobox" id="c86">2</mn>
+            <mspace id="c87" width="25px"></mspace>
+            <mn class="oof1" id="c88">0</mn><mn class="oof2" id="c89">1</mn><mn class="nobox" id="c90">2</mn>
+            <mpadded id="c91">
+              <mn class="oof1" id="c92">0</mn><mn class="oof2" id="c93">1</mn><mn class="nobox" id="c94">2</mn>
+              <mtext id="c95">X</mtext>
+              <mn class="oof1" id="c96">0</mn><mn class="oof2" id="c97">1</mn><mn class="nobox" id="c98">2</mn>
+              <mrow id="c99"></mrow>
+              <mn class="oof1" id="c100">0</mn><mn class="oof2" id="c101">1</mn><mn class="nobox" id="c102">2</mn>
+              <mtext id="c103">X</mtext>
+              <mn class="oof1" id="c104">0</mn><mn class="oof2" id="c105">1</mn><mn class="nobox" id="c106">2</mn>
+              <mspace id="c107" width="25px"></mspace>
+              <mn class="oof1" id="c108">0</mn><mn class="oof2" id="c109">1</mn><mn class="nobox" id="c110">2</mn>
+              <mphantom id="c111">
+                <mn class="oof1" id="c112">0</mn><mn class="oof2" id="c113">1</mn><mn class="nobox" id="c114">2</mn>
+                <mtext id="c115">X</mtext>
+                <mn class="oof1" id="c116">0</mn><mn class="oof2" id="c117">1</mn><mn class="nobox" id="c118">2</mn>
+                <mspace id="c119" width="25px"></mspace>
+                <mn class="oof1" id="c120">0</mn><mn class="oof2" id="c121">1</mn><mn class="nobox" id="c122">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c123">0</mn><mn class="oof2" id="c124">1</mn><mn class="nobox" id="c125">2</mn>
+              <mrow id="c126">
+                <mn class="oof1" id="c127">0</mn><mn class="oof2" id="c128">1</mn><mn class="nobox" id="c129">2</mn>
+                <mtext id="c130">X</mtext>
+                <mn class="oof1" id="c131">0</mn><mn class="oof2" id="c132">1</mn><mn class="nobox" id="c133">2</mn>
+                <mtext id="c134">X</mtext>
+                <mn class="oof1" id="c135">0</mn><mn class="oof2" id="c136">1</mn><mn class="nobox" id="c137">2</mn>
+              </mrow>
+              <mn class="oof1" id="c138">0</mn><mn class="oof2" id="c139">1</mn><mn class="nobox" id="c140">2</mn>
+              <mspace id="c141" width="25px"></mspace>
+              <mn class="oof1" id="c142">0</mn><mn class="oof2" id="c143">1</mn><mn class="nobox" id="c144">2</mn>
+            </mpadded>
+            <mn class="oof1" id="c145">0</mn><mn class="oof2" id="c146">1</mn><mn class="nobox" id="c147">2</mn>
+            <mspace id="c148" width="25px"></mspace>
+            <mn class="oof1" id="c149">0</mn><mn class="oof2" id="c150">1</mn><mn class="nobox" id="c151">2</mn>
+            <mtext id="c152">X</mtext>
+            <mn class="oof1" id="c153">0</mn><mn class="oof2" id="c154">1</mn><mn class="nobox" id="c155">2</mn>
+            <mspace id="c156" width="25px"></mspace>
+            <mn class="oof1" id="c157">0</mn><mn class="oof2" id="c158">1</mn><mn class="nobox" id="c159">2</mn>
+            <mpadded id="c160">
+              <mn class="oof1" id="c161">0</mn><mn class="oof2" id="c162">1</mn><mn class="nobox" id="c163">2</mn>
+              <mphantom id="c164">
+                <mn class="oof1" id="c165">0</mn><mn class="oof2" id="c166">1</mn><mn class="nobox" id="c167">2</mn>
+                <mtext id="c168">X</mtext>
+                <mn class="oof1" id="c169">0</mn><mn class="oof2" id="c170">1</mn><mn class="nobox" id="c171">2</mn>
+                <mspace id="c172" width="25px"></mspace>
+                <mn class="oof1" id="c173">0</mn><mn class="oof2" id="c174">1</mn><mn class="nobox" id="c175">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c176">0</mn><mn class="oof2" id="c177">1</mn><mn class="nobox" id="c178">2</mn>
+              <mtext id="c179">X</mtext>
+              <mn class="oof1" id="c180">0</mn><mn class="oof2" id="c181">1</mn><mn class="nobox" id="c182">2</mn>
+              <mtext id="c183">X</mtext>
+              <mn class="oof1" id="c184">0</mn><mn class="oof2" id="c185">1</mn><mn class="nobox" id="c186">2</mn>
+              <mspace id="c187" width="25px"></mspace>
+              <mn class="oof1" id="c188">0</mn><mn class="oof2" id="c189">1</mn><mn class="nobox" id="c190">2</mn>
+              <mtext id="c191">X</mtext>
+              <mn class="oof1" id="c192">0</mn><mn class="oof2" id="c193">1</mn><mn class="nobox" id="c194">2</mn>
+              <mtext id="c195">X</mtext>
+              <mn class="oof1" id="c196">0</mn><mn class="oof2" id="c197">1</mn><mn class="nobox" id="c198">2</mn>
+              <mspace id="c199" width="25px"></mspace>
+              <mn class="oof1" id="c200">0</mn><mn class="oof2" id="c201">1</mn><mn class="nobox" id="c202">2</mn>
+              <mphantom id="c203">
+                <mn class="oof1" id="c204">0</mn><mn class="oof2" id="c205">1</mn><mn class="nobox" id="c206">2</mn>
+                <mtext id="c207">X</mtext>
+                <mn class="oof1" id="c208">0</mn><mn class="oof2" id="c209">1</mn><mn class="nobox" id="c210">2</mn>
+                <mspace id="c211" width="25px"></mspace>
+                <mn class="oof1" id="c212">0</mn><mn class="oof2" id="c213">1</mn><mn class="nobox" id="c214">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c215">0</mn><mn class="oof2" id="c216">1</mn><mn class="nobox" id="c217">2</mn>
+              <mtext id="c218">X</mtext>
+              <mn class="oof1" id="c219">0</mn><mn class="oof2" id="c220">1</mn><mn class="nobox" id="c221">2</mn>
+              <mtext id="c222">X</mtext>
+              <mn class="oof1" id="c223">0</mn><mn class="oof2" id="c224">1</mn><mn class="nobox" id="c225">2</mn>
+              <mspace id="c226" width="25px"></mspace>
+              <mn class="oof1" id="c227">0</mn><mn class="oof2" id="c228">1</mn><mn class="nobox" id="c229">2</mn>
+            </mpadded>
+            <mn class="oof1" id="c230">0</mn><mn class="oof2" id="c231">1</mn><mn class="nobox" id="c232">2</mn>
+          </mstyle>
+          <mn class="oof1" id="c233">0</mn><mn class="oof2" id="c234">1</mn><mn class="nobox" id="c235">2</mn>
+          <mspace id="c236" width="25px"></mspace>
+          <mn class="oof1" id="c237">0</mn><mn class="oof2" id="c238">1</mn><mn class="nobox" id="c239">2</mn>
+        </mrow>
+        <mn class="oof1" id="c240">0</mn><mn class="oof2" id="c241">1</mn><mn class="nobox" id="c242">2</mn>
+        <mo id="c243" lspace="1em" rspace="0em">X</mo>
+        <mn class="oof1" id="c244">0</mn><mn class="oof2" id="c245">1</mn><mn class="nobox" id="c246">2</mn>
+      </mrow>
+      <mn class="oof1" id="c247">0</mn><mn class="oof2" id="c248">1</mn><mn class="nobox" id="c249">2</mn>
+      <mn id="c250">X</mn>
+      <mn class="oof1" id="c251">0</mn><mn class="oof2" id="c252">1</mn><mn class="nobox" id="c253">2</mn>
+    </math>
+  </p>
+  <p id="c254">
+    <math id="c255">
+      <mn id="c256">X</mn>
+      <mrow id="c257">
+        <!-- This element is not space-like. It is made of nested
+             mrow, mstyle, mpadded, mphantom, mtext, mspace but contains
+             one non-space like descendant (an mn element).
+          -->
+        <mrow class="testedElement" id="complex2">
+          <mtext id="c258">X</mtext>
+          <mstyle id="c259">
+            <mstyle id="c260">
+              <mtext id="c261">X</mtext>
+              <mtext id="c262">X</mtext>
+            </mstyle>
+            <mtext id="c263">X</mtext>
+            <mspace id="c264" width="25px"></mspace>
+            <mpadded id="c265">
+              <mtext id="c266">X</mtext>
+              <mrow id="c267"></mrow>
+              <mtext id="c268">X</mtext>
+              <mspace id="c269" width="25px"></mspace>
+              <mphantom id="c270">
+                <mtext id="c271">X</mtext>
+                <mspace id="c272" width="25px"></mspace>
+              </mphantom>
+              <mrow id="c273">
+                <mtext id="c274">X</mtext>
+                <mtext id="c275">X</mtext>
+              </mrow>
+              <mspace id="c276" width="25px"></mspace>
+            </mpadded>
+            <mspace id="c277" width="25px"></mspace>
+            <mtext id="c278">X</mtext>
+            <mspace id="c279" width="25px"></mspace>
+            <mpadded id="c280">
+              <mphantom id="c281">
+                <mn id="c282">X</mn> <!-- mn is not space-like -->
+                <mspace id="c283" width="25px"></mspace>
+              </mphantom>
+              <mtext id="c284">X</mtext>
+              <mtext id="c285">X</mtext>
+              <mspace id="c286" width="25px"></mspace>
+              <mtext id="c287">X</mtext>
+              <mtext id="c288">X</mtext>
+              <mspace id="c289" width="25px"></mspace>
+              <mphantom id="c290">
+                <mtext id="c291">X</mtext>
+                <mspace id="c292" width="25px"></mspace>
+              </mphantom>
+              <mtext id="c293">X</mtext>
+              <mtext id="c294">X</mtext>
+              <mspace id="c295" width="25px"></mspace>
+            </mpadded>
+          </mstyle>
+          <mspace id="c296" width="25px"></mspace>
+        </mrow>
+        <mo id="c297" lspace="1em" rspace="0em">X</mo>
+      </mrow>
+      <mn id="c298">X</mn>
+    </math>
+  </p>
+  <p id="c299">
+    <math id="c300">
+      <mn class="oof1" id="c301">0</mn><mn class="oof2" id="c302">1</mn><mn class="nobox" id="c303">2</mn>
+      <mn id="c304">X</mn>
+      <mn class="oof1" id="c305">0</mn><mn class="oof2" id="c306">1</mn><mn class="nobox" id="c307">2</mn>
+      <mrow id="c308">
+        <!-- This element is not space-like. It is made of nested
+             mrow, mstyle, mpadded, mphantom, mtext, mspace but contains
+             one non-space like descendant (an mn element).
+          -->
+        <mrow class="testedElement" id="complex2-bis">
+          <mn class="oof1" id="c309">0</mn><mn class="oof2" id="c310">1</mn><mn class="nobox" id="c311">2</mn>
+          <mtext id="c312">X</mtext>
+          <mn class="oof1" id="c313">0</mn><mn class="oof2" id="c314">1</mn><mn class="nobox" id="c315">2</mn>
+          <mstyle id="c316">
+            <mn class="oof1" id="c317">0</mn><mn class="oof2" id="c318">1</mn><mn class="nobox" id="c319">2</mn>
+            <mstyle id="c320">
+              <mn class="oof1" id="c321">0</mn><mn class="oof2" id="c322">1</mn><mn class="nobox" id="c323">2</mn>
+              <mtext id="c324">X</mtext>
+              <mn class="oof1" id="c325">0</mn><mn class="oof2" id="c326">1</mn><mn class="nobox" id="c327">2</mn>
+              <mtext id="c328">X</mtext>
+              <mn class="oof1" id="c329">0</mn><mn class="oof2" id="c330">1</mn><mn class="nobox" id="c331">2</mn>
+            </mstyle>
+            <mn class="oof1" id="c332">0</mn><mn class="oof2" id="c333">1</mn><mn class="nobox" id="c334">2</mn>
+            <mtext id="c335">X</mtext>
+            <mn class="oof1" id="c336">0</mn><mn class="oof2" id="c337">1</mn><mn class="nobox" id="c338">2</mn>
+            <mspace id="c339" width="25px"></mspace>
+            <mn class="oof1" id="c340">0</mn><mn class="oof2" id="c341">1</mn><mn class="nobox" id="c342">2</mn>
+            <mpadded id="c343">
+              <mn class="oof1" id="c344">0</mn><mn class="oof2" id="c345">1</mn><mn class="nobox" id="c346">2</mn>
+              <mtext id="c347">X</mtext>
+              <mn class="oof1" id="c348">0</mn><mn class="oof2" id="c349">1</mn><mn class="nobox" id="c350">2</mn>
+              <mrow id="c351"></mrow>
+              <mn class="oof1" id="c352">0</mn><mn class="oof2" id="c353">1</mn><mn class="nobox" id="c354">2</mn>
+              <mtext id="c355">X</mtext>
+              <mn class="oof1" id="c356">0</mn><mn class="oof2" id="c357">1</mn><mn class="nobox" id="c358">2</mn>
+              <mspace id="c359" width="25px"></mspace>
+              <mn class="oof1" id="c360">0</mn><mn class="oof2" id="c361">1</mn><mn class="nobox" id="c362">2</mn>
+              <mphantom id="c363">
+                <mn class="oof1" id="c364">0</mn><mn class="oof2" id="c365">1</mn><mn class="nobox" id="c366">2</mn>
+                <mtext id="c367">X</mtext>
+                <mn class="oof1" id="c368">0</mn><mn class="oof2" id="c369">1</mn><mn class="nobox" id="c370">2</mn>
+                <mspace id="c371" width="25px"></mspace>
+                <mn class="oof1" id="c372">0</mn><mn class="oof2" id="c373">1</mn><mn class="nobox" id="c374">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c375">0</mn><mn class="oof2" id="c376">1</mn><mn class="nobox" id="c377">2</mn>
+              <mrow id="c378">
+                <mn class="oof1" id="c379">0</mn><mn class="oof2" id="c380">1</mn><mn class="nobox" id="c381">2</mn>
+                <mtext id="c382">X</mtext>
+                <mn class="oof1" id="c383">0</mn><mn class="oof2" id="c384">1</mn><mn class="nobox" id="c385">2</mn>
+                <mtext id="c386">X</mtext>
+                <mn class="oof1" id="c387">0</mn><mn class="oof2" id="c388">1</mn><mn class="nobox" id="c389">2</mn>
+              </mrow>
+              <mn class="oof1" id="c390">0</mn><mn class="oof2" id="c391">1</mn><mn class="nobox" id="c392">2</mn>
+              <mspace id="c393" width="25px"></mspace>
+              <mn class="oof1" id="c394">0</mn><mn class="oof2" id="c395">1</mn><mn class="nobox" id="c396">2</mn>
+            </mpadded>
+            <mn class="oof1" id="c397">0</mn><mn class="oof2" id="c398">1</mn><mn class="nobox" id="c399">2</mn>
+            <mspace id="c400" width="25px"></mspace>
+            <mn class="oof1" id="c401">0</mn><mn class="oof2" id="c402">1</mn><mn class="nobox" id="c403">2</mn>
+            <mtext id="c404">X</mtext>
+            <mn class="oof1" id="c405">0</mn><mn class="oof2" id="c406">1</mn><mn class="nobox" id="c407">2</mn>
+            <mspace id="c408" width="25px"></mspace>
+            <mn class="oof1" id="c409">0</mn><mn class="oof2" id="c410">1</mn><mn class="nobox" id="c411">2</mn>
+            <mpadded id="c412">
+              <mn class="oof1" id="c413">0</mn><mn class="oof2" id="c414">1</mn><mn class="nobox" id="c415">2</mn>
+              <mphantom id="c416">
+                <mn class="oof1" id="c417">0</mn><mn class="oof2" id="c418">1</mn><mn class="nobox" id="c419">2</mn>
+                <mn id="c420">X</mn> <!-- mn is not space-like -->
+                <mn class="oof1" id="c421">0</mn><mn class="oof2" id="c422">1</mn><mn class="nobox" id="c423">2</mn>
+                <mspace id="c424" width="25px"></mspace>
+                <mn class="oof1" id="c425">0</mn><mn class="oof2" id="c426">1</mn><mn class="nobox" id="c427">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c428">0</mn><mn class="oof2" id="c429">1</mn><mn class="nobox" id="c430">2</mn>
+              <mtext id="c431">X</mtext>
+              <mn class="oof1" id="c432">0</mn><mn class="oof2" id="c433">1</mn><mn class="nobox" id="c434">2</mn>
+              <mtext id="c435">X</mtext>
+              <mn class="oof1" id="c436">0</mn><mn class="oof2" id="c437">1</mn><mn class="nobox" id="c438">2</mn>
+              <mspace id="c439" width="25px"></mspace>
+              <mn class="oof1" id="c440">0</mn><mn class="oof2" id="c441">1</mn><mn class="nobox" id="c442">2</mn>
+              <mtext id="c443">X</mtext>
+              <mn class="oof1" id="c444">0</mn><mn class="oof2" id="c445">1</mn><mn class="nobox" id="c446">2</mn>
+              <mtext id="c447">X</mtext>
+              <mn class="oof1" id="c448">0</mn><mn class="oof2" id="c449">1</mn><mn class="nobox" id="c450">2</mn>
+              <mspace id="c451" width="25px"></mspace>
+              <mn class="oof1" id="c452">0</mn><mn class="oof2" id="c453">1</mn><mn class="nobox" id="c454">2</mn>
+              <mphantom id="c455">
+                <mn class="oof1" id="c456">0</mn><mn class="oof2" id="c457">1</mn><mn class="nobox" id="c458">2</mn>
+                <mtext id="c459">X</mtext>
+                <mn class="oof1" id="c460">0</mn><mn class="oof2" id="c461">1</mn><mn class="nobox" id="c462">2</mn>
+                <mspace id="c463" width="25px"></mspace>
+                <mn class="oof1" id="c464">0</mn><mn class="oof2" id="c465">1</mn><mn class="nobox" id="c466">2</mn>
+              </mphantom>
+              <mn class="oof1" id="c467">0</mn><mn class="oof2" id="c468">1</mn><mn class="nobox" id="c469">2</mn>
+              <mtext id="c470">X</mtext>
+              <mn class="oof1" id="c471">0</mn><mn class="oof2" id="c472">1</mn><mn class="nobox" id="c473">2</mn>
+              <mtext id="c474">X</mtext>
+              <mn class="oof1" id="c475">0</mn><mn class="oof2" id="c476">1</mn><mn class="nobox" id="c477">2</mn>
+              <mspace id="c478" width="25px"></mspace>
+              <mn class="oof1" id="c479">0</mn><mn class="oof2" id="c480">1</mn><mn class="nobox" id="c481">2</mn>
+            </mpadded>
+            <mn class="oof1" id="c482">0</mn><mn class="oof2" id="c483">1</mn><mn class="nobox" id="c484">2</mn>
+          </mstyle>
+          <mn class="oof1" id="c485">0</mn><mn class="oof2" id="c486">1</mn><mn class="nobox" id="c487">2</mn>
+          <mspace id="c488" width="25px"></mspace>
+          <mn class="oof1" id="c489">0</mn><mn class="oof2" id="c490">1</mn><mn class="nobox" id="c491">2</mn>
+        </mrow>
+        <mn class="oof1" id="c492">0</mn><mn class="oof2" id="c493">1</mn><mn class="nobox" id="c494">2</mn>
+        <mo id="c495" lspace="1em" rspace="0em">X</mo>
+        <mn class="oof1" id="c496">0</mn><mn class="oof2" id="c497">1</mn><mn class="nobox" id="c498">2</mn>
+      </mrow>
+      <mn class="oof1" id="c499">0</mn><mn class="oof2" id="c500">1</mn><mn class="nobox" id="c501">2</mn>
+      <mn id="c502">X</mn>
+      <mn class="oof1" id="c503">0</mn><mn class="oof2" id="c504">1</mn><mn class="nobox" id="c505">2</mn>
+    </math>
+  </p>
+
+
+</body></html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/fractions/frac-parameters-3.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #fractions-mfrac">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Fraction/Stack parameters (fallback)</title>
+
+<meta name="assert" content="Element mfrac correctly uses the fraction fallback parameters.">
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+
+
+
+<style>
+  /* Testing fallback values is tricky as we don't have a lot of flexibility to
+     make sure one parameter is not shadowed by another one. We also use the
+     Ahem font here, so can't really play with the fallback values involved. */
+  math, mspace {
+    font-size: 200px; /* Large value because underlineThickness is small */
+  }
+  math {
+      /* OS/2.sxHeight = 800 */
+      /* post.underlineThickness == 20 */
+      font-family: Ahem;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mspace depth="1em" height="0em" id="ref0001" style="background: green" width="1em"></mspace>
+      <mfrac id="c4">
+        <mspace depth="0em" height="2em" id="num0001" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="0em" id="den0001" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <p id="c5">
+    <math id="c6">
+      <mfrac id="c7">
+        <mspace depth="4em" height="2em" id="num0002" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="4em" id="den0002" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c8">
+  <p id="c9">
+    <math displaystyle="true" id="c10">
+      <mspace depth="1em" height="0em" id="ref0003" style="background: green" width="1em"></mspace>
+      <mfrac id="c11">
+        <mspace depth="0em" height="2em" id="num0003" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="0em" id="den0003" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <p id="c12">
+    <math displaystyle="true" id="c13">
+      <mfrac id="c14">
+        <mspace depth="4em" height="2em" id="num0004" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="4em" id="den0004" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c15">
+  <p id="c16">
+    <math id="c17">
+      <mspace depth="1em" height="0em" id="ref1001" style="background: green" width="1em"></mspace>
+      <mfrac id="c18" linethickness="0">
+        <mspace depth="0em" height="2em" id="num1001" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="0em" id="den1001" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+  <hr id="c19">
+  <p id="c20">
+    <math displaystyle="true" id="c21">
+      <mspace depth="1em" height="0em" id="ref1002" style="background: green" width="1em"></mspace>
+      <mfrac id="c22" linethickness="0">
+        <mspace depth="0em" height="2em" id="num1002" style="background: blue" width="1em"></mspace>
+        <mspace depth="2em" height="0em" id="den1002" style="background: purple" width="1em"></mspace>
+      </mfrac>
+    </math>
+  </p>
+
+
+</body></html>

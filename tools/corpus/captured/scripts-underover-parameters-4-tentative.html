@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/scripts/underover-parameters-4.tentative.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #underscripts-and-overscripts-munder-mover-munderover; chapter3.html #presm.mo.attrs">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Underscripts and Overscripts parameters</title>
+
+
+<meta name="assert" content="Elements munder, mover, munderover correctly use underbar/overbar and AccentBaseHeight parameters from the MATH table ; interaction with MathML3 mo@accent.">
+
+
+
+
+<style>
+  math, mspace, mo {
+    font-size: 10px;
+  }
+  @font-face {
+    font-family: accentbaseheight4000underbarextradescender5000;
+    src: url("/fonts/math/underover-accentbaseheight4000-underbarextradescender5000.woff");
+  }
+  @font-face {
+    font-family: accentbaseheight4000underbarverticalgap7000;
+    src: url("/fonts/math/underover-accentbaseheight4000-underbarverticalgap7000.woff");
+  }
+  @font-face {
+    font-family: accentbaseheight4000overbarextraascender3000;
+    src: url("/fonts/math/underover-accentbaseheight4000-overbarextraascender3000.woff");
+  }
+  @font-face {
+    font-family: accentbaseheight4000overbarverticalgap11000;
+    src: url("/fonts/math/underover-accentbaseheight4000-overbarverticalgap11000.woff");
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+    <p id="c2">
+      <math id="c3" style="font-family: accentbaseheight4000underbarextradescender5000;">
+        <mspace height="1em" id="ref001" style="background: green" width="3em"></mspace>
+        <munder id="el0011" style="background: cyan">
+          <mspace height="3em" id="base0011" style="background: black" width="1em"></mspace>
+          <mo id="under0011" style="color: blue">°</mo>
+        </munder>
+        <munder id="el0012" style="background: cyan">
+          <mspace height="5em" id="base0012" style="background: black" width="1em"></mspace>
+          <mo id="under0012" style="color: blue">˘</mo>
+        </munder>
+        <munder id="el0013" style="background: cyan">
+          <mspace height="3em" id="base0013" style="background: black" width="1em"></mspace>
+          <mo id="under0013" style="color: blue">˘</mo>
+        </munder>
+        <munderover id="el0014" style="background: cyan">
+          <mspace height="3em" id="base0014" style="background: black" width="1em"></mspace>
+          <mo id="under0014" style="color: blue">°</mo>
+          <mo id="over0014" style="color: red">°</mo>
+        </munderover>
+        <munderover accent="true" id="el0015" style="background: cyan">
+          <mspace height="5em" id="base0015" style="background: black" width="1em"></mspace>
+          <mo id="under0015" style="color: blue">˘</mo>
+          <mo id="over0015" style="color: red">˘</mo>
+        </munderover>
+        <munderover accent="true" id="el0016" style="background: cyan">
+          <mspace height="3em" id="base0016" style="background: black" width="1em"></mspace>
+          <mo id="under0016" style="color: blue">˘</mo>
+          <mo id="over0016" style="color: red">˘</mo>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c4">
+    <p id="c5">
+      <math id="c6" style="font-family: accentbaseheight4000underbarverticalgap7000;">
+        <mspace height="1em" id="ref002" style="background: green" width="3em"></mspace>
+        <munder accentunder="false" id="el0021" style="background: cyan">
+          <mspace height="3em" id="base0021" style="background: black" width="1em"></mspace>
+          <mo id="under0021" style="color: blue">˘</mo>
+        </munder>
+        <munder id="el0022" style="background: cyan">
+          <mspace height="5em" id="base0022" style="background: black" width="1em"></mspace>
+          <mo accent="true" id="under0022" style="color: blue">˘</mo>
+        </munder>
+        <munder id="el0023" style="background: cyan">
+          <mspace height="3em" id="base0023" style="background: black" width="1em"></mspace>
+          <mo accent="true" id="under0023" style="color: blue">°</mo>
+        </munder>
+        <munderover id="el0024" style="background: cyan">
+          <mspace height="3em" id="base0024" style="background: black" width="1em"></mspace>
+          <mo accent="false" id="under0024" style="color: blue">˘</mo>
+          <mo accent="false" id="over0024" style="color: red">˘</mo>
+        </munderover>
+        <munderover id="el0025" style="background: cyan">
+          <mspace height="5em" id="base0025" style="background: black" width="1em"></mspace>
+          <mo accent="false" id="under0025" style="color: blue">˘</mo>
+          <mo id="over0025" style="color: red">˘</mo>
+        </munderover>
+        <munderover id="el0026" style="background: cyan">
+          <mspace height="3em" id="base0026" style="background: black" width="1em"></mspace>
+          <mo accent="false" id="under0026" style="color: blue">˘</mo>
+          <mo id="over0026" style="color: red">˘</mo>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c7">
+    <p id="c8">
+      <math id="c9" style="font-family: accentbaseheight4000overbarextraascender3000;">
+        <mspace height="1em" id="ref003" style="background: green" width="3em"></mspace>
+        <mover id="el0031" style="background: cyan">
+          <mspace height="3em" id="base0031" style="background: black" width="1em"></mspace>
+          <mo id="over0031" style="color: red">°</mo>
+        </mover>
+        <mover accent="true" id="el0032" style="background: cyan">
+          <mspace height="5em" id="base0032" style="background: black" width="1em"></mspace>
+          <mo id="over0032" style="color: red">°</mo>
+        </mover>
+        <mover id="el0033" style="background: cyan">
+          <mspace height="3em" id="base0033" style="background: black" width="1em"></mspace>
+          <mo id="over0033" style="color: red">˘</mo>
+        </mover>
+        <munderover id="el0034" style="background: cyan">
+          <mspace height="3em" id="base0034" style="background: black" width="1em"></mspace>
+          <mo id="under0034" style="color: blue">°</mo>
+          <mo accent="false" id="over0034" style="color: red">˘</mo>
+        </munderover>
+        <munderover accent="true" id="el0035" style="background: cyan">
+          <mspace height="5em" id="base0035" style="background: black" width="1em"></mspace>
+          <mo id="under0035" style="color: blue">˘</mo>
+          <mo id="over0035" style="color: red">˘</mo>
+        </munderover>
+        <munderover accent="true" id="el0036" style="background: cyan">
+          <mspace height="3em" id="base0036" style="background: black" width="1em"></mspace>
+          <mo id="under0036" style="color: blue">˘</mo>
+          <mo id="over0036" style="color: red">˘</mo>
+        </munderover>
+      </math>
+    </p>
+    <hr id="c10">
+    <p id="c11">
+      <math id="c12" style="font-family: accentbaseheight4000overbarverticalgap11000;">
+        <mspace height="1em" id="ref004" style="background: green" width="3em"></mspace>
+        <mover id="el0041" style="background: cyan">
+          <mspace height="3em" id="base0041" style="background: black" width="1em"></mspace>
+          <mo id="over0041" style="color: red">°</mo>
+        </mover>
+        <mover accent="true" id="el0042" style="background: cyan">
+          <mspace height="5em" id="base0042" style="background: black" width="1em"></mspace>
+          <mo id="over0042" style="color: red">°</mo>
+        </mover>
+        <mover id="el0043" style="background: cyan">
+          <mspace height="3em" id="base0043" style="background: black" width="1em"></mspace>
+          <mo id="over0043" style="color: red">˘</mo>
+        </mover>
+        <munderover id="el0044" style="background: cyan">
+          <mspace height="3em" id="base0044" style="background: black" width="1em"></mspace>
+          <mo id="under0044" style="color: blue">°</mo>
+          <mo accent="false" id="over0044" style="color: red">˘</mo>
+        </munderover>
+        <munderover accent="true" id="el0045" style="background: cyan">
+          <mspace height="5em" id="base0045" style="background: black" width="1em"></mspace>
+          <mo id="under0045" style="color: blue">˘</mo>
+          <mo id="over0045" style="color: red">˘</mo>
+        </munderover>
+        <munderover accent="true" id="el0046" style="background: cyan">
+          <mspace height="3em" id="base0046" style="background: black" width="1em"></mspace>
+          <mo id="under0046" style="color: blue">˘</mo>
+          <mo id="over0046" style="color: red">˘</mo>
+        </munderover>
+      </math>
+    </p>
+
+
+</body></html>

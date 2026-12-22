@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/stretch-along-block-axis-001.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #algorithm-for-stretching-operators-along-the-block-axis">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Stretching operators along the block axis</title>
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<meta name="assert" content="">
+
+
+
+<style>
+  math {
+      font: 25px/1 Ahem;
+  }
+  @font-face {
+      font-family: stretchy;
+      src: url("/fonts/math/stretchy.woff");
+  }
+  mo {
+      font-family: stretchy;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mrow id="c4">
+        <mspace depth="3em" height="3em" id="c5" style="background: blue" width="1em"></mspace>
+        <mo id="horizontal_arrow" stretchy="true">⥚</mo>
+        <mo id="vertical_arrow" stretchy="true">⥜</mo>
+        <mo id="non_stretchy_horizontal_arrow" stretchy="false">⥚</mo>
+        <mo id="non_stretchy_vertical_arrow" stretchy="false">⥜</mo>
+      </mrow>
+    </math>
+  </p>
+  <p id="c6">
+    <math id="c7">
+      <mrow id="c8">
+        <!-- This contains only vertical stretchy operators. -->
+        <mo id="small_vertical" stretchy="true" style="font-size: 50%">⥜</mo>
+        <mo id="big_vertical" stretchy="true" style="font-size: 200%">⥜</mo>
+        <mo id="medium_vertical" stretchy="true" style="font-size: 100%">⥜</mo>
+      </mrow>
+    </math>
+  </p>
+  <p id="c9">
+    <math id="c10">
+      <mrow id="c11">
+        <mspace height=".75em" id="c12" style="background: blue" width="1em"></mspace>
+        <mo id="smaller_op" stretchy="true" style="font-size: 50%">⥜</mo>
+        <mspace height="1.5em" id="c13" style="background: blue" width="1em"></mspace>
+        <mo id="bigger_op" stretchy="true" style="font-size: 200%">⥜</mo>
+        <mspace height="1em" id="c14" style="background: blue" width="1em"></mspace>
+      </mrow>
+    </math>
+  </p>
+  <p id="c15">
+    <math id="c16">
+      <mrow id="c17">
+        <mspace depth="3em" height="3em" id="c18" style="background: blue" width="1em"></mspace>
+        <mrow id="c19"><mo id="core_operator_1" stretchy="true">⥜</mo></mrow>
+        <munder id="c20">
+          <mo id="core_operator_2" stretchy="true">⥜</mo>
+          <mspace id="c21"></mspace>
+        </munder>
+        <mover id="c22">
+          <mo id="core_operator_3" stretchy="true">⥜</mo>
+          <mspace id="c23"></mspace>
+        </mover>
+        <munderover id="c24">
+          <mo id="core_operator_4" stretchy="true">⥜</mo>
+          <mspace id="c25"></mspace>
+          <mspace id="c26"></mspace>
+        </munderover>
+        <mrow id="c27">
+          <mspace id="c28"></mspace>
+          <munderover id="c29">
+            <mover id="c30">
+              <munder id="c31">
+                <mrow id="c32">
+                  <mo id="core_operator_5" stretchy="true">⥜</mo>
+                </mrow>
+                <mspace id="c33"></mspace>
+              </munder>
+              <mspace id="c34"></mspace>
+            </mover>
+            <mspace id="c35"></mspace>
+            <mspace id="c36"></mspace>
+          </munderover>
+        </mrow>
+      </mrow>
+    </math>
+  </p>
+
+
+</body></html>

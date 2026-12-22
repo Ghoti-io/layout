@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/presentation-markup/mrow/no-spacing.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #embellished-operators; mathml-core #fractions-mfrac; mathml-core #horizontally-group-sub-expressions-mrow; mathml-core #operator-fence-separator-or-accent-mo; mathml-core #prescripts-and-tensor-indices-mmultiscripts; mathml-core #radicals-msqrt-mroot; mathml-core #subscripts-and-superscripts-msub-msup-msubsup; mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>No spacing in elements</title>
+<meta name="assert" content="Spacing is not added around operators when an element does not use mrow layout. However, when the element is embellished, spacing of the core mo is added around it.">
+
+
+
+
+
+
+
+
+
+
+
+
+<link href="/fonts/ahem.css" rel="stylesheet" type="text/css">
+
+<style>
+  .testedElement {
+      background: lightgreen;
+  }
+  math {
+      background: lightblue;
+  }
+  math, math * {
+      font: 25px/1 Ahem;
+  }
+</style>
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <p id="c2">
+    <math id="c3">
+      <mfrac class="testedElement embellished" id="c4">
+        <mo id="c5" lspace="100px" rspace="100px">X</mo>
+        <mo id="c6" lspace="100px" rspace="100px">X</mo>
+      </mfrac>
+    </math>
+    <math id="c7">
+      <mrow id="c8">
+        <mn id="c9"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <mfrac class="testedElement embellished" id="c10">
+          <mo id="c11" lspace="100px" rspace="100px">X</mo>
+          <mo id="c12" lspace="100px" rspace="100px">X</mo>
+        </mfrac>
+      </mrow>
+    </math>
+    <math id="c13">
+      <mtable id="c14">
+        <mtr id="c15">
+          <mtd id="c16">
+            <mfrac class="testedElement embellished" id="c17">
+              <mo id="c18" lspace="100px" rspace="100px">X</mo>
+              <mo id="c19" lspace="100px" rspace="100px">X</mo>
+            </mfrac>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c20">
+    <math id="c21">
+      <msub class="testedElement embellished" id="c22">
+        <mo id="c23" lspace="100px" rspace="100px">X</mo>
+        <mo id="c24" lspace="100px" rspace="100px">X</mo>
+      </msub>
+    </math>
+    <math id="c25">
+      <mrow id="c26">
+        <mn id="c27"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <msub class="testedElement embellished" id="c28">
+          <mo id="c29" lspace="100px" rspace="100px">X</mo>
+          <mo id="c30" lspace="100px" rspace="100px">X</mo>
+        </msub>
+      </mrow>
+    </math>
+    <math id="c31">
+      <mtable id="c32">
+        <mtr id="c33">
+          <mtd id="c34">
+            <msub class="testedElement embellished" id="c35">
+              <mo id="c36" lspace="100px" rspace="100px">X</mo>
+              <mo id="c37" lspace="100px" rspace="100px">X</mo>
+            </msub>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c38">
+    <math id="c39">
+      <msup class="testedElement embellished" id="c40">
+        <mo id="c41" lspace="100px" rspace="100px">X</mo>
+        <mo id="c42" lspace="100px" rspace="100px">X</mo>
+      </msup>
+    </math>
+    <math id="c43">
+      <mrow id="c44">
+        <mn id="c45"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <msup class="testedElement embellished" id="c46">
+          <mo id="c47" lspace="100px" rspace="100px">X</mo>
+          <mo id="c48" lspace="100px" rspace="100px">X</mo>
+        </msup>
+      </mrow>
+    </math>
+    <math id="c49">
+      <mtable id="c50">
+        <mtr id="c51">
+          <mtd id="c52">
+            <msup class="testedElement embellished" id="c53">
+              <mo id="c54" lspace="100px" rspace="100px">X</mo>
+              <mo id="c55" lspace="100px" rspace="100px">X</mo>
+            </msup>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c56">
+    <math id="c57">
+      <msubsup class="testedElement embellished" id="c58">
+        <mo id="c59" lspace="100px" rspace="100px">X</mo>
+        <mo id="c60" lspace="100px" rspace="100px">X</mo>
+        <mo id="c61" lspace="100px" rspace="100px">X</mo>
+      </msubsup>
+    </math>
+    <math id="c62">
+      <mrow id="c63">
+        <mn id="c64"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <msubsup class="testedElement embellished" id="c65">
+          <mo id="c66" lspace="100px" rspace="100px">X</mo>
+          <mo id="c67" lspace="100px" rspace="100px">X</mo>
+          <mo id="c68" lspace="100px" rspace="100px">X</mo>
+        </msubsup>
+      </mrow>
+    </math>
+    <math id="c69">
+      <mtable id="c70">
+        <mtr id="c71">
+          <mtd id="c72">
+            <msubsup class="testedElement embellished" id="c73">
+              <mo id="c74" lspace="100px" rspace="100px">X</mo>
+              <mo id="c75" lspace="100px" rspace="100px">X</mo>
+              <mo id="c76" lspace="100px" rspace="100px">X</mo>
+            </msubsup>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c77">
+    <math id="c78">
+      <mmultiscripts class="testedElement embellished" id="c79">
+        <mo id="c80" lspace="100px" rspace="100px">X</mo>
+        <mo id="c81" lspace="100px" rspace="100px">X</mo>
+        <mo id="c82" lspace="100px" rspace="100px">X</mo>
+        <mprescripts id="c83"></mprescripts>
+        <mo id="c84" lspace="100px" rspace="100px">X</mo>
+        <mo id="c85" lspace="100px" rspace="100px">X</mo>
+      </mmultiscripts>
+    </math>
+    <math id="c86">
+      <mrow id="c87">
+        <mn id="c88"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <mmultiscripts class="testedElement embellished" id="c89">
+          <mo id="c90" lspace="100px" rspace="100px">X</mo>
+          <mo id="c91" lspace="100px" rspace="100px">X</mo>
+          <mo id="c92" lspace="100px" rspace="100px">X</mo>
+          <mprescripts id="c93"></mprescripts>
+          <mo id="c94" lspace="100px" rspace="100px">X</mo>
+          <mo id="c95" lspace="100px" rspace="100px">X</mo>
+        </mmultiscripts>
+      </mrow>
+    </math>
+    <math id="c96">
+      <mtable id="c97">
+        <mtr id="c98">
+          <mtd id="c99">
+            <mmultiscripts class="testedElement embellished" id="c100">
+              <mo id="c101" lspace="100px" rspace="100px">X</mo>
+              <mo id="c102" lspace="100px" rspace="100px">X</mo>
+              <mo id="c103" lspace="100px" rspace="100px">X</mo>
+              <mprescripts id="c104"></mprescripts>
+              <mo id="c105" lspace="100px" rspace="100px">X</mo>
+              <mo id="c106" lspace="100px" rspace="100px">X</mo>
+            </mmultiscripts>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c107">
+    <math id="c108">
+      <munder class="testedElement embellished" id="c109">
+        <mo id="c110" lspace="100px" rspace="100px">X</mo>
+        <mo id="c111" lspace="100px" rspace="100px">X</mo>
+      </munder>
+    </math>
+    <math id="c112">
+      <mrow id="c113">
+        <mn id="c114"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <munder class="testedElement embellished" id="c115">
+          <mo id="c116" lspace="100px" rspace="100px">X</mo>
+          <mo id="c117" lspace="100px" rspace="100px">X</mo>
+        </munder>
+      </mrow>
+    </math>
+    <math id="c118">
+      <mtable id="c119">
+        <mtr id="c120">
+          <mtd id="c121">
+            <munder class="testedElement embellished" id="c122">
+              <mo id="c123" lspace="100px" rspace="100px">X</mo>
+              <mo id="c124" lspace="100px" rspace="100px">X</mo>
+            </munder>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c125">
+    <math id="c126">
+      <mover class="testedElement embellished" id="c127">
+        <mo id="c128" lspace="100px" rspace="100px">X</mo>
+        <mo id="c129" lspace="100px" rspace="100px">X</mo>
+      </mover>
+    </math>
+    <math id="c130">
+      <mrow id="c131">
+        <mn id="c132"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <mover class="testedElement embellished" id="c133">
+          <mo id="c134" lspace="100px" rspace="100px">X</mo>
+          <mo id="c135" lspace="100px" rspace="100px">X</mo>
+        </mover>
+      </mrow>
+    </math>
+    <math id="c136">
+      <mtable id="c137">
+        <mtr id="c138">
+          <mtd id="c139">
+            <mover class="testedElement embellished" id="c140">
+              <mo id="c141" lspace="100px" rspace="100px">X</mo>
+              <mo id="c142" lspace="100px" rspace="100px">X</mo>
+            </mover>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c143">
+    <math id="c144">
+      <munderover class="testedElement embellished" id="c145">
+        <mo id="c146" lspace="100px" rspace="100px">X</mo>
+        <mo id="c147" lspace="100px" rspace="100px">X</mo>
+        <mo id="c148" lspace="100px" rspace="100px">X</mo>
+      </munderover>
+    </math>
+    <math id="c149">
+      <mrow id="c150">
+        <mn id="c151"><!-- make sure parent mrow is not an embellished operator --></mn>
+        <munderover class="testedElement embellished" id="c152">
+          <mo id="c153" lspace="100px" rspace="100px">X</mo>
+          <mo id="c154" lspace="100px" rspace="100px">X</mo>
+          <mo id="c155" lspace="100px" rspace="100px">X</mo>
+        </munderover>
+      </mrow>
+    </math>
+    <math id="c156">
+      <mtable id="c157">
+        <mtr id="c158">
+          <mtd id="c159">
+            <munderover class="testedElement embellished" id="c160">
+              <mo id="c161" lspace="100px" rspace="100px">X</mo>
+              <mo id="c162" lspace="100px" rspace="100px">X</mo>
+              <mo id="c163" lspace="100px" rspace="100px">X</mo>
+            </munderover>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+  <p id="c164">
+    <math id="c165">
+      <mroot class="testedElement" id="c166">
+        <mo id="c167" lspace="100px" rspace="100px">X</mo>
+        <mo id="c168" lspace="100px" rspace="100px">X</mo>
+      </mroot>
+    </math>
+    <math id="c169">
+      <mrow id="c170">
+        <mroot class="testedElement" id="c171">
+          <mo id="c172" lspace="100px" rspace="100px">X</mo>
+          <mo id="c173" lspace="100px" rspace="100px">X</mo>
+        </mroot>
+      </mrow>
+    </math>
+    <math id="c174">
+      <mtable id="c175">
+        <mtr id="c176">
+          <mtd id="c177">
+            <mroot class="testedElement" id="c178">
+              <mo id="c179" lspace="100px" rspace="100px">X</mo>
+              <mo id="c180" lspace="100px" rspace="100px">X</mo>
+            </mroot>
+          </mtd>
+        </mtr>
+      </mtable>
+    </math>
+  </p>
+
+
+</body></html>

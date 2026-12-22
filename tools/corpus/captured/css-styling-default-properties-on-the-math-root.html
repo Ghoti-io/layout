@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- Captured by tools/corpus/capture.py from web-platform-tests/wpt, mathml/relations/css-styling/default-properties-on-the-math-root.html: 3-Clause BSD (wpt LICENSE.md). -->
+<html><head>
+<meta name="spec" content="mathml-core #the-top-level-math-element; mathml-core #user-agent-stylesheet">
+<link rel="stylesheet" href="/fonts/ahem.css">
+
+<meta charset="utf-8">
+<title>Default properties on the &lt;math&gt; root</title>
+
+
+<meta name="assert" content="Test properties on the math root set by the UA stylesheet.">
+
+
+<style>
+  math {
+      font-size: 100px;
+  }
+  .styled {
+      direction: rtl;
+      writing-mode: vertical-lr;
+      text-indent: .5em;
+      letter-spacing: .5em;
+      line-height: .5em;
+      word-spacing: .5em;
+      font-style: italic;
+      font-weight: bold;
+  }
+</style>
+
+</head>
+<body id="c1">
+  <div id="log"></div>
+  <div class="styled" id="c2">
+    <math id="ua"></math>
+    <math class="styled" id="author"></math>
+  </div>
+
+
+
+
+</body></html>
