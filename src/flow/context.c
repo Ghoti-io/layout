@@ -1711,6 +1711,25 @@ done:
   return r;
 }
 
+bool glay__gen_control(const GLAY_Context * c, GLAY_Node n, GLAY_HtmlInput input) {
+  return html_named(c, n, "button") || html_named(c, n, "select") || html_named(c, n, "textarea") ||
+         (html_named(c, n, "input") && input == GLAY_HTML_INPUT_OTHER);
+}
+
+/* glay__gen_control(), of an element whose rendering has not been read. */
+static GLAY_Result control_found(GLAY_Context * c, GLAY_Node n, bool * is, GLAY_Error * error) {
+  GLAY_HtmlRendering html;
+  GLAY_Result r = GLAY_OK;
+  memset(&html, 0, sizeof html);
+  html.size = sizeof html;
+  html.frameset_border_width = -1;
+  if (html_named(c, n, "input") && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
+    r = c->tree->html_rendering(c->tree->user, n, &html, error);
+  }
+  *is = r == GLAY_OK && glay__gen_control(c, n, html.input);
+  return r;
+}
+
 bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word) {
   if (v && v->kind == GMARK_CSS_VAL_LIST) {
     for (size_t i = 0; i < v->child_count; i++) {
@@ -1945,6 +1964,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       if (place) {
         legend_place_in = *place;
         legend_place_in.item = false;
+        legend_place_in.ruby = legend_place_in.annotation = legend_place_in.inlinifies = false; /* (a `block ruby` fieldset's) */
         place = &legend_place_in;
       }
     }
@@ -2041,6 +2061,17 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup gave a details' default summary a run-in display, which no rule of it sets", "display");
     goto done;
   }
+  if (place && place->inlinifies && !out->oof && !out->top &&
+      (display.kind == GLAY_DISPLAY_BLOCK || display.kind == GLAY_DISPLAY_FLOW_ROOT) &&
+      (scroll_pseudo(pseudo) || out->math || (!out->part && glay__gen_table_part(display.table))) &&
+      glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none")) {
+    /* Inlinified here, where markup cannot. Inlinification "has no effect on layout-internal boxes" (CSS Display 3, 2.7), so
+       the `display` of a part of a table is left as it is; but an element that HTML makes a block container whatever part it
+       is (a control, a fieldset) is none. The boxes beside a scroll container are its siblings, not its children, so that what
+       holds them is not what markup knows to be their parent. And markup takes inlinification no further than a `math`,
+       though one with an inline flow display is an inline box like any other (both pinned browsers, in a ruby). */
+    display.kind = GLAY_DISPLAY_INLINE_BLOCK;
+  }
   if (place && place->ruby && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
       display.kind != GLAY_DISPLAY_CONTENTS && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
     /* (Inlinification "has no effect on layout-internal boxes", CSS Display 3, 2.7: an anonymous inline-table goes around
@@ -2102,6 +2133,16 @@ placed:
         goto done;
       }
       return replaced_element(c, n, pseudo, style, version, &display, place, out, error);
+    }
+  }
+  if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && glay__gen_control(c, n, out->html.input)) {
+    /* The inner display type of a form control "is always 'flow-root'" (HTML, "Form controls"; both pinned browsers),
+       but for a checkbox, a radio button and an image button (GLAY_HtmlInput). */
+    if (display.kind == GLAY_DISPLAY_INLINE) {
+      display.kind = GLAY_DISPLAY_INLINE_BLOCK;
+    }
+    else if (display.kind == GLAY_DISPLAY_BLOCK) {
+      display.kind = GLAY_DISPLAY_FLOW_ROOT;
     }
   }
   /* A ruby container or internal ruby box of another writing mode than its line's is laid out in its line's writing mode.
@@ -2689,6 +2730,7 @@ GLAY_Result glay__gen_block_target(GLAY_Context * c, size_t fi, GLAY_Box ** out,
 static void place_enter(const GLAY_Context * c, Place * p, const GMARK_CSS_Computed_Style * style) {
   GLAY_RubyRole role = glay__ruby_role_of(&c->props, style);
   p->ruby = p->ruby || role != GLAY_RUBY_NONE;
+  p->inlinifies = p->inlinifies || p->ruby || glay__gen_display_has(gmark_css_computed_root(style, c->props.display), "run-in");
   p->annotation = p->annotation || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_TEXT_CONTAINER;
   if (glay__inline_shifted(&c->inl, style)) {
     p->shifted = style;
@@ -2704,6 +2746,7 @@ Place glay__gen_place_of(const GLAY_Context * c, size_t fi) {
   p.shifted = f->shifted;
   p.ruby = f->ruby;
   p.annotation = f->annotation;
+  p.inlinifies = f->inlinifies;
   p.legacy = c->frames[f->block].legacy;
   p.math = c->frames[f->block].math;
   /* In a legacy box an inline box's content is in the anonymous item its run makes, and no items. */
@@ -2719,6 +2762,7 @@ static void frame_place(const GLAY_Context * c, size_t count, Frame * f) {
     /* A block ruby's children are in its ruby container (CSS Ruby 1, 2.1.2). */
     f->ruby = f->style && glay__ruby_role_of(&c->props, f->style) == GLAY_RUBY_PRINCIPAL;
     f->annotation = false;
+    f->inlinifies = f->ruby;
     return;
   }
   {
@@ -2728,6 +2772,7 @@ static void frame_place(const GLAY_Context * c, size_t count, Frame * f) {
     p.shifted = under->shifted;
     p.ruby = under->ruby;
     p.annotation = under->annotation;
+    p.inlinifies = under->inlinifies;
     f->inline_in = under->inline_in;
     if (f->kind == FRAME_INLINE) {
       place_enter(c, &p, f->style); /* the nearest shifted box: the innermost, each entered after those around it */
@@ -2736,6 +2781,7 @@ static void frame_place(const GLAY_Context * c, size_t count, Frame * f) {
     f->shifted = p.shifted;
     f->ruby = p.ruby;
     f->annotation = p.annotation;
+    f->inlinifies = p.inlinifies;
   }
 }
 
@@ -3436,7 +3482,7 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
       memset(&in, 0, sizeof in);
       in.container = g.style;
       in.block = SIZE_MAX;
-      in.ruby = glay__ruby_role_of(&c->props, g.style) == GLAY_RUBY_PRINCIPAL;
+      in.ruby = in.inlinifies = glay__ruby_role_of(&c->props, g.style) == GLAY_RUBY_PRINCIPAL;
     }
     from = glay__counters_target_count(c->counters);
     g.runs = true;
@@ -3533,6 +3579,7 @@ static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, boo
   c->scan[depth].kids = *k;
   c->scan[depth].stage = SCAN_BEFORE;
   c->scan[depth].in_inline = in_inline;
+  c->scan[depth].inlinifies = false;
   kids_first(c, k, &c->scan[depth].at, &c->scan[depth].at_pseudo);
   return GLAY_OK;
 }
@@ -3549,10 +3596,12 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
   while (r == GLAY_OK && depth && !*mixed && !*ended) {
     Scan * sc = &c->scan[depth - 1];
     const bool in_inline = sc->in_inline;
+    Place at = *place;
     GLAY_Node n = sc->kids.node;
     GLAY_Pseudo np = GLAY_PSEUDO_NONE;
     bool kid = false;
     Made m;
+    at.inlinifies = at.inlinifies || sc->inlinifies;
     if (sc->stage == SCAN_KIDS) {
       n = sc->at;
       np = sc->at_pseudo;
@@ -3577,7 +3626,7 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
         continue;
       }
     }
-    if ((r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, place, &m, error)) != GLAY_OK) {
+    if ((r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, &at, &m, error)) != GLAY_OK) {
       break;
     }
     if (m.part && m.part != GLAY_TABLE_BOX_WRAPPER) {
@@ -3590,7 +3639,10 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
     }
     *mixed = m.makes_box && !m.inline_level && !m.oof;
     if (kid && !*mixed && glay__gen_scroll_container_made(c, n, np, &m)) {
-      r = glay__gen_scroll_boxes_block(c, n, np, m.style, flow, place, mixed, error);
+      r = glay__gen_scroll_boxes_block(c, n, np, m.style, flow, &at, mixed, error);
+    }
+    if (m.makes_box && m.inline_level) {
+      place_enter(c, &at, m.style);
     }
     gmark_css_computed_free(m.style);
     if (r == GLAY_OK && kid && !*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
@@ -3606,6 +3658,7 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
         into.details = false;
       }
       if ((r = scan_push(c, depth, &into, in_inline || m.inline_level, error)) == GLAY_OK) {
+        c->scan[depth].inlinifies = at.inlinifies;
         depth++;
       }
     }
@@ -3625,6 +3678,7 @@ static GLAY_Result prescan(GLAY_Context * c, const Kids * kids, const GMARK_CSS_
   place.container = style;
   place.block = SIZE_MAX;
   place.math = math;
+  place.inlinifies = glay__ruby_role_of(&c->props, style) == GLAY_RUBY_PRINCIPAL;
   *mixed = false;
   if ((r = scan_push(c, 0, kids, false, error)) != GLAY_OK) {
     return r;
@@ -3955,6 +4009,13 @@ static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_E
     return r;
   }
   if (own) {
+    bool control = false;
+    if ((r = control_found(c, n, &control, error)) != GLAY_OK || control) {
+      gmark_css_computed_free(own);
+      return r; /* a block container whatever its display (element_in()) */
+    }
+  }
+  if (own) {
     r = glay__read_display(&c->props, own, &self, error);
     gmark_css_computed_free(own);
     if (r != GLAY_OK || self.kind != GLAY_DISPLAY_INLINE) {
@@ -3982,6 +4043,11 @@ static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_E
       gmark_css_computed_free(s);
       into = r == GLAY_OK && !*out && (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS) &&
              t->first_child(t->user, k);
+      if (into) {
+        bool control = false;
+        r = control_found(c, k, &control, error);
+        into = r == GLAY_OK && !control;
+      }
     }
     if (into) {
       k = t->first_child(t->user, k);
@@ -4539,7 +4605,7 @@ fail:
 /* prescan() of the root, for the boxes that are its own children. */
 static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style,
     bool * mixed, GLAY_Error * error) {
-  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE};
+  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
   bool was = c->quiet;
   GLAY_Result r;
   c->quiet = true;

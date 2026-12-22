@@ -112,6 +112,7 @@ typedef struct Place {
   bool item;       /* it would be a flex item: the box it goes into is a flex container */
   bool legacy;     /* ... a legacy `-webkit-box`, which makes items of block-level boxes alone */
   GenMath math;    /* the box it goes into is of a formula */
+  bool inlinifies; /* it would be in a ruby box or a run-in one, at any depth of inline boxes, which inlinify what is in flow */
 } Place;
 
 /* A text node of white space alone, and the style it is set in (a reference). */
@@ -414,6 +415,7 @@ typedef struct Frame {
   const GMARK_CSS_Computed_Style * inline_in; /* the nearest inline box's style, or NULL for the root inline box */
   const GMARK_CSS_Computed_Style * shifted;   /* Place::shifted */
   bool ruby, annotation;                      /* Place::ruby, Place::annotation */
+  bool inlinifies; /* what being in it says of an in-flow box (Place::inlinifies) */
   struct FlState * fl_saved; /* an out-of-flow box's: the ::first-letter pending outside it, or NULL */
   /* CSS Overflow 5. A scroll container's frame: its ::scroll-marker-group box, NULL for none, to which the markers of
      what it scrolls go, with what that box's own frame would keep between them. */
@@ -487,6 +489,7 @@ typedef struct Scan {
   GLAY_Pseudo at_pseudo;
   int stage;      /* at its ::before, its kids, its ::after, or past them (glay__gen_run_mixed()) */
   bool in_inline; /* an inline box is around the kids */
+  bool inlinifies; /* as Place::inlinifies, by the inline boxes the scan has entered */
 } Scan;
 
 /* ---- context.c ---- */
@@ -560,6 +563,13 @@ static inline bool glay__gen_tabular(GLAY_TableBoxPart part) {
 static inline bool glay__gen_table_inner(GLAY_TableBoxPart part) {
   return part >= GLAY_TABLE_BOX_ROW_GROUP && part != GLAY_TABLE_BOX_CAPTION;
 }
+
+/** Whether element `n` is a form control whose inner display type "is always 'flow-root'" (HTML, "Form controls"); `input` is
+    its GLAY_HtmlRendering::input, for a checkbox, a radio button and an image button are none. */
+bool glay__gen_control(const GLAY_Context * c, GLAY_Node n, GLAY_HtmlInput input);
+
+/** Whether a `display` of `role` is a part of a table: not a table, nor none of one. */
+bool glay__gen_table_part(GLAY_TableRole role);
 
 /** Whether a box of `part` may be a child of one of `parent`: with a cell anywhere but in a row, it cannot. */
 bool glay__gen_table_proper(GLAY_TableBoxPart parent, GLAY_TableBoxPart part);

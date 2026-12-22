@@ -166,6 +166,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   place.annotation = false;
   place.legacy = false;
   place.item = false;
+  place.inlinifies = false;
   place.math = glay__gen_math_of(parent); /* (what makes operators and spaces of its formula, its display and position, rebuilds) */
   if ((r = glay__gen_element(c, n, GLAY_PSEUDO_NONE, parent_style ? &pflow : NULL, parent_style == NULL,
            parent_style == NULL ? (c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE)
@@ -255,7 +256,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     for (int i = 0; i < (glay__gen_details_of(c, n, &summary) ? 4 : 2) && !had; i++) {
       Made pm;
       GMARK_CSS_Flow own = parent_style ? gmark_css_computed_flow(made.style) : c->icb_flow;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
       if ((r = glay__gen_element(c, n, asked[i], &own, false, GLAY_FILL_NONE, &own_place, &pm, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
@@ -267,7 +268,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
        other boxes (CSS Overflow 5). */
     for (int i = -1; i < 5 && !had; i++) {
       Made pm;
-      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE};
+      Place own_place = {made.style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
       GMARK_CSS_Flow own = gmark_css_computed_flow(made.style);
       if (i >= 0 && !glay__gen_scrolls_here(c, n, made.style)) {
         break;

@@ -94,6 +94,10 @@ static GLAY_TableBoxPart part_of(GLAY_TableRole role) {
   }
 }
 
+bool glay__gen_table_part(GLAY_TableRole role) {
+  return part_of(role) > GLAY_TABLE_BOX_WRAPPER;
+}
+
 GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool replaced,
     const Place * place, GLAY_DisplayRead * display, Made * out, GLAY_Error * error) {
   const bool element = pseudo == GLAY_PSEUDO_NONE;
@@ -108,11 +112,10 @@ GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, c
     display->kind = GLAY_DISPLAY_INLINE; /* a break whatever its display, but for `block` (element_in()) */
     return GLAY_OK;
   }
-  const bool button = element && glay__gen_html_named(c, n, "button"), input = element && glay__gen_html_named(c, n, "input");
-  const bool checkable = input && out->html.input == GLAY_HTML_INPUT_CHECKABLE;
-  const bool native = (button || checkable) && !glay__appearance_devolves(&c->props, style);
-  if (button || (input && out->html.input == GLAY_HTML_INPUT_OTHER) || (checkable && native) ||
-      (element && (glay__gen_html_named(c, n, "select") || glay__gen_html_named(c, n, "textarea")))) {
+  const bool control = element && glay__gen_control(c, n, out->html.input);
+  const bool checkable = element && glay__gen_html_named(c, n, "input") && out->html.input == GLAY_HTML_INPUT_CHECKABLE;
+  const bool native = (checkable || (control && glay__gen_html_named(c, n, "button"))) && !glay__appearance_devolves(&c->props, style);
+  if (control || (checkable && native)) {
     /* The inner display type of these "is always 'flow-root'" (HTML, "Form controls"), and a button is an inline-block if
        its outer one is inline, else `flow-root` ("Button layout"). A part has no outer display type. With its native
        appearance a button is a replaced element (CSS UI 4, 7.1), whose part is inline as above; the others with theirs

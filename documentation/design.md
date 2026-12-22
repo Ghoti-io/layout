@@ -2266,7 +2266,12 @@ modules sheet adds CSS Ruby 1's Appendix A.1, which the corpus driver
 registers. An in-flow block-level box inside a ruby box is inlinified (2.2
 step 1, recursively through inline boxes as CSS Display 3 §2.7 has it): markup
 computes it an `inline-block`, so one that reaches layout block-level is an
-internal error. A float or an absolutely positioned box inside a ruby box is
+internal error. Box generation inlinifies what markup cannot, here and in a
+run-in: a form control or a fieldset whose `display` is a part of a table
+(inlinification leaves a layout-internal display alone, but these make a block
+container whatever part they name), a marker group and scroll buttons, which
+go beside their scroll container and not in it, and the formula in a `math` of
+an inline flow display. A float or an absolutely positioned box inside a ruby box is
 refused (7 and 4).
 
 An annotation of font size 0 (`rt { font-size: 0 }`, or emphasis marks on text
@@ -5877,7 +5882,8 @@ What the text leaves open or the browsers do otherwise:
   browsers and against the Standard, whose inner display type for an `input` is always
   `flow-root`. That rule leaves out an image button, which is one with any appearance
   where it has no image. The automatic inline size of a block-level `button` is its
-  fit-content size ("Button layout"), as in both. A rendered legend is a block for a
+  fit-content size ("Button layout"), as in both. The same rule makes an `inline` control
+  an inline-block and a `block` one a block formatting context, in a table or not. A rendered legend is a block for a
   part and a table for the other two.
 - **MathML:** an element of its namespace that is a table or a part, `mtable` or by an
   author's `display`, never gets these boxes: it is refused before them (8.12).

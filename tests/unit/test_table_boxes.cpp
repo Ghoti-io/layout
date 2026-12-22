@@ -487,6 +487,95 @@ TEST(TableBoxes, WhatHasNoTableBox) {
   });
 }
 
+// Inlinification has no effect on a part of a table, so markup leaves such a display as it is; a control and a fieldset are
+// no parts, and in a ruby box or a run-in one, at any depth of inline boxes, they are inline-blocks (both pinned browsers in a
+// ruby; Firefox makes a line of its own after a fieldset). Elsewhere they are blocks.
+TEST(TableBoxes, ControlsWithTheDisplayOfAPartAreInlinified) {
+  const char * const around[][2] = {
+      {"<ruby id=Y>x@y</ruby>", "IY['x'J'y']"},
+      {"<ruby id=Y><rb id=B>x@y</rb></ruby>", "IY[IB['x'J'y']]"},
+      {"<ruby id=Y><rb id=B><span id=S>x@y</span></rb></ruby>", "IY[IB[IS['x'J'y']]]"},
+      {"<ruby id=Y>b<rt id=T>x@y</rt></ruby>", "IY['b'IT['x'J'y']]"},
+      {"<ruby id=Y>b<rtc id=C><rt id=T><span id=S>x@y</span></rt></rtc></ruby>", "IY['b'IC[IT[IS['x'J'y']]]]"},
+      {"<ruby id=Y><x-y class=n>x@y</x-y></ruby>", "IY['x'J'y']"},
+      {"<x-y id=Y style='display:block ruby'>x@y</x-y>", "BY['x'J'y']"},
+      {"<x-y id=Y style='display:run-in'>x@y</x-y><x-y class=b id=B>z</x-y>", "BB[IY['x'J'y']'z']"},
+      {"<x-y id=Y style='display:run-in'><span id=S>x@y</span></x-y><x-y class=b id=B>z</x-y>", "BB[IY[IS['x'J'y']]'z']"},
+      {"<x-y id=Y class=b>x@y</x-y>", "BY[b['x']Bb['y']]"},
+  };
+  for (const char * element : {"input", "button", "select", "textarea", "fieldset"}) {
+    for (const char * part : {"g", "h", "f", "r", "d", "p", "c", "q"}) {
+      for (const auto & k : around) {
+        std::string body = k[0], want = k[1];
+        const std::string name = element, end = name == "input" ? "" : "</" + name + ">";
+        body.replace(body.find('@'), 1, "<" + name + " id=K class=" + part + ">" + end);
+        for (size_t at = 0; (at = want.find_first_of("JB", at)) != std::string::npos; at++) {
+          if (want[at] == 'J' || want[at + 1] == 'b') {
+            want.insert(at + 1, "K");
+          }
+        }
+        EXPECT_EQ(boxes(body, std::string(kParts) + "input,button,select,textarea{appearance:none}rt{display:ruby-text}"), want) << body;
+      }
+    }
+  }
+}
+
+// "The inner display type is always 'flow-root'" (HTML, "Form controls"): what is in one is in a box of its own.
+TEST(TableBoxes, ControlsAreFlowRoots) {
+  for (const char * element : {"input", "button", "select", "textarea"}) {
+    const std::string name = element, open = "x<" + name + " id=K", end = std::string(name == "input" ? "" : "</" + name + ">") + "y";
+    for (const char * display : {"inline", "inline-block", "ruby", "inline list-item", "ruby-text"}) {
+      const std::string got = boxes(open + " style='appearance:none;display:" + display + "'>" + end);
+      EXPECT_EQ(got.substr(0, 5), "'x'JK") << element << " " << display << " " << got;
+    }
+    EXPECT_EQ(boxes(open + " style='appearance:none;display:block'>" + end), "b['x']BKb['y']") << element;
+  }
+  // A checkbox and a radio button are ordinary elements (both pinned browsers).
+  for (const char * type : {"checkbox", "radio"}) {
+    const std::string open = std::string("x<input type=") + type + " id=K style='appearance:none;display:";
+    EXPECT_EQ(boxes(open + "inline'>y"), "'x'IK'y'") << type;
+    EXPECT_EQ(boxes("<ruby id=Y>" + open + "inline'>y</ruby>"), "IY['x'IK'y']") << type;
+    EXPECT_EQ(boxes("<ruby id=Y>" + open + "block'>y</ruby>"), "IY['x'JK'y']") << type;
+  }
+  EXPECT_EQ(boxes("<ruby id=Y>x<select id=K style='appearance:none'><option id=O>o</select>y</ruby>"), "IY['x'JK[BO['o']]'y']");
+}
+
+// A marker group and scroll buttons go beside their scroll container: in a ruby box or a run-in one they are inlinified with
+// it, whatever markup, which knows no box between, computes for them (Chromium).
+TEST(TableBoxes, BoxesBesideAScrollContainerAreInlinified) {
+  for (const char * display : {"block", "flow-root", "inline", "inline-block", "flex", "grid", "table"}) {
+    const std::string sheet = std::string(kParts) + "#S{display:block;overflow:auto;height:10px;scroll-marker-group:after}" +
+        "#S::scroll-marker-group,#S::scroll-button(down){display:" + display + "}#S::scroll-button(down){content:'v'}";
+    for (const char * body : {"<ruby>x<x-y id=S></x-y>y</ruby>", "<ruby><rb><span>x<x-y id=S></x-y>y</span></rb></ruby>",
+             "<ruby>b<rt>x<x-y id=S></x-y>y</rt></ruby>", "<x-y style='display:run-in'>x<x-y id=S></x-y>y</x-y><x-y class=b>z</x-y>"}) {
+      Page page("<div id=r>" + std::string(body) + "</div>", sheet);
+      Boxes b(page);
+      EXPECT_TRUE(b.result == GLAY_OK || of_table(b.said)) << display << " " << body << ": " << b.said;
+      const std::string got = b.in(page.el("#r"));
+      EXPECT_NE(got.find("JS"), std::string::npos) << got;
+      EXPECT_NE(got.find(std::string(display) == "table" ? "U::scroll-marker-group" : "J::scroll-marker-group"), std::string::npos)
+          << display << " " << body << ": " << got;
+    }
+  }
+}
+
+// A formula's boxes are inlinified through a `math` that is an inline box, which markup does not take it through (both
+// pinned browsers).
+TEST(TableBoxes, AFormulaInAnInlineMathInARuby) {
+  for (const char * display : {"inline", "inline list-item", "run-in", "math"}) {
+    for (const char * body : {"<ruby>x<math><mi>q</mi></math>y</ruby>", "<ruby><rb><span>x<math><mi>q</mi></math>y</span></rb></ruby>",
+             "<x-y style='display:run-in'>x<math><mi>q</mi></math>y</x-y><x-y class=b>z</x-y>"}) {
+      Page page(body, std::string(kParts) + "math{display:" + display + "}", false, true);
+      EXPECT_EQ(Boxes(page).result, GLAY_OK) << display << " " << body;
+    }
+  }
+}
+
+// The legend of a fieldset is in no ruby box, though the fieldset's display names one.
+TEST(TableBoxes, TheLegendOfABlockRubyFieldset) {
+  EXPECT_EQ(boxes("<fieldset id=F style='display:block ruby'><legend id=L>l</legend>x</fieldset>"), "BF[BL['l']b['x']]");
+}
+
 // A replaced element's part is `inline` and a table's display its outer one (CSS Tables 3, "Table structure").
 // An element of MathML that is a table or its part is none of CSS (8.12): with tables on too it is refused as its element is,
 // and nothing is made for it. A formula beside parts is no part, and goes into an anonymous cell.
