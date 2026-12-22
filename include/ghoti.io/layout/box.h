@@ -195,6 +195,14 @@ GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
 GLAY_API size_t glay_box_content_image(const GLAY_Box * box);
 
 /**
+ * @brief The style whose `content` glay_box_content_image() counts the images of: the pseudo-element's. It is the box's own
+ * (glay_box_style()) but for an image that is an item of a flex or grid container, an anonymous box with a style of its own.
+ *
+ * @return The style, which lives as long as the box; NULL for NULL.
+ */
+GLAY_API const void * glay_box_content_style(const GLAY_Box * box);
+
+/**
  * @brief A box's text, as UTF-8 with a NUL after it. A text run's (a box whose node is a text node) is the text node's
  * data as it was when the box was generated (its content version is the node's). A pseudo-element box's is its
  * generated text: its `content` list (or, for a list item's `::marker` whose `content` is `normal`, its marker string)

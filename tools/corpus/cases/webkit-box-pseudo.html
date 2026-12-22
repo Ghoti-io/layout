@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A legacy box ::before</title>
+<meta name="spec" content="css-flexbox-1 #flex-items">
+<meta name="assert" content="All the content of a legacy box pseudo-element is one anonymous item, its images included.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { height: 70px; }
+.w { display: inline-block; vertical-align: top; counter-reset: c 5; }
+.w::before { gap: 7px; quotes: "X" "Y"; }
+#a1::before { display: -webkit-box; content: "A" "BC" }
+#a2::before { display: -webkit-box; content: "A" counter(c) open-quote "B" close-quote }
+#a3::before { display: -webkit-box; content: "A B"; width: 30px }
+#a4::before { display: -webkit-box; content: ""; height: 13px; width: 11px }
+#a5::before { display: -webkit-box; content: "A" "" "B" }
+#a6::before { display: -webkit-box; content: "A"; padding: 3px 5px; border: 2px solid; margin: 4px }
+#a7::before { display: -webkit-box; content: "AB"; width: 100px; height: 60px; justify-content: center; align-items: center }
+#a8::before { display: -webkit-box; content: "A" url(/images/png-30x30.png) "B" }
+#a9::before { display: -webkit-box; content: url(/images/png-30x30.png) url(/images/png-10x10.png) }
+#a10::before { display: -webkit-box; content: url(/images/png-30x30.png) "A" url(/images/png-10x10.png); -webkit-box-orient: vertical }
+#b1::before { display: -webkit-inline-box; content: "A" "BC" }
+#b2::before { display: -webkit-inline-box; content: "A" counter(c) open-quote "B" close-quote }
+#b3::before { display: -webkit-inline-box; content: "A B"; width: 30px }
+#b4::before { display: -webkit-inline-box; content: ""; height: 13px; width: 11px }
+#b5::before { display: -webkit-inline-box; content: "A" "" "B" }
+#b6::before { display: -webkit-inline-box; content: "A"; padding: 3px 5px; border: 2px solid; margin: 4px }
+#b7::before { display: -webkit-inline-box; content: "AB"; width: 100px; height: 60px; justify-content: center; align-items: center }
+#b8::before { display: -webkit-inline-box; content: "A" url(/images/png-30x30.png) "B" }
+#b9::before { display: -webkit-inline-box; content: url(/images/png-30x30.png) url(/images/png-10x10.png) }
+#b10::before { display: -webkit-inline-box; content: url(/images/png-30x30.png) "A" url(/images/png-10x10.png); -webkit-box-orient: vertical }
+</style>
+<div class=c><div class=w id=a1></div></div>
+<div class=c><div class=w id=a2></div></div>
+<div class=c><div class=w id=a3></div></div>
+<div class=c><div class=w id=a4></div></div>
+<div class=c><div class=w id=a5></div></div>
+<div class=c><div class=w id=a6></div></div>
+<div class=c><div class=w id=a7></div></div>
+<div class=c><div class=w id=a8></div></div>
+<div class=c><div class=w id=a9></div></div>
+<div class=c><div class=w id=a10></div></div>
+<div class=c><div class=w id=b1></div></div>
+<div class=c><div class=w id=b2></div></div>
+<div class=c><div class=w id=b3></div></div>
+<div class=c><div class=w id=b4></div></div>
+<div class=c><div class=w id=b5></div></div>
+<div class=c><div class=w id=b6></div></div>
+<div class=c><div class=w id=b7></div></div>
+<div class=c><div class=w id=b8></div></div>
+<div class=c><div class=w id=b9></div></div>
+<div class=c><div class=w id=b10></div></div>

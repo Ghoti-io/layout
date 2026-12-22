@@ -243,6 +243,8 @@ typedef struct GLAY_BoxReplaced {
   double device_pixel_ratio; /* the environment's when the box was made (glay__device_pixel_ratio()), which
                                 `image-resolution: snap` rounds to; box generation makes the boxes again when it changes */
   size_t content_image;    /* which image of a pseudo-element's content the box is for, from 1 (glay_box_content_image()) */
+  const void * content_style; /* the style whose `content` the image is among, where the box's own is not it (an image that is a
+                                 flex or grid item); a reference the layout context owns (glay_box_content_style()) */
   bool svg_root;           /* an SVG `svg` element: its automatic width is 100% (SVG 2, 8.2), so it is a compressible replaced element,
                               which contributes nothing to a min-content size (CSS Sizing 3, 5.2.2) */
 } GLAY_BoxReplaced;

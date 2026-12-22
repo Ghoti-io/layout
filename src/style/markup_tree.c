@@ -622,6 +622,29 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   return GLAY_OK;
 }
 
+// An anonymous box's style: computed from no declarations in the context the document's own styles are computed in, the
+// only one a style of the document can be the parent in. (The quirks mode decides only the font-size keywords.)
+static GLAY_Result cb_anonymous_style(void * user, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out,
+    GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  if (!parent || !out) {
+    return fail(error, GLAY_ERR_INVALID, "An anonymous box's style needs a parent's and an output", NULL);
+  }
+  GMARK_CSS_Container_Interface ci;
+  memset(&ci, 0, sizeof ci);
+  ci.size = sizeof ci;
+  GMARK_CSS_Status st = gmark_cssom_document_container_interface(a->document, &ci);
+  GMARK_CSS_Computed_Style * s = NULL;
+  if (st == GMARK_CSS_OK) {
+    st = gmark_css_compute_style(ci.compute_context, NULL, parent, NULL, false, &s, NULL);
+  }
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *out = s;
+  return GLAY_OK;
+}
+
 static GLAY_Result cb_text(void * user, GLAY_Node text, const char ** utf8, size_t * length, uint64_t * version,
     GLAY_Error * error) {
   (void)user;
@@ -1221,6 +1244,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.position_option_style = cb_position_option_style;
   a->table.position_option = cb_position_option;
   a->table.highlight_style = cb_highlight_style;
+  a->table.anonymous_style = cb_anonymous_style;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;
   if (a->registry) {

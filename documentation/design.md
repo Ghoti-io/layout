@@ -1221,6 +1221,34 @@ formatting context. The alternative text after a slash is never
 rendered. A restyled element that has a pseudo-element box, or would have one
 now, rebuilds the boxes, since the change may have been the pseudo-element's.
 
+*A flex or grid container's content.* The content of a pseudo-element whose
+`display` is `flex`, `inline-flex`, `grid` or `inline-grid` makes items, as an
+element's children do (CSS Flexbox 1 §4, CSS Grid 2 §6). Text that is
+contiguous, its strings, counters, quotes, leaders and counter symbols, is
+wrapped in one anonymous block box; an empty string is no text and makes none.
+White space alone makes an item, as in both pinned browsers: what is "not
+rendered" is a run of text nodes that is white space, and the sections do not
+say whether generated text is one. An image is "an inline anonymous replaced
+element" (CSS Generated Content 3 §2), so it is a child of the container and an
+item of its own, blockified. Firefox does so; Chromium wraps the whole content
+in one item, and the corpus rules those values. An image that is an item is
+anonymous, and its container's style is not its own: `order`, the flex factors,
+placement, margins and opacity would otherwise apply twice. So its box has the
+style the styled tree's optional `anonymous_style` callback makes, the
+pseudo-element's inherited values and the initial value of everything else, and
+`glay_box_content_style()` gives a painter the style whose `content` holds the
+image. Without the callback such an image is refused, naming the caller. A
+`-webkit-box` or `-webkit-inline-box` does not blockify inline-level children,
+so its whole content is one item (both browsers). The content of a `display:
+contents` pseudo-element among the children of a flex or grid container goes by
+the same rules: its text joins the text beside it (Chromium; Firefox starts an
+item), and its image is an item, against both browsers, which keep that content
+in one item. A `content` of one image alone makes the pseudo-element replaced,
+whatever its `display`. A pseudo-element that is a flex or grid container has no
+first letter and no first formatted line to give its element. A scroll marker
+group that is one has the markers as its items; its box is size-contained by the
+user-agent sheet, so they do not size it.
+
 *Leaders* (CSS Generated Content 3 §5). `leader()` is a box of its own in the
 pseudo-element, a text run of the leader string marked as one (`dotted`,
 `solid` and `space` being `"."`, `"_"` and `" "`), its line breaks left out; a
@@ -5214,9 +5242,8 @@ Compatibility Standard's mapping and, where it is silent, by the browsers:
 The legacy line clamp (`-webkit-line-clamp` with a vertical box) computes to
 `flow-root` and is block layout's. Refused by name, at this step: a block-level
 box inside an inline box of a legacy box's run (the anonymous item holds no
-block-level boxes of its own yet), `-webkit-box` on a pseudo-element, as `flex`
-on one, and preserved white space at the start of an anonymous item (where the
-browsers differ).
+block-level boxes of its own yet), and preserved white space at the start of an
+anonymous item (where the browsers differ).
 
 **Grid: what is built.** A `display: grid` or `inline-grid` box defines and places its grid:
 `grid-template-columns`, `-rows` and `-areas` with line names, `repeat()` with a
@@ -5372,8 +5399,7 @@ the corpus rules those values against both.
 
 Refused by name until what answers them is built: `subgrid`;
 `align-content: baseline` on vertical items that share a column of a horizontal
-grid, or the reverse; a line number given by a calculation; a
-grid pseudo-element.
+grid, or the reverse; a line number given by a calculation.
 
 Placement allocates one bit a cell of the implicit grid and is held to
 `max_grid_tracks`, `max_grid_cells` and a work budget of four times the cell

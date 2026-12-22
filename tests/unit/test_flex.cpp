@@ -859,6 +859,76 @@ TEST(Flex, QuirksPercentageWalkStopsAtFlexContainer) {
   EXPECT_EQ(l.at(p.el("#r")).h, px(10));
 }
 
+// A pseudo-element that is a flex or grid container is laid out as an element is: an item ordered and aligned by its own
+// style, or a positioned box.
+TEST(Flex, APseudoElementThatIsAContainer) {
+  const struct {
+    const char * body;
+    const char * sheet;
+    int pseudo;
+    Rect want;
+  } cases[] = {
+      {"<div id=a class=f><div style='width:10px'></div></div>", "#a::before{content:'AB';display:flex;order:2}",
+          GLAY_PSEUDO_BEFORE, R(10, 0, 40, 20)},
+      {"<div id=a class=f></div>", "#a::after{content:'C';display:inline-flex;margin-left:auto}", GLAY_PSEUDO_AFTER, R(280, 0, 20, 20)},
+      {"<div id=a class=f style='height:50px'></div>", "#a::before{content:'A';display:grid;align-self:end}", GLAY_PSEUDO_BEFORE,
+          R(0, 30, 20, 20)},
+      {"<div id=a style='position:relative;width:200px;height:50px'></div>",
+          "#a::before{content:'AB';display:grid;position:absolute;right:0;bottom:0}", GLAY_PSEUDO_BEFORE, R(160, 30, 40, 20)},
+  };
+  for (const auto & k : cases) {
+    FlexPage f(k.body, k.sheet);
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << k.sheet;
+    EXPECT_EQ(f.l.at(f.p.el("#a"), k.pseudo), k.want) << k.sheet;
+  }
+}
+
+// The pseudo-elements that no element is the parent of: a details slot's, blockified in a slot that is a flex container and a
+// container themselves, and a ::backdrop, a container of nothing.
+TEST(Flex, SlotAndBackdropPseudoElements) {
+  FlexPage f("<details open id=d><summary></summary><div id=x style='width:10px;height:10px'></div></details>",
+      "#d::details-content{display:flex} #d::details-content::before{content:'A'}"
+      " #d::details-content::after{content:'B';display:inline-grid;width:50px;justify-items:end}");
+  ASSERT_NO_FATAL_FAILURE(f.lay_out());
+  const void * d = f.p.el("#d");
+  Rect a = f.l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_BEFORE), b = f.l.at(d, GLAY_PSEUDO_DETAILS_CONTENT_AFTER), x = f.at("#x");
+  EXPECT_EQ(a, R(0, x.y / 64, 20, 20));
+  EXPECT_EQ(x.x, px(20));
+  EXPECT_EQ(b, R(30, x.y / 64, 50, 20));
+
+  TopLayer top;
+  top.shown = {{"m", true}};
+  Page p("<dialog id=m></dialog>", "#m::backdrop{display:flex}", false, false, nullptr, nullptr, &top);
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.count(p.el("#m"), GLAY_PSEUDO_BACKDROP), 1u);
+}
+
+// A flex or grid container has no first letter to give, and none after it is the element's (CSS Pseudo-Elements 4, 3.2).
+TEST(Flex, APseudoElementContainerHasNoFirstLetter) {
+  for (const char * d : {"flex", "inline-flex", "grid", "inline-grid"}) {
+    FlexPage f("<div id=a>cd<span id=s>e</span></div>",
+        std::string("#a::before{content:'Ab';display:") + d + "} #a::first-letter{font-size:40px}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out()) << d;
+    EXPECT_EQ(f.at("#s").w, px(20)) << d;
+    EXPECT_EQ(f.at("#s").x, px(std::strncmp(d, "inline", 6) ? 40 : 80)) << d;
+  }
+}
+
+// A subgrid is refused on a pseudo-element as on an element.
+TEST(Flex, ASubgridPseudoElementIsRefused) {
+  Page p("<div id=a></div>", "#a{display:grid} #a::before{content:'A';display:grid;grid-template-columns:subgrid}");
+  Context cx(p);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
+  glay_layout_result_unref(res);
+  ASSERT_NE(e.field, nullptr);
+  EXPECT_NE(std::strstr(e.field, "subgrid"), nullptr) << e.field;
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

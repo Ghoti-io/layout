@@ -877,6 +877,8 @@ typedef struct GLAY_GenContent {
   /** Its text goes to text runs in `box` (`segment`), as with images, never to `box` itself: a ::first-letter waits for
       it, and is made in a run (context.c). */
   bool runs;
+  /** Its text makes anonymous flex or grid items: with `runs`, text that is empty makes no run, and so no item. */
+  bool items;
 } GLAY_GenContent;
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);

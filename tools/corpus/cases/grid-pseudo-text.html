@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Text of a grid or inline-grid ::before</title>
+<meta name="spec" content="css-grid-2 #grid-items">
+<meta name="assert" content="The contiguous text of the content property is one anonymous grid item.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { height: 70px; }
+.w { display: inline-block; vertical-align: top; counter-reset: c 5; }
+.w::before { gap: 7px; quotes: "X" "Y"; }
+#a1::before { display: grid; content: "A" "BC" }
+#a2::before { display: grid; content: "A" counter(c) open-quote "B" close-quote }
+#a3::before { display: grid; content: "A B"; width: 30px }
+#a4::before { display: grid; content: ""; height: 13px; width: 11px }
+#a5::before { display: grid; content: "A" "" "B" }
+#a6::before { display: grid; content: "A"; padding: 3px 5px; border: 2px solid; margin: 4px }
+#a7::before { display: grid; content: "AB"; width: 100px; height: 60px; justify-content: center; align-items: center }
+#a8::before { display: grid; content: "A B C"; width: 50px; flex-wrap: wrap; font-size: 10px }
+#a9::before { display: grid; content: "A" "B"; margin: 3px; min-width: 90px; order: 3; flex: 1 0 50px; align-self: end }
+#a10::before { display: grid; content: " "; white-space: pre }
+#a11::before { display: grid; content: "A"; max-width: 10px }
+#a12::before { display: grid; content: "AB"; writing-mode: vertical-rl }
+#a13::before { display: grid; content: "A\a B"; white-space: pre; flex-direction: column }
+#a14::before { display: grid; content: "A" "B"; grid-template: 30px 10px / 50px 10px }
+#a15::before { display: grid; content: "AB"; grid-auto-flow: column; grid-auto-columns: 25px; grid-column: 2; grid-area: x }
+#b1::before { display: inline-grid; content: "A" "BC" }
+#b2::before { display: inline-grid; content: "A" counter(c) open-quote "B" close-quote }
+#b3::before { display: inline-grid; content: "A B"; width: 30px }
+#b4::before { display: inline-grid; content: ""; height: 13px; width: 11px }
+#b5::before { display: inline-grid; content: "A" "" "B" }
+#b6::before { display: inline-grid; content: "A"; padding: 3px 5px; border: 2px solid; margin: 4px }
+#b7::before { display: inline-grid; content: "AB"; width: 100px; height: 60px; justify-content: center; align-items: center }
+#b8::before { display: inline-grid; content: "A B C"; width: 50px; flex-wrap: wrap; font-size: 10px }
+#b9::before { display: inline-grid; content: "A" "B"; margin: 3px; min-width: 90px; order: 3; flex: 1 0 50px; align-self: end }
+#b10::before { display: inline-grid; content: " "; white-space: pre }
+#b11::before { display: inline-grid; content: "A"; max-width: 10px }
+#b12::before { display: inline-grid; content: "AB"; writing-mode: vertical-rl }
+#b13::before { display: inline-grid; content: "A\a B"; white-space: pre; flex-direction: column }
+#b14::before { display: inline-grid; content: "A" "B"; grid-template: 30px 10px / 50px 10px }
+#b15::before { display: inline-grid; content: "AB"; grid-auto-flow: column; grid-auto-columns: 25px; grid-column: 2; grid-area: x }
+</style>
+<div class=c><div class=w id=a1></div></div>
+<div class=c><div class=w id=a2></div></div>
+<div class=c><div class=w id=a3></div></div>
+<div class=c><div class=w id=a4></div></div>
+<div class=c><div class=w id=a5></div></div>
+<div class=c><div class=w id=a6></div></div>
+<div class=c><div class=w id=a7></div></div>
+<div class=c><div class=w id=a8></div></div>
+<div class=c><div class=w id=a9></div></div>
+<div class=c><div class=w id=a10></div></div>
+<div class=c><div class=w id=a11></div></div>
+<div class=c><div class=w id=a12></div></div>
+<div class=c><div class=w id=a13></div></div>
+<div class=c><div class=w id=a14></div></div>
+<div class=c><div class=w id=a15></div></div>
+<div class=c><div class=w id=b1></div></div>
+<div class=c><div class=w id=b2></div></div>
+<div class=c><div class=w id=b3></div></div>
+<div class=c><div class=w id=b4></div></div>
+<div class=c><div class=w id=b5></div></div>
+<div class=c><div class=w id=b6></div></div>
+<div class=c><div class=w id=b7></div></div>
+<div class=c><div class=w id=b8></div></div>
+<div class=c><div class=w id=b9></div></div>
+<div class=c><div class=w id=b10></div></div>
+<div class=c><div class=w id=b11></div></div>
+<div class=c><div class=w id=b12></div></div>
+<div class=c><div class=w id=b13></div></div>
+<div class=c><div class=w id=b14></div></div>
+<div class=c><div class=w id=b15></div></div>

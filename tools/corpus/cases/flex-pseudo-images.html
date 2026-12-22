@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Images among the content of a flex or inline-flex ::before</title>
+<meta name="spec" content="css-flexbox-1 #flex-items">
+<meta name="assert" content="An image among the content of a flex container pseudo-element is an item of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { height: 70px; }
+.w { display: inline-block; vertical-align: top; counter-reset: c 5; }
+.w::before { gap: 7px; quotes: "X" "Y"; }
+#a1::before { display: flex; content: "A" url(/images/png-30x30.png) "B" }
+#a2::before { display: flex; content: url(/images/png-30x30.png) url(/images/png-10x10.png) }
+#a3::before { display: flex; content: url(/images/png-30x30.png) "" url(/images/png-10x10.png) }
+#a4::before { display: flex; content: url(/images/png-30x30.png) " " url(/images/png-30x30.png); white-space: pre }
+#a5::before { display: flex; content: "A" url(/images/png-30x30.png); height: 60px; align-items: center }
+#a6::before { display: flex; content: "A" url(/images/png-30x30.png); flex-direction: column }
+#a7::before { display: flex; content: "A" url(/images/png-30x30.png); margin: 3px; padding: 2px; border: 1px solid; flex: 1 0 50px; min-width: 90px; min-height: 50px; order: 2; align-self: end; position: relative; left: 5px }
+#a8::before { display: flex; content: "A" url(/images/png-30x30.png); flex-wrap: wrap; width: 40px }
+#a9::before { display: flex; content: "A" url(/images/svg-ratio.svg); height: 60px }
+#b1::before { display: inline-flex; content: "A" url(/images/png-30x30.png) "B" }
+#b2::before { display: inline-flex; content: url(/images/png-30x30.png) url(/images/png-10x10.png) }
+#b3::before { display: inline-flex; content: url(/images/png-30x30.png) "" url(/images/png-10x10.png) }
+#b4::before { display: inline-flex; content: url(/images/png-30x30.png) " " url(/images/png-30x30.png); white-space: pre }
+#b5::before { display: inline-flex; content: "A" url(/images/png-30x30.png); height: 60px; align-items: center }
+#b6::before { display: inline-flex; content: "A" url(/images/png-30x30.png); flex-direction: column }
+#b7::before { display: inline-flex; content: "A" url(/images/png-30x30.png); margin: 3px; padding: 2px; border: 1px solid; flex: 1 0 50px; min-width: 90px; min-height: 50px; order: 2; align-self: end; position: relative; left: 5px }
+#b8::before { display: inline-flex; content: "A" url(/images/png-30x30.png); flex-wrap: wrap; width: 40px }
+#b9::before { display: inline-flex; content: "A" url(/images/svg-ratio.svg); height: 60px }
+</style>
+<div class=c><div class=w id=a1></div></div>
+<div class=c><div class=w id=a2></div></div>
+<div class=c><div class=w id=a3></div></div>
+<div class=c><div class=w id=a4></div></div>
+<div class=c><div class=w id=a5></div></div>
+<div class=c><div class=w id=a6></div></div>
+<div class=c><div class=w id=a7></div></div>
+<div class=c><div class=w id=a8></div></div>
+<div class=c><div class=w id=a9></div></div>
+<div class=c><div class=w id=b1></div></div>
+<div class=c><div class=w id=b2></div></div>
+<div class=c><div class=w id=b3></div></div>
+<div class=c><div class=w id=b4></div></div>
+<div class=c><div class=w id=b5></div></div>
+<div class=c><div class=w id=b6></div></div>
+<div class=c><div class=w id=b7></div></div>
+<div class=c><div class=w id=b8></div></div>
+<div class=c><div class=w id=b9></div></div>

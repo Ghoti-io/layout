@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A flex or grid scroll marker group, and scroll markers and buttons as items</title>
+<meta name="spec" content="css-overflow-5 #scroll-marker-group-property">
+<meta name="assert" content="A marker group that is a flex or grid container has the markers as its items, and a group and buttons beside a scroll container in a flex container are items of it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.s { overflow: auto; height: 30px; width: 100px; }
+.i { height: 60px; width: 80px; }
+.c { height: 60px; }
+.w { width: 300px; }
+.w > div:last-child { width: 10px; height: 10px; }
+.i::scroll-marker { content: "m"; }
+::scroll-button(right) { padding: 0; border: 0; margin: 0; font: 10px/10px Ahem; }
+#s1 { scroll-marker-group: after; }
+#s1::scroll-marker-group { display: flex; gap: 5px; padding: 1px; height: 12px; }
+#s2 { scroll-marker-group: after; display: flex; }
+#s2::scroll-marker-group { display: grid; height: 7px; }
+#s3 { scroll-marker-group: before; }
+#s3::scroll-marker-group { width: 25px; }
+#s4::scroll-button(right) { content: "bb"; }
+#s5 { scroll-marker-group: before; }
+#s5::scroll-marker-group { display: inline-flex; height: 6px; }
+</style>
+<div class=c><div class=w style="display:block" id=w1><div class=s id=s1><div class=i></div></div><div id=k1></div></div></div>
+<div class=c><div class=w style="display:block" id=w2><div class=s id=s2><div class=i></div></div><div id=k2></div></div></div>
+<div class=c><div class=w style="display:flex" id=w3><div class=s id=s3><div class=i></div></div><div id=k3></div></div></div>
+<div class=c><div class=w style="display:inline-flex" id=w4><div class=s id=s4><div class=i></div></div><div id=k4></div></div></div>
+<div class=c><div class=w style="display:grid" id=w5><div class=s id=s5><div class=i></div></div><div id=k5></div></div></div>

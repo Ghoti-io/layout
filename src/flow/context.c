@@ -374,6 +374,10 @@ struct GLAY_Context {
   const GMARK_CSS_Computed_Style * gen_style;
   uint64_t gen_version;
   size_t gen_images; /* the images of its content met so far */
+  bool gen_flex;      /* gen_box is a flex or grid container: its text is in anonymous items */
+  bool gen_split;     /* ... and an image is an item of its own, not a legacy box's, whose one item holds all */
+  GLAY_Box * gen_anon; /* ... the anonymous item open now, or NULL */
+  size_t gen_frame;   /* a `display: contents` one among a flex or grid container's children: the frame it is in, else SIZE_MAX */
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
   const GLAY_Box ** twin_blocks; /* the block containers whose atomic inlines get line twins once the boxes are checked */
   size_t twin_count, twin_cap;
@@ -878,6 +882,9 @@ static void free_styles(GLAY_Box * top) {
     GLAY_Box * next = glay_box_first_child(b);
     gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_base_style(b)));
     gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_line_style(b)));
+    if (glay__box_replaced(b)) {
+      gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_replaced(b)->content_style));
+    }
     if (glay__box_line_twin(b)) {
       free_styles(glay__box_line_twin(b));
     }
@@ -2106,21 +2113,13 @@ static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLA
   return GLAY_OK;
 }
 
-static int group_wanted(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
-
 /* What a flex container asks for that is not built, each refused by name; what is reported reads as the initial value
    (flex.c). */
-static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
-    const GMARK_CSS_Computed_Style * style, GLAY_FillQuirk fill, GLAY_Error * error) {
-  GLAY_Result r = GLAY_OK;
-  if (fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS &&
-      (r = refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)) != GLAY_OK) {
-    return r;
-  }
-  if (group_wanted(c, style) != 0) {
-    r = refuse(c, n, pseudo, "scroll-marker-group on a flex container", "6", error);
-  }
-  return r;
+static GLAY_Result flex_container_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_FillQuirk fill,
+    GLAY_Error * error) {
+  return fill != GLAY_FILL_NONE && c->mode == GLAY_DOCUMENT_QUIRKS
+      ? refuse(c, n, pseudo, "a flex container that fills in quirks mode", "6", error)
+      : GLAY_OK;
 }
 
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
@@ -2271,20 +2270,15 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       out->oof = display_before(style);
     }
   }
-  if (place && place->item && !out->top && !embedded_root && display.kind != GLAY_DISPLAY_CONTENTS) {
-    if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER &&
-        pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY && !glay__pseudo_marker(pseudo)) {
-      r = refuse(c, n, pseudo, "a scroll marker group or button in a flex container", "6", error);
-      goto done;
+  if (place && place->item && !out->top && !embedded_root && pseudo != GLAY_PSEUDO_NONE) {
+    /* Blockified, as every item is (CSS Flexbox 1, 4). markup knows the parent box of a ::before and an ::after; a scroll
+       marker's is its group, and a group's and a button's their scroll container's parent. */
+    if (display.kind == GLAY_DISPLAY_INLINE) {
+      display.kind = GLAY_DISPLAY_BLOCK;
     }
-  }
-  if (display.flex && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT) {
-    /* Its text would be its items: a pseudo-element's box holds its text runs directly. */
-    if ((r = refuse(c, n, pseudo, display.grid ? "display: grid on a pseudo-element" : "display: flex on a pseudo-element", "6",
-             error)) != GLAY_OK) {
-      goto done;
+    else if (display.kind == GLAY_DISPLAY_INLINE_BLOCK) {
+      display.kind = GLAY_DISPLAY_FLOW_ROOT;
     }
-    display.flex = display.grid = false;
   }
   if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY && display.run_in) {
     /* Only the shadow tree's rules style it (`display: list-item`), and `display` is not inherited. */
@@ -2455,7 +2449,7 @@ placed:
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
   if ((r = ledger(c, n, pseudo, style, LEDGER_LAYOUT | (place && place->item ? LEDGER_ITEM : 0), error)) != GLAY_OK ||
-      (display.flex && (r = flex_container_check(c, n, pseudo, style, fill, error)) != GLAY_OK)) {
+      (display.flex && (r = flex_container_check(c, n, pseudo, fill, error)) != GLAY_OK)) {
     goto done;
   }
   overflow_check(c, n, pseudo, style, &scroll);
@@ -3937,6 +3931,58 @@ static GLAY_Result gen_refuse(void * user, GLAY_Node node, GLAY_Pseudo pseudo, c
    - `outside`: a block container whose inline formatting context is its text, laid out and placed by its list item
      (block.c). It joins the list item's first line box when that is the list item's own (inline.c's hosted_marker()),
      making it when the list item has no other content, so the list item's inline formatting context is asked for. */
+/* The box the text of the pseudo-element being generated goes in: its own; in a flex or grid container the anonymous item
+   open now, opened when none is ("each child text sequence is wrapped in an anonymous block container flex item", CSS
+   Flexbox 1, 4; CSS Grid 2, 6). Text that is white space alone makes one too, as in both pinned browsers: the
+   text sequences that are "not rendered" are those of text nodes. */
+static GLAY_Result gen_target(GLAY_Context * c, GLAY_Box ** out, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  if (c->gen_frame != SIZE_MAX) {
+    return inline_target(c, c->gen_frame, out, error);
+  }
+  if (c->gen_flex && !c->gen_anon) {
+    r = append_sharing(c, c->gen_box, NULL, GLAY_PSEUDO_NONE, &c->anon_mode, c->gen_style, c->gen_version, 0, &c->gen_anon, error);
+  }
+  *out = c->gen_flex ? c->gen_anon : c->gen_box;
+  return r;
+}
+
+/* An image among the content of a flex or grid container's pseudo-element: "an inline anonymous replaced element" (CSS
+   Generated Content 3, 2), an in-flow child of the container, so an item of its own, which ends the text sequence before
+   it. It is anonymous, so its box has a style of its own, which holds none of the pseudo-element's box properties. */
+static GLAY_Result gen_image_item(GLAY_Context * c, GLAY_BoxReplaced * rep, bool * made, GLAY_Error * error) {
+  Made m;
+  GLAY_Box * b = NULL, * parent = c->gen_box;
+  GLAY_Result r;
+  memset(&m, 0, sizeof m);
+  if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_ANONYMOUS_STYLE)) {
+    return refuse(c, c->gen_node, c->gen_pseudo,
+        "generated content: an image in a flex or grid container, with no anonymous_style callback in the styled tree", "-", error);
+  }
+  if ((r = c->tree->anonymous_style(c->tree->user, c->gen_style, &m.style, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!m.style) {
+    return fail(error, GLAY_ERR_INTERNAL, "The styled tree gave an anonymous box no style", "anonymous_style");
+  }
+  m.mode = &c->block_modes[GLAY_FILL_NONE][1];
+  m.version = c->gen_version;
+  c->gen_anon = NULL;
+  if (c->gen_frame != SIZE_MAX) {
+    parent = block_target(c, c->gen_frame);
+  }
+  if ((r = append(c, parent, c->gen_node, c->gen_pseudo, &m, &b, error)) != GLAY_OK) {
+    return r;
+  }
+  rep->content_style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(c->gen_style));
+  if ((r = glay__box_set_replaced(b, rep, error)) != GLAY_OK) {
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(rep->content_style));
+    return r;
+  }
+  *made = true;
+  return GLAY_OK;
+}
+
 /* An image of the content of the pseudo-element being generated (`c->gen_*`), or its marker image: an anonymous inline
    replaced element in its box (CSS Generated Content 3, 2; CSS Lists 3, 3.2), sized by its natural size, else the default
    object size, 300px by 150px, or 1em square for a marker image (CSS Lists 3, 3.3). An invalid image makes none. */
@@ -3944,7 +3990,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
   GLAY_Context * c = (GLAY_Context *)user;
   GLAY_Replaced m;
   GLAY_BoxReplaced rep;
-  GLAY_Box * b = NULL;
+  GLAY_Box * b = NULL, * parent = NULL;
   bool valid = true;
   GLAY_Result r;
   *made = false;
@@ -3965,7 +4011,11 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
     rep.default_width = rep.default_height = font_size_of(c, c->gen_style);
     rep.object_sized = true;
   }
-  if ((r = append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.atomic_mode, c->gen_style, c->gen_version, 0, &b,
+  if (c->gen_split) {
+    return gen_image_item(c, &rep, made, error);
+  }
+  if ((r = gen_target(c, &parent, error)) != GLAY_OK ||
+      (r = append_sharing(c, parent, c->gen_node, c->gen_pseudo, &c->inl.atomic_mode, c->gen_style, c->gen_version, 0, &b,
            error)) != GLAY_OK ||
       (r = glay__box_set_replaced(b, &rep, error)) != GLAY_OK) {
     return r;
@@ -4036,15 +4086,18 @@ static GLAY_Result counter_images(void * user, GLAY_Box * run, const GMARK_CSS_C
 /* A text run of the pseudo-element being generated: its content's text between images. */
 static GLAY_Result gen_segment(void * user, GLAY_Box ** out, GLAY_Error * error) {
   GLAY_Context * c = (GLAY_Context *)user;
-  return append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, out,
-      error);
+  GLAY_Box * parent = NULL;
+  GLAY_Result r = gen_target(c, &parent, error);
+  return r != GLAY_OK ? r
+                      : append_sharing(c, parent, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, out,
+                            error);
 }
 
 /* A leader() of the content of the pseudo-element being generated: a text run of its string, marked as a leader, with
    its line breaks left out ("Line break characters in the leader string must be ignored", CSS Generated Content 3). */
 static GLAY_Result gen_leader(void * user, const char * text, size_t length, bool * made, GLAY_Error * error) {
   GLAY_Context * c = (GLAY_Context *)user;
-  GLAY_Box * b = NULL;
+  GLAY_Box * b = NULL, * parent = NULL;
   char * kept = (char *)c->a->malloc_fn(c->a->ctx, length ? length : 1);
   size_t n = 0;
   GLAY_Result r = GLAY_OK;
@@ -4057,7 +4110,8 @@ static GLAY_Result gen_leader(void * user, const char * text, size_t length, boo
       kept[n++] = text[i];
     }
   }
-  if (n && (r = append_sharing(c, c->gen_box, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, &b,
+  if (n && (r = gen_target(c, &parent, error)) == GLAY_OK &&
+      (r = append_sharing(c, parent, c->gen_node, c->gen_pseudo, &c->inl.text_mode, c->gen_style, c->gen_version, 0, &b,
                 error)) == GLAY_OK &&
       (r = glay__box_set_text(b, kept, n, error)) == GLAY_OK) {
     glay__box_set_leader(b);
@@ -4071,6 +4125,9 @@ static GLAY_Result gen_leader(void * user, const char * text, size_t length, boo
 static void gen_begin(GLAY_Context * c, GLAY_GenContent * g, GLAY_Box * box, uint64_t version) {
   c->gen_box = box;
   c->gen_images = 0;
+  c->gen_flex = c->gen_split = false;
+  c->gen_anon = NULL;
+  c->gen_frame = SIZE_MAX;
   c->gen_node = g->node;
   c->gen_pseudo = g->pseudo;
   c->gen_style = g->style;
@@ -4278,24 +4335,31 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
     /* `display: contents` on the pseudo-element: no box, so its counter properties take no effect (CSS Lists 3, 4.4.3),
        and its content stands in its place: a text run of its style. */
     GLAY_Box * parent = NULL;
+    /* Among the children of a flex or grid container its text and images make items as it is found (gen_target()). */
+    const bool items = c->frames[f->block].flex && !f->inline_in;
     g.style = made.style;
     if ((r = quietly_settable(c, fi, made.style, false, &ok, error)) == GLAY_OK && ok &&
-        (r = ensure_ifc(c, f->block, &ok, error)) == GLAY_OK && ok &&
-        (r = inline_target(c, fi, &parent, error)) == GLAY_OK) {
+        (r = ensure_ifc(c, f->block, &ok, error)) == GLAY_OK && ok && items) {
+      g.box = c->frames[f->block].box;
+    }
+    else if (r == GLAY_OK && ok && (r = inline_target(c, fi, &parent, error)) == GLAY_OK) {
       r = append_sharing(c, parent, origin, pseudo, &c->inl.text_mode, made.style, made.version, 0, &g.box, error);
     }
     if (r == GLAY_OK) {
       /* Its images, and its text between them, go where its text does: beside that text run, in its place. */
       from = glay__counters_target_count(c->counters);
       gen_begin(c, &g, parent, made.version);
-      g.runs = c->fl_style != NULL;
+      g.runs = items || c->fl_style != NULL;
+      g.items = items;
+      c->gen_frame = items ? fi : SIZE_MAX;
+      c->gen_split = items && !place.legacy;
       r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
     if (r == GLAY_OK && nonempty) {
       /* Its refusals, now that it is known to have text. */
       r = loose_text_check(c, origin, pseudo, made.style, &ok, error);
     }
-    if (r == GLAY_OK && nonempty && g.box) {
+    if (r == GLAY_OK && nonempty && g.box && !items) {
       r = first_letter_generated(c, parent, g.box, from, &place, error);
     }
     gmark_css_computed_free(made.style);
@@ -4404,6 +4468,9 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
       }
     }
     else {
+      if (made.flex && c->fl_style && c->fl_frame == f->block) {
+        fl_cancel(c); /* a flex container has no first formatted line, and its ancestor's is not after it (walk_loop()) */
+      }
       parent = block_target(c, fi);
     }
     r = append(c, parent, origin, pseudo, &made, &b, error);
@@ -4438,6 +4505,10 @@ static GLAY_Result generated_for(GLAY_Context * c, size_t count, GLAY_Node origi
      ::marker: its contents are its generated content and its marker. */
   g.box = ok && !made.skips && !glay__pseudo_scroll_group(pseudo) ? b : NULL; /* a marker group holds its markers */
   gen_begin(c, &g, b, made.version);
+  if (made.flex) {
+    c->gen_flex = g.runs = g.items = true;
+    c->gen_split = !glay__legacy_box(&c->props, g.style);
+  }
   /* A pending ::first-letter looks in its text: an inline box's, in the box (CSS Pseudo 4, 3.2), or a block box's that
      begins the first formatted line, as a block child's does (element()), its text then being the block's first line. */
   letter = c->fl_style && !made.atomic && !made.oof && (made.inline_level || c->fl_frame == f->block);
@@ -4664,6 +4735,8 @@ static GLAY_Result scroll_marker(GLAY_Context * c, size_t count, size_t below, G
   fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(fr.box);
   fr.block = count;
   fr.mixed = true; /* a marker may be of any display, known only as it comes */
+  fr.flex = glay__box_flex_container(fr.box);
+  fr.legacy = fr.flex && glay__legacy_box(&c->props, fr.style);
   fr.anon = c->frames[at].group_anon;
   fr.anon_gen = c->frames[at].group_anon_gen;
   fr.ifc = c->frames[at].group_ifc;
@@ -6105,6 +6178,19 @@ static GLAY_Result first_line_nested(GLAY_Context * c, const GLAY_Box * b, const
 
 static GLAY_Result check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLAY_Error * error);
 
+/* The style in a twin of the pseudo-element whose content image `o`, a flex or grid item (gen_image_item()), is: the twin of
+   the box it is in, `tp`, or, of a `display: contents` one, made from that. */
+static GLAY_Result twin_content_style(GLAY_Context * c, const GLAY_Box * o, const GLAY_Box * tp, GMARK_CSS_Computed_Style ** out,
+    GLAY_Error * error) {
+  const GLAY_Box * op = glay_box_parent(o);
+  const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay_box_style(tp);
+  if (glay__box_replaced(o)->content_style == glay_box_style(op)) {
+    *out = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(up));
+    return GLAY_OK;
+  }
+  return style_through(c, glay_box_node(o), glay_box_pseudo(o), style_node(op), glay_box_pseudo(op), up, false, out, error);
+}
+
 /* The style of box `o` in an atomic inline's twin (line_twin()), the twin of its parent being `tp`. A box that shares its
    parent's style (an anonymous box, a text run in its element's box) shares the twin's; a text run whose element
    generates no box (`display: contents`) has that element's made on the way. An element's box, or a pseudo-element's,
@@ -6123,6 +6209,15 @@ static GLAY_Result twin_style(GLAY_Context * c, const GLAY_Box * o, const GLAY_B
   }
   if (!node) {
     return fail(error, GLAY_ERR_INTERNAL, "An anonymous box whose style is not its parent's was generated", NULL);
+  }
+  if (glay__box_replaced(o) && glay__box_replaced(o)->content_style) {
+    GMARK_CSS_Computed_Style * of = NULL;
+    GLAY_Result r = twin_content_style(c, o, tp, &of, error);
+    if (r == GLAY_OK) {
+      r = c->tree->anonymous_style(c->tree->user, of, out, error);
+      gmark_css_computed_free(of);
+    }
+    return r;
   }
   while (sb && !glay_box_node(sb)) {
     sb = glay_box_parent(sb);
@@ -6153,8 +6248,17 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
     glay_box_text_source(o, &source, &at);
     glay__box_set_text_source(t, source, at);
   }
-  if (glay__box_replaced(o) && (r = glay__box_set_replaced(t, glay__box_replaced(o), error)) != GLAY_OK) {
-    return r;
+  if (glay__box_replaced(o)) {
+    GLAY_BoxReplaced rep = *glay__box_replaced(o);
+    GMARK_CSS_Computed_Style * of = NULL;
+    if (rep.content_style && (r = twin_content_style(c, o, glay_box_parent(t), &of, error)) != GLAY_OK) {
+      return r;
+    }
+    rep.content_style = of;
+    if ((r = glay__box_set_replaced(t, &rep, error)) != GLAY_OK) {
+      gmark_css_computed_free(of);
+      return r;
+    }
   }
   glay__box_set_html(t, glay__box_html(o));
   glay__box_set_skip(t, glay__box_skip(o));

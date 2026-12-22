@@ -553,6 +553,13 @@ GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * repl
   return GLAY_OK;
 }
 
+const void * glay_box_content_style(const GLAY_Box * box) {
+  if (!box) {
+    return NULL;
+  }
+  return box->replaced && box->replaced->content_style ? box->replaced->content_style : glay_box_style(box);
+}
+
 size_t glay_box_content_image(const GLAY_Box * box) {
   return box && box->replaced ? box->replaced->content_image : 0;
 }

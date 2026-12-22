@@ -252,6 +252,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_POSITION_OPTION_STYLE,
   GLAY_STYLED_CB_POSITION_OPTION,
   GLAY_STYLED_CB_HIGHLIGHT_STYLE,
+  GLAY_STYLED_CB_ANONYMOUS_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -520,6 +521,14 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*highlight_style)(void * user, GLAY_Node element, GLAY_Highlight highlight, const char * name, size_t name_length,
       GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
+  /**
+   * The style of an anonymous box whose inheritance parent has the style `parent` (one the tree gave): each inherited
+   * property is `parent`'s, every other its initial value. Layout asks it for an image among the content of a flex or grid
+   * container's pseudo-element, which is an item of its own. On ::GLAY_OK `*out` is retained for layout, which releases it
+   * with gmark_css_computed_free(). Without it such an image is refused naming the caller (`-`).
+   */
+  GLAY_Result (*anonymous_style)(void * user, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out,
+      GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -535,7 +544,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * @brief Check the table: it is there, its `size` holds at least `size` and `user`, and every callback a layout needs
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
- * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option` and `highlight_style`) is present.
+ * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
+ * `highlight_style` and `anonymous_style`) is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

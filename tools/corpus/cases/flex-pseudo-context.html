@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Flex and grid pseudo-elements in their context</title>
+<meta name="spec" content="css-flexbox-1 #flex-items">
+<meta name="assert" content="A pseudo-element that is a flex or grid container is laid out as an element is: an item of a flex or grid parent, a positioned box or an atomic inline with a baseline.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { display: flex; width: 300px; margin-bottom: 4px; }
+.g { display: grid; gap: 5px; grid-template-columns: auto auto auto; width: 300px; justify-content: start; }
+.k { width: 10px; height: 10px; }
+#c::before { content: "A B"; display: flex; order: 2; }
+#c::after { content: "C"; display: inline-flex; margin-left: auto; }
+#d::before { content: "AAA"; display: grid; align-self: end; height: 30px; align-items: end; }
+#e::before { content: "A"; display: inline-flex; height: 40px; align-items: center; }
+#f::before { content: "A"; display: inline-grid; height: 40px; align-items: center; }
+#h::before { content: " "; display: inline-flex; height: 40px; width: 10px; white-space: pre; align-items: center; }
+#k::before { content: ""; display: inline-flex; height: 40px; width: 10px; }
+#l::before { content: "Ab"; display: flex; }
+#l::first-letter { font-size: 40px; }
+#m::before { content: "Ab"; display: inline-flex; }
+#m::first-letter { font-size: 40px; }
+#n::before { content: "A"; display: flex; }
+#n::first-line { font-size: 40px; }
+#p { position: relative; height: 30px; }
+#p::before { content: "AB"; display: flex; position: absolute; right: 0; top: 0; width: 100px; }
+ul { margin: 0; padding: 0; }
+#q { list-style: decimal inside; }
+#q::before { content: "A"; display: flex; }
+#r { list-style: decimal outside; margin-left: 60px; }
+#r::before { content: "A"; display: flex; padding-top: 10px; }
+#s { margin-left: 60px; }
+#s::marker { content: "M"; display: flex; }
+#u { display: -webkit-box; width: 200px; }
+#u::before { content: "A"; display: -webkit-box; }
+#v::before { content: "A"; display: inline-grid; padding: 3px; }
+</style>
+<div id=c class=w><div class=k id=c1></div></div>
+<div id=d class=g><div id=d1 style="height:50px;width:10px"></div></div>
+<div id=e>x<span id=e1>y</span></div>
+<div id=f>x<span id=f1>y</span></div>
+<div id=h>x<span id=h1>y</span></div>
+<div id=k>x<span id=k1>y</span></div>
+<div id=l>x<span id=l1>y</span></div>
+<div id=m>x<span id=m1>y</span></div>
+<div id=n>x<span id=n1>y</span></div>
+<div id=p>x<span id=p1>y</span></div>
+<ul><li id=q>c<span id=q1>e</span></li><li id=r>c<span id=r1>e</span></li><li id=s>c<span id=s1>e</span></li></ul>
+<div id=u><div id=u1 class=k></div></div>
+<div id=v class=g><div class=k id=v1></div></div>

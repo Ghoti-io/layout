@@ -909,6 +909,15 @@ bool glay__marker_generates(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 static GLAY_Result flush_segment(GLAY_Counters * c, const GLAY_GenContent * g, size_t * start, GLAY_Error * error) {
   GLAY_Box * box = NULL;
   GLAY_Result r;
+  if (g->items) {
+    size_t i = *start;
+    while (i < c->piece_count && c->pieces[i].kind == PIECE_TEXT && !c->pieces[i].length) {
+      i++;
+    }
+    if (i == c->piece_count) {
+      *start = i; /* empty strings: no text sequence (CSS Display 4, 1.1), so no item */
+    }
+  }
   if (c->piece_count == *start) {
     return GLAY_OK;
   }

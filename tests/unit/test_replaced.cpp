@@ -1100,6 +1100,160 @@ void before_widths(const GLAY_Fragment * f, const void * node, std::vector<int64
   }
 }
 
+const GLAY_Fragment * before_fragment(const GLAY_Fragment * f, const void * node, GLAY_Pseudo pseudo) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (b && glay_box_node(b) == node && glay_box_pseudo(b) == pseudo) {
+    return f;
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = before_fragment(glay_fragment_child(f, i), node, pseudo);
+    if (k) {
+      return k;
+    }
+  }
+  return nullptr;
+}
+
+// The items of a horizontal flex or grid container `node` (its ::before), in box order: `t` an anonymous block, `i` an image,
+// `b` another, each as "kind x,y widthxheight" in px, in the container's border box.
+std::string items(const Laid & l, const void * node, GLAY_Pseudo pseudo = GLAY_PSEUDO_BEFORE) {
+  const GLAY_Fragment * f = before_fragment(glay_layout_result_fragment(l.result), node, pseudo);
+  std::string out;
+  for (const GLAY_Box * b = f ? glay_box_first_child(glay_fragment_box(f)) : nullptr; b; b = glay_box_next_sibling(b)) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      if (glay_fragment_box(k) != b) {
+        continue;
+      }
+      GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+      GLAY_LogicalSize size = glay_fragment_size_in(k, glay_fragment_flow(f));
+      char s[96];
+      std::snprintf(s, sizeof s, "%s%s %g,%g %gx%g", out.empty() ? "" : "; ",
+          glay_box_anonymous(b) ? "t" : glay_box_content_image(b) ? "i" : "b", glay_unit_to_raw(at.inline_offset) / 64.0,
+          glay_unit_to_raw(at.block_offset) / 64.0, glay_unit_to_raw(size.inline_size) / 64.0, glay_unit_to_raw(size.block_size) / 64.0);
+      out += s;
+    }
+  }
+  return out;
+}
+
+// The content of a pseudo-element that is a flex or grid container (CSS Flexbox 1, 4; CSS Grid 2, 6): each run of text is
+// one anonymous item, and each image, an "inline anonymous replaced element" (CSS Generated Content 3, 2), one of its own.
+TEST(Generated, AFlexOrGridPseudoElementsContentMakesItems) {
+  const struct {
+    const char * style;
+    const char * want;
+  } cases[] = {
+      {"display:flex;content:'A' counter(c) 'B'", "t 0,0 60x20"},
+      {"display:grid;width:90px;content:'A' counter(c) 'B'", "t 0,0 90x20"},
+      {"display:flex;gap:5px;content:'A' url(w30_h30_r1:1) 'B'", "t 0,0 20x30; i 25,0 30x30; t 60,0 20x30"},
+      {"display:inline-flex;gap:5px;content:url(w30_h30_r1:1) url(w10_h10_r1:1)", "i 0,0 30x30; i 35,0 10x30"},
+      {"display:grid;gap:5px;justify-content:start;content:'A' url(w30_h30_r1:1)", "t 0,0 30x20; i 0,25 30x30"},
+      // An empty string makes no text, and so no item; an invalid image makes no box, and the text around it is one run; white space is text.
+      {"display:flex;gap:5px;content:url(w30_h30_r1:1) '' url(w10_h10_r1:1);align-items:start", "i 0,0 30x30; i 35,0 10x10"},
+      {"display:flex;gap:5px;content:'A' url(bad) 'B'", "t 0,0 40x20"},
+      {"display:flex;gap:5px;white-space:pre;content:url(w30_h30_r1:1) ' ' url(w30_h30_r1:1)",
+          "i 0,0 30x30; t 35,0 20x30; i 60,0 30x30"},
+      {"display:flex;content:''", ""},
+      // A counter's image symbol and a leader are of the text.
+      {"display:flex;content:'A' counter(c, symbols(cyclic url(w10_h10))) 'B'", "t 0,0 50x20"},
+      // The container's own box properties, `order` and the item properties are not the items'.
+      {"display:flex;content:'A' url(w30_h30_r1:1);padding:3px;margin:4px;min-width:200px;order:2;flex-grow:1;align-self:end;"
+       "position:relative;left:9px;align-items:start",
+          "t 3,3 20x20; i 23,3 30x30"},
+      {"display:grid;justify-content:start;content:'A' url(w30_h30_r1:1);grid-template:20px 30px / 40px 40px;grid-area:2 / 2;"
+       "justify-self:end;margin:4px",
+          "t 0,0 40x20; i 40,0 30x30"},
+      // A legacy box's inline-level content is one item, the images of it too.
+      {"display:-webkit-box;content:'A' url(w10_h10_r1:1) 'B'", "t 0,0 50x20"},
+  };
+  for (const auto & k : cases) {
+    RPage p("<div id=a></div>", kBase + " #a{counter-reset:c 5} #a::before{" + k.style + "}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.style;
+    EXPECT_EQ(items(l, p.el("#a")), k.want) << k.style;
+  }
+}
+
+// The image's box has a style of its own, its initial values and what it inherits, and names the style its image is in.
+TEST(Generated, AnImageItemHasAnAnonymousBoxsStyle) {
+  RPage p("<div id=a></div>", kBase + " #a::before{display:flex;color:red;opacity:.5;content:'A' url(w30_h30_r1:1)}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  const GLAY_Box * f = glay_fragment_box(before_fragment(glay_layout_result_fragment(l.result), p.el("#a"), GLAY_PSEUDO_BEFORE));
+  const GLAY_Box * image = glay_box_next_sibling(glay_box_first_child(f));
+  ASSERT_NE(image, nullptr);
+  EXPECT_EQ(glay_box_content_image(image), 1u);
+  EXPECT_EQ(glay_box_content_style(image), glay_box_style(f));
+  EXPECT_NE(glay_box_style(image), glay_box_style(f));
+  EXPECT_EQ(glay_box_content_style(f), glay_box_style(f));
+  EXPECT_EQ(glay_box_content_style(nullptr), nullptr);
+  auto value = [](const GLAY_Box * b, const char * name) {
+    return gmark_css_computed_root(static_cast<const GMARK_CSS_Computed_Style *>(glay_box_style(b)),
+        gmark_css_registry_find_property(registry(), name, std::strlen(name)));
+  };
+  EXPECT_EQ(value(image, "opacity")->number, 1.0);
+  EXPECT_EQ(value(f, "opacity")->number, 0.5);
+}
+
+// The text of a `display: contents` pseudo-element joins the text beside it, and an image of it is an item of the
+// element's; an empty one makes none.
+TEST(Generated, AContentsPseudoElementsImageAmongItems) {
+  const struct {
+    const char * body;
+    const char * content;
+    const char * want;
+  } cases[] = {
+      {"x<div></div>", "'A'", "t 0,0 40x20; b 45,0 0x20"},
+      {"x<div></div>", "'A' url(w30_h30_r1:1) 'B'", "t 0,0 20x30; i 25,0 30x30; t 60,0 40x30; b 105,0 0x30"},
+      {"<div></div>", "''", "b 0,0 0x0"},
+      {"<div></div>", "url(w30_h30_r1:1) url(w10_h10_r1:1)", "i 0,0 30x30; i 35,0 10x30; b 50,0 0x30"},
+  };
+  for (const auto & k : cases) {
+    RPage p(std::string("<div id=a>") + k.body + "</div>",
+        kBase + " #a{display:flex;gap:5px} #a::before{display:contents;content:" + k.content + "}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.content;
+    EXPECT_EQ(items(l, p.el("#a"), GLAY_PSEUDO_NONE), k.want) << k.content;
+  }
+}
+
+// ::first-line's twin of an inline-flex ::before holds the same items, in its style.
+TEST(Generated, AFlexPseudoElementOnAFirstLine) {
+  RPage p("<div id=a>x</div>",
+      kBase + " #a::before{display:inline-flex;content:'A' url(w1_h1_r1:1)} #a::first-line{font-size:40px}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(items(l, p.el("#a")), "t 0,0 40x40; i 40,0 1x40");
+}
+
+// A change of the content or the display makes the boxes again, as a first layout would.
+TEST(Generated, AFlexPseudoElementRestyled) {
+  const char * const classes[] = {"", "b", "c", "d", "e", "f", ""};
+  const std::string sheet = kBase + " #a::before{display:flex;gap:5px;content:'A'} #a.b::before{content:'A' url(w30_h30_r1:1)}"
+                                    " #a.c::before{display:block} #a.d::before{display:grid;content:url(w30_h30_r1:1) 'BB'}"
+                                    " #a.e::before{content:none} #a.f::before{display:contents;content:'A' url(w30_h30_r1:1)}";
+  RPage p("<div id=a>x</div>", sheet);
+  Context cx(p.p);
+  for (const char * cls : classes) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+    p.p.sync();
+    GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    Laid l, want;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << cls;
+    RPage q(std::string("<div id=a class='") + cls + "'>x</div>", sheet);
+    Context fresh(q.p);
+    ASSERT_NO_FATAL_FAILURE(lay(want, fresh)) << cls;
+    EXPECT_EQ(items(l, p.el("#a")), items(want, q.el("#a"))) << cls;
+    EXPECT_EQ(l.at(p.el("#a")), want.at(q.el("#a"))) << cls;
+  }
+}
+
 // A counter style's image symbols (CSS Counter Styles 3, symbols): "Images are rendered as inline replaced elements",
 // whose default object size is 1em square, among the text runs of the representation. Here 20px Ahem: '[' and ']' are
 // 20 each.

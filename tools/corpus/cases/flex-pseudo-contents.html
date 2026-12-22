@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Content of a display: contents pseudo-element among flex and grid items</title>
+<meta name="spec" content="css-flexbox-1 #flex-items">
+<meta name="assert" content="The text of a pseudo-element with display: contents joins the text beside it in one anonymous item, and an image among it is an item of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c { height: 40px; }
+.f { display: flex; gap: 5px; width: 300px; }
+.g { display: grid; gap: 5px; grid-template-columns: repeat(5, auto); width: 300px; justify-content: start; }
+.b { display: -webkit-box; width: 300px; }
+.k { width: 10px; height: 10px; }
+div::before { display: contents; }
+#f1::before { content: "A" "B"; }
+#f2::before { content: ""; }
+#f3::before { content: "A" url(/images/png-30x30.png) "B"; }
+#f4::before { content: url(/images/png-30x30.png) "B"; }
+#f5::before { content: url(/images/png-30x30.png) url(/images/png-10x10.png); }
+#g1::before { content: "A" "B"; }
+#g2::before { content: ""; }
+#g3::before { content: "A" url(/images/png-30x30.png) "B"; }
+#g4::before { content: url(/images/png-30x30.png) "B"; }
+#g5::before { content: url(/images/png-30x30.png) url(/images/png-10x10.png); }
+#b1::before { content: "A" "B"; }
+#b2::before { content: ""; }
+#b3::before { content: "A" url(/images/png-30x30.png) "B"; }
+#b4::before { content: url(/images/png-30x30.png) "B"; }
+#b5::before { content: url(/images/png-30x30.png) url(/images/png-10x10.png); }
+</style>
+<div class=c><div class=f id=f1>x<div class=k id=fk1></div></div></div>
+<div class=c><div class=f id=f2>x<div class=k id=fk2></div></div></div>
+<div class=c><div class=f id=f3>x<div class=k id=fk3></div></div></div>
+<div class=c><div class=f id=f4>x<div class=k id=fk4></div></div></div>
+<div class=c><div class=f id=f5>x<div class=k id=fk5></div></div></div>
+<div class=c><div class=g id=g1>x<div class=k id=gk1></div></div></div>
+<div class=c><div class=g id=g2>x<div class=k id=gk2></div></div></div>
+<div class=c><div class=g id=g3>x<div class=k id=gk3></div></div></div>
+<div class=c><div class=g id=g4>x<div class=k id=gk4></div></div></div>
+<div class=c><div class=g id=g5>x<div class=k id=gk5></div></div></div>
+<div class=c><div class=b id=b1>x<div class=k id=bk1></div></div></div>
+<div class=c><div class=b id=b2>x<div class=k id=bk2></div></div></div>
+<div class=c><div class=b id=b3>x<div class=k id=bk3></div></div></div>
+<div class=c><div class=b id=b4>x<div class=k id=bk4></div></div></div>
+<div class=c><div class=b id=b5>x<div class=k id=bk5></div></div></div>

@@ -175,6 +175,22 @@ TEST(ScrollMarker, TheSlotHasItsOwn) {
   EXPECT_EQ(boxes(cx, p, {"d", "a"}), "d(d::slot(a) d::slot-group(a::marker))");
 }
 
+// A group that is a flex or grid container holds the markers as its items, and a group and buttons beside a scroll container
+// that is an item are items too: block-level boxes, whatever their display.
+TEST(ScrollMarker, FlexAndGridContainers) {
+  const char * const displays[] = {"flex", "inline-flex", "grid", "-webkit-box"};
+  for (const char * d : displays) {
+    Page p("<div id=w><div class=s id=s><div class=i id=a></div><div class=i id=b></div></div></div>",
+        std::string(kScroller) + ".s{scroll-marker-group:before} #w,.s::scroll-marker-group{display:" + d + "}");
+    Context cx(p);
+    EXPECT_EQ(boxes(cx, p, kIds), "w(s::group(a::marker b::marker) s::bs s::is s::ie s::be s(a b))") << d;
+  }
+  // The scroll container itself a flex container: its group and buttons are beside it, not items of it.
+  Page p("<div class=s id=s style='display:flex'><div class=i id=a></div></div>", std::string(kScroller) + ".s{scroll-marker-group:after}");
+  Context cx(p);
+  EXPECT_EQ(boxes(cx, p, kIds), "s::bs s::is s::ie s::be s(a) s::group(a::marker)");
+}
+
 // A change that makes, or takes away, a group or a marker is laid out as a first layout would be.
 TEST(ScrollMarker, AChangeRebuildsTheBoxes) {
   Page p("<div class=s id=s><div class=i id=a></div></div>",
