@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-legend</title>
+<meta name="spec" content="html #the-fieldset-and-legend-elements; css2 9.7">
+<meta name="assert" content="A floated or absolutely positioned legend is not the rendered legend: the next one that is neither is, and the float is in the content below.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 110px; }
+.t { display: flow-root; position: relative; width: 300px; }
+</style>
+<!-- legend plain -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1o style="width:200px;position:relative"><fieldset id=c1s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c1l style="padding:0;">XX</legend><i id=c1m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c1n style="height:2px"></div></div></div>
+<!-- legend left -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2o style="width:200px;position:relative"><fieldset id=c2s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c2l style="padding:0;float:left">XX</legend><i id=c2m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c2n style="height:2px"></div></div></div>
+<!-- legend right -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3o style="width:200px;position:relative"><fieldset id=c3s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c3l style="padding:0;float:right">XX</legend><i id=c3m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c3n style="height:2px"></div></div></div>
+<!-- float legend then legend -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4o style="width:200px;position:relative"><fieldset id=c4s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c4l style="padding:0;float:left">XX</legend><legend id=c4k style="padding:0">XXX</legend><i id=c4m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c4n style="height:2px"></div></div></div>
+<!-- legend after float -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5o style="width:200px;position:relative"><fieldset id=c5s style="margin:0;padding:5px;border:4px solid;min-width:0;"><b id=c5f style="float:left;width:30px;height:30px;"></b><legend id=c5l style="padding:0;">XX</legend><i id=c5m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c5n style="height:2px"></div></div></div>
+<!-- float in legend -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6o style="width:200px;position:relative"><fieldset id=c6s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c6l style="padding:0;"><b id=c6f style="float:left;width:30px;height:30px;"></b>XX</legend><i id=c6m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c6n style="height:2px"></div></div></div>
+<!-- legend abspos -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="width:200px;position:relative"><fieldset id=c7s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c7l style="padding:0;position:absolute">XX</legend><i id=c7m style="display:inline-block;width:5px;height:5px;"></i>XX</fieldset></div><div id=c7n style="height:2px"></div></div></div>
+<!-- legend is -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8o style="width:200px;position:relative"><fieldset id=c8s style="margin:0;padding:5px;border:4px solid;min-width:0;"><legend id=c8l style="padding:0;float:inline-start">XX</legend><i id=c8m style="display:inline-block;width:5px;height:5px;"></i></fieldset></div><div id=c8n style="height:2px"></div></div></div>

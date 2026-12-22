@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-containment</title>
+<meta name="spec" content="css-contain-2 3.1, 3.2, 3.4; css-contain-3 3.2; css2 9.5">
+<meta name="assert" content="Layout and paint containment make a box that floats before it are beside and that holds its own; size containment does neither, and a float with it is as wide and high as if it were empty.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 110px; }
+.t { display: flow-root; position: relative; width: 300px; }
+</style>
+<!-- contain size with float -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1o style="width:200px;position:relative"><div id=c1c style="contain:size"><b id=c1f style="float:left;width:30px;height:30px;"></b>XX<i id=c1m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c1p><i id=c1q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c1n style="height:2px"></div></div></div>
+<!-- contain size beside float -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2o style="width:200px;position:relative"><b id=c2f style="float:left;width:30px;height:30px;"></b><div id=c2c style="contain:size"><i id=c2m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c2p><i id=c2q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c2n style="height:2px"></div></div></div>
+<!-- contained float size -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3o style="width:200px;position:relative"><b id=c3f style="float:left;contain:size">XX</b><i id=c3m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c3n style="height:2px"></div></div></div>
+<!-- contain inline-size with float -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4o style="width:200px;position:relative"><div id=c4c style="contain:inline-size"><b id=c4f style="float:left;width:30px;height:30px;"></b>XX<i id=c4m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c4p><i id=c4q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c4n style="height:2px"></div></div></div>
+<!-- contain inline-size beside float -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5o style="width:200px;position:relative"><b id=c5f style="float:left;width:30px;height:30px;"></b><div id=c5c style="contain:inline-size"><i id=c5m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c5p><i id=c5q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c5n style="height:2px"></div></div></div>
+<!-- contained float inline-size -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6o style="width:200px;position:relative"><b id=c6f style="float:left;contain:inline-size">XX</b><i id=c6m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c6n style="height:2px"></div></div></div>
+<!-- contain layout with float -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="width:200px;position:relative"><div id=c7c style="contain:layout"><b id=c7f style="float:left;width:30px;height:30px;"></b>XX<i id=c7m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c7p><i id=c7q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c7n style="height:2px"></div></div></div>
+<!-- contain layout beside float -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8o style="width:200px;position:relative"><b id=c8f style="float:left;width:30px;height:30px;"></b><div id=c8c style="contain:layout"><i id=c8m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c8p><i id=c8q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c8n style="height:2px"></div></div></div>
+<!-- contain paint with float -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9o style="width:200px;position:relative"><div id=c9c style="contain:paint"><b id=c9f style="float:left;width:30px;height:30px;"></b>XX<i id=c9m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c9p><i id=c9q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c9n style="height:2px"></div></div></div>
+<!-- contain paint beside float -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10o style="width:200px;position:relative"><b id=c10f style="float:left;width:30px;height:30px;"></b><div id=c10c style="contain:paint"><i id=c10m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c10p><i id=c10q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c10n style="height:2px"></div></div></div>
+<!-- contain style with float -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11o style="width:200px;position:relative"><div id=c11c style="contain:style"><b id=c11f style="float:left;width:30px;height:30px;"></b>XX<i id=c11m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c11p><i id=c11q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c11n style="height:2px"></div></div></div>
+<!-- contain style beside float -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12o style="width:200px;position:relative"><b id=c12f style="float:left;width:30px;height:30px;"></b><div id=c12c style="contain:style"><i id=c12m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c12p><i id=c12q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c12n style="height:2px"></div></div></div>
+<!-- contain content with float -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13o style="width:200px;position:relative"><div id=c13c style="contain:content"><b id=c13f style="float:left;width:30px;height:30px;"></b>XX<i id=c13m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c13p><i id=c13q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c13n style="height:2px"></div></div></div>
+<!-- contain content beside float -->
+<div class="w"><div id=c14 class="t" style=""><div id=c14o style="width:200px;position:relative"><b id=c14f style="float:left;width:30px;height:30px;"></b><div id=c14c style="contain:content"><i id=c14m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c14p><i id=c14q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c14n style="height:2px"></div></div></div>
+<!-- contain strict with float -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15o style="width:200px;position:relative"><div id=c15c style="contain:strict"><b id=c15f style="float:left;width:30px;height:30px;"></b>XX<i id=c15m style="display:inline-block;width:5px;height:5px;"></i></div><div id=c15p><i id=c15q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c15n style="height:2px"></div></div></div>
+<!-- contain strict beside float -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16o style="width:200px;position:relative"><b id=c16f style="float:left;width:30px;height:30px;"></b><div id=c16c style="contain:strict"><i id=c16m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c16p><i id=c16q style="display:inline-block;width:5px;height:5px;"></i>X</div></div><div id=c16n style="height:2px"></div></div></div>
+<!-- contained float strict -->
+<div class="w"><div id=c17 class="t" style=""><div id=c17o style="width:200px;position:relative"><b id=c17f style="float:left;contain:strict">XX</b><i id=c17m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c17n style="height:2px"></div></div></div>
+<!-- contain inline-size bfc -->
+<div class="w"><div id=c18 class="t" style=""><div id=c18o style="width:200px;position:relative"><div id=c18c style="display:flow-root;contain:inline-size"><b id=c18f style="float:left;width:50px;height:80px;"></b>XX</div></div><div id=c18n style="height:2px"></div></div></div>
+<!-- contain ils beside -->
+<div class="w"><div id=c19 class="t" style=""><div id=c19o style="width:200px;position:relative"><b id=c19f style="float:left;width:150px;height:80px;"></b><div id=c19c style="display:flow-root;contain:inline-size">XXXX XXXXX XX</div></div><div id=c19n style="height:2px"></div></div></div>
+<!-- cv hidden float -->
+<div class="w"><div id=c20 class="t" style=""><div id=c20o style="width:200px;position:relative"><b id=c20f style="float:left;content-visibility:hidden">XX</b><i id=c20m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c20n style="height:2px"></div></div></div>
+<!-- contain-intrinsic -->
+<div class="w"><div id=c21 class="t" style=""><div id=c21o style="width:200px;position:relative"><b id=c21f style="float:left;contain:size;contain-intrinsic-size:25px 15px">XX</b><i id=c21m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c21n style="height:2px"></div></div></div>

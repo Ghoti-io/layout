@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-anchors</title>
+<meta name="spec" content="css-anchor-position-1 2.1, 5.1; css2 9.5">
+<meta name="assert" content="A float, and a box in one, is an anchor where the float came to be, and anchor functions in a float give their fallback.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 110px; }
+.t { display: flow-root; position: relative; width: 300px; }
+</style>
+<!-- anchor float left -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1o style="width:200px;position:relative">X<b id=c1f style="float:left;width:30px;height:30px;anchor-name:--q"></b>XX<u id=c1a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c1n style="height:2px"></div></div></div>
+<!-- anchor float right -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2o style="width:200px;position:relative">X<b id=c2f style="float:right;width:30px;height:30px;anchor-name:--q;margin:3px 5px"></b>XX<u id=c2a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c2n style="height:2px"></div></div></div>
+<!-- anchor in float -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3o style="width:200px;position:relative"><b id=c3f style="float:left;width:50px;height:50px;"><i id=c3s style="anchor-name:--q;display:inline-block;width:7px;height:9px"></i></b>XX<u id=c3a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c3n style="height:2px"></div></div></div>
+<!-- abspos inside float -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4o style="width:200px;position:relative"><b id=c4f style="float:left;width:50px;height:50px;anchor-name:--q"><u id=c4a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></b>XX</div><div id=c4n style="height:2px"></div></div></div>
+<!-- abspos in rel float -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5o style="width:200px;position:relative"><b id=c5f style="float:left;width:50px;height:50px;position:relative"><i id=c5s style="anchor-name:--q;display:inline-block;width:7px;height:9px"></i><u id=c5a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></b>XX</div><div id=c5n style="height:2px"></div></div></div>
+<!-- anchor float in inline -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6o style="width:200px;position:relative">X<span id=c6s><b id=c6f style="float:left;width:30px;height:30px;anchor-name:--q"></b>X</span><u id=c6a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c6n style="height:2px"></div></div></div>
+<!-- anchor in second line -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7o style="width:200px;position:relative">XXXXXXXXX XX<b id=c7f style="float:left;width:30px;height:30px;anchor-name:--q"></b>X<u id=c7a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c7n style="height:2px"></div></div></div>
+<!-- anchor nested block -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8o style="width:200px;position:relative"><div id=c8c style="padding:3px 7px"><b id=c8f style="float:left;width:30px;height:30px;anchor-name:--q"></b>X</div><u id=c8a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c8n style="height:2px"></div></div></div>
+<!-- two same name -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9o style="width:200px;position:relative"><b id=c9f style="float:left;width:30px;height:30px;anchor-name:--q"></b><b id=c9g style="float:left;width:20px;height:10px;anchor-name:--q"></b><u id=c9a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c9n style="height:2px"></div></div></div>
+<!-- float with anchor() -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10o style="width:200px;position:relative"><b id=c10f style="float:left;width:30px;height:30px;anchor-name:--q"></b><b id=c10g style="float:left;margin-left:anchor-size(--q width);width:anchor-size(--q width,11px);height:9px"></b>X</div><div id=c10n style="height:2px"></div></div></div>
+<!-- anchor scoped -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11o style="width:200px;position:relative"><b id=c11f style="float:left;width:30px;height:30px;anchor-name:--q;anchor-scope:--q"></b><u id=c11a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c11n style="height:2px"></div></div></div>
+<!-- anchor contain layout -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12o style="width:200px;position:relative"><div id=c12c style="contain:layout"><b id=c12f style="float:left;width:30px;height:30px;anchor-name:--q"></b></div><u id=c12a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c12n style="height:2px"></div></div></div>
+<!-- anchor contain paint -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13o style="width:200px;position:relative"><div id=c13c style="contain:paint;height:9px"><b id=c13f style="float:left;width:30px;height:30px;anchor-name:--q"></b></div><u id=c13a style="position:absolute;position-anchor:--q;left:anchor(--q right);top:anchor(--q bottom);width:anchor-size(--q width);height:anchor-size(--q height)"></u></div><div id=c13n style="height:2px"></div></div></div>

@@ -590,10 +590,13 @@ namespace {
 
 // Changes of the classes of the thirteen elements e0 to e12 of `body`, and where `words` is not NULL of the text that some of
 // them begin with: each layout is that of a new context, and at least `least_hits` boxes came from the cache.
-void FloatsEqualScratch(const char * body, const std::string & sheet, const char * const * words, size_t word_count, size_t least_hits) {
+void FloatsEqualScratch(const char * body, const std::string & sheet, const char * const * words, size_t word_count, size_t least_hits,
+    const std::vector<const char *> & more_classes = {}) {
   std::mt19937 rng(20261221);
   size_t compared = 0, hits = 0, floats = 0;
-  const size_t classes = sizeof kFloatClasses / sizeof kFloatClasses[0];
+  std::vector<const char *> list(std::begin(kFloatClasses), std::end(kFloatClasses));
+  list.insert(list.end(), more_classes.begin(), more_classes.end());
+  const size_t classes = list.size();
   for (int seq = 0; seq < 50; seq++) {
     Page live(body, sheet), shadow(body, sheet);
     Context inc(live, false);
@@ -602,9 +605,9 @@ void FloatsEqualScratch(const char * body, const std::string & sheet, const char
     std::string said;
     for (int step = 0; step < 24; step++) {
       const char * sel = kIds[rng() % 13];
-      std::string cls = kFloatClasses[rng() % classes];
+      std::string cls = list[rng() % classes];
       for (unsigned more = rng() % 3; more > 0; more--) {
-        cls += std::string(" ") + kFloatClasses[rng() % classes];
+        cls += std::string(" ") + list[rng() % classes];
       }
       floats += cls[0] == 'l' || cls[0] == 'r';
       said += std::string(sel) + "=" + cls + "; ";
@@ -662,6 +665,22 @@ TEST(Incremental, EqualsScratchOverFloatsInText) {
       "<div id=e7>XXXX <span id=e8>XX <i id=e9>X</i> XX</span></div><i id=e10>XX</i><div id=e11>XXX XX XXX XXX</div>XX<p id=e12>X</p>";
   const char * const words[] = {"X", "XXX XX XXXX XX ", "XXXXXXXXXXXXXXXXXXXXXXXX ", " ", "XX XX XX XX XX XX XX XX XX XX "};
   FloatsEqualScratch(body, std::string("html{font:10px/10px Ahem}") + kFloatSheet, words, sizeof words / sizeof words[0], 50);
+}
+
+// What else floats and what else holds floats: floated first letters, initial letters taller than their paragraphs, floats in a ruby
+// and in a clamped box, a legend, and a float on each of them come and gone.
+TEST(Incremental, EqualsScratchOverTheOtherUsersOfFloats) {
+  const char * body =
+      "<div id=e0>XX XXX <i id=e1>X</i> XX</div><div id=e2>XX XX <ruby>XX<b id=e3>X</b><rt id=e4>XX</rt></ruby> XXX</div>"
+      "<div id=e5>X<div id=e6>XX XXX XX</div><div id=e7>XXX <i id=e8>XX</i> XX</div></div>"
+      "<fieldset id=e9><legend id=e10>XX X</legend>XXX XX</fieldset><div id=e11>XX</div>X<p id=e12>XX X</p>";
+  const char * const words[] = {"X", "XX", "XXX XX XXXX XX ", " ", "XX XX XX XX XX XX XX XX XX XX "};
+  const std::string sheet = std::string("html{font:10px/10px Ahem} fieldset,legend,p{margin:0;padding:0;border:0} fieldset{border-top:4px solid}") + kFloatSheet +
+      ".i3::first-letter{initial-letter:3} .i1::first-letter{initial-letter:3 1} .fl::first-letter{float:left;font-size:25px}"
+      " .fr2::first-letter{float:right;margin:3px} .lc{line-clamp:2} .lw{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}"
+      " .rb{display:ruby} .ra{display:ruby-text} .ind{text-indent:7px;text-align:right} .ct{contain:layout} .nw{white-space:nowrap}";
+  FloatsEqualScratch(body, sheet, words, sizeof words / sizeof words[0], 50,
+      {"i3", "i3", "i3", "i1", "fl", "fl", "fr2", "lc", "lc", "lw", "rb", "ra", "ind", "ind i3", "ct", "nw", "l w h", "r w hh", "l w hs"});
 }
 
 int main(int argc, char ** argv) {
