@@ -287,6 +287,7 @@ typedef struct Align {
   GLAY_AlignSafety safety;
   bool stretch;
   bool baseline; /* from a baseline value */
+  bool normal;   /* what `normal` is in an area */
 } Align;
 
 /* A box's geometry in its containing block, per physical axis. */
@@ -298,7 +299,9 @@ typedef struct Geometry {
   int cb_inline;           /* the containing block's inline axis */
   GMARK_CSS_Flow cb_flow;  /* and its writing mode */
   GLAY_Unit cb_low[2], cb_size[2];
-  GLAY_Unit original_low[2], original_size[2]; /* the containing block before `position-area` took a part of it */
+  GLAY_Unit original_low[2], original_size[2]; /* the containing block before a grid area or `position-area` took a part of it */
+  GLAY_Unit reach_low[2], reach_size[2]; /* and with it what can be scrolled to, for a box without `safe` or `unsafe` */
+  bool area;               /* `position-area` took a part of it */
   bool anchor;             /* it has a default anchor box, */
   GLAY_Unit anchor_low[2], anchor_size[2];    /* which is here */
   bool set_low[2], set_high[2];  /* the computed insets that are not `auto` */
@@ -355,7 +358,7 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
      its static position, the grid's. */
   bool justify = a == justify_axis;
   GLAY_AlignPosition position = GLAY_ALIGN_NORMAL;
-  Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false};
+  Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false, false};
   self_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow, block,
       &position, &out, &automatic);
   if (automatic && items && (justify || !items_justify_only)) {
@@ -534,6 +537,7 @@ static void area_alignment(const GLAY_PositionArea * area, int a, bool set_low, 
   else {
     out->side = area->first[a] == 0 ? SIDE_HIGH : SIDE_LOW;
   }
+  out->normal = true;
 }
 
 static void zero_auto(GLAY_Margin * margin) {
@@ -604,11 +608,13 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   if (begun && (r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK) {
     return r;
   }
+  GLAY_LogicalRect whole = e->inline_cb ? e->cb : s->cb;
   if (begun && scrolled && q.standard) {
     GLAY_LogicalRect extent = s->extent;
     if (s->viewport && (r = document_extent(s, builder, &extent, error)) != GLAY_OK) {
       return r;
     }
+    whole = extent;
     if (in_grid) {
       (void)glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &extent, s->clamped);
     }
@@ -622,10 +628,18 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     cb_inline_size = g->cb_size[g->cb_inline];
     glay__anchor_containing(&q, &cb);
   }
-  g->original_low[0] = g->cb_low[0];
-  g->original_low[1] = g->cb_low[1];
-  g->original_size[0] = g->cb_size[0];
-  g->original_size[1] = g->cb_size[1];
+  {
+    /* "The element's original containing block is its containing block before applying any of these effects" (CSS Positioned
+       Layout 3, 2.1): the grid area is one, and `position-area` the other. */
+    GLAY_PhysicalRect before;
+    if ((r = physical(&s->flow, width, height, &whole, &before, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    g->original_low[0] = g->reach_low[0] = before.x;
+    g->original_low[1] = g->reach_low[1] = before.y;
+    g->original_size[0] = g->reach_size[0] = before.width;
+    g->original_size[1] = g->reach_size[1] = before.height;
+  }
   if (begun && fixed_view && q.standard && !q.standard_fixed) {
     /* CSS Box Alignment 3, "Self-Alignment for Absolutely Positioned Boxes": the anchor box scrolls with the document,
        so the box can be scrolled to wherever the document's scrollable overflow reaches. */
@@ -639,8 +653,8 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     for (int a = 0; a < 2; a++) {
       GLAY_Unit end = glay_unit_max_of(glay_unit_add(g->original_low[a], g->original_size[a], s->clamped),
           glay_unit_add(low[a], size[a], s->clamped));
-      g->original_low[a] = glay_unit_min_of(g->original_low[a], low[a]);
-      g->original_size[a] = glay_unit_sub(end, g->original_low[a], s->clamped);
+      g->reach_low[a] = glay_unit_min_of(g->original_low[a], low[a]);
+      g->reach_size[a] = glay_unit_sub(end, g->reach_low[a], s->clamped);
     }
   }
   if (placed && q.standard) {
@@ -654,6 +668,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->anchor_size[1] = box.height;
     in_area = g->anchor && glay__position_area(g->style, props->position_area, &g->cb_flow, &g->flow, &area);
   }
+  g->area = in_area;
   if (in_area) {
     /* CSS Anchor Positioning 1, "Resolving the Position Area Grid": the containing block's edges and the anchor box's,
        the outer lines reaching out to the anchor box where it is past them. The area is the containing block from here. */
@@ -754,7 +769,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       else {
-        static const Align unaligned = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false};
+        static const Align unaligned = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false, false};
         Align st = static_unaligned(e->box, grid_child) ? unaligned
                                                         : alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
                                                               items_justify_only, a);
@@ -1004,17 +1019,27 @@ static GLAY_Unit place_axis(const GLAY_OofSolve * s, const Geometry * g, int a, 
   if (glay_unit_cmp(at_high, low) >= 0) {
     return glay_unit_min_of(glay_unit_max_of(p, low), at_high); /* it fits, and stays within */
   }
-  if (al.safety == GLAY_ALIGN_SAFE) {
-    return start;
-  }
   /* The default overflow alignment: within the containing block together with the inset-modified one, reaching past the
      end where that can be scrolled to, keeping as much of the inset-modified one covered as can be; start-aligned in it
      where the box does not fit even there. */
   scrolls = s->scrolls && !(s->viewport && g->position == GLAY_POSITION_FIXED);
   open_low = scrolls && !start_low;
   open_high = scrolls && start_low;
-  limit_low = glay_unit_min_of(low, g->original_low[a]);
-  limit_high = glay_unit_max_of(high, glay_unit_add(g->original_low[a], g->original_size[a], clamped));
+  {
+    const GLAY_Unit * from = al.safety == GLAY_ALIGN_SAFE ? g->original_low : g->reach_low;
+    const GLAY_Unit * size = al.safety == GLAY_ALIGN_SAFE ? g->original_size : g->reach_size;
+    limit_low = glay_unit_min_of(low, from[a]);
+    limit_high = glay_unit_max_of(high, glay_unit_add(from[a], size[a], clamped));
+  }
+  if (al.safety == GLAY_ALIGN_SAFE && !al.normal && al.side != SIDE_ANCHOR) {
+    /* The text has `safe` do as no keyword does. Both pinned browsers take the box as `start` instead, outside an area and
+       where it does not fit the overflow limit rectangle with no regard to that rectangle; in an area where it fits, one of
+       them keeps it within, and the text does. */
+    p = start;
+    if (!g->area || (!open_low && !open_high && glay_unit_cmp(glay_unit_sub(limit_high, limit_low, clamped), subject) < 0)) {
+      return p;
+    }
+  }
   if (!open_low && !open_high && glay_unit_cmp(glay_unit_sub(limit_high, limit_low, clamped), subject) < 0) {
     return start_low ? limit_low : glay_unit_sub(limit_high, subject, clamped);
   }
