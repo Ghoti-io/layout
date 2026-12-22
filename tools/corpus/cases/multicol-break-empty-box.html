@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A box of no height at either end of a column</title>
+<meta name="spec" content="css-break-3 #unforced-breaks">
+<meta name="assert" content="A box in one of no height stays at the exact end of the column, and end edges with no room take the break after an empty box">
+<meta name="fragments" content="p1 b1 c1 a2 b2 c2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="p1" style="border-bottom:20px solid"><div id="b1"></div><div id="c1" class="m" style="height:90px"></div></div></div>
+<div class="t"><div id="a2" class="m" style="height:100px"></div><div id="b2" style="height:0"><div id="c2" style="height:120px"></div></div></div>

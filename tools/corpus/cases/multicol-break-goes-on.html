@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The best break where a child goes on from an earlier column</title>
+<meta name="spec" content="css-break-3 #unforced-breaks #best-breaks">
+<meta name="assert" content="End edges with no room take the last possible break before them, one in a child that goes on too">
+<meta name="fragments" content="p1 b1 s1 c1 e1 p2 b2 c2 e2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="p1" style="border-bottom:20px solid"><div id="b1"><div id="s1" class="m" style="height:100px"></div><div id="c1" class="m" style="height:50px"></div><div id="e1" class="m" style="height:50px"></div></div></div></div>
+<div class="t"><div id="p2" style="border-bottom:5px solid"><div id="b2" style="border-top:20px solid"><div id="c2" class="m" style="height:90px"></div><div id="e2" class="m" style="height:10px"></div></div></div></div>

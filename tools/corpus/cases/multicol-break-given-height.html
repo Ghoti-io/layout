@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>End borders of a box of a given height whose content goes on</title>
+<meta name="spec" content="css-break-3 #possible-breaks">
+<meta name="assert" content="A border is not divided and not dropped where the content of the box, or of its child of a given height, overflows it">
+<meta name="fragments" content="p1 b1 p2 b2 c2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="p1" style="border-top:5px solid;border-bottom:20px solid;height:80px"><div id="b1" style="height:120px"></div></div></div>
+<div class="t"><div id="p2" style="border-bottom:10px solid;display:flow-root"><div id="b2" style="height:80px"><div id="c2" style="height:160px"></div></div></div></div>

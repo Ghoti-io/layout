@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A margin that pushes the box after an empty one past the column</title>
+<meta name="spec" content="css-break-3 #break-margins">
+<meta name="assert" content="The margins that adjoin the break are truncated, so they do not move the start of the box around it">
+<meta name="fragments" content="a1 p1 b1 c1 e1 p2 b2 c2 e2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="a1" class="m" style="height:70px"></div><div id="p1"><div id="b1" class="m" style="height:0"></div><div id="c1"><div id="e1" class="m" style="height:30px;margin-top:25px"></div></div></div></div>
+<div class="t"><div id="p2"><div id="b2"></div><div id="c2"><div id="e2" class="m" style="height:90px;margin-top:40px"></div></div></div></div>

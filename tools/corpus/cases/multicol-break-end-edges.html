@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A box whose last border has no room in the column</title>
+<meta name="spec" content="css-break-3 #unforced-breaks #varying-size-boxes">
+<meta name="assert" content="The end border goes on alone where no better break is, the box filling the column it leaves; a max-height is not exceeded for that">
+<meta name="fragments" content="p1 c1 p2 q2 c2 p3 b3 c3 p4 b4 c4">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="p1" style="border-bottom:20px solid"><div id="c1" class="m" style="height:90px"></div></div></div>
+<div class="t"><div id="p2"><div id="q2" style="border-bottom:20px solid"><div id="c2" class="m" style="height:90px"></div></div></div></div>
+<div class="t"><div id="p3" style="display:flow-root"><div id="b3" class="m" style="height:60px;margin-bottom:-10px"></div><div id="c3" class="m" style="height:60px"></div></div></div>
+<div class="t"><div id="p4" style="border-bottom:20px solid;max-height:120px"><div id="b4" class="m" style="height:30px;margin-bottom:-10px"></div><div id="c4" class="m" style="height:70px"></div></div></div>

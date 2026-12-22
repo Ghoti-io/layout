@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Margins after a box that ends past the column its flow goes on from</title>
+<meta name="spec" content="css-break-3 #break-margins">
+<meta name="assert" content="Margins that adjoin a break are truncated; the margin after a box is not where the break is inside that box, or where a formatting context root of no height is before it">
+<meta name="fragments" content="a1 p1 q1 c1 e1 f1 a2 b2 z2 p3 q3 c3 e3 f3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+.m { contain: size; }
+</style>
+<div class="t"><div id="a1" class="m" style="height:50px"></div><div id="p1" style="border-top:5px solid;height:0"><div id="q1" style="max-height:50px"><div id="c1" class="m" style="height:70px"></div><div id="e1" class="m" style="height:30px"></div></div><div id="f1" class="m" style="height:5px;margin-top:10px"></div></div></div>
+<div class="t"><div id="a2" class="m" style="height:120px"></div><div id="b2" style="display:flow-root;margin-bottom:5px"></div><div id="z2" class="m" style="height:10px"></div></div>
+<div class="t"><div id="p3" style="border-top:20px solid;max-height:10px"><div id="q3" style="margin-bottom:40px;max-height:50px"><div id="c3" class="m" style="height:70px;margin-top:40px"></div><div id="e3" class="m" style="height:100px"></div></div><div id="f3" class="m" style="height:30px"></div></div></div>
