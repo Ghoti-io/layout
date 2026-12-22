@@ -532,6 +532,36 @@ TEST(Overflow, TheRootsMeasureFallsBackOnTheInitialContainingBlock) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
+// "Border boxes with zero area do not affect the scrollable overflow area" (CSS Overflow 3, 2.2); what is in one does.
+TEST(Overflow, WhatHasNoAreaIsNotScrolledTo) {
+  const struct {
+    const char * box;
+    double sw, sh;
+  } cases[] = {
+      {"<p style='position:absolute;top:300px;left:300px;width:0;height:0'></p>", 100, 50},
+      {"<p style='position:absolute;top:300px;left:300px;width:10px;height:0'></p>", 100, 50},
+      {"<p style='position:absolute;top:300px;left:300px;width:0;height:10px'></p>", 100, 50},
+      {"<p style='position:absolute;top:300px;left:300px;width:1px;height:1px'></p>", 301, 301},
+      {"<p style='position:absolute;top:300px;left:300px;width:0;height:0'><span style='display:inline-block'></span></p>", 100, 50},
+      {"<p style='position:absolute;top:300px;left:300px;width:0;height:0'><b style='display:block;width:10px;height:10px;margin-left:-80px'></b></p>", 300, 310},
+      {"<p style='width:10px;height:10px;transform:translate(300px,300px) scaleX(0)'></p>", 100, 50},
+      {"<p style='width:10px;height:0;transform:translate(300px,300px) rotate(90deg)'></p>", 100, 50},
+      {"<p style='transform-style:preserve-3d;transform:translateZ(0)'><b style='display:block;width:0;height:10px;transform:translate(300px,300px)'></b></p>", 100, 50},
+      {"X<span style='position:relative;left:300px;top:200px'></span>", 100, 50},
+      {"<p style='width:0;height:120px'></p>", 100, 120}, /* in flow: the content reaches there */
+      {"<p style='height:0'><b style='display:block;width:0;height:120px'></b></p>", 100, 50},
+  };
+  for (const auto & c : cases) {
+    Page p("<div id=s>" + std::string(c.box) + "</div>", kBase + "p{margin:0}#s{overflow:scroll;scrollbar-width:none;position:relative;width:100px;height:50px}");
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    const Scroll s = scroll_of(l.find(p.el("#s")));
+    EXPECT_EQ(s.sw, c.sw) << c.box;
+    EXPECT_EQ(s.sh, c.sh) << c.box;
+  }
+}
+
 // Text past its line in a right-to-left scroll container runs past the line's inline end, its left: the scrolling area
 // holds it from the scrollport's inline start, so it is the text's 160px wide, and starts at the scrollport's start.
 TEST(Overflow, TextPastAnRtlLineIsScrollableOverflow) {

@@ -10,7 +10,7 @@ css-styling-displaystyle-1	refused	a table of MathML (8.12); MathML msub (8.10);
 css-styling-displaystyle-2	refused	a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
 css-styling-displaystyle-3	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
 css-styling-floats-not-floating-001	equal	-
-css-styling-lengths-2	neither	Chromium loses 1/64 px of some of the widths; Firefox wraps the formula's own line; and layout scrolls to a box of no size 4,449 px down, to which neither browser does (css-overflow-3 has the border box of every box in the scrollable overflow)
+css-styling-lengths-2	neither	Chromium loses 1/64 px of some of the widths; and Firefox wraps the formula's own line
 css-styling-mathvariant-auto-selection	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-min-max-width-001	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Firefox gives a token its font's line and not its ink, and applies min-width and max-width to no formula
 css-styling-multi-column-layout	refused	column-width (7.M1)

@@ -282,7 +282,7 @@ GLAY_API GLAY_Result glay_fragment_builder_set_part(GLAY_FragmentBuilder * build
  *
  * When no overflow was set it is the scrollable overflow rectangle of CSS Overflow 3, 2.2 for a box that does not clip:
  * the fragment's own rectangle, grown by what each child adds (a child that is a scroll container its border box, any
- * other its own overflow rectangle; a visually suppressed child adds nothing).
+ * other its own overflow rectangle; a visually suppressed child, and one whose rectangle has no area, add nothing).
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no builder or `out`), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fragment ** out,

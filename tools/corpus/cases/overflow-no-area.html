@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-no-area</title>
+<meta name="spec" content="css-overflow-3 #scrollable-overflow-calculation">
+<meta name="assert" content="A box or a line box of no area adds nothing to the scrollable overflow, whatever moved it, but what is in it does, and in-flow content is still scrolled to.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.s{overflow:scroll;width:100px;height:50px;position:relative;scrollbar-width:none;margin-bottom:5px}
+i{display:block}
+</style>
+<div id="e1" class="s"><i id="e2" style="position:absolute;top:300px;left:300px;width:0;height:0"></i></div>
+<div id="e3" class="s"><i id="e4" style="position:absolute;top:300px;left:300px;width:10px;height:0"></i></div>
+<div id="e5" class="s"><i id="e6" style="position:absolute;top:300px;left:300px;width:0;height:10px"></i></div>
+<div id="e7" class="s"><i id="e8" style="position:absolute;top:300px;left:300px;width:0;height:0;border:1px solid"></i></div>
+<div id="e9" class="s"><i id="e10" style="position:absolute;top:300px;left:300px;width:0;height:0"><i id="e11" style="width:10px;height:10px;margin-left:-80px"></i></i></div>
+<div id="e12" class="s"><i id="e13" style="position:absolute;top:300px;left:300px;width:0;height:0"><i id="e14" style="width:0;height:10px"></i></i></div>
+<div id="e15" class="s"><i id="e16" style="position:absolute;top:300px;left:300px;width:0;height:0"><i id="e17" style="position:absolute;width:10px;height:10px;top:-100px;left:-100px"></i></i></div>
+<div id="e18" class="s"><i id="e19" style="position:absolute;top:300px;left:300px;width:0;height:0">X</i></div>
+<div id="e20" class="s"><i id="e21" style="position:absolute;top:300px;left:300px;width:0;height:0"><span id="e22" style="display:inline-block;width:0;height:0"></span></i></div>
+<div id="e23" class="s"><i id="e24" style="position:absolute;top:300px;left:300px;width:0;height:0"><span id="e25" style="display:inline-block;width:0;height:30px"></span></i></div>
+<div id="e26" class="s"><i id="e27" style="position:absolute;top:300px;left:300px;width:10px;height:0"><span id="e28" style="display:inline-block;width:0;height:0"></span></i></div>
+<div id="e29" class="s"><i id="e30" style="position:absolute;top:300px;left:300px;width:10px;height:0"><i id="e31" style="width:0;height:0;position:relative;left:200px"></i></i></div>
+<div id="e32" class="s"><i id="e33" style="position:absolute;top:300px;left:300px;width:0;height:0;overflow:hidden">X</i></div>
+<div id="e34" class="s"><i id="e35" style="position:absolute;top:300px;left:300px;width:0;height:0;overflow:clip">X</i></div>
+<div id="e36" class="s"><i id="e37" style="position:absolute;top:300px;left:300px;width:0;height:0;overflow:clip;overflow-clip-margin:10px">X</i></div>
+<div id="e38" class="s"><i id="e39" style="width:10px;height:10px;transform:translate(300px,300px) scale(0)"></i></div>
+<div id="e40" class="s"><i id="e41" style="width:10px;height:10px;transform:translate(300px,300px) scaleX(0)"></i></div>
+<div id="e42" class="s"><i id="e43" style="width:10px;height:0;transform:translate(300px,300px) rotate(90deg)"></i></div>
+<div id="e44" class="s"><i id="e45" style="width:0;height:0;transform:translate(300px,300px)"></i></div>
+<div id="e46" class="s"><i id="e47" style="width:0;height:120px"></i></div>
+<div id="e48" class="s"><i id="e49" style="width:120px;height:0"></i></div>
+<div id="e50" class="s"><i id="e51" style="height:0"><i id="e52" style="width:0;height:120px"></i></i></div>
+<div id="e53" class="s"><i id="e54" style="height:0"><i id="e55" style="width:0;height:120px;position:relative"></i></i></div>
+<div id="e56" class="s"><i id="e57" style="width:120px;height:0;position:relative;top:200px"></i></div>
+<div id="e58" class="s"><span id="e59" style="position:relative;left:300px;top:200px"></span></div>
+<div id="e60" class="s">X<span id="e61" style="position:relative;left:300px;top:200px"></span></div>
+<div id="e62" class="s">X<span id="e63" style="position:relative;left:300px;top:200px"><span id="e64" style="display:inline-block"></span></span></div>
+<div id="e65" class="s">X<span id="e66" style="display:inline-block;margin-left:200px"></span></div>
+<div id="e67" class="s">X<span id="e68" style="margin-left:200px"></span></div>
+<div id="e69" class="s"><i id="e70" style="float:left;width:0;height:200px"></i></div>
+<div id="e71" class="s"><i id="e72" style="float:left;width:200px;height:0"></i></div>
+<div id="e73" class="s"><i id="e74" style="float:left;width:0;height:0;margin:200px"></i></div>
+<div id="e75" class="s" style="display:flex"><i id="e76" style="width:0;height:200px"></i></div>
+<div id="e77" class="s" style="display:flex"><i id="e78" style="width:200px;height:0;flex:none"></i></div>
+<div id="e79" class="s" style="display:grid"><i id="e80" style="width:200px;height:0"></i></div>
+<div id="e81" class="s" style="display:grid"><i id="e82" style="width:0;height:200px"></i></div>
+<div id="e83" class="s" style="padding:10px"><i id="e84" style="width:0;height:200px"></i></div>
+<div id="e85" class="s"><i id="e86" style="width:0;height:0;margin:200px 0 0 300px"></i></div>
+<div id="e87" class="s"><i id="e88" style="width:0;height:0;margin:200px 0 0 300px"></i><i id="e89" style="width:3px;height:0"></i></div>
+<div id="e90" class="s" style="writing-mode:vertical-rl"><i id="e91" style="width:0;height:200px"></i><i id="e92" style="width:200px;height:0"></i></div>
+<div id="e93" class="s" style="perspective:100px"><i id="e94" style="width:10px;height:0;transform:translate(300px,300px)"></i></div>
+<div id="e95" class="s"><i id="e96" style="transform-style:preserve-3d;transform:translateZ(0)"><i id="e97" style="width:0;height:10px;transform:translate(300px,300px)"></i></i></div>
+<div id="e98" class="s"><i id="e99" style="transform-style:preserve-3d;transform:translate(300px,300px);width:0;height:0"><i id="e100" style="width:10px;height:10px;margin-left:-80px;transform:translateZ(0)"></i></i></div>

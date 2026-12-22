@@ -49,8 +49,8 @@ const void * glay__fragment_attachment(const GLAY_Fragment * fragment);
    scrollable overflow (CSS Overflow 3, 2.2), in the parent's logical axes: a scroll container's border box (what
    overflows it is inside its scrolling area), any other fragment's own overflow rectangle (its border box and what its
    content adds, cut at its overflow clip edge where it clips), under the child's transform and the parent's
-   `perspective` (NULL: none), as the smallest rectangle of whole units holding what they map it to. False when the
-   transform puts all of it behind the viewer, where it adds nothing. */
+   `perspective` (NULL: none), as the smallest rectangle of whole units holding what they map it to. False when that has
+   no area, or the transform puts all of it behind the viewer: it adds nothing. */
 bool glay__fragment_contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize parent, const GLAY_FragmentTransform * perspective, GLAY_LogicalRect * out, bool * clamped);
 

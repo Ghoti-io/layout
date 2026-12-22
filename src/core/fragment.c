@@ -680,6 +680,10 @@ void glay__logical_rect_union(GLAY_LogicalRect * acc, const GLAY_LogicalRect * r
   acc->size.block_size = glay_unit_sub(be, bs, clamped);
 }
 
+static bool no_area(GLAY_Unit a, GLAY_Unit b) {
+  return glay_unit_cmp(a, glay_unit_zero()) <= 0 || glay_unit_cmp(b, glay_unit_zero()) <= 0;
+}
+
 /* The physical size of a rectangle of logical size `s` in `flow`. */
 static void physical_size(const GMARK_CSS_Flow * flow, GLAY_LogicalSize s, GLAY_Unit * w, GLAY_Unit * h) {
   bool horizontal = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
@@ -820,6 +824,25 @@ static bool project(const double m[16], double x0, double y0, double x1, double 
   return n > 0;
 }
 
+/* project() of what adds to a scrollable overflow: a rectangle of no area, whether it had none or the transform took it,
+   adds nothing (CSS Overflow 3, 2.2). Under 2^-20 px is none: to_unit() absorbs as much. */
+static bool project_area(const double m[16], double x0, double y0, double x1, double y1, Bounds * all) {
+  Bounds here, *const b = &here;
+  memset(b, 0, sizeof *b);
+  if (!project(m, x0, y0, x1, y1, b) || b->x1 - b->x0 < 1.0 / 1048576.0 || b->y1 - b->y0 < 1.0 / 1048576.0) {
+    return false;
+  }
+  if (!all->any) {
+    *all = *b;
+    return true;
+  }
+  all->x0 = b->x0 < all->x0 ? b->x0 : all->x0;
+  all->x1 = b->x1 > all->x1 ? b->x1 : all->x1;
+  all->y0 = b->y0 < all->y0 ? b->y0 : all->y0;
+  all->y1 = b->y1 > all->y1 ? b->y1 : all->y1;
+  return true;
+}
+
 /* The smallest rectangle of whole units around `b` (which holds something). */
 static GLAY_PhysicalRect bounds_rect(const Bounds * b, bool * clamped) {
   GLAY_PhysicalRect p;
@@ -831,13 +854,13 @@ static GLAY_PhysicalRect bounds_rect(const Bounds * b, bool * clamped) {
 }
 
 /* `*p` (units, in the coordinates `m` maps from) replaced by the smallest rectangle of whole units holding what `m` maps
-   it to (project()); false when all of it is at or behind the viewer. */
-static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool * clamped) {
+   it to (project()); false when all of it is at or behind the viewer, or where it has to have an `area` and has none. */
+static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool area, bool * clamped) {
   double x0 = glay_unit_to_raw(p->x) / 64.0, y0 = glay_unit_to_raw(p->y) / 64.0;
   double x1 = x0 + glay_unit_to_raw(p->width) / 64.0, y1 = y0 + glay_unit_to_raw(p->height) / 64.0;
   Bounds b;
   memset(&b, 0, sizeof b);
-  if (!project(m, x0, y0, x1, y1, &b)) {
+  if (!(area ? project_area : project)(m, x0, y0, x1, y1, &b)) {
     return false;
   }
   *p = bounds_rect(&b, clamped);
@@ -899,7 +922,7 @@ static void project_logical(const GLAY_Fragment * f, const GLAY_LogicalRect * r,
   (void)glay_logical_to_physical(&f->flow, w, h, r, &p, clamped);
   x0 = glay_unit_to_raw(p.x) / 64.0;
   y0 = glay_unit_to_raw(p.y) / 64.0;
-  (void)project(m, x0, y0, x0 + glay_unit_to_raw(p.width) / 64.0, y0 + glay_unit_to_raw(p.height) / 64.0, b);
+  (void)project_area(m, x0, y0, x0 + glay_unit_to_raw(p.width) / 64.0, y0 + glay_unit_to_raw(p.height) / 64.0, b);
 }
 
 /* What a fragment that flattens its content adds, in its own coordinates: a scroll container's border box, else its
@@ -967,7 +990,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
       memset(&pr, 0, sizeof pr);
       (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
       double x0 = glay_unit_to_raw(pr.x) / 64.0, y0 = glay_unit_to_raw(pr.y) / 64.0;
-      (void)project(b, x0, y0, x0 + glay_unit_to_raw(pr.width) / 64.0, y0 + glay_unit_to_raw(pr.height) / 64.0, acc);
+      (void)project_area(b, x0, y0, x0 + glay_unit_to_raw(pr.width) / 64.0, y0 + glay_unit_to_raw(pr.height) / 64.0, acc);
     }
     return;
   }
@@ -1084,7 +1107,7 @@ static bool bounds_logical(const Bounds * acc, const GMARK_CSS_Flow * flow, GLAY
 
 /* What `child` at `at` adds to the overflow of a parent of flow `flow` and size `parent` that gives it `perspective`, of
    the `extent` it is asked for; `in_context` says the parent's used transform-style is preserve-3d, so a preserve-3d
-   child extends the parent's 3D rendering context. */
+   child extends the parent's 3D rendering context. False where it adds nothing, as an overflow of no area does. */
 static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, const GMARK_CSS_Flow * flow, GLAY_LogicalSize parent,
     const GLAY_FragmentTransform * perspective, Extent extent, GLAY_LogicalRect * out, bool * clamped) {
   GLAY_LogicalRect box, own;
@@ -1123,13 +1146,16 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
       memcpy(t, pt, sizeof t);
     }
     multiply(m, t, child->transform.m);
-    if (!map_rect(m, &p, clamped)) {
+    if (!map_rect(m, &p, extent == EXTENT_OVERFLOW, clamped)) {
       return false;
     }
   }
   else {
     p.x = glay_unit_add(p.x, origin.x, clamped);
     p.y = glay_unit_add(p.y, origin.y, clamped);
+    if (extent == EXTENT_OVERFLOW && no_area(p.width, p.height)) {
+      return false;
+    }
   }
   *out = to_logical(flow, pw, ph, &p, clamped);
   return true;
@@ -1340,7 +1366,9 @@ void glay__fragment_builder_set_child_block_offset(GLAY_FragmentBuilder * builde
    adds nothing, its own scrollable overflow included (CSS Overflow 3, 3.3: the border boxes of the boxes it is the
    containing block of that are "positioned not wholly within its unreachable scrollable overflow region", and the
    scrollable overflow rectangles "of all of the above boxes"). A line counts whatever (unreachable()), with what is on
-   it, which is in its scrollable overflow rectangle; an anonymous box is a box like any other. */
+   it, which is in its scrollable overflow rectangle; an anonymous box is a box like any other. A child whose scrollable
+   overflow rectangle has no area adds nothing; one whose border box has none but which holds something that has adds the
+   rectangle that holds both, as in both pinned browsers. */
 static void children_overflow(const Child * children, size_t count, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize size, const GLAY_FragmentTransform * perspective, bool preserve_3d, const GLAY_LogicalOffset * origin,
     const GLAY_LogicalOffset * end, GLAY_LogicalRect * acc, bool * clamped, bool * oom) {
