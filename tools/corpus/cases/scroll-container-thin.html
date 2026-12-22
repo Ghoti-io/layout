@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-container-thin</title>
+<meta name="spec" content="css-overflow-3 #scrollbar-layout">
+<meta name="assert" content="A scroll container that is less tall or wide than its own scrollbar has the size its style gives it all the same: the scrollbar takes room from the content box, which is not below zero.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.l{height:80px}
+</style>
+<div class=l><div id=k1 style="overflow:scroll;height:5px;">X</div></div>
+<div class=l><div id=k2 style="overflow:scroll;height:5px;float:left">X</div></div>
+<div class=l><div id=k3 style="overflow:scroll;height:5px;position:absolute">X</div></div>
+<div class=l><div id=k4 style="overflow:scroll;height:5px;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k5 style="overflow:scroll;height:5px;flex:none">X</div></div>
+<div class=l><div id=k6 style="overflow:scroll;height:5px;padding:4px;">X</div></div>
+<div class=l><div id=k7 style="overflow:scroll;height:5px;padding:4px;float:left">X</div></div>
+<div class=l><div id=k8 style="overflow:scroll;height:5px;padding:4px;position:absolute">X</div></div>
+<div class=l><div id=k9 style="overflow:scroll;height:5px;padding:4px;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k10 style="overflow:scroll;height:5px;padding:4px;flex:none">X</div></div>
+<div class=l><div id=k11 style="overflow:scroll;height:5px;border:2px solid;">X</div></div>
+<div class=l><div id=k12 style="overflow:scroll;height:5px;border:2px solid;float:left">X</div></div>
+<div class=l><div id=k13 style="overflow:scroll;height:5px;border:2px solid;position:absolute">X</div></div>
+<div class=l><div id=k14 style="overflow:scroll;height:5px;border:2px solid;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k15 style="overflow:scroll;height:5px;border:2px solid;flex:none">X</div></div>
+<div class=l><div id=k16 style="overflow:scroll;height:5px;box-sizing:border-box;">X</div></div>
+<div class=l><div id=k17 style="overflow:scroll;height:5px;box-sizing:border-box;float:left">X</div></div>
+<div class=l><div id=k18 style="overflow:scroll;height:5px;box-sizing:border-box;position:absolute">X</div></div>
+<div class=l><div id=k19 style="overflow:scroll;height:5px;box-sizing:border-box;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k20 style="overflow:scroll;height:5px;box-sizing:border-box;flex:none">X</div></div>
+<div class=l><div id=k21 style="overflow:scroll;height:5px;padding:4px;box-sizing:border-box;">X</div></div>
+<div class=l><div id=k22 style="overflow:scroll;height:5px;padding:4px;box-sizing:border-box;float:left">X</div></div>
+<div class=l><div id=k23 style="overflow:scroll;height:5px;padding:4px;box-sizing:border-box;position:absolute">X</div></div>
+<div class=l><div id=k24 style="overflow:scroll;height:5px;padding:4px;box-sizing:border-box;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k25 style="overflow:scroll;height:5px;padding:4px;box-sizing:border-box;flex:none">X</div></div>
+<div class=l><div id=k26 style="overflow:scroll;height:0;">X</div></div>
+<div class=l><div id=k27 style="overflow:scroll;height:0;float:left">X</div></div>
+<div class=l><div id=k28 style="overflow:scroll;height:0;position:absolute">X</div></div>
+<div class=l><div id=k29 style="overflow:scroll;height:0;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k30 style="overflow:scroll;height:0;flex:none">X</div></div>
+<div class=l><div id=k31 style="overflow:scroll;width:5px;height:50px;">X</div></div>
+<div class=l><div id=k32 style="overflow:scroll;width:5px;height:50px;float:left">X</div></div>
+<div class=l><div id=k33 style="overflow:scroll;width:5px;height:50px;position:absolute">X</div></div>
+<div class=l><div id=k34 style="overflow:scroll;width:5px;height:50px;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k35 style="overflow:scroll;width:5px;height:50px;flex:none">X</div></div>
+<div class=l><div id=k36 style="overflow:scroll;width:5px;height:50px;padding:4px;">X</div></div>
+<div class=l><div id=k37 style="overflow:scroll;width:5px;height:50px;padding:4px;float:left">X</div></div>
+<div class=l><div id=k38 style="overflow:scroll;width:5px;height:50px;padding:4px;position:absolute">X</div></div>
+<div class=l><div id=k39 style="overflow:scroll;width:5px;height:50px;padding:4px;display:inline-block">X</div></div>
+<div class=l style=display:flex;align-items:start><div id=k40 style="overflow:scroll;width:5px;height:50px;padding:4px;flex:none">X</div></div>
+<div class=l><div id=k41 style="overflow:scroll;width:5px;height:50px;box-sizing:border-box;">X</div></div>
+<div class=l><div id=k42 style="overflow:scroll;width:5px;height:50px;box-sizing:border-box;float:left">X</div></div>
+<div class=l><div id=k43 style="overflow:scroll;width:5px;height:50px;box-sizing:border-box;position:absolute">X</div></div>
+<div class=l><div id=k44 style="overflow:scroll;width:5px;height:50px;box-sizing:border-box;display:inline-block">X</div></div>

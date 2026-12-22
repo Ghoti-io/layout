@@ -4102,7 +4102,8 @@ takes none (the box stays a scroll container). A box that reads it says so in
 its dependency report. The scrollbar that scrolls the block axis sits in a
 gutter at the inline-end edge, and the one that scrolls the inline axis at the
 block-end edge, in horizontal-tb. A gutter sits between the border and the padding and comes
-out of the content box, never out of a specified size. `scroll` shows its
+out of the content box, never out of a specified size, which a scrollbar thicker
+than the box does not enlarge. `scroll` shows its
 scrollbar always; `auto` shows it once the box's scrollable overflow passes
 its scrollport's end in that axis: the box is laid out, and laid out again
 with the scrollbar when it does, which can make the other axis overflow in

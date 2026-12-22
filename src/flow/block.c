@@ -964,6 +964,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        their percentage basis and their room, where those are this box's content box. */
     GLAY_Unit full = l->content_block.value;
     GLAY_Size * sizes[3] = {&l->content_block, &l->child_percent_block, &l->child_available_block};
+    /* A box less tall than its scrollbar is no taller for it. */
+    l->gutter_over = glay_unit_max_of(glay_unit_sub(l->gutter_block, full, &l->clamped), glay_unit_zero());
     for (int i = 0; i < 3; i++) {
       if (sizes[i]->kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(sizes[i]->value, full) == 0) {
         sizes[i]->value = glay_unit_max_of(glay_unit_sub(full, l->gutter_block, &l->clamped), glay_unit_zero());
@@ -1397,7 +1399,7 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
   GLAY_Unit block_size, v;
   GLAY_Result r;
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    block_size = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
+    block_size = glay_unit_add(l->content_block.value, glay_unit_sub(l->gutter_block, l->gutter_over, &l->clamped), &l->clamped);
     if (l->ratio_floor) {
       /* CSS Sizing 4, 5.3: never below its content, which its max caps. */
       GLAY_Unit floor = l->has_max ? glay_unit_min_of(content, l->max_block) : content;

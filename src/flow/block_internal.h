@@ -295,6 +295,7 @@ typedef struct BlockLocal {
   GLAY_Edges gutter;
   GLAY_Unit margin_basis; /* what percentages in the box's own padding are of, and in its margins */
   GLAY_Unit gutter_block; /* the block-axis gutters together: in the content box's block size, not the scrollport's */
+  GLAY_Unit gutter_over;  /* how much of that is more than the box's definite content block size */
   /* The in-flow content's margin boxes' inline-end and block-end edges, in the box's coordinates: a scroll container's
      scrollable overflow reaches its end padding past them (CSS Overflow 3, 2.2). */
   bool has_inflow;
