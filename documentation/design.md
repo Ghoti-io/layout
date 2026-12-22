@@ -6056,7 +6056,8 @@ tables made at random (`rows.txt`, `rows_vertical.txt`). Both browsers:
   group, and works on the table. `calc(20% + 0px)` is 20%.
 - **A table is never shorter than its rows**, whatever its `height` and
   `max-height`; `aspect-ratio` gives it a least height.
-- **A table with no columns** has no spacing.
+- **A table with no columns** has no spacing in its own size, and its rows are as wide as
+  its content box.
 - **A row group with no rows** lies where the next row begins.
 - **A floated child is content** and an absolutely positioned one is not, when it is
   asked whether a cell is empty (`empty-cells`, and the rows a table's own height is
@@ -6081,6 +6082,10 @@ Where they disagree, the text, or Chromium where it says nothing:
 - `position: relative` moves a cell, a row and a row group, and no column;
 - a cell's block offset as a percentage is of its row's `height` (Chromium; Firefox takes
   the row group's);
+- rows of a table with no columns lie one at the other, but share its height less the
+  spacing they would have (Chromium, and the web-platform-tests; Firefox places them with
+  the spacing);
+- a row group with no rows has no height, though the table has one (Firefox);
 - a column in which no cell begins is where the first cell of the table is, with no
   width (Chromium).
 

@@ -600,7 +600,7 @@ static GLAY_Result place_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_Allocator * a = l->allocator;
   const GLAY_Unit spacing = grid->columns ? l->columns.row_spacing : glay_unit_zero();
   const GLAY_TableHeightInput in = {.grid = grid, .cells = l->cells, .rows = l->row_heights, .groups = l->groups,
-      .group_count = l->columns.boxes.group_count, .spacing = spacing, .max_steps = glay_step_limits(step)->max_table_steps};
+      .group_count = l->columns.boxes.group_count, .spacing = l->columns.row_spacing, .max_steps = glay_step_limits(step)->max_table_steps};
   GLAY_Unit * heights;
   GLAY_Unit natural = glay_unit_zero();
   GLAY_Result r;
@@ -656,8 +656,17 @@ static GLAY_Unit content_start(GridLocal * l) {
   return glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
 }
 
+/* The rows of a table without columns lie one at the other, though their spacing is not theirs to share (Chromium). */
 static GLAY_Unit row_spacing(const GridLocal * l) {
   return l->columns.grid.columns ? l->columns.row_spacing : glay_unit_zero();
+}
+
+/* Where every row lies in the inline axis: over the columns, and over the content box where there are none. */
+static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width) {
+  whole(l->columns.tracks, l->columns.grid.columns, l->columns.spacing, content_start(l), from, width);
+  if (!l->columns.grid.columns) {
+    *width = l->content;
+  }
 }
 
 static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell) {
@@ -836,7 +845,7 @@ static GLAY_Result make_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   GLAY_Unit from, width;
   Part p = {0};
   GLAY_Result r;
-  whole(l->columns.tracks, grid->columns, l->columns.spacing, content_start(l), &from, &width);
+  row_extent(l, &from, &width);
   r = part_begin(l, box, lies(from, l->tracks[y].start, width, l->tracks[y].size), &p, error);
   offsets_of(l, &p, width, &l->row_heights[y]);
   for (uint32_t i = grid->first_cell[y]; r == GLAY_OK && i < grid->first_cell[y + 1]; i++) {
@@ -871,7 +880,7 @@ static GLAY_Result make_group(const GLAY_FlowProps * props, GLAY_ModeStep * step
   Part p = {0};
   GLAY_Result r = GLAY_OK;
   if (box) {
-    whole(l->columns.tracks, slots->columns, l->columns.spacing, content_start(l), &from, &width);
+    row_extent(l, &from, &width);
     if (count) {
       glay__table_extent(l->tracks, first, count, row_spacing(l), &start, &height);
     }
