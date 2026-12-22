@@ -1459,8 +1459,8 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
 // ---- cost and failure ----
 
 size_t cost(const std::string & body, int32_t high, GLAY_FragmentationKind kind = GLAY_FRAGMENTATION_COLUMN, size_t * pieces = nullptr) {
+  Counter c; // before the boxes, which keep what they were laid out with
   Flow f(body);
-  Counter c;
   Rooms in = high_of(high);
   in.kind = kind;
   in.allocator = &c.a;

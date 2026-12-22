@@ -26,6 +26,7 @@
 // After every edit the whole fragment tree of the context that was told of it equals
 // that of a new context. It is seen to fail: an edit not reported leaves the two apart.
 
+#include "../recycler.h"
 #include "../test_helpers.h"
 
 extern "C" {
@@ -382,7 +383,7 @@ TEST(Incremental, EqualsScratchOverPositionedBoxesAnchorsAndWhatACallerRemembers
   size_t compared = 0, hits = 0, scrolls = 0, records = 0, remembered = 0, options = 0;
   for (int seq = 0; seq < 40; seq++) {
     Placed live, shadow;
-    Context inc(live.page);
+    RecycledContext inc(live.page);
     const std::map<const void *, int> names = named(live.page), shadow_names = named(shadow.page);
     GLAY_Environment env = viewport(800, 600, 1);
     env.view = &live.source;
@@ -491,7 +492,7 @@ TEST(Incremental, AChangeThatReachesDescendants) {
              "display:-webkit-box", "display:-webkit-inline-box;-webkit-box-orient:vertical"}) {
       g_measure.clear();
       Page live(k.body, "body{font:10px/10px Ahem}"), shadow(k.body, "body{font:10px/10px Ahem}");
-      Context cx(live);
+      RecycledContext cx(live);
       GLAY_Environment env = viewport(800, 600, 1);
       std::map<const void *, int> none;
       flatten(cx.c, env, none);
@@ -519,7 +520,7 @@ TEST(Incremental, AStretchHeightReadsItsContainingBlocksEdges) {
   for (const char * sel : {"#a", "#b", "#c"}) {
     g_measure.clear();
     Page live(body, sheet), shadow(body, sheet);
-    Context cx(live);
+    RecycledContext cx(live);
     GLAY_Environment env = viewport(800, 600, 1);
     std::map<const void *, int> none;
     std::vector<double> last = flatten(cx.c, env, none);
@@ -551,7 +552,7 @@ TEST(Incremental, ALegacyBoxAndItsItemsRestyled) {
   for (const auto & k : edits) {
     g_measure.clear();
     Page live(body, sheet), shadow(body, sheet);
-    Context cx(live);
+    RecycledContext cx(live);
     GLAY_Environment env = viewport(800, 600, 1);
     std::map<const void *, int> none;
     flatten(cx.c, env, none);
@@ -597,7 +598,7 @@ void ClassesEqualScratch(const char * body, const std::string & sheet, const std
   const GLAY_DocumentMode mode = quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS;
   for (int seq = 0; seq < sequences; seq++) {
     Page live(body, sheet, quirks), shadow(body, sheet, quirks);
-    Context inc(live, false, mode);
+    RecycledContext inc(live, false, mode);
     const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
     GLAY_Environment env = viewport(800, 600, 1);
     std::string said;

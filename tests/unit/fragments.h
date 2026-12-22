@@ -24,6 +24,7 @@
 #ifndef GHOTI_IO_LAYOUT_TESTS_FRAGMENTS_H
 #define GHOTI_IO_LAYOUT_TESTS_FRAGMENTS_H
 
+#include "../recycler.h"
 #include "../test_helpers.h"
 
 #include "../../src/flow/break_internal.h"
@@ -87,7 +88,7 @@ struct Flow {
   GLAY_LayoutResult * whole = nullptr;
   const GLAY_Box * root = nullptr;
   explicit Flow(const std::string & body, const std::string & sheet = "", const std::string & style = "", const GLAY_Allocator * allocator = nullptr)
-      : p("<div id=t style=\"" + style + "\">" + body + "</div>", std::string(kSheet) + sheet), cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, allocator) {
+      : p("<div id=t style=\"" + style + "\">" + body + "</div>", std::string(kSheet) + sheet), cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, allocator ? allocator : recycled()) {
     refresh();
   }
   // Lay the page out, and find the box again: a change may have made the boxes anew.
@@ -169,6 +170,7 @@ inline GLAY_ConstraintSpace space_of(int32_t wide) {
 
 inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
   static const GLAY_Environment env = viewport();
+  const GLAY_Allocator * const allocator = in.allocator ? in.allocator : recycled();
   Broken out;
   GLAY_Limits asked{}, limits{};
   asked.max_fragmentainers = in.most;
@@ -182,7 +184,7 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
     out.result = in.kind == GLAY_FRAGMENTATION_NONE ? GLAY_OK
         : glay__fragmentainer_enter(&s, in.kind, glay_unit_from_raw(in.high(i), nullptr), in.enclosing, i, from, &limits, &e);
     if (out.result == GLAY_OK) {
-      out.result = from ? glay_resume(f.root, &s, from, &limits, in.allocator, &r, &e) : glay_layout(f.root, &s, &limits, in.allocator, &r, &e);
+      out.result = from ? glay_resume(f.root, &s, from, &limits, allocator, &r, &e) : glay_layout(f.root, &s, &limits, allocator, &r, &e);
     }
     if (out.result != GLAY_OK) {
       out.field = e.field ? e.field : e.message ? e.message : "";
@@ -193,7 +195,7 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
       GLAY_LayoutResult * first = r;
       s.stop_at = better;
       r = nullptr;
-      out.result = from ? glay_resume(f.root, &s, from, &limits, in.allocator, &r, &e) : glay_layout(f.root, &s, &limits, in.allocator, &r, &e);
+      out.result = from ? glay_resume(f.root, &s, from, &limits, allocator, &r, &e) : glay_layout(f.root, &s, &limits, allocator, &r, &e);
       glay_layout_result_unref(first);
       if (out.result != GLAY_OK) {
         out.field = e.field ? e.field : e.message ? e.message : "";

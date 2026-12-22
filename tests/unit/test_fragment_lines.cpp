@@ -22,8 +22,6 @@
 
 #include "fragments.h"
 
-#include <cstring>
-
 #include <ghoti.io/layout-inline/layout.h>
 
 #include <random>
@@ -324,6 +322,7 @@ TEST(FragmentLines, RandomTextIsTheSameInOneFragmentainerAndInPieces) {
     const int lead = rng() % 3 ? 0 : 1 + rng() % 90;
     const std::string body = (lead ? "<div class=m style=\"height:" + std::to_string(lead) + "px\"></div>" : "") + "<div id=a style=\"" + p.style +
         "\">" + p.body + "</div>";
+    Counter c; // before the boxes, which keep what they were laid out with
     Flow f(body, first ? "#a::first-line{font-size:32px}" : "");
     const std::vector<Line> whole = lines_of(laid(f, none)), one = lines_of(laid(f, high_of(100000 * 64)));
     ASSERT_EQ(whole.size(), one.size()) << seed << " " << body;
@@ -344,7 +343,6 @@ TEST(FragmentLines, RandomTextIsTheSameInOneFragmentainerAndInPieces) {
       ASSERT_EQ(parts.size(), whole.size()) << seed << " " << room << " " << body;
       {
         // With an allocator that is not the context's nothing is kept from one fragment to the next, and all is the same.
-        Counter c;
         Rooms in = high_of(room * 64);
         in.allocator = &c.a;
         in.wide = 101 * 64; // no width that is kept
@@ -421,55 +419,6 @@ TEST(FragmentLines, WhatIsAfterTheBreakIsLaidFromTheTextAsItIs) {
   EXPECT_EQ(text_of(laid(f, high_of(40 * 64))), "aaaa,bbbb | cccc,dddd | eeee,ffff | gggg");
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | ffff,gggg");
 }
-
-// Hands a freed block back for the next of its size, so that boxes made again are where the old ones were.
-struct Recycler {
-  std::map<size_t, std::vector<void *>> idle;
-  std::map<void *, size_t> sizes;
-  GLAY_Allocator a{};
-  Recycler() {
-    a.ctx = this;
-    a.malloc_fn = [](void * c, size_t n) { return static_cast<Recycler *>(c)->take(n); };
-    a.calloc_fn = [](void * c, size_t n, size_t m) -> void * {
-      return m && n > SIZE_MAX / m ? nullptr : std::memset(static_cast<Recycler *>(c)->take(n * m), 0, n * m);
-    };
-    a.realloc_fn = [](void * c, void * p, size_t n) -> void * {
-      Recycler * r = static_cast<Recycler *>(c);
-      void * q = r->take(n);
-      if (p) {
-        std::memcpy(q, p, std::min(n, r->sizes.at(p)));
-        r->give(p);
-      }
-      return q;
-    };
-    a.free_fn = [](void * c, void * p) { static_cast<Recycler *>(c)->give(p); };
-  }
-  ~Recycler() {
-    for (const auto & s : sizes) {
-      std::free(s.first);
-    }
-  }
-  void * take(size_t n) {
-    n = n ? n : 1;
-    std::vector<void *> & of = idle[n];
-    if (!of.empty()) {
-      void * p = of.back();
-      of.pop_back();
-      return p;
-    }
-    void * p = std::malloc(n);
-    if (!p) {
-      std::abort();
-    }
-    sizes[p] = n;
-    return p;
-  }
-  void give(void * p) {
-    if (p) {
-      idle[sizes.at(p)].push_back(p);
-    }
-  }
-};
 
 // The box of `node` among those under `from`.
 const GLAY_Box * box_of(const GLAY_Box * from, const void * node) {
