@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>absolute-align-baseline-orthogonal</title>
 <meta name="spec" content="css-align-3 §baseline-values; §align-abspos">
-<meta name="assert" content="The fallback alignment of baseline values of an absolutely positioned box is self-start and self-end: the box's own edges.">
+<meta name="assert" content="The fallback alignment of baseline values of an absolutely positioned box is the containing block's start and end, not the box's own, as both pinned browsers have it.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }

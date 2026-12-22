@@ -5642,8 +5642,10 @@ container's: "recalculate its cross size using the flex line's cross size
 
 **Baseline fallback follows the specification.** CSS Box Alignment 3 gives
 `baseline` self-alignment the fallback `safe self-start`, and `last baseline`
-`safe self-end`. For an absolutely positioned box in an orthogonal writing mode,
-both browsers use the container's `start` and `end`; layout does not.
+`safe self-end`. For an absolutely positioned box both pinned browsers use the
+container's `start` and `end`, and so does layout, in every container (web-platform-tests'
+css-align/abspos ask for it): safe against its inset-modified containing block,
+and unsafe at the static position.
 
 **Subgrid extends the contract of §3.** A subgrid takes its parent's tracks
 (sizes, gaps, line names and areas) in its constraint space: an immutable,

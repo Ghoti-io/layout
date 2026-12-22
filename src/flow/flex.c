@@ -1772,10 +1772,17 @@ void glay__flex_static_align(const GLAY_FlexInput * in, const GLAY_Box * child, 
   flex_justify(&f, in);
   it.box = child;
   item_cross_align(&f, in, &it, style, parent);
+  if (it.cbase) {
+    /* An absolutely positioned box is in no baseline-sharing group: the container's `start` or `end` (not the box's own, which
+       CSS Box Alignment 3's `self-start` and `self-end` are), as both pinned browsers have it (alignment(), absolute.c). */
+    const GLAY_FlexAlign fallback = {it.cbase == 1 ? GLAY_AK_START : GLAY_AK_END, GLAY_ALIGN_DEFAULT};
+    const GLAY_AlignAxis axis = {f.wrap_reverse, 0, false};
+    it.calign = glay__align_where(&fallback, &axis, &it.csafe);
+  }
   /* A sole item: `space-between` is flex-start, the other distributions a safe center (8.2). */
   where = f.jwhere;
   /* `justify-content` is taken unsafe here, the distributions' safe fallback included (both pinned browsers). */
-  *safe = it.csafe && !it.cbase; /* a baseline value's own safe fallback is a box that fits */
+  *safe = it.csafe;
   if (f.jdist != GLAY_AK_NORMAL) {
     where = f.jdist == GLAY_AK_BETWEEN ? GLAY_AT_START : GLAY_AT_CENTER;
   }

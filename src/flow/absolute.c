@@ -286,6 +286,7 @@ typedef struct Align {
   Side side;
   GLAY_AlignSafety safety;
   bool stretch;
+  bool baseline; /* from a baseline value */
 } Align;
 
 /* A box's geometry in its containing block, per physical axis. */
@@ -322,6 +323,31 @@ static GLAY_Unit margin_box_room(const Geometry * g, int a, bool * clamped) {
 
 /* The box's `justify-self` or `align-self` on axis `a`, as a side of the axis, read in `flow`'s terms; `auto` takes
    `items`' `justify-items` or `align-items`, `normal` where there is none. */
+/* Whether `v` is a baseline value: 1 for `baseline` and `first baseline`, 2 for `last baseline`, 0 for any other. */
+static int baseline_value(const GMARK_CSS_Value * v) {
+  size_t n = v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : (v ? 1 : 0);
+  bool last = false, baseline = false;
+  for (size_t i = 0; i < n; i++) {
+    const GMARK_CSS_Value * k = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    last = last || glay__is_keyword(k, "last");
+    baseline = baseline || glay__is_keyword(k, "baseline");
+  }
+  return !baseline ? 0 : last ? 2 : 1;
+}
+
+/* One value of a self-alignment property, read as glay__alignment_value() reads it, except that an absolutely positioned
+   box's baseline values fall back to the container's `start` and `end`, not to the box's own (`self-start`, `self-end`: CSS Box
+   Alignment 3, "baseline-values"), as in both pinned browsers and web-platform-tests' css-align/abspos. */
+static void self_value(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * flow, const GMARK_CSS_Flow * own, bool block,
+    GLAY_AlignPosition * position, Align * out, bool * automatic) {
+  const int baseline = baseline_value(v);
+  glay__alignment_value(v, flow, own, block, position, &out->safety, &out->stretch, automatic);
+  if (baseline) {
+    *position = baseline == 1 ? GLAY_ALIGN_START : GLAY_ALIGN_END;
+    out->baseline = true;
+  }
+}
+
 static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const GMARK_CSS_Flow * flow, int justify_axis,
     const GMARK_CSS_Computed_Style * items, bool items_justify_only, int a) {
   bool block = a != inline_axis(flow), automatic = false;
@@ -329,12 +355,12 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
      its static position, the grid's. */
   bool justify = a == justify_axis;
   GLAY_AlignPosition position = GLAY_ALIGN_NORMAL;
-  Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
-  glay__alignment_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow,
-      block, &position, &out.safety, &out.stretch, &automatic);
+  Align out = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false};
+  self_value(gmark_css_computed_root(g->style, justify ? props->justify_self : props->align_self), flow, &g->flow, block,
+      &position, &out, &automatic);
   if (automatic && items && (justify || !items_justify_only)) {
-    glay__alignment_value(gmark_css_computed_root(items, justify ? props->justify_items : props->align_items), flow, &g->flow,
-        block, &position, &out.safety, &out.stretch, &automatic);
+    self_value(gmark_css_computed_root(items, justify ? props->justify_items : props->align_items), flow, &g->flow, block,
+        &position, &out, &automatic);
   }
   if (position == GLAY_ALIGN_CENTER) {
     out.side = SIDE_CENTER;
@@ -728,12 +754,12 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
       }
       else {
-        static const Align unaligned = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false};
+        static const Align unaligned = {SIDE_NORMAL, GLAY_ALIGN_DEFAULT, false, false};
         Align st = static_unaligned(e->box, grid_child) ? unaligned
                                                         : alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
                                                               items_justify_only, a);
         g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
-        g->safe_static[a] = grid_child && st.safety == GLAY_ALIGN_SAFE;
+        g->safe_static[a] = grid_child && st.safety == GLAY_ALIGN_SAFE && !st.baseline; /* (as both pinned browsers) */
         g->static_low[a] = static_low;
         g->static_size[a] = static_size;
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
