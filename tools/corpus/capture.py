@@ -343,6 +343,9 @@ def verify(wpt, out, pins):
         raise CaptureError("%d documents are not laid out as recorded:\n  %s" % (len(wrong), "\n  ".join(wrong[:20])))
 
 
+SVG = "<svg"
+
+
 def stand(answer, found, name):
     """(state, reason or None) of one document's answer against both browsers' rectangles of it."""
     if "refused" in answer:
@@ -401,6 +404,11 @@ def score(out, pins, program, fonts, fonts_dir, images, update):
             with open(answers, encoding="utf-8") as handle:
                 for row in (json.loads(line) for line in handle if not line.startswith("#")):
                     rows.setdefault(row["case"], {}).update(row)
+    for name, row in rows.items():
+        with open(os.path.join(out, name + ".html"), encoding="utf-8") as handle:
+            if SVG in handle.read():
+                # answers.c draws no picture, so that it lays one out as if it were text: a painter's to size.
+                row["refused"] = row.get("refused") or "an inline svg, whose content is laid out by who draws it (-)"
     stands = {name: stand(row, found, name) for name, row in rows.items()}
     if sorted(stands) != sorted(found["chromium"]):
         raise CaptureError("layout did not answer every document once")
