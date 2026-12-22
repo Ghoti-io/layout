@@ -210,7 +210,7 @@ static GLAY_Result check_request(const GLAY_Box * child, GLAY_Op op, const GLAY_
     return GLAY_ERR_INTERNAL;
   }
   /* glay_step_measure() and glay_step_layout() pass no token, so only a resume can carry one. */
-  if (op == GLAY_OP_RESUME && (!token || glay_break_token_box(token) != child)) {
+  if (op == GLAY_OP_RESUME && (!token || !glay__break_token_of(token, child))) {
     *why = "A mode asked to resume without the child's own break token";
     return GLAY_ERR_INTERNAL;
   }
@@ -364,7 +364,7 @@ static GLAY_Result start(const GLAY_Box * box, GLAY_Op op, const GLAY_Constraint
   if (r != GLAY_OK) {
     return r;
   }
-  if (op == GLAY_OP_RESUME && (!token || glay_break_token_box(token) != box)) {
+  if (op == GLAY_OP_RESUME && (!token || !glay__break_token_of(token, box))) {
     fail(error, GLAY_ERR_INVALID, "Resuming needs the box's own break token", "token");
     return GLAY_ERR_INVALID;
   }

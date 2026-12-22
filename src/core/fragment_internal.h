@@ -348,4 +348,8 @@ void glay__fragment_child_origin(const GLAY_Fragment * f, size_t i, double * x, 
 GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, double y, GLAY_FragmentThrough through,
     GLAY_FragmentPlace place, void * ctx, GLAY_Fragment ** out, GLAY_Error * error);
 
+/** Whether `token` was made of `box` as it is now, and no change waits to be shown in the boxes. `box` is read and the token's own box is not, for it may be gone and `box`
+    another at its address. */
+bool glay__break_token_of(const GLAY_BreakToken * token, const GLAY_Box * box);
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

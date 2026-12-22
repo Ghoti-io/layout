@@ -341,6 +341,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     glay__box_mark_block_dependent(box);
   }
   glay__box_cache_drop_up(box);
+  glay__box_renew_up(box);
   return GLAY_OK;
 }
 
@@ -376,6 +377,9 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
   }
   for (size_t i = 0; i < count; i++) {
     uint32_t why = changes[i].reasons;
+    if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
+      glay__box_tree_set_outdated(c->boxes, true);
+    }
     if (why == GLAY_CHANGE_STYLE) {
       c->restyled[c->restyled_count++] = changes[i].node;
     }

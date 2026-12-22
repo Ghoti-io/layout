@@ -192,9 +192,17 @@ what, with the page to go on on), or a box that spans the columns. What a mode
 finds once for all of a box's fragments (a grid's tracks, a table's columns) is
 a record its tokens share. Resuming continues in a new fragmentainer of any
 size; pages, columns and regions are fragmentation contexts of the same
-contract, not special cases. Two tokens that `glay_break_token_equal()` finds
-equal resume alike, which is how a relayout finds the fragmentainer after which
-nothing changed. Block boxes break so far (§16).
+contract, not special cases. A token holds no reference to its box, only its
+address and the **serial** the box had: a 64-bit number given to each box when
+it is made, and again to it and its ancestors when its style changes in place
+(`restyle.c`), and never given twice in the process. Resuming compares both with
+the box it is given, so a token from before a change is refused with
+`GLAY_ERR_INVALID` even where the new box is at the address of the old one; its
+byte would be a place in another text. Between the report of a change and the
+layout that shows it in the boxes, every token of the tree is refused, since a
+box reads its node's text when it is laid out. The token's own box is never read. Two
+tokens that `glay_break_token_equal()` finds equal resume alike, so none from
+before a change of the box is equal to one from after it. Block boxes break so far (§16).
 
 The **break contract** (`break.h`) is what a box tells its parent beside its
 fragment and token: what the point before and after it asks for, its own values

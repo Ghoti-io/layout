@@ -22,6 +22,8 @@
 
 #include "fragments.h"
 
+#include <cstring>
+
 #include <ghoti.io/layout-inline/layout.h>
 
 #include <random>
@@ -420,13 +422,74 @@ TEST(FragmentLines, WhatIsAfterTheBreakIsLaidFromTheTextAsItIs) {
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | ffff,gggg");
 }
 
-// A paragraph left half laid is kept for its next fragment. After a change of its text or its style nothing of that is used. Its token
-// is of boxes that are gone: it is refused, or, where the new ones are at their addresses, goes on in the paragraph as it is now.
+// Hands a freed block back for the next of its size, so that boxes made again are where the old ones were.
+struct Recycler {
+  std::map<size_t, std::vector<void *>> idle;
+  std::map<void *, size_t> sizes;
+  GLAY_Allocator a{};
+  Recycler() {
+    a.ctx = this;
+    a.malloc_fn = [](void * c, size_t n) { return static_cast<Recycler *>(c)->take(n); };
+    a.calloc_fn = [](void * c, size_t n, size_t m) -> void * {
+      return m && n > SIZE_MAX / m ? nullptr : std::memset(static_cast<Recycler *>(c)->take(n * m), 0, n * m);
+    };
+    a.realloc_fn = [](void * c, void * p, size_t n) -> void * {
+      Recycler * r = static_cast<Recycler *>(c);
+      void * q = r->take(n);
+      if (p) {
+        std::memcpy(q, p, std::min(n, r->sizes.at(p)));
+        r->give(p);
+      }
+      return q;
+    };
+    a.free_fn = [](void * c, void * p) { static_cast<Recycler *>(c)->give(p); };
+  }
+  ~Recycler() {
+    for (const auto & s : sizes) {
+      std::free(s.first);
+    }
+  }
+  void * take(size_t n) {
+    n = n ? n : 1;
+    std::vector<void *> & of = idle[n];
+    if (!of.empty()) {
+      void * p = of.back();
+      of.pop_back();
+      return p;
+    }
+    void * p = std::malloc(n);
+    if (!p) {
+      std::abort();
+    }
+    sizes[p] = n;
+    return p;
+  }
+  void give(void * p) {
+    if (p) {
+      idle[sizes.at(p)].push_back(p);
+    }
+  }
+};
+
+// The box of `node` among those under `from`.
+const GLAY_Box * box_of(const GLAY_Box * from, const void * node) {
+  for (const GLAY_Box * b = glay_box_first_child(from); b; b = glay_box_next_sibling(b)) {
+    if (glay_box_node(b) == node) {
+      return b;
+    }
+  }
+  return nullptr;
+}
+
+// A paragraph left half laid is kept for its next fragment. After a change its token is refused, wherever its box is now, and a layout from
+// the start has nothing of what was kept.
 TEST(FragmentLines, NothingIsKeptOverAChange) {
-  Flow f("<div id=a style=\"orphans:1;widows:1\">aaaa bbbb cccc dddd eeee ffff gggg</div>", "#a.u{letter-spacing:5px}");
-  GMARK_Tree_Node * a = f.p.el("#a"), * text = gmark_tree_node_first_child(a);
+  Recycler memory;
+  Flow f("<div id=a style=\"orphans:1;widows:1\">aaaa bbbb cccc dddd eeee ffff gggg</div><div id=b></div>",
+      "#a.u{letter-spacing:5px} #b.v{height:10px}", "", &memory.a);
+  GMARK_Tree_Node * a = f.p.el("#a"), * b = f.p.el("#b"), * text = gmark_tree_node_first_child(a);
+  static const GLAY_Environment env = viewport();
   auto half = [&] {
-    static const GLAY_Environment env = viewport();
     GLAY_Limits limits{};
     EXPECT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
     GLAY_ConstraintSpace s = space_of(100 * 64);
@@ -437,45 +500,79 @@ TEST(FragmentLines, NothingIsKeptOverAChange) {
     EXPECT_NE(glay_fragment_break_token(glay_layout_result_fragment(r)), nullptr);
     return r;
   };
-  auto changed = [&](GMARK_Tree_Node * node, auto kind) {
+  auto told = [&](GMARK_Tree_Node * node, auto kind) {
     f.p.sync();
     GLAY_Change ch{node, kind};
     ASSERT_EQ(glay_context_changed(f.cx.c, &ch, 1, nullptr), GLAY_OK);
+  };
+  auto changed = [&](GMARK_Tree_Node * node, auto kind) {
+    told(node, kind);
     f.refresh();
   };
-  // The next fragment of a paragraph left so, from its token.
-  auto next = [&](GLAY_LayoutResult * before, bool gone = false) {
-    static const GLAY_Environment env = viewport();
-    const GLAY_BreakToken * from = glay_fragment_break_token(glay_layout_result_fragment(before));
+  // The next fragment of `box` from its token, or what is said of that.
+  auto resumed = [&](const GLAY_Box * box, const GLAY_BreakToken * from) -> std::string {
     GLAY_Limits limits{};
     EXPECT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
     GLAY_ConstraintSpace s = space_of(100 * 64);
     s.environment = &env;
-    Broken b;
+    Broken out;
     GLAY_LayoutResult * r = nullptr;
     EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, 1, from, &limits, nullptr), GLAY_OK);
-    const GLAY_Result got = glay_resume(f.root, &s, from, &limits, nullptr, &r, nullptr);
-    EXPECT_TRUE(got == GLAY_OK || (gone && got == GLAY_ERR_INVALID)) << got;
+    const GLAY_Result got = glay_resume(box, &s, from, &limits, nullptr, &r, nullptr);
     if (r) {
-      b.pieces.push_back(r);
+      out.pieces.push_back(r);
     }
+    return got == GLAY_OK ? text_of(out) : got == GLAY_ERR_INVALID ? "refused" : "failed";
+  };
+  auto next = [&](GLAY_LayoutResult * before) {
+    const std::string s = resumed(f.root, glay_fragment_break_token(glay_layout_result_fragment(before)));
     glay_layout_result_unref(before);
-    return got == GLAY_OK ? text_of(b) : "refused";
+    return s;
   };
   EXPECT_EQ(next(half()), "ffff,gggg");
+
+  // Another text, whose boxes are where the old ones were, with a character of two bytes across the byte of the token.
   GLAY_LayoutResult * old = half();
-  const std::string now = "aaaa bbbb cccc dddd eeee hhhh ii jj";
-  ASSERT_EQ(gmark_tree_node_set_data(text, now.data(), now.size()), GMARK_TREE_OK);
+  const GLAY_Box * at = f.root;
+  const std::string now = "aaaa bbbb cccc dddd eeee";
+  const std::string wide = now + "\xC3\xA9" "hhh ii jj";
+  ASSERT_EQ(gmark_tree_node_set_data(text, wide.data(), wide.size()), GMARK_TREE_OK);
+  // Before the boxes are made again they read this text already.
+  told(text, GLAY_CHANGE_TEXT);
+  EXPECT_EQ(resumed(f.root, glay_fragment_break_token(glay_layout_result_fragment(old))), "refused");
+  f.refresh();
+  ASSERT_EQ(f.root, at);
+  EXPECT_EQ(next(old), "refused");
+
+  // The same with a text that could go on at that byte, and then with another style, which its boxes are made again for.
+  old = half();
+  const std::string like = now + " hhhh ii jj";
+  ASSERT_EQ(gmark_tree_node_set_data(text, like.data(), like.size()), GMARK_TREE_OK);
   changed(text, GLAY_CHANGE_TEXT);
-  std::string on = next(old, true);
-  EXPECT_TRUE(on == "hhhh,ii jj" || on == "refused") << on;
+  ASSERT_EQ(f.root, at);
+  EXPECT_EQ(next(old), "refused");
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | hhhh,ii jj");
   old = half();
   ASSERT_EQ(gmark_tree_element_set_attribute(a, nullptr, nullptr, "class", "u", 1), GMARK_TREE_OK);
   changed(a, GLAY_CHANGE_STYLE);
-  on = next(old, true);
-  EXPECT_TRUE(on == "hhhh,ii,jj" || on == "refused") << on;
+  ASSERT_EQ(f.root, at);
+  EXPECT_EQ(next(old), "refused");
   EXPECT_EQ(text_of(laid(f)), "aaaa,bbbb,cccc,dddd,eeee | hhhh,ii,jj"); // 5 letters of 25px
+
+  // A style whose boxes stay: what the changed box is in is another now, and the paragraph beside it is the one it was.
+  old = half();
+  ASSERT_EQ(gmark_tree_element_set_attribute(b, nullptr, nullptr, "class", "v", 1), GMARK_TREE_OK);
+  changed(b, GLAY_CHANGE_STYLE);
+  ASSERT_EQ(f.root, at);
+  const GLAY_BreakToken * whole = glay_fragment_break_token(glay_layout_result_fragment(old));
+  ASSERT_EQ(glay_break_token_child_count(whole), 1u);
+  const GLAY_Box * para = box_of(f.root, a);
+  ASSERT_NE(para, nullptr);
+  EXPECT_EQ(resumed(para, glay_break_token_child(whole, 0)), "hhhh,ii,jj");
+  GLAY_LayoutResult * again = half();
+  EXPECT_FALSE(glay_break_token_equal(whole, glay_fragment_break_token(glay_layout_result_fragment(again))));
+  EXPECT_EQ(next(again), "hhhh,ii,jj");
+  EXPECT_EQ(next(old), "refused");
 }
 
 // Nor is it held for longer: after a change as much memory is in use as with no paragraph left half laid before it.

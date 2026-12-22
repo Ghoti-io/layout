@@ -73,6 +73,16 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
 GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) among the box's measure results, when the tree caches. */
 void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
+/** What `box` is now: a number given to it when it is made and again by glay__box_renew_up(), and never to another box or
+    twice in the process, so that what was found of it before (a break token) can be told from what is found now, though a
+    new box stands at the address of one that is gone. Never zero. */
+uint64_t glay__box_serial(const GLAY_Box * box);
+/** `box` stays in place and what it lays out changes (its style): it and every ancestor get a new serial. */
+void glay__box_renew_up(GLAY_Box * box);
+/** Whether a change was reported that the boxes of the tree do not show yet: a box reads its node's text when it is laid out, so
+    it may lay out other text already with the serial it had. */
+void glay__box_tree_set_outdated(GLAY_BoxTree * tree, bool outdated);
+bool glay__box_outdated(const GLAY_Box * box);
 /* Drop the cached layout and measure results of `box` and of every ancestor. */
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */

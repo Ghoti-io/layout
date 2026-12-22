@@ -30,6 +30,8 @@
 
 #include <ghoti.io/layout/box.h>
 
+#include <ghoti.io/cutil/atomic.h>
+
 #include "box_internal.h"
 
 #include <stddef.h>
@@ -47,6 +49,7 @@ struct GLAY_Box {
   const void * node;
   GLAY_Pseudo pseudo;
   bool anonymous;
+  uint64_t serial;            /* glay__box_serial() */
   const GLAY_Mode * mode;
   const void * style;
   uint64_t style_version;
@@ -108,7 +111,14 @@ struct GLAY_BoxTree {
   size_t option_users; /* boxes with `position_tracked` */
   uint64_t passes;     /* glay__box_new_pass() */
   uint64_t mutations;  /* glay__box_epoch() */
+  bool outdated;       /* glay__box_tree_set_outdated() */
 };
+
+/* A number no box of the process had before: 64 bits do not come round. */
+static uint64_t new_serial(void) {
+  static uint64_t last = 0;
+  return gcu_atomic_fetch_add_u64(&last, 1) + 1;
+}
 
 /* Drop every layout result `box` keeps. */
 static void cache_clear_layouts(const GLAY_BoxTree * tree, GLAY_Box * box) {
@@ -248,6 +258,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
   b->node = init->node;
   b->pseudo = init->pseudo;
   b->anonymous = init->anonymous;
+  b->serial = new_serial();
   b->mode = init->mode;
   b->style = init->style;
   b->style_version = init->style_version;
@@ -487,6 +498,24 @@ void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result) 
     b->measured[k] = b->measured[k - 1];
   }
   b->measured[0] = result;
+}
+
+uint64_t glay__box_serial(const GLAY_Box * box) {
+  return box->serial;
+}
+
+void glay__box_tree_set_outdated(GLAY_BoxTree * tree, bool outdated) {
+  tree->outdated = outdated;
+}
+
+bool glay__box_outdated(const GLAY_Box * box) {
+  return box->tree->outdated;
+}
+
+void glay__box_renew_up(GLAY_Box * box) {
+  for (GLAY_Box * b = box; b; b = b->parent) {
+    b->serial = new_serial();
+  }
 }
 
 void glay__box_cache_drop_up(GLAY_Box * box) {

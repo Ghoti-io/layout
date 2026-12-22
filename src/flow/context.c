@@ -5112,6 +5112,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     }
     c->rebuild = false;
   }
+  glay__box_tree_set_outdated(c->boxes, false);
   return GLAY_OK;
 }
 

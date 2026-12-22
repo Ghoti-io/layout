@@ -111,6 +111,8 @@ GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, c
     GLAY_BreakToken ** out, GLAY_Error * error);
 GLAY_API GLAY_BreakToken * glay_break_token_ref(GLAY_BreakToken * token);
 GLAY_API void glay_break_token_unref(GLAY_BreakToken * token);
+/** @brief The box it was made for. The token holds no reference: once the box tree is made again this is an address and no box,
+ * and glay_resume() refuses the token, as it does after a change of the box or of anything below it. */
 GLAY_API const GLAY_Box * glay_break_token_box(const GLAY_BreakToken * token);
 GLAY_API GLAY_Unit glay_break_token_consumed_block_size(const GLAY_BreakToken * token);
 /** @brief The mode's resume state; `*size` receives its length. */
@@ -126,13 +128,13 @@ GLAY_API bool glay_break_token_ended(const GLAY_BreakToken * token);
 GLAY_API GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token);
 /** @brief What a forced break was to break; zeroed for any other cause. */
 GLAY_API GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token);
-/** @brief The box whose `page` value names the page to go on on, or NULL for `auto`. */
+/** @brief The box whose `page` value names the page to go on on, or NULL for `auto`; it lives as long as glay_break_token_box(). */
 GLAY_API const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token);
 /** @brief The mode's shared record, or NULL. It lives as long as the token. */
 GLAY_API const void * glay_break_token_record(const GLAY_BreakToken * token);
 /**
  * @brief Whether resuming from either token gives the same layout: every member the same, the data by its bytes, the
- * boxes and the record by identity, and the children in turn. NULL equals only NULL.
+ * boxes and the record by identity (a box as it was when the token was made), and the children in turn. NULL equals only NULL.
  *
  * It also answers false when there is no memory to compare with: a caller that then lays out again is still right.
  */

@@ -38,6 +38,7 @@
 #include <ghoti.io/layout/geometry.h>
 
 #include "../flow/subgrid.h"
+#include "box_internal.h"
 #include "fragment_internal.h"
 
 #include <ghoti.io/math/basic.h>
@@ -71,7 +72,8 @@ static bool flow_valid(const GMARK_CSS_Flow * flow) {
 struct GLAY_BreakToken {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * allocator;
-  const GLAY_Box * box;
+  const GLAY_Box * box; /* only to compare with: it may be gone */
+  uint64_t serial;      /* its glay__box_serial() when the token was made */
   GLAY_Unit consumed;
   size_t data_size;
   size_t child_count;
@@ -136,6 +138,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   gcu_atomic_size_init(&t->refs, 1);
   t->allocator = allocator;
   t->box = init->box;
+  t->serial = glay__box_serial(init->box);
   t->consumed = init->consumed_block_size;
   t->before = init->before;
   t->finished = init->finished;
@@ -197,6 +200,10 @@ void glay_break_token_unref(GLAY_BreakToken * token) {
   }
 }
 
+bool glay__break_token_of(const GLAY_BreakToken * token, const GLAY_Box * box) {
+  return token->box == box && token->serial == glay__box_serial(box) && !glay__box_outdated(box);
+}
+
 const GLAY_Box * glay_break_token_box(const GLAY_BreakToken * token) {
   return token->box;
 }
@@ -250,7 +257,7 @@ const void * glay_break_token_record(const GLAY_BreakToken * token) {
 
 /* Two tokens, all but their children. */
 static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
-  return a->box == b->box && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before &&
+  return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before &&
       a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
       a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record &&
       a->child_count == b->child_count && a->data_size == b->data_size &&

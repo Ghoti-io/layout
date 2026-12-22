@@ -129,7 +129,14 @@ GLAY_API GLAY_Result glay_layout(const GLAY_Box * box, const GLAY_ConstraintSpac
 GLAY_API GLAY_Result glay_measure(const GLAY_Box * box, const GLAY_ConstraintSpace * space, const GLAY_Limits * limits,
     const GLAY_Allocator * allocator, GLAY_MeasureResult ** out, GLAY_Error * error);
 
-/** @brief Resume `box` from `token` in `space`; as glay_layout(), and `token` must be `box`'s. */
+/**
+ * @brief Resume `box` from `token` in `space`; as glay_layout(), and `token` must be `box`'s.
+ *
+ * A token is of its box as that was when the token was made. After a change of the box or of anything below it (its boxes made
+ * again, or its style changed) the token is refused with ::GLAY_ERR_INVALID, wherever the new box is in memory: the box is
+ * then laid out from its start. So is every token of a context's boxes between glay_context_changed() and the next layout of
+ * the context, unless only the environment changed.
+ */
 GLAY_API GLAY_Result glay_resume(const GLAY_Box * box, const GLAY_ConstraintSpace * space, const GLAY_BreakToken * token,
     const GLAY_Limits * limits, const GLAY_Allocator * allocator, GLAY_LayoutResult ** out, GLAY_Error * error);
 
