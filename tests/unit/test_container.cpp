@@ -117,7 +117,7 @@ TEST(ContainerSize, CqUnitsAreTheSameFactAsTheQuery) {
 // The document computes cq units only in its own styles, so an attribute's is refused: never the viewport's in place of the
 // container's.
 TEST(ContainerSize, AContainerLengthInAMathMLAttributeIsRefused) {
-  Page p("<div id=c><div id=k a=10cqw b='calc(1px + 1cqmin)' d=10vw></div></div>",
+  Page p("<div id=c><div id=k a=10cqw b=1cqmin d=10vw></div></div>",
       "#c{container-type:size;width:300px;height:40px}");
   Context cx(p);
   layout(cx, viewport());

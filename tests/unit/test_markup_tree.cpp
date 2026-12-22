@@ -387,7 +387,7 @@ TEST(MarkupTree, SpansAreReadFromTheAttributesOfTableParts) {
 // the like being of the element's own font.
 TEST(MarkupTree, MathMLAttributesAreReadAsWrittenAndAsLengths) {
   Page p("<style>html{font-size:8px}*{--x:1px}</style><div style='font-size:10px'><math style='font-size:20px'>"
-         "<mo id=o form='  Prefix ' minsize='' em=2em ex=1ex rem=1rem px=' -3.5px ' calc='calc(1em + 50%)' percent=150% zero=0"
+         "<mo id=o form='  Prefix ' minsize='' em=2em ex=1ex rem=1rem px=' -3.5px ' calc='calc(1em + 50%)' calc1='calc(10px)' calc2='calc(10%)' min='min(1px, 2px)' comment='1em/*(*/' percent=150% zero=0"
          " number=2 word=thin wide=inherit var='var(--x,1px)' junk='1px 2px' in=1in angle=1deg>(</mo>"
          "<mo id=z style='zoom:2' px=3px em=1em>)</mo></math></div>");
   const GLAY_StyledTree * t = p.t();
@@ -427,11 +427,10 @@ TEST(MarkupTree, MathMLAttributesAreReadAsWrittenAndAsLengths) {
   EXPECT_EQ(length("#o", "px", -1), "-3.5");
   EXPECT_EQ(length("#o", "in", -1), "96");
   EXPECT_EQ(length("#o", "zero", -1), "0");
-  EXPECT_EQ(length("#o", "calc", 100), "70");
-  EXPECT_EQ(length("#o", "calc", -1), "percent");
+  EXPECT_EQ(length("#o", "comment", -1), "20");
   EXPECT_EQ(length("#o", "percent", 100), "150");
   EXPECT_EQ(length("#o", "percent", -1), "percent");
-  for (const char * name : {"number", "word", "wide", "var", "junk", "angle", "minsize", "maxsize"}) {
+  for (const char * name : {"number", "word", "wide", "var", "junk", "angle", "minsize", "maxsize", "calc", "calc1", "calc2", "min"}) {
     EXPECT_EQ(length("#o", name, 100), "no") << name;
   }
   EXPECT_EQ(length("#z", "px", -1), "6") << "with the element's zoom, as its other lengths";
@@ -449,7 +448,7 @@ TEST(MarkupTree, MathMLAttributesAreReadAsWrittenAndAsLengths) {
 
 // The two callbacks give an operator's algorithms (embellish_internal.h) all they read of its attributes.
 TEST(MarkupTree, AnOperatorsPropertiesComeFromItsAttributes) {
-  Page p("<math style='font-size:20px'><mo id=o form=prefix stretchy=false lspace=1em rspace=50% minsize='calc(200% + 1px)'"
+  Page p("<math style='font-size:20px'><mo id=o form=prefix stretchy=false lspace=1em rspace=50% minsize='200%'"
          " maxsize=3em>+</mo><mo id=q lspace=thick maxsize=inherit>+</mo></math>");
   struct Core {
     const GLAY_StyledTree * t;
@@ -500,7 +499,7 @@ TEST(MarkupTree, AnOperatorsPropertiesComeFromItsAttributes) {
   EXPECT_FALSE(o.stretchy);
   EXPECT_EQ(glay_unit_to_raw(o.lspace), 20 * 64);
   EXPECT_EQ(glay_unit_to_raw(o.rspace), 0) << "half of the dictionary's 0 for a prefix plus";
-  EXPECT_EQ(glay_unit_to_raw(z.minsize), 21 * 64);
+  EXPECT_EQ(glay_unit_to_raw(z.minsize), 20 * 64);
   EXPECT_TRUE(z.bounded);
   EXPECT_EQ(glay_unit_to_raw(z.maxsize), 60 * 64);
   EXPECT_EQ(q.form, GLAY_MATH_FORM_INFIX);

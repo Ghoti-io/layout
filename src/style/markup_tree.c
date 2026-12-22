@@ -703,6 +703,9 @@ static GLAY_Result cb_math_attribute(void * user, GLAY_Node element, const char 
 
 // The value is declared for `offset-distance` in the style of a child of `style`, which has the same font: the property's
 // grammar is `<length-percentage>` and no more, and nothing else reads it there.
+//
+// A math function is not a length here, though the grammar has it: both pinned browsers and web-platform-tests
+// (frac-linethickness-002, "Calc() expressions are invalid in MathML Core") take the attribute as invalid.
 static GLAY_Result cb_math_length(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style,
     const GLAY_Unit * basis, GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   static const char property[] = "offset-distance";
@@ -731,7 +734,8 @@ static GLAY_Result cb_math_length(void * user, GLAY_Node element, const char * n
     // A value past the limits of a match is not known to be valid, as in a style sheet.
     return st == GMARK_CSS_E_OOM ? markup_failed(a, st, error) : GLAY_OK;
   }
-  if (value.outcome != GMARK_CSS_PROP_RESULT_VALID) {
+  const GMARK_CSS_Value * root = value.outcome == GMARK_CSS_PROP_RESULT_VALID ? gmark_css_value_set_root(value.set) : NULL;
+  if (!root || root->kind == GMARK_CSS_VAL_FUNCTION || root->kind == GMARK_CSS_VAL_PENDING) {
     gmark_css_property_value_free(&value);
     return GLAY_OK;
   }

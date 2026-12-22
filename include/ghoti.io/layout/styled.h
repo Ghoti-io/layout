@@ -627,7 +627,7 @@ typedef struct GLAY_StyledTree {
    * Attributes in the HTML Namespace"; CSS Values), computed as a declaration of the element would be: a font-relative
    * length is of the font of `style`, the element's computed style as layout has it, and a container-relative one of the
    * element's containers. `*kind` is ::GLAY_LENGTH_NOT_LENGTH (as on entry) where the attribute is absent or its value is
-   * not valid, a CSS-wide keyword and `var()` among those, and ::GLAY_LENGTH_NEEDS_BASIS for a percentage with `basis` NULL.
+   * not valid, a CSS-wide keyword, `var()`, and `calc()` and the other math functions among those, and ::GLAY_LENGTH_NEEDS_BASIS for a percentage with `basis` NULL.
    * Else `*out` is the length, percentages being of `basis`, with `clamped` as for glay_length_resolve().
    * ::GLAY_ERR_UNSUPPORTED is a valid value the caller cannot compute: layout then refuses the element, by `error->field`
    * (step `-`), and lays the rest out. Any other failure fails the layout. Changes are
