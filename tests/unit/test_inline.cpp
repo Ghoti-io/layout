@@ -1971,6 +1971,8 @@ TEST(Inline, WorkGrowsAsTheParagraphDoes) {
       {"soft hyphens", "XX&shy;XXX ", ""},
       {"moved boxes", "<b>XX</b> XX ", "b{position:relative;top:1px}"},
       {"out-of-flow boxes", "<b>XX</b>XX ", "b{position:absolute}"},
+      {"out-of-flow boxes that begin lines", "<i></i><b></b>XX<br>", "b{position:absolute}"},
+      {"hanging spaces in boxes", "<b> </b><b> </b><b> </b><b> </b>", "div{white-space:pre-wrap}"},
   };
   // Long enough that a pass over the whole paragraph for each line would show, where the blocks are counted.
   const int units = std::getenv("GLAY_TEST_WORK") ? 100 : 10;

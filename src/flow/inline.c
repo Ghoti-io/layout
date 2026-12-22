@@ -3934,6 +3934,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   if ((r = boxes_make(p, clamped, error)) != GLAY_OK) {
     goto done;
   }
+  glay__inline_note_boxes(&p->b);
   if ((r = decorations_make(p, error)) != GLAY_OK) {
     goto done;
   }

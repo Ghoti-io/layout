@@ -537,7 +537,7 @@ bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_L
   return true;
 }
 
-static GLAY_Result box_fragment(Build * b, const Elem * e, const GLAYINLINE_Line * l, double left, double right, double top,
+static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,
     double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
 
 /* The y of the alphabetic baseline of inline box `ei` on line `v`, a box that is not one of layout-inline's (a box
@@ -764,7 +764,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     if (hi < lo) {
       hi = lo;
     }
-    r = box_fragment(b, e, l, lo, hi, top, bottom, origin, content_px, line_builder, error);
+    r = box_fragment(b, e, v, lo, hi, top, bottom, origin, content_px, line_builder, error);
   }
   return r;
 }
@@ -867,24 +867,70 @@ GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, d
   return frag_of(b, box, left, right, top, bottom, origin, content_px, 0, 0, line_builder, error);
 }
 
-/* How much of `lo` to `hi` along line `l` is spaces that hang, at its left or its right as the line's direction has them. */
-static void hung_in(const GLAYINLINE_Line * l, double lo, double hi, double * left, double * right) {
-  double hung = 0;
+static int hung_order(const void * x, const void * y) {
+  const struct HungRun * a = (const struct HungRun *)x, * b = (const struct HungRun *)y;
+  return a->lo < b->lo ? -1 : a->lo > b->lo;
+}
+
+/* The spaces that hang on line `l`, `out->at` to be freed. */
+static GLAY_Result hung_runs(const Build * b, const GLAYINLINE_Line * l, HungRuns * out, GLAY_Error * error) {
+  size_t n = 0;
+  memset(out, 0, sizeof *out);
+  for (size_t k = 0; k < l->run_count; k++) {
+    n += l->runs[k].hanging;
+  }
+  if (!n) {
+    return GLAY_OK;
+  }
+  out->at = (struct HungRun *)b->a->calloc_fn(b->a->ctx, n, sizeof *out->at);
+  if (!out->at) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's hanging spaces", NULL);
+  }
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * run = &l->runs[k];
-    if (run->hanging && run->pos < hi && run->pos + run->advance > lo) {
-      hung += (run->pos + run->advance < hi ? run->pos + run->advance : hi) - (run->pos > lo ? run->pos : lo);
+    if (run->hanging) {
+      out->at[out->count].lo = run->pos;
+      out->at[out->count++].hi = run->pos + run->advance;
     }
   }
-  *left = l->rtl ? hung : 0;
-  *right = l->rtl ? 0 : hung;
+  if (out->count > 1) {
+    qsort(out->at, out->count, sizeof *out->at, hung_order);
+  }
+  for (size_t k = 0; k < out->count; k++) {
+    out->at[k].furthest = k && out->at[k - 1].furthest > out->at[k].hi ? out->at[k - 1].furthest : out->at[k].hi;
+  }
+  return GLAY_OK;
+}
+
+/* How much of `lo` to `hi` along line `v` is spaces that hang, at its left or its right as the line's direction has them. The
+   first of them that reaches past `lo` is found by halves. */
+static void hung_in(const LineView * v, double lo, double hi, double * left, double * right) {
+  const HungRuns * runs = v->hung;
+  double hung = 0;
+  size_t k = 0, end = runs->count;
+  while (k < end) {
+    const size_t mid = k + (end - k) / 2;
+    if (runs->at[mid].furthest > lo) {
+      end = mid;
+    }
+    else {
+      k = mid + 1;
+    }
+  }
+  for (; k < runs->count && runs->at[k].lo < hi; k++) {
+    if (runs->at[k].hi > lo) {
+      hung += (runs->at[k].hi < hi ? runs->at[k].hi : hi) - (runs->at[k].lo > lo ? runs->at[k].lo : lo);
+    }
+  }
+  *left = v->line->rtl ? hung : 0;
+  *right = v->line->rtl ? 0 : hung;
 }
 
 /* One fragment of inline box `e` on a line. */
-static GLAY_Result box_fragment(Build * b, const Elem * e, const GLAYINLINE_Line * l, double left, double right, double top,
+static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,
     double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   double hung_left, hung_right;
-  hung_in(l, left, right, &hung_left, &hung_right);
+  hung_in(v, left, right, &hung_left, &hung_right);
   return frag_of(b, e->box, left, right, top, bottom, origin, content_px, hung_left, hung_right, line_builder, error);
 }
 
@@ -903,6 +949,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
   size_t * first, * next = NULL, * met;
   size_t met_count = 0;
   ColumnCuts cuts;
+  HungRuns hung;
   if (!b->ecount) {
     return GLAY_OK;
   }
@@ -913,6 +960,11 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing a line's inline boxes", NULL);
   }
   if ((r = glay__inline_column_cuts(b, l, &cuts, error)) != GLAY_OK) {
+    b->a->free_fn(b->a->ctx, next);
+    return r;
+  }
+  if ((r = hung_runs(b, l, &hung, error)) != GLAY_OK) {
+    b->a->free_fn(b->a->ctx, cuts.at);
     b->a->free_fn(b->a->ctx, next);
     return r;
   }
@@ -951,6 +1003,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
   indexed.piece_first = first;
   indexed.piece_next = next;
   indexed.cuts = &cuts;
+  indexed.hung = &hung;
   if (met_count > 1) {
     qsort(met, met_count, sizeof *met, index_order);
   }
@@ -968,6 +1021,7 @@ GLAY_Result glay__inline_boxes_on_line(Build * b, const LineView * v, size_t fro
       first[l->boxes[k].box] = 0;
     }
   }
+  b->a->free_fn(b->a->ctx, hung.at);
   b->a->free_fn(b->a->ctx, cuts.at);
   b->a->free_fn(b->a->ctx, next);
   return r;
@@ -1165,14 +1219,9 @@ GLAY_Result glay__inline_oof_query(const Holder * h, size_t at, size_t box, size
 }
 
 size_t glay__inline_oof_boxes_before(const Para * p, const OofAnchor * an, size_t box) {
-  size_t before = box;
-  for (size_t i = 0; i < p->b.ecount; i++) {
-    const Elem * e = &p->b.elems[i];
-    if (e->empty && e->tree > before && e->at == an->at && glay__box_tree_order(e->box, an->box) < 0) {
-      before = e->tree;
-    }
-  }
-  return before;
+  const size_t bare = an->elems ? p->b.elems[an->elems - 1].bare : 0;
+  const Elem * e = bare ? &p->b.elems[bare - 1] : NULL;
+  return e && e->at == an->at && e->tree > box ? e->tree : box;
 }
 
 /* `box` among the out-of-flow boxes of annotation `a` and those nested in it: its entry, and the annotation's index
@@ -1426,27 +1475,41 @@ GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Un
   return rect;
 }
 
+static bool start_edged(const Elem * e) {
+  return e->start_on && (e->ms != 0 || e->bps != 0);
+}
+
+void glay__inline_note_boxes(Build * b) {
+  for (size_t i = 0; i < b->ecount; i++) {
+    Elem * e = &b->elems[i];
+    const bool edged = e->tree && (start_edged(e) || (e->empty && e->end_on && (e->me != 0 || e->bpe != 0)));
+    e->edged = edged ? i + 1 : i ? b->elems[i - 1].edged : 0;
+    e->bare = e->tree && e->empty ? i + 1 : i ? b->elems[i - 1].bare : 0;
+  }
+}
+
 /* Whether an edge of an inline box that is not zero is on line `l` before `an`: the start edge of a box begun before it, or
    the end edge of an empty one that does not hold it. A line box of "no inline elements with non-zero margins, padding, or
    borders", and of nothing else, does not exist (CSS 2, 9.4.2); so such an edge makes a line that a block after it breaks,
    also where the margin takes back what the border and padding add. */
 static bool edge_before(const Para * p, const GLAYINLINE_Line * l, const OofAnchor * an) {
-  for (size_t i = 0; i < p->b.ecount; i++) {
-    const Elem * e = &p->b.elems[i];
+  size_t i = an->elems ? p->b.elems[an->elems - 1].edged : 0;
+  while (i) {
+    const Elem * e = &p->b.elems[i - 1];
     const GLAY_Box * in = glay_box_parent(an->box);
-    size_t begins = e->empty ? e->at : p->b.info[e->first].start;
-    if (!e->tree || begins < l->start || begins > an->at || glay__box_tree_order(e->box, an->box) >= 0) {
-      continue;
+    if ((e->empty ? e->at : p->b.info[e->first].start) < l->start) {
+      return false; /* and so do those before it */
     }
-    if (e->start_on && (e->ms != 0 || e->bps != 0)) {
+    if (start_edged(e)) {
       return true;
     }
     while (in && in != e->box) {
       in = glay_box_parent(in);
     }
-    if (!in && e->empty && e->end_on && (e->me != 0 || e->bpe != 0)) {
+    if (!in) {
       return true;
     }
+    i = i > 1 ? p->b.elems[i - 2].edged : 0;
   }
   return false;
 }

@@ -325,6 +325,10 @@ typedef struct Elem {
   /* This box of the element is its first one, and its last: not a part of it split around a block (or a `::first-line`
      twin's rest), which has no start, or no end, of the element's (`wrap-before`, `wrap-after`, `white-space-trim`). */
   bool first_piece, last_piece;
+  /* 1 + the index of the last box up to this one, itself among them, with an edge that makes a line where nothing else is, and
+     of the last empty one of layout-inline's (glay__inline_note_boxes()), so that finding the one before a place takes no walk
+     over the paragraph's boxes. 0 none. */
+  size_t edged, bare;
 } Elem;
 
 typedef struct SpanInfo {
@@ -588,6 +592,7 @@ typedef struct LineView {
   const size_t * piece_first;
   const size_t * piece_next;
   const struct ColumnCuts * cuts; /* the same function's, for glay__inline_column_cut(); NULL in other views */
+  const struct HungRuns * hung;   /* the same function's: the spaces that hang on the line; NULL in other views */
 } LineView;
 
 /** The inter-character columns on a line, in order along it: the left edge and the right one of each. */
@@ -597,6 +602,14 @@ typedef struct ColumnCuts {
   } * at;
   size_t count;
 } ColumnCuts;
+
+/** The runs of a line that are spaces that hang, in order along it: each one's ends, and the furthest end up to it. */
+typedef struct HungRuns {
+  struct HungRun {
+    double lo, hi, furthest;
+  } * at;
+  size_t count;
+} HungRuns;
 
 /** An inline box's inline-axis margins, border and padding, and its block-axis border and padding, in its own writing mode
     and direction (CSS 2 §8.6), px; percentages of the block container's content box's inline size, as glay__inline_enter() reads
@@ -1312,6 +1325,9 @@ GLAY_Result glay__inline_oof_send(const Para * p, Emit * em, const OofAnchor * a
     (`below`), the line it would have broken. */
 GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Unit content_inline, GLAY_Unit height, bool below,
     bool * clamped);
+
+/** Note at each of the paragraph's inline boxes the last ones up to it that Elem::edged and Elem::bare are of. */
+void glay__inline_note_boxes(Build * b);
 
 /** Whether something of line `l` comes before `an`, which stands at `pos` on it, so that a block there would start below the
     line: content, or an inline box's edge that is not zero. */
