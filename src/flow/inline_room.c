@@ -117,13 +117,19 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
   segments[0].width = room->width - take;
   *count = 1;
   if (room->floats) { /* (Then no letter: 7.F5.) */
-    glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
+    bool cross = glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
     if (!(segments[0].width > 0) && hint > 0) {
       /* No room at all: layout-inline goes to the hint before it has a piece to ask a place for. */
+      const double other = hint;
       GLAYINLINE_Result r;
       hint = 0;
       if ((r = glay__inline_floats_lower(room->floats, top, height, 0, &hint)) != GLAYINLINE_OK) {
         return r;
+      }
+      if (cross) {
+        /* Not even what takes no width fits between floats that cross, as it does where they leave exactly none. */
+        hint = hint > top ? hint : other;
+        *count = hint > top ? 0 : 1;
       }
     }
   }

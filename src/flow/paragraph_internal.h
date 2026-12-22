@@ -971,8 +971,9 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
 void glay__inline_floats_free(LineFloats * f);
 
 /** The room of a line `height` high at `top`: from `*start`, along the line as layout-inline measures it, `*width` long; and
-    where below it there is another room, 0 for nowhere (just below, beside a shape). */
-void glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
+    where below it there is another room, 0 for nowhere (just below, beside a shape). Whether floats of the two sides cross
+    there, which is less than no room. */
+bool glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
 
 /** Where a line goes, below `top`, whose `width` and `height` do not fit there (glay__exclusions_line_fit()): `*next_top`,
     untouched when it fits nowhere better. GLAYINLINE_ERR_LIMIT, with the reason in `f->failed`, when that took too much

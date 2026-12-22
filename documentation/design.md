@@ -1767,8 +1767,9 @@ and the answer is a place in the exclusion space.
 - *A static position* of an inline-level box is beside the floats too, where a line
   of no height would start, in a block that has no line as well
   (`glay__block_static_room()`); that of a block-level box ignores them
-  (csswg-drafts 9991). Where floats cross and leave no room, a line goes
-  below them, and a static position is at the start of the content box (§10.3.7 lets
+  (csswg-drafts 9991). A line that needs no width, a forced break
+  alone, stays where floats leave exactly none; where floats of the two sides cross
+  every line goes below them (Chromium's; Firefox leaves such a line), and a static position is at the start of the content box (§10.3.7 lets
   a user agent guess it; Chromium's).
 - *Cost.* Room, placement and taking back are each a search in the exclusion space's
   tree, counted in `GLAY_ContextStats::float_steps`. A test holds the count to linear

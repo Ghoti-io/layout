@@ -65,18 +65,18 @@ Cost Measure(const std::string & body) {
   return {s.float_steps, s.layouts};
 }
 
-// The width of the last fragment of `#a`, an inline box.
-double WidthOfA(const char * body) {
+// The size of the last fragment of the element `id`.
+GLAY_LogicalSize SizeOf(const std::string & body, const char * id) {
   Page p(body, std::string(kSheet) + "div{width:200px} .f{text-fit:grow}");
   Context cx(p);
   GLAY_LayoutResult * res = nullptr;
   GLAY_Environment env = viewport(400, 600);
   EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
-  double out = -1;
+  GLAY_LogicalSize out{};
   std::function<void(const GLAY_Fragment *)> walk = [&](const GLAY_Fragment * f) {
     const GLAY_Box * b = glay_fragment_box(f);
-    if (b && glay_box_node(b) == p.el("#a")) {
-      out = glay_unit_to_px(glay_fragment_size(f).inline_size);
+    if (b && glay_box_node(b) == p.el(id)) {
+      out = glay_fragment_size(f);
     }
     for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
       walk(glay_fragment_child(f, i));
@@ -88,6 +88,9 @@ double WidthOfA(const char * body) {
   glay_layout_result_unref(res);
   return out;
 }
+
+double WidthOfA(const std::string & body) { return glay_unit_to_px(SizeOf(body, "#a").inline_size); }
+double HeightOfW(const std::string & body) { return glay_unit_to_px(SizeOf(body, "#w").block_size); }
 
 } // namespace
 
@@ -140,6 +143,16 @@ TEST(FloatText, TextFitIsOffBesideFloats) {
   EXPECT_EQ(WidthOfA("<div class=f><span id=a>XXXX</span><i></i></div>"), 80);
   EXPECT_EQ(WidthOfA("<i></i><div class=f><span id=a>XXXX</span></div>"), 80);
   EXPECT_EQ(WidthOfA("<i></i><div style='height:40px'></div><div class=f><span id=a>XXXX</span></div>"), 200);
+}
+
+// CSS 2 9.5: a line "too small to contain any content" moves down. A break fits where floats leave exactly no room, which is
+// both browsers' reading, and not where floats of the two sides cross, which is Chromium's. The height of `#w` says which.
+TEST(FloatText, ABreakFitsInNoRoomAndNotBetweenFloatsThatCross) {
+  const std::string text = "<br><span>XX</span></div>", root = "<div id=w style='display:flow-root;width:200px'>",
+                    right = "<i class=r style='width:100px;height:40px'></i>";
+  EXPECT_EQ(HeightOfW(root + right + "<i style='width:100px;height:60px'></i>" + text), 60);
+  EXPECT_EQ(HeightOfW(root + "<i style='width:250px;height:40px'></i>" + text), 60);
+  EXPECT_EQ(HeightOfW(root + right + "<div style='width:50px'><i style='width:150px;height:60px'></i></div>" + text), 80);
 }
 
 int main(int argc, char ** argv) {
