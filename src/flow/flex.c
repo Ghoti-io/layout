@@ -340,6 +340,12 @@ typedef struct SizeRead {
   bool unresolved_stretch; /* `stretch` or `stretch()` with nothing to fit into: it behaves as the property's initial value, a min size as 0 */
 } SizeRead;
 
+/* Whether the percentages and `stretch` of an item's inline size, where the container has no height of its own, are of the room its
+   automatic one fits into: an orthogonal item's are (CSS Writing Modes 4, 7.3.1), as in a block container. */
+static bool has_fallback(const GLAY_FlexInput * in, const FlexItem * it) {
+  return it->ortho && glay_unit_cmp(in->ortho_room, glay_unit_zero()) > 0;
+}
+
 /* Resolve the sizing value `sv` of one axis of item `it` (`which`: 0 the preferred size or the flex basis, 1 the min, 2 the max).
    `main` says it is the main axis; `basis` is what its percentages resolve against (NULL: none); `pb` is the item's padding and
    border in it. A keyword of the inline axis reads the item's measured min-content and max-content sizes (`s->measure_inline`
@@ -382,6 +388,10 @@ static GLAY_Result size_read(const GLAY_Flex * f, const GLAY_FlexInput * in, con
     else {
       room_def = in->content_block->kind == GLAY_SIZE_DEFINITE;
       room = room_def ? in->content_block->value : glay_unit_zero();
+      if (!room_def && has_fallback(in, it)) {
+        room_def = true;
+        room = in->ortho_room;
+      }
     }
     if (cross && f->line_room) {
       room_def = true;
@@ -689,9 +699,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
     GMARK_CSS_Flow own = gmark_css_computed_flow(style);
     it->ortho = gmark_css_flow_axis(&own, true) != gmark_css_flow_axis(&in->flow, true);
   }
-  if (it->ortho && !block_basis && glay_unit_cmp(in->ortho_room, glay_unit_zero()) > 0) {
-    /* An orthogonal item's inline size has the room its automatic one fits into for its percentages where the container has no
-       height of its own (CSS Writing Modes 4, 7.3.1), as it has in a block container. */
+  if (!block_basis && has_fallback(in, it)) {
     block_basis = &in->ortho_room;
   }
   main_basis = main_is_inline(f) ? inline_basis : block_basis;
