@@ -1229,9 +1229,9 @@ TEST(InitialLetter, AFirstMostInlineBox) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
-    EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(90, 0, 40, 20));
     // The letter reaches 5px into the third line, which keeps clear of it too.
-    EXPECT_EQ(l.at(p.el("#t")), R(90, 40, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(150, 20, 40, 20));
   }
   const char * normal[] = {
       "<div id=a>X<span id=l>XX</span> <span id=s>XX</span></div>",
@@ -1452,6 +1452,28 @@ TEST(InitialLetter, ALengthAfterASpaceBehavesAsNone) {
   EXPECT_EQ(l.at(p.el("#u")).x, px(95));
 }
 
+// "Collapsible white space between a sunken initial and subsequent content on its originating line is collapsed away" (CSS Inline 3,
+// 7.8.1), whatever box it is in; not that after a raised one, a no-break space or one that is preserved. A letter of two lines is 45px
+// wide, a space 20px.
+TEST(InitialLetter, WhiteSpaceAfterASunkenLetter) {
+  const struct {
+    const char * body, * style;
+    double x;
+  } cases[] = {{"X <i id=s></i>", "", 45}, {"X <b> <i id=s></i></b>", "", 45}, {"X  X<i id=s></i>", "", 65}, {"X&nbsp;<i id=s></i>", "", 65},
+      {"X <i id=s></i>", "#a::first-letter{initial-letter:2 1}", 65}, {"X <i id=s></i>", "#a{white-space:pre-wrap}", 65},
+      {"<b><u id=u>X</u> </b><i id=s></i>", "#u{display:inline-block;initial-letter:2} #a::first-letter{initial-letter:normal}", 20},
+      {"<u id=u>X</u> <i id=s></i>", "#u{display:inline-block;initial-letter:2 1} #a::first-letter{initial-letter:normal}", 40}};
+  for (const auto & k : cases) {
+    Page p((std::string("<div id=a>") + k.body + "</div>").c_str(),
+        std::string(kBase) + "div{width:300px} div::first-letter{initial-letter:2} #s{display:inline-block;width:5px;height:5px}" + k.style);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#s")).x, px(k.x)) << k.body << " " << k.style;
+  }
+}
+
 // White space before the letter that collapses is no text before it: the letter is still the first-most thing on the
 // line, and an initial letter.
 TEST(InitialLetter, AfterWhiteSpaceThatCollapses) {
@@ -1491,7 +1513,7 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
     EXPECT_EQ(l.rects[p.el("#l")].size(), 1u); // its own box is the letter's fragment, not one inside it
     EXPECT_EQ(l.at(p.el("#b")), R(45, 0, 45, 45));
-    EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(90, 0, 40, 20));
   }
   {
     // The block's indent and alignment are its lines', not the letter's own line's (it inherits them).
@@ -1518,11 +1540,11 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 90, 45));
     EXPECT_EQ(l.at(p.el("#b")), R(45, 0, 45, 45));
-    EXPECT_EQ(l.at(p.el("#s")), R(110, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(90, 0, 40, 20));
     const int32_t c = l.at(p.el("#c")).y;
     EXPECT_EQ(l.at(p.el("#m")), R(0, c / 64.0, 120, 45));
     EXPECT_EQ(l.at(p.el("#d")), R(45, c / 64.0, 75, 45));
-    EXPECT_EQ(l.at(p.el("#t")), R(140, c / 64.0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#t")), R(120, c / 64.0, 40, 20));
   }
   {
     Page p("<div id=a><span id=l>X<b id=b>X</b>X</span> <span id=s>XX</span></div>",
@@ -1534,7 +1556,7 @@ TEST(InitialLetter, ItsContentHoldsBoxes) {
     // Its 4px of padding over reach above the first line, which moves the lines down 4px.
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 148, 49));
     EXPECT_EQ(l.at(p.el("#b")), R(48, 2, 55, 49));
-    EXPECT_EQ(l.at(p.el("#s")), R(168, 4, 40, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(148, 4, 40, 20));
   }
 }
 
@@ -1552,7 +1574,7 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 20, 36));
-    EXPECT_EQ(l.at(p.el("#s")), R(40, 0, 40, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(20, 0, 40, 20)); // (the space after it is collapsed away)
     EXPECT_EQ(l.at(p.el("#t")), R(80, 20, 40, 20));
     EXPECT_EQ(l.at(p.el("#u")), R(60, 40, 40, 20)); // the third line, clear of it, starts at the line's start
   }
@@ -1591,7 +1613,7 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
   }
   {
     // Its definite block size is what its preferred aspect ratio transfers: 36px tall at 2:1 is 72px wide, in its
-    // layout and in its contribution to a max-content container (72px and 20 + 40px: the letter counted once).
+    // layout and in its contribution to a max-content container (72px and 40px: the letter counted once).
     // (A replaced element's: Replaced.AnAtomicInitialLetter.)
     Page p("<div id=a><span id=l></span> XX</div><div id=b><span id=m></span> XX</div>",
         std::string(kBase) + "#a{width:200px} #b{width:max-content} span{display:inline-block;aspect-ratio:2;initial-letter:2}");
@@ -1600,7 +1622,7 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(0, 0, 72, 36));
-    EXPECT_EQ(l.at(p.el("#b")).w, px(132));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(112));
   }
   {
     // initial-letter-wrap: first, after a space, behaves as none; a length moves the first line's start by it, and
@@ -1614,9 +1636,9 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
-    EXPECT_EQ(l.at(p.el("#s")).x, px(40));
+    EXPECT_EQ(l.at(p.el("#s")).x, px(20));
     EXPECT_EQ(l.at(p.el("#t")).x, px(30));
-    EXPECT_EQ(l.at(p.el("#u")).x, px(40));
+    EXPECT_EQ(l.at(p.el("#u")).x, px(20));
   }
   {
     // Its margin box is what the lines keep clear of: 5px before it and 3px after.
@@ -1627,8 +1649,8 @@ TEST(InitialLetter, AnAtomicInitialLetter) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#l")), R(5, 0, 20, 36));
-    EXPECT_EQ(l.at(p.el("#s")).x, px(48));
-    EXPECT_EQ(l.at(p.el("#t")), R(148, 20, 40, 20)); // the second line starts at 28px: XX, XX, then t
+    EXPECT_EQ(l.at(p.el("#s")).x, px(28));
+    EXPECT_EQ(l.at(p.el("#t")), R(88, 20, 40, 20)); // the second line starts at 28px: XX, then t
   }
   {
     // On the first line under a ::first-line: sized against the ::first-line's root inline box, as an inline letter
@@ -1964,7 +1986,7 @@ TEST(InitialLetter, MultiLine) {
   // With room beside its last line, the text is there.
   m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px} #s{initial-letter:2}");
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(65, 45, 20, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 45, 20, 20)}));
   EXPECT_EQ(m.a, R(0, 0, 100, 65)); // its line boxes; the letter goes on beside what is after the block
   // A raised letter (sink 1, its top 20px above its line box's) moves each of its lines down by as much, and the next
   // is below its margin box: lines at 20, 65 and 110, the letter's fragments 45px apart.
@@ -1997,14 +2019,14 @@ TEST(InitialLetter, AForcedBreakInIt) {
   Multi m = multi("<p id=a><span id=s>X<br>X</span> <span id=t>XX</span></p>", "p{margin:0} #s{initial-letter:2}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 45, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(65, 45, 40, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 45, 40, 20)}));
   EXPECT_EQ(m.lines.size(), 2u);
   // A break at its end leaves its last line empty, and the normal text starts there: the letter's box on it is its
-  // edges, none here, and the space after it is not at the line's start, the letter being before it.
+  // edges, none here, and the space after it is collapsed away.
   m = multi("<p id=a><span id=s>X<br></span> <span id=t>XX</span></p>", "p{margin:0} #s{initial-letter:2}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 45, 45), R(0, 45, 0, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(20, 45, 40, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 45, 40, 20)}));
 }
 
 // Its content box fits "the glyph outlines of all the glyphs it contains ... as well as the margin boxes of any atomic
@@ -2055,7 +2077,7 @@ TEST(InitialLetter, ItsEdgesOnItsLines) {
   Multi m = multi("<div id=a><span id=s>XX XX</span> <span id=t>X</span></div>", "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 95, 45), R(0, 45, 95, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(98, 65, 20, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(98, 45, 20, 20)}));
   m = multi("<div id=a><span id=s>XX XX</span> <span id=t>X</span></div>",
       "div{width:120px} #s{initial-letter:2;padding:0 5px;margin:0 3px;box-decoration-break:clone}");
   EXPECT_EQ(m.s, (std::vector<Rect>{R(3, 0, 100, 45), R(3, 45, 100, 45)}));
@@ -2072,11 +2094,11 @@ TEST(InitialLetter, ItsEdgesOnItsLines) {
 // line's alignment); its last with the text after it.
 TEST(InitialLetter, ItsLinesAreAlignedAsTheFirst) {
   Multi m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px;text-align:center} #s{initial-letter:2}");
-  EXPECT_EQ(m.s, (std::vector<Rect>{R(27.5, 0, 45, 45), R(7.5, 45, 45, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(72.5, 45, 20, 20)}));
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(27.5, 0, 45, 45), R(17.5, 45, 45, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(62.5, 45, 20, 20)}));
   m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:100px;text-indent:10px} #s{initial-letter:2}");
   EXPECT_EQ(m.s, (std::vector<Rect>{R(10, 0, 45, 45), R(10, 45, 45, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(75, 45, 20, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(55, 45, 20, 20)}));
   // "X X" wraps in 100px less the 10px indent, broken as the first line is: at 150px it fits on one line.
   m = multi("<div id=a><span id=s>X X</span> <span id=t>X</span></div>", "div{width:140px;text-indent:10px} #s{initial-letter:2}");
   EXPECT_EQ(m.s.size(), 2u);
@@ -2092,10 +2114,10 @@ TEST(InitialLetter, ADefiniteWidthBreaksOnlyWhereForced) {
   EXPECT_EQ(m.t, (std::vector<Rect>{R(0, 45, 20, 20)}));
   m = multi("<div id=a><span id=s>X<br>X</span> <span id=t>X</span></div>", "div{width:100px} #s{initial-letter:2;width:50px}");
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 50, 45), R(0, 45, 50, 45)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(70, 45, 20, 20)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(50, 45, 20, 20)}));
   // Aligned as one box: centered in 100px its first line is at 25px, and its last, with the text, at 5px.
   m = multi("<div id=a><span id=s>X<br>X</span> <span id=t>X</span></div>", "div{width:100px;text-align:center} #s{initial-letter:2;width:50px}");
-  EXPECT_EQ(m.s, (std::vector<Rect>{R(25, 0, 50, 45), R(5, 45, 50, 45)}));
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(25, 0, 50, 45), R(15, 45, 50, 45)}));
 }
 
 // Its first line box is the block's first: text-box-trim trims it (its 10px of half-leading over the cap height), and
@@ -2122,7 +2144,7 @@ TEST(InitialLetter, AMultiLineLettersIntrinsicSizes) {
   EXPECT_EQ(m.a.w, px(90));
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 90, 45), R(0, 45, 45, 45)}));
   m = multi("<div id=w><div id=a><span id=s>X X</span> <span id=t>X</span></div></div>", "#a{width:max-content} #s{initial-letter:2}");
-  EXPECT_EQ(m.a.w, px(175));
+  EXPECT_EQ(m.a.w, px(155));
   EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 135, 45)}));
 }
 
@@ -2410,9 +2432,9 @@ TEST(InitialLetter, AnAtomicLetterInAColumn) {
     const char * wm;
     Rect l, s, t, u;
   } cases[] = {
-      {"vertical-rl", R(24, 0, 36, 20), R(40, 40, 20, 40), R(20, 80, 20, 40), R(0, 60, 20, 40)},
-      {"sideways-lr", R(0, 180, 36, 20), R(0, 120, 20, 40), R(20, 80, 20, 40), R(40, 100, 20, 40)},
-      {"vertical-lr", R(4, 0, 36, 20), R(0, 40, 20, 40), R(20, 80, 20, 40), R(40, 60, 20, 40)},
+      {"vertical-rl", R(24, 0, 36, 20), R(40, 20, 20, 40), R(20, 80, 20, 40), R(0, 60, 20, 40)},
+      {"sideways-lr", R(0, 180, 36, 20), R(0, 140, 20, 40), R(20, 80, 20, 40), R(40, 100, 20, 40)},
+      {"vertical-lr", R(4, 0, 36, 20), R(0, 20, 20, 40), R(20, 80, 20, 40), R(40, 60, 20, 40)},
   };
   for (const T & c : cases) {
     Page p("<div id=a><span id=l>X</span> <span id=s>XX</span> XX XX XX <span id=t>XX</span> XX XX <span id=u>XX</span></div>",

@@ -1309,6 +1309,10 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
     refused is laid out as an ordinary ::first-letter, which is what the reporting form gives. */
 bool glay__inline_initial_taken(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s);
 
+/** Whether style `s`'s initial letter is a sunken one, whose sink is more than 1: "collapsible white space between a sunken
+    initial and subsequent content on its originating line is collapsed away" (CSS Inline 3, 7.8.1). */
+bool glay__inline_letter_sinks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s);
+
 /** How far an initial letter's exclusion reaches from the start of a line beside the band [top, top + height) below the
     first line box's top, on the first line or another (CSS Inline 3, `initial-letter-wrap`). An inline initial letter's
     is layout-inline's, from its own layout. An atomic initial letter's is its margin box (`none`), on the first line

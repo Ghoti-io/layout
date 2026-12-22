@@ -215,6 +215,12 @@ bool glay__inline_initial_taken(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
   return !v[1].feature && !v[1].internal && !v[2].feature && !v[2].internal;
 }
 
+bool glay__inline_letter_sinks(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
+  Initial in;
+  Verdict v = read_initial(env, s, &in);
+  return !v.feature && !v.internal && in.size > 0 && (in.sink > 1 || in.past);
+}
+
 GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style,
     GLAY_InlineRefuseFn refuse, void * user, GLAY_Error * error) {
   Initial in;

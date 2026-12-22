@@ -1071,8 +1071,8 @@ TEST(Clamp, EllipsisOnALineOfAMultiLineInitialLetter) {
   LetterClamp m;
   ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:40px;line-clamp:2} #s{initial-letter:2}"));
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
-  ASSERT_EQ(m.e.size(), 6u);
-  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, false, true, true, true, true}));
+  ASSERT_EQ(m.e.size(), 5u); // (the last "X" is beside the letter's last line: 32.5px, the space between them collapsed away)
+  EXPECT_EQ(m.suppressed, (std::vector<bool>{false, false, true, true, true}));
   Span e = m.e[1];
   EXPECT_EQ(m.text[1], "\xE2\x80\xA6");
   EXPECT_DOUBLE_EQ(e.start, 22.5);

@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-space</title>
+<meta name="spec" content="css-inline-3 7.8.1">
+<meta name="assert" content="Collapsible white space after a sunken initial letter is collapsed away, whatever box it is in; it stays after a raised one, and a no-break or a preserved space always does.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 100px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.i::first-letter { initial-letter: 2; } .r::first-letter { initial-letter: 2 1; } .v::first-letter { initial-letter: 3 2; }</style>
+<!-- sunken, space -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1a class="i">X <i id=c1m style="display:inline-block;width:5px;height:5px"></i>XX XX XXX XXXX</div></div></div>
+<!-- sunken, no space -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2a class="i">X<i id=c2m style="display:inline-block;width:5px;height:5px"></i>XX XX XXX XXXX</div></div></div>
+<!-- sunken, space in the next box -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3a class="i">X<b> <i id=c3m style="display:inline-block;width:5px;height:5px"></i>XX</b> XX XXX XXXX</div></div></div>
+<!-- sunken, spaces in two boxes -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4a class="i">X <b> <i id=c4m style="display:inline-block;width:5px;height:5px"></i>XX</b> XX XXX XXXX</div></div></div>
+<!-- sunken, space after a word -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5a class="i">XX <i id=c5m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- sunken, no-break space -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6a class="i">X&nbsp;<i id=c6m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- sunken, preserved space -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7a class="i" style="white-space:pre-wrap">X <i id=c7m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- sunken, line feed -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8a class="i">X
+<i id=c8m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- sunken, break -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9a class="i">X <br><i id=c9m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- raised, space -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10a class="r">X <i id=c10m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- sunken one line less, space -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11a class="v">X <i id=c11m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- rtl -->
+<div class="w"><div id=c12 class="t" style="direction:rtl"><div id=c12a class="i">X <i id=c12m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX</div></div></div>
+<!-- justified -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13a class="i" style="text-align:justify;width:173px">X <i id=c13m style="display:inline-block;width:5px;height:5px"></i>XX XXX XXXX XX XX</div></div></div>

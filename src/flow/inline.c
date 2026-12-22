@@ -1785,10 +1785,19 @@ GLAY_Result glay__inline_leave(Build * b, size_t i, GLAY_Error * error) {
     contents_close(b);
   }
   if (e->initial) {
-    /* An initial letter: one object in its line, its text laid out on its own (glay__inline_initial_make()). */
-    GLAY_Result r = glay__inline_add_span(b, "\xEF\xBF\xBC", 3, e->style, i, error);
-    if (r != GLAY_OK) {
+    /* An initial letter: one object in its line, its text laid out on its own (glay__inline_initial_make()). It has no box
+       there (in_tree()); a sunken one has one round the object that takes the white space after it (atom_wrap()). */
+    size_t wrap = SIZE_MAX;
+    GLAY_Result r = GLAY_OK;
+    if (glay__inline_letter_sinks(b->env, e->style)) {
+      r = glay__inline_anon_put(b, e->parent, SIZE_MAX, e->parent == SIZE_MAX ? b->root_style : b->elems[e->parent].style, &wrap, error);
+    }
+    if (r != GLAY_OK || (r = glay__inline_add_span(b, "\xEF\xBF\xBC", 3, e->style, i, error)) != GLAY_OK) {
       return r;
+    }
+    if (wrap != SIZE_MAX) {
+      b->anon[wrap].trim = (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER;
+      b->anon[wrap].se = b->count;
     }
     b->info[b->count - 1].initial = true;
     b->elems[i].last = b->count - 1;
@@ -1856,11 +1865,15 @@ static unsigned trim_bits(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
 /* `white-space-trim: discard-before` and `discard-after` of atomic inline `k`, about to be added in Elem `cur`: the
    collapsible white space outside it goes (CSS Text 4). layout-inline takes them of an inline box, so it is given one
    round the object alone, with no edges, strut or control of its own, its index in `*out` for the caller to end. An
-   anonymous replaced element's style is its pseudo-element's, whose own box's they are. */
+   anonymous replaced element's style is its pseudo-element's, whose own box's they are. A sunken initial letter's has
+   `discard-after` whatever its style says. */
 static GLAY_Result atom_wrap(Build * b, const GLAY_Box * k, size_t cur, size_t * out, GLAY_Error * error) {
   unsigned trim = trim_bits(b->env, glay__inline_box_style(k)) &
                   (unsigned)(GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE | GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER);
   GLAY_Result r;
+  if (glay__box_atomic_letter(k) && !b->letter.on && glay__inline_letter_sinks(b->env, glay__inline_box_style(k))) {
+    trim |= (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER;
+  }
   if (!trim || (glay__box_replaced(k) && glay__box_replaced(k)->anonymous)) {
     return GLAY_OK;
   }

@@ -3305,6 +3305,15 @@ leaves room in; so does one whose room beside the letter is too short for what
 comes next ("If a shortened line box is too small to contain any content, then
 the line box is shifted downward").
 
+Collapsible white space between a letter that sinks more than one line and what
+follows it is collapsed away (7.8.1), whatever box it is in, and stays after a
+raised one: Chromium drops both. The letter's box has `white-space-trim:
+discard-after` in layout-inline for it. The space still counts for
+`initial-letter-wrap: first`, which asks for the character after the letter.
+Not built: the letter's own trailing `letter-spacing` is to be suppressed there
+too (7.8.1), as Chromium does; layout leaves it between a sunken letter and the
+text beside it.
+
 *Initial letters, later blocks and floats* (CSS Inline 3, 7.8.2 and 7.9). A
 block whose lines are fewer than its letter's ends with its lines, and the
 letter's "exclusion area continues into any subsequent blocks ... exactly as if
