@@ -2,13 +2,6 @@
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 -	7.T3
 ::first-letter: float	7.F5
-MathML mmultiscripts	8.10
-MathML mover	8.10
-MathML msub	8.10
-MathML msubsup	8.10
-MathML msup	8.10
-MathML munder	8.10
-MathML munderover	8.10
 a float beside an initial letter	7.F5
 a float in a line clamp	7.F5
 a float in an intrinsic size	7.F4
@@ -48,7 +41,6 @@ layout of a part of a table	7.T3
 layout of a table of a formula	8.12
 layout of a table that is not a block in flow	7.T6
 layout of an absolutely positioned table	7.T5
-layout of scripts	8.10
 layout of the caption of a table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3

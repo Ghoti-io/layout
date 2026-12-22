@@ -247,7 +247,7 @@ void glay__math_constructions_free(GLAY_InlineEnv * inl) {
 
 /* ---- an operator that is a glyph ---- */
 
-/* An operator the font has forms of along the block axis, and that its properties have them drawn for. */
+/* An operator the font has forms of along its stretch axis, and that its properties have them drawn for. */
 typedef struct Glyph {
   const GLAY_MathKept * kept; ///< NULL: it is text.
   GLAY_MathFont font;
@@ -262,7 +262,8 @@ static bool one_character(Reader * rd, const GLAY_Box * box, uint32_t * c) {
   return text && length && guni_utf8_decode(text, length, c, NULL) == length;
 }
 
-static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, Glyph * out, GLAY_Error * error) {
+/* `measuring`: one that stretches along the inline axis is as wide as its text then, and nothing is asked of its font. */
+static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, bool measuring, Glyph * out, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   const GLAY_FontEntry * fe = NULL;
   const GLAY_MathKept * kept;
@@ -282,7 +283,7 @@ static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, Gly
   if ((r = glay__math_operator_read(data->props, data->inl, l->box, &out->op, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if (out->op.stretchy ? out->op.stretches_inline : !out->op.largeop || glay__math_style_compact(data->props, style)) {
+  if (out->op.stretchy ? out->op.stretches_inline && measuring : !out->op.largeop || glay__math_style_compact(data->props, style)) {
     return GLAY_OK;
   }
   if ((r = glay__inline_fonts_for(data->inl, style, &fe, error)) != GLAY_OK || !fe) {
@@ -295,7 +296,8 @@ static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, Gly
       !found) {
     return r;
   }
-  if ((r = glay__math_construction_keep(data->inl, &out->font, glyph, c, GLAY_MATH_AXIS_BLOCK, &kept, &l->clamped, error)) == GLAY_OK &&
+  if ((r = glay__math_construction_keep(data->inl, &out->font, glyph, c,
+           out->op.stretchy && out->op.stretches_inline ? GLAY_MATH_AXIS_INLINE : GLAY_MATH_AXIS_BLOCK, &kept, &l->clamped, error)) == GLAY_OK &&
       kept->construction.exists) {
     out->kept = kept;
   }
@@ -345,12 +347,20 @@ static GLAY_Result target_of(const GLAY_BlockModeData * data, BlockLocal * l, co
 
 GLAY_Result glay__math_operator_measure(const GLAY_BlockModeData * data, BlockLocal * l, bool * sized, GLAY_Error * error) {
   Glyph g;
-  GLAY_Result r = glyph_of(data, l, &g, error);
+  GLAY_Result r = glyph_of(data, l, true, &g, error);
   *sized = r == GLAY_OK && g.kept;
   if (*sized) {
     l->acc.min_content = l->acc.max_content = g.kept->construction.preferred_inline_size;
   }
   return r;
+}
+
+/* An operator that was measured at its widest form and is told no size: "fall back to the layout algorithm of mtext". It is as
+   wide as its text. */
+static GLAY_Result as_text(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  GLAY_Intrinsic text = {{0}, {0}};
+  GLAY_Result r = glay__inline_measure(data->inl, l->box, &l->flow, &l->child_percent_block, NULL, 0, l->allocator, &text, &l->clamped, error);
+  return r == GLAY_OK ? glay__math_resize(data, step, l, text.max_content, false, error) : r;
 }
 
 GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
@@ -360,14 +370,23 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   GLAY_MathItem item;
   GLAY_LogicalRect rect;
   GLAY_FragmentMath * math = NULL;
+  bool wide;
   Glyph g;
-  GLAY_Result r = glyph_of(data, l, &g, error);
+  GLAY_Result r = glyph_of(data, l, false, &g, error);
   if (r != GLAY_OK || !g.kept) {
     return r;
   }
-  if (g.op.stretchy) {
-    if (to->kind != GLAY_MATH_STRETCH_BLOCK || l->orthogonal) {
+  wide = g.op.stretchy && g.op.stretches_inline;
+  if (wide) {
+    if (to->kind != GLAY_MATH_STRETCH_INLINE || l->orthogonal) {
       return GLAY_OK;
+    }
+    ascent = descent = glay_unit_zero();
+    height = to->inline_size; /* (its size along the axis; `minsize` and `maxsize` have no part in it) */
+  }
+  else if (g.op.stretchy) {
+    if (to->kind != GLAY_MATH_STRETCH_BLOCK || l->orthogonal) {
+      return as_text(data, step, l, error);
     }
     if ((r = target_of(data, l, &g, to, &ascent, &descent, error)) != GLAY_OK) {
       return r;
@@ -383,13 +402,13 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   if ((r = glay__math_stretch(&g.kept->construction, height, &s, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if (g.op.stretchy || g.op.symmetric) {
+  if (!wide && (g.op.stretchy || g.op.symmetric)) {
     /* "Shifted towards the line-under by a value such that its center aligns with the center of the target." */
     down = glay__math_centered(glay_unit_sub(s.ascent, s.descent, &l->clamped), glay_unit_sub(ascent, descent, &l->clamped), &l->clamped);
   }
   ascent = glay_unit_sub(s.ascent, down, &l->clamped);
   descent = glay_unit_add(s.descent, down, &l->clamped);
-  if ((r = glay__math_shrink(data, step, l, s.width, error)) != GLAY_OK) {
+  if ((r = glay__math_resize(data, step, l, s.width, wide, error)) != GLAY_OK) {
     return r;
   }
   rect.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);

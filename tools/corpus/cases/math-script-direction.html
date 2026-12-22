@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-direction</title>
+<meta name="spec" content="mathml-core #layout-algorithms">
+<meta name="assert" content="Scripts and limits in vertical and sideways lines and right to left.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+math { font-size: 50px; }
+.v { writing-mode: vertical-rl; height: 400px; }
+.s { writing-mode: sideways-lr; height: 400px; }
+.r { direction: rtl; }
+</style>
+<div id="e1" class="v"><math id="e2"><msubsup id="e3"><mtext id="e4">X</mtext><mtext id="e5">i</mtext><mtext id="e6">XX</mtext></msubsup><munderover id="e7"><mtext id="e8">X</mtext><mtext id="e9">XX</mtext><mtext id="e10">i</mtext></munderover><mmultiscripts id="e11"><mtext id="e12">X</mtext><mtext id="e13">i</mtext><mtext id="e14">XX</mtext><mprescripts id="e15" /><mtext id="e16">XX</mtext><mtext id="e17">i</mtext></mmultiscripts></math></div>
+<div id="e18" class="v"><math id="e19" display="block"><msubsup id="e20"><mo id="e21">&#x222B;</mo><mtext id="e22">X</mtext><mtext id="e23">X</mtext></msubsup><mover id="e24" accent="true"><mtext id="e25">XXX</mtext><mo id="e26">&#x0302;</mo></mover><munder id="e27"><mo id="e28">&#x23DF;</mo><mtext id="e29">XXXXXXXX</mtext></munder></math></div>
+<div id="e30" class="s"><math id="e31"><msubsup id="e32"><mtext id="e33">X</mtext><mtext id="e34">i</mtext><mtext id="e35">XX</mtext></msubsup><munderover id="e36"><mtext id="e37">X</mtext><mtext id="e38">XX</mtext><mtext id="e39">i</mtext></munderover><mmultiscripts id="e40"><mtext id="e41">X</mtext><mtext id="e42">i</mtext><mtext id="e43">XX</mtext><mprescripts id="e44" /><mtext id="e45">XX</mtext><mtext id="e46">i</mtext></mmultiscripts></math></div>
+<div id="e47" class="s"><math id="e48" display="block"><msubsup id="e49"><mo id="e50">&#x222B;</mo><mtext id="e51">X</mtext><mtext id="e52">X</mtext></msubsup><mover id="e53" accent="true"><mtext id="e54">XXX</mtext><mo id="e55">&#x0302;</mo></mover><munder id="e56"><mo id="e57">&#x23DF;</mo><mtext id="e58">XXXXXXXX</mtext></munder></math></div>
+<div id="e59" class="r"><math id="e60"><msubsup id="e61"><mtext id="e62">X</mtext><mtext id="e63">i</mtext><mtext id="e64">XX</mtext></msubsup><munderover id="e65"><mtext id="e66">X</mtext><mtext id="e67">XX</mtext><mtext id="e68">i</mtext></munderover><mmultiscripts id="e69"><mtext id="e70">X</mtext><mtext id="e71">i</mtext><mtext id="e72">XX</mtext><mprescripts id="e73" /><mtext id="e74">XX</mtext><mtext id="e75">i</mtext></mmultiscripts></math></div>
+<div id="e76" class="r"><math id="e77" display="block"><msubsup id="e78"><mo id="e79">&#x222B;</mo><mtext id="e80">X</mtext><mtext id="e81">X</mtext></msubsup><mover id="e82" accent="true"><mtext id="e83">XXX</mtext><mo id="e84">&#x0302;</mo></mover><munder id="e85"><mo id="e86">&#x23DF;</mo><mtext id="e87">XXXXXXXX</mtext></munder></math></div>

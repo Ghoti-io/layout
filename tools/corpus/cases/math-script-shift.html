@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-shift</title>
+<meta name="spec" content="mathml-core #the-math-shift; mathml-core #the-math-style-property">
+<meta name="assert" content="math-shift lowers a superscript, and math-style puts limits beside their operator.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+</style>
+<div id="e1"><math id="e2"><msup id="e3"><mrow id="e4"></mrow><mtext id="e5">X</mtext></msup><msup id="e6" style="math-shift: compact"><mrow id="e7"></mrow><mtext id="e8">X</mtext></msup><msubsup id="e9" style="math-shift: compact"><mrow id="e10"></mrow><mtext id="e11">X</mtext><mtext id="e12">i</mtext></msubsup></math></div>
+<div id="e13"><math id="e14"><msup id="e15" style="math-shift: compact"><mtext id="e16">X</mtext><mtext id="e17">X</mtext></msup><mmultiscripts id="e18" style="math-shift: compact"><mrow id="e19"></mrow><mrow id="e20"></mrow><mtext id="e21">X</mtext></mmultiscripts></math></div>
+<div id="e22"><math id="e23"><msub id="e24"><mrow id="e25"></mrow><msup id="e26"><mrow id="e27"></mrow><mtext id="e28">X</mtext></msup></msub><msup id="e29"><mrow id="e30"></mrow><msup id="e31"><mrow id="e32"></mrow><mtext id="e33">X</mtext></msup></msup></math></div>
+<div id="e34"><math id="e35"><mfrac id="e36"><msup id="e37"><mrow id="e38"></mrow><mtext id="e39">X</mtext></msup><msup id="e40"><mrow id="e41"></mrow><mtext id="e42">X</mtext></msup></mfrac><msqrt id="e43"><msup id="e44"><mrow id="e45"></mrow><mtext id="e46">X</mtext></msup></msqrt></math></div>
+<div id="e47"><math id="e48"><munder id="e49"><mtext id="e50">X</mtext><msup id="e51"><mrow id="e52"></mrow><mtext id="e53">X</mtext></msup></munder><mover id="e54" accent="true"><msup id="e55"><mrow id="e56"></mrow><mtext id="e57">X</mtext></msup><mtext id="e58">i</mtext></mover></math></div>
+<div id="e59"><math id="e60"><munder id="e61"><mo id="e62">&#x2211;</mo><mtext id="e63">X</mtext></munder><munder id="e64" style="math-style: normal"><mo id="e65">&#x2211;</mo><mtext id="e66">X</mtext></munder></math><math id="e67" display="block"><mover id="e68" style="math-style: compact"><mo id="e69">&#x2211;</mo><mtext id="e70">X</mtext></mover><mover id="e71" displaystyle="false"><mo id="e72">&#x2211;</mo><mtext id="e73">X</mtext></mover></math></div>

@@ -416,6 +416,9 @@ TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
       {"<mfrac style='font-size-adjust:0.5'><mspace/><mspace/></mfrac>", "font-size-adjust in a formula (8.11)"},
       {"<mo minsize=1cqw>(</mo>", "container-relative length in a MathML attribute (-)"},
       {"<mo style='font-size-adjust:0.5'>(</mo>", "font-size-adjust in a formula (8.11)"},
+      {"<msup style='font-size-adjust:0.5'><mspace/><mspace/></msup>", "font-size-adjust in a formula (8.11)"},
+      {"<munderover style='font-size-adjust:0.5'><mspace/><mspace/><mspace/></munderover>", "font-size-adjust in a formula (8.11)"},
+      {"<mmultiscripts style='font-size-adjust:0.5'><mspace/></mmultiscripts>", "font-size-adjust in a formula (8.11)"},
       {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-variation-settings:'wght' 900\"></msqrt>", "font-variation-settings in a formula (8.11)"},
       {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf'\"></msqrt>", "font-optical-sizing in a formula (8.11)"},
   };

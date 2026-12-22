@@ -1,14 +1,14 @@
 # How layout stands to each captured document (capture.py score): name, state, why.
 css-styling-animated-display-mtd	refused	a table of MathML (8.12)
-css-styling-attribute-mapping-001	refused	MathML mmultiscripts (8.10); MathML mover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); a table of MathML (8.12); MathML munder (8.10); MathML munderover (8.10)
+css-styling-attribute-mapping-001	refused	a table of MathML (8.12)
 css-styling-default-font-family	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-default-properties-on-semantics-and-maction	neither	Chromium rounds the ink of a token out to whole pixels; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 css-styling-default-properties-on-the-math-root	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-display-2	equal	-
-css-styling-display-contents	refused	MathML mmultiscripts (8.10); a table of MathML (8.12)
-css-styling-displaystyle-1	refused	a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-css-styling-displaystyle-2	refused	a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-css-styling-displaystyle-3	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+css-styling-display-contents	refused	a table of MathML (8.12)
+css-styling-displaystyle-1	refused	a table of MathML (8.12)
+css-styling-displaystyle-2	refused	a table of MathML (8.12)
+css-styling-displaystyle-3	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-floats-not-floating-001	equal	-
 css-styling-lengths-2	neither	Chromium loses 1/64 px of some of the widths; and Firefox wraps the formula's own line
 css-styling-mathvariant-auto-selection	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
@@ -18,7 +18,7 @@ css-styling-out-of-flow-absolutely-positioned-002	equal	-
 css-styling-out-of-flow-all-mathml-containers	equal	-
 css-styling-padding-border-margin-border-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-padding-border-margin-margin-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
-css-styling-padding-border-margin-margin-003	refused	MathML mmultiscripts (8.10); MathML mover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); MathML munder (8.10); MathML munderover (8.10)
+css-styling-padding-border-margin-margin-003	neither	Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-padding-border-margin-padding-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-padding-border-margin-padding-border-block-math-001	neither	Chromium takes the padding of a formula that is a block into account twice where it centers the content; Firefox adds to the height of a formula in it
 css-styling-padding-border-margin-padding-border-mpadded-baseline	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
@@ -31,14 +31,14 @@ css-styling-parsing-math-shift-valid	equal	-
 css-styling-parsing-math-style-computed	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-parsing-math-style-invalid	equal	-
 css-styling-parsing-math-style-valid	equal	-
-css-styling-scriptlevel-001	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
+css-styling-scriptlevel-001	neither	Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-size-containment-001-tentative	equal	-
-css-styling-width-height-004	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-css-styling-width-height-005	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-css-styling-width-height-006	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+css-styling-width-height-004	neither	Chromium rounds the ink of a token out to whole pixels; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+css-styling-width-height-005	neither	Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+css-styling-width-height-006	neither	Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Chromium counts a descent that is negative as 0; Chromium makes every element in a token block-level, which only a token of a formula itself is; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-writing-mode-writing-mode-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-writing-mode-writing-mode-002	equal	-
-direction-direction	refused	MathML msup (8.10)
+direction-direction	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Chromium rounds the ink of a token out to whole pixels; Firefox has the space of an operator inside its box, and gives a token its font's line and not its ink
 fractions-default-mfrac-padding-style	neither	Chromium gives the ink of a token or a glyph in whole pixels; Firefox gives a token its font's line and not its ink, and a width rounded up
 fractions-frac-1	neither	Chromium cuts the fallback constants down to 1/64 px, each of the gap, the rule and the gap (0.2 px here), which layout rounds to the nearest; Firefox adds room to the sides of a fraction beyond its padding
 fractions-frac-linethickness-002	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content, and rounds a thickness its own way
@@ -67,7 +67,7 @@ html5-tree-clipboard-event-handlers	neither	Chromium measures the letter before 
 html5-tree-content-editable	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it sets more space around the rule of a fraction in this font
 html5-tree-css-inline-style-interface	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
 html5-tree-display-1	neither	a br is a line break here and has no box, where both browsers give it an empty one; Firefox gives a line of its font another height
-html5-tree-dynamic-childlist-001	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+html5-tree-dynamic-childlist-001	neither	Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 html5-tree-html-or-svg-or-mathml-element-interfaces	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 html5-tree-integration-point-4	refused	an inline svg, whose content is laid out by who draws it (-)
 html5-tree-integration-point-5	refused	an inline svg, whose content is laid out by who draws it (-)
@@ -86,20 +86,20 @@ mpadded-mpadded-rendering-from-in-flow	chromium	Firefox gives a formula in a lin
 mrow-inferred-mrow-baseline	refused	a table of MathML (8.12)
 mrow-inferred-mrow-stretchy	refused	a table of MathML (8.12)
 mrow-legacy-mrow-like-elements-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
-mrow-legacy-mstyle-attributes	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+mrow-legacy-mstyle-attributes	neither	Chromium takes an operator with space-like siblings for a prefix, which has no space here; Chromium rounds the ink of a token out to whole pixels; Firefox has the space of an operator inside its box, and gives a token its font's line and not its ink
 mrow-merror-001	neither	Chromium makes the text 1/64 px wider than its eight advances of 25 px; Firefox leaves the border of a row out of the ink of the row that holds it
 mrow-mphantom-001	firefox	Chromium makes the text 1/64 px wider than its eight advances of 25 px
-mrow-mrow-fallback-001	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-mrow-mrow-fallback-002	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-mrow-mrow-preferred-width	refused	MathML msub (8.10)
-mrow-no-spacing	refused	a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+mrow-mrow-fallback-001	chromium	Firefox gives an empty row some width; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+mrow-mrow-fallback-002	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+mrow-mrow-preferred-width	neither	Chromium does not make a `|` its font cannot stretch out of two, as the glyph assemblies from Unicode of MathML Core do; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Chromium rounds the ink of a token out to whole pixels; Firefox has the space of an operator inside its box, and enlarges one whose font has no MATH table
+mrow-no-spacing	refused	a table of MathML (8.12)
 mrow-spacing	refused	a table of MathML (8.12)
 mrow-spacing-002	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box
-mrow-stretch-along-block-axis-001	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+mrow-stretch-along-block-axis-001	neither	Chromium counts the spaces of an operator of 12.5 px as if it were one of 13 px; its advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box, stretches it by other amounts; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 operators-character-level-mirroring	neither	Chromium rounds the ink of a token or a glyph out to whole pixels; Firefox has the space of an operator inside its box, and gives a formula in a line the ascent and descent of its font
 operators-display-operator-min-height-default-font	neither	Chromium rounds the ink of a token or a glyph out to whole pixels; Firefox enlarges an operator whose font has no MATH table, has its space inside its box, and gives a token its font's line and not its ink
 operators-display-operator-min-height-no-workaround	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box
-operators-embellished-operator-003	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
+operators-embellished-operator-003	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has the space of an operator inside its box; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 operators-embellished-operator-004	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box, stretches an operator that stands directly in the formula to nothing, and gives a formula in a line the ascent and descent of its font
 operators-largeop-hit-testing	refused	a table of MathML (8.12)
 operators-mo-axis-height-1	neither	Chromium, as the page's test, does not lower an operator that is held to minsize or maxsize beside what ends below the axis; the text does (max(0, (T - axis) x minsize / T + axis)); Firefox does neither; Chromium's advances of glyphs are up to 1/64 px off
@@ -111,7 +111,7 @@ operators-mo-no-vertical-adjustment-for-basic-binary-operators	neither	Chromium'
 operators-mo-stretch-properties-001	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 operators-mo-stretch-properties-dynamic-001	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box, and gives a formula in a line the ascent and descent of its font
 operators-operator-dictionary-multi-char	equal	-
-operators-size-and-position-of-stretchy-fences-with-default-font-001	refused	MathML msup (8.10)
+operators-size-and-position-of-stretchy-fences-with-default-font-001	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Chromium rounds the ink of a token out to whole pixels; Firefox enlarges an operator whose font has no MATH table, and gives a token its font's line and not its ink
 operators-stretchy-largeop-with-default-font-1	neither	Chromium rounds the ink of a token or a glyph out to whole pixels; Firefox stretches and enlarges an operator whose font has no MATH table, has its space inside its box, and gives a token its font's line and not its ink
 operators-stretchy-largeop-with-default-font-2	chromium	Firefox enlarges an operator whose font has no MATH table, has its space inside its box, and gives a token its font's line and not its ink
 operators-stretchy-largeop-with-default-font-3	chromium	Firefox enlarges an operator whose font has no MATH table, has its space inside its box, and gives a token its font's line and not its ink
@@ -119,29 +119,29 @@ operators-symmetric-largeop	neither	Chromium's advances of glyphs are up to 1/64
 radicals-glyph-level-mirroring	neither	Chromium gives the ink of a token or a glyph in whole pixels; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 radicals-root-parameters-1	neither	Chromium loses 1/64 px of the width of each radical sign; Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size, where Firefox has it as here; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 radicals-root-parameters-2	neither	Chromium loses 1/64 px of the width of each radical sign; Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size, where Firefox has it as here; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
-scripts-cramped-001	refused	MathML msup (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML mmultiscripts (8.10)
-scripts-empty-underover	refused	MathML munderover (8.10); MathML munder (8.10); MathML mover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-scripts-rendering-from-in-flow	refused	MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10)
-scripts-subsup-1	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10)
-scripts-subsup-2	refused	MathML mmultiscripts (8.10)
-scripts-subsup-3	refused	MathML mmultiscripts (8.10)
-scripts-subsup-4	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-subsup-5	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-subsup-6	refused	MathML mmultiscripts (8.10)
-scripts-subsup-6-rtl	refused	MathML mmultiscripts (8.10)
-scripts-subsup-parameters-1	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-subsup-parameters-2	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-underover-1	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-scripts-underover-parameters-1	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-2	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-4-tentative	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-and-embellished-operator-1	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-and-embellished-operator-2	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+scripts-cramped-001	neither	a digit the page's font lacks is laid out with that font, where both browsers have another to fall back to; Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-empty-underover	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-scripts-rendering-from-in-flow	neither	Chromium makes an mmultiscripts whose pairs differ in width wider than what is in it, by 64 px here; Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox makes room for a child of an mmultiscripts that is out of flow or not displayed; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-1	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-2	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-3	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-4	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-5	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-6	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-6-rtl	neither	Chromium has other fallbacks for the constants of scripts in a font without a MATH table, such as 1/5 em after a script where MathML Core has 1/24; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-parameters-1	neither	Chromium leaves a subscript that is higher than its base out of the ascent of an msub; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-subsup-parameters-2	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-1	neither	Chromium cuts the fallback constants down to 1/64 px, which layout rounds to the nearest; Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-parameters-1	chromium	Firefox has the space of an operator inside the box of the munder, mover or munderover it is the base of; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-parameters-2	neither	Chromium, as the page's test and OpenType's description, keeps StretchStackGapBelowMin over what is under the base and StretchStackGapAboveMin under what is over it, where the text of MathML Core has the two the other way round; Firefox uses neither, and has the space of an operator inside its box; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-parameters-4-tentative	chromium	Firefox has other distances between a base and its scripts and limits in this font; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-parameters-and-embellished-operator-1	chromium	Firefox has the space of an operator inside the box of the munder, mover or munderover it is the base of; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-underover-parameters-and-embellished-operator-2	neither	Chromium, as the page's test and OpenType's description, keeps StretchStackGapBelowMin over what is under the base and StretchStackGapAboveMin under what is over it, where the text of MathML Core has the two the other way round; Firefox uses neither, and has the space of an operator inside its box; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 spaces-mspace-width-height-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 spaces-space-1	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 spaces-space-like-001	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box
 spaces-space-like-002	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box
-spaces-space-like-003	refused	MathML mmultiscripts (8.10); MathML mover (8.10); MathML munder (8.10); MathML munderover (8.10); MathML msup (8.10); MathML msub (8.10); MathML msubsup (8.10); a table of MathML (8.12)
+spaces-space-like-003	refused	a table of MathML (8.12)
 spaces-space-like-004	neither	Chromium's advances of glyphs are up to 1/64 px off; Firefox has the space of an operator inside its box
 tables-dynamic-table-001	refused	a table of MathML (8.12)
 tables-table-001	refused	a table of MathML (8.12)

@@ -78,7 +78,6 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
   GLAY_MathArrangement m{};
   const std::pair<GLAY_MathArrange, const char *> arranged[] = {
-      {glay__math_arrange_scripts, "layout of scripts: Slice 8.10 builds this"},
       {glay__math_arrange_table, "layout of a table of a formula: Slice 8.12 builds this"},
   };
   for (const auto & [arrange, want] : arranged) {
@@ -126,13 +125,6 @@ TEST(Unbuilt, EveryTableDisplayHasItsPart) {
 // What step 8 refuses, by the element: under a root laid out as a block, each makes no box and names its slice.
 TEST(Unbuilt, EveryMathMLElementNamesItsSlice) {
   const std::vector<std::pair<std::string, std::string>> cases = {
-      {"msub", "MathML msub (8.10)"},
-      {"msup", "MathML msup (8.10)"},
-      {"msubsup", "MathML msubsup (8.10)"},
-      {"munder", "MathML munder (8.10)"},
-      {"mover", "MathML mover (8.10)"},
-      {"munderover", "MathML munderover (8.10)"},
-      {"mmultiscripts", "MathML mmultiscripts (8.10)"},
       {"mtable", "a table of MathML (8.12)"},
       {"mtr", "a table of MathML (8.12)"},
       {"mtd", "a table of MathML (8.12)"},

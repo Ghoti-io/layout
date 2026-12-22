@@ -74,6 +74,15 @@ typedef struct GLAY_MathKid {
   GLAY_MathPlace place; ///< What the arrange function sets: where its margin box goes in the math content box.
 } GLAY_MathKid;
 
+/** How the children of a math box are placed: by its element, unless it has not the children the element asks for. */
+typedef enum GLAY_MathShape {
+  GLAY_MATH_SHAPE_ROW = 0,    ///< As a row's.
+  GLAY_MATH_SHAPE_OWN,        ///< In a way of the element's own, in which nothing is stretched to anything: a fraction, a radical.
+  GLAY_MATH_SHAPE_SUB_SUP,    ///< A base with a subscript, a superscript or both beside it.
+  GLAY_MATH_SHAPE_UNDER_OVER, ///< A base with one under it, over it or both.
+  GLAY_MATH_SHAPE_MULTI       ///< A base with pairs of scripts after it and before it.
+} GLAY_MathShape;
+
 /** What a math box is being arranged for. */
 typedef enum GLAY_MathPass {
   GLAY_MATH_PASS_MIN = 0, ///< Its min-content inline size.
@@ -89,6 +98,7 @@ typedef struct GLAY_MathArrangement {
   struct GLAY_InlineEnv * inl;
   const GLAY_Allocator * allocator;
   GLAY_MathPass pass;
+  GLAY_MathShape shape;
   GLAY_MathKid * kids;
   size_t count;
   GLAY_MathBox content; ///< What the function sets: the math content box. In a measure only what a kid's has.
@@ -135,6 +145,10 @@ GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inlin
     GLAY_Unit block_size);
 /** Give the box's fragment `count` graphical items (none: nothing), a copy, in the order they are drawn. Once a layout. */
 GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * items, size_t count, GLAY_Error * error);
+
+/** The shape of a scripted element with these children (math_scripts.c). */
+GLAY_MathShape glay__math_scripts_shape(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * inl, const GLAY_Box * box,
+    const GLAY_MathKid * kids, size_t count);
 
 /** Whether the content of `box` is laid out by an arrange function. Not a token's, which is text or a block container's. */
 bool glay__math_arranged(const GLAY_Box * box);

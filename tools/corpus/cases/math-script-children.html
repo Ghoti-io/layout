@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-children</title>
+<meta name="spec" content="mathml-core #children-of-msub-msup-msubsup; mathml-core #prescripts-and-tensor-indices-mmultiscripts">
+<meta name="assert" content="With other children than it asks for an element with scripts is a row.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+</style>
+<div id="e1"><math id="e2"><msub id="e3"><mtext id="e4">X</mtext></msub><msub id="e5"><mtext id="e6">X</mtext><mtext id="e7">X</mtext><mtext id="e8">X</mtext></msub><msup id="e9"></msup><msup id="e10"><mtext id="e11">X</mtext><mtext id="e12">X</mtext><mtext id="e13">X</mtext></msup></math></div>
+<div id="e14"><math id="e15"><msubsup id="e16"><mtext id="e17">X</mtext><mtext id="e18">X</mtext></msubsup><msubsup id="e19"><mtext id="e20">X</mtext><mtext id="e21">X</mtext><mtext id="e22">X</mtext><mtext id="e23">X</mtext></msubsup></math></div>
+<div id="e24"><math id="e25"><munder id="e26"><mtext id="e27">X</mtext></munder><mover id="e28"><mtext id="e29">X</mtext><mo id="e30">&#x23DE;</mo><mtext id="e31">X</mtext></mover><munderover id="e32"><mtext id="e33">X</mtext><mtext id="e34">X</mtext></munderover></math></div>
+<div id="e35"><math id="e36"><msup id="e37"><mtext id="e38">X</mtext><mtext id="e39" style="display: none">X</mtext><mtext id="e40">X</mtext></msup><msup id="e41"><mtext id="e42">X</mtext><mtext id="e43" style="position: absolute">XX</mtext><mtext id="e44">X</mtext></msup></math></div>
+<div id="e45"><math id="e46"><mmultiscripts id="e47"><mtext id="e48">X</mtext><mtext id="e49">X</mtext></mmultiscripts><mmultiscripts id="e50"><mprescripts id="e51" /><mtext id="e52">X</mtext><mtext id="e53">i</mtext></mmultiscripts></math></div>
+<div id="e54"><math id="e55"><mmultiscripts id="e56"><mtext id="e57">X</mtext><mprescripts id="e58" /><mtext id="e59">X</mtext></mmultiscripts><mmultiscripts id="e60"><mtext id="e61">X</mtext><mprescripts id="e62" /><mprescripts id="e63" /></mmultiscripts></math></div>
+<div id="e64"><math id="e65"><mmultiscripts id="e66"><mtext id="e67">X</mtext><mprescripts id="e68" /><mtext id="e69">X</mtext><mprescripts id="e70" /><mtext id="e71">X</mtext></mmultiscripts><mmultiscripts id="e72"></mmultiscripts><msup id="e73"><mtext id="e74">X</mtext><mprescripts id="e75" /></msup></math></div>
+<div id="e76"><math id="e77"><mmultiscripts id="e78"><mtext id="e79">X</mtext><mtext id="e80">X</mtext><mtext id="e81">i</mtext><mprescripts id="e82" /></mmultiscripts></math></div>
+<div id="e83"><math id="e84"><mmultiscripts id="e85"><mtext id="e86">X</mtext></mmultiscripts><mmultiscripts id="e87"><mtext id="e88">X</mtext><mprescripts id="e89" /></mmultiscripts></math></div>

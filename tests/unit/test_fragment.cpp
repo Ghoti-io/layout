@@ -411,7 +411,7 @@ TEST(LayoutResult, KeepsWhatAMathBoxSaysOfItself) {
   GLAY_LayoutResult * r = nullptr;
   ASSERT_EQ(glay_layout_result_create(nullptr, f, &out, &deps, &key, &r, nullptr), GLAY_OK);
   EXPECT_FALSE(glay_layout_result_outputs(r)->math.has_ink);
-  EXPECT_FALSE(glay_layout_result_outputs(r)->math.narrowed);
+  EXPECT_FALSE(glay_layout_result_outputs(r)->math.resized);
   EXPECT_EQ(glay_unit_to_raw(glay_layout_result_outputs(r)->math.italic_correction), 0);
   glay_layout_result_unref(r);
   out.math = {true, U(7), U(-2), U(3), true};
@@ -421,7 +421,7 @@ TEST(LayoutResult, KeepsWhatAMathBoxSaysOfItself) {
   EXPECT_EQ(glay_unit_to_raw(m.ink_ascent), 7 * 64);
   EXPECT_EQ(glay_unit_to_raw(m.ink_descent), -2 * 64);
   EXPECT_EQ(glay_unit_to_raw(m.italic_correction), 3 * 64);
-  EXPECT_TRUE(m.narrowed);
+  EXPECT_TRUE(m.resized);
   glay_layout_result_unref(r);
   glay_fragment_unref(f);
 }

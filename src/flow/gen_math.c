@@ -50,6 +50,23 @@ GenMath glay__gen_math_of(const GLAY_Box * b) {
   return kind_of(glay__box_math(b));
 }
 
+/* Whether the layout constants of an element's font place its children. */
+static bool reads_font(GLAY_MathElement element) {
+  switch (element) {
+  case GLAY_MATH_ELEMENT_FRACTION:
+  case GLAY_MATH_ELEMENT_SQRT:
+  case GLAY_MATH_ELEMENT_ROOT:
+  case GLAY_MATH_ELEMENT_SUB:
+  case GLAY_MATH_ELEMENT_SUP:
+  case GLAY_MATH_ELEMENT_SUBSUP:
+  case GLAY_MATH_ELEMENT_UNDER:
+  case GLAY_MATH_ELEMENT_OVER:
+  case GLAY_MATH_ELEMENT_UNDEROVER:
+  case GLAY_MATH_ELEMENT_MULTISCRIPTS: return true;
+  default: return false;
+  }
+}
+
 /* What an element reads besides its style: a length no style sheet can say of it, and its font. False: refused. */
 static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_MathElement element, bool * ok,
     GLAY_Error * error) {
@@ -81,7 +98,7 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
       return r;
     }
   }
-  if (element == GLAY_MATH_ELEMENT_FRACTION || element == GLAY_MATH_ELEMENT_SQRT || element == GLAY_MATH_ELEMENT_ROOT) {
+  if (reads_font(element)) {
     const GLAY_FontEntry * fe = NULL;
     GLAY_Result r = glay__inline_fonts_for(&c->inl, style, &fe, error);
     if (r != GLAY_OK || !fe) {
@@ -119,13 +136,6 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     const char * feature;
     const char * step;
   } later[] = {
-      {GLAY_MATH_ELEMENT_SUB, "MathML msub", "8.10"},
-      {GLAY_MATH_ELEMENT_SUP, "MathML msup", "8.10"},
-      {GLAY_MATH_ELEMENT_SUBSUP, "MathML msubsup", "8.10"},
-      {GLAY_MATH_ELEMENT_UNDER, "MathML munder", "8.10"},
-      {GLAY_MATH_ELEMENT_OVER, "MathML mover", "8.10"},
-      {GLAY_MATH_ELEMENT_UNDEROVER, "MathML munderover", "8.10"},
-      {GLAY_MATH_ELEMENT_MULTISCRIPTS, "MathML mmultiscripts", "8.10"},
       {GLAY_MATH_ELEMENT_TABLE, "a table of MathML", "8.12"},
   };
   const char * name = pseudo == GLAY_PSEUDO_NONE ? glay__gen_math_name(c, n) : NULL;

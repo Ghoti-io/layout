@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-stretch</title>
+<meta name="spec" content="mathml-core #algorithm-for-stretching-operators-along-the-inline-axis">
+<meta name="assert" content="An operator under or over a base, or that is the base, is stretched to the widest of what does not stretch.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+</style>
+<div id="e1"><math id="e2"><mover id="e3"><mtext id="e4">XXXX</mtext><mo id="e5">&#x23DE;</mo></mover><munder id="e6" accentunder="true"><mtext id="e7">XXX</mtext><mo id="e8">&#x23DF;</mo></munder></math></div>
+<div id="e9"><math id="e10"><mover id="e11"><mo id="e12">&#x23DE;</mo><mtext id="e13">XXXXXXXX</mtext></mover></math></div>
+<div id="e14"><math id="e15"><munderover id="e16"><mo id="e17">&#x2190;</mo><mtext id="e18">XX</mtext><mtext id="e19">XXXXXXXXXX</mtext></munderover></math></div>
+<div id="e20"><math id="e21"><mover id="e22" accent="true"><mtext id="e23">XXXX</mtext><mo id="e24">&#x0302;</mo></mover><mover id="e25" accent="true"><mtext id="e26">XX</mtext><mo id="e27">&#x0303;</mo></mover></math></div>
+<div id="e28"><math id="e29"><munderover id="e30"><mrow id="e31"><mo id="e32">&#x23DE;</mo></mrow><mtext id="e33">XXXXXXXX</mtext><mo id="e34">&#x23DE;</mo></munderover></math></div>
+<div id="e35"><math id="e36"><mover id="e37"><munder id="e38"><mo id="e39">&#x23DE;</mo><mtext id="e40">XX</mtext></munder><mtext id="e41">XXXXXXXX</mtext></mover></math></div>
+<div id="e42"><math id="e43"><mover id="e44"><msup id="e45"><mo id="e46">&#x23DE;</mo><mtext id="e47">X</mtext></msup><mtext id="e48">XXXXXXXX</mtext></mover></math></div>
+<div id="e49"><math id="e50"><mover id="e51"><mo id="e52">&#x23DE;</mo><mo id="e53">&#x23DF;</mo></mover><mrow id="e54"><mtext id="e55">XX</mtext><mo id="e56">&#x23DE;</mo></mrow><msup id="e57"><mtext id="e58">XX</mtext><mo id="e59">&#x23DE;</mo></msup></math></div>
+<div id="e60"><math id="e61"><mrow id="e62"><mfrac id="e63"><mo id="e64">(</mo><mo id="e65">(</mo></mfrac><msup id="e66"><mo id="e67">(</mo><mo id="e68">(</mo></msup><mspace id="e69" width="10px" height="150px" depth="50px"/></mrow></math></div>

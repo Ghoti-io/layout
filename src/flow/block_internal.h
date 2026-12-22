@@ -232,8 +232,9 @@ typedef struct BlockLocal {
   GLAY_MathMetrics math_content;
   BlockFloats floats;
   bool intrinsic_float; /* a size of the content that something here used leaves a float out (GLAY_Dependencies::intrinsic_float) */
-  /* A row lays its stretchy operators out after what they stretch to (glay__math_next()): which part of that it is at, what
+  /* A row, and what puts scripts under or over a base, lays its stretchy operators out after what they stretch to (glay__math_next()): which part of that it is at, what
      they are stretched to, and the refusals there were before a part that is laid out again. */
+  uint8_t math_shape; /* a GLAY_MathShape: how its children are placed */
   uint8_t math_round;
   GLAY_MathStretch math_stretch;
   size_t math_refusals;
@@ -507,9 +508,11 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     in a measure, how wide that may be (`*sized`). */
 GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 GLAY_Result glay__math_operator_measure(const GLAY_BlockModeData * data, BlockLocal * l, bool * sized, GLAY_Error * error);
-/** Make the box as wide as its content came out, `content`, where that is narrower than was measured (a stretched operator is
-    measured at its widest) and its width is `auto` and found from its content. */
-GLAY_Result glay__math_shrink(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, GLAY_Error * error);
+/** Make the box as wide as its content came out, `content`, where that is not what was measured and its width is `auto` and
+    found from its content: narrower (an operator stretched along the block axis is measured at its widest), and with `grows`
+    wider too (one stretched along the inline axis is measured as text). */
+GLAY_Result glay__math_resize(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, bool grows,
+    GLAY_Error * error);
 /** What it tells its parent, its border box being of `size`. */
 void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics * out);
 /** A token of text alone, its line placed or none: it is as tall as its ink. */

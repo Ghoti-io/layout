@@ -1723,7 +1723,7 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
         l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
   if (data->math) {
-    glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero()); /* (glay__math_shrink()) */
+    glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero()); /* (glay__math_resize()) */
     if (glay__box_math(glay_step_box(step))->embellishment.core) {
       glay_deps_exact(deps, GLAY_FIELD_MATH_STRETCH, glay_unit_zero());
     }

@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-limits</title>
+<meta name="spec" content="mathml-core #underscripts-and-overscripts-munder-mover-munderover">
+<meta name="assert" content="What is under and over a base is centered on it, with and without accents, and beside a large operator in a compact formula.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 100px STIXTwoMath; }
+</style>
+<div id="e1"><math id="e2"><munder id="e3"><mtext id="e4">XX</mtext><mtext id="e5">X</mtext></munder><mover id="e6"><mtext id="e7">X</mtext><mtext id="e8">XXX</mtext></mover><munderover id="e9"><mtext id="e10">X</mtext><mtext id="e11">XX</mtext><mtext id="e12">i</mtext></munderover></math></div>
+<div id="e13"><math id="e14"><munder id="e15" accentunder="true"><mtext id="e16">XX</mtext><mtext id="e17">X</mtext></munder><mover id="e18" accent="true"><mtext id="e19">X</mtext><mtext id="e20">X</mtext></mover><munderover id="e21" accent="true" accentunder="TRUE"><mtext id="e22">X</mtext><mtext id="e23">XX</mtext><mtext id="e24">i</mtext></munderover></math></div>
+<div id="e25"><math id="e26"><munder id="e27" accentunder=" true"><mtext id="e28">XX</mtext><mtext id="e29">X</mtext></munder><mover id="e30" accent=" true"><mtext id="e31">X</mtext><mtext id="e32">X</mtext></mover><mover id="e33" accent="1"><mtext id="e34">X</mtext><mtext id="e35">X</mtext></mover><mover id="e36" accentunder="true"><mtext id="e37">X</mtext><mtext id="e38">X</mtext></mover></math></div>
+<div id="e39"><math id="e40"><mover id="e41" accent="true"><mspace id="e42" width="20px" height="20px" style="background: red"/><mtext id="e43">X</mtext></mover><mover id="e44"><mspace id="e45" width="20px" height="20px"/><mspace id="e46" width="60px" depth="10px"/></mover></math></div>
+<div id="e47"><math id="e48" display="block"><munderover id="e49"><mo id="e50">&#x2211;</mo><mtext id="e51">XX</mtext><mtext id="e52">(</mtext></munderover><munder id="e53"><mo id="e54">&#x2211;</mo><mtext id="e55">XXXX</mtext></munder><mover id="e56"><mo id="e57">&#x2211;</mo><mtext id="e58">i</mtext></mover></math></div>
+<div id="e59"><math id="e60" display="block"><munderover id="e61"><mo id="e62">&#x222B;</mo><mtext id="e63">XX</mtext><mtext id="e64">XXX</mtext></munderover><munder id="e65"><mo id="e66">&#x222B;</mo><mtext id="e67">XX</mtext></munder><mover id="e68"><mo id="e69">&#x222B;</mo><mtext id="e70">XX</mtext></mover></math></div>
+<div id="e71"><math id="e72"><munderover id="e73"><mo id="e74">&#x2211;</mo><mtext id="e75">XX</mtext><mtext id="e76">(</mtext></munderover><munder id="e77"><mrow id="e78"><mo id="e79">&#x2211;</mo></mrow><mtext id="e80">XXXX</mtext></munder><mover id="e81"><mo id="e82" movablelimits="false">&#x2211;</mo><mtext id="e83">i</mtext></mover></math></div>
+<div id="e84"><math id="e85"><munderover id="e86" style="width: 300px"><mtext id="e87">X</mtext><mtext id="e88">XX</mtext><mtext id="e89">i</mtext></munderover><mover id="e90" style="width: 20px"><mtext id="e91">X</mtext><mtext id="e92">i</mtext></mover></math></div>
