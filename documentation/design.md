@@ -2026,8 +2026,14 @@ part a piece of its own. CSS Break 3, 5.4 asks `box-decoration-break` to apply
 at each such break, and layout-inline draws the edges so: under `slice` the
 start edge on the part that holds the box's first content and the end edge on
 the part that holds its last, under `clone` both edges on every part.
-The positions that come back, on the grid, are
-converted once by §2's rules, so the geometry is within 1/64 px of the exact
+The sizes that come back, on the grid, are
+converted once by §2's rules, and the places along the line of atomic inlines, inline
+boxes and static positions to the nearest 1/64 px (`glay__inline_position()`): a sum
+of whole 1/64 px is a little over or under itself on the grid, and rounded up as a
+size is it would be 1/64 px too far from the line's start, to the left where the
+line is right-to-left. Both pinned browsers have it exact. Where many such boxes
+stand on one line the steps of the grid can still add up to more than half of
+1/64 px (the corpus's `atomic-odd-width`). So the geometry is within 1/64 px of the exact
 lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
 widths). The block-axis margins

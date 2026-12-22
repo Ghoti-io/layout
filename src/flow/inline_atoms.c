@@ -590,7 +590,7 @@ GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const
   left += b->frag_dx;
   right += b->frag_dx;
   top += b->frag_dy;
-  if (!glay_unit_from_measure(glay__inline_far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+  if (!glay__inline_position(glay__inline_far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
   }
@@ -619,7 +619,7 @@ GLAY_Result glay__inline_atom_place_column(Build * b, const GLAY_InlineAtom * at
   left = run->glyphs[0].pen_x + run->ascent - (margin_left + width + margin_right) + margin_left + b->frag_dx;
   right = left + width;
   top = run->glyphs[0].y + m.before - l->box.y + b->frag_dy;
-  if (!glay_unit_from_measure(glay__inline_far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
+  if (!glay__inline_position(glay__inline_far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top, &where.block_offset, b->clamped)) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an atomic inline at a position that is not a number", "layout-inline");
   }

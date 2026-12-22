@@ -795,7 +795,7 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (kind == GLAY_OOF_WAS_INLINE && l->data->inl) {
       GLAY_Oof * e = &l->oof.items[l->oof.count - 1];
       GLAY_Unit start, pos, room = glay__block_static_room(l, at, &start);
-      if (!glay_unit_from_measure(glay__inline_static_offset(l->data->inl, glay__block_style_of(l->box), &l->flow, room, !l->past_first,
+      if (!glay__inline_position(glay__inline_static_offset(l->data->inl, glay__block_style_of(l->box), &l->flow, room, !l->past_first,
                                       &l->clamped),
               &pos, &l->clamped)) {
         pos = glay_unit_zero();

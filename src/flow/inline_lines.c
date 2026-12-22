@@ -744,7 +744,7 @@ GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, d
   bottom += b->frag_dy;
   if (!glay_unit_from_measure(right - left, &size.inline_size, b->clamped) ||
       !glay_unit_from_measure(bottom - top, &size.block_size, b->clamped) ||
-      !glay_unit_from_measure(glay__inline_far_start(flow) ? content_px - right : left, &at.inline_offset, b->clamped) ||
+      !glay__inline_position(glay__inline_far_start(flow) ? content_px - right : left, &at.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top - origin, &at.block_offset, b->clamped)) {
     glay_fragment_builder_discard(fb);
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed an inline box at a position that is not a number", "layout-inline");
@@ -1267,7 +1267,7 @@ GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Un
     rect.size.inline_size = content_inline;
   }
   else {
-    if (!glay_unit_from_measure(pos, &rect.offset.inline_offset, clamped)) {
+    if (!glay__inline_position(pos, &rect.offset.inline_offset, clamped)) {
       rect.offset.inline_offset = glay_unit_zero();
       *clamped = true;
     }

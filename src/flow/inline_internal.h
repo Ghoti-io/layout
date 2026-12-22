@@ -476,6 +476,19 @@ GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * b
 uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
 /**
+ * @brief A position along a line, in px, to the nearest 1/64 px.
+ *
+ * Not glay_unit_from_measure(), which rounds up so that a box is never narrower than its text: layout-inline has each length on
+ * its paragraph's own grid, so a sum of whole 1/64 px comes back a little over or under it, and rounded up it is 1/64 px too
+ * far from the line's start whenever it is over.
+ *
+ * @return false, with *out untouched, for NaN; true otherwise.
+ */
+static inline bool glay__inline_position(double v, GLAY_Unit * out, bool * clamped) {
+  return glay_unit_from_px(v < 0 ? v - 1.0 / 128 : v + 1.0 / 128, out, clamped);
+}
+
+/**
  * @brief Where a box of no width stands on a line of `style`'s block container that holds nothing else, px from the
  * content box's inline start: the static position of an inline-level out-of-flow box with no line of text to be on
  * (CSS Positioned Layout 3, 3.1), as `text-align` (and `text-align-last`, the line being its paragraph's last) and,

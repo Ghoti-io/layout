@@ -229,6 +229,28 @@ TEST(Atomic, ItsAutomaticWidthIsShrinkToFit) {
   EXPECT_EQ(l.at(p.el("#h")).w, px(50));
 }
 
+// The paragraph's grid has a width of 2803/64 px as 43.8 px. Its place is the exact one, from either end of the line.
+TEST(Atomic, AnOddWidthMovesNothingOnTheLine) {
+  for (const char * mode : {"horizontal-tb", "vertical-rl", "vertical-lr"}) {
+    for (bool rtl : {false, true}) {
+      Page p("<div id=w><i id=a></i><i id=b></i><i id=c></i></div>",
+          std::string("html,body{margin:0;padding:0}#w{font:25px/1 Ahem;inline-size:300px;writing-mode:") + mode + (rtl ? ";direction:rtl" : "") +
+              "}i{display:inline-block;block-size:9px}#a{inline-size:43.796875px}#b{inline-size:33.328125px}#c{inline-size:11.703125px}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      const bool row = mode[0] == 'h';
+      int32_t at = 0;
+      for (const auto & [id, width] : {std::pair("#a", 2803), std::pair("#b", 2133), std::pair("#c", 749)}) {
+        const Rect r = l.at(p.el(id));
+        EXPECT_EQ(row ? r.x : r.y, rtl ? 300 * 64 - at - width : at) << mode << rtl << id;
+        EXPECT_EQ(row ? r.w : r.h, width);
+        at += width;
+      }
+    }
+  }
+}
+
 // It is one unbreakable object in its parent's paragraph, with a break opportunity before and after it (CSS Text 3,
 // 5.1), and its margin box is what takes room; negative margins pull what follows back.
 TEST(Atomic, ItIsOneUnbreakableItemOfItsMarginBox) {

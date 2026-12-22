@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-odd-width</title>
+<meta name="spec" content="css2 9.4.2">
+<meta name="assert" content="What stands along a line after boxes that are odd 64ths of a px wide is where the exact sum of them puts it, from either end of the line and in a column: atomic inlines, a float beside them, static positions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 25px/1 Ahem; height: 600px; }
+div { position: absolute; inline-size: 300px; block-size: 30px; }
+i { display: inline-block; block-size: 9px; }
+b { float: left; block-size: 9px; }
+u { position: absolute; width: 5px; height: 5px; }
+p { margin: 0; block-size: 3px; }
+</style>
+<div id="e1" style="left:0px;top:0px;writing-mode:horizontal-tb;direction:ltr"><i id="e2" style="inline-size:43.796875px"></i><i id="e3" style="inline-size:33.328125px"></i><i id="e4" style="inline-size:11.703125px"></i></div>
+<div id="e5" style="left:320px;top:0px;writing-mode:horizontal-tb;direction:ltr"><b id="e6" style="inline-size:33.328125px"></b><i id="e7" style="inline-size:43.796875px"></i><u id="e8"></u></div>
+<div id="e9" style="left:0px;top:40px;writing-mode:horizontal-tb;direction:ltr;text-align:center"><i id="e10" style="inline-size:43.8125px"></i><u id="e11"></u></div>
+<div id="e12" style="left:320px;top:40px;writing-mode:horizontal-tb;direction:ltr;text-align:center"><p></p><u id="e13"></u></div>
+<div id="e14" style="left:0px;top:80px;writing-mode:horizontal-tb;direction:ltr;text-align:end"><i id="e15" style="inline-size:33.328125px"></i><i id="e16" style="inline-size:11.703125px"></i></div>
+<div id="e17" style="left:320px;top:80px;writing-mode:horizontal-tb;direction:rtl"><i id="e18" style="inline-size:43.796875px"></i><i id="e19" style="inline-size:33.328125px"></i><i id="e20" style="inline-size:11.703125px"></i></div>
+<div id="e21" style="left:0px;top:120px;writing-mode:horizontal-tb;direction:rtl"><b id="e22" style="inline-size:33.328125px"></b><i id="e23" style="inline-size:43.796875px"></i><u id="e24"></u></div>
+<div id="e25" style="left:320px;top:120px;writing-mode:horizontal-tb;direction:rtl;text-align:center"><i id="e26" style="inline-size:43.8125px"></i><u id="e27"></u></div>
+<div id="e28" style="left:0px;top:160px;writing-mode:horizontal-tb;direction:rtl;text-align:center"><p></p><u id="e29"></u></div>
+<div id="e30" style="left:320px;top:160px;writing-mode:horizontal-tb;direction:rtl;text-align:end"><i id="e31" style="inline-size:33.328125px"></i><i id="e32" style="inline-size:11.703125px"></i></div>
+<div id="e33" style="left:0px;top:260px;writing-mode:vertical-rl;direction:ltr"><i id="e34" style="inline-size:43.796875px"></i><i id="e35" style="inline-size:33.328125px"></i><i id="e36" style="inline-size:11.703125px"></i></div>
+<div id="e37" style="left:40px;top:260px;writing-mode:vertical-rl;direction:ltr"><b id="e38" style="inline-size:33.328125px"></b><i id="e39" style="inline-size:43.796875px"></i><u id="e40"></u></div>
+<div id="e41" style="left:80px;top:260px;writing-mode:vertical-rl;direction:ltr;text-align:center"><i id="e42" style="inline-size:43.8125px"></i><u id="e43"></u></div>
+<div id="e44" style="left:120px;top:260px;writing-mode:vertical-rl;direction:ltr;text-align:center"><p></p><u id="e45"></u></div>
+<div id="e46" style="left:160px;top:260px;writing-mode:vertical-rl;direction:ltr;text-align:end"><i id="e47" style="inline-size:33.328125px"></i><i id="e48" style="inline-size:11.703125px"></i></div>
+<div id="e49" style="left:200px;top:260px;writing-mode:vertical-rl;direction:rtl"><i id="e50" style="inline-size:43.796875px"></i><i id="e51" style="inline-size:33.328125px"></i><i id="e52" style="inline-size:11.703125px"></i></div>
+<div id="e53" style="left:240px;top:260px;writing-mode:vertical-rl;direction:rtl"><b id="e54" style="inline-size:33.328125px"></b><i id="e55" style="inline-size:43.796875px"></i><u id="e56"></u></div>
+<div id="e57" style="left:280px;top:260px;writing-mode:vertical-rl;direction:rtl;text-align:center"><i id="e58" style="inline-size:43.8125px"></i><u id="e59"></u></div>
+<div id="e60" style="left:320px;top:260px;writing-mode:vertical-rl;direction:rtl;text-align:center"><p></p><u id="e61"></u></div>
+<div id="e62" style="left:360px;top:260px;writing-mode:vertical-rl;direction:rtl;text-align:end"><i id="e63" style="inline-size:33.328125px"></i><i id="e64" style="inline-size:11.703125px"></i></div>
+<div id="e65" style="left:400px;top:260px;writing-mode:vertical-lr;direction:ltr"><i id="e66" style="inline-size:43.796875px"></i><i id="e67" style="inline-size:33.328125px"></i><i id="e68" style="inline-size:11.703125px"></i></div>
+<div id="e69" style="left:440px;top:260px;writing-mode:vertical-lr;direction:ltr"><b id="e70" style="inline-size:33.328125px"></b><i id="e71" style="inline-size:43.796875px"></i><u id="e72"></u></div>
+<div id="e73" style="left:480px;top:260px;writing-mode:vertical-lr;direction:ltr;text-align:center"><i id="e74" style="inline-size:43.8125px"></i><u id="e75"></u></div>
+<div id="e76" style="left:520px;top:260px;writing-mode:vertical-lr;direction:ltr;text-align:center"><p></p><u id="e77"></u></div>
+<div id="e78" style="left:560px;top:260px;writing-mode:vertical-lr;direction:ltr;text-align:end"><i id="e79" style="inline-size:33.328125px"></i><i id="e80" style="inline-size:11.703125px"></i></div>
+<div id="e81" style="left:600px;top:260px;writing-mode:vertical-lr;direction:rtl"><i id="e82" style="inline-size:43.796875px"></i><i id="e83" style="inline-size:33.328125px"></i><i id="e84" style="inline-size:11.703125px"></i></div>
+<div id="e85" style="left:640px;top:260px;writing-mode:vertical-lr;direction:rtl"><b id="e86" style="inline-size:33.328125px"></b><i id="e87" style="inline-size:43.796875px"></i><u id="e88"></u></div>
+<div id="e89" style="left:680px;top:260px;writing-mode:vertical-lr;direction:rtl;text-align:center"><i id="e90" style="inline-size:43.8125px"></i><u id="e91"></u></div>
+<div id="e92" style="left:720px;top:260px;writing-mode:vertical-lr;direction:rtl;text-align:center"><p></p><u id="e93"></u></div>
+<div id="e94" style="left:760px;top:260px;writing-mode:vertical-lr;direction:rtl;text-align:end"><i id="e95" style="inline-size:33.328125px"></i><i id="e96" style="inline-size:11.703125px"></i></div>
