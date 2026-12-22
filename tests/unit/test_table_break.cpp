@@ -645,6 +645,8 @@ TEST(TableBreak, CollapsedBordersAtABreak) {
           33, " 140+10 | 170+5 | 10+5 225+10"},
       {"the table's, down the side", mono(40) + table(three(20), kCollapse + ";border:20px solid"), 5, " T40+60 | T0+40"},
       {"the table's", mono(40) + table(three(20), kCollapse + ";border:20px solid"), 30, " T40+20 | T20+20"},
+      {"the table's cloned, down the side", mono(40) + table(three(20), kCollapse + ";border:20px solid;box-decoration-break:clone"), 5, " T40+40 | T10+60"},
+      {"the table's cloned", mono(40) + table(three(20), kCollapse + ";border:20px solid;box-decoration-break:clone"), 30, " T40+20 | T50+20"},
       {"a repeated header", mono(40) + table(heads + four, kCollapse), 20, " 940+10 960+10 186+2 | 90+10 920+3 123+4 927+3 243+4 363+4 483+4"},
       {"a repeated footer", mono(40) + table(feet + four, kCollapse), 20, " 140+4 957+10 977+10 | 10+2 218+4 338+4 958+10 978+10"},
       {"a span over the break, at its side",
@@ -657,6 +659,32 @@ TEST(TableBreak, CollapsedBordersAtABreak) {
     ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
     ASSERT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
     EXPECT_EQ(edges_at(f, b, k.x), k.want) << k.name;
+  }
+}
+
+// `box-decoration-break: clone`: a table's edges, and a cell's, have their room in every fragment.
+TEST(TableBreak, ClonedEdges) {
+  const std::string clone = "box-decoration-break:clone;", edges = clone + "border:5px solid;padding:3px;";
+  auto cell = [&](int count, const std::string & style = "", const std::string & id = "c1") {
+    return "<td id=" + id + " style='" + edges + style + "'>" + lines(count) + "</td>";
+  };
+  const Case rows[] = {
+      {"a table", mono(40) + table(three(30), edges) + kEnd, "tab 0:40+60 1:0+76 | r1 0:48+30 | r2 1:8+30 | r3 1:38+30 | e 1:76+10"},
+      {"a table, in a row", mono(40) + table(line_row(1, 14) + row(2, 20), edges) + kEnd,
+          "tab 0:40+60 1:0+100 2:0+56 | r1 0:48+44 1:8+84 2:8+20 | c1 0:48+44 1:8+84 2:8+20 | r2 2:28+20 | e 2:56+10"},
+      {"a table, spacing", mono(40) + table(three(20), edges + "border-spacing:10px") + kEnd,
+          "tab 0:40+60 1:0+76 | r1 0:58+20 | r2 1:8+20 | r3 1:38+20 | e 1:76+10"},
+      {"no room but for the end edges", mono(43) + table(row(1, 20) + row(2, 29), edges) + kEnd,
+          "tab 0:43+57 1:0+45 | r1 0:51+20 | r2 1:8+29 | e 1:45+10"},
+      {"a table of a given height", mono(40) + table(row(1, 20), edges + "height:120px") + kEnd,
+          "tab 0:40+60 1:0+76 | r1 0:48+44 1:8+60 | e 1:76+10"},
+      {"a cell", mono(40) + table("<tr id=r1>" + cell(14) + "</tr>" + row(2, 20)) + kEnd,
+          "tab 0:40+60 1:0+100 2:0+56 | r1 0:40+60 1:0+100 2:0+36 | c1 0:40+60 1:0+100 2:0+36 | r2 2:36+20 | e 2:56+10"},
+      {"a cell of a given height", mono(40) + table("<tr id=r1>" + cell(2, "height:120px") + "</tr>" + row(2, 20)) + kEnd,
+          "tab 0:40+60 1:0+96 | r1 0:40+60 1:0+76 | c1 0:40+60 1:0+76 | r2 1:76+20 | e 1:96+4 2:0+6"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
   }
 }
 

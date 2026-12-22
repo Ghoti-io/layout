@@ -111,6 +111,7 @@ typedef struct GridBreak {
   uint32_t head, foot;            /* the rows of the repeated header are those before `head`, the footer's those from `foot` on */
   bool head_here, foot_here;      /* and they are in this fragment besides its own rows */
   GLAY_Unit above, below;         /* what of the fragmentainer they take from the rows between them */
+  GLAY_ClonedEdges cloned;        /* and what the table's own edges do in each fragment, under `box-decoration-break: clone` */
   GLAY_TableTrack * again;        /* where their rows are: the header's, then the footer's */
   size_t next_group;              /* the group that the rows go on with after the header */
   GLAY_Unit lift;                 /* a row's place here is its place in the whole table less this */
@@ -1934,8 +1935,12 @@ static GLAY_BreakAppeal appeal_before(const GLAY_FlowProps * props, GLAY_ModeSte
 }
 
 /* The grid's edges after its rows, padding and border, and the gap before them: spacing, and what a height of the table left over.
-   The gap ends where the fragmentainer does, and moves no row; the edges have room or go on (Chromium). */
+   The gap ends where the fragmentainer does, and moves no row; the edges have room or go on (Chromium). Cloned ones have theirs in
+   every fragment, which GridBreak::left is without. */
 static GLAY_Unit end_edges(GridLocal * l) {
+  if (glay_unit_cmp(l->brk.cloned.end, glay_unit_zero()) > 0) {
+    return glay_unit_zero();
+  }
   const GridLocal * w = &l->record->whole;
   return glay_unit_add(w->padding.block_end, w->border.block_end, &l->clamped);
 }
@@ -2177,6 +2182,7 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
   sp->fragmentainer = space->fragmentainer;
   sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
   sp->fragmentainer.spanners = false;
+  glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
   if (at->row >= b->head && at->row < b->foot) {
     /* The rows have what is between the repeated header and footer. */
     sp->fragmentainer.block_offset = glay_unit_sub(sp->fragmentainer.block_offset, b->above, &l->clamped);
@@ -2487,7 +2493,7 @@ static GLAY_Result next_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
     b->best = before;
     b->best_row = y;
   }
-  if (!t->collapsed && glay_unit_cmp(b->top, left) >= 0 && glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
+  if (!b->from && !t->collapsed && glay_unit_cmp(b->top, left) >= 0 && glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
     stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* the table's start edges fill the fragmentainer */
     return GLAY_OK;
   }
@@ -2579,7 +2585,7 @@ static bool may_repeat(const GLAY_FlowProps * props, GLAY_ModeStep * step, const
 /* In the collapsed model the table's halves of its first and last borders are repeated with the header and the footer (Chromium). */
 static GLAY_Unit edge_again(const GridLocal * l, bool head) {
   const GLAY_Edges * e = &l->record->whole.border;
-  return !l->columns.collapsed ? glay_unit_zero() : head ? e->block_start : e->block_end;
+  return !l->columns.collapsed || glay_unit_cmp(head ? l->brk.cloned.start : l->brk.cloned.end, glay_unit_zero()) > 0 ? glay_unit_zero() : head ? e->block_start : e->block_end;
 }
 
 /* Whether a cell that no break divides goes on here from an earlier page. */
@@ -2604,13 +2610,14 @@ static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gr
   GridBreak * b = &l->brk;
   const uint32_t rows = l->columns.grid.rows;
   const GLAY_Unit all = glay_step_space(step)->fragmentainer.block_size;
+  const GLAY_Unit within = glay_unit_sub(all, glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped);
   b->head = 0;
   b->foot = rows;
   b->above = b->below = glay_unit_zero();
   if (!slice_here(props, step, l) && may_repeat(props, step, l, true)) {
     const GLAY_Unit tall = height_of(l, 0, l->groups[0].rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, true), &l->clamped);
     /* (Where a cell of it goes on itself, it is not over yet. And what is sliced has the whole page.) */
-    if ((int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) && glay_unit_cmp(takes, all) < 0 &&
+    if ((int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) && glay_unit_cmp(takes, within) < 0 &&
         !(b->from && (b->was.row < l->groups[0].rows || (b->open_count && b->open[0] < l->columns.grid.first_cell[l->groups[0].rows])))) {
       b->head = l->groups[0].rows;
       b->above = takes;
@@ -2620,7 +2627,7 @@ static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gr
     const uint32_t foot = l->group_first[l->columns.boxes.group_count - 1];
     const GLAY_Unit tall = height_of(l, foot, rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, false), &l->clamped);
     if (foot > b->head && foot > b->first && (int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) &&
-        glay_unit_cmp(glay_unit_add(b->above, takes, &l->clamped), all) < 0) {
+        glay_unit_cmp(glay_unit_add(b->above, takes, &l->clamped), within) < 0) {
       b->foot = foot;
       b->below = takes;
     }
@@ -2807,25 +2814,27 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
   while (from && !b->ended && !b->was.begun && l->group_at && !l->groups[l->group_at - 1].rows && l->group_first[l->group_at - 1] == b->first) {
     l->group_at--; /* one without rows, right after the break */
   }
+  b->cloned = glay__fragment_edges(props, glay_box_anonymous(glay_step_box(step)) ? NULL : glay__block_style_of(glay_step_box(step)), from,
+      &l->border, &l->padding, &l->clamped);
+  b->left = glay_unit_sub(b->left, b->cloned.end, &l->clamped);
   find_repeated(props, step, l);
   b->least = from ? b->first : b->head;
   b->body = l->start;
   if (from) {
     /* Neither the edges before the rows nor the spacing before the first of these are here again. */
-    l->start = l->border.block_start = l->padding.block_start = b->body = glay_unit_zero();
+    l->start = b->body = b->cloned.start;
     if (rows && !b->ended && b->head) {
-      l->start = l->border.block_start = edge_again(l, true);
+      const GLAY_Unit edge = edge_again(l, true);
+      l->start = glay_unit_add(l->start, edge, &l->clamped);
+      l->border.block_start = glay_unit_add(l->border.block_start, edge, &l->clamped);
       if ((r = repeat(l, true, l->start, error)) != GLAY_OK) {
         return r;
       }
-      b->body = b->above;
+      b->body = glay_unit_add(b->cloned.start, b->above, &l->clamped);
       b->next_group = l->group_at;
       l->group_at = 0;
     }
     b->lift = rows ? glay_unit_sub(l->record->whole.tracks[b->first].start, b->body, &l->clamped) : glay_unit_zero();
-  }
-  if (b->ended) {
-    l->border.block_end = l->padding.block_end = glay_unit_zero();
   }
   return GLAY_OK;
 }
@@ -2837,9 +2846,12 @@ static void break_size(GridLocal * l) {
   const GLAY_Unit reached = last ? glay_unit_add(last->start, last->size, &l->clamped) : b->body;
   if (b->stopped) {
     /* "its content box extends to fill any remaining fragmentainer extent" (css-break-4, 5.3) */
-    l->border.block_end = b->foot_here ? edge_again(l, false) : glay_unit_zero();
-    l->padding.block_end = glay_unit_zero();
-    l->block = glay_unit_sub(glay_unit_sub(glay_unit_max_of(b->left, reached), l->start, &l->clamped), l->border.block_end, &l->clamped);
+    if (!glay_unit_cmp(b->cloned.end, glay_unit_zero())) {
+      l->border.block_end = b->foot_here ? edge_again(l, false) : glay_unit_zero();
+      l->padding.block_end = glay_unit_zero();
+    }
+    l->block = glay_unit_sub(glay_unit_sub(glay_unit_max_of(b->left, reached), l->start, &l->clamped), b->foot_here ? edge_again(l, false) : glay_unit_zero(),
+        &l->clamped);
     return;
   }
   if (b->ended) {

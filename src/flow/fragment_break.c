@@ -154,7 +154,6 @@ bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, 
 
 static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_Mode * mode = glay_box_mode(box);
-  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
   const GLAY_BlockModeData * data;
   if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
     return BREAKS; /* (where its wrapper does, which has the same style) */
@@ -176,11 +175,6 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   }
   if (data->flex) {
     *why = (Unbuilt){"fragmentation of a flex container", "7.B5"};
-    return LATER;
-  }
-  if (style && (glay__box_table(box)->part == GLAY_TABLE_BOX_WRAPPER || glay__box_table(box)->part == GLAY_TABLE_BOX_CELL) &&
-      glay__is_keyword(gmark_css_computed_root(style, props->box_decoration_break), "clone")) {
-    *why = (Unbuilt){"box-decoration-break: clone on fragments", "7.B7"};
     return LATER;
   }
   return BREAKS;

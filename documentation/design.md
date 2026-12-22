@@ -7072,7 +7072,13 @@ for two widths is kept, so left and right pages do not lay the table out again i
 *Cells aligned by a character* keep the axis of their column, which is that of all the
 fragments. Lines that are laid again to end at a break are moved to it again.
 
-*Refused by name:* positioned boxes, and `box-decoration-break: clone`.
+*Cloned edges.* With `box-decoration-break: clone` the table's border and padding are in every
+fragment, around what is repeated, and its rows have the room between them. A cell's edges are
+in each of its fragments and make its row longer. On a row the property does nothing. With
+collapsed borders the room of the table's half is kept at both sides of a break, and nothing is
+drawn in it, as in Chromium.
+
+*Refused by name:* positioned boxes.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that
