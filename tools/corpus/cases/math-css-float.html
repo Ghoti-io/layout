@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-css-float</title>
+<meta name="spec" content="https://w3c.github.io/mathml-core/#css-styling">
+<meta name="assert" content="float and clear have no effect in a formula, and margins do not collapse">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font: 20px Ahem; }
+math * { font-size: 20px }
+.o { width: 300px; border: 1px solid; position:relative }
+.a { position:absolute }
+section { position: absolute; width: 310px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2"><mtext id="e3">X</mtext><mtext id="e4" style="float:left">XX</mtext><mtext id="e5">X</mtext></math></div></section>
+<section style="left: 310px; top: 0px"><div id="e6" class="o"><math id="e7"><mfrac id="e8"><mtext id="e9" style="float:right">X</mtext><mtext id="e10" style="float:left">XX</mtext></mfrac></math></div></section>
+<section style="left: 620px; top: 0px"><div id="e11" class="o"><math id="e12"><mrow id="e13" style="float:right"><mtext id="e14">X</mtext></mrow><msqrt id="e15" style="float:left"><mtext id="e16">X</mtext></msqrt></math></div></section>
+<section style="left: 930px; top: 0px"><div id="e17" class="o"><math id="e18"><mrow id="e19" style="clear:both"><mtext id="e20">X</mtext></mrow><mtext id="e21">X</mtext></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e22" class="o"><math id="e23" display="block" style="margin:10px 20px"><mtext id="e24" style="margin:5px">X</mtext></math><div id="e25" style="margin:10px">X</div></div></section>
+<section style="left: 310px; top: 240px"><div id="e26" class="o"><div id="e27"><math id="e28" display="block" style="margin:10px 20px"><mtext id="e29" style="margin:5px">X</mtext></math></div><math id="e30" display="block" style="margin:15px auto;width:50px"><mtext id="e31">X</mtext></math></div></section>
+<section style="left: 620px; top: 240px"><div id="e32" class="o"><math id="e33"><mtext id="e34" style="margin:auto">X</mtext><mtext id="e35" style="margin:0 auto;width:50px">X</mtext></math></div></section>
+<section style="left: 930px; top: 240px"><div id="e36" class="o"><math id="e37"><mtext id="e38" style="margin:-5px">X</mtext><mfrac id="e39" style="margin:-3px -4px"><mtext id="e40">X</mtext><mtext id="e41">X</mtext></mfrac><mtext id="e42">X</mtext></math></div></section>

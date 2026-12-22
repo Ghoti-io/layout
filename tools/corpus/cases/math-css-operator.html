@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-css-operator</title>
+<meta name="spec" content="https://w3c.github.io/mathml-core/#css-styling">
+<meta name="assert" content="the properties of a box on an operator that is drawn as a glyph">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 40px STIXTwoMath; }
+mtext, mspace { font: 20px Ahem !important }
+.o { width: 400px; border: 1px solid; position:relative }
+section { position: absolute; width: 410px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2"><mo id="e3" style="width:60px">(</mo><mspace id="e4" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 0px"><div id="e5" class="o"><math id="e6"><mo id="e7" style="height:20px">(</mo><mspace id="e8" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 0px"><div id="e9" class="o"><math id="e10"><mo id="e11" style="height:200px">(</mo><mspace id="e12" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e13" class="o"><math id="e14"><mo id="e15" style="min-height:200px">(</mo><mspace id="e16" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 240px"><div id="e17" class="o"><math id="e18"><mo id="e19" style="max-height:20px">(</mo><mspace id="e20" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 240px"><div id="e21" class="o"><math id="e22"><mo id="e23" style="padding:7px 11px;border:3px solid">(</mo><mspace id="e24" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 480px"><div id="e25" class="o"><math id="e26"><mo id="e27" style="box-sizing:border-box;width:60px;height:80px;padding:7px 11px;border:3px solid">(</mo><mspace id="e28" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 480px"><div id="e29" class="o"><math id="e30"><mo id="e31" style="contain:size">(</mo><mspace id="e32" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 480px"><div id="e33" class="o"><math id="e34"><mo id="e35" style="contain:layout">(</mo><mspace id="e36" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 720px"><div id="e37" class="o"><math id="e38"><mo style="overflow:hidden;height:20px;width:9px">(</mo><mspace id="e40" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 720px"><div id="e41" class="o"><math id="e42"><mo style="overflow:hidden">(</mo><mspace id="e44" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 720px"><div id="e45" class="o"><math id="e46"><mo id="e47" style="position:relative;top:5px;left:9px">(</mo><mspace id="e48" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 960px"><div id="e49" class="o"><math id="e50"><mo id="e51" style="position:absolute">(</mo><mspace id="e52" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 960px"><div id="e53" class="o"><math id="e54"><mo id="e55" style="position:absolute;top:0;bottom:0">(</mo><mspace id="e56" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 960px"><div id="e57" class="o"><math id="e58"><mo id="e59" style="float:right">(</mo><mspace id="e60" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 1200px"><div id="e61" class="o"><math id="e62"><mo id="e63" style="width:50%">(</mo><mspace id="e64" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 1200px"><div id="e65" class="o"><math id="e66"><mo id="e67" style="width:min-content">(</mo><mspace id="e68" width="5px" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 1200px"><div id="e69" class="o"><math id="e70" display="block"><mo id="e71" style="width:200px">&#x2211;</mo></math></div></section>
+<section style="left: 0px; top: 1440px"><div id="e72" class="o"><math id="e73" display="block"><mo id="e74" style="height:20px">&#x2211;</mo></math></div></section>
+<section style="left: 410px; top: 1440px"><div id="e75" class="o"><math id="e76" display="block"><mo id="e77" style="padding:7px 11px;border:3px solid">&#x2211;</mo></math></div></section>
+<section style="left: 820px; top: 1440px"><div id="e78" class="o"><math id="e79" display="block"><mo id="e80" style="display:block;width:100px">&#x2211;</mo></math></div></section>

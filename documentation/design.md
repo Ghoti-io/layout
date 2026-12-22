@@ -6239,6 +6239,12 @@ the text has them without effect there too, and both browsers align it.
 **A scroll container** in a formula has its baseline in its border box, as CSS Box Alignment
 (9.1) has it, and no ink outside that. Firefox applies `overflow` to no box of a formula.
 
+**Containment** is CSS Containment's: each kind of box of a formula is laid out as if empty
+on each axis that is contained, or as `contain-intrinsic-size` says. MathML Core does not say
+what containment does to a formula. Chromium contains the inline size of some kinds of
+elements and no block size, and Firefox contains none.
+
+
 **Intrinsic sizes and the italic correction.** No size and no place in a row counts an
 italic correction, though the text adds one: neither browser does.
 

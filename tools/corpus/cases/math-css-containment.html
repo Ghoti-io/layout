@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-css-containment</title>
+<meta name="spec" content="https://drafts.csswg.org/css-contain-2/#containment-size">
+<meta name="assert" content="containment on each kind of box of a formula">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font: 20px Ahem; }
+math * { font-size: 20px }
+.o { width: 300px; border: 1px solid; position:relative }
+.a { position:absolute }
+section { position: absolute; width: 310px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2" style="contain:size"><mtext id="e3">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 0px"><div id="e4" class="o"><math id="e5" style="contain:inline-size"><mtext id="e6">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 0px"><div id="e7" class="o"><math id="e8" style="contain:layout"><mfrac id="e9"><mtext id="e10">X</mtext><mtext id="e11">X</mtext></mfrac></math>X</div></section>
+<section style="left: 930px; top: 0px"><div id="e12" class="o"><math id="e13" style="contain:paint"><mfrac id="e14"><mtext id="e15">X</mtext><mtext id="e16">X</mtext></mfrac></math>X</div></section>
+<section style="left: 0px; top: 240px"><div id="e17" class="o"><math id="e18" style="contain:strict;width:50px;height:30px"><mfrac id="e19"><mtext id="e20">X</mtext><mtext id="e21">X</mtext></mfrac></math>X</div></section>
+<section style="left: 310px; top: 240px"><div id="e22" class="o"><math id="e23"><mrow id="e24" style="contain:size"><mtext id="e25">XX</mtext></mrow><mtext id="e26">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 240px"><div id="e27" class="o"><math id="e28"><mrow id="e29" style="contain:inline-size"><mtext id="e30">XX</mtext></mrow><mtext id="e31">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 240px"><div id="e32" class="o"><math id="e33"><mrow id="e34" style="contain:layout"><mtext id="e35">XX</mtext></mrow><mtext id="e36">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 480px"><div id="e37" class="o"><math id="e38"><mfrac id="e39" style="contain:size"><mtext id="e40">XX</mtext><mtext id="e41">X</mtext></mfrac><mtext id="e42">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 480px"><div id="e43" class="o"><math id="e44"><mfrac id="e45" style="contain:layout"><mtext id="e46">XX</mtext><mtext id="e47">X</mtext></mfrac><mtext id="e48">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 480px"><div id="e49" class="o"><math id="e50"><mfrac id="e51" style="contain:inline-size"><mtext id="e52">XX</mtext><mtext id="e53">X</mtext></mfrac><mtext id="e54">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 480px"><div id="e55" class="o"><math id="e56"><mfrac id="e57"><mtext id="e58" style="contain:size">XX</mtext><mtext id="e59" style="contain:layout">X</mtext></mfrac><mtext id="e60">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 720px"><div id="e61" class="o"><math id="e62"><msqrt id="e63" style="contain:size"><mtext id="e64">XX</mtext></msqrt><mtext id="e65">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 720px"><div id="e66" class="o"><math id="e67"><msqrt id="e68" style="contain:layout"><mtext id="e69">XX</mtext></msqrt><mtext id="e70">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 720px"><div id="e71" class="o"><math id="e72"><msqrt id="e73"><mtext id="e74" style="contain:size">XX</mtext></msqrt><mtext id="e75">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 720px"><div id="e76" class="o"><math id="e77"><mroot id="e78" style="contain:size"><mtext id="e79">XX</mtext><mtext id="e80">X</mtext></mroot><mtext id="e81">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 960px"><div id="e82" class="o"><math id="e83"><mspace id="e84" style="contain:size" width="20px" height="10px"></mspace><mtext id="e85">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 960px"><div id="e86" class="o"><math id="e87"><mpadded id="e88" style="contain:size" width="20px" height="10px" depth="5px"><mtext id="e89">XX</mtext></mpadded><mtext id="e90">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 960px"><div id="e91" class="o"><math id="e92"><mpadded id="e93" style="contain:layout" width="20px" height="10px" depth="5px"><mtext id="e94">XX</mtext></mpadded><mtext id="e95">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 960px"><div id="e96" class="o"><math id="e97"><mtext id="e98" style="contain:size">XX</mtext><mtext id="e99">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 1200px"><div id="e100" class="o"><math id="e101"><mtext id="e102" style="contain:layout">XX</mtext><mtext id="e103">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 1200px"><div id="e104" class="o"><math id="e105"><mo id="e106" style="contain:size">X</mo><mtext id="e107">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 1200px"><div id="e108" class="o"><math id="e109"><mrow id="e110" style="contain:size;contain-intrinsic-size:50px 30px"><mtext id="e111">XX</mtext></mrow><mtext id="e112">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 1200px"><div id="e113" class="o"><math id="e114"><mfrac id="e115" style="contain:size;contain-intrinsic-size:50px 30px"><mtext id="e116">XX</mtext><mtext id="e117">X</mtext></mfrac><mtext id="e118">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 1440px"><div id="e119" class="o"><math id="e120"><mtext id="e121" style="contain:size;contain-intrinsic-size:50px 30px">XX</mtext><mtext id="e122">X</mtext></math>X</div></section>
+<section style="left: 310px; top: 1440px"><div id="e123" class="o"><math id="e124" display="block" style="contain:size;contain-intrinsic-size:50px 30px"><mtext id="e125">XX</mtext><mtext id="e126">X</mtext></math>X</div></section>
+<section style="left: 620px; top: 1440px"><div id="e127" class="o" style="container-type:inline-size"><math id="e128"><mrow id="e129" style="width:10cqw"><mtext id="e130">XX</mtext></mrow><mtext id="e131">X</mtext></math>X</div></section>
+<section style="left: 930px; top: 1440px"><div id="e132" class="o"><math id="e133" style="container-type:inline-size;width:100px"><mrow id="e134" style="width:10cqw"><mtext id="e135">XX</mtext></mrow><mtext id="e136">X</mtext></math>X</div></section>
+<section style="left: 0px; top: 1680px"><div id="e137" class="o"><math id="e138"><mrow id="e139" style="contain:layout;padding:5px"><mtext id="e140" class="a" style="top:0;left:0">XX</mtext></mrow><mtext id="e141">X</mtext></math>X</div></section>

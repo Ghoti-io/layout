@@ -513,6 +513,59 @@ TEST(MathSchemata, AnEditIsLaidOutAsFromScratch) {
   EXPECT_GT(moved, 6u) << "attributes that changed the layout";
 }
 
+// The same of the properties of CSS on every kind of box, in a flex and a grid container, one stretched by its row, and of
+// the attributes of an operator.
+TEST(MathSchemata, AnEditOfTheStyleOfAnyBoxIsLaidOutAsFromScratch) {
+  const char * const body = "<div id=e0>XX <math id=e1><mrow id=e2><mo id=e3>(</mo><mfrac id=e4><mi id=e5>X</mi><msqrt id=e6><mi id=e7>X</mi></msqrt></mfrac>"
+                            "<mspace id=e8 width=5px height=60px></mspace></mrow></math> XX</div>"
+                            "<div id=e9 style='display:flex;height:90px'><math id=e10><mpadded id=e11><mn id=e12>X</mn></mpadded></math></div>"
+                            "<div id=e13 style='display:grid;container-type:inline-size'><math id=e14 display=block><mroot id=e15><mi id=e16>X</mi><mo id=e17>|</mo></mroot></math></div>";
+  const char * const sheet = "body{font:20px/1 Ahem}math{font:20px 'STIXTwoMath-Regular.otf'}mi,mn{font-family:Ahem}";
+  const char * const styles[] = {"", "width:70px", "width:50%", "height:50%", "height:33px", "width:50cqw", "min-width:90px", "max-width:9px", "min-height:80px",
+      "max-height:5px", "width:min-content", "width:fit-content", "box-sizing:border-box;width:40px;padding:9px;border:3px solid", "padding:10%",
+      "aspect-ratio:2;height:30px", "overflow:hidden;height:9px", "overflow:scroll;width:9px", "contain:size", "contain:inline-size", "contain:layout",
+      "contain:size;contain-intrinsic-size:40px 30px", "content-visibility:hidden", "position:absolute", "position:absolute;place-self:end",
+      "position:absolute;inset:0;margin:auto;width:9px;height:9px", "position:relative;top:10%", "position:fixed", "float:left", "margin:auto", "margin:5%",
+      "align-self:end", "justify-self:center", "order:-1", "flex:1", "display:flex", "display:grid", "display:block math", "writing-mode:vertical-rl",
+      "writing-mode:sideways-lr", "writing-mode:vertical-lr;text-orientation:upright", "direction:rtl", "font-size-adjust:1", "font-size-adjust:0.25",
+      "font-size:33px", "transform:rotate(9deg)", "zoom:2", "line-height:3"};
+  const char * const names[] = {"width", "height", "minsize", "maxsize", "stretchy", "linethickness", "mathsize", "displaystyle"};
+  const char * const values[] = {"0", "3px", "90px", "2em", "50%", "true", "false"};
+  std::mt19937 rng(20261223);
+  size_t compared = 0, moved = 0;
+  for (int seq = 0; seq < 40; seq++) {
+    MathPage live(body, sheet), shadow(body, sheet);
+    Context cx(live, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+    std::vector<int64_t> last = flatten(live, cx.c, 18);
+    for (int step = 0; step < 16; step++) {
+      const std::string sel = "#e" + std::to_string(rng() % 18);
+      const bool attribute = rng() % 4 == 0;
+      const char * const name = attribute ? names[rng() % (sizeof names / sizeof names[0])] : "style";
+      std::string value = attribute ? values[rng() % (sizeof values / sizeof values[0])] : styles[rng() % (sizeof styles / sizeof styles[0])];
+      if (!attribute && rng() % 2) {
+        value += std::string(";") + styles[rng() % (sizeof styles / sizeof styles[0])];
+      }
+      if (!attribute && sel == "#e9") {
+        value = "display:flex;" + value;
+      }
+      for (Page * p : {static_cast<Page *>(&live), static_cast<Page *>(&shadow)}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel.c_str()), nullptr, nullptr, name, value.c_str(), value.size()), GMARK_TREE_OK);
+        p->sync();
+      }
+      const GLAY_Change change{live.el(sel.c_str()), attribute ? GLAY_CHANGE_CHILDREN : GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      const std::vector<int64_t> got = flatten(live, cx.c, 18);
+      Context fresh(shadow, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+      ASSERT_EQ(got, flatten(shadow, fresh.c, 18)) << "sequence " << seq << " step " << step << ": " << sel << " " << name << "=" << value;
+      compared++;
+      moved += got != last;
+      last = got;
+    }
+  }
+  EXPECT_EQ(compared, 640u);
+  EXPECT_GT(moved, 250u) << "edits that changed the layout";
+}
+
 TEST(MathSchemata, ADeepOneTakesNoStack) {
   for (const auto & k : kNested) {
     MathPage p("", kStix);
