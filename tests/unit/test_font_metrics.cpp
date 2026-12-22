@@ -260,6 +260,109 @@ TEST(FontMetrics, AFacesMultiplierIsInEveryMetricAndNotInTheSize) {
   gfnt_blob_destroy(blob);
 }
 
+// CSS Fonts 5, `font-size-adjust`: the property changes the used size of a font and not the computed one, so `em` stays and the
+// units read from the font follow, whatever metric it is matched by; the line of `normal` and the letters too. Both browsers do
+// (Chromium 159, Firefox 162). Ahem at 20px: ex and cap 0.8em, ch and ic 1em.
+TEST(FontMetrics, TheSizeAdjustmentIsInEveryMetricAndNotInTheEm) {
+  const struct {
+    const char * value;
+    double factor;
+  } cases[] = {{"none", 1}, {"1.6", 2}, {"ex-height 0.4", 0.5}, {"cap-height 1.6", 2}, {"ch-width 0.5", 0.5}, {"ic-width 2", 2},
+      {"ic-height 2", 2}, {"from-font", 1}, {"calc(0.8 + 0.8)", 2}, {"0", 0}};
+  for (const auto & c : cases) {
+    SCOPED_TRACE(c.value);
+    Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div><div id=l></div><div id=e></div><div id=n></div>"
+           "<div id=u></div><div id=t>XXXX</div><div id=r></div><div id=o>&nbsp;</div>",
+        std::string("html{font:20px Ahem;line-height:normal;font-size-adjust:") + c.value + "}"
+        "body{margin:0} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic} #l{width:3lh} #e{width:10em}"
+        "#n{line-height:1;width:3lh} #u{writing-mode:vertical-rl;text-orientation:upright;height:10ch} #t{width:max-content}"
+        "#r{font-size-adjust:none;width:10rex;height:10rcap;max-width:10rch;max-height:10ric;margin-top:3rlh}",
+        false, false, glay_test_fonts(true));
+    EXPECT_NEAR(computed(p, "#x", "width"), 160 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#c", "width"), 160 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#h", "width"), 200 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#i", "width"), 200 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#u", "height"), 200 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#l", "width"), 60 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#e", "width"), 200, 1e-9);
+    EXPECT_NEAR(computed(p, "#n", "width"), 60, 1e-9); // a number is of the font size
+    EXPECT_NEAR(computed(p, "#r", "width"), 160 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#r", "height"), 160 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#r", "max-width"), 200 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#r", "max-height"), 200 * c.factor, 1e-9);
+    EXPECT_NEAR(computed(p, "#r", "margin-top"), 60 * c.factor, 1e-9);
+    EXPECT_EQ(assumed(p, "#x") | assumed(p, "#c") | assumed(p, "#h") | assumed(p, "#i") | assumed(p, "#l"), 0u);
+    Context cx(p);
+    auto boxes = lay(cx);
+    EXPECT_EQ(boxes[p.el("#t")].w, px(80 * c.factor));
+    EXPECT_EQ(boxes[p.el("#t")].h, px(20 * c.factor)); // 1lh
+  }
+}
+
+// What stands in for a metric the face lacks: the ascent for `cap` and the 0.5em for `ex` follow the used size, as in both browsers;
+// the 1em for `ic` does not, as in both; nor does the 0.5em for `ch`, where they differ and the specification has half an em.
+TEST(FontMetrics, TheSizeAdjustmentIsInTheAssumedExAndInNoAssumedAdvance) {
+  Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div>",
+      "div{font:20px Ahem;font-size-adjust:1} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic}", false, false, v1_fonts());
+  EXPECT_NEAR(computed(p, "#x", "width"), 200.0, 1e-9);
+  EXPECT_NEAR(computed(p, "#c", "width"), 320.0, 1e-9);
+  EXPECT_NEAR(computed(p, "#h", "width"), 100.0, 1e-9);
+  EXPECT_NEAR(computed(p, "#i", "width"), 200.0, 1e-9);
+}
+
+// Each face has a size of its own: `ch` and `ic` are from the second face of the list, the first that maps them, so at that face's
+// size. The first's x-height is 0.52em and the second's (Ahem's) 0.8em.
+TEST(FontMetrics, AnAdvanceIsTakenAtTheSizeOfTheFaceThatHasIt) {
+  static Loaded ahem("third_party/fonts/Ahem.ttf");
+  static const GFNT_Face * faces[2] = {os2_v2(), ahem.face};
+  GLAY_Fonts two{};
+  two.size = sizeof two;
+  two.user = faces;
+  two.match = [](void * user, const GFNT_FontQuery *, GLAY_FontMatch * out, GLAY_Error *) {
+    out->faces = static_cast<const GFNT_Face **>(user);
+    out->variations = nullptr;
+    out->count = 2;
+    return GLAY_OK;
+  };
+  const struct {
+    const char * value;
+    double ex, ch; // of 20px
+  } cases[] = {{"1.04", 1.04, 1.04 / 0.8}, {"from-font", 0.52, 0.52 / 0.8}};
+  for (const auto & c : cases) {
+    Page p("<div id=x></div><div id=h></div><div id=i></div>",
+        std::string("div{font:20px Ahem;font-size-adjust:") + c.value + "} #x{width:10ex} #h{width:10ch} #i{width:10ic}", false, false, &two);
+    EXPECT_NEAR(computed(p, "#x", "width"), 200 * c.ex, 1e-9) << c.value;
+    EXPECT_NEAR(computed(p, "#h", "width"), 200 * c.ch, 1e-9) << c.value;
+    EXPECT_NEAR(computed(p, "#i", "width"), 200 * c.ch, 1e-9) << c.value;
+  }
+}
+
+// CSS Fonts 5: under a number of `font-size-adjust` a rule's `size-adjust` has no effect; the metric that is matched has it in it.
+// `from-font` is the scaled face's own metric, so the rule's multiple is all there is.
+TEST(FontMetrics, AFacesMultiplierHasNoEffectUnderASizeAdjustment) {
+  for (const uint32_t multiple : {0x8000u, 0x20000u}) {
+    GFNT_Blob * blob = nullptr;
+    GFNT_Face * face = nullptr;
+    GFNT_FaceDescriptors d{};
+    d.has_size_adjust = true;
+    d.size_adjust = multiple;
+    ASSERT_EQ(gfnt_blob_create_file("third_party/fonts/Ahem.ttf", nullptr, nullptr, &blob, nullptr), GFNT_OK);
+    ASSERT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &face, nullptr), GFNT_OK);
+    {
+      const GLAY_Fonts fonts = one_face(face);
+      Page p("<div id=x></div><div id=h></div><div id=l></div><div id=f></div>",
+          "div{font:20px Ahem;line-height:normal;font-size-adjust:1.6} #x{width:10ex} #h{width:10ch} #l{width:3lh}"
+          "#f{font-size-adjust:from-font;width:10ex}", false, false, &fonts);
+      EXPECT_NEAR(computed(p, "#x", "width"), 320.0, 1e-9);
+      EXPECT_NEAR(computed(p, "#h", "width"), 400.0, 1e-9);
+      EXPECT_NEAR(computed(p, "#l", "width"), 120.0, 1e-9);
+      EXPECT_NEAR(computed(p, "#f", "width"), 160.0 * multiple / 65536.0, 1e-9);
+    }
+    gfnt_face_free(face);
+    gfnt_blob_destroy(blob);
+  }
+}
+
 // The values assumed for a face that lacks the metrics, under a `size-adjust` of 50%: `ex` is half of what it was, as both browsers
 // have it, and `ch` and `ic` are not. The ascent, which is `cap` here, is the face's and is scaled.
 TEST(FontMetrics, AFacesMultiplierIsInTheAssumedExAndInNoAssumedAdvance) {

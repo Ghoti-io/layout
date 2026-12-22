@@ -31,6 +31,7 @@
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/layout-inline/layout.h>
 
+#include "../flow/text_internal.h"
 #include "fonts_internal.h"
 
 #include <stdint.h>
@@ -229,6 +230,31 @@ GLAY_FontLine glay__font_line(const GLAY_FontEntry * f, double size, double dpr)
       glayinline_metric_on_grid(f->gap * size, step)};
 }
 
+GLAY_FontLine glay__font_line_used(const GLAY_FontEntry * f, double used, double dpr) {
+  const double step = 1.0 / dpr;
+  return (GLAY_FontLine){glayinline_metric_on_grid(f->own_ascent * used, step), glayinline_metric_on_grid(f->own_descent * used, step),
+      glayinline_metric_on_grid(f->own_gap * used, step)};
+}
+
+GLAY_Result glay__face_factor(const GLAY_FontEntry * f, size_t face, const GMARK_CSS_Value * adjust, bool * found, double * factor,
+    GLAY_Error * error) {
+  GLAYINLINE_TextStyle style;
+  GLAYINLINE_Result got;
+  memset(&style, 0, sizeof style);
+  *found = false;
+  style.faces = f->match.faces;
+  style.face_variations = f->match.variations;
+  style.face_count = f->match.count;
+  style.size = 1.0;
+  glay__text_size_adjust(adjust, &style.size_adjust);
+  got = glayinline_face_size(&style, face, factor, NULL);
+  if (got == GLAYINLINE_ERR_OOM) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory reading the size of a font", NULL);
+  }
+  *found = got == GLAYINLINE_OK;
+  return GLAY_OK;
+}
+
 double glay__leading_over(double rest, double dpr) {
   const double step = 1.0 / dpr;
   return glayinline_metric_on_grid((rest - step) / 2, step); /* the nearest, halves up, of half a step less */
@@ -306,6 +332,10 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
     }
     /* `size-adjust` scales every metric of the face (CSS Fonts 5, "size-adjust"), as layout-inline has the size it is set at. */
     const double scale = glay__face_scale(e.match.faces[e.first]) / upem;
+    const double own = 1.0 / upem;
+    e.own_ascent = m.ascent * own;
+    e.own_descent = -m.descent * own;
+    e.own_gap = m.line_gap * own;
     e.ascent = m.ascent * scale;
     e.descent = -m.descent * scale;
     e.gap = m.line_gap * scale;
@@ -380,7 +410,7 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
 }
 
 GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool upright, const GLAY_Allocator * a, bool * found,
-    double * em, GLAY_Error * error) {
+    double * em, size_t * at, GLAY_Error * error) {
   *found = false;
   for (size_t i = 0; f && i < f->match.count; i++) {
     const GFNT_Face * face = f->match.faces[i];
@@ -417,7 +447,8 @@ GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool uprig
       return GLAY_OK;
     }
     if (adv >= 0) {
-      *em = (double)adv / upem * glay__face_scale(face);
+      *em = (double)adv / upem;
+      *at = i;
       *found = true;
     }
     return GLAY_OK;

@@ -95,34 +95,75 @@ static const GFNT_Variation * variation_of(const GLAY_FontEntry * f, size_t i) {
   return f->match.variations ? f->match.variations[i] : NULL;
 }
 
-/* The first available font's x-height or cap height (glay__font_height()), in ems; `*found` false: it has none. False: a failure
-   (kept). */
-static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, bool * found, double * em) {
+/* The size face `face` is set at under the query's `font-size-adjust`, over the font size. The units read a font as it is used
+   (CSS Values 4), and the property changes the used size and not the computed one (CSS Fonts 5). False: a failure (kept), or no
+   such size. */
+static bool factor_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, const GMARK_CSS_Font_Query * q, size_t face, double * factor) {
   GLAY_Error e;
+  bool found = false;
+  glay__error_set(&e, GLAY_OK, NULL, NULL);
+  if (glay__face_factor(f, face, q->size_adjust, &found, factor, &e) != GLAY_OK) {
+    note_failure(m, &e);
+    return false;
+  }
+  return found;
+}
+
+/* The first available font's x-height or cap height (glay__font_height()), in the ems of the font size; `*found` false: it has
+   none. False: a failure (kept). */
+static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, const GMARK_CSS_Font_Query * q, bool cap, bool * found,
+    double * em) {
+  GLAY_Error e;
+  double factor = 1.0;
   glay__error_set(&e, GLAY_OK, NULL, NULL);
   if (glay__font_height(f, cap, m->a, found, em, &e) != GLAY_OK) {
     note_failure(m, &e);
     return false;
   }
   if (*found) {
-    *em *= glay__face_scale(f->match.faces[f->first]);
+    if (!factor_of(m, f, q, f->first, &factor)) {
+      return false;
+    }
+    *em *= factor;
   }
   return true;
 }
 
-/* The first listed face's advance of `cp` (glay__font_advance()), in ems, or `assumed` where no face has one. False: a failure
-   (kept). */
-static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, uint32_t cp, bool upright, double assumed, double * em) {
+/* The first listed face's advance of `cp` (glay__font_advance()), in the ems of the font size, or `assumed` where no face has one.
+   False: a failure (kept). */
+static bool advance_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, const GMARK_CSS_Font_Query * q, uint32_t cp, bool upright,
+    double assumed, double * em) {
   GLAY_Error e;
-  glay__error_set(&e, GLAY_OK, NULL, NULL);
   bool found = false;
-  if (glay__font_advance(f, cp, upright, m->a, &found, em, &e) != GLAY_OK) {
+  size_t face = 0;
+  double factor = 1.0;
+  glay__error_set(&e, GLAY_OK, NULL, NULL);
+  if (glay__font_advance(f, cp, upright, m->a, &found, em, &face, &e) != GLAY_OK) {
     note_failure(m, &e);
     return false;
   }
   if (!found) {
     *em = assumed;
+    return true;
   }
+  if (!factor_of(m, f, q, face, &factor)) {
+    return false;
+  }
+  *em *= factor;
+  return true;
+}
+
+/* The lines' metrics of the query's font, on whole device pixels as text in the face has them (glay__font_line()). */
+static bool line_of(GLAY_FontMetrics * m, const GLAY_FontEntry * f, const GMARK_CSS_Font_Query * q, GLAY_FontLine * out) {
+  double factor = 1.0;
+  if (!f->match.count) {
+    *out = glay__font_line(f, q->size_px, m->dpr);
+    return true;
+  }
+  if (!factor_of(m, f, q, f->first, &factor)) {
+    return false;
+  }
+  *out = glay__font_line_used(f, q->size_px * factor, m->dpr);
   return true;
 }
 
@@ -142,29 +183,33 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
   if (f) {
     switch (metric) {
     case GMARK_CSS_METRIC_EX:
-      ok = face_height(m, f, false, &found, &em);
-      if (!found) {
-        /* `size-adjust` scales the assumed height as it does a face's own, in both browsers; the assumed advances it does not. */
-        em = 0.5 * (f->match.count ? glay__face_scale(f->match.faces[f->first]) : 1.0);
+      ok = face_height(m, f, q, false, &found, &em);
+      if (ok && !found) {
+        /* `size-adjust` and `font-size-adjust` scale the assumed height as they do a face's own, in both browsers; the assumed
+           advances they do not. */
+        double factor = 1.0;
+        ok = !f->match.count || factor_of(m, f, q, f->first, &factor);
+        em = 0.5 * factor;
       }
       break;
     case GMARK_CSS_METRIC_CAP:
       /* Declined, markup asks for the ascent next (CSS Values 4: "the font's ascent must be used"), which is
          the specification's value and not an assumption: markup marks `cap` only where that is declined too. */
-      ok = face_height(m, f, true, &found, &em) && found;
+      ok = face_height(m, f, q, true, &found, &em) && found;
       break;
-    case GMARK_CSS_METRIC_ASCENT:
-      /* (On whole device pixels, as text in the face has it: glay__font_line().) */
-      if (!(f->ascent >= 0.0)) {
+    case GMARK_CSS_METRIC_ASCENT: {
+      GLAY_FontLine l;
+      if (!(f->ascent >= 0.0) || !line_of(m, f, q, &l)) {
         return false;
       }
-      *px = glay__font_line(f, q->size_px, m->dpr).ascent;
+      *px = l.ascent;
       return true;
+    }
     case GMARK_CSS_METRIC_CH:
-      ok = advance_of(m, f, 0x30, zero_upright, zero_upright ? 1.0 : 0.5, &em);
+      ok = advance_of(m, f, q, 0x30, zero_upright, zero_upright ? 1.0 : 0.5, &em);
       break;
     case GMARK_CSS_METRIC_IC:
-      ok = advance_of(m, f, 0x6C34, vertical && q->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS, 1.0, &em);
+      ok = advance_of(m, f, q, 0x6C34, vertical && q->text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS, 1.0, &em);
       break;
     default: break;
     }
@@ -179,12 +224,12 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
 static bool normal_line_height(void * user, const GMARK_CSS_Font_Query * q, double * px) {
   GLAY_FontMetrics * m = (GLAY_FontMetrics *)user;
   const GLAY_FontEntry * f = faces_of(m, q);
-  if (!f) {
+  GLAY_FontLine l;
+  if (!f || !line_of(m, f, q, &l)) {
     return false;
   }
   /* CSS Values 4, `lh`: "converting normal to an absolute length by using only the metrics of the first available
      font", as inline layout's `normal` (design.md §12). */
-  const GLAY_FontLine l = glay__font_line(f, q->size_px, m->dpr);
   *px = l.ascent + l.descent + l.gap;
   return true;
 }

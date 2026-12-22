@@ -46,6 +46,7 @@ typedef struct GLAY_FontEntry {
   double ascent;  ///< That face's ascent (font-wide metrics), in ems.
   double descent; ///< Its descent, positive, in ems.
   double gap;     ///< Its line gap, in ems.
+  double own_ascent, own_descent, own_gap; ///< The three before `size-adjust`.
 } GLAY_FontEntry;
 
 /** A computed font as a query: what the table is asked, and what the cache's key is made of. */
@@ -85,6 +86,17 @@ typedef struct GLAY_FontLine {
  */
 GLAY_FontLine glay__font_line(const GLAY_FontEntry * f, double size, double dpr);
 
+/**
+ * The size face `face` of `f` is set at, over the `font-size`, under the computed `font-size-adjust` `adjust` (NULL: the
+ * initial value): glayinline_face_size(), so `size-adjust` is in it. `*found` false: there is no such size, one too large
+ * among them.
+ */
+GLAY_Result glay__face_factor(const GLAY_FontEntry * f, size_t face, const GMARK_CSS_Value * adjust, bool * found, double * factor,
+    GLAY_Error * error);
+
+/** glay__font_line() of the first face at the size `used` that glay__face_factor() gives it. */
+GLAY_FontLine glay__font_line_used(const GLAY_FontEntry * f, double used, double dpr);
+
 /** Of the leading `rest` px of a line (negative where the font is taller), the part over the text: the whole device
  *  pixels at or below its half. What is under the text is the rest of it. */
 double glay__leading_over(double rest, double dpr);
@@ -120,9 +132,10 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
  * The advance of `cp` in the first listed face of `f` that maps it, at its variation, in ems (CSS Values 4, the `ch` and
  * `ic` units): the horizontal one, or (`upright`) the one down a vertical line, as text set upright is shaped (`vmtx`,
  * and for a face without it the height of the face's line). `*found` false: none maps it, or the face that does cannot
- * say. With `size-adjust`. ::GLAY_ERR_OOM when shaping could not allocate.
+ * say. `*face` is that face, at whose size (glay__face_factor()) the advance is to be taken. ::GLAY_ERR_OOM when shaping could
+ * not allocate.
  */
 GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool upright, const GLAY_Allocator * a, bool * found,
-    double * em, GLAY_Error * error);
+    double * em, size_t * face, GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_FONTS_INTERNAL_H

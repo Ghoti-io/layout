@@ -2039,6 +2039,18 @@ the glyph extends below the baseline. The number is layout-inline's
 `font-size-adjust` have there: in both browsers `middle` is half an `ex` for
 every face, whatever stands in for a metric it lacks.
 
+All of them are read at the size the face is set at, which `font-size-adjust`
+changes and the computed `font-size` (and so `em`) does not have: the query
+carries the property, and the size is `glayinline_face_size()`, the one text is
+set at, of the face that the metric is from. `ex`, `cap`, `ch`, `ic` and `lh` of
+`normal` follow it in both browsers (Chromium 159, Firefox 162), as does the line
+itself, and so does the 0.5em assumed for `ex`; the 1em assumed for `ic` does
+not. For the assumed `ch` the browsers differ (Chromium's follows, Firefox has
+another font's "0"), so it stays the specification's half em. `size-adjust` of an
+`@font-face` rule has no effect of its own under a number of `font-size-adjust`.
+For `rlh` of `normal` Firefox has the height before the adjustment; it is the
+root's `lh` here, as in Chromium and in the specification.
+
 A face that was matched and has none of these is answered too, with the value
 the section says to assume where a metric is "impossible or impractical to
 determine": `ex` is 0.5em where there is no letter to measure, or its outline is

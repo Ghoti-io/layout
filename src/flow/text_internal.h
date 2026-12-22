@@ -130,6 +130,9 @@ GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Comp
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,
     GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
+/** The computed value `v` of `font-size-adjust` (NULL: the initial one) as inline layout takes it. */
+void glay__text_size_adjust(const GMARK_CSS_Value * v, GLAYINLINE_SizeAdjust * out);
+
 /**
  * The first face of `ts` as text in `style` is set in it: its location, by `font-variation-settings` and the optical size, NULL
  * for the face's default, and its size, by `font-size-adjust`. `ts` is glay__inline_text_style()'s of the style, and `match` the

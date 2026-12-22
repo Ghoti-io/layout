@@ -900,8 +900,7 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
 }
 
 /* font-size-adjust (CSS Fonts 4, #font-size-adjust-prop): none, or a metric (ex-height when omitted) and a number or from-font. */
-static void size_adjust_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAYINLINE_SizeAdjust * out) {
-  const GMARK_CSS_Value * v = root(s, t->font_size_adjust);
+void glay__text_size_adjust(const GMARK_CSS_Value * v, GLAYINLINE_SizeAdjust * out) {
   memset(out, 0, sizeof *out);
   if (v && !is(v, "none")) {
     double n = 0;
@@ -941,7 +940,7 @@ GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Comp
   first.face_count = 1;
   first.face_variations = NULL;
   first.variation = *variation;
-  size_adjust_of(t, s, &first.size_adjust);
+  glay__text_size_adjust(root(s, t->font_size_adjust), &first.size_adjust);
   if ((got = glayinline_first_font_size(&first, size, &e)) != GLAYINLINE_OK) {
     return got == GLAYINLINE_ERR_OOM ? fail(error, GLAY_ERR_OOM, "Out of memory reading the size of a font", NULL)
                                      : fail(error, GLAY_ERR_INTERNAL, "layout-inline refused the font of a style it takes text in", "font-size-adjust");
@@ -1137,7 +1136,7 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
   ts->position = is(v, "sub") ? GFNT_POSITION_SUB : is(v, "super") ? GFNT_POSITION_SUPER : GFNT_POSITION_NORMAL;
   ts->forbid_synthesis = (is(root(s, t->font_synthesis_small_caps), "none") ? GFNT_SYNTHESIS_NO_SMALL_CAPS : 0u) |
                          (is(root(s, t->font_synthesis_position), "none") ? GFNT_SYNTHESIS_NO_POSITION : 0u);
-  size_adjust_of(t, s, &ts->size_adjust);
+  glay__text_size_adjust(root(s, t->font_size_adjust), &ts->size_adjust);
   /* font-variant-emoji (CSS Fonts 4, #font-variant-emoji-prop): layout-inline presents the Emoji Presentation
      Participating Code Points as if the selector followed each, and picks among the span's faces by it. */
   v = root(s, t->font_variant_emoji);

@@ -272,7 +272,8 @@ static GLAY_Result letter_grid(Build * b, const GMARK_CSS_Computed_Style * s, Le
   const GMARK_CSS_Computed_Style * cs = glay__inline_box_style(b->root_box);
   GMARK_CSS_Flow cf = gmark_css_computed_flow(cs), own = gmark_css_computed_flow(s);
   const GLAY_FontEntry * fe = NULL;
-  double size = 0, em = 1, spacing = 0, found_em = 0;
+  double size = 0, em = 1, spacing = 0, found_em = 0, factor = 1;
+  size_t face = 0;
   bool found = false, stretch = false;
   GLAY_AlignPosition position;
   GLAY_AlignSafety safety;
@@ -285,11 +286,12 @@ static GLAY_Result letter_grid(Build * b, const GMARK_CSS_Computed_Style * s, Le
       (r = glay__font_advance(fe, 0x6C34,
            (cf.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || cf.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_LR) &&
                cf.text_orientation != GMARK_CSS_TEXT_ORIENTATION_SIDEWAYS,
-           env->a, &found, &found_em, error)) != GLAY_OK) {
+           env->a, &found, &found_em, &face, error)) != GLAY_OK ||
+      (found && (r = glay__face_factor(fe, face, gmark_css_computed_root(cs, env->t.font_size_adjust), &found, &factor, error)) != GLAY_OK)) {
     return r;
   }
   if (found) {
-    em = found_em;
+    em = found_em * factor;
   }
   glay__inline_read_spacing(env, cs, env->p.letter_spacing, size, &spacing, clamped);
   L->wrap.grid = em * size + spacing;
