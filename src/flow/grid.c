@@ -795,6 +795,7 @@ static GLAY_SubgridAsk asked_of(const GLAY_Grid * g, size_t i, int x, size_t k) 
   if (g->items[i].self_flipped[x]) {
     e.start = end - e.start - e.span;
     e.group = e.group ? (uint8_t)(3 - e.group) : 0;
+    e.edges = (uint8_t)((e.edges & 1) << 1 | e.edges >> 1);
   }
   else {
     e.start += start;
@@ -1153,6 +1154,7 @@ static GLAY_Result size_mixed(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gr
           c->max_content = e.ask[2];
           c->floor = e.ask[3];
           c->automatic = true;
+          c->edge = e.edges != 0;
         }
       }
     }

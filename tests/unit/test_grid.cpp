@@ -25,6 +25,8 @@
 
 #include "../../src/flow/grid.h"
 
+#include <algorithm>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -1121,18 +1123,65 @@ TEST(Subgrid, ItemsSizeTheTracks) {
   EXPECT_EQ(f.at("#h").h, px(3 + 40 + 6 + 20 + 5));
 }
 
-// #subgrid-size-contribution and #subgrid-edge-placeholders: a subgrid is itself an empty item of its edges over all its
-// tracks, and where the outer ones are empty its edges go to the items nearest them. Both pinned browsers give the outer
-// tracks the edges by themselves; the text is followed.
-TEST(Subgrid, EdgesBesideEmptyTracks) {
-  GridPage f("<div class=g style='grid-template-columns:repeat(4,auto);justify-content:start'><div id=s class=c "
-             "style='grid-column:1/-1;padding:0 10px 0 20px'><div style='grid-column:2/4'>XX</div><div style='grid-column:3'>XXX</div>"
-             "</div></div><div class=g style='grid-template-columns:auto auto;justify-content:start'><div id=e class=c "
-             "style='grid-column:1/-1;padding:0 10px 0 20px'></div></div>",
-      kSubgrid);
-  ASSERT_EQ(f.status, GLAY_OK);
-  EXPECT_EQ(f.at("#s").w, px(70));
-  EXPECT_EQ(f.at("#e").w, px(30));
+// A subgrid's edges each size the outer track there, with or without items in it, as every browser has it and the working
+// group resolved (csswg-drafts issue 7465, whose examples come first; the text gives them to the nearest items). Inside another subgrid an edge has that one's edge or half its gutter difference added.
+TEST(Subgrid, EdgesSizeTheOuterTracks) {
+  const struct {
+    const char * grid, * sub, * inside;
+    int want[4];
+  } cases[] = {
+      {"auto auto auto", "PAD:90px 10px", "<i style='grid-AXIS:2;SIZE:100px'></i>", {90, 100, 10}},
+      {"0px auto 0px", "PAD:90px 10px", "<i style='grid-AXIS:2;SIZE:100px'></i>", {0, 100, 0}},
+      {"10px auto", "PAD:50px 0", "<i style='grid-AXIS:2;SIZE:50px'></i>", {10, 50}},
+      {"auto auto auto auto", "PAD:20px 10px", "<i style='grid-AXIS:2/4;SIZE:40px'></i><i style='grid-AXIS:3;SIZE:60px'></i>", {20, 0, 60, 10}},
+      {"auto auto auto", "PAD:20px 10px", "", {20, 0, 10}},
+      {"auto auto", "PAD:20px 10px;grid-AXIS:2", "", {0, 30}},
+      {"auto auto auto", "PAD:4px 0;MARGIN:-10px 6px", "", {0, 0, 6}},
+      {"minmax(0,auto) 20px fit-content(5px)", "PAD:20px 10px", "", {0, 20, 10}},
+      {"auto auto auto;gap:10px", "gap:30px;PAD:20px 10px", "", {20, 0, 10}},
+      {"auto auto auto auto", "PAD:20px 10px", "<b style='grid-AXIS:2/4;PAD:5px 7px'></b>", {20, 5, 7, 10}},
+      {"auto auto auto", "PAD:20px 10px", "<b style='grid-AXIS:1/4;PAD:5px 7px'></b>", {25, 0, 17}},
+      {"auto auto auto", "PAD:20px 10px", "<b style='grid-AXIS:2;PAD:5px 7px'></b>", {20, 12, 10}},
+      {"auto auto auto auto;gap:10px", "gap:20px;PAD:20px 10px", "<b style='grid-AXIS:2/4;gap:40px;PAD:5px 7px'></b>", {20, 10, 12, 10}},
+      {"auto auto auto auto;gap:10px", "gap:20px;PAD:20px 10px", "<b style='grid-AXIS:1/3;gap:40px;PAD:5px 7px'></b>", {25, 12, 0, 10}},
+      {"auto auto auto;gap:10px", "gap:40px;PAD:20px 10px", "<b style='grid-AXIS:1;gap:80px;PAD:5px 7px'></b>", {47, 0, 10}},
+      {"auto auto auto auto;gap:10px", "gap:20px;PAD:20px 10px", "<b style='grid-AXIS:2/4;gap:40px;PAD:5px 7px;direction:rtl'></b>",
+          {20, 12, 10, 10}},
+  };
+  const auto with = [](std::string s, bool rows) {
+    const struct {
+      const char * from, * to[2];
+    } words[] = {{"AXIS", {"column", "row"}}, {"PAD", {"padding-inline", "padding-block"}}, {"MARGIN", {"margin-inline", "margin-block"}},
+        {"SIZE", {"inline-size", "block-size"}}};
+    for (const auto & w : words) {
+      for (size_t at; (at = s.find(w.from)) != std::string::npos;) {
+        s.replace(at, std::strlen(w.from), w.to[rows]);
+      }
+    }
+    return s;
+  };
+  for (const auto & c : cases) {
+    for (const char * flow : {"", "direction:rtl", "writing-mode:vertical-rl", "writing-mode:vertical-lr"}) {
+      for (bool rows : {false, true}) {
+        if (std::strstr(c.inside, "rtl") && (rows || std::strstr(flow, "rtl"))) {
+          continue; /* (`direction` turns the inline axis, and nothing in a grid that has it) */
+        }
+        std::string body = "<div class=g style='justify-content:start;align-content:start;" + std::string(flow) + ";grid-template-" +
+                           (rows ? "rows:" : "columns:") + c.grid + "'><b id=s style='grid-AXIS:1/-1;" + c.sub + "'>" + c.inside + "</b>";
+        const int count = 1 + (int)std::count(c.grid, c.grid + std::strlen(c.grid), ' ');
+        for (int n = 0; n < count; n++) {
+          body += "<i id=t" + std::to_string(n) + " style='grid-AXIS:" + std::to_string(n + 1) + ";grid-" + (rows ? "column" : "row") + ":2'></i>";
+        }
+        GridPage f(with(body + "</div>", rows), std::string("b{display:grid;grid-template-") + (rows ? "rows" : "columns") + ":subgrid} i{display:block}");
+        ASSERT_EQ(f.status, GLAY_OK);
+        for (int t = 0; t < count; t++) {
+          const Rect r = f.at(("#t" + std::to_string(t)).c_str());
+          EXPECT_EQ(rows ? r.h : r.w, px(c.want[t])) << c.grid << " | " << c.sub << " | " << c.inside << " | " << flow
+                                                    << (rows ? " rows " : " columns ") << t;
+        }
+      }
+    }
+  }
 }
 
 // #row-align: the items of a subgrid share the baseline groups of the rows with those of the parent and of its other

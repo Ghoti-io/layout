@@ -5503,13 +5503,22 @@ are known.
   line; an axis that is not subgridded resolves to its used tracks (Firefox;
   Chromium says `none` where there is no parent grid).
 
-In two places the text is followed against both pinned browsers. With no span of
-its own a subgrid spans as many tracks as its line names make (`#subgrid-span`);
-the browsers give it one. And a subgrid's edges size the tracks as an empty item
-over all of them and as part of the items nearest each edge
-(`#subgrid-size-contribution`, `#subgrid-edge-placeholders`); the browsers give
-them to the outer tracks by themselves, which makes a grid with empty outer tracks
-wider.
+With no span of its own a subgrid spans as many tracks as its line names make
+(`#subgrid-span`); both pinned browsers give it one, and the text is followed.
+
+**A subgrid's edges are counted as browsers do, not as the text says.** Its margin,
+border, padding and scrollbar gutter at each edge ask for that much of the outer
+track there, whether or not an item is in it; those of a subgrid of one track are
+one ask. It is the track's least size that they raise: a track whose minimum is not
+intrinsic, `minmax(0, auto)`, takes nothing from them. The working group resolved
+to simplify the text to what browsers do (csswg-drafts issue 7465, 2022-11-02), and
+the text is not edited yet: it adds an edge to the items nearest it, over any empty
+tracks between (`#subgrid-size-contribution`, `#subgrid-edge-placeholders`), which
+leaves an outer track without items too narrow for the padding, so that the item
+beside it lies on that padding. The gutter difference is not part of an edge, but
+the edge of a subgrid inside another counts the outer one's edge or half its gutter
+difference on that side, as an item there would (Chromium; Firefox leaves the
+gutter difference out).
 
 A nest costs a count of layouts and measures linear in its depth: a measure of a
 subgrid of columns answers both constraints in one round. The answers of all

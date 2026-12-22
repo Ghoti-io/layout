@@ -554,6 +554,9 @@ static size_t entries(const Sizer * s, const GLAY_GridContribution * items, size
     if (p[b].content == p[a].content && p[b].flexible == p[a].flexible) {
       continue; /* only tracks of a fixed size */
     }
+    if (c->edge && !intrinsic(s->t[a].min_kind)) {
+      continue;
+    }
     e = &out[n++];
     e->start = a;
     e->span = c->span;

@@ -214,11 +214,13 @@ typedef struct GLAY_GridTrack {
 
 /** What one item, or (for a subgrid) one of its items, asks of the tracks `start` to `start + span` of an axis: its outer
     sizes. Where `automatic`, `minimum` is its content size suggestion, which the automatic minimum (6.6) takes only where
-    the tracks spanned say so, and `floor` is what it is otherwise. */
+    the tracks spanned say so, and `floor` is what it is otherwise. A subgrid's own `edge` asks only for the least size of a
+    track, as every browser has it: nothing of one whose minimum is not intrinsic. */
 typedef struct GLAY_GridContribution {
   uint32_t start, span;
   int64_t minimum, min_content, max_content, floor;
   bool automatic;
+  bool edge;
 } GLAY_GridContribution;
 
 typedef enum {

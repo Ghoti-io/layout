@@ -240,7 +240,10 @@ static int ask_cmp(const void * a, const void * b) {
   if (x->span != y->span) {
     return x->span < y->span ? -1 : 1;
   }
-  return (int)x->group - (int)y->group;
+  if (x->group != y->group) {
+    return (int)x->group - (int)y->group;
+  }
+  return (int)x->edges - (int)y->edges;
 }
 
 /* Sort by area and group, and keep the largest of each. */
@@ -263,52 +266,33 @@ static size_t merge(GLAY_SubgridAsk * at, size_t count) {
   return kept;
 }
 
-/* A hypothetical item with an ask's sizes and `extra`, its baseline alignment set aside. */
-static GLAY_SubgridAsk placeholder(const GLAY_SubgridAsk * of, uint32_t start, uint32_t span, int64_t extra) {
-  GLAY_SubgridAsk out;
-  memset(&out, 0, sizeof out);
-  out.start = start;
-  out.span = span;
-  for (int k = 0; k < 4; k++) {
-    out.ask[k] = of->ask[k] + (of->group ? of->base[k] : 0) + extra;
-  }
-  return out;
-}
-
 GLAY_Result glay__subgrid_asks_create(const GLAY_Allocator * a, GLAY_SubgridAsk * asks, size_t count, uint64_t weight,
     const GLAY_SubgridAxis * axis, int64_t lead, int64_t tail, int64_t gap, uint64_t limit, GLAY_SubgridAsks ** out,
     GLAY_Error * error) {
   const int64_t half = (gap - axis->gap) / 2, rest = gap - axis->gap - half;
+  /* Its own two edges, each of the outer track by itself; those of one track are one ask. */
+  const size_t edges = axis->span > 1 ? 2 : 1;
   *out = NULL;
   for (size_t i = 0; i < count; i++) {
     GLAY_SubgridAsk * e = &asks[i];
-    const int64_t before = e->start ? half : lead, after = e->start + e->span < axis->span ? rest : tail;
+    /* (the edge of a subgrid inside this one is not beside the gutter on its other side) */
+    const int64_t before = e->edges == 2 ? 0 : e->start ? half : lead,
+                  after = e->edges == 1 ? 0 : e->start + e->span < axis->span ? rest : tail;
     for (int k = 0; k < 4; k++) {
       e->base[k] += e->group == 1 ? before : e->group == 2 ? after : 0;
       e->ask[k] += e->group == 1 ? after : e->group == 2 ? before : before + after;
     }
   }
   count = merge(asks, count);
-  uint32_t first = axis->span, last = 0;
-  for (size_t i = 0; i < count; i++) {
-    first = asks[i].start < first ? asks[i].start : first;
-    last = asks[i].start + asks[i].span > last ? asks[i].start + asks[i].span : last;
-  }
-  weight += count + 1;
+  weight += count + edges;
   if (weight > limit) {
     return subgrid_fail(error, GLAY_ERR_LIMIT, "Nested subgrids hand up more items than the cell limit allows",
         "max_grid_cells");
   }
-  if (count > (SIZE_MAX - sizeof(AsksBlock)) / sizeof *asks / 4) {
+  if (count > (SIZE_MAX - sizeof(AsksBlock)) / sizeof *asks - edges) {
     return subgrid_fail(error, GLAY_ERR_OOM, "Out of memory answering for a subgrid", NULL);
   }
-  /* (each entry may give one hypothetical item at each edge, and the one at the start another at the end) */
-  size_t extra = 1;
-  for (size_t i = 0; count && i < count; i++) {
-    const bool at_start = first && asks[i].start == first, at_end = last < axis->span && asks[i].start + asks[i].span == last;
-    extra += (size_t)at_start + (size_t)at_end + (size_t)(at_start && at_end);
-  }
-  AsksBlock * block = (AsksBlock *)a->calloc_fn(a->ctx, 1, sizeof *block + (count + extra) * sizeof *block->at);
+  AsksBlock * block = (AsksBlock *)a->calloc_fn(a->ctx, 1, sizeof *block + (count + edges) * sizeof *block->at);
   if (!block) {
     return subgrid_fail(error, GLAY_ERR_OOM, "Out of memory answering for a subgrid", NULL);
   }
@@ -320,28 +304,16 @@ GLAY_Result glay__subgrid_asks_create(const GLAY_Allocator * a, GLAY_SubgridAsk 
   if (count) {
     memcpy(l->at, asks, count * sizeof *asks);
   }
-  size_t n = count;
-  if (count && first) {
-    for (size_t i = 0; i < count; i++) {
-      if (asks[i].start == first) {
-        l->at[n++] = placeholder(&asks[i], 0, asks[i].span + first, lead - half);
-      }
+  for (size_t i = 0; i < edges; i++) {
+    GLAY_SubgridAsk * e = &l->at[count + i];
+    e->start = i ? axis->span - 1 : 0;
+    e->span = 1;
+    e->edges = edges == 1 ? 3 : (uint8_t)(1 + i);
+    for (int k = 0; k < 4; k++) {
+      e->ask[k] = edges == 1 ? lead + tail : i ? tail : lead;
     }
   }
-  if (count && last < axis->span) {
-    const size_t with = n;
-    for (size_t i = 0; i < with; i++) {
-      const GLAY_SubgridAsk e = l->at[i];
-      if (e.start + e.span == last) {
-        l->at[n++] = placeholder(&e, e.start, axis->span - e.start, tail - rest);
-      }
-    }
-  }
-  for (int k = 0; k < 4; k++) {
-    l->at[n].ask[k] = lead + tail;
-  }
-  l->at[n++].span = axis->span;
-  l->count = merge(l->at, n);
+  l->count = merge(l->at, count + edges);
   *out = l;
   return GLAY_OK;
 }

@@ -110,10 +110,13 @@ struct GLAY_Subgrid {
 };
 
 /** What one or more items of a subgrid ask of the tracks `start` to `start + span`. In a baseline group (1 flush with the
-    area's start, 2 with its end) `base` is the distance from that edge to the baseline and `ask` the rest. */
+    area's start, 2 with its end) `base` is the distance from that edge to the baseline and `ask` the rest. The margin,
+    border, padding and scrollbar gutter of a subgrid at its own edges ask one track each: `edges` is 1 for its start, 2
+    for its end, 3 for both where it spans one track, and 0 for items. */
 typedef struct GLAY_SubgridAsk {
   uint32_t start, span;
   uint8_t group;
+  uint8_t edges;
   int64_t ask[4]; ///< Its minimum, min-content and max-content contributions, and what is left of an automatic minimum where the tracks give it none.
   int64_t base[4];
 } GLAY_SubgridAsk;
@@ -152,8 +155,9 @@ int64_t glay__subgrid_most(const GLAY_SubgridAxis * axis, uint32_t index, int en
 /**
  * The list a subgrid answers with: `asks`, its items' in its own lines (changed and reordered), with its edges added (at
  * its own two `lead` and `tail`: margin, border, padding and scrollbar gutter; elsewhere half of what its `gap` has over
- * the parent's), merged by area and group, the subgrid itself as an empty item (#subgrid-size-contribution), and the hypothetical items of
- * its empty edge tracks (#subgrid-edge-placeholders).
+ * the parent's), merged by area and group, and each edge as an ask of the outer track by itself, whether or not an item is
+ * there. The specification adds edges to the nearest items (#subgrid-edge-placeholders); every browser does this, and
+ * the text is to follow (csswg-drafts issue 7465).
  * ::GLAY_ERR_LIMIT where the weight passes `limit`.
  */
 GLAY_Result glay__subgrid_asks_create(const GLAY_Allocator * a, GLAY_SubgridAsk * asks, size_t count, uint64_t weight,
