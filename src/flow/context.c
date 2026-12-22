@@ -28,6 +28,7 @@
  * restyle.c, the changes the caller reports.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -402,7 +403,7 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
     /* Unscaled, as markup takes every length of a query (GMARK_CSS_Environment): the used size divided by the
        container's own effective zoom, its "unscaled value" (CSS Viewport 1), so that `cqw` is unscaled as `vw` is and
        the element using it multiplies it by its own zoom. */
-    const double zoom = gmark_css_computed_effective_zoom((const GMARK_CSS_Computed_Style *)glay_box_style(b));
+    const double zoom = glay__used_zoom((const GMARK_CSS_Computed_Style *)glay_box_style(b));
     out->has_box = true;
     out->width = glay_unit_to_px(horizontal ? cb.size.inline_size : block) / zoom;
     out->height = glay_unit_to_px(horizontal ? block : cb.size.inline_size) / zoom;

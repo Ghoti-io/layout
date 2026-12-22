@@ -232,7 +232,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-arch-flags check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-math-fonts check-cldr check-math-operators check-work
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent check-scale examples check-arch-flags check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-math-fonts check-cldr check-math-operators check-work
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -451,7 +451,7 @@ check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property o
 	@python3 -I tools/ledger/check-refusals.py selftest
 	@python3 -I tools/ledger/check-refusals.py check
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-math-fonts check-cldr check-math-operators check-work ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-scale check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-math-fonts check-cldr check-math-operators check-work ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-tsan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -508,6 +508,9 @@ check-aliasing: ## Fail if -Wstrict-aliasing is not armed at level 1
 
 check-unit-ops: ## Fail if a length is read or built outside unit.h
 	@tools/check-unit-ops.sh
+
+check-scale: ## Fail if a style's zoom or a written 64 is used beside its one accessor
+	@tools/check-scale.sh
 
 check-percent: ## Fail if a percentage is resolved outside markup (p / 100, * 0.01, number_lo)
 	@tools/check-percent.sh

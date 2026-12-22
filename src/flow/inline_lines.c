@@ -573,8 +573,8 @@ double glay__inline_column_cut(const GLAYINLINE_Line * l, double lo, double hi) 
   for (size_t j = 0; j < l->annotation_count; j++) {
     const GLAYINLINE_LineAnnotation * la = &l->annotations[j];
     double c = la->box.x;
-    if (la->kind == GLAYINLINE_ANNOTATION_RUBY && la->vertical && c > lo + 1.0 / 128 && c < cut &&
-        la->box.x + la->box.width <= hi + 1.0 / 128) {
+    if (la->kind == GLAYINLINE_ANNOTATION_RUBY && la->vertical && c > lo + GLAY_UNIT_LEAST_PX / 2 && c < cut &&
+        la->box.x + la->box.width <= hi + GLAY_UNIT_LEAST_PX / 2) {
       cut = c;
     }
   }
@@ -1279,7 +1279,7 @@ GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Un
 bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_CSS_Flow * flow, double width,
     size_t at, double pos) {
   double start = glay__inline_far_start(flow) ? width - l->offset - l->extent : l->offset;
-  if (fabs(pos - start) > 1.0 / 128) {
+  if (fabs(pos - start) > GLAY_UNIT_LEAST_PX / 2) {
     return true;
   }
   for (size_t k = 0; k < l->run_count; k++) {
@@ -1344,7 +1344,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
                         : p->top;
       double at_pos = glay__inline_line_block_pos(flow, &h->layout, own);
       GLAY_Unit gap;
-      if (at_pos - above > 1.0 / 128) {
+      if (at_pos - above > GLAY_UNIT_LEAST_PX / 2) {
         if (!glay_unit_from_measure(at_pos - above, &gap, clamped)) {
           { r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline placed a line at a position that is not a number", "layout-inline"); goto done; }
         }

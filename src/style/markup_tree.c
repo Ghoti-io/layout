@@ -24,6 +24,7 @@
  * The styled tree of a Markup document (markup_tree.h).
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include "../flow/flow_internal.h"
 #include <ghoti.io/layout/macros.h>
@@ -751,7 +752,7 @@ static GLAY_Result cb_math_length(void * user, GLAY_Node element, const char * n
     return markup_failed(a, st, error);
   }
   const GMARK_CSS_Value * v = gmark_css_computed_root(s, gmark_css_registry_find_property(registry, property, sizeof property - 1));
-  GLAY_Result r = v ? glay_length_resolve(v, basis, gmark_css_computed_effective_zoom(s), out, kind, clamped, error)
+  GLAY_Result r = v ? glay_length_resolve(v, basis, glay__used_zoom(s), out, kind, clamped, error)
                     : fail(error, GLAY_ERR_INTERNAL, "markup gave a computed style no offset-distance", name);
   gmark_css_computed_free(s);
   return r;

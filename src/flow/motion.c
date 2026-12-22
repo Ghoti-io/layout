@@ -31,6 +31,7 @@
  * the result is the same on every host.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/math/basic.h>
 #include <ghoti.io/math/elementary.h>
@@ -556,7 +557,7 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
   const GMARK_CSS_Value * vy;
   int box = GLAY_MOTION_BORDER_BOX;
   size_t n;
-  double zoom = gmark_css_computed_effective_zoom(style), total = 0, d = 0, x = 0, y = 0, rot = 0, ax, ay;
+  double zoom = glay__used_zoom(style), total = 0, d = 0, x = 0, y = 0, rot = 0, ax, ay;
   GLAY_OutlineDir dir = {1.0, 0.0};
   bool closed = false, unbounded = false, rotate_auto = false;
   GLAY_OutlineFrame at;
@@ -653,7 +654,7 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
       if (frame->style) {
         const GMARK_CSS_Property_Id ids[4] = {props->border_radius[0], props->border_radius[1], props->border_radius[2],
             props->border_radius[3]};
-        double cz = gmark_css_computed_effective_zoom(frame->style);
+        double cz = glay__used_zoom(frame->style);
         for (int k = 0; k < 4; k++) {
           GLAY_OutlineAtoms a;
           const GMARK_CSS_Value * h;

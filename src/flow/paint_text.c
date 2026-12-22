@@ -27,6 +27,7 @@
  * puts the views in the shape a painter reads, and does the arithmetic of mapping a byte to its box and back.
  */
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
@@ -50,7 +51,7 @@ static const void * style_of(const GLAY_Box * box, bool first_line) {
 }
 
 static double zoom_of(const void * style) {
-  return style ? gmark_css_computed_effective_zoom((const GMARK_CSS_Computed_Style *)style) : 1.0;
+  return style ? glay__used_zoom((const GMARK_CSS_Computed_Style *)style) : 1.0;
 }
 
 bool glay_fragment_line_text(const GLAY_Fragment * fragment, GLAY_LineText * out) {

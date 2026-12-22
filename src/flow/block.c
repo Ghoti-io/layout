@@ -44,6 +44,7 @@
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/length.h>
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flex.h"
@@ -782,7 +783,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_VERTICAL) {
     /* The HTML Standard's rendering, "The marquee element": one whose direction is up or down has a natural height of
        200px, which its automatic height is (its content scrolls inside it), times its effective zoom as a natural size is. */
-    if (!glay_unit_from_px(200.0 * gmark_css_computed_effective_zoom(style), &v, &l->clamped)) {
+    if (!glay_unit_from_px(200.0 * glay__used_zoom(style), &v, &l->clamped)) {
       v = glay_unit_from_px_int(200, &l->clamped);
     }
     definite = true;
@@ -1220,10 +1221,10 @@ static GLAY_Result set_transforms(const GLAY_BlockModeData * data, const GLAY_Bo
 }
 
 void glay__block_frame_box(const GLAY_PhysicalRect * r, double out[4]) {
-  out[0] = (double)glay_unit_to_raw(r->x) / 64.0;
-  out[1] = (double)glay_unit_to_raw(r->y) / 64.0;
-  out[2] = (double)glay_unit_to_raw(r->width) / 64.0;
-  out[3] = (double)glay_unit_to_raw(r->height) / 64.0;
+  out[0] = glay_unit_to_px(r->x);
+  out[1] = glay_unit_to_px(r->y);
+  out[2] = glay_unit_to_px(r->width);
+  out[3] = glay_unit_to_px(r->height);
 }
 
 /* Motion Path 1: the boxes this box is the containing block of (its in-flow block-level children and the atomic inlines

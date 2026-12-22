@@ -101,6 +101,12 @@ No libm call is made, and the library is built with `-ffp-contract=off`, so the
 conversions are the same on every target. `tools/check-unit-ops.sh` fails when a
 source file reaches inside a `GLAY_Unit`.
 
+What a computed length is multiplied by before use, and a used length divided by
+where it is answered, is asked of one function, `glay__used_zoom()`
+(`src/core/scale.h`); how many units a pixel has is `GLAY_UNIT_PER_PX`, reached
+through `unit.h`. `tools/check-scale.sh` fails on any other read of an effective
+zoom and on any 64 written as a scale, so that either can change in one place.
+
 ## 3. The constraint space: what crosses a subtree's boundary
 
 A mode reads only two things: its box's style and subtree, and the **constraint

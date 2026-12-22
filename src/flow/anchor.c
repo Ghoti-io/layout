@@ -30,6 +30,7 @@
  * transforms applied.
  */
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
@@ -892,7 +893,7 @@ GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * b
   q->box = box;
   q->style = style_of(box);
   glay__anchor_containing(q, cb);
-  q->zoom = gmark_css_computed_effective_zoom(q->style);
+  q->zoom = glay__used_zoom(q->style);
   q->standard = default_anchor(s, box);
   if (s->uses) {
     s->uses->count = 0;

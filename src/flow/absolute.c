@@ -1121,7 +1121,7 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   index = glay__fragment_builder_child_count(builder);
   if (s->motion && glay__motion_any(s->props, g->style)) {
     GLAY_Fragment * moved = NULL;
-    if ((r = glay__fragment_place(f, (double)glay_unit_to_raw(p.x) / 64.0, (double)glay_unit_to_raw(p.y) / 64.0,
+    if ((r = glay__fragment_place(f, glay_unit_to_px(p.x), glay_unit_to_px(p.y),
              glay__motion_through, glay__motion_place, s->motion, &moved, error)) != GLAY_OK) {
       return r;
     }

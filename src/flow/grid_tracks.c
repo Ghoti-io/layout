@@ -236,8 +236,8 @@ static uint64_t repetitions(const GLAY_GridAxis * axis, const uint32_t * repeate
     each += size;
   }
   /* "the UA must floor the track size to a UA-specified value to avoid division by zero": 1px. */
-  if (each < 64 * (int64_t)count) {
-    each = 64 * (int64_t)count;
+  if (each < GLAY_UNIT_PER_PX * (int64_t)count) {
+    each = GLAY_UNIT_PER_PX * (int64_t)count;
   }
   const int64_t gap = glay_unit_to_raw(room->gap), period = each + gap * (int64_t)count;
   const int64_t base = others + gap * (fixed - 1); /* with n repetitions the grid is base + n * period */

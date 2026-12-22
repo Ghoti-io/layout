@@ -51,6 +51,7 @@
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/utf.h>
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
@@ -637,7 +638,7 @@ GLAY_Result glay__inline_deliver(Verdict v, GLAY_InlineRefuseFn refuse, void * u
 }
 
 Verdict glay__inline_read_size(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, double * out, bool * clamped) {
-  if (!px_of(oget(env, s, env->p.font_size), gmark_css_computed_effective_zoom(s), out, clamped) || *out < 0) {
+  if (!px_of(oget(env, s, env->p.font_size), glay__used_zoom(s), out, clamped) || *out < 0) {
     *out = 16;
     return glay__inline_impossible("markup gave a font-size that is not a length of zero or more", "font-size");
   }
@@ -666,7 +667,7 @@ static Verdict read_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     }
     return glay__inline_ok_verdict();
   }
-  if (px_of(v, gmark_css_computed_effective_zoom(s), &px, clamped) && px >= 0) {
+  if (px_of(v, glay__used_zoom(s), &px, clamped) && px >= 0) {
     out->kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
     out->value = px;
     return glay__inline_ok_verdict();
@@ -684,12 +685,12 @@ Verdict glay__inline_read_spacing(const GLAY_InlineEnv * env, const GMARK_CSS_Co
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   bool over = false;
   *out = 0;
-  if (glay__is_keyword(v, "normal") || px_of(v, gmark_css_computed_effective_zoom(s), out, clamped)) {
+  if (glay__is_keyword(v, "normal") || px_of(v, glay__used_zoom(s), out, clamped)) {
     return glay__inline_ok_verdict();
   }
   *out = 0;
   if (!v || !glay_unit_from_px(size, &basis, &over) ||
-      glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
+      glay_length_resolve(v, &basis, glay__used_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind != GLAY_LENGTH_RESOLVED) {
     return glay__inline_impossible(letter ? "markup gave a letter-spacing that is not normal or a length-percentage"
                              : "markup gave a word-spacing that is not normal or a length-percentage",
         letter ? "letter-spacing" : "word-spacing");
@@ -923,11 +924,11 @@ Verdict glay__inline_read_indent(const GLAY_InlineEnv * env, const GMARK_CSS_Com
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     bool over = false;
     double px = 0;
-    if (length && px_of(length, gmark_css_computed_effective_zoom(s), &px, clamped)) {
+    if (length && px_of(length, glay__used_zoom(s), &px, clamped)) {
       *out = px;
       return glay__inline_ok_verdict();
     }
-    if (!length || glay_length_resolve(length, basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
+    if (!length || glay_length_resolve(length, basis, glay__used_zoom(s), &u, &kind, &over, NULL) != GLAY_OK || kind == GLAY_LENGTH_NOT_LENGTH) {
       /* CSS Text 4, `text-indent`: the computed value is a length-percentage, with any of its keywords. */
       return glay__inline_impossible("markup gave a text-indent that is not a length-percentage with its keywords", "text-indent");
     }
@@ -2451,12 +2452,12 @@ void glay__inline_shift_to(const Elem * e, double parent, GLAYINLINE_Alignment *
     GLAY_Unit basis, u;
     GLAY_LengthKind lk = GLAY_LENGTH_NOT_LENGTH;
     double px = 0;
-    if (px_of(e->shift.amount, gmark_css_computed_effective_zoom(e->style), &px, clamped)) {
+    if (px_of(e->shift.amount, glay__used_zoom(e->style), &px, clamped)) {
       *value = px;
       return;
     }
     if (glay_unit_from_px(e->line_height, &basis, clamped) &&
-        glay_length_resolve(e->shift.amount, &basis, gmark_css_computed_effective_zoom(e->style), &u, &lk, clamped, NULL) == GLAY_OK && lk == GLAY_LENGTH_RESOLVED) {
+        glay_length_resolve(e->shift.amount, &basis, glay__used_zoom(e->style), &u, &lk, clamped, NULL) == GLAY_OK && lk == GLAY_LENGTH_RESOLVED) {
       *value = glay_unit_to_px(u);
     }
   }
@@ -4175,7 +4176,7 @@ GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * b
 static GLAY_Result columns_pin(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit width,
     const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, GLAY_InlineColumns * columns,
     const GLAY_Allocator * a, bool * clamped, GLAY_Error * error) {
-  const double half = 1.0 / 128; /* half a unit of layout-inline's */
+  const double half = GLAY_UNIT_LEAST_PX / 2; /* half a unit of layout-inline's */
   bool shorter = false;
   GLAY_Result r;
   for (size_t i = 0; i < columns->count; i++) {

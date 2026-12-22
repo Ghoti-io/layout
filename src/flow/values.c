@@ -26,6 +26,7 @@
  * mode and the initial containing block.
  */
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
@@ -505,7 +506,7 @@ GLAY_Result glay__read_size(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pr
   if (r != GLAY_OK) {
     return r;
   }
-  out->zoom = gmark_css_computed_effective_zoom(style);
+  out->zoom = glay__used_zoom(style);
   out->calc = NULL;
   out->property = property;
   out->anchored = NULL;
@@ -943,7 +944,7 @@ static GLAY_Result length_of(const GMARK_CSS_Computed_Style * style, GMARK_CSS_P
   if (r != GLAY_OK) {
     return r;
   }
-  r = glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error);
+  r = glay_length_resolve(v, &basis, glay__used_zoom(style), out, &kind, clamped, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -1026,7 +1027,7 @@ static GLAY_Result read_margins(const GLAY_FlowProps * props, const GLAY_Anchore
       out[i]->value = glay_unit_zero(); /* invalid at computed-value time: the initial value */
       if (anchored->items[k].state == GLAY_ANCHORED_PX) {
         GLAY_LengthKind kind;
-        if ((r = glay_length_resolve(&anchored->items[k].value, &basis, gmark_css_computed_effective_zoom(style),
+        if ((r = glay_length_resolve(&anchored->items[k].value, &basis, glay__used_zoom(style),
                  &out[i]->value, &kind, clamped, error)) != GLAY_OK) {
           return r;
         }
@@ -2279,7 +2280,7 @@ bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_
     GLAY_Unit out;
     GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
     bool clamped = false;
-    if (v && glay_length_resolve(v, NULL, gmark_css_computed_effective_zoom(style), &out, &kind, &clamped, NULL) == GLAY_OK &&
+    if (v && glay_length_resolve(v, NULL, glay__used_zoom(style), &out, &kind, &clamped, NULL) == GLAY_OK &&
         kind == GLAY_LENGTH_NEEDS_BASIS) {
       return true;
     }

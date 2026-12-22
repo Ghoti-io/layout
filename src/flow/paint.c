@@ -871,8 +871,8 @@ static bool read_fragments(Make * m) {
     f->used = at.used;
     f->x = at.x;
     f->y = at.y;
-    f->width = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size) / 64.0;
-    f->height = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size) / 64.0;
+    f->width = glay_unit_to_px(horizontal ? size.inline_size : size.block_size);
+    f->height = glay_unit_to_px(horizontal ? size.block_size : size.inline_size);
     f->line = !box && at.parent != NONE;
     m->drawn = m->drawn || glay_fragment_math(at.f);
     f->box = box ? info_of(m, box) : NONE;
@@ -945,8 +945,8 @@ static bool mode_entries(Make * m, size_t i) {
       return false;
     }
     if (!entry(m, m->boxes[f->box].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_MODE, f->last, f->box, i, f->box, f->content,
-            f->x + glay_unit_to_raw(r.x) / 64.0, f->y + glay_unit_to_raw(r.y) / 64.0, glay_unit_to_raw(r.width) / 64.0,
-            glay_unit_to_raw(r.height) / 64.0)) {
+            f->x + glay_unit_to_px(r.x), f->y + glay_unit_to_px(r.y), glay_unit_to_px(r.width),
+            glay_unit_to_px(r.height))) {
       return false;
     }
     m->entries[m->entry_count - 1].after = true;

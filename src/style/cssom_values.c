@@ -20,6 +20,7 @@
 /* The used values (CSSOM, "Resolved Values"; design.md §13): a value is written as CSS text, in unscaled px (CSS
    Viewport 1, `zoom`), and read back by markup as the property's value, so that markup serializes it as any other. */
 
+#include "../core/scale.h"
 #include "cssom_internal.h"
 #include "../flow/grid.h"
 #include <ghoti.io/layout/length.h>
@@ -238,7 +239,7 @@ GMARK_CSS_Status glay__cssom_length(const GMARK_CSS_Value * v, double basis, dou
 }
 
 double glay__cssom_zoom(const GMARK_CSS_Computed_Style * style) {
-  double z = gmark_css_computed_effective_zoom(style);
+  double z = glay__used_zoom(style);
   return z > 0 ? z : 1;
 }
 

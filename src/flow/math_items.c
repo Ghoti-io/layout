@@ -34,7 +34,7 @@
 #include <string.h>
 
 static double px(GLAY_Unit u) {
-  return (double)glay_unit_to_raw(u) / 64.0;
+  return glay_unit_to_px(u);
 }
 
 static bool positive(GLAY_Unit u) {

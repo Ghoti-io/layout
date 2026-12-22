@@ -34,6 +34,7 @@
 #include <ghoti.io/unicode/char.h>
 #include <ghoti.io/unicode/utf.h>
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
@@ -180,7 +181,7 @@ static double letter_wrap_adjust(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   bool over = false;
   if (!glay_unit_from_measure(width, &basis, clamped) ||
-      glay_length_resolve(v, &basis, gmark_css_computed_effective_zoom(s), &u, &kind, &over, NULL) != GLAY_OK ||
+      glay_length_resolve(v, &basis, glay__used_zoom(s), &u, &kind, &over, NULL) != GLAY_OK ||
       kind != GLAY_LENGTH_RESOLVED) {
     return 0; /* read_letter_wrap() took only a length-percentage */
   }
@@ -366,7 +367,7 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
   const double root_over = glay__leading_over(first_pitch - (rl.ascent + rl.descent), env->dpr) + rl.ascent;
   out->first_baseline = glay__inline_over_at_block_start(&flow) ? root_over - kh : first_pitch - root_over + kh;
   if (!(out->pitch > 0)) {
-    out->pitch = 1.0 / 64; /* layout-inline sizes against a pitch above zero: the least length there is */
+    out->pitch = GLAY_UNIT_LEAST_PX; /* layout-inline sizes against a pitch above zero: the least length there is */
   }
   if (out->first_baseline < 0) {
     out->first_baseline = 0;
@@ -1610,7 +1611,7 @@ GLAY_Result glay__inline_letter_mark(Relay * x, Para * o, Para * lp, bool twin, 
       glay__inline_paragraph_free(a, &f2);
       goto done;
     }
-    fits = mp->h->layout.lines[0].extent <= mp->h->layout.lines[0].box.width + 1.0 / 128;
+    fits = mp->h->layout.lines[0].extent <= mp->h->layout.lines[0].box.width + GLAY_UNIT_LEAST_PX / 2;
     if (!fits && c < 2) {
       glay__inline_paragraph_free(a, &o2);
       glay__inline_paragraph_free(a, &f2);

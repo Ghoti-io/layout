@@ -28,6 +28,7 @@
  * logical ones, and `ms`, `me`, `cs` and `ce` say which of them lie at the main and cross edges.
  */
 
+#include "../core/scale.h"
 #include "flex.h"
 
 #include <stdlib.h>
@@ -1315,7 +1316,7 @@ GLAY_Result glay__flex_gap(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Pro
   if (!v || glay__is_keyword(v, "normal")) {
     return GLAY_OK;
   }
-  if ((r = glay_length_resolve(v, basis, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error)) != GLAY_OK) {
+  if ((r = glay_length_resolve(v, basis, glay__used_zoom(style), out, &kind, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (kind != GLAY_LENGTH_RESOLVED) {

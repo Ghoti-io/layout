@@ -29,6 +29,7 @@
  * border box's top-left corner).
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_function.h>
@@ -142,7 +143,7 @@ static void zoom_matrix(double t[16], double zoom) {
 }
 
 static double px(GLAY_Unit u) {
-  return (double)glay_unit_to_raw(u) / 64.0;
+  return glay_unit_to_px(u);
 }
 
 /* A length or percentage of `basis` (px), in px; `zoom` is the effective zoom that multiplies a length (CSS Viewport 1). */
@@ -382,7 +383,7 @@ GLAY_Result glay__transform_matrix(const GLAY_FlowProps * props, const GMARK_CSS
   GLAY_PhysicalRect ref;
   double ox = 0, oy = 0, oz = 0;
   GLAY_Unit zero = glay_unit_zero();
-  double zoom = gmark_css_computed_effective_zoom(style);
+  double zoom = glay__used_zoom(style);
   size_t n;
   GLAY_Result r;
   identity(out);
@@ -482,7 +483,7 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
   const GMARK_CSS_Value * d = style ? gmark_css_computed_root(style, props->perspective) : NULL;
   const GMARK_CSS_Value * parts;
   GLAY_PhysicalRect ref;
-  double depth = 0, ox, oy, zoom = gmark_css_computed_effective_zoom(style);
+  double depth = 0, ox, oy, zoom = glay__used_zoom(style);
   size_t n;
   *result = GLAY_OK;
   identity(out);

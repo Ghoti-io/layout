@@ -27,6 +27,7 @@
  * The block mode and the viewport put them together (block.c, viewport.c).
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/length.h>
@@ -149,7 +150,7 @@ GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Co
   }
   if (out->x == GLAY_OVERFLOW_CLIP || out->y == GLAY_OVERFLOW_CLIP) {
     for (int s = 0; s < 4; s++) {
-      GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), gmark_css_computed_effective_zoom(style), &out->clip_margin[s],
+      GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), glay__used_zoom(style), &out->clip_margin[s],
           &out->clip_box[s], clamped, error);
       if (r != GLAY_OK) {
         return r;
@@ -168,7 +169,7 @@ GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMA
   out->x = GLAY_OVERFLOW_CLIP;
   out->y = GLAY_OVERFLOW_CLIP;
   for (int s = 0; s < 4 && !margins; s++) {
-    GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), gmark_css_computed_effective_zoom(style), &out->clip_margin[s],
+    GLAY_Result r = clip_margin(gmark_css_computed_root(style, props->overflow_clip_margin[s]), glay__used_zoom(style), &out->clip_margin[s],
         &out->clip_box[s], clamped, error);
     if (r != GLAY_OK) {
       return r;

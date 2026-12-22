@@ -1941,10 +1941,10 @@ static void ann_own(const RubyLine * o, const GLAYINLINE_LineAnnotation * la, do
     for (size_t c = 0; c < la->child_count; c++) {
       double lo, hi, ct, cb;
       ann_axes(o, la, &la->children[c].box, &lo, &hi, &ct, &cb);
-      if (ct <= t + 1.0 / 128 && cb > t && cb < u) {
+      if (ct <= t + GLAY_UNIT_LEAST_PX / 2 && cb > t && cb < u) {
         t = cb;
       }
-      else if (cb >= u - 1.0 / 128 && ct < u && ct > t) {
+      else if (cb >= u - GLAY_UNIT_LEAST_PX / 2 && ct < u && ct > t) {
         u = ct;
       }
     }
@@ -2404,7 +2404,7 @@ static bool outer_column(const RubyLine * o, const Holder * h, const GLAYINLINE_
   size_t index = lj->part_count ? lj->parts[0].annotation_index : lj->annotation_index;
   double lo = 0, hi = 0, jl = 0, jh = 0;
   return index < h->ruby_of_count && h->ruby_of[index] != SIZE_MAX && base_margin_box(o, a, &lo, &hi) &&
-         base_margin_box(o, &o->b->ruby[h->ruby_of[index]], &jl, &jh) && (jl < lo - 1.0 / 64 || jh > hi + 1.0 / 64);
+         base_margin_box(o, &o->b->ruby[h->ruby_of[index]], &jl, &jh) && (jl < lo - GLAY_UNIT_LEAST_PX || jh > hi + GLAY_UNIT_LEAST_PX);
 }
 
 /* Annotation `a`'s fragments on the line: its text in `box` of the line's annotation `la` (all of it, or its part of a

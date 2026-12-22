@@ -32,6 +32,7 @@
 
 #include <ghoti.io/markup/css/css_style.h>
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
@@ -316,7 +317,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   }
   /* The effective zoom is the product of the zooms above, which no inherited property shows, and every used length of
      the descendants is multiplied by it (CSS Viewport 1). */
-  if (gmark_css_computed_effective_zoom(old) != gmark_css_computed_effective_zoom(made.style)) {
+  if (glay__used_zoom(old) != glay__used_zoom(made.style)) {
     gmark_css_computed_free(made.style);
     *rebuild = true;
     return GLAY_OK;

@@ -59,6 +59,8 @@ typedef struct GLAY_Unit {
 
 /** @brief Units per CSS pixel. */
 #define GLAY_UNIT_PER_PX 64
+/** @brief The least length above zero, as a `double` of CSS pixels. */
+#define GLAY_UNIT_LEAST_PX (1.0 / GLAY_UNIT_PER_PX)
 /** @brief The largest length, 2^25 - 1/64 px. */
 #define GLAY_UNIT_MAX_RAW INT32_MAX
 /**

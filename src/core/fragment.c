@@ -746,7 +746,7 @@ static GLAY_Unit to_unit(double px, bool up, bool * clamped) {
   if (gmath_fabs(px) < 1048576.0 * 1048576.0) {
     px = gmath_round(px * 1048576.0) / 1048576.0;
   }
-  raw = px * 64.0;
+  raw = px * GLAY_UNIT_PER_PX;
   raw = up ? gmath_ceil(raw) : gmath_floor(raw);
   if (!(raw > -2147483648.0)) {
     raw = -2147483648.0;
@@ -857,8 +857,8 @@ static GLAY_PhysicalRect bounds_rect(const Bounds * b, bool * clamped) {
 /* `*p` (units, in the coordinates `m` maps from) replaced by the smallest rectangle of whole units holding what `m` maps
    it to (project()); false when all of it is at or behind the viewer, or where it has to have an `area` and has none. */
 static bool map_rect(const double m[16], GLAY_PhysicalRect * p, bool area, bool * clamped) {
-  double x0 = glay_unit_to_raw(p->x) / 64.0, y0 = glay_unit_to_raw(p->y) / 64.0;
-  double x1 = x0 + glay_unit_to_raw(p->width) / 64.0, y1 = y0 + glay_unit_to_raw(p->height) / 64.0;
+  double x0 = glay_unit_to_px(p->x), y0 = glay_unit_to_px(p->y);
+  double x1 = x0 + glay_unit_to_px(p->width), y1 = y0 + glay_unit_to_px(p->height);
   Bounds b;
   memset(&b, 0, sizeof b);
   if (!(area ? project_area : project)(m, x0, y0, x1, y1, &b)) {
@@ -909,8 +909,8 @@ static void child_origin(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   own.offset = at;
   own.size = glay_fragment_size_in(child, flow);
   (void)glay_logical_to_physical(flow, pw, ph, &own, &origin, clamped);
-  *x = glay_unit_to_raw(origin.x) / 64.0;
-  *y = glay_unit_to_raw(origin.y) / 64.0;
+  *x = glay_unit_to_px(origin.x);
+  *y = glay_unit_to_px(origin.y);
 }
 
 /* `r`, a rectangle in `f`'s own logical coordinates, mapped through `m` (from f's physical px) into `b`. */
@@ -921,9 +921,9 @@ static void project_logical(const GLAY_Fragment * f, const GLAY_LogicalRect * r,
   physical_size(&f->flow, f->size, &w, &h);
   memset(&p, 0, sizeof p);
   (void)glay_logical_to_physical(&f->flow, w, h, r, &p, clamped);
-  x0 = glay_unit_to_raw(p.x) / 64.0;
-  y0 = glay_unit_to_raw(p.y) / 64.0;
-  (void)project_area(m, x0, y0, x0 + glay_unit_to_raw(p.width) / 64.0, y0 + glay_unit_to_raw(p.height) / 64.0, b);
+  x0 = glay_unit_to_px(p.x);
+  y0 = glay_unit_to_px(p.y);
+  (void)project_area(m, x0, y0, x0 + glay_unit_to_px(p.width), y0 + glay_unit_to_px(p.height), b);
 }
 
 /* What a fragment that flattens its content adds, in its own coordinates: a scroll container's border box, else its
@@ -990,8 +990,8 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
       physical_size(flow, size, &pw, &ph);
       memset(&pr, 0, sizeof pr);
       (void)glay_logical_to_physical(flow, pw, ph, &r, &pr, clamped);
-      double x0 = glay_unit_to_raw(pr.x) / 64.0, y0 = glay_unit_to_raw(pr.y) / 64.0;
-      (void)project_area(b, x0, y0, x0 + glay_unit_to_raw(pr.width) / 64.0, y0 + glay_unit_to_raw(pr.height) / 64.0, acc);
+      double x0 = glay_unit_to_px(pr.x), y0 = glay_unit_to_px(pr.y);
+      (void)project_area(b, x0, y0, x0 + glay_unit_to_px(pr.width), y0 + glay_unit_to_px(pr.height), acc);
     }
     return;
   }
@@ -1139,8 +1139,8 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
     double m[16], t[16];
     memset(t, 0, sizeof t);
     t[0] = t[5] = t[10] = t[15] = 1.0;
-    t[12] = glay_unit_to_raw(origin.x) / 64.0;
-    t[13] = glay_unit_to_raw(origin.y) / 64.0;
+    t[12] = glay_unit_to_px(origin.x);
+    t[13] = glay_unit_to_px(origin.y);
     if (perspective) {
       double pt[16];
       multiply(pt, perspective->m, t);
@@ -1932,8 +1932,8 @@ bool glay__fragment_seen(const GLAY_Fragment * f, double x, double y, const GLAY
   GLAY_Unit pw, ph;
   Bounds b;
   physical_size(&f->flow, f->size, &pw, &ph);
-  w = glay_unit_to_raw(pw) / 64.0;
-  h = glay_unit_to_raw(ph) / 64.0;
+  w = glay_unit_to_px(pw);
+  h = glay_unit_to_px(ph);
   memset(m, 0, sizeof m);
   m[0] = m[5] = m[10] = m[15] = 1.0;
   if (perspective && owner && f->box && parent_element(f->box) == owner) {

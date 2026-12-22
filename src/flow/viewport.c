@@ -299,7 +299,7 @@ static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLoc
   if (glay_logical_to_physical(&l->flow, w, h, &own, &at, &l->clamped) != GLAY_OK) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "The viewport's flow is outside markup's enumerations", NULL);
   }
-  return glay__fragment_place(rf, (double)glay_unit_to_raw(at.x) / 64.0, (double)glay_unit_to_raw(at.y) / 64.0, glay__motion_through,
+  return glay__fragment_place(rf, glay_unit_to_px(at.x), glay_unit_to_px(at.y), glay__motion_through,
       glay__motion_place, &l->motion, out, error);
 }
 

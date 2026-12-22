@@ -488,7 +488,7 @@ GLAY_Result glay__inline_ellipsis_make(Relay * x, Para * o, Para * f, bool * twi
       goto done;
     }
     lp = mark.in_first ? f : o;
-    if (c + 1 == ncuts || lp->h->layout.lines[li].extent <= room + 1.0 / 128) {
+    if (c + 1 == ncuts || lp->h->layout.lines[li].extent <= room + GLAY_UNIT_LEAST_PX / 2) {
       break;
     }
   }

@@ -490,7 +490,7 @@ uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
  * @return false, with *out untouched, for NaN; true otherwise.
  */
 static inline bool glay__inline_position(double v, GLAY_Unit * out, bool * clamped) {
-  return glay_unit_from_px(v < 0 ? v - 1.0 / 128 : v + 1.0 / 128, out, clamped);
+  return glay_unit_from_px(v < 0 ? v - GLAY_UNIT_LEAST_PX / 2 : v + GLAY_UNIT_LEAST_PX / 2, out, clamped);
 }
 
 /**

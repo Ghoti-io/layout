@@ -62,7 +62,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       GLAYINLINE_Result r;
       memset(&ie, 0, sizeof ie);
       /* layout-inline asks of an empty band too (a line of no height): the letter beside its top. */
-      if ((r = glay__inline_letter_exclusion(room->letter, rel, height > 0 ? height : 1.0 / 64, false, &take, &ie)) != GLAYINLINE_OK) {
+      if ((r = glay__inline_letter_exclusion(room->letter, rel, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &take, &ie)) != GLAYINLINE_OK) {
         return r;
       }
       take = take < 0 ? 0 : take > room->width ? room->width : take;
@@ -73,9 +73,9 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
            reach changes from band to band, and the first band with room is found a unit at a time. */
         double t = room->letter->bottom;
         if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
-          for (t = rel + 1.0 / 64; t < room->letter->bottom; t += 1.0 / 64) {
+          for (t = rel + GLAY_UNIT_LEAST_PX; t < room->letter->bottom; t += GLAY_UNIT_LEAST_PX) {
             double w = 0;
-            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : 1.0 / 64, false, &w, &ie)) != GLAYINLINE_OK) {
+            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &w, &ie)) != GLAYINLINE_OK) {
               return r;
             }
             if (w < room->width) {
@@ -98,9 +98,9 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
       {
         double t = room->letter->bottom;
         if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
-          for (t = rel + 1.0 / 64; t < room->letter->bottom; t += 1.0 / 64) {
+          for (t = rel + GLAY_UNIT_LEAST_PX; t < room->letter->bottom; t += GLAY_UNIT_LEAST_PX) {
             double w = 0;
-            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : 1.0 / 64, false, &w, &ie)) != GLAYINLINE_OK) {
+            if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : GLAY_UNIT_LEAST_PX, false, &w, &ie)) != GLAYINLINE_OK) {
               return r;
             }
             w = w < 0 ? 0 : w > room->width ? room->width : w;

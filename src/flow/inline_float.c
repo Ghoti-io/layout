@@ -224,7 +224,7 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   *width = hi - lo;
   /* Where the room is another: what does not fit here is tried there (CSS 2 §9.5). */
   *below = (lo > 0 || hi < full) && glay_unit_cmp(room.same_to, glay_unit_max()) < 0
-               ? in_flow(f, room.same_to) + 1.0 / GLAY_UNIT_PER_PX
+               ? in_flow(f, room.same_to) + GLAY_UNIT_LEAST_PX
                : 0;
   return cross;
 }

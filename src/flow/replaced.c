@@ -35,6 +35,7 @@
  * rounded toward zero as a specified length is.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -350,7 +351,7 @@ static GLAY_Result view_box(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   const GMARK_CSS_Value * v = value_of(style, props->object_view_box);
   const GMARK_CSS_Value * a[4];
   GLAY_Unit e[4], w, h, zero = glay_unit_zero();
-  double zoom = gmark_css_computed_effective_zoom(style);
+  double zoom = glay__used_zoom(style);
   bool stop = false;
   size_t n;
   GLAY_Result r = GLAY_OK;
@@ -389,7 +390,7 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
     Natural * out, bool * clamped, GLAY_Error * error) {
   const GLAY_Replaced * c = &rep->content;
   bool swap = false;
-  double dppx = 1.0, zoom = gmark_css_computed_effective_zoom(style);
+  double dppx = 1.0, zoom = glay__used_zoom(style);
   memset(out, 0, sizeof *out);
   out->has_w = c->has_natural_width;
   out->w = zoomed(c->natural_width, zoom, clamped);
@@ -965,8 +966,8 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   s->contribution = space->contribution != 0;
   /* The default object size is a natural size too: "the image and iframe will be twice as large as their default
      sizing" under `zoom: 2` (CSS Viewport 1's example). */
-  s->dw = zoomed(rep->default_width, gmark_css_computed_effective_zoom(style), clamped);
-  s->dh = zoomed(rep->default_height, gmark_css_computed_effective_zoom(style), clamped);
+  s->dw = zoomed(rep->default_width, glay__used_zoom(style), clamped);
+  s->dh = zoomed(rep->default_height, glay__used_zoom(style), clamped);
   s->object_sized = rep->object_sized;
   if ((r = natural_of(props, rep, style, &s->nat, clamped, error)) != GLAY_OK) {
     return r;
@@ -1363,7 +1364,7 @@ static GLAY_Result baselines_of(const GLAY_FlowProps * props, const GLAY_Box * b
     }
     out->has_first = out->has_last = true;
     out->first = out->last = glay_unit_add(glay_unit_add(border.block_start, padding.block_start, clamped),
-        zoomed(rep->content.baseline, gmark_css_computed_effective_zoom(style_of(box)), clamped), clamped);
+        zoomed(rep->content.baseline, glay__used_zoom(style_of(box)), clamped), clamped);
   }
   return GLAY_OK;
 }

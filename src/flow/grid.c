@@ -27,6 +27,7 @@
  * item and is refused by name.
  */
 
+#include "../core/scale.h"
 #include "grid.h"
 
 #include <stdlib.h>
@@ -1610,7 +1611,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   const GLAY_Limits * limits = glay_step_limits(step);
   const GLAY_FlowProps * p = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
-  const double zoom = style ? gmark_css_computed_effective_zoom(style) : 1.0;
+  const double zoom = style ? glay__used_zoom(style) : 1.0;
   GLAY_GridItemLines * lines = NULL;
   GLAY_GridAxis axis[2];
   GLAY_GridRoom room[2];

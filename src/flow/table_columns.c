@@ -41,6 +41,7 @@
  * `width: 0%` takes its group's width, in auto mode.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -205,7 +206,7 @@ static GLAY_Result read_spacing(const GLAY_FlowProps * props, const GLAY_Box * g
   for (size_t i = 0; v && i < 2; i++) {
     GLAY_LengthKind kind;
     const GLAY_Result r = glay_length_resolve(two ? &v->children[i] : glay__value_single(v), NULL,
-        gmark_css_computed_effective_zoom(style), to[i], &kind, clamped, error);
+        glay__used_zoom(style), to[i], &kind, clamped, error);
     if (r != GLAY_OK) {
       return r;
     }

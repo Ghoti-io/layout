@@ -27,6 +27,7 @@
  * only where the box and what it holds are painted and what scrollable overflow they make.
  */
 
+#include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
@@ -75,7 +76,7 @@ GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Proper
   if (!v || glay__is_keyword(v, "auto")) {
     return GLAY_OK;
   }
-  if ((r = glay_length_resolve(v, basis, gmark_css_computed_effective_zoom(style), out, &kind, clamped, error)) != GLAY_OK) {
+  if ((r = glay_length_resolve(v, basis, glay__used_zoom(style), out, &kind, clamped, error)) != GLAY_OK) {
     return r;
   }
   *set = kind == GLAY_LENGTH_RESOLVED;

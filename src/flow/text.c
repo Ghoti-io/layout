@@ -18,6 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include "text_internal.h"
 
@@ -1018,7 +1019,7 @@ double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Compute
   if (!px(glay__value_single(root(s, t->line_padding)), &n)) {
     return 0;
   }
-  n *= gmark_css_computed_effective_zoom(s);
+  n *= glay__used_zoom(s);
   return n > LENGTH_MAX ? LENGTH_MAX : n < -LENGTH_MAX ? -LENGTH_MAX : n;
 }
 
@@ -1263,7 +1264,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
   {
     double n = 0;
     if (px(v, &n)) {
-      out->tab_width = n * gmark_css_computed_effective_zoom(s); /* unscaled, as every computed length (CSS Viewport 1) */
+      out->tab_width = n * glay__used_zoom(s); /* unscaled, as every computed length (CSS Viewport 1) */
     }
     else if (number(v, &n)) {
       out->tab_width = n * (space_advance(strut) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
@@ -1311,11 +1312,11 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
   /* hyphenate-limit-zone, -lines and -last (CSS Text 4, 6.4), which apply to block containers: the paragraph's. No column, page or spread break ends a
      flow of layout's yet (fragmentation, 7.B2): `column`, `page` and `spread` restrict nothing in a paragraph laid out
      whole, and `always` its last full line. */
-  if (!zone_of(root(s, t->hyphenate_limit_zone), gmark_css_computed_effective_zoom(s), &po->hyphenate_limit_zone,
+  if (!zone_of(root(s, t->hyphenate_limit_zone), glay__used_zoom(s), &po->hyphenate_limit_zone,
           &po->hyphenate_limit_zone_fraction)) {
     po->hyphenate_limit_zone = po->hyphenate_limit_zone_fraction = 0;
     zone->value = glay__value_single(root(s, t->hyphenate_limit_zone));
-    zone->zoom = gmark_css_computed_effective_zoom(s);
+    zone->zoom = glay__used_zoom(s);
     po->hyphenate_limit_zone_of = zone_of_line;
     po->hyphenate_limit_zone_ctx = zone;
   }

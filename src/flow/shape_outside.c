@@ -46,6 +46,7 @@
  * keep a line out of the whole margin box beside a shape that is wholly beyond it on the line's side.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/math/basic.h>
@@ -1514,7 +1515,7 @@ static double px(GLAY_Unit u) {
 
 GLAY_Result glay__shape_margin(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit basis, double * out,
     bool * clamped, GLAY_Error * error) {
-  return glay__outline_length(gmark_css_computed_root(style, props->shape_margin), px(basis), gmark_css_computed_effective_zoom(style), out,
+  return glay__outline_length(gmark_css_computed_root(style, props->shape_margin), px(basis), glay__used_zoom(style), out,
       clamped, "shape-margin", error);
 }
 
@@ -1554,7 +1555,7 @@ static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, co
     const GLAY_ShapeBox * box, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->shape_outside);
   const GMARK_CSS_Value * fn = NULL;
-  double zoom = gmark_css_computed_effective_zoom(style), inset[4];
+  double zoom = glay__used_zoom(style), inset[4];
   GLAY_OutlineRect border;
   ShapeBoxKind kind = BOX_MARGIN;
   bool any;

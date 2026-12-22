@@ -27,6 +27,7 @@
  * anonymous block box, the holder, which is in the flow in its place and has its margins.
  */
 
+#include "../core/scale.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -102,7 +103,7 @@ static GLAY_FramesetTrack track_of(const char * s, const char * end, double zoom
       t.amount = whole ? whole : 1; /* "change the entry's number to one" */
       break;
     default: {
-      double units = floor((double)whole * 64 * zoom + 0.5);
+      double units = floor((double)whole * GLAY_UNIT_PER_PX * zoom + 0.5);
       t.amount = units < 0x1p52 ? (uint64_t)units : (uint64_t)1 << 52;
       break;
     }
@@ -618,7 +619,7 @@ typedef struct Open {
 
 /* Read frameset `n`'s attributes onto its box, and open it. `around`: the frameset it is in, or NULL. */
 static GLAY_Result open_frameset(GLAY_Context * c, GLAY_Node n, GLAY_Box * box, const Open * around, Open * out, GLAY_Error * error) {
-  const double zoom = gmark_css_computed_effective_zoom((const GMARK_CSS_Computed_Style *)glay_box_style(box));
+  const double zoom = glay__used_zoom((const GMARK_CSS_Computed_Style *)glay_box_style(box));
   const uint64_t most = c->limits.max_grid_tracks;
   GLAY_HtmlRendering h;
   GLAY_BoxFrameset * rec;
