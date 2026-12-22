@@ -828,6 +828,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->inl.atomic_math_mode = c->math.line;
   glay__multicol_modes_init(&c->multicol, &c->block_data[GLAY_FILL_NONE][1]);
   glay__frameset_modes_init(&c->frameset, &c->block_data[GLAY_FILL_NONE][1]);
+  c->inl.atomic_frameset_mode = c->frameset.frameset;
   glay__page_modes_init(&c->page, &c->block_data[GLAY_FILL_NONE][1]);
   c->embedded_data = c->block_data[0][2];
   c->embedded_data.embedded = true;
@@ -4289,7 +4290,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           glay__gen_fl_cancel(c); /* content before any letter, which has none */
         }
         GLAY_Box * parent = NULL;
-        if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+        if ((r = made.atomic ? glay__gen_inline_target(c, fi, &parent, error) : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           goto fail;
         }

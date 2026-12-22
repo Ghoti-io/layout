@@ -389,7 +389,28 @@ TEST(Frameset, WhatIsRefused) {
   EXPECT_EQ(refusals("<frameset><frame></frameset>", "frame{offset-path:ray(45deg)}", nullptr),
       Names{"offset-path on a frameset or a frame (7.T9)"});
   EXPECT_EQ(refusals("<body>X<span id=i>X</span></body>", "#i{position:sticky;top:0}", "#i"), Names{"a frameset in a sticky inline box (7.T9)"});
-  EXPECT_EQ(refusals("<body><ruby id=i>X</ruby></body>", "", "#i"), Names{"a frameset inside a ruby box (7.F5)"});
+}
+
+// CSS Ruby 1, 2.2 inlinifies what a ruby box holds, so a frameset in one, which only the DOM can put there, is on the line:
+// as large as the viewport, its bottom margin edge on the baseline (it has none of its own), and its frames laid out in it.
+TEST(Frameset, AFramesetInARubyIsOnTheLine) {
+  Framed f(document("<body><div id=d>X<ruby id=r>X<rt>X</rt></ruby></div></body>", "body{margin:0}#d{width:50px;font:10px/10px Ahem}"
+                    "frameset{margin:0 0 3px 7px}"), false);
+  GMARK_Tree_Node * s = nullptr, * frame = nullptr;
+  ASSERT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frameset", &s), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frame", &frame), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_append_child(s, frame), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_insert_before(f.p.el("#r"), s, gmark_tree_node_first_child(f.p.el("#r"))), GMARK_TREE_OK);
+  f.p.sync();
+  ASSERT_EQ(f.lay(), GLAY_OK) << (f.e.message ? f.e.message : "");
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  const Rect r = f.rects[s], in = f.rects[frame], ruby = f.rects[f.p.el("#r")];
+  EXPECT_EQ(r.x, px(7));
+  EXPECT_EQ(r.w, px(1000));
+  EXPECT_EQ(r.h, px(600));
+  EXPECT_EQ(in.w, px(1000));
+  EXPECT_EQ(in.h, px(600));
+  EXPECT_EQ(r.y + r.h + px(3), ruby.y + px(8)); // Ahem's ascent, 0.8em
 }
 
 // The borders are an item of the frameset over its background and under its frames, where there is a space for one.

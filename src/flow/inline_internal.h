@@ -110,6 +110,7 @@ typedef struct GLAY_InlineEnv {
   /** And of the wrapper of an `inline-table`, which the layout context sets up with the tables' other modes. */
   GLAY_Mode atomic_table_mode;
   GLAY_Mode atomic_math_mode; ///< `inline math`: a math box in a line (math_internal.h).
+  GLAY_Mode atomic_frameset_mode; ///< A `frameset` in a ruby box, where it is on a line (frameset_internal.h).
   /* The font cache: one entry per distinct query, kept until the context is destroyed. */
   GLAY_FontCache fonts_cache;
   /* The parts of an inline box split by a block-level box inside it (CSS 2 §9.2.1.1): box to flags. */
@@ -254,6 +255,9 @@ bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box);
 bool glay__inline_initial_applies(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether a box is an atomic inline (`inline-block`). */
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** Whether `mode` is that of a frameset on a line (GLAY_InlineEnv::atomic_frameset_mode). */
+bool glay__inline_frameset(const GLAY_InlineEnv * env, const GLAY_Mode * mode);
 /** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,
     the order its paragraph holds them in: inside its inline boxes, not inside another atomic inline. NULL: none. */
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);

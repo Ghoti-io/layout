@@ -2383,7 +2383,7 @@ run-in: a form control or a fieldset whose `display` is a part of a table
 (inlinification leaves a layout-internal display alone, but these make a block
 container whatever part they name), a marker group and scroll buttons, which
 go beside their scroll container and not in it, and the formula in a `math` of
-an inline flow display.
+an inline flow display, and a frameset, which is an atomic inline there.
 
 A float inside a ruby box takes no part in the ruby. Floats "are trapped by the ruby container's containing
 block, not any of the ruby box types" (CSS Ruby 1, 2.1), so it is one of the floats of the paragraph the ruby is in: it goes to
@@ -6615,8 +6615,12 @@ borders and padding, as the text says and Firefox does.
 one another and `max_boxes` for their boxes. Every list is read a fixed number of
 times, and nothing recurses.
 
-**Refused by name** (slice 7.T9, and 7.F5 for the ruby box): a frameset as the root element, in the top layer, in a ruby
-box, or in a sticky inline box; and `offset-path` on one or on a frame.
+In a ruby box, where only a script can put one, a frameset is inlinified as anything else there is (CSS Ruby 1, 2.2): an
+atomic inline as large as the viewport. Both pinned browsers do so in a base and an annotation, and break the ruby around one that is
+in the ruby itself.
+
+**Refused by name** (slice 7.T9): a frameset as the root element, in the top layer, or in a sticky inline box; and
+`offset-path` on one or on a frame.
 
 ## 20. MathML
 

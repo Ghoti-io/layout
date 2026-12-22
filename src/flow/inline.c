@@ -410,13 +410,17 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
   return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode ||
-         m == &env->atomic_table_mode || m == &env->atomic_math_mode || m == &env->break_mode;
+         m == &env->atomic_table_mode || m == &env->atomic_math_mode || m == &env->atomic_frameset_mode || m == &env->break_mode;
 }
 
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
   return m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode || m == &env->atomic_table_mode ||
-         m == &env->atomic_math_mode;
+         m == &env->atomic_math_mode || m == &env->atomic_frameset_mode;
+}
+
+bool glay__inline_frameset(const GLAY_InlineEnv * env, const GLAY_Mode * mode) {
+  return mode == &env->atomic_frameset_mode;
 }
 
 /* The box after `k` in a walk of an inline formatting context: into an inline box (when `into`), never into an atomic

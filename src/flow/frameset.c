@@ -337,6 +337,20 @@ static void frameset_release(const GLAY_Mode * mode, void * local) {
   }
 }
 
+/* A frameset on a line, which its parent does not size: it is as large as the viewport. */
+static bool on_line(const GLAY_Mode * mode, const GLAY_ConstraintSpace * s, GLAY_Unit * width, GLAY_Unit * height, GLAY_Dependencies * deps) {
+  if (!((const GLAY_BlockModeData *)mode->ctx)->inl || !glay__inline_frameset(((const GLAY_BlockModeData *)mode->ctx)->inl, mode) ||
+      !s->environment) {
+    return false;
+  }
+  glay_deps_init(deps);
+  glay_deps_exact(deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  glay_deps_exact(deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
+  *width = s->environment->viewport_width;
+  *height = s->environment->viewport_height;
+  return true;
+}
+
 /* A fragment's record and the tracks it points to, in one allocation. */
 typedef struct Grid {
   GLAY_FragmentFrameset frameset; /* first: freeing it frees both */
@@ -378,7 +392,16 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
   if (!l) {
     GLAY_FragmentFrameset * grid;
     GLAY_Unit w, h;
-    if (glay_step_op(step) != GLAY_OP_LAYOUT || !imposed(s, &w, &h)) {
+    const bool line = on_line(mode, s, &w, &h, &deps);
+    if (line && glay_step_op(step) == GLAY_OP_MEASURE) {
+      const GLAY_Unit along = glay_flow_inline_is_horizontal(&s->flow) ? w : h;
+      GLAY_MeasureResult * out = NULL;
+      if ((r = glay_measure_result_create(a, along, along, false, &deps, s, &out, error)) == GLAY_OK) {
+        glay_step_answer_measure(step, out);
+      }
+      return r;
+    }
+    if (glay_step_op(step) != GLAY_OP_LAYOUT || (!line && !imposed(s, &w, &h))) {
       return not_imposed(error);
     }
     if (!(l = (FramesetLocal *)a->calloc_fn(a->ctx, 1, sizeof *l))) {
@@ -404,7 +427,7 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     const GMARK_CSS_Flow physical = {.writing_mode = GMARK_CSS_WRITING_MODE_HORIZONTAL_TB};
     GLAY_LogicalSize size;
-    if (!imposed(s, &size.inline_size, &size.block_size)) {
+    if (!on_line(mode, s, &size.inline_size, &size.block_size, &deps) && !imposed(s, &size.inline_size, &size.block_size)) {
       return not_imposed(error);
     }
     if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)), at, error)) !=
@@ -434,7 +457,10 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
     glay_step_layout(step, l->child, &l->space);
     return GLAY_OK;
   }
-  imposed_deps(s, &deps);
+  GLAY_Unit width, height;
+  if (!on_line(mode, s, &width, &height, &deps)) {
+    imposed_deps(s, &deps);
+  }
   GLAY_FragmentBuilder * b = l->builder;
   if (l->reaches && (r = glay_fragment_builder_set_overflow(b, l->overflow, error)) != GLAY_OK) {
     return r;
@@ -598,12 +624,11 @@ GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GMARK_CSS_Computed
   if (glay__gen_top_index(c, n)) {
     return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a frameset in the top layer", "7.T9", error);
   }
-  if (place && place->ruby) {
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a frameset inside a ruby box", "7.F5", error);
-  }
   out->makes_box = true;
   out->frameset = true;
-  out->mode = &c->frameset.frameset;
+  /* CSS Ruby 1, 2.2 inlinifies what a ruby box holds. */
+  out->atomic = out->inline_level = place && place->ruby;
+  out->mode = out->atomic ? &c->inl.atomic_frameset_mode : &c->frameset.frameset;
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -681,7 +706,10 @@ GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n
       return r;
     }
   }
-  if ((r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &c->frameset.holder,
+  if (made->atomic) {
+    holder = parent; /* it is on a line, which it has no box for */
+  }
+  else if ((r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &c->frameset.holder,
            (const GMARK_CSS_Computed_Style *)glay_box_style(parent), glay_box_style_version(parent), 0, &holder, error)) != GLAY_OK) {
     gmark_css_computed_free(made->style);
     return r;
@@ -695,7 +723,7 @@ GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n
         (r = count_in(c, box, error)) != GLAY_OK) {
       break;
     }
-    if (glay_box_mode(box) == &c->frameset.frameset) {
+    if (glay_box_mode(box)->step == frameset_step) {
       if ((uint64_t)count + depth + 3 > c->limits.max_depth) {
         r = glay__gen_fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
         break;
