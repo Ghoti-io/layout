@@ -46,8 +46,6 @@ typedef struct GLAY_MathUnderOverIn {
   const GLAY_MathBox * over;   ///< NULL for `munder`.
   bool accent_under;           ///< The `accentunder` attribute is `true`.
   bool accent;                 ///< The `accent` attribute is `true`.
-  bool has_top_accent;         ///< The overscript's margin box has a top accent attachment.
-  GLAY_Unit top_accent;        ///< It, from the inline-start edge of that box; not read unless `has_top_accent`.
 } GLAY_MathUnderOverIn;
 
 /** The math content of an under/over element. The place of a script that the element does not have is 0. */

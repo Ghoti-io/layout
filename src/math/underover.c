@@ -31,11 +31,18 @@
  *     are made of the places here, and likewise for `mover`.
  *   - `mover` places its overscript by half its inline size, though its inline size counts it from TopAccentAttachment,
  *     which the box model defines as "a reference offset [...] that should be used when positioning that box as an accent".
- *     The attachment is used for both here; the two agree where a box has none.
+ *     Half the inline size is used for both here: neither Chromium 159 nor Firefox 162 looks at the attachment. The two
+ *     agree where a box has none.
  *   - UnderExtraDescender and OverExtraAscender are the names meant wherever the text has UnderExtraAscender and
  *     OverExtraDescender, which nothing sets or nothing reads.
  *   - "The ascent of the munder underscript" and "the descent of the mover overscript" are those of the ink: the figures
  *     draw the gap that they are added to from ink to ink.
+ *   - For a base that is neither a large operator nor stretches along the inline axis, UnderShift is UnderbarVerticalGap or
+ *     0 and OverShift is OverbarVerticalGap or what is missing to AccentBaseHeight, without those ascents and descents. An
+ *     underscript would be drawn over its base, though the constant is a gap between the two; and the note under `mover`
+ *     says that the rule is to "ensure that the bottom of overscript is at least AccentBaseHeight above the alphabetic
+ *     baseline of the base". They are added in this case as in the other two, which is where Chromium 159 has the scripts.
+ *     Firefox 162 leaves more room, and does not overlap them either.
  */
 
 #include <ghoti.io/layout/macros.h>
@@ -72,7 +79,7 @@ static int64_t under_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConst
     return max_of(raw(c->stretch_stack_bottom_shift_down), raw(c->stretch_stack_gap_above_min) + ascent);
   }
   *extra = raw(c->underbar_extra_descender);
-  return in->accent_under ? 0 : raw(c->underbar_vertical_gap);
+  return (in->accent_under ? 0 : raw(c->underbar_vertical_gap)) + ascent;
 }
 
 static int64_t over_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConstants * c, int64_t * extra) {
@@ -85,7 +92,7 @@ static int64_t over_shift(const GLAY_MathUnderOverIn * in, const GLAY_MathConsta
     return max_of(raw(c->stretch_stack_top_shift_up), raw(c->stretch_stack_gap_below_min) + descent);
   }
   *extra = raw(c->overbar_extra_ascender);
-  return in->accent ? max_of(raw(c->accent_base_height) - raw(in->base.box.ascent), 0) : raw(c->overbar_vertical_gap);
+  return (in->accent ? max_of(raw(c->accent_base_height) - raw(in->base.box.ascent), 0) : raw(c->overbar_vertical_gap)) + descent;
 }
 
 void glay__math_under_over(const GLAY_MathUnderOverIn * in, const GLAY_MathConstants * c, GLAY_MathUnderOver * out, bool * clamped) {
@@ -110,7 +117,7 @@ void glay__math_under_over(const GLAY_MathUnderOverIn * in, const GLAY_MathConst
   if (in->over) {
     const int64_t over = raw(in->over->inline_size);
     const int64_t rise = raw(base->ink_ascent) + over_shift(in, c, &extra);
-    over_start = (in->has_top_accent ? -2 * raw(in->top_accent) : -over) + italic;
+    over_start = italic - over;
     least = min_of(least, over_start);
     greatest = max_of(greatest, over_start + 2 * over);
     ascent = max_of(ascent, raw(in->over->ascent) + rise + extra);

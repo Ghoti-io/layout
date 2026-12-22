@@ -104,19 +104,20 @@ std::vector<int64_t> all(const GLAY_MathUnderOver & o) {
 TEST(MathUnderOver, AnUnderscriptIsCenteredBelowItsBase) {
   // The greatest of 100/2 and 60/2 less the least of -100/2 and -60/2 is 100. "The inline offset of the munder base is -m -
   // half the inline size of the base's margin box", 50 - 50; of the underscript 50 - 30.
-  // UnderShift 11 and UnderExtraDescender 3. The underscript is below "by a distance equal to the ink line-descent of the
-  // munder base's margin box + UnderShift", 15 + 11 = 26; the descent there is 12 + 26 + 3.
+  // UnderShift 11 + 24, the ascent of the underscript's ink, and UnderExtraDescender 3. The underscript is below "by a
+  // distance equal to the ink line-descent of the munder base's margin box + UnderShift", 15 + 35 = 50; the descent there
+  // is 12 + 50 + 3.
   const GLAY_MathUnderOver o = laid(children(&UNDER, nullptr));
   EXPECT_EQ(px_of(o.box.inline_size), 100);
   EXPECT_EQ(px_of(o.base.inline_offset), 0);
   EXPECT_EQ(px_of(o.under.inline_offset), 20);
-  EXPECT_EQ(-px_of(o.under.rise), 26);
-  EXPECT_EQ(px_of(o.box.descent), 41);
+  EXPECT_EQ(-px_of(o.under.rise), 50);
+  EXPECT_EQ(px_of(o.box.descent), 65);
   EXPECT_EQ(px_of(o.box.ascent), 50);
   EXPECT_EQ(px_of(o.over.rise), 0);
   EXPECT_EQ(px_of(o.over.inline_offset), 0);
   EXPECT_EQ(px_of(o.box.ink_ascent), 50); // the ink of anything but a token is the box's
-  EXPECT_EQ(px_of(o.box.ink_descent), 41);
+  EXPECT_EQ(px_of(o.box.ink_descent), 65);
   EXPECT_EQ(px_of(o.box.italic_correction), 0);
 }
 
@@ -163,38 +164,38 @@ TEST(MathUnderOver, StretchStackGapAboveMin) {
 
 TEST(MathUnderOver, UnderbarVerticalGap) {
   // "UnderShift is equal to UnderbarVerticalGap if the accentunder attribute is not an ASCII case-insensitive match to true
-  // and to zero otherwise."
+  // and to zero otherwise." The ink of the underscript begins that far below the ink of the base.
   GLAY_MathConstants c = plain();
   c.underbar_vertical_gap = U(19);
   GLAY_MathUnderOverIn in = children(&UNDER, nullptr);
-  EXPECT_EQ(-px_of(laid(in, c).under.rise), 15 + 19);
+  EXPECT_EQ(-px_of(laid(in, c).under.rise), 15 + 19 + 24);
   in.accent_under = true;
-  EXPECT_EQ(-px_of(laid(in, c).under.rise), 15);
-  EXPECT_EQ(px_of(laid(in, c).box.descent), 12 + 15 + 3);
+  EXPECT_EQ(-px_of(laid(in, c).under.rise), 15 + 24);
+  EXPECT_EQ(px_of(laid(in, c).box.descent), 12 + 39 + 3);
 }
 
 TEST(MathUnderOver, UnderbarExtraDescender) {
   GLAY_MathConstants c = plain();
   c.underbar_extra_descender = U(10);
-  EXPECT_EQ(px_of(laid(children(&UNDER, nullptr), c).box.descent), 12 + 26 + 10);
+  EXPECT_EQ(px_of(laid(children(&UNDER, nullptr), c).box.descent), 12 + 50 + 10);
 }
 
 TEST(MathUnderOver, ATallUnderscriptRaisesTheAscent) {
-  const GLAY_MathBox tall = box(60, 90, 12, 24, 8); // 90 - 26
-  EXPECT_EQ(px_of(laid(children(&tall, nullptr)).box.ascent), 64);
+  const GLAY_MathBox tall = box(60, 110, 12, 24, 8); // 110 - 50
+  EXPECT_EQ(px_of(laid(children(&tall, nullptr)).box.ascent), 60);
 }
 
 // ---- mover
 
 TEST(MathUnderOver, AnOverscriptIsCenteredAboveItsBase) {
-  // With no top accent attachment, "half the inline size of the mover overscript's margin box": from -20 to 20. OverShift 13
-  // above the ink of the base, 45 + 13 = 58, and OverExtraAscender 2: the ascent is 26 + 58 + 2.
+  // "Half the inline size of the mover overscript's margin box": from -20 to 20. OverShift 13 + 6, the descent of the
+  // overscript's ink, above the ink of the base, 45 + 19 = 64, and OverExtraAscender 2: the ascent is 26 + 64 + 2.
   const GLAY_MathUnderOver o = laid(children(nullptr, &OVER));
   EXPECT_EQ(px_of(o.box.inline_size), 100);
   EXPECT_EQ(px_of(o.base.inline_offset), 0);
   EXPECT_EQ(px_of(o.over.inline_offset), 30);
-  EXPECT_EQ(px_of(o.over.rise), 58);
-  EXPECT_EQ(px_of(o.box.ascent), 86);
+  EXPECT_EQ(px_of(o.over.rise), 64);
+  EXPECT_EQ(px_of(o.box.ascent), 92);
   EXPECT_EQ(px_of(o.box.descent), 20);
   EXPECT_EQ(-px_of(o.under.rise), 0);
   EXPECT_EQ(px_of(o.under.inline_offset), 0);
@@ -202,28 +203,44 @@ TEST(MathUnderOver, AnOverscriptIsCenteredAboveItsBase) {
   EXPECT_EQ(px_of(laid(children(nullptr, &OVER, LARGE)).over.inline_offset), 34);
 }
 
-TEST(MathUnderOver, AnAccentIsPlacedByItsAttachment) {
-  // "The inline size of the mover overscript's margin box - TopAccentAttachment" and "-TopAccentAttachment": 40 wide and
-  // attached at 10, the overscript is from -10 to 30, so at 40 from the start of the base.
-  GLAY_MathUnderOverIn in = children(nullptr, &OVER);
-  in.has_top_accent = true;
-  in.top_accent = U(10);
-  GLAY_MathUnderOver o = laid(in);
-  EXPECT_EQ(px_of(o.over.inline_offset), 40);
-  EXPECT_EQ(px_of(o.box.inline_size), 100);
-  // 80 wide and attached at 70, from -70 to 10: it starts the content, which is 50 + 70 wide.
-  const GLAY_MathBox wide = box(80, 26, 10, 22, 6);
-  in.over = &wide;
-  in.top_accent = U(70);
-  o = laid(in);
+TEST(MathUnderOver, AnOverscriptWiderThanItsBaseIsCenteredToo) {
+  // 120 wide, from -60 to 60: it starts the content, and the base is 10 later.
+  const GLAY_MathBox wide = box(120, 26, 10, 22, 6);
+  const GLAY_MathUnderOver o = laid(children(nullptr, &wide));
   EXPECT_EQ(px_of(o.over.inline_offset), 0);
-  EXPECT_EQ(px_of(o.base.inline_offset), 20);
+  EXPECT_EQ(px_of(o.base.inline_offset), 10);
   EXPECT_EQ(px_of(o.box.inline_size), 120);
-  // Attached at 0, from 0 to 80: it ends the content. An attachment at 0 is not a missing one.
-  in.top_accent = U(0);
-  o = laid(in);
-  EXPECT_EQ(px_of(o.over.inline_offset), 50);
-  EXPECT_EQ(px_of(o.box.inline_size), 130);
+}
+
+TEST(MathUnderOver, OrdinaryScriptsAreWhereABrowserHasThem) {
+  // Chromium 159, by its boxes, at 100 px in a made font: UnderbarVerticalGap 18, UnderbarExtraDescender 10,
+  // OverbarVerticalGap 12, OverbarExtraAscender 9, AccentBaseHeight 45. The base's ink is from 50 above the baseline to 15
+  // below, the script's from 30 to 5. With `accent` a base of 30 above, 10 above at its foot, is under AccentBaseHeight.
+  GLAY_MathConstants c{};
+  c.underbar_vertical_gap = U(18);
+  c.underbar_extra_descender = U(10);
+  c.overbar_vertical_gap = U(12);
+  c.overbar_extra_ascender = U(9);
+  c.accent_base_height = U(45);
+  const GLAY_MathBox script = box(40, 30, 5, 30, 5);
+  GLAY_MathUnderOverIn in{};
+  in.base = {box(60, 50, 15, 50, 15), false};
+  in.under = in.over = &script;
+  GLAY_MathUnderOver o = laid(in, c);
+  EXPECT_EQ(px_of(o.under.rise) + 30, -33);
+  EXPECT_EQ(px_of(o.box.descent), 78);
+  EXPECT_EQ(px_of(o.over.rise) - 5, 62);
+  EXPECT_EQ(px_of(o.box.ascent), 106);
+  in.accent = in.accent_under = true;
+  o = laid(in, c);
+  EXPECT_EQ(px_of(o.under.rise) + 30, -15);
+  EXPECT_EQ(px_of(o.box.descent), 60);
+  EXPECT_EQ(px_of(o.over.rise) - 5, 50);
+  EXPECT_EQ(px_of(o.box.ascent), 94);
+  in.base = {box(40, 30, -10, 30, -10), false};
+  o = laid(in, c);
+  EXPECT_EQ(px_of(o.over.rise) - 5, 45);
+  EXPECT_EQ(px_of(o.box.ascent), 89);
 }
 
 TEST(MathUnderOver, UpperLimitBaselineRiseMin) {
@@ -262,38 +279,39 @@ TEST(MathUnderOver, ABaseThatIsBothIsALargeOperator) {
 TEST(MathUnderOver, OverbarVerticalGap) {
   GLAY_MathConstants c = plain();
   c.overbar_vertical_gap = U(21);
-  EXPECT_EQ(px_of(laid(children(nullptr, &OVER), c).over.rise), 45 + 21);
+  EXPECT_EQ(px_of(laid(children(nullptr, &OVER), c).over.rise), 45 + 21 + 6);
 }
 
 TEST(MathUnderOver, OverbarExtraAscender) {
   GLAY_MathConstants c = plain();
   c.overbar_extra_ascender = U(12);
-  EXPECT_EQ(px_of(laid(children(nullptr, &OVER), c).box.ascent), 26 + 58 + 12);
+  EXPECT_EQ(px_of(laid(children(nullptr, &OVER), c).box.ascent), 26 + 64 + 12);
 }
 
 TEST(MathUnderOver, AccentBaseHeight) {
   // "Or AccentBaseHeight minus the line-ascent of the mover base's margin box if this difference is nonnegative": 58 - 50;
-  // "or 0 otherwise". The line-ascent is not the ink's, 45, above which OverShift is counted.
+  // "or 0 otherwise". The line-ascent is not the ink's, 45, above which OverShift is counted. The ink of the overscript
+  // begins there, 6 below its baseline.
   GLAY_MathConstants c = plain();
   GLAY_MathUnderOverIn in = children(nullptr, &OVER);
   in.accent = true;
-  EXPECT_EQ(px_of(laid(in, c).over.rise), 45 + 8);
-  EXPECT_EQ(px_of(laid(in, c).box.ascent), 26 + 53 + 2);
+  EXPECT_EQ(px_of(laid(in, c).over.rise), 45 + 8 + 6);
+  EXPECT_EQ(px_of(laid(in, c).box.ascent), 26 + 59 + 2);
   c.accent_base_height = U(50);
-  EXPECT_EQ(px_of(laid(in, c).over.rise), 45);
+  EXPECT_EQ(px_of(laid(in, c).over.rise), 45 + 6);
   c.accent_base_height = U(41);
-  EXPECT_EQ(px_of(laid(in, c).over.rise), 45);
+  EXPECT_EQ(px_of(laid(in, c).over.rise), 45 + 6);
 }
 
 TEST(MathUnderOver, ADeepOverscriptLowersTheDescent) {
-  const GLAY_MathBox deep = box(40, 26, 90, 22, 6); // 90 - 58
-  EXPECT_EQ(px_of(laid(children(nullptr, &deep)).box.descent), 32);
+  const GLAY_MathBox deep = box(40, 26, 90, 22, 6); // 90 - 64
+  EXPECT_EQ(px_of(laid(children(nullptr, &deep)).box.descent), 26);
 }
 
 TEST(MathUnderOver, ARealAccentFromItsTablesToItsPlace) {
-  // STIX Two Math at 1,000 px: an italic x, 559 wide, under U+0302, which is 0 wide, drawn before its origin and attached at
-  // -230. Its origin is 559 / 2 + 230 from the start, so that its ink is over the middle of the x. The x is lower than
-  // AccentBaseHeight, 480: the accent's baseline is at that height.
+  // STIX Two Math at 1,000 px: an italic x, 559 wide, under U+0302, which is 0 wide. Its origin is at 559 / 2. The x is
+  // lower than AccentBaseHeight, 480: the accent's ink begins at that height, and so its baseline is lower by as much as
+  // the ink is above it.
   GLAY_MathFont f;
   GLAY_MathConstants c;
   bool clamped = false;
@@ -314,12 +332,11 @@ TEST(MathUnderOver, ARealAccentFromItsTablesToItsPlace) {
   in.base = {{x.advance, x.ascent, x.descent, x.ascent, x.descent, x.italic_correction}, false};
   in.over = &over;
   in.accent = true;
-  in.has_top_accent = hat.has_top_accent;
-  in.top_accent = hat.top_accent;
   const GLAY_MathUnderOver o = laid(in, c);
   EXPECT_LT(px_of(x.ascent), 480);
-  EXPECT_EQ(px_of(o.over.rise), 480);
-  EXPECT_EQ(px_of(o.over.inline_offset), 509.5);
+  EXPECT_LT(px_of(hat.descent), 0);
+  EXPECT_EQ(px_of(o.over.rise), 480 + px_of(hat.descent));
+  EXPECT_EQ(px_of(o.over.inline_offset), 279.5);
   EXPECT_EQ(px_of(o.box.inline_size), 559);
 }
 
@@ -327,13 +344,10 @@ TEST(MathUnderOver, ARealAccentFromItsTablesToItsPlace) {
 
 TEST(MathUnderOver, BothScriptsTakeTheExtremesOfEither) {
   // "These extrema are calculated by taking the extremum value of the corresponding extrema": the base from -50 to 50, the
-  // underscript, 120 wide, from -60 to 60, the overscript, 80 wide and attached at 70, from -70 to 10. So 130, and the
-  // offsets from "the new minimum m", -70: 20, 10 and 0. The shifts are those of munder and of mover.
+  // underscript, 120 wide, from -60 to 60, the overscript, 80 wide, from -40 to 40. So 120, and the offsets from "the new
+  // minimum m", -60: 10, 0 and 20. The shifts are those of munder and of mover.
   const GLAY_MathBox under = box(120, 30, 12, 24, 8), over = box(80, 26, 10, 22, 6);
-  GLAY_MathUnderOverIn in = children(&under, &over);
-  in.has_top_accent = true;
-  in.top_accent = U(70);
-  EXPECT_EQ(all(laid(in)), (std::vector<int64_t>{130 * 64, 86 * 64, 41 * 64, 26 * 64, 58 * 64, 20 * 64, 10 * 64, 0}));
+  EXPECT_EQ(all(laid(children(&under, &over))), (std::vector<int64_t>{120 * 64, 92 * 64, 65 * 64, 50 * 64, 64 * 64, 10 * 64, 0, 20 * 64}));
 }
 
 TEST(MathUnderOver, HalvesAreRoundedOnceAndHoldEveryChild) {
@@ -392,13 +406,10 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
     in.over = which == 2 ? nullptr : &over;
     in.accent = (rng() & 1) != 0;
     in.accent_under = (rng() & 1) != 0;
-    in.has_top_accent = (rng() & 1) != 0;
-    in.top_accent = any();
 
     const GLAY_MathBox & b = in.base.box;
     const double W = r(b.inline_size), L = in.base.large_op ? r(in.base.box.italic_correction) : 0;
     double hi = W / 2, lo = -W / 2, ascent = r(b.ascent), descent = r(b.descent), drop = 0, rise = 0, extra = 0;
-    const double TA = in.has_top_accent ? r(in.top_accent) : r(over.inline_size) / 2;
     if (in.under) {
       hi = std::max(hi, r(under.inline_size) / 2 - L / 2);
       lo = std::min(lo, -r(under.inline_size) / 2 - L / 2);
@@ -410,7 +421,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
         shift = std::max(r(c.stretch_stack_bottom_shift_down), r(c.stretch_stack_gap_above_min) + r(under.ink_ascent));
       }
       else {
-        shift = in.accent_under ? 0 : r(c.underbar_vertical_gap);
+        shift = (in.accent_under ? 0 : r(c.underbar_vertical_gap)) + r(under.ink_ascent);
         extra = r(c.underbar_extra_descender);
       }
       drop = r(b.ink_descent) + shift;
@@ -419,8 +430,8 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
     }
     extra = 0;
     if (in.over) {
-      hi = std::max(hi, r(over.inline_size) - TA + L / 2);
-      lo = std::min(lo, -TA + L / 2);
+      hi = std::max(hi, r(over.inline_size) / 2 + L / 2);
+      lo = std::min(lo, -r(over.inline_size) / 2 + L / 2);
       double shift;
       if (in.base.large_op) {
         shift = std::max(r(c.upper_limit_baseline_rise_min), r(c.upper_limit_gap_min) + r(over.ink_descent));
@@ -429,7 +440,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
         shift = std::max(r(c.stretch_stack_top_shift_up), r(c.stretch_stack_gap_below_min) + r(over.ink_descent));
       }
       else {
-        shift = in.accent ? std::max(r(c.accent_base_height) - r(b.ascent), 0.0) : r(c.overbar_vertical_gap);
+        shift = (in.accent ? std::max(r(c.accent_base_height) - r(b.ascent), 0.0) : r(c.overbar_vertical_gap)) + r(over.ink_descent);
         extra = r(c.overbar_extra_ascender);
       }
       rise = r(b.ink_ascent) + shift;
@@ -437,7 +448,7 @@ TEST(MathUnderOver, AnyNumbersAreTheTextsStepsAndSaturate) {
       descent = std::max(descent, r(over.descent) - rise);
     }
     const std::vector<double> want{-floor_of(-std::max(hi - lo, lo - hi)), ascent, descent, drop, rise, floor_of(-lo - W / 2),
-        in.under ? floor_of(-lo - r(under.inline_size) / 2 - L / 2) : 0, in.over ? floor_of(-lo - TA + L / 2) : 0};
+        in.under ? floor_of(-lo - r(under.inline_size) / 2 - L / 2) : 0, in.over ? floor_of(-lo - r(over.inline_size) / 2 + L / 2) : 0};
     bool past = false, clamped = false;
     std::vector<int64_t> in_range;
     for (double v : want) {
