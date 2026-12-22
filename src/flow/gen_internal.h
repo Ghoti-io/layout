@@ -172,6 +172,7 @@ struct GLAY_Context {
   GLAY_BlockModeData run_data;
   GLAY_Mode anon_mode;
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
+  GLAY_LangTable langs;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
   /* The white space of text nodes dropped at the start of a child text sequence of flex container `lead_box`, whose
      sequence may go on (glay__gen_leads_take()): each with a reference to the style it is set in. */

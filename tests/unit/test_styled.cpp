@@ -73,7 +73,7 @@ GLAY_Result f_counter_style(void *, const char *, size_t, uint32_t, const GMARK_
   *version = 0;
   return GLAY_OK;
 }
-const char * f_lang(void *, GLAY_Node, size_t * length) {
+const char * f_lang(void *, GLAY_Node, size_t * length, GLAY_Node *) {
   *length = 0;
   return nullptr;
 }

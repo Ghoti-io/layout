@@ -276,13 +276,7 @@ GLAY_Lang glay__inline_lang(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   for (; box; box = glay_box_parent(box)) {
     GLAY_Node n = glay_box_node(box);
     if (n && env->tree->kind(env->tree->user, n) == GLAY_NODE_ELEMENT) {
-      size_t length = 0;
-      const char * tag = env->tree->lang(env->tree->user, n, &length);
-      if (tag && length) {
-        out.tag = tag;
-        out.length = length;
-      }
-      return out;
+      return glay__lang_of(env->langs, env->tree, n);
     }
   }
   return out;

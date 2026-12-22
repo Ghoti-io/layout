@@ -749,6 +749,9 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     c->inl.sa_given_user = options->sa_break_user;
   }
   c->inl.tree = c->tree;
+  c->langs.a = a;
+  glay__lang_table_next(&c->langs);
+  c->inl.langs = &c->langs;
   if (options->size >= offsetof(GLAY_ContextOptions, hyphenation_count) + sizeof(options->hyphenation_count) &&
       (r = glay__hyphenation_init(&c->inl.hyph, options->hyphenation, options->hyphenation_count, a, error)) != GLAY_OK) {
     glay__inline_env_free(&c->inl);
@@ -897,6 +900,7 @@ void glay_context_destroy(GLAY_Context * c) {
   }
   free_boxes(c);
   seen_clear(c->a, &c->typo);
+  glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
   glay__counters_destroy(c->counters);
@@ -1236,15 +1240,7 @@ GLAY_Result glay__gen_inline_refuse(void * user, const char * feature, const cha
 }
 
 GLAY_Lang glay__gen_node_lang(const GLAY_Context * c, GLAY_Node node) {
-  GLAY_Lang lang = {NULL, 0};
-  if (node && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_LANG)) {
-    lang.tag = c->tree->lang(c->tree->user, node, &lang.length);
-    if (!lang.tag || !lang.length) {
-      lang.tag = NULL;
-      lang.length = 0;
-    }
-  }
-  return lang;
+  return glay__lang_of(c->inl.langs, c->tree, node);
 }
 
 /* The patterns for the language of the element `node` whose style is `style`, which its text is hyphenated with under
@@ -4961,7 +4957,7 @@ static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   if ((r = glay__gen_append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
     return r;
   }
-  glay__counters_reset(c->counters, t);
+  glay__counters_reset(c->counters, t, &c->langs);
   if ((r = walk(c, root, root_box, &made, error)) != GLAY_OK) {
     return r;
   }
@@ -5707,8 +5703,16 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
   glay__error_set(&found, GLAY_OK, NULL, NULL);
   if (c) {
     c->inl.root_steps = 0;
+    glay__lang_table_next(&c->langs);
   }
   GLAY_Result r = layout_context(c, block, env, out, &found);
+  if (c && c->langs.failed) {
+    if (r == GLAY_OK) {
+      glay_layout_result_unref(*out);
+      *out = NULL;
+    }
+    r = glay__gen_fail(&found, GLAY_ERR_OOM, "Out of memory keeping the languages of elements", NULL);
+  }
   if (r != GLAY_OK && error) {
     *error = found;
   }

@@ -65,6 +65,23 @@ typedef struct GLAY_Lang {
   size_t length;
 } GLAY_Lang;
 
+/** The languages the styled tree gave in one layout, by element, so that no element is asked twice however many texts are
+    below it. Zeroed but for `a`: empty. */
+typedef struct GLAY_LangTable {
+  const GLAY_Allocator * a;
+  struct GLAY_LangSlot * slots;
+  size_t cap, count;
+  uint64_t pass;
+  bool failed; ///< Memory ran out: the layout fails when it ends (context_layout()).
+} GLAY_LangTable;
+
+/** A new layout begins: the tree may have changed. */
+void glay__lang_table_next(GLAY_LangTable * table);
+void glay__lang_table_free(GLAY_LangTable * table);
+
+/** The content language of `element` (NULL: none is known), its own or the one it inherits. */
+GLAY_Lang glay__lang_of(GLAY_LangTable * table, const GLAY_StyledTree * tree, GLAY_Node element);
+
 /** The CJK content language a BCP 47 tag selects (::GLAYINLINE_TextStyle::content_language, which layout-inline's
     segment break rule reads), as a span in `lang` is given. */
 GLAYINLINE_ContentLanguage glay__content_language(GLAY_Lang lang);

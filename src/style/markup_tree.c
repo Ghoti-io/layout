@@ -1119,22 +1119,22 @@ static GLAY_Result cb_media_assumed(void * user, uint32_t * out, GLAY_Error * er
   return GLAY_OK;
 }
 
-/* The content language (HTML 3.2.6.2, XML 1.0 2.12): the `xml:lang` or, on an HTML element, the `lang` attribute of the
-   element or its nearest ancestor that has one, `xml:lang` first where an element has both; "" for an empty one, which
-   says the language is unknown. */
-static const char * cb_lang(void * user, GLAY_Node element, size_t * length) {
+/* The content language (HTML 3.2.6.2, XML 1.0 2.12) an element declares: its `xml:lang` or, on an HTML element, its `lang`
+   attribute, `xml:lang` first where it has both; "" for an empty one, which says the language is unknown. An element with
+   neither has its parent's. */
+static const char * cb_lang(void * user, GLAY_Node element, size_t * length, GLAY_Node * from) {
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  const GMARK_Tree_Node * parent = gmark_tree_node_parent(n);
+  const char * ns = gmark_tree_element_namespace(n);
+  GMARK_Tree_Attribute at;
   (void)user;
-  *length = 0;
-  for (; n && gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT; n = gmark_tree_node_parent(n)) {
-    GMARK_Tree_Attribute at;
-    const char * ns = gmark_tree_element_namespace(n);
-    if (gmark_tree_element_get_attribute(n, GMARK_TREE_NS_XML, "lang", &at) ||
-        (ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && gmark_tree_element_get_attribute(n, NULL, "lang", &at))) {
-      *length = at.value_length;
-      return at.value_length ? at.value : NULL;
-    }
+  if (gmark_tree_element_get_attribute(n, GMARK_TREE_NS_XML, "lang", &at) ||
+      (ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && gmark_tree_element_get_attribute(n, NULL, "lang", &at))) {
+    *length = at.value_length;
+    return at.value_length ? at.value : "";
   }
+  *length = 0;
+  *from = parent && gmark_tree_node_kind(parent) == GMARK_TREE_KIND_ELEMENT ? parent : NULL;
   return NULL;
 }
 

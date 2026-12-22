@@ -22,7 +22,8 @@
 // with containers resized inside and across their conditions, replaced content whose measure changes, ruby, line clamps,
 // scroll containers, containment and transforms; and over positioned boxes: relative, sticky, absolute and fixed ones,
 // anchors with position options, stacking contexts, and what a caller remembers between layouts (scroll offsets of
-// anchors, the options last taken). After every edit the whole fragment tree of the context that was told of it equals
+// anchors, the options last taken); and over what a text has from the elements round it, its language and its decorations.
+// After every edit the whole fragment tree of the context that was told of it equals
 // that of a new context. It is seen to fail: an edit not reported leaves the two apart.
 
 #include "../test_helpers.h"
@@ -666,4 +667,138 @@ TEST(Incremental, EqualsScratchOverFloatsInText) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+namespace {
+
+// Nested elements of every kind of box a language or a decoration comes down through, and some it does not.
+const char * const kInheritingBody =
+    "<div id=e0><div id=e1><div id=e2>abcdef <span id=e3>abcdef <b id=e4>abcdef</b></span></div></div>"
+    "<div id=e5><div id=e6><i id=e7>abcdef</i></div></div></div><div id=e8><div id=e9><q id=e10>abcdef</q></div>"
+    "<div id=e11><div id=e12>abcdef</div></div></div>";
+
+const char * const kInheritingSheet =
+    "body{font:10px/10px Ahem;width:50px;hyphens:auto} .u{text-decoration-line:underline} .o{text-decoration-line:overline}"
+    ".c{display:contents} .ib{display:inline-block;width:50px} .ibu{display:inline-block;width:50px;"
+    "text-decoration-line:underline} .f{float:left;width:50px} .fu{float:left;width:50px;text-decoration-line:underline}"
+    ".n{display:none} .fl::first-line{text-decoration-line:line-through} .pad{padding-left:3px}";
+
+const char * const kInheriting[] = {"", "", "u", "u", "o", "c", "ib", "ibu", "f", "fu", "n", "fl", "pad"};
+const char * const kLanguages[] = {"en", "de", "en-GB", "", nullptr};
+
+// The fragments, then of every line's runs what decorates them.
+std::vector<double> flatten_inherited(GLAY_Context * c, const GLAY_Environment & env, const std::map<const void *, int> & nodes,
+    size_t * decorated) {
+  std::vector<double> out = flatten(c, env, nodes);
+  GLAY_LayoutResult * res = nullptr;
+  EXPECT_EQ(glay_context_layout(c, &env, &res, nullptr), GLAY_OK);
+  if (!res) {
+    return out;
+  }
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    GLAY_TextRun run;
+    for (size_t i = 0; glay_text_run(f, i, &run); i++) {
+      out.push_back(-2);
+      for (size_t k = 0; k < run.decoration_count; k++) {
+        auto found = nodes.find(glay_box_node(run.decorations[k].box));
+        out.push_back((found == nodes.end() ? -1 : found->second) + (run.decorations[k].first_line ? 100 : 0));
+        ++*decorated;
+      }
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  glay_layout_result_unref(res);
+  return out;
+}
+
+// `n` and what is in it that has its language from it.
+void language_changed(GMARK_Tree_Node * n, std::vector<GLAY_Change> * changes) {
+  changes->push_back({n, GLAY_CHANGE_STYLE});
+  for (GMARK_Tree_Node * k = gmark_tree_node_first_child(n); k; k = gmark_tree_node_next_sibling(k)) {
+    GMARK_Tree_Attribute at;
+    if (gmark_tree_node_kind(k) == GMARK_TREE_KIND_ELEMENT && !gmark_tree_element_get_attribute(k, nullptr, "lang", &at)) {
+      language_changed(k, changes);
+    }
+  }
+}
+
+} // namespace
+
+// What a text has from the elements round it: its language, which its patterns are chosen by, and its decorations. Both are
+// kept rather than asked of every ancestor again, so a change on one far above has to be seen.
+TEST(Incremental, EqualsScratchOverLanguagesAndDecorationsOfAncestors) {
+  static const char en[] = "c1d", de[] = "b1c";
+  GLAY_HyphenationPatterns hyph[2] = {};
+  hyph[0].language = "en";
+  hyph[0].patterns = en;
+  hyph[0].patterns_length = sizeof en - 1;
+  hyph[1].language = "de";
+  hyph[1].patterns = de;
+  hyph[1].patterns_length = sizeof de - 1;
+  const auto context = [&](const Page & p) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.strict = false; // (a language without patterns is refused, and laid out without them)
+    o.refused = [](void *, const GLAY_Refusal *) {};
+    o.hyphenation = hyph;
+    o.hyphenation_count = 2;
+    GLAY_Context * c = nullptr;
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    return c;
+  };
+  std::mt19937 rng(20261222);
+  size_t languages = 0, decorations = 0, decorated = 0, kept = 0;
+  for (int seq = 0; seq < 20; seq++) {
+    Page live(kInheritingBody, kInheritingSheet), shadow(kInheritingBody, kInheritingSheet);
+    const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
+    GLAY_Context * inc = context(live);
+    GLAY_Environment env = viewport(800, 600, 1);
+    std::vector<double> last = flatten_inherited(inc, env, names, &decorated);
+    for (int step = 0; step < 16; step++) {
+      const char * sel = kIds[rng() % 13];
+      const bool language = rng() % 2;
+      const char * value = language ? kLanguages[rng() % 5] : kInheriting[rng() % 13];
+      for (Page * p : {&live, &shadow}) {
+        GMARK_Tree_Node * n = p->el(sel);
+        if (value) {
+          ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, language ? "lang" : "class", value, std::strlen(value)),
+              GMARK_TREE_OK);
+        }
+        else {
+          gmark_tree_element_remove_attribute(n, nullptr, "lang");
+        }
+        p->sync();
+      }
+      std::vector<GLAY_Change> changes;
+      if (language) {
+        language_changed(live.el(sel), &changes);
+      }
+      else {
+        changes.push_back({live.el(sel), GLAY_CHANGE_STYLE});
+      }
+      ASSERT_EQ(glay_context_changed(inc, changes.data(), changes.size(), nullptr), GLAY_OK);
+      const uint64_t builds = glay_context_stats(inc).box_builds;
+      std::vector<double> got = flatten_inherited(inc, env, names, &decorated);
+      kept += glay_context_stats(inc).box_builds == builds;
+      GLAY_Context * scratch = context(shadow);
+      std::vector<double> want = flatten_inherited(scratch, env, shadow_names, &decorated);
+      glay_context_destroy(scratch);
+      ASSERT_EQ(got, want) << "sequence " << seq << " step " << step << ": " << sel << (language ? " lang " : " class ")
+                           << (value ? value : "removed");
+      (language ? languages : decorations) += want != last;
+      last = want;
+    }
+    glay_context_destroy(inc);
+  }
+  EXPECT_GT(languages, 30u) << "changes of a language that changed the layout";
+  EXPECT_GT(decorations, 30u);
+  EXPECT_GT(decorated, 1000u);
+  EXPECT_GT(kept, 10u) << "steps that kept the boxes";
 }

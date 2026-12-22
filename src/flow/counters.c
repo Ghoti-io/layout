@@ -61,6 +61,7 @@
 #include "../core/box_internal.h"
 #include "flow_internal.h"
 #include "quotes_internal.h"
+#include "text_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -144,6 +145,7 @@ struct GLAY_Counters {
   Target * targets;
   size_t target_count, target_cap;
   const GLAY_StyledTree * tree;    /* where counter style names are looked up */
+  struct GLAY_LangTable * langs; /* the layout's */
   bool styles_read;                /* a name was looked up since the reset */
   uint64_t styles_version;         /* the definitions' version as the last lookup gave it */
   GMARK_CSS_Counter_Style ** owned; /* the styles of symbols() values, freed at the next reset */
@@ -227,9 +229,10 @@ void glay__counters_destroy(GLAY_Counters * c) {
   c->a->free_fn(c->a->ctx, c);
 }
 
-void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree) {
+void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs) {
   free_owned(c);
   c->tree = tree;
+  c->langs = langs;
   c->styles_read = false;
   c->styles_version = 0;
   c->depth = 0;
@@ -820,15 +823,14 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
        element itself", which reading the parent as the ::before's would undo). The marks are CLDR's for that language
        (glay__quotes_for_language(): the root locale's when the language is not known); its first pair at depth 0, its
        alternate pair deeper, as the last pair repeats. */
-    const char * lang = NULL;
-    size_t lang_length = 0;
+    GLAY_Lang lang = {NULL, 0};
     const GLAY_QuoteMarks * marks;
     const char * mark_text;
     if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_LANG)) {
       GLAY_Node parent = c->tree->parent(c->tree->user, g->node);
-      lang = c->tree->lang(c->tree->user, parent ? parent : g->node, &lang_length);
+      lang = glay__lang_of(c->langs, c->tree, parent ? parent : g->node);
     }
-    marks = glay__quotes_for_language(lang, lang ? lang_length : 0);
+    marks = glay__quotes_for_language(lang.tag, lang.length);
     mark_text = open ? marks->open[depth ? 1 : 0] : marks->close[depth ? 1 : 0];
     return text_piece(c, mark_text, strlen(mark_text), error);
   }

@@ -366,16 +366,18 @@ typedef struct GLAY_StyledTree {
   GLAY_Result (*counter_style)(void * user, const char * name, size_t length, uint32_t context,
       const GMARK_CSS_Counter_Style ** out, uint64_t * version, GLAY_Error * error);
   /**
-   * The content language of `element` as its document language defines it (HTML's `lang`, XML's `xml:lang`, each
-   * inherited from the nearest ancestor that has one): a BCP 47 tag of `*length` bytes, not NUL-terminated, that stays
-   * valid until the layout call returns. NULL, or a `*length` of 0, when the language is not known. The language selects
+   * The content language that `element` itself declares (HTML's `lang`, XML's `xml:lang`): a BCP 47 tag of `*length`
+   * bytes, not NUL-terminated, that stays valid until the layout call returns, or a `*length` of 0 where it declares that
+   * the language is not known. NULL for an element that declares none, with `*from` the element whose language it
+   * inherits as its document language defines that (its parent, or a shadow tree's host), or NULL when there is none.
+   * `*from` is NULL when the callback is called. Layout asks each element at most once in a layout. The language selects
    * the OpenType language system text is shaped with, the case mappings of `text-transform` (Turkish, Azerbaijani and
    * Lithuanian), the CJK rules of line breaking and spacing, and the hyphenation patterns of `hyphens: auto`
    * (::GLAY_ContextOptions::hyphenation). A change of an element's language is reported as a ::GLAY_CHANGE_STYLE of
    * every element whose language it changes (its own and each descendant's that inherits it). Without it no text has a
    * known language.
    */
-  const char * (*lang)(void * user, GLAY_Node element, size_t * length);
+  const char * (*lang)(void * user, GLAY_Node element, size_t * length, GLAY_Node * from);
   /**
    * What a CSS `<image>` measures (CSS Images 3): a `url()` or an image function in the computed `content` of `element`
    * (`pseudo` ::GLAY_PSEUDO_NONE) or of one of its pseudo-elements, in `list-style-image` of a list item (`pseudo`

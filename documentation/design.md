@@ -2791,8 +2791,11 @@ A ruby refused in a non-strict layout is laid out as the inline boxes it is
 made of.
 
 **The content language** is the styled tree's optional `lang` callback
-(`styled.h`): the language of an element, from the nearest `xml:lang` or HTML
-`lang` attribute (the markup adapter's), or none. A tree that offers it reports
+(`styled.h`): the language an element declares, from its `xml:lang` or HTML
+`lang` attribute (the markup adapter's), or else the element it inherits its
+language from. A context keeps the answers for the length of one layout
+(`lang.c`), so each element is asked once however many texts are below it, and
+none is kept past a change of the tree. A tree that offers it reports
 a change of an element's language as a style change of every element whose
 language changes, as for a property that inherits. It selects the case mapping,
 the OpenType language system and the hyphenation patterns.
