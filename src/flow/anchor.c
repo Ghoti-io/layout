@@ -236,7 +236,9 @@ static GLAY_Result number(GLAY_AnchorIndex * ix, const GLAY_Box * top, GLAY_Erro
     }
     b = b == top ? NULL : glay_box_next_sibling(b);
   }
-  qsort(ix->order, ix->order_count, sizeof *ix->order, by_box);
+  if (ix->order_count > 1) {
+    qsort(ix->order, ix->order_count, sizeof *ix->order, by_box);
+  }
   return GLAY_OK;
 }
 
@@ -329,7 +331,9 @@ GLAY_Result glay__anchor_order(GLAY_OofSolve * s, GLAY_OofList * list, GLAY_Erro
     pending[i].at = ordinal(ix, e->box);
     pending[i].was = i;
   }
-  qsort(pending, n, sizeof *pending, by_layout);
+  if (n > 1) {
+    qsort(pending, n, sizeof *pending, by_layout);
+  }
   for (i = 0; i < n; i++) {
     list->items[s->next + i] = pending[i].entry;
   }
@@ -1656,8 +1660,12 @@ GLAY_Result glay__anchor_reconcile(const GLAY_Allocator * a, const GLAY_FlowProp
   if (!anchored) {
     goto done;
   }
-  qsort(fragments, count, sizeof *fragments, by_key);
-  qsort(boxes, count, sizeof *boxes, by_key);
+  if (count > 1) {
+    qsort(fragments, count, sizeof *fragments, by_key);
+  }
+  if (count > 1) {
+    qsort(boxes, count, sizeof *boxes, by_key);
+  }
   for (size_t i = 0; i < count; i++) {
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(all[i].f);
     if (sc && sc->scroll_container && (r = scrolled_by(a, view, all, fragments, count, i, error)) != GLAY_OK) {

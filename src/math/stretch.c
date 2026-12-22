@@ -191,7 +191,9 @@ static GLAY_Result measure_parts(const GLAY_MathFont * font, GLAY_MathConstructi
   for (size_t i = 0; i < out->part_count; i++) {
     glyphs[i].glyph = out->parts[i].glyph;
   }
-  qsort(glyphs, out->part_count, sizeof *glyphs, &compare_glyphs);
+  if (out->part_count > 1) {
+    qsort(glyphs, out->part_count, sizeof *glyphs, &compare_glyphs);
+  }
   *valid = true;
   for (size_t i = 0; r == GLAY_OK && *valid && i < out->part_count; i++) {
     const uint32_t glyph = glyphs[i].glyph;

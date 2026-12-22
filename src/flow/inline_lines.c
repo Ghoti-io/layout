@@ -594,7 +594,9 @@ GLAY_Result glay__inline_column_cuts(const Build * b, const GLAYINLINE_Line * l,
       out->at[out->count++].right = la->box.x + la->box.width;
     }
   }
-  qsort(out->at, out->count, sizeof *out->at, cut_order);
+  if (out->count > 1) {
+    qsort(out->at, out->count, sizeof *out->at, cut_order);
+  }
   return GLAY_OK;
 }
 

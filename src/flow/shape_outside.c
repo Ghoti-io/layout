@@ -1070,7 +1070,9 @@ static GLAY_Result finish(GLAY_ShapeContour * s, GLAY_Error * error) {
   if (!s->node) {
     return fail(error, GLAY_ERR_OOM, "Out of memory building a float's shape", "shape-outside");
   }
-  qsort(s->piece, s->pieces, sizeof *s->piece, by_place);
+  if (s->pieces > 1) {
+    qsort(s->piece, s->pieces, sizeof *s->piece, by_place);
+  }
   build(s->piece, s->curve, s->node, 0, s->pieces);
   return GLAY_OK;
 }

@@ -474,7 +474,9 @@ static bool link_items(Make * m, size_t c, bool * any) {
     *any = *any || o != (legacy ? 1 : 0);
     list[k++] = (ItemOrder){o, i};
   }
-  qsort(list, n, sizeof *list, by_item_order);
+  if (n > 1) {
+    qsort(list, n, sizeof *list, by_item_order);
+  }
   m->boxes[c].ord_first = list[0].index;
   for (size_t j = 0; j < n; j++) {
     m->boxes[list[j].index].ordered = true;

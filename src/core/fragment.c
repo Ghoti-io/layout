@@ -2654,7 +2654,9 @@ static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, b
       n++;
     }
   }
-  qsort(boxed, n, sizeof *boxed, boxed_compare);
+  if (n > 1) {
+    qsort(boxed, n, sizeof *boxed, boxed_compare);
+  }
   for (size_t i = 1, first = 0; i < n; i++) {
     if (key_compare(&boxed[i], &boxed[first])) {
       first = i;

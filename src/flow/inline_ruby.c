@@ -1983,9 +1983,15 @@ static GLAY_Result ruby_line_index(RubyLine * o, const Holder * h, GLAY_Error * 
       o->ann_count++;
     }
   }
-  qsort(o->runs, o->run_count, sizeof *o->runs, ruby_at_order);
-  qsort(o->pieces, o->piece_count, sizeof *o->pieces, ruby_at_order);
-  qsort(o->anns, o->ann_count, sizeof *o->anns, ruby_at_order);
+  if (o->run_count > 1) {
+    qsort(o->runs, o->run_count, sizeof *o->runs, ruby_at_order);
+  }
+  if (o->piece_count > 1) {
+    qsort(o->pieces, o->piece_count, sizeof *o->pieces, ruby_at_order);
+  }
+  if (o->ann_count > 1) {
+    qsort(o->anns, o->ann_count, sizeof *o->anns, ruby_at_order);
+  }
   return glay__inline_column_cuts(o->b, l, &o->cuts, error);
 }
 
@@ -3224,7 +3230,9 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
     key[i].annotation = out[i];
     key[i].of = of[i];
   }
-  qsort(key, n, sizeof *key, ann_order);
+  if (n > 1) {
+    qsort(key, n, sizeof *key, ann_order);
+  }
   for (size_t i = 0; i < n; i++) {
     out[i] = key[i].annotation;
     of[i] = key[i].of;

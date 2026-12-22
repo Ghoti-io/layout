@@ -120,7 +120,9 @@ static int64_t share(const uint32_t * set, size_t k, const int64_t * head, int64
     work[i].head = head[set[i]];
     work[i].track = set[i];
   }
-  qsort(work, k, sizeof *work, head_cmp);
+  if (k > 1) {
+    qsort(work, k, sizeof *work, head_cmp);
+  }
   while (frozen < k && work[frozen].head <= space / (int64_t)(k - frozen)) {
     inc[work[frozen].track] += work[frozen].head;
     space -= work[frozen].head;
@@ -131,7 +133,9 @@ static int64_t share(const uint32_t * set, size_t k, const int64_t * head, int64
     return space;
   }
   /* The rest all have room for an equal share; the odd units go by the tracks' order. */
-  qsort(work + frozen, left, sizeof *work, track_cmp);
+  if (left > 1) {
+    qsort(work + frozen, left, sizeof *work, track_cmp);
+  }
   for (uint32_t i = 0; i < left; i++) {
     inc[work[frozen + i].track] += part(space, i + 1, left) - part(space, i, left);
   }
@@ -412,7 +416,9 @@ static double find_fr(const Sizer * s, uint32_t start, uint32_t count, int64_t s
     }
   }
   /* The largest base per flex factor first: those are the ones an fr may be too small for. */
-  qsort(work, k, sizeof *work, ranked_cmp);
+  if (k > 1) {
+    qsort(work, k, sizeof *work, ranked_cmp);
+  }
   for (size_t i = 0; i < k; i++) {
     const double fr = leftover / (sum > 1 ? sum : 1);
     if (fr >= -work[i].key) {
@@ -590,7 +596,9 @@ static size_t entries(const Sizer * s, const GLAY_GridContribution * items, size
     e->limited_min = e->limited_min > e->minimum ? e->limited_min : e->minimum;
     e->limited_max = e->limited_max > e->minimum ? e->limited_max : e->minimum;
   }
-  qsort(out, n, sizeof *out, entry_cmp);
+  if (n > 1) {
+    qsort(out, n, sizeof *out, entry_cmp);
+  }
   size_t kept = 0;
   for (size_t i = 0; i < n; i++) {
     Entry * last = kept ? &out[kept - 1] : NULL;

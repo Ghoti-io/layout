@@ -183,7 +183,9 @@ static GLAY_Result list_options(GLAY_OofSolve * s, const GLAY_Oof * e, const GLA
     sorted[kept].at = i;
     kept++;
   }
-  qsort(sorted, kept, sizeof *sorted, by_size);
+  if (kept > 1) {
+    qsort(sorted, kept, sizeof *sorted, by_size);
+  }
   for (size_t i = 0; i < kept; i++) {
     s->order[i] = sorted[i].option;
   }
