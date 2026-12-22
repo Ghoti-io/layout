@@ -58,6 +58,7 @@ break-after	not-a-length	not-a-length
 break-before	not-a-length	not-a-length
 caption-side	not-a-length	not-a-length
 clear	not-a-length	not-a-length
+clip	saturate	zero
 clip-path	not-a-length	not-a-length
 contain	not-a-length	not-a-length
 contain-intrinsic-block-size	saturate	zero

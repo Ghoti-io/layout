@@ -162,7 +162,15 @@ typedef enum GLAY_PaintNodeKind {
    * the chain of `parent` does, plus `remembered_x` or `remembered_y`. Work each node's chain out once and keep it: an
    * anchor's chain may hold further anchor nodes, and walking them afresh from each is exponential in their depth.
    */
-  GLAY_PAINT_NODE_ANCHOR
+  GLAY_PAINT_NODE_ANCHOR,
+  /**
+   * The `clip` property of an absolutely positioned box (CSS Masking 1, Appendix A): the box and everything under it is
+   * clipped to `rect`, which can be empty. A box fixed to the viewport is clipped by every such ancestor too, and has a node
+   * of its own for each, whose `rect` is in the coordinates of the node `space`: scrolling an ancestor moves the clip
+   * and not the box. Where `grouped` is set the box is a stacking context, whose filter comes before its clip ("Order of
+   * Operations"): the clip then belongs round the result of its whole group, fixed boxes included, and not round each item.
+   */
+  GLAY_PAINT_NODE_CLIP_RECT
 } GLAY_PaintNodeKind;
 
 /** @brief One node: a step of the chain from an item to the viewport. */
@@ -178,6 +186,8 @@ typedef struct GLAY_PaintNode {
   /** A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's chain (a node that may come after this one in the list). */
   size_t anchor;
   GLAY_Unit remembered_x, remembered_y; ///< A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's remembered scroll offset.
+  size_t space;                     ///< A ::GLAY_PAINT_NODE_CLIP_RECT: the node whose content `rect` is placed in; a lower index.
+  bool grouped;                     ///< A ::GLAY_PAINT_NODE_CLIP_RECT: see the kind.
 } GLAY_PaintNode;
 
 /** @brief One item of a paint list. */

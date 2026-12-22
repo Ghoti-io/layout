@@ -5311,7 +5311,9 @@ Each item has its rectangle before anything moves it, and a *chain* of nodes
 from the viewport: the scrollports it scrolls in, the `overflow` clips it is
 cut by, the perspective and transforms it is drawn through, and the sticky
 boxes whose shifts it takes. A fixed box whose containing block is the viewport
-starts from the viewport. The scroll offsets are the caller's, applied to the
+starts from the viewport. The `clip` property is a node of its own kind, since it cuts the box
+too and every descendant: a fixed box has a node for each such ancestor, placed as that
+ancestor is. The scroll offsets are the caller's, applied to the
 scroll nodes, with `glay_fragment_sticky_shifts()` for the sticky ones, so a
 scroll needs no new list. Layout says that a box makes a context, not what an
 effect looks like: the painter reads that from the item's box's style. The list

@@ -141,7 +141,7 @@ struct Painted {
   }
   // The kinds of the chain an item is drawn through, from the viewport in.
   std::string chain(const GLAY_PaintItem * it) const {
-    static const char * const kNames[] = {"", "root", "scroll", "clip", "transform", "sticky"};
+    static const char * const kNames[] = {"", "root", "scroll", "clip", "transform", "sticky", "anchor", "rect"};
     std::string out;
     for (size_t n = it ? it->node : 0; n; n = glay_paint_list_node(list, n)->parent) {
       out = std::string(kNames[glay_paint_list_node(list, n)->kind]) + (out.empty() ? "" : " ") + out;
@@ -615,6 +615,45 @@ TEST(Paint, AFixedBoxIsInNoneOfItsAncestorsChains) {
   Painted d;
   ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"sc", "f"}));
   EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "");
+}
+
+// CSS Masking 1, "clip": it clips an absolutely positioned box and every descendant, whatever draws it and wherever its containing
+// block is; em is the element's, `auto` the border box's edge.
+TEST(Paint, ThePropertyClipIsInTheChainOfEveryDescendant) {
+  Page p("<div id=sc><div id=o><div id=c><div id=a></div><div id=f><div id=g></div></div></div></div></div>"
+         "<div id=z><div id=t><div id=n><div id=h></div></div></div></div><div id=r></div><div id=e></div>",
+      std::string(kBase) +
+          "#sc{overflow:scroll;width:100px;height:50px}#o{position:absolute;clip:rect(auto,auto,auto,auto);left:3px;top:1px;width:9px;height:8px}"
+          "#c{position:absolute;clip:rect(1em,30px,20px,-4px);font-size:5px;left:7px;top:9px;width:40px;height:40px}"
+          "#a{position:absolute;z-index:1;width:5px;height:5px}#f{position:fixed;clip:rect(0,1px,1px,0);width:5px;height:5px}"
+          "#z{position:absolute;clip:rect(0 9px 9px 0)}#t{transform:scale(2)}#n{position:absolute;opacity:0.5;clip:rect(0,2px,2px,0)}"
+          "#h{position:fixed;width:3px;height:3px}#r{position:relative;height:4px;clip:rect(0,0,0,0)}"
+          "#e{position:absolute;width:9px;height:9px;clip:rect(5px,1px,2px,4px)}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"sc", "o", "c", "a", "f", "g", "z", "t", "n", "h", "r", "e"}));
+  auto node = [&](const char * id) { return glay_paint_list_node(d.list, d.first(id, GLAY_PAINT_DECORATIONS)->node); };
+  auto rect = [](const GLAY_PaintNode * n) {
+    return std::vector<double>{glay_unit_to_px(n->rect.x), glay_unit_to_px(n->rect.y), glay_unit_to_px(n->rect.width), glay_unit_to_px(n->rect.height)};
+  };
+  using V = std::vector<double>;
+  EXPECT_EQ(d.chain(d.first("c", GLAY_PAINT_DECORATIONS)), "scroll rect rect"); // #sc is no containing block of #o
+  EXPECT_EQ(d.chain(d.first("a", GLAY_PAINT_DECORATIONS)), "scroll rect rect");
+  EXPECT_EQ(rect(node("a")), (V{6, 15, 34, 15})); // at 10, 10
+  EXPECT_EQ(rect(node("o")), (V{3, 1, 9, 8}));
+  // Of the viewport, and clipped by both: placed as the ancestors are, which scroll and it does not.
+  EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "rect rect rect");
+  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_DECORATIONS)), "rect rect rect");
+  const GLAY_PaintNode * inner = glay_paint_list_node(d.list, node("f")->parent);
+  EXPECT_EQ(rect(inner), (V{6, 15, 34, 15}));
+  EXPECT_EQ(inner->space, glay_paint_list_node(d.list, node("a")->parent) - glay_paint_list_node(d.list, 0));
+  EXPECT_EQ(node("f")->space, node("f")->parent);
+  // The clip between a fixed box and the transformed box that holds it; the one above that is in the holder's chain.
+  EXPECT_EQ(d.chain(d.first("h", GLAY_PAINT_DECORATIONS)), "scroll rect transform rect");
+  EXPECT_TRUE(node("h")->grouped); // #n is a stacking context
+  EXPECT_FALSE(node("a")->grouped);
+  EXPECT_EQ(d.chain(d.first("r", GLAY_PAINT_DECORATIONS)), "scroll"); // relative: `clip` does not apply
+  EXPECT_EQ(rect(node("e")), (V{4, 59, 0, 0})); // the edges are the wrong way round: nothing is left
 }
 
 // Every group that begins ends, in order, and every item of a list is read back by its index.

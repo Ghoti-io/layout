@@ -91,6 +91,7 @@ typedef struct GLAY_FlowProps {
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
+  GMARK_CSS_Property_Id clip; ///< `clip`, which a paint list's chains hold (paint.c).
   GMARK_CSS_Property_Id inset[4]; ///< `top`, `right`, `bottom`, `left`: physical, like every side array.
   GMARK_CSS_Property_Id padding[4];
   GMARK_CSS_Property_Id border_width[4];

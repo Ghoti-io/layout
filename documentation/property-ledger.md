@@ -6,17 +6,17 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 284 |
+| layout | 285 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 155 |
+| paint (layout-paint's) | 154 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 293 |
+| implemented | 294 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 140 |
+| layout or inline, and its grammar reaches a length or percentage | 141 |
 
 | | Specifications |
 | --- | --- |
@@ -264,7 +264,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `caret-color` | css-ui | none | - | - |  | yes | the caret is the caller's |
 | `caret-shape` | css-ui | none | - | - |  |  | the caret is the caller's |
 | `clear` | css-page-floats | layout | 7.F2,7.F3,7.Z4 | - | implemented (not-a-length, not-a-length) |  | clearance of a block (7.F2) and of a br (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4) |
-| `clip` | css-masking | paint | - | 5b |  | yes |  |
+| `clip` | css-masking | layout | 4 | 5b | implemented (saturate, zero) | yes | a step of the chains of a paint list |
 | `clip-path` | css-masking | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a stacking context; clipping is layout-paint's |
 | `clip-rule` | css-masking | paint | - | 5b |  |  |  |
 | `color` | css-color | paint | - | 5 |  | yes |  |

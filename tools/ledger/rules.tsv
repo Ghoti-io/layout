@@ -190,6 +190,7 @@ property	shape-outside	layout	7.F7	-	also an initial letter's outline under init
 property	isolation	layout	4	5b	a stacking context; compositing is layout-paint's
 property	mix-blend-mode	layout	4	5b	a stacking context; blending is layout-paint's
 property	opacity	layout	4	5b	below 1, a stacking context; drawing is layout-paint's
+property	clip	layout	4	5b	a step of the chains of a paint list
 property	clip-path	layout	4	5b	a stacking context; clipping is layout-paint's
 property	mask-image	layout	4	5b	a stacking context; masking is layout-paint's
 property	mask-border-source	layout	4	5b	a stacking context; masking is layout-paint's

@@ -192,6 +192,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"mix-blend-mode", &p->mix_blend_mode},
       {"isolation", &p->isolation},
       {"clip-path", &p->clip_path},
+      {"clip", &p->clip},
       {"mask-image", &p->mask_image},
       {"mask-border-source", &p->mask_border_source},
   };

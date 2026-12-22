@@ -1754,6 +1754,7 @@ typedef struct Chained {
 static bool through(const GLAY_PaintList * list, size_t node, const Declared * declared, const Shifts * shifts, double x,
     double y, Chained * out) {
   size_t chain[512], n = 0;
+  const double px = x, py = y;
   double m[16];
   bool pending = false;
   for (size_t i = node; i; i = glay_paint_list_node(list, i)->parent) {
@@ -1802,6 +1803,18 @@ static bool through(const GLAY_PaintList * list, size_t node, const Declared * d
             x += declared->scrolls[s].x / 64.0;
             y += declared->scrolls[s].y / 64.0;
           }
+        }
+        break;
+      }
+      case GLAY_PAINT_NODE_CLIP_RECT: {
+        Chained at = {x, y, 0, false};
+        if (k->space != k->parent && !through(list, k->space, declared, shifts, px, py, &at)) {
+          return false;
+        }
+        double left = glay_unit_to_raw(k->rect.x) / 64.0, top = glay_unit_to_raw(k->rect.y) / 64.0;
+        if (at.x < left || at.x >= left + glay_unit_to_raw(k->rect.width) / 64.0 || at.y < top ||
+            at.y >= top + glay_unit_to_raw(k->rect.height) / 64.0) {
+          return false;
         }
         break;
       }

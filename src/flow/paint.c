@@ -31,6 +31,7 @@
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
+#include "../core/scale.h"
 #include "paint_internal.h"
 
 #include <ghoti.io/layout/gaps.h>
@@ -80,6 +81,10 @@ typedef struct BoxInfo {
   bool ordered;     /* it is a flex item with an `ord_next` */
   bool item;        /* it is a flex item that is not positioned */
   bool floats;      /* it is a float */
+  bool clips;       /* absolutely positioned, with a `clip` other than auto */
+  size_t clip_above; /* the nearest box above it that `clips`; NONE */
+  size_t clip_node; /* its first GLAY_PAINT_NODE_CLIP_RECT, 0: none */
+  size_t fixed_node, fixed_base, fixed_link; /* fixed_chain() */
 } BoxInfo;
 
 typedef struct PFrag {
@@ -348,6 +353,8 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   b->replaced = glay__box_replaced(box) != NULL;
   b->rc = above != NONE ? m->boxes[above].rc : NONE;
   b->unit = UNIT_NONE;
+  /* The top layer is out of its ancestors' clips. */
+  b->clip_above = above == NONE || glay__box_top(box) ? NONE : m->boxes[above].clips ? above : m->boxes[above].clip_above;
   /* A flex item that is not positioned is painted as an inline block is, as one, and its `z-index` makes it a stacking context
      (CSS Flexbox 1, 4.3). */
   b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) && !glay__box_legend(box) &&
@@ -368,6 +375,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     bool inline_box = mode == &env->inl->inline_mode;
     GLAY_Position position = glay__box_position(p, box);
     bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
+    b->clips = (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) && glay__set_to_other_than(style, p->clip, "auto");
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
     if (positioned || b->item) {
@@ -670,6 +678,91 @@ static const GLAY_Box * parent_element(const GLAY_Box * box) {
   return p;
 }
 
+/* The offsets of `rect()` in the order they are written, commas left out: how many there are, at most five. */
+static size_t rect_offsets(const GMARK_CSS_Value * v, const GMARK_CSS_Value * out[5], size_t n) {
+  for (size_t i = 0; i < v->child_count && n < 5; i++) {
+    const GMARK_CSS_Value * c = &v->children[i];
+    if (c->kind == GMARK_CSS_VAL_LIST) {
+      n = rect_offsets(c, out, n);
+    }
+    else if (c->kind != GMARK_CSS_VAL_TOKEN) {
+      out[n++] = c;
+    }
+  }
+  return n;
+}
+
+/* The rectangle `clip` keeps of fragment `f`, whose box has one (CSS Masking 1, "clip"): offsets from the border box's top and
+   left edges, `auto` the edge itself; without a width or a height where an edge is past the other. */
+static bool clip_rect(Make * m, const PFrag * f, GLAY_PhysicalRect * out) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(glay_fragment_box(f->f));
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, m->env->props->clip), * offsets[5];
+  const GLAY_Unit zero = unit_of(0);
+  const double zoom = glay__used_zoom(style);
+  GLAY_Unit side[4] = {zero, unit_of(f->width), unit_of(f->height), zero}; /* top, right, bottom, left */
+  bool clamped = false;
+  if (!v || v->kind != GMARK_CSS_VAL_FUNCTION || rect_offsets(v, offsets, 0) != 4) {
+    m->result = GLAY_ERR_INTERNAL;
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A computed value of clip is no rect() of four offsets", "clip");
+    return false;
+  }
+  for (int k = 0; k < 4; k++) {
+    GLAY_LengthKind kind;
+    if (glay__is_keyword(offsets[k], "auto")) {
+      continue;
+    }
+    if ((m->result = glay_length_resolve(offsets[k], NULL, zoom, &side[k], &kind, &clamped, m->error)) != GLAY_OK) {
+      return false;
+    }
+  }
+  out->x = glay_unit_add(unit_of(f->x), side[3], &clamped);
+  out->y = glay_unit_add(unit_of(f->y), side[0], &clamped);
+  out->width = glay_unit_sub(side[1], side[3], &clamped);
+  out->height = glay_unit_sub(side[2], side[0], &clamped);
+  if (glay_unit_to_raw(out->width) < 0) {
+    out->width = zero;
+  }
+  if (glay_unit_to_raw(out->height) < 0) {
+    out->height = zero;
+  }
+  return true;
+}
+
+/* A fixed box is clipped by the `clip` of every ancestor, though its containing block is above them. `*under` is the chain its
+   containing block gives it, of the box `within` (NONE: the viewport): the clips of the ancestors between are put on it, outermost
+   first, once for all the fixed boxes that have them. */
+static bool fixed_chain(Make * m, size_t box, size_t within, size_t * under) {
+  const size_t base = *under;
+  size_t at = m->boxes[box].clip_above, inner = NONE;
+  /* The boxes above a box are in tree order: one within `within` has a higher number. */
+  while (at != NONE && (within == NONE || at > within) && !(m->boxes[at].fixed_node && m->boxes[at].fixed_base == base)) {
+    m->boxes[at].fixed_link = inner;
+    inner = at;
+    at = m->boxes[at].clip_above;
+  }
+  if (at != NONE && (within == NONE || at > within)) {
+    *under = m->boxes[at].fixed_node;
+  }
+  for (; inner != NONE; inner = m->boxes[inner].fixed_link) {
+    BoxInfo * b = &m->boxes[inner];
+    if (!b->clip_node) {
+      continue; /* it has no fragment */
+    }
+    const GLAY_PaintNode own = m->list->nodes[b->clip_node];
+    GLAY_PaintNode * n = node_put(m, GLAY_PAINT_NODE_CLIP_RECT, *under, own.fragment, under);
+    if (!n) {
+      return false;
+    }
+    n->rect = own.rect;
+    n->clip_x = n->clip_y = true;
+    n->space = own.space;
+    n->grouped = own.grouped;
+    b->fixed_node = *under;
+    b->fixed_base = base;
+  }
+  return true;
+}
+
 /* The chains of fragment `i`: the one it is drawn through, under `parent`'s content or from the viewport where it is
    fixed to it, and the one its own content is. */
 static bool chain(Make * m, size_t i, size_t under) {
@@ -752,6 +845,19 @@ static bool chain(Make * m, size_t i, size_t under) {
     }
     n->rect = rect_of(f->x, f->y, f->width, f->height);
     n->flattens = flat;
+  }
+  if (f->box != NONE && m->boxes[f->box].clips) {
+    BoxInfo * b = &m->boxes[f->box];
+    GLAY_PhysicalRect r;
+    const size_t space = node;
+    if (!clip_rect(m, f, &r) || !(n = node_put(m, GLAY_PAINT_NODE_CLIP_RECT, node, fr, &node))) {
+      return false;
+    }
+    n->rect = r;
+    n->clip_x = n->clip_y = true;
+    n->space = space;
+    n->grouped = b->unit == UNIT_CONTEXT;
+    b->clip_node = b->clip_node ? b->clip_node : node;
   }
   f->node = f->content = node;
   if (sc) {
@@ -940,14 +1046,21 @@ static bool read_fragments(Make * m) {
     f->line = !box && at.parent != NONE;
     m->drawn = m->drawn || glay_fragment_math(at.f);
     f->box = box ? info_of(m, box) : NONE;
-    size_t clip = 0;
-    if (at.clamped && !clamp_chain(m, at.parent, &clip)) {
+    size_t under = at.fixed || at.parent == NONE ? 0 : at.unscrolled ? m->frags[at.parent].node : m->frags[at.parent].content;
+    if (at.clamped && !clamp_chain(m, at.parent, &under)) {
       goto done;
     }
-    if (!chain(m, i, at.fixed || at.parent == NONE ? 0
-                     : at.clamped                   ? clip
-                     : at.unscrolled                ? m->frags[at.parent].node
-                                                    : m->frags[at.parent].content)) {
+    if (f->box != NONE && m->boxes[f->box].clip_above != NONE &&
+        glay__box_position(m->env->props, box) == GLAY_POSITION_FIXED) {
+      size_t p = at.fixed ? NONE : at.parent;
+      while (p != NONE && m->frags[p].box == NONE) {
+        p = m->frags[p].parent;
+      }
+      if (!fixed_chain(m, f->box, p == NONE ? NONE : m->frags[p].box, &under)) {
+        goto done;
+      }
+    }
+    if (!chain(m, i, under)) {
       goto done;
     }
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(at.f);

@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>clip-property-hit</title>
+<meta name="spec" content="css-masking-1 #clip-property; css-values-4 #computed-value">
+<meta name="assert" content="A box that clip cuts away is not hit there, nor are its descendants: an absolutely positioned one, one with a z-index, one fixed to the viewport, and a fixed one whose clipping ancestor has scrolled.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.c { position: absolute; width: 60px; height: 40px; clip: rect(1em, 40px, 30px, 1em); }
+.c i { position: absolute; left: 0; top: 0; width: 100px; height: 100px; }
+#s { position: absolute; left: 0; top: 200px; width: 90px; height: 90px; overflow: scroll; scrollbar-width: none; }
+#s p { margin: 0; height: 300px; }
+</style>
+<meta name="scroll" content="s 0 20">
+<meta name="hit" content="5 5">
+<meta name="hit" content="20 20">
+<meta name="hit" content="45 20">
+<meta name="hit" content="105 5">
+<meta name="hit" content="120 20">
+<meta name="hit" content="120 35">
+<meta name="hit" content="205 15">
+<meta name="hit" content="215 15">
+<meta name="hit" content="215 35">
+<meta name="hit" content="20 215">
+<meta name="hit" content="20 235">
+<meta name="hit" content="20 255">
+<div class=c id=c1 style="left:0;top:0"><i id=i1></i></div>
+<div class=c id=c2 style="left:100px;top:0"><i id=i2 style="z-index:2"></i></div>
+<div class=c id=c3 style="left:200px;top:0"><i id=i3 style="position:fixed;left:200px;top:0"></i></div>
+<div id=s><p></p><div class=c id=c4 style="left:0;top:40px"><i id=i4 style="position:fixed;left:0;top:200px"></i></div></div>

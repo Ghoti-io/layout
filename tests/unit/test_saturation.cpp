@@ -23,8 +23,11 @@
 // give the layout the range's own end gives, with a fragment flagged `clamped`. A property added to the ledger with
 // that class and no case here fails the first test. A length layout reads only to measure a timeline has no fragment to
 // flag: its case shows the progress of an animation on the timeline, which past the range is what it is at its end.
+// Nor has `clip`, which only a paint list reads: its case shows the rectangle the list clips by.
 
 #include "../cssom_doc.h"
+
+#include <ghoti.io/layout/paint.h>
 
 #include <set>
 #include <string>
@@ -37,6 +40,7 @@ enum Shows {
   GEOMETRY, // the value moves or sizes something: the layout inside the range differs from the one at its end
   TIMELINE_AT_50,  // the progress of a view timeline, read with its container scrolled by 50px
   TIMELINE_AT_350, // the same, scrolled by 350px: past where an inset at the far edge ends the range
+  CLIPPED,  // the rectangles the paint list clips by follow the value, and no fragment does
   NOTHING,  // no geometry of this case follows the value at either end (an upper bound that does not bind, a corner's
             // radius, a point of a transform that is the identity): only that it is laid out, the same past the end
 };
@@ -113,6 +117,7 @@ const Case kCases[] = {
     {"border-start-end-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-start-end-radius:@}", NOTHING},
     {"border-end-start-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-end-start-radius:@}", NOTHING},
     {"border-end-end-radius", kScroll, "#a{width:100px;height:10px;overflow:clip;border-end-end-radius:@}", NOTHING},
+    {"clip", kBox, "#a{position:absolute;width:10px;height:10px;clip:rect(0px,@,10px,0px)}", CLIPPED},
     {"contain-intrinsic-width", kBox, "#a{contain:size;width:max-content;height:10px;contain-intrinsic-width:@}", GEOMETRY},
     {"contain-intrinsic-inline-size", kBox,
         "#a{contain:size;width:max-content;height:10px;contain-intrinsic-inline-size:@}", GEOMETRY},
@@ -282,6 +287,22 @@ Outcome lay(const Case & k, const char * value) {
     }
   }
   EXPECT_EQ(glay_layout_result_clamped(res), o.clamped) << "the result's flag is not the fragments'";
+  if (k.shows == CLIPPED) {
+    GLAY_PaintList * list = nullptr;
+    o.result = glay_context_paint_list(cx.c, res, &list, &e);
+    if (o.result != GLAY_OK) {
+      o.error = std::string(e.message) + " (" + (e.field ? e.field : "") + ")";
+    }
+    for (size_t i = 0; list && i < glay_paint_list_node_count(list); i++) {
+      const GLAY_PaintNode * n = glay_paint_list_node(list, i);
+      if (n->kind == GLAY_PAINT_NODE_CLIP_RECT) {
+        for (GLAY_Unit u : {n->rect.x, n->rect.y, n->rect.width, n->rect.height}) {
+          o.boxes.push_back(glay_unit_to_px(u));
+        }
+      }
+    }
+    glay_paint_list_destroy(list);
+  }
   glay_layout_result_unref(res);
   return o;
 }

@@ -256,7 +256,7 @@
 {"caret-color", "css-ui", GLAY_PROPERTY_NONE, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "the caret is the caller's"},
 {"caret-shape", "css-ui", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "the caret is the caller's"},
 {"clear", "css-page-floats", GLAY_PROPERTY_LAYOUT, "7.F2,7.F3,7.Z4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "clearance of a block (7.F2) and of a br (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4)"},
-{"clip", "css-masking", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
+{"clip", "css-masking", GLAY_PROPERTY_LAYOUT, "4", "5b", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, "a step of the chains of a paint list"},
 {"clip-path", "css-masking", GLAY_PROPERTY_LAYOUT, "4", "5b", NULL, true, true, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "a stacking context; clipping is layout-paint's"},
 {"clip-rule", "css-masking", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
 {"color", "css-color", GLAY_PROPERTY_PAINT, "-", "5", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
