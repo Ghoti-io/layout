@@ -625,8 +625,9 @@ TEST(Position, StickyInlineBoxesCarryWhatTheyHold) {
   EXPECT_EQ(at[s.fragments[p.el("#b")]], 8);
 }
 
-// CSS Position 3, 3.4: a sticky box stays in its containing block, which is a grid item's area.
-TEST(Position, StickyGridItemsStayInTheirAreas) {
+// CSS Position 3, 3.4: a sticky box stays in its containing block. A grid item's is its grid area by the text, and the grid's
+// content box in both pinned browsers, which is followed.
+TEST(Position, StickyGridItemsStayInTheGrid) {
   Page p("<div id=s><div id=g><i id=a></i><i id=b></i></div></div>",
       std::string(kBase) + "#s{width:100px;height:30px;overflow:hidden}#g{display:grid;grid-template-rows:40px 200px}"
                            "i{position:sticky;top:0;height:10px;align-self:start}");
@@ -634,8 +635,8 @@ TEST(Position, StickyGridItemsStayInTheirAreas) {
   Seen s;
   ASSERT_NO_FATAL_FAILURE(s.lay(cx));
   EXPECT_EQ(shifted(s.fragments[p.el("#s")], 20)[s.fragments[p.el("#a")]], 20);
-  EXPECT_EQ(shifted(s.fragments[p.el("#s")], 35)[s.fragments[p.el("#a")]], 30);
-  EXPECT_EQ(shifted(s.fragments[p.el("#s")], 90)[s.fragments[p.el("#a")]], 30);
+  EXPECT_EQ(shifted(s.fragments[p.el("#s")], 35)[s.fragments[p.el("#a")]], 35);
+  EXPECT_EQ(shifted(s.fragments[p.el("#s")], 90)[s.fragments[p.el("#a")]], 90);
   EXPECT_EQ(shifted(s.fragments[p.el("#s")], 90)[s.fragments[p.el("#b")]], 50);
 }
 

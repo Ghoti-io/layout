@@ -2314,13 +2314,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     GLAY_LogicalRect area;
     GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
     if (data->grid) {
-      /* A grid item's containing block is its grid area (CSS Grid 2, 9). */
+      /* A grid item's containing block is its grid area (CSS Grid 2, 9), which a relative offset is a percentage of; a sticky
+         item is held in the grid's content box all the same, as in both pinned browsers. */
       glay__grid_item_area(l->grid, i, &area);
       basis.inline_size = area.size.inline_size;
       basis.block_size.value = area.size.block_size;
       basis.block_size.kind = GLAY_SIZE_DEFINITE;
-      area.offset.inline_offset = glay_unit_add(content_inline_start, area.offset.inline_offset, &l->clamped);
-      area.offset.block_offset = glay_unit_add(content_start, area.offset.block_offset, &l->clamped);
     }
     if (!glay_box_anonymous(it.box)) {
       if ((r = glay__relative_offset(data->props, glay__block_style_of(it.box), &basis, &moved, &l->clamped, error)) != GLAY_OK) {
@@ -2337,9 +2336,6 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
                  l->builder, index, NULL, &l->clamped, error)) != GLAY_OK) ||
         (r = glay__block_oof_from_child(l, it.result, error)) != GLAY_OK) {
       return r;
-    }
-    if (data->grid && !glay_box_anonymous(it.box) && glay__position(data->props, glay__block_style_of(it.box)) == GLAY_POSITION_STICKY) {
-      glay__fragment_builder_set_sticky_area(l->builder, &area);
     }
   }
   l->child = NULL;

@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-subgrid-items</title>
+<meta name="spec" content="css-position-3 #stickypos-insets; css-grid-2 #subgrids">
+<meta name="assert" content="A sticky item of a subgrid moves through the content box of the subgrid, and not of the outer grid, as both pinned browsers have it.">
+<meta name="scroll" content="s1 0 60">
+<meta name="scroll" content="s2 0 15">
+<meta name="scroll" content="s3 70 0">
+<meta name="scroll" content="s4 0 0">
+<meta name="scroll" content="s5 200 0">
+<meta name="scroll" content="s6 0 60">
+<meta name="scroll" content="s7 0 15">
+<meta name="scroll" content="s8 70 0">
+<meta name="scroll" content="s9 0 0">
+<meta name="scroll" content="s10 200 0">
+<meta name="scroll" content="s11 0 60">
+<meta name="scroll" content="s12 0 15">
+<meta name="scroll" content="s13 70 0">
+<meta name="scroll" content="s14 0 0">
+<meta name="scroll" content="s15 200 0">
+<meta name="scroll" content="s16 0 60">
+<meta name="scroll" content="s17 0 15">
+<meta name="scroll" content="s18 70 0">
+<meta name="scroll" content="s19 0 0">
+<meta name="scroll" content="s20 200 0">
+<meta name="scroll" content="s21 0 60">
+<meta name="scroll" content="s22 0 15">
+<meta name="scroll" content="s23 70 0">
+<meta name="scroll" content="s24 0 0">
+<meta name="scroll" content="s25 200 0">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.s{overflow:hidden;width:120px;height:60px;position:relative;margin-bottom:3px} .g{display:grid;grid-template:30px 90px 100px / 60px 100px;gap:5px;width:250px} .k{position:sticky;width:20px;height:10px}
+</style>
+<div class=s id=s1><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3"><div class=k id=k1 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s2><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3"><div class=k id=k2 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s3><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3"><div class=k id=k3 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s4><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3"><div class=k id=k4 style="bottom:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s5><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3"><div class=k id=k5 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s6><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/3/3"><div class=k id=k6 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s7><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/3/3"><div class=k id=k7 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s8><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/3/3"><div class=k id=k8 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s9><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/3/3"><div class=k id=k9 style="bottom:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s10><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/3/3"><div class=k id=k10 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s11><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;padding:3px 5px 7px 9px"><div class=k id=k11 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s12><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;padding:3px 5px 7px 9px"><div class=k id=k12 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s13><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;padding:3px 5px 7px 9px"><div class=k id=k13 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s14><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;padding:3px 5px 7px 9px"><div class=k id=k14 style="bottom:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s15><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;padding:3px 5px 7px 9px"><div class=k id=k15 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s16><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:2/1/4/2;align-self:start;height:40px"><div class=k id=k16 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s17><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:2/1/4/2;align-self:start;height:40px"><div class=k id=k17 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s18><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:2/1/4/2;align-self:start;height:40px"><div class=k id=k18 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s19><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:2/1/4/2;align-self:start;height:40px"><div class=k id=k19 style="bottom:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s20><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:2/1/4/2;align-self:start;height:40px"><div class=k id=k20 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s21><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;direction:rtl"><div class=k id=k21 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s22><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;direction:rtl"><div class=k id=k22 style="top:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s23><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;direction:rtl"><div class=k id=k23 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s24><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;direction:rtl"><div class=k id=k24 style="bottom:0"></div></div></div><div style="height:200px;width:400px"></div></div>
+<div class=s id=s25><div class=g><div style="display:grid;grid:subgrid/subgrid;grid-area:1/1/2/3;direction:rtl"><div class=k id=k25 style="left:0"></div></div></div><div style="height:200px;width:400px"></div></div>

@@ -5856,9 +5856,10 @@ the text does not say whether the safe fallback alignment is of the group. An it
 whose width depends on a column sized from its items takes no part and has its
 fallback alignment (`#row-align`), against both browsers.
 
-*Sticky items* stay in their grid area, their containing block. Both pinned
-browsers let them move through the container's content box, against the text, so
-the corpus rules those values against both.
+*Sticky items* move through the container's content box, as both pinned browsers
+have it, a subgrid's item through the subgrid's. The text holds them in their
+grid area, which is their containing block and what a relative item's
+percentages are of.
 
 A line's number may be a calculation: the cascade resolves it, and layout reads
 an integer.
