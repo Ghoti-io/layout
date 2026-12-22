@@ -2237,7 +2237,16 @@ markers, leaders, initial letters and ruby. The `lh` unit and the `cap` unit's
 fallback are answered from the same metrics, at the size before zoom, which is
 the only one a computed value has.
 
-**Line heights** (§10.8.1). Each line starts from the strut: a zero-width
+**Line heights** (§10.8.1). A used line height is a whole number of 1/64 px, so
+the lines of a block stand as far apart as they are high. A length, which a
+percentage or an `em` computes to, goes to the nearest unit, a half up. A number
+multiplies the font size taken to the nearest unit, and the product is rounded
+down (layout-inline's `GLAYINLINE_LineHeight.step`, so that a line `text-fit`
+scales follows the same rule). The text leaves the precision open. This is
+Chromium's in every one of 234 heights measured at ratios of 1 and 1.5, and in
+every writing mode; Firefox keeps units of its own.
+
+Each line starts from the strut: a zero-width
 inline box in the container's first available font and line height, which
 layout-inline makes from the container's style. An inline box's content area
 is its font's ascent and descent at its size (§10.6.1), and its layout bounds

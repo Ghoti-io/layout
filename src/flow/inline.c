@@ -739,6 +739,7 @@ static Verdict read_line_height(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
   if (glay__is_keyword(v, "normal")) {
     return glay__inline_ok_verdict();
   }
+  out->step = 1.0 / GLAY_UNIT_PER_PX; /* a used line height is a length of layout's (design.md §12, "Line heights") */
   if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER) && v->number >= 0) {
     out->kind = GLAYINLINE_LINE_HEIGHT_MULTIPLE;
     out->value = v->number;
@@ -1616,11 +1617,8 @@ double glay__inline_used_line_height(const GLAY_InlineEnv * env, const GMARK_CSS
     double size, bool * clamped) {
   GLAYINLINE_LineHeight lh;
   read_line_height(env, s, size, &lh, clamped);
-  if (lh.kind == GLAYINLINE_LINE_HEIGHT_MULTIPLE) {
-    return lh.value * size;
-  }
-  if (lh.kind == GLAYINLINE_LINE_HEIGHT_LENGTH) {
-    return lh.value;
+  if (lh.kind != GLAYINLINE_LINE_HEIGHT_NORMAL) {
+    return glayinline_line_height_used(lh, size);
   }
   const GLAY_FontLine l = glay__font_line(f, size, env->grid);
   return saturate_px(l.ascent + l.descent + l.gap, clamped);

@@ -1654,6 +1654,31 @@ TEST(TextProperties, TheOpticalSizeIsInCssPxAtAnyRatio) {
   }
 }
 
+// A used line height is a whole number of 1/64 device px, so that lines stand as far apart as they are high: a length to the nearest,
+// a multiple of the font size down. The heights are those Chromium gives three lines at each ratio.
+TEST(TextProperties, ALineHeightIsInWholeUnits) {
+  const struct {
+    double ratio;
+    int32_t length, small, large;
+  } rows[] = {{1, 3321, 3495, 3684}, {1.25, 4152, 4371, 4608}, {1.5, 4983, 5247, 5529}, {2, 6642, 6993, 7371}, {3, 9966, 10494, 11058}};
+  for (const auto & row : rows) {
+    const AtRatio at(row.ratio);
+    for (const char * mode : {"horizontal-tb", "vertical-rl", "vertical-lr;text-orientation:upright", "sideways-lr"}) {
+      SCOPED_TRACE(::testing::Message() << mode << " at " << row.ratio);
+      const bool across = std::string(mode) != "horizontal-tb";
+      Page p("<div id=a>X<br>X<br>X</div><div id=b>X<br>X<br>X</div><div id=c>X<br>X<br>X</div>",
+          std::string("#a{font:10px/17.3px Ahem}#b{font:13.3px/1.37 Ahem}#c{font:16px/1.2 Ahem}div{writing-mode:") + mode + "}");
+      TextContext cx(p);
+      Laid l;
+      lay(cx, l);
+      const auto lines = [&](const char * id) { return across ? l.at(p.el(id)).w : l.at(p.el(id)).h; };
+      EXPECT_EQ(lines("#a"), row.length);
+      EXPECT_EQ(lines("#b"), row.small);
+      EXPECT_EQ(lines("#c"), row.large);
+    }
+  }
+}
+
 // ---- font-variant-alternates through @font-feature-values (CSS Fonts 4, 6.8 and 6.9) ----
 
 namespace {
