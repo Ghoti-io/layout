@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-item-line-breaks</title>
+<meta name="spec" content="css-flexbox-1 §flex-items; css-grid-2 §grid-items; html §phrasing-content-3">
+<meta name="assert" content="A br element between text runs of a flex or grid container is part of the text around it: one anonymous item with a forced line break.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+.o { height: 50px; } i { font-style: normal; }
+</style>
+<body id="body">
+<div class=o><div id=c0 style="display:inline-flex">two<br>lines</div></div>
+<div class=o><div id=c1 style="display:inline-flex"><br>x</div></div>
+<div class=o><div id=c2 style="display:inline-flex">x<br></div></div>
+<div class=o><div id=c3 style="display:inline-flex"><br></div></div>
+<div class=o><div id=c4 style="display:inline-flex">a<br><br>b</div></div>
+<div class=o><div id=c5 style="display:inline-flex">a<br><i id=i5>c</i>b</div></div>
+<div class=o><div id=c6 style="display:inline-flex">a<!-- --><br> b</div></div>
+<div class=o><div id=c7 style="display:inline-flex">a<br style='display:none'>b</div></div>
+<div class=o><div id=c8 style="display:inline-flex">a<br style='display:contents'>b</div></div>
+<div class=o><div id=c9 style="display:inline-flex">a<br style='display:block'>b</div></div>
+<div class=o><div id=c10 style="display:inline-flex">a <br> b<br>c</div></div>
+<div class=o><div id=c11 style="display:inline-flex"><span style='white-space:pre'> </span><br>b</div></div>
+<div class=o><div id=c12 style="display:inline-flex">a<wbr>b</div></div>
+<div class=o><div id=c13 style="display:inline-grid">two<br>lines</div></div>
+<div class=o><div id=c14 style="display:inline-grid"><br>x</div></div>
+<div class=o><div id=c15 style="display:inline-grid">x<br></div></div>
+<div class=o><div id=c16 style="display:inline-grid"><br></div></div>
+<div class=o><div id=c17 style="display:inline-grid">a<br><br>b</div></div>
+<div class=o><div id=c18 style="display:inline-grid">a<br><i id=i18>c</i>b</div></div>
+<div class=o><div id=c19 style="display:inline-grid">a<!-- --><br> b</div></div>
+<div class=o><div id=c20 style="display:inline-grid">a<br style='display:none'>b</div></div>
+<div class=o><div id=c21 style="display:inline-grid">a<br style='display:contents'>b</div></div>
+<div class=o><div id=c22 style="display:inline-grid">a<br style='display:block'>b</div></div>
+<div class=o><div id=c23 style="display:inline-grid">a <br> b<br>c</div></div>
+<div class=o><div id=c24 style="display:inline-grid"><span style='white-space:pre'> </span><br>b</div></div>
+<div class=o><div id=c25 style="display:inline-grid">a<wbr>b</div></div>
+<div class=o><div id=c26 style="display:-webkit-inline-box">two<br>lines</div></div>
+<div class=o><div id=c27 style="display:-webkit-inline-box"><br>x</div></div>
+<div class=o><div id=c28 style="display:-webkit-inline-box">x<br></div></div>
+<div class=o><div id=c29 style="display:-webkit-inline-box"><br></div></div>
+<div class=o><div id=c30 style="display:-webkit-inline-box">a<br><br>b</div></div>
+<div class=o><div id=c31 style="display:-webkit-inline-box">a<br><i id=i31>c</i>b</div></div>
+<div class=o><div id=c32 style="display:-webkit-inline-box">a<!-- --><br> b</div></div>
+<div class=o><div id=c33 style="display:-webkit-inline-box">a<br style='display:none'>b</div></div>
+<div class=o><div id=c34 style="display:-webkit-inline-box">a<br style='display:contents'>b</div></div>
+<div class=o><div id=c35 style="display:-webkit-inline-box">a<br style='display:block'>b</div></div>
+<div class=o><div id=c36 style="display:-webkit-inline-box">a <br> b<br>c</div></div>
+<div class=o><div id=c37 style="display:-webkit-inline-box"><span style='white-space:pre'> </span><br>b</div></div>
+<div class=o><div id=c38 style="display:-webkit-inline-box">a<wbr>b</div></div>
+<div class=o><div id=c39 style="display:inline-flex;flex-direction:column">two<br>lines</div></div>
+<div class=o><div id=c40 style="display:inline-flex;flex-direction:column"><br>x</div></div>
+<div class=o><div id=c41 style="display:inline-flex;flex-direction:column">x<br></div></div>
+<div class=o><div id=c42 style="display:inline-flex;flex-direction:column"><br></div></div>
+<div class=o><div id=c43 style="display:inline-flex;flex-direction:column">a<br><br>b</div></div>
+<div class=o><div id=c44 style="display:inline-flex;flex-direction:column">a<br><i id=i44>c</i>b</div></div>
+<div class=o><div id=c45 style="display:inline-flex;flex-direction:column">a<!-- --><br> b</div></div>
+<div class=o><div id=c46 style="display:inline-flex;flex-direction:column">a<br style='display:none'>b</div></div>
+<div class=o><div id=c47 style="display:inline-flex;flex-direction:column">a<br style='display:contents'>b</div></div>
+<div class=o><div id=c48 style="display:inline-flex;flex-direction:column">a<br style='display:block'>b</div></div>
+<div class=o><div id=c49 style="display:inline-flex;flex-direction:column">a <br> b<br>c</div></div>
+<div class=o><div id=c50 style="display:inline-flex;flex-direction:column"><span style='white-space:pre'> </span><br>b</div></div>
+<div class=o><div id=c51 style="display:inline-flex;flex-direction:column">a<wbr>b</div></div>
+<div class=o><div id=c52 style="display:inline-block">two<br>lines</div></div>
+<div class=o><div id=c53 style="display:inline-block"><br>x</div></div>
+<div class=o><div id=c54 style="display:inline-block">x<br></div></div>
+<div class=o><div id=c55 style="display:inline-block"><br></div></div>
+<div class=o><div id=c56 style="display:inline-block">a<br><br>b</div></div>
+<div class=o><div id=c57 style="display:inline-block">a<br><i id=i57>c</i>b</div></div>
+<div class=o><div id=c58 style="display:inline-block">a<!-- --><br> b</div></div>
+<div class=o><div id=c59 style="display:inline-block">a<br style='display:none'>b</div></div>
+<div class=o><div id=c60 style="display:inline-block">a<br style='display:contents'>b</div></div>
+<div class=o><div id=c61 style="display:inline-block">a<br style='display:block'>b</div></div>
+<div class=o><div id=c62 style="display:inline-block">a <br> b<br>c</div></div>
+<div class=o><div id=c63 style="display:inline-block"><span style='white-space:pre'> </span><br>b</div></div>
+<div class=o><div id=c64 style="display:inline-block">a<wbr>b</div></div>

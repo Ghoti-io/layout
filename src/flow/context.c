@@ -2112,8 +2112,12 @@ placed:
     out->version = version;
     return GLAY_OK;
   }
-  if (pseudo == GLAY_PSEUDO_NONE && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) &&
-      html_named(c, n, "br")) {
+  /* The display of a br or wbr that makes no box of its own. markup blockified the one in a flex or grid container, as it does
+     every child: with no box it is no item either, and stays in the run of text it is in, which one anonymous item holds
+     (CSS Flexbox 1, 4; Chromium, and Firefox after text). */
+  const bool newline = display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK ||
+                       (place && place->item && !out->oof && !out->top);
+  if (pseudo == GLAY_PSEUDO_NONE && newline && html_named(c, n, "br")) {
     /* The HTML Standard's rendering (Rendering, "Phrasing content": `br { display-outside: newline; }`): a forced line
        break, which CSS has no display value for. It is a segment break that ends its line whatever the white space
        (forced_break()), set in the style of the box it is in: both pinned browsers give a br's own font and line height
@@ -2133,8 +2137,7 @@ placed:
     out->version = version;
     return GLAY_OK;
   }
-  if (pseudo == GLAY_PSEUDO_NONE && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) &&
-      html_named(c, n, "wbr")) {
+  if (pseudo == GLAY_PSEUDO_NONE && newline && html_named(c, n, "wbr")) {
     /* The HTML Standard's rendering (`wbr { display-outside: break-opportunity; }`): a line break opportunity and no
        box, as a `br` is a break (break_opportunity()). */
     if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK) {
@@ -3044,7 +3047,7 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
   if (c->fl_style) {
     glay__gen_fl_cancel(c);
   }
-  if ((r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK ||
+  if ((r = glay__gen_leads_take(c, fi, error)) != GLAY_OK || (r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK ||
       (r = glay__gen_append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.break_mode, c->frames[fi].style, glay_box_style_version(parent),
            0, &box, error)) != GLAY_OK) {
     return r;
@@ -3077,7 +3080,7 @@ static GLAY_Result break_opportunity(GLAY_Context * c, size_t fi, GLAY_Node n, c
   if ((r = loose_text_check(c, n, GLAY_PSEUDO_NONE, style, &ok, error)) != GLAY_OK || !ok) {
     return r;
   }
-  if ((r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK ||
+  if ((r = glay__gen_leads_take(c, fi, error)) != GLAY_OK || (r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK ||
       (r = glay__gen_append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.text_mode, style, version, 0, &box, error)) != GLAY_OK) {
     return r;
   }
