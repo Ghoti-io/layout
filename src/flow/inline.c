@@ -3926,6 +3926,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       r = glay__inline_to_glay(lr, &ie, error);
       goto done;
     }
+    glay__inline_paragraph_made(&p->b, h->paragraph);
   }
   if (env->presentation_failed != GLAY_OK) {
     r = glay__inline_fail(error, env->presentation_failed, "The fonts table could not be asked for the generic family emoji", "fonts");

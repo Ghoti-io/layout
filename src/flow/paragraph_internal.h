@@ -1397,6 +1397,10 @@ GLAY_Result glay__inline_atom_place_column(Build * b, const GLAY_InlineAtom * at
     const GLAYINLINE_Line * l, const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder,
     GLAY_Error * error);
 
+/** What a paragraph just made of `b`'s spans had to clamp: an object longer than layout-inline's grid holds is laid out at the most
+    it does, as any other length past its range is, and the build is flagged. */
+void glay__inline_paragraph_made(Build * b, const GLAYINLINE_Paragraph * paragraph);
+
 /** Add the fragment of the atomic inline whose object run `run` is to `line_builder`, where layout-inline put it. */
 GLAY_Result glay__inline_atom_on_line(Build * b, const GLAYINLINE_TextSpan * spans, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);

@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-odd-height-vertical-rl</title>
+<meta name="spec" content="css-inline-3 #line-layout">
+<meta name="assert" content="A line box is exactly as high as the atomic inlines that make it so, at heights that are odd 64ths of a px and at any font size, across a column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+i { display: inline-block; }
+body { writing-mode: vertical-rl; text-orientation: sideways; }
+div { height: 600px; }
+</style>
+<div id="e1" style="font:20px/1 Ahem"><i id="e2" style="width:50.015625px;height:50px"></i>X<i id="e3" style="width:3px;height:20px"></i><i id="e4" style="width:50.015625px;height:7px;vertical-align:top"></i></div>
+<div id="e5" style="font:20px/1 Ahem"><i id="e6" style="width:49.984375px;height:50px"></i>X<i id="e7" style="width:3px;height:20px"></i><i id="e8" style="width:49.984375px;height:7px;vertical-align:top"></i></div>
+<div id="e9" style="font:20px/1 Ahem"><i id="e10" style="width:10.328125px;height:50px"></i>X<i id="e11" style="width:3px;height:20px"></i><i id="e12" style="width:10.328125px;height:7px;vertical-align:top"></i></div>
+<div id="e13" style="font:100px/1 Ahem"><i id="e14" style="width:50.015625px;height:50px"></i>X<i id="e15" style="width:3px;height:20px"></i><i id="e16" style="width:50.015625px;height:7px;vertical-align:top"></i></div>
+<div id="e17" style="font:100px/1 Ahem"><i id="e18" style="width:49.984375px;height:50px"></i>X<i id="e19" style="width:3px;height:20px"></i><i id="e20" style="width:49.984375px;height:7px;vertical-align:top"></i></div>
+<div id="e21" style="font:100px/1 Ahem"><i id="e22" style="width:10.328125px;height:50px"></i>X<i id="e23" style="width:3px;height:20px"></i><i id="e24" style="width:10.328125px;height:7px;vertical-align:top"></i></div>

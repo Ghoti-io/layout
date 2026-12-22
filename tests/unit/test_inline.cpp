@@ -925,6 +925,31 @@ TEST(Saturation, PastLayoutInlinesRangeTheOutcomeIsTheSaturatedLengths) {
   }
 }
 
+// An atomic inline is longer than a line's grid holds only by a clamped length, so it is laid out, and flagged: along the line and
+// across it, in a row and in a column, by itself and with others.
+TEST(Saturation, AnAtomicInlinePastLayoutInlinesRangeIsLaidOut) {
+  for (const char * flow : {"horizontal-tb", "vertical-rl", "vertical-lr", "sideways-lr"}) {
+    for (const char * length : {"20000000px", "99999999px", "1e30px", "calc(infinity * 1px)"}) { // the first is a length of layout's
+      for (const char * side : {"width", "height", "margin-top", "margin-right", "margin-bottom", "margin-left"}) {
+        for (const char * body : {"<div id=a><b id=b></b></div>", "<div id=a>X<b id=b></b><b></b>X</div>"}) {
+          const std::string what = std::string(flow) + " " + side + ":" + length + " " + body;
+          Page p(body, "body{font:20px/1 Ahem} div{writing-mode:" + std::string(flow) + "} b{display:inline-block;width:10px;height:10px;" + side + ":" + length + "}");
+          Context cx(p);
+          Laid l;
+          ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << what;
+          EXPECT_TRUE(cx.refused.features.empty()) << what;
+          expect_flagged(l, {p.el("#a")}, what);
+          EXPECT_GE(l.at(p.el("#b")).w, 10 * 64) << what;
+          EXPECT_GE(l.at(p.el("#b")).h, 10 * 64) << what;
+          if (std::string(flow) == "horizontal-tb" && std::string(side) == "height") {
+            EXPECT_EQ(l.at(p.el("#b")).y, 0) << what << ": at the top of its line";
+          }
+        }
+      }
+    }
+  }
+}
+
 // ---- refusals ----
 
 TEST(Refusals, InlineContentIsRefusedByName) {

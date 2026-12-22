@@ -476,11 +476,11 @@ static void letter_reach(const Para * lp, const Holder * h, size_t first, size_t
       if (glay__inline_vertical_flow(lp->b.flow)) {
         /* Across the column from its pen, its ascent toward the line-over side (glay__inline_over_right()). */
         double pen = run->glyphs[0].pen_x, toward = glay__inline_over_right(lp->b.flow) ? 1 : -1;
-        double a1 = pen + toward * ob->ascent, a2 = pen - toward * ob->descent;
+        double a1 = pen + toward * run->ascent, a2 = pen - toward * run->descent;
         reach_from(lp->b.flow, a1 < a2 ? a1 : a2, a1 < a2 ? a2 : a1, l->baseline, above, below);
       }
       else {
-        double pen = run->glyphs[0].pen_y, up = l->baseline - (pen - ob->ascent), down = pen + ob->descent - l->baseline;
+        double pen = run->glyphs[0].pen_y, up = l->baseline - (pen - run->ascent), down = pen + run->descent - l->baseline;
         *above = up > *above ? up : *above;
         *below = down > *below ? down : *below;
       }

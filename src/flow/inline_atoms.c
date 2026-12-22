@@ -548,6 +548,12 @@ GLAY_Result glay__inline_marker_object(Build * b, size_t span, GLAYINLINE_TextSt
   return GLAY_OK;
 }
 
+void glay__inline_paragraph_made(Build * b, const GLAYINLINE_Paragraph * paragraph) {
+  if (glayinline_paragraph_clamped(paragraph)) {
+    *b->clamped = true;
+  }
+}
+
 GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const GLAYINLINE_InlineObject * ob, const GLAYINLINE_Line * l,
     const GLAYINLINE_LineRun * run, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   GLAY_LogicalSize size = glay_fragment_size_in(at->fragment, b->flow);
@@ -560,7 +566,7 @@ GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const
   atom_box(b, at, &ab);
   /* Its glyph's position along the line is its margin box's left (or top) edge (layout-inline's object is the margin
      box; not the run's, before which a spread ruby base can put room), and the object's top is its pen position less the
-     ascent it was given. In a column the pen is across the column at the point layout-inline
+     ascent it was given, or as much of it as the paragraph's grid holds (glay__inline_paragraph_made()). In a column the pen is across the column at the point layout-inline
      aligned it at, shifts and the box it is in included (GLAYINLINE_PlacedGlyph::pen_x), its ascent toward the line-over
      side (glay__inline_over_right()), and its block position is measured from the line's block-start edge. */
   left = (glay__inline_vertical_flow(b->flow) ? run->glyphs[0].y : run->glyphs[0].x) + ab.left_margin;
@@ -572,13 +578,13 @@ GLAY_Result glay__inline_atom_place(Build * b, const GLAY_InlineAtom * at, const
   right = left + glay_unit_to_px(size.inline_size);
   if (glay__inline_vertical_flow(b->flow)) {
     double pen = run->glyphs[0].pen_x;
-    double lo = glay__inline_over_right(b->flow) ? pen + ob->ascent - ab.height : pen - ob->ascent; /* its margin box's left */
+    double lo = glay__inline_over_right(b->flow) ? pen + run->ascent - ab.height : pen - run->ascent; /* its margin box's left */
     top = gmark_css_flow_block_side(b->flow, false) == GMARK_CSS_SIDE_LEFT ? lo - l->box.x
                                                                            : l->box.x + l->box.width - (lo + ab.height);
     top += ab.top_margin;
   }
   else {
-    top = run->glyphs[0].pen_y - ob->ascent + ab.top_margin - l->box.y;
+    top = run->glyphs[0].pen_y - run->ascent + ab.top_margin - l->box.y;
   }
   /* In an initial letter's own paragraph, its line is where the letter's content is in its fragment (letter_content()). */
   left += b->frag_dx;
@@ -610,7 +616,7 @@ GLAY_Result glay__inline_atom_place_column(Build * b, const GLAY_InlineAtom * at
   margin_left = glay__inline_far_start(b->flow) ? m.end : m.start;
   margin_right = glay__inline_far_start(b->flow) ? m.start : m.end;
   width = glay_unit_to_px(size.inline_size);
-  left = run->glyphs[0].pen_x + ob->ascent - (margin_left + width + margin_right) + margin_left + b->frag_dx;
+  left = run->glyphs[0].pen_x + run->ascent - (margin_left + width + margin_right) + margin_left + b->frag_dx;
   right = left + width;
   top = run->glyphs[0].y + m.before - l->box.y + b->frag_dy;
   if (!glay_unit_from_measure(glay__inline_far_start(b->flow) ? content_px - right : left, &where.inline_offset, b->clamped) ||

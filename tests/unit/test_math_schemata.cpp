@@ -392,13 +392,15 @@ TEST(MathSchemata, SpacesAndPaddingAtTheEndsOfTheRange) {
     const std::string h = huge, all = " width=" + h + " height=" + h + " depth=" + h + " lspace=" + h + " voffset=" + h + " linethickness=" + h;
     const std::string inner = "<mspace" + all + "></mspace>";
     for (const char * name : {"mspace", "mpadded", "mfrac", "msqrt", "mroot"}) {
-      Laid l("<math display=block><" + std::string(name) + " id=a" + all + ">" + (std::strcmp(name, "mspace") == 0 ? "" : inner + inner) + "</" + name + "></math>");
-      ASSERT_NE(l.at("#a"), nullptr);
-      EXPECT_GE(size(l.at("#a"))[0], 0) << name << h;
-      EXPECT_GE(size(l.at("#a"))[1], 0) << name << h;
-      for (const GLAY_MathItem & i : l.items("#a")) {
-        EXPECT_GE(rect(i)[2], 0) << name << h;
-        EXPECT_GE(rect(i)[3], 0) << name << h;
+      for (const char * display : {"", " display=block"}) {
+        Laid l("<math" + std::string(display) + "><" + std::string(name) + " id=a" + all + ">" + (std::strcmp(name, "mspace") == 0 ? "" : inner + inner) + "</" + name + "></math>");
+        ASSERT_NE(l.at("#a"), nullptr);
+        EXPECT_GE(size(l.at("#a"))[0], 0) << name << h;
+        EXPECT_GE(size(l.at("#a"))[1], 0) << name << h;
+        for (const GLAY_MathItem & i : l.items("#a")) {
+          EXPECT_GE(rect(i)[2], 0) << name << h;
+          EXPECT_GE(rect(i)[3], 0) << name << h;
+        }
       }
     }
   }

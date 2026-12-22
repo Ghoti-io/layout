@@ -296,6 +296,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
       glay__inline_holder_release(fh);
       return glay__inline_to_glay(lr, &ie, error);
     }
+    glay__inline_paragraph_made(&p->b, fh->paragraph);
     memset(&fo, 0, sizeof fo);
     fo.boxes = room_box;
     fo.ctx = room;
@@ -369,6 +370,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     if ((lr = glayinline_paragraph_create(h->text, p->b.length, h->spans, p->b.count, &po, a, &plain, &ie)) != GLAYINLINE_OK) {
       return glay__inline_to_glay(lr, &ie, error);
     }
+    glay__inline_paragraph_made(&p->b, plain);
     if ((lr = glayinline_paragraph_layout_boxes(plain, &fo, &plain_layout, &ie)) != GLAYINLINE_OK) {
       glayinline_paragraph_free(plain);
       return glay__inline_to_glay(lr, &ie, error);
