@@ -2045,7 +2045,9 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
     }
     /* On to the next box: the next sibling, or up out of the inline boxes that end here; the run ends at `last`. */
     for (;;) {
-      if (!(glay_box_parent(k) == top && k == last) && (r = note_oofs(b, glay_box_next_sibling(k), cur, error)) != GLAY_OK) {
+      /* (What follows an outside marker is noted: note_oofs() passes over one, and began before it, in collect().) */
+      if (!(glay_box_parent(k) == top && k == last) && !glay__inline_outside_marker(env, k) &&
+          (r = note_oofs(b, glay_box_next_sibling(k), cur, error)) != GLAY_OK) {
         return r;
       }
       if (glay_box_parent(k) == top) {

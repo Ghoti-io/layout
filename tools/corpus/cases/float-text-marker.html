@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-text-marker</title>
+<meta name="spec" content="css2 9.5; css-lists-3 3.5">
+<meta name="assert" content="A float that begins a list item with an outside marker, alone or with text after it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 100px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.L::first-letter { float: left; font-size: 40px; line-height: 1; }
+</style>
+<!-- li decimal letter outside -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1b class="L" style="display:list-item;width:200px;margin-left:30px;list-style-position:outside;list-style-type:decimal">X<i id=c1m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c1n style="height:2px"></div></div></div>
+<!-- li decimal float outside -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2b class="" style="display:list-item;width:200px;margin-left:30px;list-style-position:outside;list-style-type:decimal"><b id=c2f style="float:left;width:40px;height:40px"></b><i id=c2m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c2n style="height:2px"></div></div></div>
+<!-- li decimal outside -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3b class="" style="display:list-item;width:200px;margin-left:30px;list-style-position:outside;list-style-type:decimal"><i id=c3m style="display:inline-block;width:5px;height:5px;"></i>XX</div><div id=c3n style="height:2px"></div></div></div>
