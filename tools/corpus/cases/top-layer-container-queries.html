@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>top-layer-container-queries</title>
+<meta name="spec" content="css-conditional-5 #container-queries; css-position-4 #top-layer">
+<meta name="assert" content="The element ancestors of a modal dialog and of a popover are its query containers, for units and conditions, as both pinned browsers have it.">
+<meta name="top-layer" content="popover p1">
+<meta name="top-layer" content="popover p2">
+<meta name="top-layer" content="popover p3">
+<meta name="top-layer" content="modal m1">
+<meta name="top-layer" content="modal m2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c{container-type:inline-size;width:100px;height:100px;transform:translate(1px)} [popover],dialog{margin:0;border:0;padding:0;inset:auto;max-width:none;max-height:none} dialog{position:fixed;left:0;top:0} .i{width:50cqw;height:10cqh} .f{position:fixed;top:200px;left:0} .q{width:7px;height:7px} @container (width > 50px){.q{height:22px}} @container style(--x:1){.q{width:33px}} @container n (height > 10px){#m2i{margin-left:5px}}
+</style>
+<div id=c class=c><dialog id=m1><div id=m1i class=i></div></dialog><div id=p1 popover=manual><div id=p1i class=i></div></div>
+<div class=d style="container-type:size;container-name:n;width:60px;height:80px"><dialog id=m2><div id=m2i class=i></div></dialog><div id=p2 popover=manual class=i></div></div></div>
+<div style="display:none;container-type:inline-size;width:44px"><div id=p3 popover=manual><div id=p3i class=i></div></div></div>

@@ -220,12 +220,12 @@ TEST(TopLayer, FollowsItsChanges) {
   EXPECT_EQ(s.d.backgrounds(), "p::backdrop p q::backdrop q");
 }
 
-// CSS Conditional 5, 5.1: a container whose box is no ancestor of the element's is not eligible, so `cqw` in a dialog
-// inside a container is the small viewport's, while one outside the top layer is the container's.
-TEST(TopLayer, ContainersAboveATopLayerBoxAreNotItsContainers) {
+// CSS Conditional 5, 5.1 has a container whose box is no ancestor of the element's not eligible; both pinned browsers keep
+// the ancestors of a dialog in the top layer as its containers (design.md).
+TEST(TopLayer, ContainersAboveATopLayerBoxAreItsContainers) {
   Shown s("<div id=c><dialog id=m><div id=in></div></dialog><div id=out></div></div>",
       "#c{container-type:inline-size;width:100px}#in,#out{width:50cqw;height:10px}", {{"m", true}}, {"m", "in", "out"});
-  EXPECT_EQ(s.d.rect("in").w, px(640)); // of the document environment's viewport, 1280 px
+  EXPECT_EQ(s.d.rect("in").w, px(50));
   EXPECT_EQ(s.d.rect("out").w, px(50));
 }
 

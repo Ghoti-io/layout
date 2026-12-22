@@ -47,9 +47,8 @@
  *   element interface answers `top_layer` true, or that are still leaving it, in its order. An element of it originates
  *   a `::backdrop`; no other does (its style is NULL). The caller reports a change of the answer to markup
  *   (gmark_cssom_document_tree_changed()) and to layout (::GLAY_CHANGE_STYLE of the element, whose `overlay` it
- *   moves). With container queries, the adapter answers markup's `box_contains` as the draft has it: the boxes of an
- *   element rendered in the top layer, and its `::backdrop`, are not inside its ancestors' boxes, so no ancestor is a
- *   size container of them.
+ *   moves). Its element's ancestors stay the size containers of such an element and of its `::backdrop`, as both
+ *   pinned browsers have it, though their boxes are not around its own.
  * - **Text versions** are markup's per-node data stamp (gmark_tree_node_data_generation()): a text node's moves
  *   when its own data is set, and on no other change (another node's text, a move, an attribute).
  * - **Counter styles** are gmark_cssom_document_counter_style()'s: the document's `@counter-style` rules over the

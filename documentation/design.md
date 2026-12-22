@@ -681,12 +681,12 @@ policy), and a container interface whose content box and scroll state are
 layout's; conditions that name no element interface take the document's, so
 `selector()` in `@supports` is checked as the document checked it. Markup walks
 the document's tree to find a query container, and needs no element interface
-for it. Its `box_contains` is set only when the caller gives a top layer:
-every box layout generates lies inside the boxes of its element's ancestors
-(an absolutely positioned one too), but for the top layer's, which are beside
-the root's, so no ancestor is a size container of an element rendered there or
-of its `::backdrop` (both pinned browsers keep them containers; the draft does
-not). The adapter keeps markup's report
+for it. It leaves `box_contains` unset: every box layout generates lies inside the
+boxes of its element's ancestors (an absolutely positioned one too), but for the
+top layer's, which are beside the root's. By the draft no ancestor is then a size
+container of an element rendered there or of its `::backdrop`; both pinned
+browsers keep them containers, as web-platform-tests asks, and so does layout. The
+adapter keeps markup's report
 of which styles read a container
 (`gmark_cssom_document_track_container_reads()`), which survives a new compute
 context. It gives the conditions the document had back when it is destroyed.

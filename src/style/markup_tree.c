@@ -63,7 +63,6 @@ struct GLAY_MarkupTree {
   void * implicit_anchor_user;
   GLAY_MarkupImageAlphaFn image_alpha;
   void * image_alpha_user;
-  GMARK_CSS_Property_Id overlay; // the registry's `overlay` (only with a registry)
   GMARK_CSS_Status last_status;
   char * shape_path; // the last url_shape()'s path data, the document's allocator's; NULL none
   // Container queries (only with a registry): the conditions the adapter gave the document and the ones it had
@@ -1153,43 +1152,6 @@ static const GMARK_CSS_Computed_Style * ci_computed_style(void * user, GMARK_CSS
   return a->document_ci.computed_style ? a->document_ci.computed_style(a->document_ci.user, element, pseudo) : NULL;
 }
 
-/* Whether element `n` is rendered in the top layer: in it, with a computed `overlay` of `auto`. */
-static bool rendered_in_top_layer(GLAY_MarkupTree * a, const GMARK_Tree_Node * n) {
-  if (!in_top_layer(a, n)) {
-    return false;
-  }
-  const GMARK_CSS_Computed_Style * style = ci_computed_style(a, gmark_css_markup_handle(n), GMARK_CSS_CONTAINER_NO_PSEUDO);
-  return style && glay__is_keyword(gmark_css_computed_root(style, a->overlay), "auto");
-}
-
-/* Whether the box of `element`, or its `::backdrop`'s (`backdrop`), is inside the box of `container`: not where the
-   element, or an element between it and the container, is rendered in the top layer, whose boxes are beside the
-   root's. An element with no box answers true, as markup asks. */
-static bool ci_box_contains(void * user, GMARK_CSS_Element_Handle container, GMARK_CSS_Container_Pseudo container_pseudo,
-    GMARK_CSS_Element_Handle element, bool of_pseudo, const GMARK_CSS_Selector_List * pseudo) {
-  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
-  bool backdrop = false;
-  (void)container_pseudo;
-  if (of_pseudo && pseudo) {
-    char * text = NULL;
-    size_t length = 0;
-    if (gmark_css_selector_serialize_buffer(pseudo, NULL, &text, &length) == GMARK_CSS_OK && text) {
-      backdrop = length >= 10 && memcmp(text + length - 10, "::backdrop", 10) == 0;
-      gmark_css_selector_buffer_free(NULL, text);
-    }
-  }
-  if (backdrop) {
-    return !in_top_layer(a, (const GMARK_Tree_Node *)element);
-  }
-  for (const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element; n && n != (const GMARK_Tree_Node *)container;
-      n = (const GMARK_Tree_Node *)cb_parent(a, (GLAY_Node)n)) {
-    if (rendered_in_top_layer(a, n)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 static bool ci_content_box(void * user, GMARK_CSS_Element_Handle container, GMARK_CSS_Container_Pseudo pseudo, GMARK_CSS_Container_Metrics * out) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
   // A markup element handle is the node (gmark_css_markup_handle()).
@@ -1225,10 +1187,10 @@ static GLAY_Result install(GLAY_MarkupTree * a, GMARK_CSSOM_Outcome * outcome, G
   mine.scroll_state = ci_scroll_state;
   mine.anchored_fallback = ci_anchored_fallback;
   /* `box_contains` (CSS Conditional 5, 5.1: a container whose box is not an ancestor box of the querying element's is not
-     eligible). Every box layout generates is inside the boxes of its element's ancestors, an absolutely positioned one
-     among them, but for the top layer's (ci_box_contains()); an inline box, which a block inside it splits, is never a
-     size container (content_box answers false); a box that is skipped or not generated answers true. */
-  mine.box_contains = a->top_layer ? ci_box_contains : NULL;
+     eligible) stays unset: every box layout generates is inside the boxes of its element's ancestors, an absolutely
+     positioned one among them, but for the top layer's, whose element ancestors both pinned browsers keep as its
+     containers. */
+  mine.box_contains = NULL;
   GMARK_CSS_Conditions_Options o = a->has_base ? a->base : a->document_options;
   o.container = &mine;
   if (!o.element_interface) {
@@ -1503,7 +1465,6 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   if (a->registry) {
     GMARK_CSS_Status st;
     GLAY_Result r;
-    a->overlay = gmark_css_registry_find_property(a->registry, "overlay", 7);
     a->previous = gmark_cssom_document_conditions_retained(a->document);
     a->document_options = gmark_css_conditions_options_default();
     if (a->previous && (st = gmark_css_conditions_options(a->previous, &a->document_options)) != GMARK_CSS_OK) {
