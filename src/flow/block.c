@@ -740,7 +740,12 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     GLAY_Ratio ratio;
     bool ratio_border = false;
     if (glay__aspect_ratio(props, style, &l->flow, &ratio, &ratio_border)) {
-      GLAY_Unit inl = ratio_border ? l->inline_size : l->content_inline, through;
+      GLAY_Unit inl = l->inline_size, through;
+      if (!ratio_border) {
+        /* The specified size's box: a scrollbar's room is taken out of the content box and not off the ratio. */
+        inl = glay_unit_add(l->content_inline, glay_unit_add(l->gutter.inline_start, l->gutter.inline_end, &l->clamped), &l->clamped);
+        inl = glay_unit_min_of(inl, l->inline_size);
+      }
       bool fitted = definite; /* `contain` with a definite room: its stretch-fit size, in `v` */
       through = glay_unit_mul_div(inl, ratio.h, ratio.w, GLAY_ROUND_ZERO, &l->clamped);
       if (ratio_border) {
@@ -757,8 +762,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       }
       definite = true;
       /* 5.3: its automatic minimum size (a `min-height` of `auto`) is its content's size, capped by its max, unless it
-         is a scroll container (read_overflow(), above). A box with `overflow: clip` is not one, and keeps the floor. */
-      l->ratio_floor = l->ratio_block && min.kind == GLAY_SV_AUTO && !l->ov.scroll;
+         is a scroll container in that axis. A box with `overflow: clip` in it is not one, and keeps the floor. */
+      l->ratio_floor = l->ratio_block && min.kind == GLAY_SV_AUTO && !glay__scroll_overflow(props, style, &l->flow, false);
     }
   }
   if (size.calc && automatic && definite) {

@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-minimum-scroll-axis</title>
+<meta name="spec" content="css-sizing-4 §aspect-ratio-minimum; css-overflow-3 §overflow-properties">
+<meta name="assert" content="The automatic minimum size of a box with a preferred aspect ratio is off where the box is a scroll container in the ratio-dependent axis, not in the other one.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+.o { height: 90px; overflow: hidden; } .n { width: 80px; height: 80px; }
+</style>
+<body id="body">
+<div class=o><div id=r0 style="overflow-x:hidden;overflow-y:hidden;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r1 style="overflow-x:hidden;overflow-y:hidden;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r2 style="overflow-x:hidden;overflow-y:hidden;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r3 style="overflow-x:hidden;overflow-y:hidden;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r4 style="overflow-x:hidden;overflow-y:visible;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r5 style="overflow-x:hidden;overflow-y:visible;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r6 style="overflow-x:hidden;overflow-y:visible;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r7 style="overflow-x:hidden;overflow-y:visible;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r8 style="overflow-x:hidden;overflow-y:clip;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r9 style="overflow-x:hidden;overflow-y:clip;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r10 style="overflow-x:hidden;overflow-y:clip;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r11 style="overflow-x:hidden;overflow-y:clip;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r12 style="overflow-x:visible;overflow-y:hidden;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r13 style="overflow-x:visible;overflow-y:hidden;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r14 style="overflow-x:visible;overflow-y:hidden;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r15 style="overflow-x:visible;overflow-y:hidden;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r16 style="overflow-x:visible;overflow-y:visible;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r17 style="overflow-x:visible;overflow-y:visible;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r18 style="overflow-x:visible;overflow-y:visible;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r19 style="overflow-x:visible;overflow-y:visible;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r20 style="overflow-x:visible;overflow-y:clip;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r21 style="overflow-x:visible;overflow-y:clip;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r22 style="overflow-x:visible;overflow-y:clip;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r23 style="overflow-x:visible;overflow-y:clip;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r24 style="overflow-x:clip;overflow-y:hidden;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r25 style="overflow-x:clip;overflow-y:hidden;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r26 style="overflow-x:clip;overflow-y:hidden;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r27 style="overflow-x:clip;overflow-y:hidden;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r28 style="overflow-x:clip;overflow-y:visible;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r29 style="overflow-x:clip;overflow-y:visible;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r30 style="overflow-x:clip;overflow-y:visible;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r31 style="overflow-x:clip;overflow-y:visible;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r32 style="overflow-x:clip;overflow-y:clip;width:50px;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r33 style="overflow-x:clip;overflow-y:clip;height:50px;display:inline-block;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r34 style="overflow-x:clip;overflow-y:clip;height:50px;width:max-content;aspect-ratio:1/1"><div class=n></div></div></div>
+<div class=o><div id=r35 style="overflow-x:clip;overflow-y:clip;width:50px;writing-mode:vertical-rl;aspect-ratio:1/1"><div class=n></div></div></div>

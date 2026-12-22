@@ -33,6 +33,7 @@
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_registry.h>
 
+#include "flex.h"
 #include "flow_internal.h"
 #include "align.h"
 
@@ -1509,11 +1510,17 @@ static GLAY_Result ratio_transfer(const GLAY_FlowProps * props, const GLAY_Box *
   return GLAY_OK;
 }
 
+/* Whether the box is a scroll container in its own inline axis. */
+static bool scrolls_inline(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  return glay__scroll_overflow(props, style, &flow, true);
+}
+
 /* The limits of the inline axis with what the ratio adds to them, for a preferred size that is not definite: an automatic or
    content-based one. CSS Sizing 4, 5.4: the transferred minimum is "capped by any definite preferred or maximum size in the
    destination axis", and the transferred maximum "floored by any definite preferred or minimum size in the destination axis
    as well as by the transferred minimum". 5.3: where the size came through the ratio (`through`), the automatic minimum size
-   of a box that is not a scroll container is "its min-content size capped by its maximum size", the max size property's and
+   of a box that is not a scroll container in that axis is "its min-content size capped by its maximum size", the max size property's and
    not the transferred one. */
 static void ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_SizeValue sv[3], const Transfer * t, bool through, Limit lim[3]) {
@@ -1534,7 +1541,7 @@ static void ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS
     lim[1].value = lim[1].has ? glay_unit_max_of(lim[1].value, v) : v;
     lim[1].has = true;
   }
-  if (through && sv[1].kind == GLAY_SV_AUTO && !sv[1].calc && !glay__overflow_scrolls(props, style)) {
+  if (through && sv[1].kind == GLAY_SV_AUTO && !sv[1].calc && !scrolls_inline(props, style)) {
     const GLAY_Intrinsic * s = sizes_of(x);
     if (s) {
       GLAY_Unit v = own_max.has ? glay_unit_min_of(s->min_content, own_max.value) : s->min_content;

@@ -70,6 +70,41 @@ static int32_t gcd32(int32_t a, int32_t b) {
   return a;
 }
 
+/* The simplest ratio of two 31-bit integers that is `x` (at least 1) to a relative 2^-42, which is past what a `<number>` of the
+   few digits an author writes says: the convergents of its continued fraction. False where none of them is that near. */
+static bool simplest(double x, int64_t * num, int64_t * den) {
+  int64_t p0 = 1, q0 = 0, p1, q1;
+  double rest = x, whole = (double)(int64_t)x;
+  p1 = (int64_t)whole;
+  q1 = 1;
+  for (int i = 0; i < 48; i++) {
+    double err = (double)p1 - x * (double)q1, term;
+    int64_t t, p, q;
+    if ((err < 0 ? -err : err) <= x * (double)q1 / 4398046511104.0) {
+      *num = p1;
+      *den = q1;
+      return true;
+    }
+    rest = 1.0 / (rest - whole);
+    if (!(rest < 2147483648.0)) {
+      return false;
+    }
+    whole = (double)(int64_t)rest;
+    term = whole;
+    t = (int64_t)term;
+    p = t * p1 + p0;
+    q = t * q1 + q0;
+    if (p > INT32_MAX || q > INT32_MAX) {
+      return false;
+    }
+    p0 = p1;
+    q0 = q1;
+    p1 = p;
+    q1 = q;
+  }
+  return false;
+}
+
 bool glay__ratio_from(double w, double h, GLAY_Ratio * out) {
   double scale = 65536.0, big;
   int64_t a, b;
@@ -78,6 +113,16 @@ bool glay__ratio_from(double w, double h, GLAY_Ratio * out) {
     return false;
   }
   big = w > h ? w : h;
+  {
+    /* Exactly what was written, 1.6 as 8 / 5: a size through the ratio is then no unit short. */
+    const double x = w > h ? w / h : h / w;
+    int64_t n, d;
+    if (x < 2147483648.0 && simplest(x, &n, &d)) {
+      out->w = (int32_t)(w > h ? n : d);
+      out->h = (int32_t)(w > h ? d : n);
+      return true;
+    }
+  }
   /* Fewer fraction bits for a side too large for 1/65536: the larger side then keeps 31 bits. */
   while (scale > 1.0 && big * scale > 2147483647.0) {
     scale /= 2.0;

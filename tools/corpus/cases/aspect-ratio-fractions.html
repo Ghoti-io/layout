@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-fractions</title>
+<meta name="spec" content="css-sizing-4 §aspect-ratio">
+<meta name="assert" content="A preferred aspect ratio of fractional numbers is their exact quotient.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+body { height: 3000px; overflow: clip; }
+</style>
+<body id="body">
+<div id=r0 style="width:100px;aspect-ratio:0.00025 / 0.0001"></div>
+<div id=r1 style="width:100px;aspect-ratio:1.6"></div>
+<div id=r2 style="width:100px;aspect-ratio:0.1 / 0.3"></div>
+<div id=r3 style="width:100px;aspect-ratio:2.39"></div>
+<div id=r4 style="width:100px;aspect-ratio:1.77777"></div>
+<div id=r5 style="width:100px;aspect-ratio:3.14159265"></div>
+<div id=r6 style="width:100px;aspect-ratio:1000000 / 3"></div>
+<div id=r7 style="width:320px;aspect-ratio:0.00025 / 0.0001"></div>
+<div id=r8 style="width:320px;aspect-ratio:1.6"></div>
+<div id=r9 style="width:320px;aspect-ratio:0.1 / 0.3"></div>
+<div id=r10 style="width:320px;aspect-ratio:2.39"></div>
+<div id=r11 style="width:320px;aspect-ratio:1.77777"></div>
+<div id=r12 style="width:320px;aspect-ratio:3.14159265"></div>
+<div id=r13 style="width:320px;aspect-ratio:1000000 / 3"></div>
+<div id=r14 style="height:100px;width:max-content;aspect-ratio:0.00025 / 0.0001"></div>
+<div id=r15 style="height:100px;width:max-content;aspect-ratio:1.6"></div>
+<div id=r16 style="height:100px;width:max-content;aspect-ratio:0.1 / 0.3"></div>
+<div id=r17 style="height:100px;width:max-content;aspect-ratio:2.39"></div>
+<div id=r18 style="height:100px;width:max-content;aspect-ratio:1.77777"></div>
+<div id=r19 style="height:100px;width:max-content;aspect-ratio:3.14159265"></div>
+<div id=r20 style="height:100px;width:max-content;aspect-ratio:0.000001 / 1"></div>
