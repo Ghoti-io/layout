@@ -581,35 +581,33 @@ const char * const kFloatSheet =
     ".rt{direction:rtl} .re{position:relative;top:7px} .ab{position:absolute;width:9px;height:9px} .n{display:none}"
     ".mt{margin-trim:block} .fx{display:flex}";
 
-const char * const kFloatClasses[] = {"l w h", "l w h", "r w hh", "r ww h", "s w hs", "l ww", "cl", "cr", "cb", "w", "h", "hh",
+const std::vector<const char *> kFloatClasses = {"l w h", "l w h", "r w hh", "r ww h", "s w hs", "l ww", "cl", "cr", "cb", "w", "h", "hh",
     "hs", "m1", "m2", "m3", "m4", "m5", "p", "q", "mh", "fr", "ov", "vr", "rt", "re", "ab", "n", "mt", "fx", ""};
 
 } // namespace
 
 namespace {
 
-// Changes of the classes of the thirteen elements e0 to e12 of `body`, and where `words` is not NULL of the text that some of
+// Changes of the classes of the thirteen elements e0 to e12 of `body`, to those of `classes`, and where `words` is not NULL of the text that some of
 // them begin with: each layout is that of a new context, and at least `least_hits` boxes came from the cache.
-void FloatsEqualScratch(const char * body, const std::string & sheet, const char * const * words, size_t word_count, size_t least_hits,
-    const std::vector<const char *> & more_classes = {}) {
+void ClassesEqualScratch(const char * body, const std::string & sheet, const std::vector<const char *> & classes, const char * const * words,
+    size_t word_count, size_t least_hits, bool quirks = false, int sequences = 50) {
   std::mt19937 rng(20261221);
-  size_t compared = 0, hits = 0, floats = 0;
-  std::vector<const char *> list(std::begin(kFloatClasses), std::end(kFloatClasses));
-  list.insert(list.end(), more_classes.begin(), more_classes.end());
-  const size_t classes = list.size();
-  for (int seq = 0; seq < 50; seq++) {
-    Page live(body, sheet), shadow(body, sheet);
-    Context inc(live, false);
+  size_t compared = 0, hits = 0, first = 0;
+  const GLAY_DocumentMode mode = quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS;
+  for (int seq = 0; seq < sequences; seq++) {
+    Page live(body, sheet, quirks), shadow(body, sheet, quirks);
+    Context inc(live, false, mode);
     const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
     GLAY_Environment env = viewport(800, 600, 1);
     std::string said;
     for (int step = 0; step < 24; step++) {
       const char * sel = kIds[rng() % 13];
-      std::string cls = list[rng() % classes];
+      std::string cls = classes[rng() % classes.size()];
       for (unsigned more = rng() % 3; more > 0; more--) {
-        cls += std::string(" ") + list[rng() % classes];
+        cls += std::string(" ") + classes[rng() % classes.size()];
       }
-      floats += cls[0] == 'l' || cls[0] == 'r';
+      first += cls.rfind(classes[0], 0) == 0;
       said += std::string(sel) + "=" + cls + "; ";
       for (const Page * p : {&live, &shadow}) {
         ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "class", cls.data(), cls.size()), GMARK_TREE_OK);
@@ -633,7 +631,7 @@ void FloatsEqualScratch(const char * body, const std::string & sheet, const char
       inc.refused.features.clear();
       std::vector<double> got = flatten(inc.c, env, names);
       hits += glay_context_stats(inc.c).cache_hits > before;
-      Context scratch(shadow, false);
+      Context scratch(shadow, false, mode);
       std::vector<double> want = flatten(scratch.c, env, shadow_names);
       ASSERT_FALSE(want.empty()) << said;
       ASSERT_EQ(got, want) << "sequence " << seq << " step " << step << ": " << said;
@@ -644,9 +642,9 @@ void FloatsEqualScratch(const char * body, const std::string & sheet, const char
       compared++;
     }
   }
-  EXPECT_EQ(compared, 1200u);
+  EXPECT_EQ(compared, 24u * sequences);
   EXPECT_GT(hits, least_hits) << "the cache answered too rarely for the comparison to measure it";
-  EXPECT_GT(floats, 150u);
+  EXPECT_GT(first, 10u);
 }
 
 } // namespace
@@ -654,7 +652,7 @@ void FloatsEqualScratch(const char * body, const std::string & sheet, const char
 // Floats, clear and clearance (CSS 2 9.5): what a float reaches is laid out again when it changes, and nothing is kept
 // that it reaches.
 TEST(Incremental, EqualsScratchOverFloatsAndClear) {
-  FloatsEqualScratch(kFloatBody, kFloatSheet, nullptr, 0, 400);
+  ClassesEqualScratch(kFloatBody, kFloatSheet, kFloatClasses, nullptr, 0, 400);
 }
 
 // The same with text round the floats, in it and after it.
@@ -664,7 +662,30 @@ TEST(Incremental, EqualsScratchOverFloatsInText) {
       "<div id=e3>X<div id=e4>XXX XX <i id=e5>X</i>XX XXX<b id=e6>XX</b> X</div>XX XX</div>"
       "<div id=e7>XXXX <span id=e8>XX <i id=e9>X</i> XX</span></div><i id=e10>XX</i><div id=e11>XXX XX XXX XXX</div>XX<p id=e12>X</p>";
   const char * const words[] = {"X", "XXX XX XXXX XX ", "XXXXXXXXXXXXXXXXXXXXXXXX ", " ", "XX XX XX XX XX XX XX XX XX XX "};
-  FloatsEqualScratch(body, std::string("html{font:10px/10px Ahem}") + kFloatSheet, words, sizeof words / sizeof words[0], 50);
+  ClassesEqualScratch(body, std::string("html{font:10px/10px Ahem}") + kFloatSheet, kFloatClasses, words, sizeof words / sizeof words[0], 50);
+}
+
+// Tables and their parts: any of them, or a caption, or a box that holds a table or is beside one, takes other sizes, borders,
+// a place among floats or items, or another part's display, in standard and in quirks mode.
+TEST(Incremental, EqualsScratchOverTablesAndTheirParts) {
+  const char * body =
+      "<div id=e0><table id=e1><caption id=e2>XX XXX</caption><col><col id=e3><tr id=e4><td id=e5>XX XXXX<td id=e6>X XX<td>X"
+      "<tbody id=e7><tr><td id=e8 colspan=2>XXX X<td rowspan=2>X<tr id=e9><td>XX<td><div id=e10>X XX</div></table><div id=e11>XX XX XX</div>"
+      "</div><div id=e12>XX</div>";
+  const char * sheet =
+      "html{font:10px/10px Ahem} body{width:300px;height:200px} table{font:inherit;border-spacing:1px} .bc{border-collapse:collapse}"
+      ".w{width:60px} .ww{width:180px} .wp{width:40%} .h{height:35px} .hp{height:50%} .b{border:3px solid} .bb{border:7px double}"
+      ".p{padding:4px} .pp{padding:5%} .vc{visibility:collapse} .n{display:none} .cb{caption-side:bottom} .fx{table-layout:fixed;width:120px}"
+      ".va{vertical-align:middle} .vb{vertical-align:baseline} .l{float:left} .it{display:inline-table} .fl{display:flex;height:90px}"
+      ".fc{display:flex;flex-direction:column} .gd{display:grid;grid-template-columns:80px 1fr} .ce{display:table-cell} .ro{display:table-row}"
+      ".hg{display:table-header-group} .ab{position:absolute;right:5px} .re{position:relative;top:3px} .vr{writing-mode:vertical-rl}"
+      ".rt{direction:rtl} .mw{min-width:70px} .xh{max-height:20px} .m{margin:4px auto} .bl{display:block} .sp{border-spacing:6px 3px}";
+  const std::vector<const char *> classes = {"b", "bb", "bc", "bc b", "w", "ww", "wp", "h", "hp", "p", "pp", "vc", "n", "cb", "fx", "va",
+      "vb", "l", "it", "fl", "fc", "gd", "ce", "ro", "hg", "ab", "re", "vr", "rt", "mw", "xh", "m", "bl", "sp", ""};
+  const char * const words[] = {"X", "XXX XX XXXX XX ", "XXXXXXXXXXXXXX ", " ", "XX XX XX XX XX "};
+  for (bool quirks : {false, true}) {
+    ClassesEqualScratch(body, sheet, classes, words, sizeof words / sizeof words[0], 50, quirks, 15);
+  }
 }
 
 // What else floats and what else holds floats: floated first letters, initial letters taller than their paragraphs, floats in a ruby
@@ -679,8 +700,9 @@ TEST(Incremental, EqualsScratchOverTheOtherUsersOfFloats) {
       ".i3::first-letter{initial-letter:3} .i1::first-letter{initial-letter:3 1} .fl::first-letter{float:left;font-size:25px}"
       " .fr2::first-letter{float:right;margin:3px} .lc{line-clamp:2} .lw{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}"
       " .rb{display:ruby} .ra{display:ruby-text} .ind{text-indent:7px;text-align:right} .ct{contain:layout} .nw{white-space:nowrap}";
-  FloatsEqualScratch(body, sheet, words, sizeof words / sizeof words[0], 50,
-      {"i3", "i3", "i3", "i1", "fl", "fl", "fr2", "lc", "lc", "lw", "rb", "ra", "ind", "ind i3", "ct", "nw", "l w h", "r w hh", "l w hs"});
+  std::vector<const char *> classes = kFloatClasses;
+  classes.insert(classes.end(), {"i3", "i3", "i3", "i1", "fl", "fl", "fr2", "lc", "lc", "lw", "rb", "ra", "ind", "ind i3", "ct", "nw", "l w h", "r w hh", "l w hs"});
+  ClassesEqualScratch(body, sheet, classes, words, sizeof words / sizeof words[0], 50);
 }
 
 int main(int argc, char ** argv) {
