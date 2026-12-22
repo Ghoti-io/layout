@@ -47,7 +47,7 @@
 /* What a box is painted as. */
 typedef enum Unit {
   UNIT_NONE,      /* part of the unit round it */
-  UNIT_ATOMIC,    /* a non-positioned atomic inline: painted as one, where it is in its line */
+  UNIT_ATOMIC,    /* a non-positioned atomic inline: painted as one, where it is in its line; or a float, among its unit's floats */
   UNIT_CONTAINER, /* positioned, `z-index: auto`: painted as one, among its context's positioned boxes */
   UNIT_CONTEXT    /* a stacking context */
 } Unit;
@@ -74,6 +74,7 @@ typedef struct BoxInfo {
   size_t ord_next;  /* an item's successor in that order, NONE for the last */
   bool ordered;     /* it is a flex item with an `ord_next` */
   bool item;        /* it is a flex item that is not positioned */
+  bool floats;      /* it is a float */
 } BoxInfo;
 
 typedef struct PFrag {
@@ -92,7 +93,7 @@ typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
-  uint8_t phase;  /* GLAY_PaintPhase: ROOT, BLOCKS or CONTENT */
+  uint8_t phase;  /* GLAY_PaintPhase: ROOT, BLOCKS, FLOATS or CONTENT */
   uint8_t kind;   /* EntryKind */
   size_t carrier; /* the fragment that orders it: a line, or the fragment itself */
   bool after;     /* it comes after everything else its carrier orders */
@@ -344,6 +345,9 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
      (CSS Flexbox 1, 4.3). */
   b->item = !root_element && glay_box_parent(box) && glay__box_flex_container(glay_box_parent(box)) && !glay__box_top(box) && !glay__box_legend(box) &&
       (!style || glay__box_position(env->props, box) == GLAY_POSITION_STATIC);
+  /* "For each of its descendants that is a non-positioned float, in tree order: paint a stacking container" (CSS Positioned Layout 4,
+     "Painting order"): a float is painted as one, between the block-level boxes and the lines of what is round it. */
+  b->floats = !root_element && glay__box_floats(box);
   /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's.) */
   if (b->styled && glay__box_table(box)->part != GLAY_TABLE_BOX_GRID) {
     const GLAY_FlowProps * p = env->props;
@@ -369,11 +373,11 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     else if (positioned) {
       b->unit = UNIT_CONTAINER;
     }
-    else if (b->item || (glay__inline_atomic(env->inl, box) && !b->replaced)) {
+    else if (b->item || b->floats || (glay__inline_atomic(env->inl, box) && !b->replaced)) {
       b->unit = UNIT_ATOMIC;
     }
   }
-  else if (b->item) {
+  else if (b->item || b->floats) {
     b->unit = UNIT_ATOMIC;
   }
   else if (root_element) {
@@ -938,12 +942,15 @@ static bool box_entries(Make * m, size_t i) {
   size_t host = above != NONE ? m->boxes[above].owner : b->owner;
   bool in_line = parent->line;
   /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
-  if (b->unit != UNIT_NONE && (!in_line || glay__inline_atomic(m->env->inl, b->box))) {
+  if (b->unit != UNIT_NONE && (!in_line || b->floats || glay__inline_atomic(m->env->inl, b->box))) {
     if (!under_entries(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
       return false;
     }
     if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
       return false;
+    }
+    if (b->unit == UNIT_ATOMIC && b->floats) {
+      return entry(m, host, GLAY_PAINT_PHASE_FLOATS, ENTRY_UNIT, i, self, i, self, f->node, f->x, f->y, f->width, f->height);
     }
     if (b->unit == UNIT_ATOMIC && (in_line || b->item) &&
         !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, f->parent, self, i, self, f->node, f->x, f->y, f->width,
@@ -1294,7 +1301,7 @@ static bool walk_context(Make * m, size_t unit) {
         }
         f->stage = 3;
         break;
-      case 3: /* lines and replaced content */
+      case 3: /* floats, then lines and replaced content */
         if (f->entry < items) {
           const Entry * e = &m->entries[f->entry++];
           if (e->kind == ENTRY_UNIT) {

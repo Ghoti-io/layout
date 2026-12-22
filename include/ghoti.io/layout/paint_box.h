@@ -53,8 +53,8 @@ extern "C" {
  * @param fragment A box's own fragment (not a line's, which has no box); NULL is refused.
  * @param out Receives four lengths; untouched on false.
  * @return Whether the fragment recorded a padding: false for NULL, for a line, and for a fragment of a mode that sets
- *         none. Such a box has no padding in what layout used, which a painter reads as its computed padding when that
- *         is not a percentage, and otherwise refuses.
+ *         none, which is of a box padding does not apply to (a table's row, column or group of them). Its padding is zero,
+ *         whatever its style says.
  */
 GLAY_API bool glay_fragment_padding(const GLAY_Fragment * fragment, GLAY_Unit out[4]);
 

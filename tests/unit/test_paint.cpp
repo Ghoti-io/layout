@@ -673,3 +673,49 @@ TEST(Paint, FlexItemsArePaintedAsOne) {
   ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"a", "b", "c", "d"}));
   EXPECT_EQ(out.words(), "(a bg-a text-a a) (b bg-b text-b b) (d bg-d text-d d) [c bg-c text-c c]");
 }
+
+// css-position-4, "Painting order": after the block-level boxes and before the lines, each float that is not positioned, in tree order, as
+// if it made a stacking context; what in it does make one, or is positioned, is its context's.
+TEST(Paint, FloatsArePaintedBetweenBlocksAndLines) {
+  const std::string sheet = "#a,#b{float:left;width:10px;height:10px}#pos{position:relative}";
+  EXPECT_EQ(paint("<div id=t>X</div><div id=a><div id=in>Y</div></div><div id=u>Z<div id=b><div id=pos>W</div></div></div>", sheet,
+                {"t", "a", "in", "u", "b", "pos"}),
+      "bg-t bg-u (a bg-a bg-in text-in a) (b bg-b b) text-t text-u (pos bg-pos text-pos pos)");
+  // One inside another is painted with it, and one in an inline block or a positioned box with that.
+  EXPECT_EQ(paint("<div id=a>X<div id=b>Y</div></div>", sheet, {"a", "b"}), "(a bg-a (b bg-b text-b b) text-a a)");
+  EXPECT_EQ(paint("<div id=t>X<span id=s>Y<span id=b></span></span></div>", sheet + "#s{position:relative}", {"t", "s", "b"}),
+      "bg-t text-t (s (b bg-b b) bg-s text-s s)");
+  EXPECT_EQ(paint("<div id=t>X<span id=s>Y<span id=b></span></span></div>", sheet + "#s{display:inline-block;width:40px}", {"t", "s", "b"}),
+      "bg-t text-t (s bg-s (b bg-b b) text-s s)");
+}
+
+// A float that is positioned, or makes a stacking context, is painted where that puts it, once.
+TEST(Paint, APositionedFloatIsNotPaintedAmongTheFloats) {
+  const std::string body = "<div id=a></div><div id=t>X</div>", sheet = "#a{float:left;width:10px;height:10px;";
+  EXPECT_EQ(paint(body, sheet + "position:relative}", {"a", "t"}), "bg-t text-t (a bg-a a)");
+  EXPECT_EQ(paint(body, sheet + "opacity:.5}", {"a", "t"}), "bg-t text-t [a bg-a a]");
+  EXPECT_EQ(paint(body, sheet + "position:relative;z-index:-1}", {"a", "t"}), "[a bg-a a] bg-t text-t");
+}
+
+// A replaced element, a flex container and a box restyled on a first line float as any other.
+TEST(Paint, EveryKindOfFloatIsPaintedAsOne) {
+  const std::string sheet = "#a{float:left;width:10px;height:10px}";
+  EXPECT_EQ(paint("<div id=t>X</div><img id=a>", sheet, {"a", "t"}), "bg-t (a bg-a content-a a) text-t");
+  EXPECT_EQ(paint("<div id=t>X</div><div id=a><div id=c>Y</div></div>", sheet + "#a{display:flex}", {"a", "t", "c"}),
+      "bg-t (a bg-a (c bg-c text-c c) a) text-t");
+  EXPECT_EQ(paint("<div id=t><div id=a>Y</div>X</div>", sheet + "#t::first-line{color:red}", {"a", "t"}),
+      "bg-t (a bg-a text-a a) text-t");
+}
+
+TEST(Paint, AFloatNamesItsStep) {
+  Page p("<div id=a></div>", std::string(kBase) + "#a{float:left;width:10px;height:20px;margin:3px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a"}));
+  const GLAY_PaintItem * begin = d.first("a", GLAY_PAINT_CONTAINER_BEGIN), * bg = d.first("a", GLAY_PAINT_DECORATIONS);
+  ASSERT_TRUE(begin && bg);
+  EXPECT_EQ(begin->phase, GLAY_PAINT_PHASE_FLOATS);
+  EXPECT_EQ(bg->phase, GLAY_PAINT_PHASE_ROOT);
+  EXPECT_EQ(glay_unit_to_px(begin->rect.x), 3);
+  EXPECT_EQ(glay_unit_to_px(begin->rect.width), 10);
+}

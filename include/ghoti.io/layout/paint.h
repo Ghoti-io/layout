@@ -49,7 +49,7 @@ typedef enum GLAY_PaintKind {
   GLAY_PAINT_CONTEXT_END, ///< It ends.
   /**
    * A box that is painted as if it made a stacking context, though it makes none (a positioned box with `z-index:
-   * auto`, an inline block): its own content, together. Its positioned descendants and the stacking contexts in it are
+   * auto`, an inline block, a float): its own content, together. Its positioned descendants and the stacking contexts in it are
    * not inside the pair; they are its parent context's.
    */
   GLAY_PAINT_CONTAINER_BEGIN,
@@ -125,7 +125,7 @@ typedef enum GLAY_PaintPhase {
   GLAY_PAINT_PHASE_ROOT = 1,   ///< The context's own box: its background and borders.
   GLAY_PAINT_PHASE_NEGATIVE,   ///< Stacking contexts with a negative `z-index`.
   GLAY_PAINT_PHASE_BLOCKS,     ///< In-flow, non-positioned block-level descendants' backgrounds and borders.
-  GLAY_PAINT_PHASE_FLOATS,     ///< Floats (none are laid out yet).
+  GLAY_PAINT_PHASE_FLOATS,     ///< Floats that are not positioned and make no stacking context, each painted as one.
   GLAY_PAINT_PHASE_CONTENT,    ///< In-flow content: line boxes and replaced elements.
   GLAY_PAINT_PHASE_POSITIONED, ///< Positioned boxes with `z-index: auto` or 0, and other contexts at that level.
   GLAY_PAINT_PHASE_POSITIVE,   ///< Stacking contexts with a positive `z-index`.

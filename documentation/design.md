@@ -553,7 +553,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Effects: shadows, opacity, filters and backdrop filters, masks, clip paths, blending and isolation, transforms and 3D rendering contexts, `dynamic-range-limit` | 5b | |
 | Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | drawn between flex and grid items (6); between columns with multi-column (7.PT3) |
 | Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
-| Floats' painting phase, floats in `background-clip: text` | 7.PT1 |
+| Floats' painting phase, floats in `background-clip: text` | 7.PT1 | built: the phase is the paint list's (§12, "Paint order") |
 | Fragments of one box: `box-decoration-break`, clips and effects, the `::first-line` background | 7.PT3 |
 | Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | layout resolves the conflicts |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
@@ -5126,11 +5126,13 @@ last layout and its boxes' styles, as a list that painting draws from the start
 and hit testing walks from the end. It holds, nested between a begin and an end
 item, each *stacking context* and each box that is painted as one without
 being one (a positioned box with `z-index: auto`, whose positioned descendants
-belong to the context round it, and an atomic inline). Within a context the
+belong to the context round it, an atomic inline, and a float). Within a context the
 order is the specification's: the canvas, for the root; the context's own
 background and border; its contexts of negative `z-index`, by `z-index` then
 tree order; the backgrounds and borders of its in-flow block-level boxes, in
-tree order; its floats (none until floats are built); its lines and replaced
+tree order; its floats that are not positioned and make no context, in tree
+order, each painted as one and at its place in the box it is painted with (an
+inline block, a positioned box, another float); its lines and replaced
 content, in tree order, each line's inline boxes and text in their order, a ruby
 annotation's text (`GLAY_PAINT_ANNOTATION`) at its own box's place, so over its base
 and under the text after it, or in its box's own group where that has one;
