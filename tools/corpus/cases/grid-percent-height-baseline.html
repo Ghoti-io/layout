@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-percent-height-baseline</title>
+<meta name="spec" content="css-grid-2 #column-align">
+<meta name="assert" content="an item whose height is a percentage of a content-sized row is aligned by its baseline where the grid's height is definite, as both browsers have it">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:80px"><div id="a1" style="height:50%">X</div><div id="a2" style="font-size:40px">X</div><div id="a3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="b" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;"><div id="b1" style="height:50%">X</div><div id="b2" style="font-size:40px">X</div><div id="b3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="c" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:80px;grid-template-rows:auto"><div id="c1" style="height:50%">X</div><div id="c2" style="font-size:40px">X</div><div id="c3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="d" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:80px;grid-template-rows:1fr"><div id="d1" style="height:50%">X</div><div id="d2" style="font-size:40px">X</div><div id="d3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="e" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;min-height:80px"><div id="e1" style="height:50%">X</div><div id="e2" style="font-size:40px">X</div><div id="e3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="f" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:80px;grid-template-rows:min-content;align-content:start"><div id="f1" style="height:50%">X</div><div id="f2" style="font-size:40px">X</div><div id="f3" style="height:50%;align-self:last baseline">X</div></div>
+<div id="g"><div id="g1" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:100%"><div id="g2" style="height:50%">X</div><div id="g3" style="font-size:40px">X</div><div id="g4" style="height:50%;align-self:last baseline">X</div></div></div>
+<div id="h" style="height:90px"><div id="h1" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:100%"><div id="h2" style="height:50%">X</div><div id="h3" style="font-size:40px">X</div><div id="h4" style="height:50%;align-self:last baseline">X</div></div></div>
+<div id="i" style="height:90px;display:flex"><div id="i1" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;"><div id="i2" style="height:50%">X</div><div id="i3" style="font-size:40px">X</div><div id="i4" style="height:50%;align-self:last baseline">X</div></div></div>
+<div id="j" class="g" style="grid-template-columns:repeat(3,40px);align-items:baseline;height:80px"><div id="j1" style="max-height:50%;height:30px">X</div><div id="j2" style="font-size:40px">X</div><div id="j3" style="height:50%;align-content:baseline;align-self:start">X</div></div>

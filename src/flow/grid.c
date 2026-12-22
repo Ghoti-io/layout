@@ -1246,6 +1246,9 @@ static void read_content_align(GLAY_Grid * g, const GLAY_GridInput * in, const G
   const GMARK_CSS_Property_Id ids[2] = {in->props->justify_content, in->props->align_content};
   for (int x = 0; x < 2; x++) {
     g->content_align[x] = glay__align_read(gmark_css_computed_root(style, ids[x]));
+    if (g->content_align[x].kind == GLAY_AK_LAST_BASELINE) {
+      g->content_align[x].kind = GLAY_AK_START; /* (`safe end` by the text; not so in either pinned browser) */
+    }
   }
   g->left[0] = in->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1; /* the line-left side */
   g->left[1] = gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_HORIZONTAL
@@ -1415,7 +1418,7 @@ static GLAY_Result baseline_cycles(GLAY_Grid * g, GLAY_ModeStep * step, const GL
       it->shares = 0;
     }
     else {
-      it->baseline = false; /* its own alignment, or its content's */
+      /* (nor would the item itself be aligned by its baseline, by the text; both pinned browsers align it) */
       it->content_share = 0;
     }
   }
@@ -2267,6 +2270,10 @@ static GLAY_Unit align_item(const GLAY_Grid * g, const GLAY_GridInput * in, Grid
     if (b) {
       it->margin[start + 1] = glay_unit_from_raw(free - first, in->clamped);
     }
+    return glay_unit_zero();
+  }
+  if (a || b) {
+    /* (by the text its self-alignment applies then; both pinned browsers put it at the start) */
     return glay_unit_zero();
   }
   return glay_unit_from_raw(align_shift(g, x, &it->self[x], it->self_flipped[x], free), in->clamped);

@@ -5306,8 +5306,7 @@ that row in grid order with a baseline (both pinned browsers synthesize the
 first baseline from the first item even where a later item of its row has one;
 the text is followed).
 
-**Two places the text is not followed**, because every browser does otherwise
-and tests hold them to it:
+**Five places the text is not followed**, because every browser does otherwise:
 
 * Flexible rows of an automatic height are sized as CSS Grid 2, 12.7 says, which
   gives the height, and then once more with that height as the available space.
@@ -5318,6 +5317,15 @@ and tests hold them to it:
   stretch one in an axis where it has no natural size and no ratio, so that an
   `<svg>` with no dimensions would fill its area; it keeps its default 300px by
   150px.
+* An item with an `auto` margin that is larger than its area in that axis lies at
+  the area's start. By the text (`#auto-margins`) the margins are zero and its
+  self-alignment applies.
+* `align-content: last baseline` on a grid container leaves the tracks at the
+  start. Its fallback alignment is `safe end`.
+* An item whose block size is a percentage of a row sized from its items is aligned
+  by its baseline. By the text (`#column-align`) it takes no part and has its
+  fallback alignment, which holds here for the same item in a column, and for
+  baseline alignment of its content.
 
 In how items that span several tracks size them (12.5) the text is followed where
 browsers have not caught up: under a max-content constraint `auto` minimums are
@@ -5335,17 +5343,14 @@ row and both browsers overflow; there the text is followed.
 tracks in the content box, a distributing value's share truncated to a unit per
 gutter, and only `normal` and `stretch` stretch `auto` tracks. `justify-self`,
 `align-self` and the container's `*-items` place each item in its area; `auto`
-margins take positive free space first, and on an item that overflows are zero,
-its self-alignment then applying. An item that is not stretched is sized to its
+margins take positive free space first, and an item that overflows with one lies
+at the start. An item that is not stretched is sized to its
 content (`fit-content`), and is measured for that wherever it lies. A replaced
 item is sized as a block-level box unless explicitly stretched.
 
 Baseline alignment is per row: items aligned on their first baseline share their
 first row's, those on their last their last row's, and what aligning adds to an
-item is part of what it asks of the rows. An item whose block size is a
-percentage of a row sized from its items takes no part and has its fallback
-alignment, as `#column-align` says (both pinned browsers align it where the
-container's height is definite). Items that share a column under `justify-self: baseline`
+item is part of what it asks of the rows. Items that share a column under `justify-self: baseline`
 align synthesized baselines, and the column is sized to hold the shifts: the
 line-left edge in a horizontal container, the center in a vertical one, and
 under sideways text the edge at the inline end (in `sideways-lr` Firefox takes

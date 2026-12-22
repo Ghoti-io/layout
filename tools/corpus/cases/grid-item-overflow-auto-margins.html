@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-item-overflow-auto-margins</title>
+<meta name="spec" content="css-grid-2 #auto-margins">
+<meta name="assert" content="an item wider or taller than its area with auto margins lies at the area's start, whatever its self-alignment, as both browsers have it">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(4,50px);column-gap:40px"><div id="a1" style="width:70px;height:20px;margin:0 auto;justify-self:center">X</div><div id="a2" style="width:70px;height:20px;margin-left:auto;justify-self:end">X</div><div id="a3" style="width:70px;height:20px;margin-right:auto;justify-self:end">X</div><div id="a4" style="width:70px;height:20px;margin:0 auto;justify-self:right">X</div><div id="a5" style="width:70px;height:20px;margin:0 auto;direction:rtl;justify-self:self-start">X</div><div id="a6" style="width:70px;height:20px;margin:0 3px 0 auto;justify-self:end">X</div><div id="a7" style="width:70px;height:20px;margin:0 auto;justify-self:unsafe center">X</div><div id="a8" style="width:70px;height:20px;margin:auto 0;justify-self:center">X</div></div>
+<div id="b" class="g" style="grid-template-columns:repeat(4,50px);column-gap:40px;direction:rtl"><div id="b1" style="width:70px;height:20px;margin:0 auto;justify-self:center">X</div><div id="b2" style="width:70px;height:20px;margin-left:auto;justify-self:end">X</div><div id="b3" style="width:70px;height:20px;margin-right:auto;justify-self:end">X</div><div id="b4" style="width:70px;height:20px;margin:0 auto;direction:ltr;justify-self:self-start">X</div></div>
+<div id="c" class="g" style="grid-template:20px/repeat(6,30px);height:40px"><div id="c1" style="width:20px;height:30px;margin:auto 0;align-self:center">X</div><div id="c2" style="width:20px;height:30px;margin-top:auto;align-self:end">X</div><div id="c3" style="width:20px;height:30px;margin-bottom:auto;align-self:end">X</div><div id="c4" style="width:20px;height:30px;margin:auto 0;align-self:last baseline">X</div><div id="c5" style="width:20px;height:30px;margin:0 auto;align-self:center">X</div><div id="c6" style="width:20px;height:30px;margin:auto 0 5px;align-self:end">X</div></div>

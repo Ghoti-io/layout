@@ -631,6 +631,28 @@ TEST(Grid, ContentBaselinesAlongAColumn) {
   EXPECT_EQ(f.at("#j").x, px(35)); // centered, it is in no group
 }
 
+// Three places where the text is not followed, as no browser does (design.md): an overflowing item with an `auto` margin is
+// at its area's start, `align-content: last baseline` leaves the tracks at the start, and an item whose height is a
+// percentage of a content-sized row is aligned by its baseline.
+TEST(Grid, AsBrowsersAlign) {
+  GridPage f("<div class=g style='grid-template-columns:50px 50px;column-gap:40px'><div id=a style='margin:0 auto;width:70px;height:20px;"
+             "justify-self:center'></div><div id=b style='margin-left:auto;width:70px;height:20px;justify-self:end'></div></div>"
+             "<div class=g style='grid-template:20px/20px 20px;height:40px'><div id=c style='margin:auto 0;height:30px;align-self:end'></div>"
+             "<div id=d style='height:30px;align-self:end'></div></div>"
+             "<div id=e class=g style='height:60px;grid-template:20px/30px;align-content:last baseline'><div id=h></div></div>"
+             "<div id=i class=g style='grid-template-columns:40px 40px;align-items:baseline;height:80px'><div id=j style='height:50%'>X</div>"
+             "<div style='font-size:40px'>X</div></div><div id=k class=g style='grid-template-columns:40px 40px;align-items:baseline'>"
+             "<div id=l style='height:50%'>X</div><div style='font-size:40px'>X</div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").x, 0);
+  EXPECT_EQ(f.at("#b").x, px(90));
+  EXPECT_EQ(f.at("#c").y, px(20));
+  EXPECT_EQ(f.at("#d").y, px(10));
+  EXPECT_EQ(f.at("#h").y, f.at("#e").y);
+  EXPECT_EQ(f.at("#j").y - f.at("#i").y, px(16));
+  EXPECT_EQ(f.at("#l").y - f.at("#k").y, px(16));
+}
+
 // A line's number and a span may be calculations, which are integers when layout reads them; a span is at least one.
 TEST(Grid, CalculatedLines) {
   GridPage f("<div class=g style='grid-template-columns:repeat(6,30px);position:relative'><div id=a style='grid-area:calc(1)/calc(1 + 1)'>"
