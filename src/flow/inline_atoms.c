@@ -337,11 +337,10 @@ GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, cons
     advance = 0;
   }
   ob->advance = advance > 0 ? advance : 0;
-  /* A margin box narrower than nothing (negative margins) pulls what follows back: layout-inline's unit is the object's
-     advance and its span's letter spacing together. */
-  if (advance < 0) {
-    ts->letter_spacing += advance;
-  }
+  /* No letter-spacing follows an atomic inline: neither pinned browser adds any, though CSS Text 4, 8.2 takes a run
+     of them as one character (the corpus's atomic-letter-spacing). layout-inline's unit is the object's advance and its span's
+     letter spacing together, so a margin box narrower than nothing (negative margins) pulls what follows back by it. */
+  ts->letter_spacing = advance < 0 ? advance : 0;
   ob->break_before = true; /* CSS Text 3, 5.1: a soft wrap opportunity before and after an atomic inline */
   ob->break_after = true;
   ob->break_transparent = false;

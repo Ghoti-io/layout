@@ -3,7 +3,7 @@ css-styling-animated-display-mtd	refused	a table of MathML (8.12)
 css-styling-attribute-mapping-001	refused	MathML mfrac (8.9); MathML mmultiscripts (8.10); MathML mo (8.8); MathML mover (8.10); MathML mpadded (8.9); MathML mroot (8.9); MathML mspace (8.9); MathML msqrt (8.9); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); a table of MathML (8.12); MathML munder (8.10); MathML munderover (8.10)
 css-styling-default-font-family	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-default-properties-on-semantics-and-maction	neither	Chromium rounds the ink of a token out to whole pixels; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
-css-styling-default-properties-on-the-math-root	neither	letter-spacing beside an atomic inline: layout-inline adds it, as CSS Text 4 has it, and neither browser does; Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
+css-styling-default-properties-on-the-math-root	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-display-2	equal	-
 css-styling-display-contents	refused	MathML mmultiscripts (8.10); a table of MathML (8.12)
 css-styling-displaystyle-1	refused	MathML mo (8.8); a table of MathML (8.12); MathML mfrac (8.9); MathML mroot (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)

@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>atomic-letter-spacing</title>
+<meta name="spec" content="css-text-4 #letter-spacing-property">
+<meta name="assert" content="Letter-spacing follows each letter and no atomic inline: empty or not, first, last, alone or two together, with margins, in a span with its own, in both directions and a column.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+div { letter-spacing: 8px; width: max-content; height: 20px; }
+b { display: inline-block; letter-spacing: 0; font: inherit; vertical-align: top; }
+.w { width: 10px; height: 10px; }
+.m { margin: 0 3px; }
+.n { margin-right: -14px; }
+.f { display: inline-flex; }
+</style>
+<div id="a">X<b id="a1"></b>X</div>
+<div id="b">X<b id="b1" class="w"></b>X</div>
+<div id="c"><b id="c1">X</b>X<b id="c2">X</b></div>
+<div id="d"><b id="d1" class="w"></b></div>
+<div id="e">X<b id="e1" class="w m"></b><b id="e2" class="w f"></b>X</div>
+<div id="f">X <b id="f1" class="w"></b> X</div>
+<div id="g">X<img id="g1" src="/images/png-40x20.png" style="width:10px;height:10px;vertical-align:top">X</div>
+<div id="h">X<span id="h1" style="letter-spacing:30px"><b id="h2" class="w"></b></span>X</div>
+<div id="i">X<b id="i1" class="w n"></b>X<b id="i2" class="w"></b></div>
+<div id="j" style="letter-spacing:-4px">X<b id="j1" class="w"></b>X</div>
+<div id="k" dir="rtl">X<b id="k1" class="w"></b>X<b id="k2"></b></div>
+<div id="l" dir="rtl"><b id="l1" class="w m"></b><b id="l2">X</b>X</div>
+<div id="m" style="width:60px;height:auto">X<b id="m1" class="w"></b> X<b id="m2" class="w"></b></div>
+<div id="n" style="writing-mode:vertical-rl;width:20px;height:max-content">X<b id="n1" class="w"></b>X</div>
