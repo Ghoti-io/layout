@@ -232,7 +232,7 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     fail(error, GLAY_ERR_INVALID, "The fragmentainer's kind, or one around it, is unknown or its size is negative", "fragmentainer");
     return GLAY_ERR_INVALID;
   }
-  if (space->fragmentainer_start > GLAY_FRAGMENTAINER_AFTER_UNFORCED ||
+  if (space->fragmentainer_start > GLAY_FRAGMENTAINER_AFTER_EDGES ||
       (space->fragmentainer_start && space->fragmentainer.kind == GLAY_FRAGMENTATION_NONE)) {
     fail(error, GLAY_ERR_INVALID, "What precedes the box in its fragmentainer is unknown, or it is in none", "fragmentainer_start");
     return GLAY_ERR_INVALID;

@@ -6739,8 +6739,23 @@ it (5.1 of the text), kept as an exact pair: the length done, and the size that
 was measured against. With an unchanged size the pieces add up to it exactly; with
 another, what is left is that fraction of it. End borders and padding are not
 divided: where they have no room and no better break is before them, they go on
-alone. A box that breaks fills the fragmentainer, unless its height ends. Margins that reach an unforced break are cut
-there, and those after one are dropped; those after a forced break are kept.
+alone. A box that breaks fills the fragmentainer, unless its height ends.
+
+**Margins at a break.** Margins that reach an unforced break are cut there, and those
+after one are dropped; those after a forced break are kept. `margin-break` (CSS
+Fragmentation 4, 5.2) changes that for the box it is on: `keep` keeps its start margin
+after any break, and `discard` drops it after a forced one and at the start of the
+context too. Neither pinned browser has it. Only margins that adjoin the break are
+meant: one inside a box with a start border or padding, or with a formatting context of
+its own, is kept though the box starts where the fragmentainer does
+(`GLAY_FRAGMENTAINER_AFTER_EDGES`).
+
+**Slices.** What no break may divide and is taller than its fragmentainer overflows a
+column. On a page it would be lost, so there it is sliced, which 4.4 allows and both
+pinned browsers do: the fragment is whole on each page it reaches, as much higher as was
+shown before, and what follows goes on under its last slice. Margins that end with that
+slice are dropped. A scroll container is such a box in a column and breaks as any block
+does on a page, as in both browsers; one that shows scrollbars there is refused by name.
 
 **Lines** (`inline_break.c`). The token of a box that holds lines says where in
 the paragraph's text they go on: a byte, how many lines came before, how many of

@@ -487,7 +487,7 @@
 {"margin-block-end", "css-logical", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"margin-block-start", "css-logical", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"margin-bottom", "css-box", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
-{"margin-break", "css-break", GLAY_PROPERTY_LAYOUT, "7.B3", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, NULL},
+{"margin-break", "css-break", GLAY_PROPERTY_LAYOUT, "7.B3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"margin-inline", "css-logical", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"margin-inline-end", "css-logical", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"margin-inline-start", "css-logical", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},

@@ -257,7 +257,7 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST; }, "fragmentainer_start"}, // in none
     {[](GLAY_ConstraintSpace * p) {
        p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE;
-       p->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED + 1;
+       p->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES + 1;
      },
         "fragmentainer_start"},
     {[](GLAY_ConstraintSpace * p) { p->fragmentainer_held = {GLAY_SIZE_DEFINITE, U(1)}; }, "fragmentainer_held"}, // in none

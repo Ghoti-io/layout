@@ -206,7 +206,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"footnote-policy", "7.Z5"},
       {"line-grid", "7.Z7"},
       {"line-snap", "7.Z7"},
-      {"margin-break", "7.B3"},
       {"page", "7.P1"},
       {"page-break-after", "7.P1"},
       {"page-break-before", "7.P1"},

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 154 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 297 |
+| implemented | 298 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -495,7 +495,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `margin-block-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-block-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-bottom` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `margin-break` | css-break | layout | 7.B3 | - | refused |  |  |
+| `margin-break` | css-break | layout | 7.B3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `margin-inline` | css-logical | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `margin-inline-end` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `margin-inline-start` | css-logical | layout | 3 | - | implemented (saturate, zero) | yes |  |

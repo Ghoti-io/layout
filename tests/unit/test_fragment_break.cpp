@@ -835,6 +835,68 @@ TEST(FragmentBreak, TheScrollbarsOfABoxThatBreaksAreRefusedByName) {
   EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"the scrollbars of a box that breaks 7.B4"});
 }
 
+// `margin-break` (CSS Fragmentation 4, 5.2) is in neither browser: worked by hand from its text.
+TEST(FragmentBreak, WhichMarginsABreakTruncates) {
+  const Probe rows[] = {
+      {"keep, after an unforced break",
+      R"(<div id=a class=m style="height:90px"></div><div id=b class=m style="height:20px;margin-top:10px;margin-break:keep"></div>)",
+          "a 0:0+90 | b 1:10+20"},
+      {"auto, there",
+      R"(<div id=a class=m style="height:90px"></div><div id=b class=m style="height:20px;margin-top:10px"></div>)",
+          "a 0:0+90 | b 1:0+20"},
+      {"discard, after a forced break",
+      R"(<div id=a class=m style="height:50px"></div><div id=b class=m
+      style="height:20px;margin-top:10px;break-before:column;margin-break:discard"></div>)",
+          "a 0:0+50 | b 1:0+20"},
+      {"auto, there",
+      R"(<div id=a class=m style="height:50px"></div><div id=b class=m style="height:20px;margin-top:10px;break-before:column"></div>)",
+          "a 0:0+50 | b 1:10+20"},
+      {"discard, at the start of the context",
+      R"(<div id=b class=m style="height:20px;margin-top:10px;margin-break:discard"></div>)",
+          "b 0:0+20"},
+      {"auto, there",
+      R"(<div id=b class=m style="height:20px;margin-top:10px"></div>)",
+          "b 0:10+20"},
+      {"of two that collapse, the one that is kept",
+      R"(<div id=a class=m style="height:90px"></div><div id=p style="margin-top:15px"><div id=b class=m
+      style="height:20px;margin-top:10px;margin-break:keep"></div></div>)",
+          "a 0:0+90 | p 1:10+20 | b 1:10+20"},
+      {"and the one that is not discarded",
+      R"(<div id=p style="margin-top:5px"><div id=b class=m style="height:20px;margin-top:10px;margin-break:discard"></div></div>)",
+          "p 0:5+20 | b 0:5+20"},
+      {"keep, in a box that goes on",
+      R"(<div id=p><div id=a class=m style="height:100px"></div><div id=b class=m
+      style="height:20px;margin-top:10px;margin-break:keep"></div></div>)",
+          "p 0:0+100 1:0+30 | a 0:0+100 | b 1:10+20"},
+      {"not inherited",
+      R"(<div id=a class=m style="height:90px"></div><div id=p style="margin-break:keep"><div id=b class=m
+      style="height:20px;margin-top:10px"></div></div>)",
+          "a 0:0+90 | p 1:0+20 | b 1:0+20"},
+      {"a margin in a formatting context root adjoins no break",
+      R"(<div id=a class=m style="height:100px"></div><div id=p style="margin-top:10px;display:flow-root"><div id=b class=m
+      style="height:70px;margin-top:5px"></div></div>)",
+          "a 0:0+100 | p 1:0+75 | b 1:5+70"},
+      {"discard, there",
+      R"(<div id=p style="display:flow-root"><div id=b class=m style="height:20px;margin-top:10px;margin-break:discard"></div></div>)",
+          "p 0:0+30 | b 0:10+20"},
+      {"the same through a box without a margin",
+      R"(<div id=s class=m style="height:80px"></div><div id=a style="border-top:5px solid;min-height:50px"><div id=b><div id=c
+      style="margin-top:10px"><div id=e class=m style="height:20px"></div></div></div></div>)",
+          "s 0:0+80 | a 1:0+55 | b 1:15+20 | c 1:15+20 | e 1:15+20"},
+      {"two of them",
+      R"(<div id=s class=m style="height:80px"></div><div id=a style="border-top:5px solid"><div id=b style="margin-top:10px"><div id=e
+      class=m style="height:20px"></div></div><div id=f class=m style="height:20px;margin-top:10px"></div></div>)",
+          "s 0:0+80 | a 1:0+65 | b 1:15+20 | e 1:15+20 | f 1:45+20"},
+      {"nor does one under a border",
+      R"(<div id=a class=m style="height:70px"></div><div id=p style="border-top:5px solid"><div id=b class=m
+      style="height:40px;margin-top:10px"></div></div>)",
+          "a 0:0+70 | p 1:0+55 | b 1:15+40"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // A break in a parallel flow counts where the flow is, a forced one against no rule, and a point after empty boxes less than one
 // in what follows them. Chromium's boxes.
 TEST(FragmentBreak, WhichBreaksCountForWhom) {

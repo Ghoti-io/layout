@@ -339,6 +339,9 @@ static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
   if (glay__block_break_resumes(l)) {
     l->child_margin_start = glay_unit_zero(); /* its start is behind it */
   }
+  else if (l->brk.on) {
+    glay__block_break_cut(l);
+  }
   glay__block_child_floats(l);
   if (l->floats.stopped) {
     return;

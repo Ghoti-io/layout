@@ -251,6 +251,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   const void * data;
   size_t size;
   b->on = glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
+  b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
   if (b->on && !glay_box_anonymous(l->box)) {
@@ -465,6 +466,54 @@ static bool holds(const GLAY_ConstraintSpace * space, BlockLocal * l) {
 
 /* ---- children ---- */
 
+/* Whether nothing is between the box's own start and the margin of the current child: it collapses with the box's, or the box is
+   the root of the fragmented flow, which has none. */
+static bool start_open(const BlockLocal * l) {
+  return l->independent ? !l->brk.placed && glay_unit_cmp(glay_unit_add(l->border.block_start, l->padding.block_start, NULL), glay_unit_zero()) == 0
+                        : l->leading;
+}
+
+/* What precedes the margin of the current child: a break the box goes on after, or, where the box's own margin is still open to
+   those in it, what precedes the box. */
+static GLAY_FragmentainerStart margin_after(const BlockLocal * l) {
+  const BlockBreak * b = &l->brk;
+  if (b->from) {
+    return b->trims ? GLAY_FRAGMENTAINER_AFTER_UNFORCED : l->placed ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_FORCED;
+  }
+  return start_open(l) && b->start != GLAY_FRAGMENTAINER_AFTER_EDGES ? (GLAY_FragmentainerStart)b->start : GLAY_FRAGMENTAINER_NOT_START;
+}
+
+/* "keep: Margins adjoining a fragmentation break are not truncated. discard: ... are always truncated, including at the start and
+   end of a fragmentation context" (CSS Fragmentation 4, 5.2); `auto` truncates after an unforced break alone. */
+static bool cuts(const BlockLocal * l) {
+  const GLAY_FragmentainerStart start = margin_after(l);
+  const GMARK_CSS_Value * v;
+  if (start == GLAY_FRAGMENTAINER_NOT_START) {
+    return false;
+  }
+  v = glay_box_anonymous(l->child) && !glay__table_wrapper(l->child) ? NULL
+      : gmark_css_computed_root(glay__block_style_of(l->child), l->data->props->margin_break);
+  if (v && glay__is_keyword(v, "discard")) {
+    return true;
+  }
+  return start == GLAY_FRAGMENTAINER_AFTER_UNFORCED && !(v && glay__is_keyword(v, "keep"));
+}
+
+void glay__block_break_cut(BlockLocal * l) {
+  if (!l->brk.from && l->leading && !l->independent && (glay_unit_cmp(l->child_margin_start, glay_unit_zero()) != 0 ||
+      glay_unit_cmp(l->child_margin_end, glay_unit_zero()) != 0)) {
+    l->brk.reads_start = true;
+  }
+  if (cuts(l)) {
+    l->child_margin_start = glay_unit_zero();
+  }
+}
+
+bool glay__block_break_cuts_all(const BlockLocal * l) {
+  /* A child told what precedes it cuts the margins in it itself, each by its own `margin-break`. */
+  return l->brk.on && margin_after(l) == GLAY_FRAGMENTAINER_AFTER_UNFORCED && (l->brk.placed || !breaks(l, l->child)) && cuts(l);
+}
+
 const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l) {
   const BlockBreak * b = &l->brk;
   const GLAY_BreakToken * t = b->from && b->at < glay_break_token_child_count(b->from) ? glay_break_token_child(b->from, b->at) : NULL;
@@ -496,9 +545,12 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
       /* What the child cannot break before, this box can, unless it is at the very start itself: nothing would be gained. */
       const GLAY_Unit at = l->independent || l->floats.settled ? glay__block_starts_at(l, &l->strut) : cs->bfc_offset.block_offset;
       cs->fragmentainer_start = space->fragmentainer_start;
-      if (glay_unit_cmp(glay_unit_add(at, b->origin, &l->clamped), glay_unit_zero()) <= 0 && !cs->fragmentainer_start) {
-        cs->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST;
+      if (cs->fragmentainer_start ? !start_open(l) : glay_unit_cmp(glay_unit_add(at, b->origin, &l->clamped), glay_unit_zero()) <= 0) {
+        cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
       }
+    }
+    if (cs->fragmentainer_start && !glay__block_shares_context(l->child)) {
+      cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES; /* its own margin is this box's to cut */
     }
     if (!b->placed) {
       cs->fragmentainer_held = held(space, l);
@@ -648,6 +700,12 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   const GLAY_BreakPoint * at = space->stop_at;
   const bool told = at && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == b->index;
   absorb_room(l, res, kind == BREAKS, glay_unit_add(l->floats.ask.at, high, &l->clamped));
+  if (glay_layout_result_outputs(res)->collapsed_through && cuts(l)) {
+    l->child_margin_end = glay_unit_zero(); /* it collapses with the one before it, which adjoins the break */
+  }
+  if (!b->from && !b->placed && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_FRAGMENTAINER_START)) {
+    b->reads_start = true; /* the child is told what this box is */
+  }
   if (!told && (kind == BREAKS ? !(t && glay_break_token_before(t)) : glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0)) {
     child_breaks(space, l, res, kind == BREAKS, high);
     return GLAY_OK;
@@ -1072,6 +1130,9 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     GLAY_Unit needed = l->independent ? b->needed : glay_unit_add(b->needed, out->start_margin_strut.positive, &l->clamped);
     if (glay_unit_cmp(needed, glay_unit_sub(space->fragmentainer.block_size, space->fragmentainer.block_offset, NULL)) <= 0) {
       glay_deps_room(deps, needed);
+      if (b->reads_start) {
+        glay_deps_exact(deps, GLAY_FIELD_FRAGMENTAINER_START, glay_unit_zero());
+      }
       return GLAY_OK;
     }
   }

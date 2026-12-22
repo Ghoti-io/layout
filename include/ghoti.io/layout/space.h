@@ -179,7 +179,9 @@ typedef enum GLAY_FragmentainerStart {
   GLAY_FRAGMENTAINER_NOT_START = 0,  ///< Content precedes the box, or it is in no fragmentainer.
   GLAY_FRAGMENTAINER_FIRST,          ///< Nothing precedes it, in the first fragmentainer of its context.
   GLAY_FRAGMENTAINER_AFTER_FORCED,   ///< Nothing precedes it, after a forced break.
-  GLAY_FRAGMENTAINER_AFTER_UNFORCED  ///< Nothing precedes it, after an unforced break.
+  GLAY_FRAGMENTAINER_AFTER_UNFORCED, ///< Nothing precedes it, after an unforced break.
+  GLAY_FRAGMENTAINER_AFTER_EDGES     ///< It starts where the fragmentainer does, but what is in it adjoins no break: it establishes a
+                                     ///< formatting context, or is in a box that does, or that has start edges.
 } GLAY_FragmentainerStart;
 
 /** @brief Where a box is to break when it is laid out again to end at a better break (break.h). */

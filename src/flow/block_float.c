@@ -218,7 +218,7 @@ bool glay__block_tail_trims(BlockLocal * l) {
 }
 
 bool glay__block_child_trimmed(const BlockLocal * l) {
-  return (l->trim_start && !l->placed) || l->floats.trimming || l->brk.trims;
+  return (l->trim_start && !l->placed) || l->floats.trimming || glay__block_break_cuts_all(l);
 }
 
 void glay__block_child_floats(BlockLocal * l) {

@@ -148,6 +148,7 @@ list-style-type	not-a-length	not-a-length
 margin-block-end	saturate	zero
 margin-block-start	saturate	zero
 margin-bottom	saturate	zero
+margin-break	not-a-length	not-a-length
 margin-inline-end	saturate	zero
 margin-inline-start	saturate	zero
 margin-left	saturate	zero

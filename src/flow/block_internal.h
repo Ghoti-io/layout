@@ -169,6 +169,8 @@ typedef struct BlockBreak {
   GLAY_Unit origin;             /* where in the fragmentainer the block offset 0 of its formatting context lies */
   GLAY_Unit end;                /* where in that context the fragmentainer ends */
   bool trims;                   /* it goes on after an unforced break: margins are truncated until something is placed */
+  uint8_t start;                /* the space's `fragmentainer_start` */
+  bool reads_start;             /* and whether what precedes the box decided a margin in it */
   bool placed;                  /* a child of its own flow is placed in this fragment, so that a break may follow it */
   const GLAY_Box * before;      /* the in-flow child before the current one, in whatever fragment */
   const GLAY_Box * looked;      /* the child whose forced breaks were read */
@@ -848,6 +850,10 @@ void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Ask for the child, told of the fragmentainer: to go on, where it has begun. */
 void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l);
+/** Drop the block-start margin of l->child, which is to be asked for, where it adjoins a break that truncates it. */
+void glay__block_break_cut(BlockLocal * l);
+/** Whether the margins that collapse with it, of what is in the child, are to be dropped with it: the child was not told. */
+bool glay__block_break_cuts_all(const BlockLocal * l);
 /** The box goes on: `pos` is where the child it begins with, l->child, stands. */
 void glay__block_break_at(BlockLocal * l);
 /** The token l->child goes on from, or NULL where it begins. */
