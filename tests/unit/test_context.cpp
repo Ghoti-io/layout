@@ -1385,8 +1385,6 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
       {"display:table-column-group", "display: table-column-group (7.T3)"},
       {"display:table-column", "display: table-column (7.T3)"},
       {"display:table-caption", "display: table-caption (7.T3)"},
-      {"display:run-in flex", "display: a multi-keyword value (6)"},
-      {"display:run-in grid", "display: a multi-keyword value (6)"},
       {"display:run-in table", "display: a multi-keyword value (7.T3)"},
   };
   for (const Case & k : cases) {

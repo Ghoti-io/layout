@@ -803,8 +803,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       (glay__is_keyword(&v->children[0], "inline") || glay__is_keyword(&v->children[0], "run-in"))) {
     /* An inline-level outer display with a flow inside, and perhaps `list-item`: `inline flow list-item` (an inline box
        that is a list item, whose marker is inside, CSS Lists 3, 3.5), `inline flow-root list-item`, `run-in flow-root`,
-       `run-in flow list-item` and `run-in flow-root list-item`. `flow` may be left out beside `list-item`. */
-    bool root = false, item = false, other = false, inner = false;
+       `run-in flow list-item` and `run-in flow-root list-item`. `flow` may be left out beside `list-item`. A run-in flex or
+       grid container (`run-in flex`, `run-in grid`) is an atomic inline as `inline-flex` and `inline-grid` are, and goes
+       where any run-in does. */
+    bool root = false, item = false, other = false, inner = false, flex = false, grid = false;
     for (size_t i = 1; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
       if (glay__is_keyword(c, "flow") && !inner) {
@@ -813,6 +815,10 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       else if (glay__is_keyword(c, "flow-root") && !inner) {
         inner = true;
         root = true;
+      }
+      else if ((glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid")) && v->child_count == 2) {
+        root = flex = true;
+        grid = glay__is_keyword(c, "grid");
       }
       else if (glay__is_keyword(c, "list-item") && !item) {
         item = true;
@@ -824,6 +830,8 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     if (!other) {
       out->kind = root ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_INLINE;
       out->list_item = item;
+      out->flex = flex;
+      out->grid = grid;
       out->run_in = glay__is_keyword(&v->children[0], "run-in");
       return GLAY_OK;
     }
@@ -855,10 +863,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   if (v->kind == GMARK_CSS_VAL_LIST) {
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
-      if (glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid")) {
-        out->step = "6";
-      }
-      else if (glay__is_keyword(c, "grid-lanes")) {
+      if (glay__is_keyword(c, "grid-lanes")) {
         out->step = "out";
         out->feature = "display: grid-lanes (grid lanes are not implemented)";
       }

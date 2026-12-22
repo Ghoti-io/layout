@@ -855,6 +855,33 @@ TEST(RunIn, OtherwiseInline) {
   }
 }
 
+// `run-in flex` and `run-in grid`: the outer display is run-in, so the container goes into the block after it as an atomic
+// inline, and its children are items, flex ones side by side and grid ones in their columns.
+TEST(RunIn, AFlexOrGridContainer) {
+  const char * displays[] = {"run-in flex", "run-in grid;grid-template-columns:30px 50px"};
+  for (int i = 0; i < 2; i++) {
+    std::string body = std::string("<span id=r style='display:") + displays[i] +
+                       "'><i id=j>A</i><i id=k>B</i></span><div id=b><span id=s>C</span></div>";
+    MPage p(body.c_str());
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#r")), R(0, 0, i ? 80 : 40, 20));
+    EXPECT_EQ(l.at(p.el("#j")), R(0, 0, i ? 30 : 20, 20));
+    EXPECT_EQ(l.at(p.el("#k")), R(i ? 30 : 20, 0, i ? 50 : 20, 20));
+    EXPECT_EQ(l.at(p.el("#s")), R(i ? 80 : 40, 0, 20, 20));
+    EXPECT_EQ(l.at(p.el("#b")), R(0, 0, 1280, 20));
+  }
+  // With no block after it, it is an atomic inline where it is.
+  MPage p("<span id=q>C</span><span id=r style='display:run-in flex'><i id=j>A</i></span>");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+  EXPECT_EQ(l.at(p.el("#r")), R(20, 0, 20, 20));
+}
+
 // A run-in inlinifies its contents (CSS Display 3, 5), and an inline box inlinified inlinifies its own in-flow children in
 // turn (2.7), as markup computes: a block inside it, directly, in an inline box or in a `display: contents` element, is an
 // inline-block, and the run-in runs in. (Before markup computed it, such a run-in was refused: an inline box broken

@@ -476,7 +476,7 @@ by hand, in the same way.
 | Cyclic percentage: `fit-content()` with a percentage inside a measure | 3 | `fit-content`, `min-content` or `max-content` for a preferred, min or max size (CSS Sizing 4); built (3.5) |
 | Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
-| Baseline alignment: inline-block (3), flex and grid (6), table (7.T3); first and last baseline sets | 3, 6, 7.T3 | |
+| Baseline alignment: inline-block (3), flex and grid (6), table (7.T3); first and last baseline sets | 3, 6, 7.T3 | inline-block built (3.4), flex and grid built (§14) |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | built (3.9f): each box and atomic inline by its baseline set, from layout-inline's reading of its face (§12) |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line; the boxes and styles that decorate a run, and their segments, are the text accessor's (5.1, §12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
@@ -487,8 +487,8 @@ by hand, in the same way.
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts (7.T5), fragmented positioned boxes (7.B4), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
-| CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13); a grid's tracks with grid (6) |
-| Flex, grid and subgrid | 6 | |
+| CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
+| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; breaking a container across fragments waits on fragmentation (7.B5, 7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
@@ -2802,7 +2802,8 @@ formatting context to hold the marker's line. Where the browsers differ the
 corpus rules for Firefox (`marker-tall-outside`).
 
 **Run-in boxes** (step 3.3c; CSS Display 3 §5). An element whose outer
-display is `run-in` is an inline box (`run-in flow-root`, an atomic inline).
+display is `run-in` is an inline box (`run-in flow-root`, an atomic inline; so are
+`run-in flex` and `run-in grid`, whose insides are a flex and a grid container).
 Box generation follows the section's text: a run-in sequence (run-ins, with
 the white space between them that collapses) followed in its block container
 by a block box that establishes no formatting context of its own (past white

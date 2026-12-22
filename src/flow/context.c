@@ -3853,8 +3853,21 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
    contents`. */
 static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
-  GLAY_Result r = GLAY_OK;
+  GMARK_CSS_Computed_Style * own = NULL;
+  uint64_t version = 0;
+  GLAY_DisplayRead self;
+  GLAY_Result r;
   *out = false;
+  if ((r = t->style(t->user, n, GLAY_PSEUDO_NONE, &own, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  if (own) {
+    r = glay__read_display(&c->props, own, &self, error);
+    gmark_css_computed_free(own);
+    if (r != GLAY_OK || self.kind != GLAY_DISPLAY_INLINE) {
+      return r; /* an atomic run-in (`run-in flow-root`, `run-in flex`, `run-in grid`) holds blocks and items of its own */
+    }
+  }
   /* The subtree in order, walked by the tree's own links and not by a call, so that any depth of inline boxes takes no
      more of the C stack (design.md §1). */
   GLAY_Node k = t->first_child(t->user, n);
