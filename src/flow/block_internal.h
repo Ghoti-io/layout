@@ -142,6 +142,37 @@ typedef struct BlockFloats {
   size_t count, at;
 } BlockFloats;
 
+/** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
+    min-height and its max-height, content boxes in raw units: how much is laid out, and the size that is a part of. */
+typedef struct BlockBreakData {
+  int32_t done[3], of[3];
+  uint32_t past_first; /* BlockLocal::past_first */
+} BlockBreakData;
+
+/** What a block box knows of the fragmentainer it is in (fragment_break.c; design.md section 16). */
+typedef struct BlockBreak {
+  bool on;                      /* it is in one: nothing else here is read where it is not */
+  const GLAY_BreakToken * from; /* where it goes on; the step's. NULL: it begins */
+  size_t at;                    /* the next of that token's children to go on with */
+  BlockBreakData was;           /* the token's */
+  GLAY_Unit whole[3];           /* the height, min-height and max-height whole, of which the box's own then hold the rest */
+  GLAY_Unit origin;             /* where in the fragmentainer the block offset 0 of its formatting context lies */
+  GLAY_Unit end;                /* where in that context the fragmentainer ends */
+  bool trims;                   /* it goes on after an unforced break: margins are truncated until something is placed */
+  bool placed;                  /* a child of its own flow is placed in this fragment, so that a break may follow it */
+  const GLAY_Box * before;      /* the in-flow child before the current one, in whatever fragment */
+  const GLAY_Box * looked;      /* the child whose forced breaks were read */
+  bool stopped;                 /* its flow goes on in the next fragmentainer, from `next` */
+  bool push;                    /* the box does not begin here */
+  bool exact;                   /* its answer depends on the fragmentainer exactly; else on `needed` being left */
+  GLAY_Unit needed;
+  GLAY_Unit content;            /* how far its content reaches with the last margin, from its content edge */
+  GLAY_BreakToken * next;
+  GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
+  size_t beside_count, beside_cap;
+  GLAY_BreakToken * token;      /* the box's */
+} BlockBreak;
+
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
 enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11 };
 
@@ -268,6 +299,7 @@ typedef struct BlockLocal {
   struct GLAY_MathKid * kids;
   GLAY_MathMetrics math_content;
   BlockFloats floats;
+  BlockBreak brk;
   /* While a block container is measured: the widths of the floats on each line-relative side since the last box that holds
      none beside it, and whether there is any float to sum (block_measure.c). */
   GLAY_Unit float_sum[2];
@@ -656,7 +688,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
 GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, bool through, GLAY_Error * error);
 
 /** Place the child whose answer this is (§8.3.1). */
-GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
 
 /** The space a replaced child or float of this box is sized in, whatever its own writing mode. */
 GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l);
@@ -672,6 +704,8 @@ void glay__block_floats_free(const GLAY_Allocator * a, BlockLocal * l);
     join its own: its start is settled. False, with `floats.stopped`, where the box goes no further: only its start was
     asked for, or its floats were placed for another. */
 bool glay__block_settle(BlockLocal * l, const GLAY_MarginStrut * inside);
+/** Where the box starts in its context, were `inside` the margins of its content that join its own. */
+GLAY_Unit glay__block_starts_at(BlockLocal * l, const GLAY_MarginStrut * inside);
 
 /** A float was placed as if the box started at `at` in the context. */
 void glay__block_estimate(BlockLocal * l, GLAY_Unit at);
@@ -751,6 +785,34 @@ GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content);
 
 /** What the box answers of floats, and what of `space` that read; its other outputs are known. */
 void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
+
+/* ---- fragment_break.c ---- */
+
+/** Whether the box may go on after a break, on ::GLAY_OP_RESUME; a mode's content that is not built is refused. */
+GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
+/** Read the token the box goes on from: its start edges are behind it, and of its sizes the rest is left. */
+GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Read where the fragmentainer ends, the box's start known as far as it is (glay__block_floats_begin()). */
+void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l);
+void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);
+/** Before a child is asked for: whether a forced break comes before it. The box may be `floats.stopped` after it. */
+GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Ask for the child, told of the fragmentainer: to go on, where it has begun. */
+void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l);
+/** The token l->child goes on from, or NULL where it begins. */
+const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l);
+/** The child answered, and where it starts is settled: whether it is placed, or the break comes before it. */
+GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
+/** The child was placed, or not: `*moved` where l->child is set to what comes next, and not its next sibling. */
+GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error);
+/** The content's block size in this fragment, that `content` is where nothing broke. */
+GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
+/** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */
+GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit * block_size, GLAY_Error * error);
+/** What the answer read of the fragmentainer; `start` is what it says of its start margins. */
+void glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, const GLAY_MarginStrut * start, GLAY_Dependencies * deps);
+/** An out-of-flow box or a float in a fragmentainer, which is not laid out across the breaks yet. */
+GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
 
 /* ---- block_measure.c ---- */
 

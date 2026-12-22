@@ -2,23 +2,34 @@
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 ::first-letter: float	7.F5
 a float beside an initial letter	7.F5
+a float in a fragmentainer	7.B4
 a float in a line clamp	7.F5
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a frameset inside a ruby box	7.F5
+a positioned box in a fragmentainer	7.B4
+a size of the content's of a box that breaks	7.B4
 a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
+align-content of a box that breaks	7.B4
 block-step-insert in a table or a formula	7.Z9
+block-step-size in a fragmentainer	7.Z9
 block-step-size on a rendered legend	7.Z9
+box-decoration-break: clone on fragments	7.B4
 clear of page floats	7.Z4
 continue: discard	7.R1
 float on a box inside a ruby box	7.F5
 float: a page float	7.Z4
 float: footnote	7.Z5
-fragmentation of a block box	7.B1
+fragmentation of a fieldset	7.B4
+fragmentation of a flex container	7.B5
+fragmentation of a grid container	7.B6
+fragmentation of a line-clamp container	7.B4
 fragmentation of a replaced element	7.B3
+fragmentation of a table	7.B7
+fragmentation of lines	7.B2
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1

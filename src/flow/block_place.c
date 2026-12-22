@@ -301,10 +301,18 @@ static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
     glay_step_layout(step, l->child, &l->child_space);
     return;
   }
-  glay__block_child_floats(l);
-  if (!l->floats.stopped) {
-    glay_step_layout(step, l->child, &l->child_space);
+  if (glay__block_break_resumes(l)) {
+    l->child_margin_start = glay_unit_zero(); /* its start is behind it */
   }
+  glay__block_child_floats(l);
+  if (l->floats.stopped) {
+    return;
+  }
+  if (l->brk.on) {
+    glay__block_break_ask(step, l);
+    return;
+  }
+  glay_step_layout(step, l->child, &l->child_space);
 }
 
 /* Where the root `width` wide goes between the floats and the margins it has: as in a containing block with that room, by its
@@ -968,7 +976,7 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (!l->leading) {
       at = glay_unit_add(glay_unit_add(at, l->pos, &l->clamped), glay_margin_strut_sum(&l->strut), &l->clamped);
     }
-    if ((r = oof_note(l, b, at, error)) != GLAY_OK) {
+    if ((l->brk.on && (r = glay__block_break_refuse(l, b, error)) != GLAY_OK) || (r = oof_note(l, b, at, error)) != GLAY_OK) {
       return r;
     }
     if (kind == GLAY_OOF_WAS_INLINE && l->data->inl) {
@@ -1333,6 +1341,11 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
     return GLAY_OK;
   }
+  if (l->brk.from) {
+    size_t n = glay_break_token_child_count(l->brk.from);
+    l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
+    return GLAY_OK;
+  }
   if (data->flex) {
     l->child = NULL; /* its items are flex.c's (flex_content()) */
     return GLAY_OK;
@@ -1689,7 +1702,7 @@ static bool narrower(const BlockLocal * l, const GLAY_Fragment * f) {
          glay_unit_cmp(glay_fragment_size_in(f, &l->flow).inline_size, l->child_space.fixed_inline.value) < 0;
 }
 
-GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   GLAY_Unit content_start = glay__block_content_block_start(l);
@@ -1730,6 +1743,9 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
   }
+  if (l->brk.on && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
+    return r;
+  }
   before = l->strut; /* (none, where the child has clearance) */
   glay__block_absorb(l, glay_layout_result_deps(res));
   if (grid && (r = glay__table_wrap_keep(l, glay_layout_result_deps(res), error)) != GLAY_OK) {
@@ -1766,6 +1782,9 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   }
   else if (l->floats.ask.cleared) {
     at.block_offset = l->floats.ask.at;
+  }
+  else if (o->collapsed_through && glay__block_break_resumes(l)) {
+    at.block_offset = glay_unit_add(content_start, l->pos, &l->clamped); /* its start margins are behind it */
   }
   else {
     at.block_offset = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&before),

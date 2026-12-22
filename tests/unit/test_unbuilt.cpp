@@ -168,10 +168,8 @@ TEST(Unbuilt, MathMLIsRead) {
   }
 }
 
-TEST(Unbuilt, ABoxResumedAfterABreakIsRefused) {
+TEST(Unbuilt, AReplacedBoxResumedAfterABreakIsRefused) {
   GLAY_Error e{};
-  EXPECT_EQ(glay__block_resume(nullptr, nullptr, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_EQ(said(e), "fragmentation of a block box: Slice 7.B1 builds this");
   EXPECT_EQ(glay__monolith_resume(nullptr, &e), GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(said(e), "fragmentation of a replaced element: Slice 7.B3 builds this");
 }

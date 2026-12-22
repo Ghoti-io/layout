@@ -37,8 +37,19 @@
 extern "C" {
 #endif
 
-/** Resume a block box after a break: the block mode's answer to ::GLAY_OP_RESUME. */
-GLAY_Result glay__block_resume(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
+/**
+ * Make `space` that of the root of a fragmented flow in fragmentainer `index` of its context (counted from 0), which
+ * goes on from `from` (NULL in the first): the box starts where the fragmentainer does, with no float before it. One
+ * less than 1px high counts as 1px (CSS Fragmentation 3, 4.4: "UAs must assume a minimum fragmentainer block size of 1px").
+ * `enclosing` is as in ::GLAY_Fragmentainer.
+ *
+ * @return ::GLAY_OK, or ::GLAY_ERR_LIMIT past `max_fragmentainers`.
+ */
+GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_FragmentationKind kind, GLAY_Unit block_size,
+    uint8_t enclosing, uint64_t index, const GLAY_BreakToken * from, const GLAY_Limits * limits, GLAY_Error * error);
+
+/** What `break-before` (`after` false) or `break-after` of `style` asks for. */
+GLAY_BreakWish glay__break_wish(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool after);
 
 /** The same of a monolithic box (CSS Fragmentation 3, 4.1), which has content past a break only where it was sliced. */
 GLAY_Result glay__monolith_resume(GLAY_ModeStep * step, GLAY_Error * error);

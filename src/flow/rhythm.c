@@ -177,6 +177,10 @@ GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error) {
   if ((r = glay__rhythm_read(l->data->props, l->child, &rhythm, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  if (rhythm.step && l->brk.on) {
+    /* A break among the boxes moves what a step counts from, and the margins that round one are cut at it. */
+    return glay__block_refusal_add(l->allocator, l, l->child, "block-step-size in a fragmentainer", "7.Z9", error);
+  }
   l->rhythm.on = l->rhythm.probing = rhythm.step && rhythm.insert == GLAY_STEP_MARGIN;
   return GLAY_OK;
 }

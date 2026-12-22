@@ -194,7 +194,7 @@ a record its tokens share. Resuming continues in a new fragmentainer of any
 size; pages, columns and regions are fragmentation contexts of the same
 contract, not special cases. Two tokens that `glay_break_token_equal()` finds
 equal resume alike, which is how a relayout finds the fragmentainer after which
-nothing changed. No mode of this version breaks a box yet.
+nothing changed. Block boxes break so far (§16).
 
 The **break contract** (`break.h`) is what a box tells its parent beside its
 fragment and token: what the point before and after it asks for, its own values
@@ -6443,8 +6443,54 @@ What a mode is told of its fragmentainer is in the constraint space (§3), and h
 a box broke is in its token and its result (§5). A box is laid out up to the
 break and resumed after it from the token; nothing is laid out whole and cut
 afterwards, which would give a wrong answer as soon as two fragmentainers differ
-in size. The parts every mode shares are in `fragment_break.c`. No mode breaks
-yet, and one asked to resume refuses.
+in size. The parts every mode shares are in `fragment_break.c`, and so is the
+block box's. Block containers of block-level boxes break. Every other content
+stays whole and is refused by name where it would cross a break, until it is
+built (§9): lines, floats and positioned boxes, fieldsets, flex and grid
+containers, tables. No entry of the library makes a fragmentainer yet.
+
+**Who breaks.** A box that does not begin in a fragmentainer answers with a token
+that has `before` and an empty fragment. Its parent breaks before it if a sibling
+precedes it there, since that is a possible break point (CSS Fragmentation 3,
+4.1), and otherwise answers the same itself, so that the break moves out to the
+best place without any box being laid out twice. A box with nothing before it in
+the fragmentainer cannot move. It then breaks inside, after its start edges, and
+a monolithic child that finds an empty fragmentainer overflows it. Every
+fragmentainer thus makes progress, start edges placed being progress too.
+
+**Held boxes.** A box whose own block size ends in the fragmentainer (a `height`,
+a `max-height`) stays there, and what begins it stays with it and overflows.
+Its content learns that from the space (`fragmentainer_held`), as how much lower
+it may start with that still true, because its start is settled only by the
+margins inside it.
+
+**Forced breaks.** Between two siblings the `break-after` values down the last
+children of the one and the `break-before` values down the first children of the
+other are read before the second is asked for: no layout is thrown away for a
+forced break. All the values are satisfied, `always` means the nearest context,
+and a value counts only for a context the box is in, which is its own or one of
+`enclosing`. The wish goes out through the tokens to the flow's root, so that a
+column's page break reaches the page. Where sides differ, the latest counts.
+
+**Parallel flows.** Where a box's own size has ended and its content goes on, the
+token has `ended`. The parent then goes on past the box in the same fragmentainer
+and keeps that token beside its own flow's. In the next one, parallel flows are
+resumed first, each from the fragmentainer's start, and then the box's own.
+
+**Sizes.** Progress in a `height`, `min-height` or `max-height` is a fraction of
+it (5.1 of the text), kept as an exact pair: the length done, and the size that
+was measured against. With an unchanged size the pieces add up to it exactly; with
+another, what is left is that fraction of it. End borders and padding are not
+divided: where they have no room after a single child, the box moves as a whole,
+and otherwise they go on alone. Margins that reach an unforced break are cut
+there, and those after one are dropped; those after a forced break are kept.
+
+**Dependencies.** A box that met no break holds wherever as much room is left as it
+needed (§4), its start margins counted, and one that met a break holds for that
+fragmentainer, place and token only. A resumed answer is not kept. So tokens are
+compared once for each fragmentainer, by the context, and the work is linear in
+the content and the number of fragmentainers. Nothing here recurses: chains of
+children are walked, and tokens are compared and freed without the stack.
 
 ## 17. Multi-column containers
 

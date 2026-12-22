@@ -163,6 +163,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
     glay__block_floats_free(a, l);
+    glay__block_break_free(a, l);
     glay__flex_free(a, l->flex);
     glay__grid_free(a, l->grid);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
@@ -1027,11 +1028,15 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   l->trail_empty = SIZE_MAX;
   l->last_inflow = SIZE_MAX;
   l->past_first = false;
+  if (!measuring && (r = glay__block_break_begin(step, l, error)) != GLAY_OK) {
+    return r;
+  }
   if (!measuring && (r = glay_fragment_builder_create(glay_step_allocator(step), box, &l->flow, &l->builder, error)) != GLAY_OK) {
     return r;
   }
   if (!measuring) {
     glay__block_floats_begin(step, l);
+    glay__block_break_room(step, l);
   }
   return GLAY_OK;
 }
@@ -1633,7 +1638,14 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     }
     empty_zero = is_zero(empty);
   }
-  if (!l->placed && (!l->contain_block || is_zero(l->cis_block)) && l->top_adjoins && end_adjoins &&
+  if (l->brk.from && !l->placed && !l->brk.stopped && end_adjoins && is_zero(l->min_block) &&
+      (l->content_block.kind != GLAY_SIZE_DEFINITE || is_zero(l->content_block.value))) {
+    /* What went on of it holds nothing: the margins round it adjoin the break. */
+    outputs.collapsed_through = true;
+    outputs.start_margin_strut = l->strut;
+    content = glay_unit_zero();
+  }
+  else if (!l->placed && (!l->contain_block || is_zero(l->cis_block)) && l->top_adjoins && end_adjoins &&
       (l->height_auto || l->height_zero) && empty_zero && is_zero(l->min_block) && !l->fill) {
     outputs.collapsed_through = true;
     outputs.start_margin_strut = l->strut;
@@ -1703,7 +1715,13 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return GLAY_OK;
     }
   }
+  if (l->brk.on) {
+    content = glay__block_break_content(l, content);
+  }
   if ((r = used_block(l, content, &block_size, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->brk.on && ((r = glay__block_break_size(step, l, &block_size, error)) != GLAY_OK || l->brk.push)) {
     return r;
   }
   if (l->clamp.active && !l->clamp_root) {
@@ -1718,10 +1736,12 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return r;
     }
   }
-  if ((r = glay__rhythm_box(l, glay_step_box(step), &glay_step_space(step)->flow, &block_size, &stepped, error)) != GLAY_OK || l->step_again) {
+  stepped = glay_unit_zero();
+  if (!l->brk.on && ((r = glay__rhythm_box(l, glay_step_box(step), &glay_step_space(step)->flow, &block_size, &stepped, error)) != GLAY_OK ||
+                        l->step_again)) {
     return r;
   }
-  shift = align_content(l, glay_step_space(step), block_size, subject);
+  shift = l->brk.token || l->brk.from ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);
   shift_content(l, stepped);
   shift = glay_unit_add(shift, stepped, &l->clamped);
   if (l->legend_done) {
@@ -1845,7 +1865,8 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
 }
 
-/* The answer of a box that settled where it starts and stopped there (BlockFloats::stopped): no content, and the start. */
+/* The answer of a box that settled where it starts and stopped there (BlockFloats::stopped): no content, and the start; and
+   of one that does not begin in this fragmentainer (BlockBreak::push): a token alone. */
 static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out,
     GLAY_Error * error) {
   GLAY_LayoutOutputs outputs;
@@ -1855,8 +1876,13 @@ static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep
   GLAY_LogicalSize size = {l->inline_size, glay_unit_zero()};
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
-  outputs.settled_only = true;
-  outputs.start_margin_strut = l->floats.stopped_strut;
+  if (l->floats.stopped) {
+    outputs.settled_only = true;
+    outputs.start_margin_strut = l->floats.stopped_strut;
+  }
+  else {
+    outputs.start_margin_strut = l->leading ? l->strut : l->leading_strut; /* (it does not begin here) */
+  }
   if ((r = glay_fragment_builder_create(l->allocator, glay_step_box(step), &l->flow, &b, error)) != GLAY_OK) {
     return r;
   }
@@ -1864,10 +1890,22 @@ static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep
     glay_fragment_builder_discard(b);
     return r;
   }
+  if (!l->floats.stopped) {
+    GLAY_BreakTokenInit init;
+    memset(&init, 0, sizeof init);
+    init.box = glay_step_box(step);
+    init.before = true;
+    if ((r = glay_break_token_create(l->allocator, &init, &l->brk.token, error)) != GLAY_OK) {
+      glay_fragment_builder_discard(b);
+      return r;
+    }
+    glay_fragment_builder_set_break_token(b, l->brk.token);
+  }
   if ((r = glay_fragment_builder_finish(b, &frag, error)) != GLAY_OK) {
     return r;
   }
   answer_reads(data, step, l, &deps);
+  glay__block_break_answer(l, glay_step_space(step), &outputs.start_margin_strut, &deps);
   glay__block_floats_answer(l, glay_step_space(step), &outputs, &deps);
   r = glay_layout_result_create(l->allocator, frag, &outputs, &deps, glay_step_space(step), out, error);
   glay_fragment_unref(frag);
@@ -1983,6 +2021,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     outputs.line_room = l->line_room;
   }
   answer_reads(data, step, l, &deps);
+  glay__block_break_answer(l, glay_step_space(step), &outputs.start_margin_strut, &deps);
   glay__block_floats_answer(l, space, &outputs, &deps);
   r = glay_layout_result_create(a, frag, &outputs, &deps, space, out, error);
   glay_fragment_unref(frag);
@@ -2113,7 +2152,7 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (!l->fieldset) {
     clamp_start(data, step, l); /* `continue` is not the anonymous content box's */
   }
-  if ((l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
+  if (!l->brk.from && (l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
     marker_ask(step, l);
     *waiting = true;
     return GLAY_OK;
@@ -2423,7 +2462,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     return glay__block_measure_step(data, step, error);
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
-    return glay__block_resume(data, step, error);
+    if ((r = glay__block_resume_check(data, step, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */
@@ -2523,15 +2564,19 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         return r;
       }
     }
-    else if ((r = glay__block_place(l, res, error)) != GLAY_OK) {
+    else if ((r = glay__block_place(step, l, res, error)) != GLAY_OK) {
       return r;
     }
     else if (!l->floats.again && !l->floats.stopped && !l->rhythm.again) {
+    bool moved = false;
     l->child_sized = false;
-    if (data->wrapper) {
+    if (l->brk.on && (r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK) {
+      return r;
+    }
+    if (data->wrapper && !moved) {
       glay__table_wrap_next(step, l, false);
     }
-    else if ((r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
+    else if (!moved && (r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
       return r;
     }
     if (l->child) {
@@ -2543,7 +2588,11 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   for (;;) {
     GLAY_LayoutResult * out = NULL;
     bool again = false;
-    if (l->floats.stopped) {
+    if (l->brk.on && l->child && !l->on_legend && !l->floats.stopped && !l->finishing &&
+        (r = glay__block_break_forced(step, l, error)) != GLAY_OK) {
+      return r;
+    }
+    if (l->floats.stopped || l->brk.push) {
       goto stopped;
     }
     if (l->finishing) {
@@ -2608,10 +2657,10 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       }
     }
 stopped:
-    if (l->floats.stopped) {
+    if (l->floats.stopped || l->brk.push) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */

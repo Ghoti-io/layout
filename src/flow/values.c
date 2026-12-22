@@ -67,6 +67,9 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
     GMARK_CSS_Property_Id * id;
   } one[] = {
       {"display", &p->display},
+      {"break-before", &p->break_before},
+      {"break-after", &p->break_after},
+      {"box-decoration-break", &p->box_decoration_break},
       {"math-style", &p->math_style},
       {"math-shift", &p->math_shift},
       {"content", &p->content},

@@ -62,6 +62,10 @@ static GLAY_Unit own_start(BlockLocal * l, const GLAY_MarginStrut * inside) {
   return resolve(l, f->state.margin_base, &all, f->state.has_clear, f->state.clear_to, NULL);
 }
 
+GLAY_Unit glay__block_starts_at(BlockLocal * l, const GLAY_MarginStrut * inside) {
+  return own_start(l, inside);
+}
+
 bool glay__block_settle(BlockLocal * l, const GLAY_MarginStrut * inside) {
   BlockFloats * f = &l->floats;
   GLAY_Unit at = own_start(l, inside);
@@ -214,7 +218,7 @@ bool glay__block_tail_trims(BlockLocal * l) {
 }
 
 bool glay__block_child_trimmed(const BlockLocal * l) {
-  return (l->trim_start && !l->placed) || l->floats.trimming;
+  return (l->trim_start && !l->placed) || l->floats.trimming || l->brk.trims;
 }
 
 void glay__block_child_floats(BlockLocal * l) {
