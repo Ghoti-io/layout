@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-aspect-ratio-minimum</title>
+<meta name="spec" content="css-flexbox-1 #min-size-auto; css-sizing-4 #aspect-ratio-size-transfers">
+<meta name="assert" content="The content size suggestion of a flex item that is not replaced is its content's min-content size, not what its ratio makes of a cross size, and a content-based main size is held by the min and max cross sizes carried through the ratio.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.k { width: 100px; height: 10px; }
+.v { writing-mode: vertical-lr; }
+.v .k { width: 10px; height: 100px; }
+.f { display: flex; margin-bottom: 60px; } .col { flex-direction: column; }
+</style>
+<div class=f style="width:50px;height:40px"><div id=a0 style="height:40px;aspect-ratio:1/2;flex-basis:0"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a1 style="aspect-ratio:1/2"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a2 style="aspect-ratio:1/2;height:100%"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a3 style="aspect-ratio:4/1"></div></div>
+<div class=f style="width:50px;height:40px"><div id=a4 style="aspect-ratio:4/1;min-width:0"></div></div>
+<div class=f style="width:50px;height:40px"><div id=a5 style="aspect-ratio:4/1"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a6 style="aspect-ratio:4/1;height:100%"></div></div>
+<div class=f style="width:50px;height:40px"><div id=a7 style="aspect-ratio:4/1;overflow:hidden"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a8 style="aspect-ratio:4/1;flex-basis:0"></div></div>
+<div class=f style="width:50px;height:40px"><div id=a9 style="aspect-ratio:1/2;width:30px"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a10 style="aspect-ratio:1/2;max-width:60px"><div style="width:100px;height:10px"></div></div></div>
+<div class=f style="width:50px;height:40px"><div id=a11 style="aspect-ratio:4/1;flex:1 1 10px"><div style="width:100px;height:10px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b0 style="width:40px;aspect-ratio:2/1;flex-basis:0"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b1 style="aspect-ratio:2/1"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b2 style="aspect-ratio:2/1;width:100%"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b3 style="aspect-ratio:1/4"></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b4 style="aspect-ratio:1/4;min-height:0"></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b5 style="aspect-ratio:1/4"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b6 style="aspect-ratio:1/4;width:100%"></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b7 style="aspect-ratio:1/4;overflow:hidden"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b8 style="aspect-ratio:1/4;flex-basis:0"></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b9 style="aspect-ratio:2/1;height:30px"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b10 style="aspect-ratio:2/1;max-height:60px"><div style="width:10px;height:100px"></div></div></div>
+<div class="f col" style="width:40px;height:50px"><div id=b11 style="aspect-ratio:1/4;flex:1 1 10px"><div style="width:10px;height:100px"></div></div></div>
+<div class=f><div id=c0 style="min-height:20px;aspect-ratio:2/1;min-width:0"></div></div>
+<div id=wd0 class=f style="width:max-content"><div id=d0 style="min-height:20px;aspect-ratio:2/1;min-width:0"></div></div>
+<div class=f><div id=c1 style="min-height:20px;aspect-ratio:2/1"></div></div>
+<div id=wd1 class=f style="width:max-content"><div id=d1 style="min-height:20px;aspect-ratio:2/1"></div></div>
+<div class=f><div id=c2 style="max-height:20px;aspect-ratio:2/1"><div style="width:100px;height:10px"></div></div></div>
+<div id=wd2 class=f style="width:max-content"><div id=d2 style="max-height:20px;aspect-ratio:2/1"><div style="width:100px;height:10px"></div></div></div>
+<div class=f><div id=c3 style="max-height:20px;aspect-ratio:2/1;min-width:0"><div style="width:100px;height:10px"></div></div></div>
+<div id=wd3 class=f style="width:max-content"><div id=d3 style="max-height:20px;aspect-ratio:2/1;min-width:0"><div style="width:100px;height:10px"></div></div></div>
+<div class=f><div id=c4 style="max-height:20px;aspect-ratio:2/1;padding:5px"><div style="width:100px;height:10px"></div></div></div>
+<div id=wd4 class=f style="width:max-content"><div id=d4 style="max-height:20px;aspect-ratio:2/1;padding:5px"><div style="width:100px;height:10px"></div></div></div>
+<div class=f><div id=c5 style="max-height:20px;aspect-ratio:2/1;flex:0 0 content"><div style="width:100px;height:10px"></div></div></div>
+<div id=wd5 class=f style="width:max-content"><div id=d5 style="max-height:20px;aspect-ratio:2/1;flex:0 0 content"><div style="width:100px;height:10px"></div></div></div>
+<div class=f><div id=c6 style="aspect-ratio:1/1"><div id=cp6 style="height:50%"></div><div style="width:100px;height:10px"></div></div></div>
+<div id=wd6 class=f style="width:max-content"><div id=d6 style="aspect-ratio:1/1"><div id=dp6 style="height:50%"></div><div style="width:100px;height:10px"></div></div></div>
+<div class=f><div id=c7 style="min-height:20px;max-height:30px;aspect-ratio:3/1;flex:1"><div style="width:100px;height:10px"></div></div></div>
+<div id=wd7 class=f style="width:max-content"><div id=d7 style="min-height:20px;max-height:30px;aspect-ratio:3/1;flex:1"><div style="width:100px;height:10px"></div></div></div>

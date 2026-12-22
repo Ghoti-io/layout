@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-aspect-ratio-minimum</title>
+<meta name="spec" content="css-grid-2 #min-size-auto; css-sizing-4 #aspect-ratio-minimum">
+<meta name="assert" content="A grid item whose width comes from its height through its ratio has an automatic width still: its minimum contribution is its minimum size, zero for a scroll container or min-width: 0.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>body{margin:0;font:10px/10px Ahem}</style><div id=g0 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i0 style="height:50px;aspect-ratio:2/1;overflow:auto"></div></div>
+<div id=g1 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i1 style="height:50px;aspect-ratio:2/1"></div></div>
+<div id=g2 style="display:grid;width:max-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i2 style="height:50px;aspect-ratio:2/1;overflow:auto"></div></div>
+<div id=g3 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div style="overflow:auto"><div style="width:120px;height:10px"></div></div></div>
+<div id=g4 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i4 style="width:80px;overflow:auto"></div></div>
+<div id=g5 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i5 style="height:50px;aspect-ratio:2/1;overflow:auto"><div style="width:120px;height:10px"></div></div></div>
+<div id=g6 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i6 style="height:50px;aspect-ratio:2/1;min-width:0"></div></div>
+<div id=g7 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i7 style="aspect-ratio:2/1;overflow:auto"></div></div>
+<div id=g8 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i8 style="height:50px;aspect-ratio:2/1;min-width:20px;overflow:auto"></div></div>
+<div id=g9 style="display:grid;width:min-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i9 style="height:50px;aspect-ratio:2/1;min-width:0"><div style="width:120px;height:10px"></div></div></div>
+<div id=g10 style="display:grid;width:max-content;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i10 style="height:50px;aspect-ratio:2/1;min-width:0"><div style="width:120px;height:10px"></div></div></div>
+<div id=g11 style="display:grid;width:40px;grid-auto-flow:column;height:50px;margin-bottom:5px"><div id=i11 style="height:50px;aspect-ratio:2/1;min-width:0;justify-self:start"><div style="width:120px;height:10px"></div></div></div>

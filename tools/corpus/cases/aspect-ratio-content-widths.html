@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-content-widths</title>
+<meta name="spec" content="css-sizing-4 #aspect-ratio-automatic; css-sizing-3 #width-height-keywords">
+<meta name="assert" content="A content-based width of a box with a preferred aspect ratio and a definite height is what the ratio makes of the height, with the content's minimum where min-width is auto.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.k { width: 100px; height: 10px; }
+.v { writing-mode: vertical-lr; }
+.v .k { width: 10px; height: 100px; }
+.c { width: 200px; height: 80px; position: relative; } .p { position: absolute; } .f { width: fit-content; height: 80px; }
+</style>
+<div class=c><div id=a0 class="" style="height:40px;aspect-ratio:2/1;width:min-content"></div></div>
+<div class=c><div id=a1 class="" style="height:40px;aspect-ratio:2/1;width:max-content"></div></div>
+<div class=c><div id=a2 class="" style="height:40px;aspect-ratio:2/1;width:fit-content"></div></div>
+<div class=c><div id=a3 class="" style="height:40px;aspect-ratio:2/1;width:stretch"></div></div>
+<div class=c><div id=a4 class="" style="height:40px;aspect-ratio:2/1;width:fit-content(30px)"></div></div>
+<div class=c><div id=a5 class="" style="height:40px;aspect-ratio:2/1;width:calc-size(min-content,size + 5px)"></div></div>
+<div class=c><div id=a6 class="" style="height:40px;aspect-ratio:2/1;width:calc-size(fit-content,size)"></div></div>
+<div class=c><div id=a7 class="" style="height:40px;aspect-ratio:2/1;width:min-content;min-width:0"></div></div>
+<div class=c><div id=a8 class="" style="height:40px;aspect-ratio:2/1;width:min-content;overflow:hidden"></div></div>
+<div class=c><div id=a9 class="" style="height:40px;aspect-ratio:2/1;width:min-content;max-width:50px"></div></div>
+<div class=c><div id=a10 class="" style="aspect-ratio:2/1;width:min-content;height:50%"></div></div>
+<div class=c><div id=a11 class="" style="aspect-ratio:2/1;width:min-content"></div></div>
+<div class=c><div id=a12 class="" style="aspect-ratio:2/1;width:min-content;height:min-content"></div></div>
+<div class=c><div id=a13 class="" style="height:40px;aspect-ratio:2/1;width:20px;min-width:min-content"></div></div>
+<div class=c><div id=a14 class="" style="height:40px;aspect-ratio:2/1;width:20px;min-width:fit-content"></div></div>
+<div class=c><div id=a15 class="" style="height:40px;aspect-ratio:2/1;max-width:min-content"></div></div>
+<div class=c><div id=a16 class="" style="height:40px;aspect-ratio:2/1;justify-self:center"></div></div>
+<div class=c><div id=a17 class="" style="height:40px;aspect-ratio:2/1;width:min-content;box-sizing:border-box;padding:5px"></div></div>
+<div class=c><div id=b0 class="" style="height:40px;aspect-ratio:2/1;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b1 class="" style="height:40px;aspect-ratio:2/1;width:max-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b2 class="" style="height:40px;aspect-ratio:2/1;width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b3 class="" style="height:40px;aspect-ratio:2/1;width:stretch"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b4 class="" style="height:40px;aspect-ratio:2/1;width:fit-content(30px)"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b5 class="" style="height:40px;aspect-ratio:2/1;width:calc-size(min-content,size + 5px)"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b6 class="" style="height:40px;aspect-ratio:2/1;width:calc-size(fit-content,size)"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b7 class="" style="height:40px;aspect-ratio:2/1;width:min-content;min-width:0"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b8 class="" style="height:40px;aspect-ratio:2/1;width:min-content;overflow:hidden"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b9 class="" style="height:40px;aspect-ratio:2/1;width:min-content;max-width:50px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b10 class="" style="aspect-ratio:2/1;width:min-content;height:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b11 class="" style="aspect-ratio:2/1;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b12 class="" style="aspect-ratio:2/1;width:min-content;height:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b13 class="" style="height:40px;aspect-ratio:2/1;width:20px;min-width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b14 class="" style="height:40px;aspect-ratio:2/1;width:20px;min-width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b15 class="" style="height:40px;aspect-ratio:2/1;max-width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b16 class="" style="height:40px;aspect-ratio:2/1;justify-self:center"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=b17 class="" style="height:40px;aspect-ratio:2/1;width:min-content;box-sizing:border-box;padding:5px"><div style='width:120px;height:10px'></div></div></div>

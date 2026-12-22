@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-aspect-ratio-column</title>
+<meta name="spec" content="css-flexbox-1 #algo-cross-item; css-flexbox-1 #definite-sizes; css-sizing-4 #aspect-ratio">
+<meta name="assert" content="The cross size of a column's item with a preferred aspect ratio follows its flexed main size in a multi-line container too, and a main size through the ratio of a definite cross size is definite to the item's content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.k { width: 100px; height: 10px; }
+.v { writing-mode: vertical-lr; }
+.v .k { width: 10px; height: 100px; }
+.f { display: flex; margin-bottom: 10px; } .col { flex-direction: column; } br { line-height: 0; }
+</style>
+<div id=we0 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e0 style="aspect-ratio:1/1;min-height:0;height:20px;flex:1"></div></div><br>
+<div id=wg0 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g0 style="aspect-ratio:1/1;min-height:0;height:20px;flex:1"></div><div id=h0 style="height:50px;width:10px"></div></div>
+<div id=we1 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e1 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px"></div></div><br>
+<div id=wg1 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g1 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px"></div><div id=h1 style="height:50px;width:10px"></div></div>
+<div id=we2 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e2 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px;align-self:flex-start"></div></div><br>
+<div id=wg2 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g2 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px;align-self:flex-start"></div><div id=h2 style="height:50px;width:10px"></div></div>
+<div id=we3 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e3 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px;max-width:30px"></div></div><br>
+<div id=wg3 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g3 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px;max-width:30px"></div><div id=h3 style="height:50px;width:10px"></div></div>
+<div id=we4 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e4 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px"><div style='width:15px;height:5px'></div></div></div><br>
+<div id=wg4 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g4 style="aspect-ratio:1/1;min-height:0;flex:1 1 20px"><div style='width:15px;height:5px'></div></div><div id=h4 style="height:50px;width:10px"></div></div>
+<div id=we5 class="f col" style="display:inline-flex;flex-wrap:wrap;height:60px"><div id=e5 style="aspect-ratio:1/1;min-height:0;height:20px"></div></div><br>
+<div id=wg5 class="f col" style="flex-wrap:wrap;height:60px;width:200px"><div id=g5 style="aspect-ratio:1/1;min-height:0;height:20px"></div><div id=h5 style="height:50px;width:10px"></div></div>
+<div class="f col" style="width:80px"><div id=p0 style="aspect-ratio:1/1"><div id=q0 style="height:50%;width:10px"></div></div></div>
+<div class="f col" style="width:80px"><div id=p1 style="aspect-ratio:1/1;width:60px"><div id=q1 style="height:50%;width:10px"></div></div></div>
+<div class="f col" style="width:80px"><div id=p2 style="aspect-ratio:2/1;align-self:start;width:50px"><div id=q2 style="height:50%;width:10px"></div></div></div>
+<div class="f col" style="width:80px"><div id=p3 style="aspect-ratio:1/1;height:auto;flex-basis:content;width:60px"><div id=q3 style="height:50%;width:10px"></div></div></div>
+<div class="f col" style="width:80px"><div id=p4 style="aspect-ratio:1/1;align-self:start"><div id=q4 style="height:50%;width:10px"></div></div></div>

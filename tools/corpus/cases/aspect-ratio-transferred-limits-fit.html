@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-transferred-limits-fit</title>
+<meta name="spec" content="css-sizing-4 #aspect-ratio-size-transfers">
+<meta name="assert" content="Transferred limits hold a box sized to fit: an inline block, and an absolutely positioned box shrunk to fit or with every inset.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.k { width: 100px; height: 10px; }
+.v { writing-mode: vertical-lr; }
+.v .k { width: 10px; height: 100px; }
+.c { width: 200px; height: 80px; position: relative; } .i { display: inline-block; vertical-align: top; } .p { position: absolute; } .f { width: fit-content; height: 80px; } .m { width: min-content; height: 80px; }
+</style>
+<div class=c><div id=i0 class="i" style="aspect-ratio:1/1;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i1 class="i" style="aspect-ratio:1/1;max-height:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i2 class="i" style="aspect-ratio:1/1;max-height:40px;min-width:150px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i3 class="i" style="aspect-ratio:1/1;max-height:40px;width:max-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i4 class="i" style="aspect-ratio:1/1;max-height:40px;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i5 class="i" style="aspect-ratio:1/1;max-height:40px;width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i6 class="i" style="aspect-ratio:1/1;max-height:40px;width:stretch"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i7 class="i" style="aspect-ratio:1/1;max-height:40px;width:60px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i8 class="i" style="aspect-ratio:1/1;max-height:40px;width:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i9 class="i" style="aspect-ratio:1/1;min-height:300px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i10 class="i" style="aspect-ratio:1/1;min-height:300px;max-width:250px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i11 class="i" style="aspect-ratio:1/1;min-height:300px;width:60px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i12 class="i" style="aspect-ratio:1/1;min-height:150px;width:max-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i13 class="i" style="aspect-ratio:1/1;min-height:150px;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i14 class="i" style="aspect-ratio:1/1;min-height:150px;width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i15 class="i" style="aspect-ratio:1/1;min-height:60px;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i16 class="i" style="aspect-ratio:1/1;max-height:40px;padding:5px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i17 class="i" style="aspect-ratio:1/1;max-height:40px;padding:5px;box-sizing:border-box"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i18 class="i" style="aspect-ratio:1/1;min-height:300px;padding:5px;box-sizing:border-box"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i19 class="i" style="aspect-ratio:1/1;max-height:40px;overflow:hidden"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i20 class="i" style="aspect-ratio:1/1;max-height:40px;min-width:0"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i21 class="i" style="aspect-ratio:1/1;max-height:40px;margin:0 auto"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i22 class="i" style="aspect-ratio:1/1;max-height:40px;justify-self:start"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i23 class="i" style="aspect-ratio:1/1;max-height:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i24 class="i" style="aspect-ratio:1/1;min-height:min-content;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i25 class="i" style="aspect-ratio:1/1;max-height:40px;width:calc-size(auto,size*2)"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i26 class="i" style="aspect-ratio:1/1;max-height:40px;min-height:0"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i27 class="i" style="aspect-ratio:1/1;height:20px;min-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i28 class="i" style="aspect-ratio:1/1;height:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i29 class="i" style="aspect-ratio:1/1;max-height:40px;max-width:30px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=i30 class="i" style="aspect-ratio:1/1;min-height:30px;width:max-content;max-width:60px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p0 class="p" style="aspect-ratio:1/1;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p1 class="p" style="aspect-ratio:1/1;max-height:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p2 class="p" style="aspect-ratio:1/1;max-height:40px;min-width:150px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p3 class="p" style="aspect-ratio:1/1;max-height:40px;width:max-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p4 class="p" style="aspect-ratio:1/1;max-height:40px;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p5 class="p" style="aspect-ratio:1/1;max-height:40px;width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p6 class="p" style="aspect-ratio:1/1;max-height:40px;width:stretch"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p7 class="p" style="aspect-ratio:1/1;max-height:40px;width:60px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p8 class="p" style="aspect-ratio:1/1;max-height:40px;width:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p9 class="p" style="aspect-ratio:1/1;min-height:300px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p10 class="p" style="aspect-ratio:1/1;min-height:300px;max-width:250px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p11 class="p" style="aspect-ratio:1/1;min-height:300px;width:60px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p12 class="p" style="aspect-ratio:1/1;min-height:150px;width:max-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p13 class="p" style="aspect-ratio:1/1;min-height:150px;width:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p14 class="p" style="aspect-ratio:1/1;min-height:150px;width:fit-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p15 class="p" style="aspect-ratio:1/1;min-height:60px;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p16 class="p" style="aspect-ratio:1/1;max-height:40px;padding:5px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p17 class="p" style="aspect-ratio:1/1;max-height:40px;padding:5px;box-sizing:border-box"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p18 class="p" style="aspect-ratio:1/1;min-height:300px;padding:5px;box-sizing:border-box"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p19 class="p" style="aspect-ratio:1/1;max-height:40px;overflow:hidden"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p20 class="p" style="aspect-ratio:1/1;max-height:40px;min-width:0"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p21 class="p" style="aspect-ratio:1/1;max-height:40px;margin:0 auto"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p22 class="p" style="aspect-ratio:1/1;max-height:40px;justify-self:start"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p23 class="p" style="aspect-ratio:1/1;max-height:min-content"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p24 class="p" style="aspect-ratio:1/1;min-height:min-content;max-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p25 class="p" style="aspect-ratio:1/1;max-height:40px;width:calc-size(auto,size*2)"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p26 class="p" style="aspect-ratio:1/1;max-height:40px;min-height:0"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p27 class="p" style="aspect-ratio:1/1;height:20px;min-height:40px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p28 class="p" style="aspect-ratio:1/1;height:50%"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p29 class="p" style="aspect-ratio:1/1;max-height:40px;max-width:30px"><div style='width:120px;height:10px'></div></div></div>
+<div class=c><div id=p30 class="p" style="aspect-ratio:1/1;min-height:30px;width:max-content;max-width:60px"><div style='width:120px;height:10px'></div></div></div>

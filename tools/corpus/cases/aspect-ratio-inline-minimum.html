@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aspect-ratio-inline-minimum</title>
+<meta name="spec" content="css-sizing-4 #aspect-ratio-minimum">
+<meta name="assert" content="The automatic minimum size of a box with a preferred aspect ratio in its ratio-dependent axis is its min-content size, capped by its max size, in the inline axis as in the block axis: a definite height gives a width that the content widens, unless the box is a scroll container or has a min-width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/10px Ahem; }
+.k { width: 100px; height: 10px; }
+.v { writing-mode: vertical-lr; }
+.v .k { width: 10px; height: 100px; }
+
+</style>
+<div id=a0 class="" style="height:40px;aspect-ratio:1/2"><div class=k></div></div>
+<div id=a1 class="" style="height:40px;aspect-ratio:1/2;overflow:hidden"><div class=k></div></div>
+<div id=a2 class="" style="height:40px;aspect-ratio:1/2;overflow:clip"><div class=k></div></div>
+<div id=a3 class="" style="height:40px;aspect-ratio:1/2;min-width:0"><div class=k></div></div>
+<div id=a4 class="" style="height:40px;aspect-ratio:1/2;max-width:60px"><div class=k></div></div>
+<div id=a5 class="" style="height:40px;aspect-ratio:1/2;min-width:30px"><div class=k></div></div>
+<div id=a6 class="" style="height:80px;max-height:40px;aspect-ratio:1/2"><div class=k></div></div>
+<div id=a7 class="" style="height:40px;aspect-ratio:1/2;padding:5px"><div class=k></div></div>
+<div id=a8 class="" style="height:40px;aspect-ratio:1/2;padding:5px;box-sizing:border-box"><div class=k></div></div>
+<div id=a9 class="" style="height:40px;aspect-ratio:auto 1/2;padding:5px;box-sizing:border-box"><div class=k></div></div>
+<div id=a10 class="" style="height:40px;aspect-ratio:1/2;contain:size"><div class=k></div></div>
+<div id=a11 class="" style="height:40px;aspect-ratio:1/2;contain:inline-size"><div class=k></div></div>
+<div id=a12 class="" style="height:40px;aspect-ratio:4/1"><div class=k></div></div>
+<div id=a13 class="" style="height:40px;aspect-ratio:1/2;min-width:min-content"><div class=k></div></div>
+<div id=a14 class="" style="height:40px;aspect-ratio:1/2;max-width:min-content"><div class=k></div></div>
+<div id=a15 class="" style="height:40px;aspect-ratio:1/2;width:calc-size(auto,size)"><div class=k></div></div>
+<div id=a16 class="" style="height:40px;aspect-ratio:1/2;justify-self:start"><div class=k></div></div>
+<div id=a17 class="" style="height:40px;aspect-ratio:1/2;margin:0 auto"><div class=k></div></div>
+<div class=v style="height:300px"><div id=v0 class="" style="width:40px;aspect-ratio:2/1"><div class=k></div></div>
+<div id=v1 class="" style="width:40px;aspect-ratio:2/1;overflow:hidden"><div class=k></div></div>
+<div id=v2 class="" style="width:40px;aspect-ratio:2/1;overflow:clip"><div class=k></div></div>
+<div id=v3 class="" style="width:40px;aspect-ratio:2/1;min-height:0"><div class=k></div></div>
+<div id=v4 class="" style="width:40px;aspect-ratio:2/1;max-height:60px"><div class=k></div></div>
+<div id=v5 class="" style="width:40px;aspect-ratio:2/1;min-height:30px"><div class=k></div></div>
+<div id=v6 class="" style="width:80px;max-width:40px;aspect-ratio:2/1"><div class=k></div></div>
+<div id=v7 class="" style="width:40px;aspect-ratio:2/1;padding:5px"><div class=k></div></div>
+<div id=v8 class="" style="width:40px;aspect-ratio:2/1;padding:5px;box-sizing:border-box"><div class=k></div></div>
+<div id=v9 class="" style="width:40px;aspect-ratio:auto 2/1;padding:5px;box-sizing:border-box"><div class=k></div></div>
+<div id=v10 class="" style="width:40px;aspect-ratio:2/1;contain:size"><div class=k></div></div>
+<div id=v11 class="" style="width:40px;aspect-ratio:2/1;contain:inline-size"><div class=k></div></div>
+<div id=v12 class="" style="width:40px;aspect-ratio:1/4"><div class=k></div></div>
+<div id=v13 class="" style="width:40px;aspect-ratio:2/1;min-height:min-content"><div class=k></div></div>
+<div id=v14 class="" style="width:40px;aspect-ratio:2/1;max-height:min-content"><div class=k></div></div>
+<div id=v15 class="" style="width:40px;aspect-ratio:2/1;height:calc-size(auto,size)"><div class=k></div></div>
+<div id=v16 class="" style="width:40px;aspect-ratio:2/1;justify-self:start"><div class=k></div></div>
+<div id=v17 class="" style="width:40px;aspect-ratio:2/1;margin:0 auto"><div class=k></div></div></div>

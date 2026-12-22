@@ -3605,7 +3605,16 @@ content keyword is an automatic block size here, and in a vertical writing mode
 the ratio is taken along the box's own axes. An
 automatic inline size with a definite block size (a length, or a percentage
 of a definite containing block) is that through the ratio, for the used size,
-shrink-to-fit sizing and the intrinsic contributions alike (§5.1). `contain`
+shrink-to-fit sizing and the intrinsic contributions alike (§5.1), and the
+content keywords are that size too. Its automatic minimum is then its
+min-content size, capped by its `max-width`, unless it is a scroll container
+(§5.3). Where the block size is not definite, its definite `min-height` and
+`max-height` are carried through the ratio and hold an automatic or
+content-based width: the minimum capped by a definite `max-width`, the maximum
+floored by a definite `min-width` and by the carried minimum (§5.4). A width
+that is definite, `stretch` among them, is not held. A flex item's
+content-based main size is held in the same way by its cross limits, and its
+content size suggestion is at least what its content needs. `contain`
 (§7.1) is contain-fit sizing for a box with a ratio: the largest size with the
 ratio inside its containing block, each side held to its max first, an
 indefinite side infinite; for a replaced element both axes at once, for a
