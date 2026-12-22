@@ -442,7 +442,8 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
     *glay_step_state(step) = BLOCK_FLOAT_MEASURED;
     return GLAY_OK;
   }
-  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, inline_size,
+  const GLAY_Size percent_block = glay__box_replaced(box) ? glay__block_replaced_space(l).percent_block : l->child_percent_block;
+  glay__child_space(&l->flow, l->content_inline, &percent_block, &l->content_block, inline_size,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
   if (orthogonal) {

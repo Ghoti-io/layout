@@ -1330,7 +1330,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-flex}", nullptr}, // markup computes it to flex
-      {"<div id=a></div>", "#a{display:table-cell}", "display: table-cell"},
+      {"<div id=a></div>", "#a{display:table-caption}", "layout of the caption of a table"},
       {"<span id=a>X</span>", "#a{display:math}", nullptr}, // off MathML markup computes it to inline (CSS Display 3, 2.6)
       {"<div id=a>X</div>", "#a{display:block math}", nullptr}, // and this to block
       {"<div id=a></div>", "#a{display:list-item}", nullptr},
@@ -1376,17 +1376,8 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
       {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:layout(x)", "display: layout() (custom layout is not implemented) (out)"},
       {"display:inline layout(x)", "display: layout() (custom layout is not implemented) (out)"},
-      {"display:table", "display: table (7.T3)"},
-      {"display:inline-table", "display: inline-table (7.T3)"},
-      {"display:table-row-group", "display: table-row-group (7.T3)"},
-      {"display:table-header-group", "display: table-header-group (7.T3)"},
-      {"display:table-footer-group", "display: table-footer-group (7.T3)"},
-      {"display:table-row", "display: table-row (7.T3)"},
-      {"display:table-cell", "display: table-cell (7.T3)"},
-      {"display:table-column-group", "display: table-column-group (7.T3)"},
-      {"display:table-column", "display: table-column (7.T3)"},
-      {"display:table-caption", "display: table-caption (7.T3)"},
-      {"display:run-in table", "display: a multi-keyword value (7.T3)"},
+      {"display:inline-table", "layout of a table that is not a block in flow (7.T6)"},
+      {"display:table-caption", "layout of the caption of a table (7.T5)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{") + k.declaration + "}", false, true);

@@ -26,10 +26,6 @@
 
 #include "../cssom_doc.h"
 
-extern "C" { // the flow headers are only ever read as C elsewhere
-#include "../../src/flow/table_internal.h"
-}
-
 #include <set>
 #include <string>
 #include <vector>
@@ -245,7 +241,6 @@ Outcome lay(const Case & k, const char * value) {
   // 125px text: layout-inline's grid holds the range's end at that size (design.md §12).
   Page p(k.body, "body{font:125px/1 Ahem}" + sheet);
   Context cx(p, false);
-  glay__context_make_tables(cx.c, true);
   GLAY_Environment env = viewport();
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e{};

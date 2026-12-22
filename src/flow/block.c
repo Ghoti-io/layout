@@ -52,6 +52,7 @@
 #include "block_internal.h"
 #include "break_internal.h"
 #include "inline_internal.h"
+#include "table_internal.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -518,6 +519,36 @@ static GLAY_Result in_filled(const GLAY_Box * box, bool * out, GLAY_Error * erro
   return GLAY_OK;
 }
 
+/* Where a cell's content goes in the height of its rows (glay__table_cell_align()). */
+static void cell_align(const GLAY_BlockModeData * data, BlockLocal * l, const GLAY_Box * box) {
+  GLAY_AlignSafety safety = l->align_safety;
+  const GLAY_TableCellAlign at = glay__table_cell_align(data->props, box, &safety);
+  l->align_safety = safety;
+  l->cell_baseline = at == GLAY_TABLE_ALIGN_BASELINE && !l->orthogonal && !glay__table_cell_empty(box);
+  l->align = at == GLAY_TABLE_ALIGN_MIDDLE   ? GLAY_ALIGN_CENTER
+             : at == GLAY_TABLE_ALIGN_BOTTOM ? GLAY_ALIGN_END
+                                             : GLAY_ALIGN_START;
+}
+
+/* What the percentages of a cell's children are of where that is not its content box (BlockLocal::cell_length). `size` is the
+   cell's `height`, NULL where it has none. In the first pass its space's percentage basis, 0 or indefinite, is that of
+   the children that scroll. */
+static GLAY_Result cell_bases(BlockLocal * l, const GLAY_ConstraintSpace * space, const GLAY_SizeValue * size, bool bb,
+    GLAY_Unit pb_block, GLAY_Error * error) {
+  bool definite = false;
+  GLAY_Result r = GLAY_OK;
+  l->cell_length.value = glay_unit_zero();
+  if (size && size->kind == GLAY_SV_LENGTH) {
+    r = glay__block_axis(size, NULL, NULL, glay_unit_zero(), bb, pb_block, &l->cell_length.value, &definite, NULL, &l->clamped, error);
+  }
+  l->cell_length.kind = definite ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
+  l->cell_scroller.kind = GLAY_SIZE_INDEFINITE;
+  if (space->flex_block == GLAY_FLEX_BLOCK_CONTENT) {
+    l->cell_scroller = space->percent_block;
+  }
+  return r;
+}
+
 GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
     GLAY_Error * error) {
   const GLAY_FlowProps * props = data->props;
@@ -570,8 +601,12 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
     }
   }
-  l->flex_item = glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW &&
-                 !glay__box_legend(box);
+  l->cell = glay__box_table(box)->part == GLAY_TABLE_BOX_CELL;
+  l->flex_item = l->cell || (glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW &&
+                                !glay__box_legend(box));
+  if (l->cell) {
+    cell_align(data, l, box);
+  }
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
@@ -592,7 +627,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       (r = read_overflow(data, step, l, error)) != GLAY_OK) {
     return r;
   }
-  if (l->flex_item) {
+  if (l->flex_item && !l->cell) {
     /* CSS Box Alignment 3, 9.3: baseline content-alignment "effectively increases the padding on the box". */
     l->padding.block_start = glay_unit_add(l->padding.block_start, space->baseline_shim.start, &l->clamped);
     l->padding.block_end = glay_unit_add(l->padding.block_end, space->baseline_shim.end, &l->clamped);
@@ -627,6 +662,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if ((r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 0), &size, error)) != GLAY_OK ||
       (r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 1), &min, error)) != GLAY_OK ||
       (r = glay__box_read_size(glay_step_box(step), style, glay__axis_property(props, &l->flow, false, 2), &max, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->cell && (r = cell_bases(l, space, data->anonymous || l->orthogonal ? NULL : &size, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
   if (data->anonymous || data->embedded ||
@@ -755,7 +793,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     v = space->fixed_block.value;
   }
   if ((!definite || size.kind == GLAY_SV_CONTAIN || l->max_block_content || l->min_block_content) && !data->anonymous &&
-      !measuring) {
+      !measuring && !l->cell) {
     /* CSS Sizing 4, 5.2: with a preferred aspect ratio and an automatic block size, the block axis is ratio-dependent: its
        size is the used inline size through the ratio (of the content box, or of the border box for a `<ratio>` alone
        under border-box sizing), and definite, since the inline size is. A content keyword is an automatic block size. */
@@ -865,7 +903,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        body's (CSS Writing Modes 4, 8), and the initial containing block's is the root's. */
     l->fill = data->fill != GLAY_FILL_NONE && computed_auto && !l->orthogonal &&
         space->available_block.kind == GLAY_SIZE_DEFINITE;
-    if (data->anonymous) {
+    if (data->anonymous && !l->cell) {
       /* "Anonymous block boxes are ignored when resolving percentage values" (CSS 2 §9.2.1.1): its content's basis is
          its containing block's. */
       l->child_percent_block = space->percent_block;
@@ -937,8 +975,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     }
   }
   /* An anonymous block box is offered its containing block's own block size as the available one. */
-  l->inset_block = data->anonymous ? space->available_block : l->content_block;
-  l->reads_available = l->reads_available || data->anonymous;
+  l->inset_block = data->anonymous && !l->cell ? space->available_block : l->content_block;
+  l->reads_available = l->reads_available || (data->anonymous && !l->cell);
   if ((r = scrollport_begin(data, step, l, &size, &min, &max, basis, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
@@ -1414,24 +1452,34 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
    stay at the initial scroll position, the scroll origin position (CSS Overflow 3, 2.2: the area beyond the scroll
    origin is unreachable "unless otherwise adjusted (e.g. by content alignment)"), so an end-aligned subject shows its
    end. */
-static GLAY_Unit align_content(BlockLocal * l, GLAY_Unit block_size, GLAY_Unit subject) {
+static GLAY_Unit align_content(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit block_size, GLAY_Unit subject) {
   GLAY_Unit zero = glay_unit_zero(), container, free_space, shift = zero;
   GLAY_Overflow bo = glay__overflow_block(&l->ov, &l->flow);
   bool scrollable = l->ov.scroll && (bo == GLAY_OVERFLOW_HIDDEN || bo == GLAY_OVERFLOW_SCROLL || bo == GLAY_OVERFLOW_AUTO);
   bool safe = l->align_safety == GLAY_ALIGN_SAFE || (l->align_safety == GLAY_ALIGN_DEFAULT && !scrollable);
   l->align_reach = zero;
-  if (l->align == GLAY_ALIGN_NORMAL || l->align == GLAY_ALIGN_START) {
+  if (!l->cell_baseline && (l->align == GLAY_ALIGN_NORMAL || l->align == GLAY_ALIGN_START)) {
     return zero;
   }
-  /* The content box: inside the padding and border, and the block-axis gutters the block size holds (glay__block_begin()). */
-  container = glay_unit_sub(glay_unit_sub(block_size, glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end,
-      &l->clamped), glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped), &l->clamped),
-      l->gutter_block, &l->clamped);
-  free_space = glay_unit_sub(glay_unit_max_of(container, zero), subject, &l->clamped);
-  if (glay_unit_cmp(free_space, zero) < 0 && safe) {
-    return zero;
+  if (l->cell_baseline) {
+    /* A cell's baseline is its first line's or row's, else the end of its content. */
+    const GLAY_Unit own = l->baselines.has_first && !l->contain_layout
+                              ? l->baselines.first
+                              : glay_unit_add(glay__block_content_block_start(l), subject, &l->clamped);
+    shift = glay_unit_max_of(glay_unit_sub(space->baseline_shim.start, own, &l->clamped), zero);
+    l->cell_first = glay_unit_add(own, shift, &l->clamped);
   }
-  shift = l->align == GLAY_ALIGN_END ? free_space : glay_unit_from_raw(glay_unit_to_raw(free_space) / 2, &l->clamped);
+  else {
+    /* The content box: inside the padding and border, and the block-axis gutters the block size holds (glay__block_begin()). */
+    container = glay_unit_sub(glay_unit_sub(block_size, glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end,
+        &l->clamped), glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped), &l->clamped),
+        l->gutter_block, &l->clamped);
+    free_space = glay_unit_sub(glay_unit_max_of(container, zero), subject, &l->clamped);
+    if (glay_unit_cmp(free_space, zero) < 0 && safe) {
+      return zero;
+    }
+    shift = l->align == GLAY_ALIGN_END ? free_space : glay_unit_from_raw(glay_unit_to_raw(free_space) / 2, &l->clamped);
+  }
   if (glay_unit_cmp(shift, zero) == 0) {
     return zero;
   }
@@ -1631,7 +1679,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return r;
     }
   }
-  shift = align_content(l, block_size, subject);
+  shift = align_content(l, glay_step_space(step), block_size, subject);
   if (l->legend_done) {
     glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
   }
@@ -1838,6 +1886,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     if (!data->anonymous) {
       glay__fragment_builder_set_sticky_containing(l->builder);
     }
+  }
+  if (l->cell_baseline) {
+    l->baselines.has_first = true;
+    l->baselines.first = l->cell_first; /* its table reads it */
   }
   glay_fragment_builder_set_baselines(l->builder, l->baselines);
   glay__fragment_builder_set_baseline_source(l->builder, l->baseline_source);

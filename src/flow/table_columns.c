@@ -34,6 +34,9 @@
  * - but in auto mode `min-content`, of a cell's `width` or `max-width`, makes its max-content width its min-content one, as in the
  *   text and Firefox; Chromium has it `auto`.
  *
+ * The `height` of cells, rows and row groups is read the same way, and both browsers have the calculation of a percentage
+ * and a length `auto` there too.
+ *
  * A column with a `min-width` of its own takes neither the `min-width` nor the percentage of its group, and one of
  * `width: 0%` takes its group's width, in auto mode.
  */
@@ -86,14 +89,10 @@ static GLAY_Result calculated_percentage(const GLAY_SizeValue * sv, bool * is, G
   return GLAY_OK;
 }
 
-typedef struct Value {
-  GLAY_TableSizeKind kind; /* `auto` for `none` and for what the file's head says counts as it */
-  GLAY_Unit length;
-  GLAY_TablePercent percent;
-} Value;
+typedef GLAY_TableHeight Value; /* `auto` for `none` and for what the file's head says counts as it */
 
-static GLAY_Result read_value(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, Value * out, bool * clamped,
-    GLAY_Error * error) {
+GLAY_Result glay__table_read_value(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_TableHeight * out,
+    bool * clamped, GLAY_Error * error) {
   GLAY_SizeValue sv;
   GLAY_LengthKind kind;
   GLAY_Result r = glay__read_size(style, property, &sv, error);
@@ -142,7 +141,7 @@ static GLAY_Result read_size(const GLAY_FlowProps * props, const GLAY_Box * box,
     return GLAY_OK;
   }
   for (int i = 0; i < 3; i++) {
-    const GLAY_Result r = read_value(style_of(box), glay__axis_property(props, flow, true, i), &v[i], clamped, error);
+    const GLAY_Result r = glay__table_read_value(style_of(box), glay__axis_property(props, flow, true, i), &v[i], clamped, error);
     if (r != GLAY_OK) {
       return r;
     }

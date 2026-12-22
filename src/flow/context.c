@@ -1979,7 +1979,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (display.kind == GLAY_DISPLAY_REFUSED && display.table != GLAY_TABLE_ROLE_NONE) {
     bool replaced = false; /* (a pseudo-element is none: its one image is in its box, as both pinned browsers have it) */
     if ((pseudo == GLAY_PSEUDO_NONE && (r = table_replaced(c, n, style, &display, &out->html, &replaced, error)) != GLAY_OK) ||
-        (r = glay__gen_table(c, n, pseudo, style, replaced, place, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
+        (r = glay__gen_table(c, n, pseudo, style, replaced, place, &display, out)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
       goto done;
     }
   }
@@ -4683,7 +4683,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
       return r;
     }
     if (tabular && c->frames[1].cell &&
-        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T3",
+        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T5",
              error)) != GLAY_OK) {
       return r; /* they are the viewport's, and have no place among the parts of a table */
     }

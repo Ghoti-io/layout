@@ -241,7 +241,6 @@ struct GLAY_Context {
   /* prescan()'s stack: one entry per box whose children it is in. */
   struct Scan * scan;
   size_t scan_cap;
-  bool tables; /* tables make boxes (glay__context_make_tables()) */
   /* White space among the children of the frame being walked (gen_table.c). */
   TextSpace * spaces;
   size_t space_count, space_cap;
@@ -552,7 +551,7 @@ GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     role: `display->kind` and `out->part` are set. The kind stays ::GLAY_DISPLAY_REFUSED after a refusal that was
     reported, and then there is no box. `replaced`: it is a replaced element. */
 GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool replaced,
-    const Place * place, GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
+    const Place * place, GLAY_DisplayRead * display, Made * out);
 
 /** Whether a box of `part` is laid out by its table, and what is in it are parts too: all but a cell's and a caption's. */
 static inline bool glay__gen_tabular(GLAY_TableBoxPart part) {

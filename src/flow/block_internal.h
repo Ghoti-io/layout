@@ -132,6 +132,14 @@ typedef struct BlockLocal {
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
   bool flex_item;                   /* a flex container's child */
+  /* A table cell, whose block size its table imposes as a flex container does an item's: laid out first as tall as its
+     content (GLAY_FLEX_BLOCK_CONTENT), then as tall as its rows. `align` is its `vertical-align` where `align-content`
+     leaves that to it. */
+  bool cell;
+  bool cell_baseline;               /* its content goes where its baseline meets the row's, the space's `baseline_shim.start` */
+  GLAY_Unit cell_first;             /* and that baseline, once it is there */
+  GLAY_Size cell_length;            /* its `height`, a length: what a replaced child's percentages are of, in both passes */
+  GLAY_Size cell_scroller;          /* what those of a child that scrolls are of in the first pass: 0, or indefinite like others' */
   GLAY_Unit ortho_room;             /* the room an orthogonal flex item's inline size fits into, once one was found */
   bool ortho_room_scanned;
   GLAY_FragmentBuilder * builder;

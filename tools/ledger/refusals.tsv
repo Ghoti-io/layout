@@ -1,6 +1,5 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
--	7.T3
 ::first-letter: float	7.F5
 a float beside an initial letter	7.F5
 a float in a line clamp	7.F5
@@ -10,20 +9,15 @@ a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a frameset inside a ruby box	7.F5
+a part of a table that contains positioned boxes	7.T5
+a sticky part of a table	7.T5
 a table beside a float	7.T6
+a table in quirks mode	7.T6
 a table of MathML	8.12
+a table that contains positioned boxes	7.T5
+border-collapse: collapse	7.T4
 clear of page floats	7.Z4
 continue: discard	7.R1
-display: inline-table	7.T3
-display: table	7.T3
-display: table-caption	7.T3
-display: table-cell	7.T3
-display: table-column	7.T3
-display: table-column-group	7.T3
-display: table-footer-group	7.T3
-display: table-header-group	7.T3
-display: table-row	7.T3
-display: table-row-group	7.T3
 float on a box inside a ruby box	7.F5
 float: a page float	7.Z4
 float: footnote	7.Z5
@@ -34,15 +28,13 @@ generated content: named strings	7.P3
 layout in pages	7.P1
 layout of a multi-column container	7.M1
 layout of a page	7.P1
-layout of a part of a table	7.T3
 layout of a table of a formula	8.12
 layout of a table that is not a block in flow	7.T6
 layout of an absolutely positioned table	7.T5
 layout of the caption of a table	7.T5
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
-scroll buttons or a marker group of a root element that is a table	7.T3
+scroll buttons or a marker group of a root element that is a table	7.T5
 text-align: a string (character alignment in a table column)	7.T7
-the rows of a table	7.T3
 visibility: collapse of a row or a column	7.T5
 wrap-flow	7.Z3

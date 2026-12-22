@@ -475,7 +475,7 @@ by hand, in the same way.
 | Cyclic percentage: `fit-content()` with a percentage inside a measure | 3 | `fit-content`, `min-content` or `max-content` for a preferred, min or max size (CSS Sizing 4); built (3.5) |
 | Cyclic percentage: an inline box's margin, border or padding percentage, `text-indent` percentage | 3 | zero in the intrinsic sizes (CSS Sizing 3, 5.2.1; CSS Text 4); built (3.5) |
 | Cyclic percentage: a percentage of a containing block's block size that is not definite | 3 | the CSS 2 rules (§10.5, §10.7), as in a layout; an orthogonal flow's inline-axis percentage is of its fallback available space (CSS Writing Modes 4, 7.3.1); built (3.5, 3.9a) |
-| Baseline alignment: inline-block (3), flex and grid (6), table (7.T3); first and last baseline sets | 3, 6, 7.T3 | inline-block built (3.4), flex and grid built (§14) |
+| Baseline alignment: inline-block (3), flex and grid (6), table (7.T3); first and last baseline sets | 3, 6, 7.T3 | inline-block built (3.4), flex and grid built (§14), tables built (§15) |
 | The baseline model: `dominant-baseline`, `alignment-baseline` on inline boxes | 3 | built (3.9f): each box and atomic inline by its baseline set, from layout-inline's reading of its face (§12) |
 | Text decorations: propagation across inline boxes (3); geometry from the face, style and color (5) | 3, 5 | propagation built (3.3d): the decorating boxes of each text run, recorded with its line; the boxes and styles that decorate a run, and their segments, are the text accessor's (5.1, §12) |
 | Overflow: scrollable overflow, scrollports, clipping, `scrollbar-gutter` | 3 | the scroll offset and the scrollbar thickness are the caller's environment |
@@ -489,7 +489,7 @@ by hand, in the same way.
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; breaking a container across fragments waits on fragmentation (7.B5, 7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
-| Tables | 7.T1 to 7.T9 | |
+| Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
@@ -1314,7 +1314,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element are §20's, laid out by the element (on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
+value is refused with the step that builds it: `inline math` and `block math` on a MathML element are §20's, laid out by the element (on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -3460,7 +3460,7 @@ used, physical in the order top, right, bottom, left, the element's zoom in it, 
 box's own fragment. It is the record the CSSOM's used `padding` is read from (design.md,
 13), made callable; a line's fragment, which is no box's, and a fragment of a mode that
 records none say false and leave the output alone. Flex and grid containers and their
-items record theirs; a table's cells will when tables are laid out (7.T3). `tests/unit/test_paint_box.cpp`
+items record theirs; a table's grid and cells do too. `tests/unit/test_paint_box.cpp`
 checks the arithmetic against the specification's (blocks, inline boxes, absolutely
 positioned boxes, a replaced element, flex and grid, lengths, zero, the writing modes, zoom), and plants the
 sides rotated, a percentage kept as a length, and the box's own width in place of its
@@ -5875,14 +5875,15 @@ of them, and are recorded for the painter (`table.h`, `glay_fragment_table()`):
 
 The paint list has an item for the collapsed borders
 (`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and under what
-the cells hold.
+the cells hold. A row, a column or a group of either has a `GLAY_PAINT_TABLE_PART`
+item and no `GLAY_PAINT_DECORATIONS`, so that a painter cannot draw its
+background as a box's or give it a border. The table's own background and borders
+are the grid's item; what its style makes of it as a whole (a stacking context, a
+transform, an opacity) is the wrapper's.
 
 ### The boxes of a table
 
-Box generation makes them (`gen_table.c`). Their columns are laid out and their
-rows are not yet, so no table makes a box in a layout:
-`glay__context_make_tables()` turns that on, for the tests and for the slices that
-build the rest.
+Box generation makes them (`gen_table.c`).
 
 Each part's box says what it is (`GLAY_BoxTable`), with a cell's columns and
 rows and a column's or column group's columns. A table's element has two boxes of
@@ -6016,7 +6017,83 @@ Where the browsers disagree the text decides, or Chromium where it is silent:
   columns have no lengths is as wide as its spacing and borders. Chromium sums what
   the first row holds, Firefox fills the width available;
 - in fixed mode a keyword on a cell is `auto` (Chromium; Firefox takes
-  `min-content` and `max-content`; the text says nothing of keywords there).
+  `min-content` and `max-content`; the text says nothing of keywords there);
+- the percentage padding of a cell whose writing mode crosses the table's counts in
+  its own inline size (the text, Firefox).
+
+### The rows of a table
+
+The grid (`table.c`) knows the columns' widths and lays its cells out, in at most
+three passes; the arithmetic between them sees no box (`table_height.c`).
+
+1. **Each cell for its content**, with no height given. Its height, its baseline
+   and whether it is empty give the rows their baselines and heights, and the
+   table's own height is shared among them (`glay__table_row_heights()`).
+2. **Each cell at the baseline whose percentages now resolve**, because they move the
+   baseline. The rows' baselines are found again (`glay__table_level_rows()`), their
+   heights are not (both browsers).
+3. **Each cell at its row's height**, where that changes anything: what it holds is
+   moved as its `vertical-align` says, it is stretched, and its percentages resolve. A
+   cell that would come out the same keeps the layout it has.
+
+A **percentage height in a cell** resolves in the later passes when the cell has a
+`height`, or the table's is a length, a percentage that resolves, or `stretch`. In
+the first it is `auto`, but 0 for a scroll container that is a block child of the
+cell. Both browsers do this. Of a percentage height of the cell itself the
+content's percentages are taken too (the text, Firefox).
+
+A cell across the table (its writing mode orthogonal) is laid out at its columns'
+width, and its height is its inline size; it is aligned to no baseline of the row.
+
+Beyond the text (CSS Tables 3, "Row layout" and "Distribution algorithm"), found by
+changing one property at a time (`tests/data/tables/heights.txt`) and checked on
+tables made at random (`rows.txt`, `rows_vertical.txt`). Both browsers:
+
+- **What a spanning cell lacks** goes first, in equal parts, to those of its rows
+  after the first that hold nothing but cells that span more rows and that have no
+  length but 0.
+- **A `calc()` with a length and a percentage** is `auto` on a cell, a row and a row
+  group, and works on the table. `calc(20% + 0px)` is 20%.
+- **A table is never shorter than its rows**, whatever its `height` and
+  `max-height`; `aspect-ratio` gives it a least height.
+- **A table with no columns** has no spacing.
+- **A row group with no rows** lies where the next row begins.
+- **A floated child is content** and an absolutely positioned one is not, when it is
+  asked whether a cell is empty (`empty-cells`, and the rows a table's own height is
+  shared among first).
+- **A scroll container with no line box** gives a line of cells no first baseline.
+- **`overflow` of a table** is `hidden` or `clip` at the padding box, or `visible`.
+- **Replaced elements** in a cell with a length for its `height` take percentages of
+  that length in the first pass too.
+
+Where they disagree, the text, or Chromium where it says nothing:
+
+- a cell at the baseline that spans rows makes its first row as tall as the row's
+  baseline is deep (Chromium);
+- `align-content` of a cell is what CSS Align 3 says of a table cell (Chromium);
+- percentage rows of a table with only a `min-height` are taken of the height that
+  gives it (the text; Chromium within one group). The browsers agree on some such
+  tables, by different ways;
+- `position: relative` moves a cell, a row and a row group, and no column;
+- a column in which no cell begins is where the first cell of the table is, with no
+  width (Chromium).
+
+The baseline of a table is that of its first row, or the bottom of its first cells
+where they give none; for the last baseline of an inline block it is the same first
+one (CSS 2, 10.8.1), so a table's fragment says that it is one
+(`GLAY_BaselineSource`).
+
+**Work.** A cell that spans rows costs one step for each of its rows and each other
+distinct run of rows, which a hostile page makes cubic; `max_table_steps` bounds
+the sum and past it the layout fails with that limit. Cells are laid out a fixed
+number of times at each depth of nesting, and the cache answers the repeats, so
+nested tables stay linear (`tests/unit/test_table_rows.cpp` counts the steps).
+
+**Refused by name:** `border-collapse: collapse` (7.T4); captions, `visibility:
+collapse` of a row or column, an absolutely positioned table, a sticky part, and
+parts that contain positioned boxes (7.T5); a table that is not a block in flow, and
+one in quirks mode (7.T6). The page is laid out all the same, with the table where
+it can be.
 
 ## 16. Breaking boxes across fragmentainers
 

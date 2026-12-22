@@ -46,11 +46,6 @@
 #include <stdint.h>
 #include <string.h>
 
-void glay__context_make_tables(GLAY_Context * context, bool make) {
-  context->tables = make;
-  context->rebuild = true;
-}
-
 bool glay__gen_table_proper(GLAY_TableBoxPart parent, GLAY_TableBoxPart part) {
   switch (parent) {
   case GLAY_TABLE_BOX_GRID:
@@ -99,7 +94,7 @@ bool glay__gen_table_part(GLAY_TableRole role) {
 }
 
 GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool replaced,
-    const Place * place, GLAY_DisplayRead * display, Made * out, GLAY_Error * error) {
+    const Place * place, GLAY_DisplayRead * display, Made * out) {
   const bool element = pseudo == GLAY_PSEUDO_NONE;
   GLAY_TableRole role = display->table;
   if (replaced) {
@@ -133,9 +128,6 @@ GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, c
       return GLAY_OK;
     }
     role = GLAY_TABLE_ROLE_TABLE;
-  }
-  if (!c->tables) {
-    return glay__gen_refuse(c, n, pseudo, display->feature, display->step, error);
   }
   out->part = part_of(role);
   display->kind = role == GLAY_TABLE_ROLE_INLINE_TABLE ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_FLOW_ROOT;
@@ -645,5 +637,13 @@ void glay__table_boxes_free(const GLAY_Allocator * a, GLAY_TableBoxes * t) {
 
 bool glay__table_cell_empty(const GLAY_Box * cell) {
   size_t n = 0;
-  return !glay_box_first_child(cell) && !(glay_box_text(cell, &n) && n);
+  if (glay_box_text(cell, &n) && n) {
+    return false;
+  }
+  for (const GLAY_Box * k = glay_box_first_child(cell); k; k = glay_box_next_sibling(k)) {
+    if (!glay__box_abspos(k)) {
+      return false;
+    }
+  }
+  return true;
 }

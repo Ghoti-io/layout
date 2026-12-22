@@ -38,6 +38,7 @@
 #include "../core/box_table.h"
 #include "flow_internal.h"
 #include "table_grid.h"
+#include "table_height.h"
 #include "table_width.h"
 
 #ifdef __cplusplus
@@ -58,10 +59,6 @@ typedef struct GLAY_TableModes {
 
 /** Set the modes up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__table_modes_init(GLAY_TableModes * modes, const GLAY_BlockModeData * base);
-
-/** Whether box generation makes boxes of tables, off until they are laid out: a `display` of theirs is refused by name, and
-    makes none. On, for what builds that layout and its tests, the boxes are made and laying them out is refused. */
-void glay__context_make_tables(GLAY_Context * context, bool make);
 
 /** The boxes in a table's grid, in the order they are laid out: the header group first and the footer group last. */
 typedef struct GLAY_TableBoxes {
@@ -87,7 +84,7 @@ void glay__table_boxes_free(const GLAY_Allocator * allocator, GLAY_TableBoxes * 
 GLAY_Result glay__table_boxes_grid(const GLAY_Allocator * allocator, const GLAY_TableBoxes * boxes, bool fixed, uint64_t max_cells,
     uint64_t max_span, GLAY_TableGrid * out, GLAY_Error * error);
 
-/** Whether a cell holds nothing but white space that collapsed away (GLAY_TableCellHeight::empty, `empty-cells`). */
+/** Whether a cell holds nothing but white space that collapsed away and positioned boxes (GLAY_TableCellHeight::empty, `empty-cells`). */
 bool glay__table_cell_empty(const GLAY_Box * cell);
 
 /** A table's columns: its boxes, their slots and what they ask of the widths (table_columns.c). */
@@ -122,6 +119,20 @@ GLAY_Result glay__table_columns_intrinsic(const GLAY_Allocator * allocator, GLAY
 /** The columns' widths and places in a grid whose content box is `width` wide and begins at `start`. */
 GLAY_Result glay__table_columns_place(const GLAY_Allocator * allocator, GLAY_TableColumns * columns, GLAY_Unit width,
     GLAY_Unit start, GLAY_Error * error);
+
+/** A `width` or a `height`, or a min or max of them, of a cell, a column, a row or a group of either, as a table reads it
+    (table_columns.c). A length is as it is specified, whatever `box-sizing` says. */
+GLAY_Result glay__table_read_value(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, GLAY_TableHeight * out,
+    bool * clamped, GLAY_Error * error);
+
+/** Where a cell has its content: by its `align-content`, or by its `vertical-align` where that is `normal` or `last baseline`
+    (both browsers; Firefox knows no other in a cell). `*safety` is GLAY_ALIGN_SAFE but where `align-content` says otherwise. */
+GLAY_TableCellAlign glay__table_cell_align(const GLAY_FlowProps * props, const GLAY_Box * cell, GLAY_AlignSafety * safety);
+
+/** Give the fragment being made for `box`, a part of a table or its wrapper, its transform and perspective, whose reference
+    box is the whole of it: none of them has padding or borders. */
+GLAY_Result glay__table_set_transforms(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
+    GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error);
 
 /** The wrapper's step (table_wrap.c). */
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

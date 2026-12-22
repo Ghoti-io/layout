@@ -143,6 +143,11 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
       has = bl.has_last;
       baseline = glay_unit_to_px(bl.last);
       source = bs.last;
+      if (has && bs.table && !glay__is_keyword(src, "last")) {
+        has = bs.has_line;
+        baseline -= glay_unit_to_px(bs.back);
+        source = bs.line;
+      }
     }
     else {
       /* The scroll container's legacy last baseline set: every baseline at its block-end margin edge. */

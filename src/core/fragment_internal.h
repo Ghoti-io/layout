@@ -197,10 +197,18 @@ void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool
    box of the line box that gave each, its baselines' face and dominant baseline, from which every baseline of the set
    is found (CSS Inline 3, 3.3). GLAY_Baselines holds one baseline of each set, the one layout exports; NULL is a set
    not generated from a line box (a replaced element's, a scroll container's block-end margin edge), every baseline of
-   which is that one. The styles live as long as the boxes, as the fragment's box does. */
+   which is that one. The styles live as long as the boxes, as the fragment's box does.
+
+   An inline-block's last baseline is not that of a table in it (CSS 2, 10.8.1, "the baseline of its last line box", which
+   leaves tables out, as both pinned browsers do), where a flex item's is. So a last baseline that is a table's says so,
+   and how far before it the last one is that is not, by which offset a shift of both does not matter. */
 typedef struct GLAY_BaselineSource {
   const GMARK_CSS_Computed_Style * first;
   const GMARK_CSS_Computed_Style * last;
+  bool table;                            /* the last is a table's: */
+  bool has_line;                         /* there is one that is not, */
+  GLAY_Unit back;                        /* this far before the last, */
+  const GMARK_CSS_Computed_Style * line; /* and generated from this */
 } GLAY_BaselineSource;
 
 void glay__fragment_builder_set_baseline_source(GLAY_FragmentBuilder * builder, GLAY_BaselineSource source);

@@ -353,7 +353,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `cy` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `d` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `direction` | css-writing-modes | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `display` | css-display | layout | 3,6,7.T3 | - | implemented (not-a-length, not-a-length) |  | flex and grid (6); tables (7.T3) |
+| `display` | css-display | layout | 3,6,7.T5 | - | implemented (not-a-length, not-a-length) |  | flex and grid (6); tables, but for their captions (7.T5) |
 | `dominant-baseline` | css-inline | layout | 3 | - | implemented (not-a-length, not-a-length) |  | the baseline model: each box's dominant baseline, from layout-inline's baseline tables |
 | `dynamic-range-limit` | css-color-hdr | paint | - | 5b |  | yes |  |
 | `empty-cells` | css-tables | paint | - | 7.PT2 |  |  |  |

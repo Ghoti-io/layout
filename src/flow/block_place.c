@@ -281,7 +281,7 @@ GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l) {
   sp.cb_flow = l->flow;
   sp.percent_inline.kind = GLAY_SIZE_DEFINITE;
   sp.percent_inline.value = l->content_inline;
-  sp.percent_block = l->child_percent_block;
+  sp.percent_block = l->cell && l->cell_length.kind == GLAY_SIZE_DEFINITE ? l->cell_length : l->child_percent_block;
   sp.available_inline = sp.percent_inline;
   sp.available_block = l->child_available_block;
   sp.stretch_joined = glay__block_child_joined(l);
@@ -335,7 +335,7 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   l->child_used_end = glay__block_end_margin(at, l->content_inline, is, ie, used.inline_size, ms, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
       &l->clamped);
-  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, used.inline_size,
+  glay__child_space(&l->flow, l->content_inline, &sp.percent_block, &l->child_available_block, used.inline_size,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   if (sp.stretch_inline) {
     /* Its own layout cannot know it was stretched: it is given the block size too. */
@@ -346,6 +346,30 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   return GLAY_OK;
 }
 
+/* In a cell's first pass, whether the percentages of a child are of 0, where those of the others are automatic: its
+   `height` has one, and it scrolls (CSS Tables 3, "Row layout": `auto` or `scroll`, not `hidden`; a percentage of
+   `max-height` alone is no limit, in both browsers). */
+static GLAY_Result of_nothing(const GLAY_FlowProps * props, const BlockLocal * l, const GMARK_CSS_Computed_Style * style, bool * out,
+    GLAY_Error * error) {
+  GLAY_SizeValue size;
+  GLAY_LengthKind kind;
+  GLAY_Unit v;
+  bool clamped = false;
+  GLAY_Result r = GLAY_OK;
+  *out = false;
+  if (!style || !l->cell || l->cell_scroller.kind != GLAY_SIZE_DEFINITE) {
+    return GLAY_OK;
+  }
+  const GMARK_CSS_Value * o[2] = {gmark_css_computed_root(style, props->overflow_x), gmark_css_computed_root(style, props->overflow_y)};
+  if ((glay__is_keyword(o[0], "auto") || glay__is_keyword(o[0], "scroll") || glay__is_keyword(o[1], "auto") ||
+          glay__is_keyword(o[1], "scroll")) &&
+      (r = glay__box_read_size(l->child, style, glay__axis_property(props, &l->flow, false, 0), &size, error)) == GLAY_OK &&
+      size.kind == GLAY_SV_LENGTH && (r = glay_length_resolve(size.value, NULL, size.zoom, &v, &kind, &clamped, error)) == GLAY_OK) {
+    *out = kind != GLAY_LENGTH_RESOLVED;
+  }
+  return r;
+}
+
 GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = glay__block_style_of(l->child);
   GLAY_InlineUsed used;
@@ -354,8 +378,12 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   GLAY_AlignPosition justify_at;
   GLAY_AlignSafety justify_safety;
   const bool table = glay__table_wrapper(l->child);
-  bool needs = false, fit;
-  GLAY_Result r;
+  bool needs = false, fit, nothing;
+  GLAY_Result r = of_nothing(props, l, cs, &nothing, error);
+  const GLAY_Size * percent_block = nothing ? &l->cell_scroller : &l->child_percent_block;
+  if (r != GLAY_OK) {
+    return r;
+  }
   if (!cs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block-level box has no style", NULL);
   }
@@ -406,7 +434,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       l->child_margin_start = bs.value;
       l->child_margin_end = be.value;
       l->child_margin_inline_end = l->child_me.value;
-      glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, own_inline,
+      glay__child_space(&l->flow, l->content_inline, percent_block, &l->child_available_block, own_inline,
           glay_step_space(step)->environment, &l->scrollport, &l->child_space);
       /* The space is in this box's flow: the child's own inline size is its block-axis size here. A stretch that
          applies fills this box's inline axis with the child's block size, which its own layout sizes: a fixed size in
@@ -442,14 +470,14 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   if (table) {
     /* A stretch that applies fills this box, as an `auto` width of another box does. */
     const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
-    if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->child_available_block,
+    if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, percent_block, &l->child_available_block,
              glay__block_child_joined(l), l->content_inline, justify_at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped,
              error)) != GLAY_OK) {
       return r;
     }
     glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
   }
-  else if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block,
+  else if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, percent_block, &l->child_available_block,
            glay__block_child_joined(l), fit,
            l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -477,7 +505,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     /* The body element fills the html element's content box (§3.7), whose other children are offered it as it is. */
     const GLAY_Mode * m = glay_box_mode(l->child);
     bool body = m && m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->fill == GLAY_FILL_BODY;
-    glay__child_space(&l->flow, l->content_inline, &l->child_percent_block,
+    glay__child_space(&l->flow, l->content_inline, percent_block,
         body || l->data->fill != GLAY_FILL_HTML ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment, &l->scrollport,
         &l->child_space);
   }
@@ -702,7 +730,8 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
     *glay_step_state(step) = 4;
     return GLAY_OK;
   }
-  glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, bb,
+  const GLAY_Size percent_block = glay__box_replaced(l->child) ? glay__block_replaced_space(l).percent_block : l->child_percent_block;
+  glay__child_space(&l->flow, l->content_inline, &percent_block, &l->child_available_block, bb,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
   if (orthogonal) {
@@ -1572,12 +1601,14 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
     if (sc && sc->scroll_container && !fieldset_box(glay_fragment_box(f))) {
       GLAY_Unit size = glay_fragment_size_in(f, &l->flow).block_size;
-      cb.first = cb.has_first ? glay_unit_min_of(glay_unit_max_of(cb.first, glay_unit_zero()), size) : size;
-      cb.has_first = true;
+      if (cb.has_first) { /* one without lines has no first baseline, and the next child's is taken (both pinned browsers) */
+        cb.first = glay_unit_min_of(glay_unit_max_of(cb.first, glay_unit_zero()), size);
+      }
       cb.last = glay__box_flex_container(glay_fragment_box(f)) && cb.has_last
           ? glay_unit_min_of(glay_unit_max_of(cb.last, glay_unit_zero()), size)
           : glay_unit_add(size, l->child_margin_end, &l->clamped);
       cb.has_last = true;
+      cs.table = false;
     }
     if (cb.has_first && !l->baselines.has_first) {
       l->baselines.has_first = true;
@@ -1585,9 +1616,24 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
       l->baseline_source.first = cs.first;
     }
     if (cb.has_last) {
+      const GLAY_Unit last = glay_unit_add(at.block_offset, cb.last, &l->clamped);
+      GLAY_BaselineSource to = cs;
+      to.first = l->baseline_source.first;
+      if (glay__table_wrapper(l->child)) {
+        to.table = true;
+        to.has_line = false;
+      }
+      if (to.table && !to.has_line && l->baselines.has_last && (!l->baseline_source.table || l->baseline_source.has_line)) {
+        /* The last that is no table's is before this child. */
+        const GLAY_Unit line = l->baseline_source.table
+            ? glay_unit_sub(l->baselines.last, l->baseline_source.back, &l->clamped) : l->baselines.last;
+        to.has_line = true;
+        to.back = glay_unit_sub(last, line, &l->clamped);
+        to.line = l->baseline_source.table ? l->baseline_source.line : l->baseline_source.last;
+      }
       l->baselines.has_last = true;
-      l->baselines.last = glay_unit_add(at.block_offset, cb.last, &l->clamped);
-      l->baseline_source.last = cs.last;
+      l->baselines.last = last;
+      l->baseline_source = to;
     }
   }
   if (o->collapsed_through) {

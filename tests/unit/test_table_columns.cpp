@@ -20,9 +20,9 @@
 
 // The widths of tables and their columns, laid out: what the cells ask for, `table-layout`, `border-spacing`, the table's
 // own width in what holds it, and the tables of many shapes that both browsers were asked about. The arithmetic behind it
-// has its own tests (test_table_width.cpp). Rows are not laid out yet, so no height is looked at.
+// has its own tests (test_table_width.cpp). The heights are test_table_rows.cpp's.
 
-#include "../test_helpers.h"
+#include "table_pages.h"
 
 extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/flow/table_internal.h"
@@ -39,186 +39,31 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 #include <tuple>
 #include <vector>
 
+using namespace table_pages;
+
 namespace {
 
 const char * const kSheet =
     "body{margin:0}.t{width:400px}table{border-spacing:0;box-sizing:content-box}td{padding:0;vertical-align:top}"
     ".f{display:flex;flex-wrap:wrap}i{display:block;height:5px}.v i{height:auto;width:5px}";
 
-void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<const void *, Rect> & out) {
-  const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
-  const GLAY_LogicalSize own = glay_fragment_size(f);
-  const bool horizontal = glay_flow_inline_is_horizontal(flow);
-  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-    const GLAY_Fragment * k = glay_fragment_child(f, i);
-    const GLAY_LogicalRect lr = {glay_fragment_child_offset(f, i), glay_fragment_size_in(k, flow)};
-    GLAY_PhysicalRect pr{};
-    bool c = false;
-    EXPECT_EQ(glay_logical_to_physical(flow, horizontal ? own.inline_size : own.block_size,
-                  horizontal ? own.block_size : own.inline_size, &lr, &pr, &c), GLAY_OK);
-    const Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
-    if (const GLAY_Box * b = glay_fragment_box(k); b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
-      out.emplace(glay_box_node(b), r); // a table's wrapper, which is before its grid
-    }
-    collect(k, r.x, r.y, out);
-  }
-}
-
-// A page laid out with tables on.
-struct Laid {
-  Context context;
-  GLAY_Result result = GLAY_OK;
-  std::string said;
-  std::map<const void *, Rect> rects;
-  std::vector<std::string> refused; // by the layout
-  explicit Laid(const Page & page) : context(page, false) {
-    glay__context_make_tables(context.c, true);
-    again();
-  }
-  void again() {
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    const GLAY_Environment env = viewport();
-    rects.clear();
-    refused.clear();
-    context.refused = {};
-    result = glay_context_layout(context.c, &env, &res, &e);
-    said = std::string(e.field ? e.field : "") + ": " + (e.message ? e.message : "");
-    if (res) {
-      collect(glay_layout_result_fragment(res), 0, 0, rects);
-    }
-    for (const std::string & f : context.refused.features) {
-      refused.push_back(f);
-    }
-    glay_layout_result_unref(res);
-  }
-};
-
-struct Range {
-  double at, size;
-};
-
-std::string text(const Range & r) {
-  std::ostringstream s;
-  s << r.at << "+" << r.size;
-  return s.str();
-}
-
-std::string with_id(std::string html, const std::string & prefix) {
-  for (size_t at = 0; (at = html.find('@', at)) != std::string::npos;) {
-    html.replace(at, 1, prefix);
-  }
-  return html;
-}
-
-// "a:0+100 b:100+60": where the elements lie along the inline axis (x, or y in a `vertical` page), in the element `.t` around.
-std::map<std::string, Range> parse(const std::string & s) {
-  std::map<std::string, Range> out;
-  std::istringstream in(s);
-  for (std::string one; in >> one;) {
-    const size_t colon = one.find(':');
-    char * end = nullptr;
-    const double at = std::strtod(one.c_str() + colon + 1, &end);
-    out[one.substr(0, colon)] = Range{at, std::strtod(end + 1, nullptr)};
-  }
-  return out;
-}
-
-struct Table {
-  std::string html, want;
-};
-
-// The elements of a page by their ids.
-void by_id(GMARK_Tree_Node * node, std::map<std::string, const void *> & out) {
-  for (GMARK_Tree_Node * k = gmark_tree_node_first_child(node); k; k = gmark_tree_node_next_sibling(k)) {
-    GMARK_Tree_Attribute at{};
-    if (gmark_tree_node_kind(k) == GMARK_TREE_KIND_ELEMENT && gmark_tree_element_get_attribute(k, nullptr, "id", &at)) {
-      out.emplace(std::string(at.value, at.value_length), k);
-    }
-    by_id(k, out);
-  }
-}
-
-// Lay `tables` out, a hundred to a page, and compare. A browser's layout unit is not ours, and it rounds each share down to
-// its own (1/64 and 1/60 of a pixel; Firefox a column to 1/8): a quarter of a pixel is let pass.
-size_t compare(const std::vector<Table> & tables, const std::string & sheet, bool vertical, size_t report = 12) {
-  size_t bad = 0;
-  for (size_t from = 0; from < tables.size(); from += 100) {
-    const size_t to = std::min(tables.size(), from + 100);
-    std::string body;
-    for (size_t i = from; i < to; i++) {
-      const std::string n = "t" + std::to_string(i);
-      body += "<div class='t" + std::string(vertical ? " v" : "") + "' id=" + n + ">" + with_id(tables[i].html, n + "-") + "</div>";
-    }
-    Page page(body, sheet);
-    Laid laid(page);
-    EXPECT_EQ(laid.result, GLAY_OK) << laid.said;
-    if (laid.result != GLAY_OK) {
-      return tables.size();
-    }
-    std::map<std::string, const void *> ids;
-    by_id(gmark_tree_document_root(page.markup), ids);
-    for (size_t i = from; i < to; i++) {
-      const std::string n = "t" + std::to_string(i);
-      const Rect around = laid.rects[ids[n]];
-      std::string got;
-      bool same = true;
-      for (const auto & [name, w] : parse(tables[i].want)) {
-        const auto at = laid.rects.find(ids[n + "-" + name]);
-        if (at == laid.rects.end()) {
-          got += name + ":none ";
-          same = false;
-          continue;
-        }
-        const Rect & r = at->second;
-        const Range g{((vertical ? r.y - around.y : r.x - around.x)) / 64.0, (vertical ? r.h : r.w) / 64.0};
-        const double slack = 0.26;
-        same = same && std::fabs(g.at - w.at) <= slack && std::fabs(g.size - w.size) <= slack;
-        got += name + ":" + text(g) + " ";
-      }
-      if (!same && ++bad <= report) {
-        ADD_FAILURE() << i << " " << tables[i].html << "\n got:  " << got << "\n want: " << tables[i].want;
-      }
-    }
-  }
-  return bad;
-}
-
-// The tables of a file, a line each: the HTML and where its elements are to lie. A line `!` has the style sheet.
-void compare_file(const std::string & path, bool vertical, size_t least) {
-  std::ifstream file(path);
-  ASSERT_TRUE(file.good()) << path;
-  std::vector<Table> tables;
-  std::string sheet = kSheet;
-  for (std::string line; std::getline(file, line);) {
-    if (line[0] == '!') {
-      sheet = line.substr(1);
-    }
-    else if (!line.empty() && line[0] != '#') {
-      tables.push_back({line.substr(0, line.find('\t')), line.substr(line.find('\t') + 1)});
-    }
-  }
-  ASSERT_GE(tables.size(), least);
-  EXPECT_EQ(compare(tables, sheet, vertical), 0u) << "of " << tables.size();
-}
-
 } // namespace
 
 // One thing at a time: what each property, keyword and percentage does to a cell, a column, a column group and a table, and
 // the browsers' answers, or where they differ the reading that was chosen.
 TEST(TableColumns, OneThingAtATime) {
-  compare_file("tests/data/tables/rules.txt", false, 600);
-  compare_file("tests/data/tables/rules_vertical.txt", true, 60);
+  compare_file("tests/data/tables/rules.txt", kSheet, false, 600);
+  compare_file("tests/data/tables/rules_vertical.txt", kSheet, true, 60);
 }
 
 // Many things at once (GLAY_TABLES names another file of such tables, and GLAY_TABLES_VERTICAL says they are vertical).
 TEST(TableColumns, ManyTables) {
   if (const char * other = std::getenv("GLAY_TABLES")) {
-    compare_file(other, std::getenv("GLAY_TABLES_VERTICAL") != nullptr, 1);
+    compare_file(other, kSheet, std::getenv("GLAY_TABLES_VERTICAL") != nullptr, 1);
     return;
   }
-  compare_file("tests/data/tables/widths.txt", false, 120);
-  compare_file("tests/data/tables/widths_vertical.txt", true, 60);
+  compare_file("tests/data/tables/widths.txt", kSheet, false, 120);
+  compare_file("tests/data/tables/widths_vertical.txt", kSheet, true, 60);
 }
 
 // The size of an element of a page, in pixels.
@@ -250,7 +95,7 @@ TEST(TableColumns, CellsAcrossTheTableHaveTheirOwnInlineSize) {
               "<i style='width:20px;height:35px'></i></table>", kSheet);
     Laid laid(page);
     EXPECT_EQ(size_of(page, laid, "#a"), (std::pair<double, double>(50, 60))) << mode;
-    EXPECT_EQ(size_of(page, laid, "#b"), (std::pair<double, double>(150, 35))) << mode;
+    EXPECT_EQ(size_of(page, laid, "#b"), (std::pair<double, double>(150, 60))) << mode;
   }
 }
 
@@ -274,7 +119,8 @@ TEST(TableColumns, AnotherWidthFromItsContainer) {
 TEST(TableColumns, RefusesWhatIsNotBuilt) {
   for (const auto & [body, want] : std::vector<std::pair<std::string, std::string>>{
            {"<table></table>", ""},
-           {"<table><tr><td>x</table>", "the rows of a table"},
+           {"<table><tr><td>x</table>", ""},
+           {"<table style='border-collapse:collapse'><tr><td>x</table>", "border-collapse: collapse"},
            {"<table><caption>c</caption></table>", "layout of the caption of a table"},
            {"<table><col style='visibility:collapse'><tr><td>x</table>", "visibility: collapse of a row or a column"},
            {"<table><colgroup style='visibility:collapse'><tr><td>x</table>", "visibility: collapse of a row or a column"},
@@ -289,6 +135,7 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
     Page page(body, kSheet);
     Laid laid(page);
     std::string said = laid.said;
+    EXPECT_EQ(laid.result, GLAY_OK) << body << said;
     for (const std::string & f : laid.refused) {
       said += " " + f;
     }
@@ -302,82 +149,10 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
   }
 }
 
-namespace {
-
-// An allocator that fails its `fail_at`th allocation, and knows how many blocks are not freed.
-struct Budget {
-  long count = 0, fail_at = -1, live = 0;
-  GLAY_Allocator a{};
-  Budget() {
-    a.ctx = this;
-    a.malloc_fn = [](void * c, size_t n) { return static_cast<Budget *>(c)->given(std::malloc, n ? n : 1); };
-    a.calloc_fn = [](void * c, size_t n, size_t size) {
-      return static_cast<Budget *>(c)->given([](size_t all) { return std::calloc(1, all); }, n * size + 1);
-    };
-    a.realloc_fn = [](void * c, void * old, size_t n) {
-      Budget * b = static_cast<Budget *>(c);
-      b->live -= old != nullptr;
-      void * p = b->given([old](size_t all) { return std::realloc(old, all); }, n ? n : 1);
-      b->live += old && !p;
-      return p;
-    };
-    a.free_fn = [](void * c, void * p) {
-      static_cast<Budget *>(c)->live -= p != nullptr;
-      std::free(p);
-    };
-  }
-  template <typename F> void * given(F make, size_t n) {
-    void * p = count++ == fail_at ? nullptr : make(n);
-    live += p != nullptr;
-    return p;
-  }
-};
-
-// The rectangles of a page's elements by their ids.
-std::string placed(const Page & page, Laid & laid) {
-  std::map<std::string, const void *> ids;
-  by_id(gmark_tree_document_root(page.markup), ids);
-  std::ostringstream out;
-  for (const auto & [name, node] : ids) {
-    const auto at = laid.rects.find(node);
-    if (at == laid.rects.end()) {
-      out << name << " none; ";
-    }
-    else {
-      out << name << " " << at->second << "; ";
-    }
-  }
-  return out.str();
-}
-
-} // namespace
-
 // The columns of a table of many rows are found in time that grows with the table and not with its square, and a table in a
 // table in a table is measured a bounded number of times: allocations count both.
 TEST(TableColumns, TheWorkGrowsWithTheTable) {
-  auto work = [](const std::string & body) {
-    Page page(body, kSheet);
-    Budget b;
-    GLAY_ContextOptions o = glay_context_options_default();
-    o.fonts = glay_test_fonts(true);
-    o.tree = page.t();
-    o.registry = registry();
-    o.allocator = &b.a;
-    Refused ignored;
-    o.strict = false;
-    o.refused = &Refused::fn;
-    o.refused_user = &ignored;
-    GLAY_Context * c = nullptr;
-    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-    glay__context_make_tables(c, true);
-    GLAY_LayoutResult * res = nullptr;
-    const GLAY_Environment env = viewport();
-    EXPECT_EQ(glay_context_layout(c, &env, &res, nullptr), GLAY_OK);
-    glay_layout_result_unref(res);
-    glay_context_destroy(c);
-    EXPECT_EQ(b.live, 0);
-    return static_cast<double>(b.count);
-  };
+  auto work = [](const std::string & body) { return table_pages::work(body, kSheet); };
   auto rows = [](int n) {
     std::string s = "<table>";
     for (int i = 0; i < n; i++) {
@@ -425,7 +200,6 @@ TEST(TableColumns, HostileSpansAreBounded) {
     o.limits = &limits;
     GLAY_Context * c = nullptr;
     ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-    glay__context_make_tables(c, true);
     GLAY_LayoutResult * res = nullptr;
     GLAY_Error e{};
     const GLAY_Environment env = viewport();
@@ -474,7 +248,6 @@ TEST(TableColumns, EveryAllocationMayFail) {
     if (r == GLAY_OK) {
       GLAY_LayoutResult * res = nullptr;
       const GLAY_Environment env = viewport();
-      glay__context_make_tables(c, true);
       r = glay_context_layout(c, &env, &res, nullptr);
       glay_layout_result_unref(res);
     }

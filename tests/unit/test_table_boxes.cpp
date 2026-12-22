@@ -198,7 +198,7 @@ const GLAY_Box * find(const GLAY_Box * b, const void * node) {
 
 // Whether a refusal is of what a table is not laid out with yet, which is no matter here.
 bool of_table(const std::string & said) {
-  for (const char * f : {"the rows of a table", "visibility: collapse of a row or a column", "layout of the caption of a table",
+  for (const char * f : {"visibility: collapse of a row or a column", "layout of the caption of a table",
            "layout of an absolutely positioned table", "layout of a table that is not a block in flow"}) {
     if (said.rfind(f, 0) == 0) {
       return true;
@@ -207,14 +207,13 @@ bool of_table(const std::string & said) {
   return false;
 }
 
-// The boxes of a page, those of tables too. A layout is asked for, which makes them and then refuses what it cannot place.
+// The boxes of a page, those of tables too. A layout is asked for, which makes them, and may refuse what it cannot place.
 struct Boxes {
   Context context;
   GLAY_ContextView view{};
   GLAY_Result result = GLAY_OK;
   std::string said;
   explicit Boxes(const Page & page) : context(page, false) {
-    glay__context_make_tables(context.c, true);
     again();
   }
   void again() {
@@ -251,7 +250,7 @@ std::string boxes(const std::string & body, const std::string & sheet = "") {
   Boxes b(page);
   EXPECT_TRUE(b.result == GLAY_OK || of_table(b.said)) << b.said;
   for (const std::string & f : b.context.refused.features) {
-    EXPECT_TRUE(of_table(f)) << f;
+    EXPECT_TRUE(of_table(f) || f == "a float in an intrinsic size (7.F4)") << f;
   }
   return b.in(page.el("#r"));
 }
@@ -671,15 +670,18 @@ TEST(TableBoxes, TheRootElement) {
   EXPECT_NE(b.of(page.el("html")), nullptr);
 }
 
-// Tables are refused until they are laid out, and make no box.
-TEST(TableBoxes, RefusedUntilTheyAreLaidOut) {
+// A context as an embedder makes it lays a cell out in the boxes made around it.
+TEST(TableBoxes, AContextMakesThem) {
   Page page("<div id=r>x<div class=d>y</div></div>", kParts);
   Context context(page, false);
   GLAY_LayoutResult * res = nullptr;
   const GLAY_Environment env = viewport();
   EXPECT_EQ(glay_context_layout(context.c, &env, &res, nullptr), GLAY_OK);
   glay_layout_result_unref(res);
-  EXPECT_EQ(context.refused.features, std::vector<std::string>({"display: table-cell (7.T3)"}));
+  EXPECT_EQ(context.refused.features, std::vector<std::string>());
+  GLAY_ContextView v;
+  glay__context_view(context.c, &v);
+  EXPECT_EQ(kids(find(glay_box_tree_root(v.boxes), page.el("#r")), v), "b['x']t[r[d['y']]]");
 }
 
 // ---- the list of a table's boxes, and its slots ----
@@ -762,7 +764,9 @@ TEST(TableBoxes, ListedInTheOrderTheyAreLaidOut) {
 // What makes a cell empty: white space that collapsed away, and not that which is kept, nor a box of any kind.
 TEST(TableBoxes, EmptyCells) {
   for (const auto & [cell, empty] : std::vector<std::pair<std::string, bool>>{{"<td id=D>", true}, {"<td id=D> \n ", true},
-           {"<td id=D style='white-space:pre'> ", false}, {"<td id=D><b></b>", false}, {"<td id=D><i class=a></i>", false}, {"<td id=D>x", false}}) {
+           {"<td id=D style='white-space:pre'> ", false}, {"<td id=D><b></b>", false}, {"<td id=D><i class=a></i>", true},
+           {"<td id=D><i class=a></i> ", true}, {"<td id=D><b><i class=a></i></b>", false}, {"<td id=D><i style=float:left></i>", false},
+           {"<td id=D>x", false}}) {
     Page page("<table>" + cell + "</table>", kParts);
     Boxes b(page);
     ASSERT_NE(b.of(page.el("#D")), nullptr);
@@ -819,13 +823,12 @@ TEST(TableBoxes, DepthIsBounded) {
     o.limits = &limits;
     GLAY_Context * c = nullptr;
     ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-    glay__context_make_tables(c, true);
     GLAY_LayoutResult * res = nullptr;
     GLAY_Error e{};
     const GLAY_Environment env = viewport();
-    EXPECT_NE(glay_context_layout(c, &env, &res, &e), GLAY_OK);
-    const std::string said = e.field ? e.field : "";
-    EXPECT_TRUE(depth == 100 ? said == "max_depth" : of_table(said)) << said;
+    EXPECT_EQ(glay_context_layout(c, &env, &res, &e) == GLAY_OK, depth == 1000);
+    EXPECT_STREQ(e.field ? e.field : "", depth == 100 ? "max_depth" : "");
+    glay_layout_result_unref(res);
     glay_context_destroy(c);
   }
 }
@@ -881,9 +884,8 @@ TEST(TableBoxes, EveryAllocationMayFail) {
     if (r == GLAY_OK) {
       GLAY_LayoutResult * res = nullptr;
       const GLAY_Environment env = viewport();
-      glay__context_make_tables(c, true);
       r = glay_context_layout(c, &env, &res, nullptr);
-      if (r == GLAY_ERR_UNSUPPORTED) {
+      if (r == GLAY_ERR_UNSUPPORTED) { // of the inline table, after the boxes are made
         GLAY_ContextView v;
         glay__context_view(c, &v);
         const GLAY_Box * in = find(glay_box_tree_root(v.boxes), page.el("#r"));
@@ -963,7 +965,7 @@ TEST(TableBoxes, EditsEqualScratch) {
       const std::string got = inc.in(live.el("#r"));
       ASSERT_EQ(got, scratch.in(live.el("#r"))) << "document " << doc << " step " << step << " '" << what << "'";
       EXPECT_EQ(inc.said, scratch.said);
-      tables += inc.table();
+      tables += got.find("t[") != std::string::npos;
     }
   }
   EXPECT_GT(tables, edits / 2);

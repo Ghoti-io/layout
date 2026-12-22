@@ -65,15 +65,12 @@ std::string said(const GLAY_Error & e) {
 
 TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_BlockModeData base{};
-  GLAY_TableModes table;
   GLAY_MulticolModes multicol;
   GLAY_PageModes page;
   GLAY_MathModes math;
-  glay__table_modes_init(&table, &base);
   glay__multicol_modes_init(&multicol, &base);
   glay__page_modes_init(&page, &base);
   glay__math_modes_init(&math, &base);
-  EXPECT_EQ(refusal(&table.part), "layout of a part of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
   GLAY_MathArrangement m{};
