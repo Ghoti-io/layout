@@ -163,6 +163,7 @@ TEST(BreakToken, SaysHowItsBoxBroke) {
   ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
   EXPECT_FALSE(glay_break_token_before(t));
   EXPECT_FALSE(glay_break_token_finished(t));
+  EXPECT_FALSE(glay_break_token_ended(t));
   EXPECT_EQ(glay_break_token_cause(t), GLAY_BREAK_CAUSE_ROOM);
   EXPECT_EQ(glay_break_token_wish(t).force, 0); // a wish belongs to a forced break
   EXPECT_EQ(glay_break_token_page(t), nullptr);
@@ -184,7 +185,14 @@ TEST(BreakToken, SaysHowItsBoxBroke) {
   init.consumed_block_size = U(1);
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "before");
+  init.consumed_block_size = glay_unit_zero();
+  init.ended = true;
+  EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "ended");
   init.before = false;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_TRUE(glay_break_token_ended(t));
+  glay_break_token_unref(t);
   init.cause = (GLAY_BreakCause)3;
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "cause");
@@ -275,6 +283,7 @@ TEST(BreakToken, EqualTokensResumeAlikeAndEveryMemberCounts) {
       [](GLAY_BreakTokenInit & i) { i.child_count = 2; },
       [](GLAY_BreakTokenInit & i) { i.before = true; },
       [](GLAY_BreakTokenInit & i) { i.finished = true; },
+      [](GLAY_BreakTokenInit & i) { i.ended = true; },
       [](GLAY_BreakTokenInit & i) { i.cause = GLAY_BREAK_CAUSE_SPANNER; },
       [](GLAY_BreakTokenInit & i) { i.wish.force = 2; },
       [](GLAY_BreakTokenInit & i) { i.wish.avoid = 2; },

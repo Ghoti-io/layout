@@ -76,7 +76,7 @@ struct GLAY_BreakToken {
   size_t data_size;
   size_t child_count;
   GLAY_BreakToken * next_free;
-  bool before, finished;
+  bool before, finished, ended;
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;
   const GLAY_Box * page;
@@ -101,6 +101,10 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   }
   if (init->before && glay_unit_cmp(init->consumed_block_size, glay_unit_zero()) != 0) {
     fail(error, GLAY_ERR_INVALID, "A box that broke before it started has consumed nothing", "before");
+    return GLAY_ERR_INVALID;
+  }
+  if (init->before && init->ended) {
+    fail(error, GLAY_ERR_INVALID, "A box that broke before it started has not ended", "ended");
     return GLAY_ERR_INVALID;
   }
   if ((int)init->cause < (int)GLAY_BREAK_CAUSE_ROOM || (int)init->cause > (int)GLAY_BREAK_CAUSE_SPANNER) {
@@ -135,6 +139,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   t->consumed = init->consumed_block_size;
   t->before = init->before;
   t->finished = init->finished;
+  t->ended = init->ended;
   t->cause = init->cause;
   memset(&t->wish, 0, sizeof t->wish);
   if (init->cause == GLAY_BREAK_CAUSE_FORCED) {
@@ -223,6 +228,10 @@ bool glay_break_token_finished(const GLAY_BreakToken * token) {
   return token->finished;
 }
 
+bool glay_break_token_ended(const GLAY_BreakToken * token) {
+  return token->ended;
+}
+
 GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token) {
   return token->cause;
 }
@@ -242,7 +251,7 @@ const void * glay_break_token_record(const GLAY_BreakToken * token) {
 /* Two tokens, all but their children. */
 static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
   return a->box == b->box && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before &&
-      a->finished == b->finished && a->cause == b->cause && a->wish.force == b->wish.force &&
+      a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
       a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record &&
       a->child_count == b->child_count && a->data_size == b->data_size &&
       (a->data_size == 0 || memcmp(a->data, b->data, a->data_size) == 0);

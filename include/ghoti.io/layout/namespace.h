@@ -166,6 +166,7 @@
 #define glay_break_token_consumed_block_size GHOTIIO_LAYOUT(glay_break_token_consumed_block_size)
 #define glay_break_token_create GHOTIIO_LAYOUT(glay_break_token_create)
 #define glay_break_token_data GHOTIIO_LAYOUT(glay_break_token_data)
+#define glay_break_token_ended GHOTIIO_LAYOUT(glay_break_token_ended)
 #define glay_break_token_equal GHOTIIO_LAYOUT(glay_break_token_equal)
 #define glay_break_token_finished GHOTIIO_LAYOUT(glay_break_token_finished)
 #define glay_break_token_page GHOTIIO_LAYOUT(glay_break_token_page)

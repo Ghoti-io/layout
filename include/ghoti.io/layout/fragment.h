@@ -80,11 +80,16 @@ typedef struct GLAY_BreakTokenInit {
       are compared by these bytes, so padding in it is zeroed. */
   const void * data;
   size_t data_size;
-  /** The break tokens of the children that broke, in order, one for each parallel flow; each gains a reference. */
+  /** The break tokens of the children that broke, one for each parallel flow; each gains a reference. Those of flows
+      parallel to the box's own content (a float, a box that has `ended`) come first, in tree order, and the child its
+      content goes on in, if there is one, last. */
   GLAY_BreakToken * const * children;
   size_t child_count;
   bool before;        ///< The box broke before it started: it has no fragment yet, and resuming it lays it out from its start.
   bool finished;      ///< Its own content is all laid out, and only what is in `children`, or the rest of its own block size, is left.
+  /** Its own block size is all laid out, and what is left overflows it: a flow parallel to what follows the box (CSS
+      Fragmentation 4, "Parallel Fragmentation Flows"), so its parent goes on past it in the same fragmentainer. */
+  bool ended;
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;   ///< With ::GLAY_BREAK_CAUSE_FORCED: what was to break, and the page to go on on.
   const GLAY_Box * page; ///< The box whose `page` value names the page to go on on, or NULL for `auto`.
@@ -99,7 +104,7 @@ typedef struct GLAY_BreakTokenInit {
  * @brief Make a break token. Its reference count is 1.
  *
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `init`, box or `out`, NULL data or children with a size, a NULL child, a
- *   negative consumed size, one that is not zero with `before`, a cause outside the enumeration, a record without its
+ *   negative consumed size, one that is not zero with `before`, `ended` with `before`, a cause outside the enumeration, a record without its
  *   two functions), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_BreakTokenInit * init,
@@ -116,6 +121,8 @@ GLAY_API const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * 
 GLAY_API bool glay_break_token_before(const GLAY_BreakToken * token);
 /** @brief Whether the box's own content is all laid out (::GLAY_BreakTokenInit::finished). */
 GLAY_API bool glay_break_token_finished(const GLAY_BreakToken * token);
+/** @brief Whether the box's own block size is all laid out, and only overflow is left (::GLAY_BreakTokenInit::ended). */
+GLAY_API bool glay_break_token_ended(const GLAY_BreakToken * token);
 GLAY_API GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token);
 /** @brief What a forced break was to break; zeroed for any other cause. */
 GLAY_API GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token);
