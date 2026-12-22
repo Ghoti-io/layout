@@ -957,10 +957,11 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
   w->seen.push_back({id + pseudo_name(pseudo), property->name});
   return w->stop_after == 0 || w->seen.size() < w->stop_after;
 }
+// fit-tolerance is out of scope, so it stays refused as the slices build the rest.
 const char * kRefusalPage =
-    "<!DOCTYPE html><html id=h><head><style>#c{clear:left} #d{clear:right} #a::before{content:'x';float:left} "
-    "#h{caption-side:bottom} head,body{caption-side:top} #a::first-line{clear:left}</style></head>"
-    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='clear:both'></i></body></html>";
+    "<!DOCTYPE html><html id=h><head><style>#c{fit-tolerance:1px} #d{fit-tolerance:2px} #a::before{content:'x';fit-tolerance:3px} "
+    "#h{caption-side:bottom} head,body{caption-side:top} #a::first-line{fit-tolerance:4px}</style></head>"
+    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='fit-tolerance:5px'></i></body></html>";
 } // namespace
 
 TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
@@ -975,10 +976,10 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
   // The root, then its ::first-letter and ::first-line, which inherit its caption-side (a's are not asked: a's display is
-  // initial, so it is no block container; clear does not apply to ::first-line), a's ::before (float), then c below
+  // initial, so it is no block container; fit-tolerance does not apply to ::first-line), a's ::before, then c below
   // b, then d after the text beside b, then e after a's subtree.
   std::vector<std::string> want = {"h caption-side", "h::first-letter caption-side", "h::first-line caption-side",
-      "a::before float", "c clear", "d clear", "e clear"};
+      "a::before fit-tolerance", "c fit-tolerance", "d fit-tolerance", "e fit-tolerance"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 
@@ -1008,7 +1009,7 @@ TEST(MarkupTree, RefusalWalkStaysUnderTheRoot) {
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(sub), on_refusal, &w, nullptr, nullptr), GLAY_OK);
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  EXPECT_EQ(got, (std::vector<std::string>{"c clear"}));
+  EXPECT_EQ(got, (std::vector<std::string>{"c fit-tolerance"}));
   glay_refusal_check_destroy(check);
   glay_markup_tree_destroy(sub);
 }
