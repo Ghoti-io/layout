@@ -1663,7 +1663,15 @@ bool glay__shape_image_size(const GLAY_ShapeBox * box, uint64_t most, uint32_t *
 }
 
 static double read_threshold(const GMARK_CSS_Value * v) {
-  double t = !v ? 0 : v->kind == GMARK_CSS_VAL_PERCENTAGE ? v->number / 100 : glay__outline_is_number(v) ? v->number : 0;
+  double t = 0;
+  if (v && v->kind == GMARK_CSS_VAL_PERCENTAGE) {
+    if (!gmark_css_percentage_resolve(v, 1, &t)) {
+      t = 0;
+    }
+  }
+  else if (v && glay__outline_is_number(v)) {
+    t = v->number;
+  }
   return clamp(t, 0, 1);
 }
 
