@@ -768,8 +768,10 @@ work of a deep or long page to that of a smaller one: it links five of the test
 programs to a library that counts its basic blocks as they run
 (`-fsanitize-coverage=trace-pc`), so that a walk over all of a box's ancestors
 or siblings fails on any machine. The bound is the growth of the page and a
-twentieth. It does not see into the other libraries, only how often they are
-called.
+twentieth. The blocks of layout-inline count too, where most of a paragraph's
+work is: it installs an archive of itself compiled in the same way, which its
+`.pc` file names in the variable `work_library`. Markup and font are not
+counted, only how often they are called.
 
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.

@@ -311,8 +311,8 @@ struct Context {
 /**
  * What a layout took, counted and not timed, so that it is the same however busy the machine is: the layouts and
  * measures of boxes, and in the programs `make check-work` links to a library that counts them, the basic blocks of the
- * library that ran (0 elsewhere). A loop is counted at every turn, whatever it does there; what another library does
- * inside one call is not.
+ * library and of layout-inline that ran (0 elsewhere). A loop is counted at every turn, whatever it does there; what
+ * another library does inside one call is not.
  */
 struct Work {
   uint64_t layouts = 0, measures = 0, blocks = 0;

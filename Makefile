@@ -704,7 +704,9 @@ endif
 # A pass that is quadratic in the depth of a page is to fail a test on any machine, and no test may ask a clock, which
 # answers for whatever else runs. So the programs that compare the work of a page with that of one some times its size
 # are linked once more, to a library that calls __sanitizer_cov_trace_pc (tests/test_helpers.cpp) at every basic block,
-# and the tests in WORK_FILTER run there. In the ordinary programs the same tests count layouts and measures.
+# and the tests in WORK_FILTER run there. In the ordinary programs the same tests count layouts and measures. A
+# paragraph's work is mostly layout-inline's, which installs an archive that counts in the same way (the `work_library`
+# of its .pc file); its functions are taken from there, ahead of the shared library's.
 WORK_FLAGS := -fsanitize-coverage=trace-pc
 WORK_TESTS := testDepth testMath_boxes testMath_operators testMath_schemata testMath_script_boxes
 WORK_FILTER := *.WorkGrows*:MathOperators.AnOperatorIsStretchedTwiceAtMost:MathScriptBoxes.ABoxIsLaidOutTwiceAtMostAtAnyDepth
@@ -715,7 +717,8 @@ WORK_APP_DIR := $(WORK_BUILD_DIR)/apps
 WORK_LIBOBJECTS := $(patsubst src/%.c,$(WORK_OBJ_DIR)/%.o,$(SOURCES))
 -include $(WORK_LIBOBJECTS:.o=.d)
 WORK_ARCHIVE := $(WORK_APP_DIR)/$(STATIC_TARGET)
-WORK_SELF_LIBRARY := -Wl,--whole-archive $(WORK_ARCHIVE) -Wl,--no-whole-archive $(DEP_LIBS)
+WORK_INLINE := $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --variable=work_library ghoti.io-layout-inline$(BRANCH) 2>/dev/null)
+WORK_SELF_LIBRARY := -Wl,--whole-archive $(WORK_ARCHIVE) -Wl,--no-whole-archive $(WORK_INLINE) $(DEP_LIBS)
 WORK_EXECUTABLES := $(addprefix $(WORK_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(WORK_TESTS)))
 
 $(WORK_OBJ_DIR)/%.o: src/%.c $(WORK_FLAGS_STAMP) | $(LIBVER_GEN)
@@ -728,13 +731,17 @@ $(WORK_ARCHIVE): $(WORK_LIBOBJECTS)
 	ar rcs $@ $^
 
 define work-executable-rule
-$(WORK_APP_DIR)/$2$(EXE_EXTENSION): $(OBJ_DIR)/tests/$(basename $(notdir $1)).o $(TEST_HELPER_OBJ) $(WORK_ARCHIVE)
+$(WORK_APP_DIR)/$2$(EXE_EXTENSION): $(OBJ_DIR)/tests/$(basename $(notdir $1)).o $(TEST_HELPER_OBJ) $(WORK_ARCHIVE) $(WORK_INLINE) | work-inline
 	@mkdir -p $$(@D)
 	$(CXX) $(CXXFLAGS) -o $$@ $(OBJ_DIR)/tests/$(basename $(notdir $1)).o $(TEST_HELPER_OBJ) $(LDFLAGS) $(TEST_LDFLAGS) $(WORK_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
 endef
 
 $(foreach pair,$(TEST_PAIRS),$(if $(filter $(WORK_TESTS),$(word 2,$(subst |, ,$(pair)))),\
 	$(eval $(call work-executable-rule,$(word 1,$(subst |, ,$(pair))),$(word 2,$(subst |, ,$(pair)))))))
+
+.PHONY: work-inline
+work-inline:
+	@[ -n "$(WORK_INLINE)" ] && [ -f "$(WORK_INLINE)" ] || { echo "check-work: ghoti.io-layout-inline$(BRANCH) names no counting archive (work_library): install a current layout-inline" >&2; exit 1; }
 
 check-work: $(WORK_EXECUTABLES) check-fonts ## Fail if the work of a page grows faster than the page
 	@for t in $(WORK_EXECUTABLES); do \
