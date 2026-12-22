@@ -1832,24 +1832,24 @@ static GLAY_Result rendered_legend(GLAY_Context * c, GLAY_Node n, bool * is, GLA
   return GLAY_OK;
 }
 
-/* Whether an element whose display is a table's or a part's is a replaced element, asked before its other properties are
+/* Whether an element or pseudo-element whose display is a table's or a part's is a replaced element, asked before its other properties are
    (element_in() asks again for what it measures, and says then what is to be said of it). */
-static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const GLAY_DisplayRead * display,
-    GLAY_HtmlRendering * html, bool * replaced, GLAY_Error * error) {
+static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    const GLAY_DisplayRead * display, GLAY_HtmlRendering * html, bool * replaced, GLAY_Error * error) {
   bool was = c->quiet;
   Made m;
   GLAY_Result r = GLAY_OK;
   memset(&m, 0, sizeof m);
   *replaced = false;
   c->quiet = true;
-  if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
+  if (pseudo == GLAY_PSEUDO_NONE && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
     m.html.size = sizeof m.html;
     m.html.frameset_border_width = -1;
     r = c->tree->html_rendering(c->tree->user, n, &m.html, error);
   }
   *html = m.html;
   if (r == GLAY_OK) {
-    r = replaced_of(c, n, GLAY_PSEUDO_NONE, style, display, &m, replaced, error);
+    r = replaced_of(c, n, pseudo, style, display, &m, replaced, error);
   }
   c->quiet = was;
   return r;
@@ -1977,8 +1977,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   if (display.kind == GLAY_DISPLAY_REFUSED && display.table != GLAY_TABLE_ROLE_NONE) {
-    bool replaced = false; /* (a pseudo-element is none: its one image is in its box, as both pinned browsers have it) */
-    if ((pseudo == GLAY_PSEUDO_NONE && (r = table_replaced(c, n, style, &display, &out->html, &replaced, error)) != GLAY_OK) ||
+    bool replaced = false;
+    if ((r = table_replaced(c, n, pseudo, style, &display, &out->html, &replaced, error)) != GLAY_OK ||
         (r = glay__gen_table(c, n, pseudo, style, replaced, place, &display, out)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
       goto done;
     }

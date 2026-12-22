@@ -6047,7 +6047,8 @@ What the text leaves open or the browsers do otherwise:
   a cell).
 - **A pseudo-element whose content is one image** is a replaced element, and a
   replaced element is never a part. Both browsers make the table's boxes with the
-  image in a cell, and so does this.
+  image in a cell; the text stands (csswg-drafts 2889, resolved for it in October
+  2026, `::before` and `::after` included; corpus `table-pseudo-image`).
 - **Replaced elements:** a part is `inline`, `table` is a block and `inline-table`
   is inline (the text, Firefox).
 - **`br` and `wbr`** are breaks whatever part they are given (Chromium).

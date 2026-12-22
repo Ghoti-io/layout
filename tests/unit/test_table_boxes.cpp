@@ -376,7 +376,7 @@ TEST(TableBoxes, Spans) {
 }
 
 // Generated content: a pseudo-element with a table's display takes its place as a child does, and its content is in an
-// anonymous cell; so are its images, which make it no replaced element.
+// anonymous cell (one image as its content replaces it: the corpus's table-pseudo-image).
 TEST(TableBoxes, PseudoElements) {
   check({
       {"<div class=r id=R>y</div>", "t[RR[D::before['x']d['y']]]", ".r::before{content:'x';display:table-cell}"},

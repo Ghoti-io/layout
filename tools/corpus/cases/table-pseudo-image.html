@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-pseudo-image</title>
+<meta name="spec" content="css-content-3 #content-property">
+<meta name="spec" content="css-tables-3 #table-structure">
+<meta name="assert" content="A pseudo-element whose content is one image is a replaced element, so a table's or a part's display makes no table box of it: a block, or an inline box. Both pinned browsers put the image in a cell instead.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.c { height: 60px; width: 300px; position: relative; }
+#f1::before{display:table;content:url(/images/png-30x30.png)}
+#f2::before{display:inline-table;content:url(/images/png-30x30.png)}
+#f3::before{display:table-row-group;content:url(/images/png-30x30.png)}
+#f4::before{display:table-header-group;content:url(/images/png-30x30.png)}
+#f5::before{display:table-footer-group;content:url(/images/png-30x30.png)}
+#f6::before{display:table-row;content:url(/images/png-30x30.png)}
+#f7::before{display:table-cell;content:url(/images/png-30x30.png)}
+#f8::before{display:table-caption;content:url(/images/png-30x30.png)}
+#f9::before{display:table-column;content:url(/images/png-30x30.png)}
+#f10::before{display:table-column-group;content:url(/images/png-30x30.png)}
+#f11::after{display:table;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f12::after{display:inline-table;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f13::after{display:table-row-group;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f14::after{display:table-header-group;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f15::after{display:table-footer-group;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f16::after{display:table-row;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f17::after{display:table-cell;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f18::after{display:table-caption;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f19::after{display:table-column;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f20::after{display:table-column-group;content:url(/images/png-30x30.png);width:40px;height:20px}
+#f21::before{display:table;content:url(/images/png-30x30.png)}
+#f22::before{display:table-cell;content:url(/images/png-30x30.png)}
+#f23::before{display:table-row;content:url(/images/png-30x30.png)}
+#f24::before{display:table;content:url(/images/png-30x30.png);position:absolute;width:40px}
+#f25::before{display:table-cell;content:url(/images/png-30x30.png);position:absolute;width:40px}
+</style>
+<div class=c><div id=f1 style="display:inline-block">X</div></div>
+<div class=c><div id=f2 style="display:inline-block">X</div></div>
+<div class=c><div id=f3 style="display:inline-block">X</div></div>
+<div class=c><div id=f4 style="display:inline-block">X</div></div>
+<div class=c><div id=f5 style="display:inline-block">X</div></div>
+<div class=c><div id=f6 style="display:inline-block">X</div></div>
+<div class=c><div id=f7 style="display:inline-block">X</div></div>
+<div class=c><div id=f8 style="display:inline-block">X</div></div>
+<div class=c><div id=f9 style="display:inline-block">X</div></div>
+<div class=c><div id=f10 style="display:inline-block">X</div></div>
+<div class=c><div id=f11 style="display:inline-block">X</div></div>
+<div class=c><div id=f12 style="display:inline-block">X</div></div>
+<div class=c><div id=f13 style="display:inline-block">X</div></div>
+<div class=c><div id=f14 style="display:inline-block">X</div></div>
+<div class=c><div id=f15 style="display:inline-block">X</div></div>
+<div class=c><div id=f16 style="display:inline-block">X</div></div>
+<div class=c><div id=f17 style="display:inline-block">X</div></div>
+<div class=c><div id=f18 style="display:inline-block">X</div></div>
+<div class=c><div id=f19 style="display:inline-block">X</div></div>
+<div class=c><div id=f20 style="display:inline-block">X</div></div>
+<div class=c><div id=f21 style="display:flex">X</div></div>
+<div class=c><div id=f22 style="display:flex">X</div></div>
+<div class=c><div id=f23 style="display:flex">X</div></div>
+<div class=c><div id=f24 style="display:inline-block">X</div></div>
+<div class=c><div id=f25 style="display:inline-block">X</div></div>
