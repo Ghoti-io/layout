@@ -35,22 +35,22 @@
 /* U+221A SQUARE ROOT */
 #define RADICAL_SIGN 0x221A
 
-/* What the font can do with the radical sign: zeroed where it has none.
+/* What the font can do with a sign: zeroed where it has none.
 
-   Right to left, Core has no glyph where the font has neither an `rtlm` variant nor a mirrored character's: the sign is
+   Right to left, Core has no glyph for the radical sign where the font has neither an `rtlm` variant nor a mirrored character's: the sign is
    Bidi_Mirrored and no character is its mirror image. What a radical is then drawn with is not said. Both pinned browsers
    have the sign as it is, which is what shaping the character as text gives too. */
-static GLAY_Result sign_read(GLAY_MathArrangement * m, const GLAY_MathFont * font, GLAY_MathConstruction * out, GLAY_Error * error) {
-  const bool rtl = gmark_css_computed_flow(m->style).direction == GMARK_CSS_DIRECTION_RTL;
+GLAY_Result glay__math_sign_read(GLAY_MathArrangement * m, const GLAY_MathFont * font, uint32_t c, bool rtl, GLAY_MathConstruction * out,
+    GLAY_Error * error) {
   uint32_t glyph = 0;
   bool found = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
-  if ((r = glay__math_glyph_for_char(font, RADICAL_SIGN, rtl, &found, &glyph, error)) != GLAY_OK ||
-      (!found && rtl && (r = glay__math_glyph_for_char(font, RADICAL_SIGN, false, &found, &glyph, error)) != GLAY_OK) || !found) {
+  if ((r = glay__math_glyph_for_char(font, c, rtl, &found, &glyph, error)) != GLAY_OK ||
+      (!found && rtl && (r = glay__math_glyph_for_char(font, c, false, &found, &glyph, error)) != GLAY_OK) || !found) {
     return r;
   }
-  return glay__math_construction_read(font, glyph, RADICAL_SIGN, GLAY_MATH_AXIS_BLOCK, m->inl->max_math_glyphs, out, m->clamped, error);
+  return glay__math_construction_read(font, glyph, c, GLAY_MATH_AXIS_BLOCK, m->inl->max_math_glyphs, out, m->clamped, error);
 }
 
 /* The two boxes laid out around the sign, which `s` is the stretched form of. */
@@ -96,6 +96,7 @@ static GLAY_Result lay_out(GLAY_MathArrangement * m, const GLAY_MathFont * font,
 
 GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * error) {
   const bool index = glay__box_math(m->box)->element == GLAY_MATH_ELEMENT_ROOT;
+  const bool rtl = gmark_css_computed_flow(m->style).direction == GMARK_CSS_DIRECTION_RTL;
   GLAY_MathFont font;
   GLAY_MathConstants c;
   GLAY_MathConstruction sign;
@@ -103,7 +104,7 @@ GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * er
   if (index && m->count != 2) {
     return glay__math_arrange_row(m, error);
   }
-  if ((r = glay__math_read_font(m, &font, &c, error)) != GLAY_OK || (r = sign_read(m, &font, &sign, error)) != GLAY_OK) {
+  if ((r = glay__math_read_font(m, &font, &c, error)) != GLAY_OK || (r = glay__math_sign_read(m, &font, RADICAL_SIGN, rtl, &sign, error)) != GLAY_OK) {
     return r;
   }
   if (m->pass == GLAY_MATH_PASS_LAYOUT) {

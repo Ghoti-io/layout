@@ -184,6 +184,14 @@ typedef struct GLAY_Fonts {
       const GFNT_Face * primary, bool emoji);
 } GLAY_Fonts;
 
+/**
+ * @brief `menclose` of MathML 4 is laid out and draws its `notation`: every value of the text's list and its twelve arrows,
+ * and the deprecated `longdiv` and `radical` (::GLAY_ContextOptions::math_extensions). In MathML Core it is an unknown
+ * element, which is laid out as `mrow`. How far the strokes are from the contents, and how thick, MathML leaves to the
+ * renderer; this library's design document has them.
+ */
+#define GLAY_MATH_EXTENSION_MENCLOSE ((uint32_t)1 << 0)
+
 /** @brief What a context is made with. Start from glay_context_options_default(). */
 typedef struct GLAY_ContextOptions {
   size_t size;                        ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
@@ -256,6 +264,12 @@ typedef struct GLAY_ContextOptions {
    * they hold too. False (the default): they generate no boxes. Read only when `size` reaches it.
    */
   bool lay_out_skipped_contents;
+  /**
+   * What is laid out of MathML beyond MathML Core, as a set of `GLAY_MATH_EXTENSION_*`. 0 (the default): nothing, so that
+   * a formula is laid out as Core defines it. Each changes only what Core lays out in another way; a bit that is none of
+   * them is ::GLAY_ERR_INVALID. Read only when `size` reaches it.
+   */
+  uint32_t math_extensions;
 } GLAY_ContextOptions;
 
 /**

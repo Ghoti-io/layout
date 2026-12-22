@@ -282,9 +282,10 @@ struct Context {
   // `fonts`: the test fonts (every family is Ahem) unless another table, or none, is named. `hyphenation`: the
   // patterns `hyphens: auto` uses, by language, or none.
   Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS,
-      const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr, bool lay_out_skipped = false) {
+      const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr, bool lay_out_skipped = false, uint32_t math_extensions = 0) {
     GLAY_ContextOptions o = glay_context_options_default();
     o.lay_out_skipped_contents = lay_out_skipped;
+    o.math_extensions = math_extensions;
     if (hyphenation) {
       o.hyphenation = hyphenation->data();
       o.hyphenation_count = hyphenation->size();

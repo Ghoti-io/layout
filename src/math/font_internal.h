@@ -151,6 +151,10 @@ GLAY_Unit glay__math_px(double px, bool * clamped);
 /** `units` font units at the font's size. */
 GLAY_Unit glay__math_scale(const GLAY_MathFont * font, double units, bool * clamped);
 
+/** The x-height of the font in px, as the `ex` unit has it (glay__font_height()): half an em where the font does not say, as CSS
+    has it. ::GLAY_ERR_OOM. */
+GLAY_Result glay__math_x_height(const GLAY_MathFont * font, double * out, GLAY_Error * error);
+
 /**
  * Read every constant. Where the text's fallback is made of `OS/2.sxHeight` and the table has none, the x-height is the
  * one the `ex` unit has (glay__font_height()), and 0 when there is none either. ::GLAY_ERR_OOM.

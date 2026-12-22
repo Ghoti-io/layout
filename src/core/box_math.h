@@ -50,7 +50,8 @@ typedef enum GLAY_MathElement {
   GLAY_MATH_ELEMENT_OVER,
   GLAY_MATH_ELEMENT_UNDEROVER,
   GLAY_MATH_ELEMENT_MULTISCRIPTS,
-  GLAY_MATH_ELEMENT_TABLE ///< `mtable`.
+  GLAY_MATH_ELEMENT_ENCLOSE, ///< `menclose`, where the caller asks for it (::GLAY_MATH_EXTENSION_MENCLOSE).
+  GLAY_MATH_ELEMENT_TABLE    ///< `mtable`.
 } GLAY_MathElement;
 
 /** What box generation finds of a box of a formula. */

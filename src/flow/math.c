@@ -89,6 +89,7 @@ static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_FRACTION: return glay__math_arrange_fraction;
   case GLAY_MATH_ELEMENT_SQRT:
   case GLAY_MATH_ELEMENT_ROOT: return glay__math_arrange_radical;
+  case GLAY_MATH_ELEMENT_ENCLOSE: return glay__math_arrange_enclose;
   case GLAY_MATH_ELEMENT_SUB:
   case GLAY_MATH_ELEMENT_SUP:
   case GLAY_MATH_ELEMENT_SUBSUP:
@@ -585,8 +586,8 @@ static GLAY_Result fit(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   for (size_t i = 0; i < l->atom_count && !child; i++) {
     child = l->held[i] && glay_layout_result_outputs(l->held[i])->math.resized;
   }
-  return child || e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT ? glay__math_resize(data, step, l, content, child, error)
-                                                                            : GLAY_OK;
+  const bool own = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT || e == GLAY_MATH_ELEMENT_ENCLOSE;
+  return child || own ? glay__math_resize(data, step, l, content, child, error) : GLAY_OK;
 }
 
 GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {

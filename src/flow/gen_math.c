@@ -56,6 +56,7 @@ static bool reads_font(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_FRACTION:
   case GLAY_MATH_ELEMENT_SQRT:
   case GLAY_MATH_ELEMENT_ROOT:
+  case GLAY_MATH_ELEMENT_ENCLOSE:
   case GLAY_MATH_ELEMENT_SUB:
   case GLAY_MATH_ELEMENT_SUP:
   case GLAY_MATH_ELEMENT_SUBSUP:
@@ -137,6 +138,12 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   }
   memset(&out->math_box, 0, sizeof out->math_box);
   out->math_box.element = glay__math_element(name);
+  out->math_box.kind = glay__math_box_kind(name, strlen(name));
+  if ((c->inl.math_extensions & GLAY_MATH_EXTENSION_MENCLOSE) && strcmp(name, "menclose") == 0) {
+    /* No embellished operator: MathML 4's definition does not name it, and what encloses one has room for its strokes. */
+    out->math_box.element = GLAY_MATH_ELEMENT_ENCLOSE;
+    out->math_box.kind = GLAY_MATH_BOX_OTHER;
+  }
   for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
     if (later[i].element == out->math_box.element) {
       return glay__gen_refuse(c, n, pseudo, later[i].feature, later[i].step, error);
@@ -149,7 +156,6 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
       return r;
     }
   }
-  out->math_box.kind = glay__math_box_kind(name, strlen(name));
   out->math_box.formula = strcmp(name, "math") == 0;
   out->math_box.centered = !display->inline_math && out->math_box.formula;
   out->math = kind_of(&out->math_box);
@@ -177,7 +183,8 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
 GLAY_Result glay__gen_math_box(GLAY_Context * c, const Made * made, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error) {
   GLAY_Result r = glay__box_set_math(b, &made->math_box, error);
   *in = b;
-  if (r == GLAY_OK && (made->math_box.element == GLAY_MATH_ELEMENT_SQRT || made->math_box.element == GLAY_MATH_ELEMENT_PADDED)) {
+  if (r == GLAY_OK && (made->math_box.element == GLAY_MATH_ELEMENT_SQRT || made->math_box.element == GLAY_MATH_ELEMENT_PADDED ||
+                             made->math_box.element == GLAY_MATH_ELEMENT_ENCLOSE)) {
     r = glay__gen_math_anonymous_row(c, b, in, error);
   }
   return r;

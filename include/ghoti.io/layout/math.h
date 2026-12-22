@@ -64,6 +64,9 @@ typedef struct GLAY_MathItem {
   /** What it covers: a bar itself, the glyphs' advances by their ink, the least rectangle that holds a line's stroke. */
   GLAY_LogicalRect rect;
   GLAY_Unit thickness;           ///< ::GLAY_MATH_ITEM_LINE and ::GLAY_MATH_ITEM_ROUND: greater than zero; 0 for the others.
+  /** ::GLAY_MATH_ITEM_BAR: it runs across the line, so its thickness is its inline size; false: along it, and the thickness is its
+      block size. A bar is drawn no thinner than a device pixel, for which its thickness has to be known from its length. */
+  bool upright;
   GLAY_LogicalOffset from, to;   ///< ::GLAY_MATH_ITEM_LINE: the middle of its two ends.
   GLAY_LogicalSize radius;       ///< ::GLAY_MATH_ITEM_ROUND: never negative.
   /** ::GLAY_MATH_ITEM_GLYPHS: the face, NULL for the other kinds. It is the caller's (GLAY_FontSource::match), as a

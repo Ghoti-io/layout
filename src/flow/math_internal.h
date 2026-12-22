@@ -126,6 +126,7 @@ GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error)
 GLAY_Result glay__math_arrange_space(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_enclose(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_table(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
@@ -152,6 +153,11 @@ GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inlin
     GLAY_Unit block_size);
 /** Give the box's fragment `count` graphical items (none: nothing), a copy, in the order they are drawn. Once a layout. */
 GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * items, size_t count, GLAY_Error * error);
+
+/** What the font of the box can do with the sign `c` along the block axis: zeroed where it has none. `rtl`: the mirrored form
+    (math_radical.c). glay__math_construction_free() frees it, after a failure too. */
+GLAY_Result glay__math_sign_read(GLAY_MathArrangement * m, const GLAY_MathFont * font, uint32_t c, bool rtl, GLAY_MathConstruction * out,
+    GLAY_Error * error);
 
 /** The shape of a scripted element with these children (math_scripts.c). */
 GLAY_MathShape glay__math_scripts_shape(const GLAY_FlowProps * props, const struct GLAY_InlineEnv * inl, const GLAY_Box * box,

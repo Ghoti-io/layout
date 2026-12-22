@@ -504,7 +504,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | The tables of MathML Core; the rest of its layout is built | 8.12 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
+| MathML beyond Core: line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.17 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -542,7 +542,7 @@ Step 8 is owned in the same way:
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
-| 8.16 to 8.20 | `menclose`; line breaking in formulas; `ssty` and `MathKern`; elementary math; `maction` with `selection` |
+| 8.17 to 8.20 | line breaking in formulas; `ssty` and `MathKern`; elementary math; `maction` with `selection` |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -6741,7 +6741,7 @@ in the ruby itself.
 The arithmetic is in `src/math/`, functions over numbers that see no box. The
 modes that call it are in `src/flow/math*.c`, one file for each kind of element,
 and box generation is in `gen_math.c`. Rows, tokens, operators, fractions, radicals, spaces,
-padding, scripts and limits are built; any other element is refused by name with the slice that builds it. A box of a formula keeps what it is there
+padding, scripts, limits and enclosures are built; any other element is refused by name with the slice that builds it. A box of a formula keeps what it is there
 (`box_math.h`): its element, and whether it is an embellished operator and of
 which core. Attributes and their lengths come from the styled tree (§10).
 
@@ -6846,6 +6846,30 @@ web platform tests (`underover-parameters-2`) use them as OpenType does, and Fir
 `mmultiscripts` asks for a base, pairs of scripts, and at most one `mprescripts` with pairs after
 it. That is an element known by its name, whatever its `display`. `glay__math_kids_find()` settles it once for a layout
 (`GLAY_MathShape`), so that the children of a row are not gone through again for each of them.
+
+**Enclosures** (`menclose`, `math_enclose.c`). MathML Core has no such element, and what it does not know is a row:
+Chromium lays it out so, Firefox draws its notations. It is one here, unless the caller asks for MathML 4's element
+with `GLAY_MATH_EXTENSION_MENCLOSE`. With that, its contents are an anonymous row, whose baseline it has, and
+its `notation` names strokes (`src/math/enclosure_internal.h`), each made as if the others were not there. The element
+is as large as holds them all. MathML 4 leaves the measures to the renderer. They are:
+
+- the padding between the contents and a stroke is 0.4em along the line and 0.5ex across it, which the text says
+  "seem to work well", and a stroke is as thick as the font's fraction bar (FractionRuleThickness);
+- `left`, `right`, `top` and `bottom` are the sides of `box`, each as long as that side, so `actuarial` is `top right`
+  and `madruwb` is `right bottom`. Where two meet, the corner is drawn once; `roundedbox` has the paddings as the radii of
+  its inner corners;
+- `circle` is the ellipse whose inside goes through the corners of the contents, their size times the root of 2, or is at
+  the padding from their sides where that is further;
+- `phasorangle` has a line under the contents and one from its corner, 0.4em before them, to their top. It alone
+  follows the direction, as the text says: `left` is left in a formula right-to-left;
+- the strikes and the arrows go from side to side or from corner to corner of the contents and take no room. The two strokes of
+  an arrow's head are at 30 degrees to it and 0.4em long, or half as long as a shorter arrow;
+- `radical` is laid out as `msqrt`, and `longdiv` as a bar over the contents with U+27CC before them, stretched to their
+  height and the bar's, or U+0029 where a font has no form of the first that reaches so far and one of the second that comes
+  nearer. The text deprecates both.
+
+Without a notation it knows, the element is its contents and draws nothing. It is no embellished operator, and an
+operator in it is stretched in its own row.
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the

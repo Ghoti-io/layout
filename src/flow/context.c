@@ -704,6 +704,10 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   if (!options->strict && !options->refused) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "The reporting form needs a callback for its refusals", "refused");
   }
+  if (options->size >= offsetof(GLAY_ContextOptions, math_extensions) + sizeof(options->math_extensions) &&
+      (options->math_extensions & ~GLAY_MATH_EXTENSION_MENCLOSE)) {
+    return glay__gen_fail(error, GLAY_ERR_INVALID, "An extension of MathML that is not known is asked for", "math_extensions");
+  }
   if ((int)options->mode < (int)GLAY_DOCUMENT_NO_QUIRKS || (int)options->mode > (int)GLAY_DOCUMENT_QUIRKS) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "The document mode is outside the enumeration", "mode");
   }
@@ -875,6 +879,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->rebuild = true;
   c->strict_diagnostics = options->size >= offsetof(GLAY_ContextOptions, strict_diagnostics) + sizeof(options->strict_diagnostics) &&
                           options->strict_diagnostics;
+  c->inl.math_extensions = options->size >= offsetof(GLAY_ContextOptions, math_extensions) + sizeof(options->math_extensions) ? options->math_extensions : 0;
   c->lay_out_skipped = options->size >= offsetof(GLAY_ContextOptions, lay_out_skipped_contents) +
                                             sizeof(options->lay_out_skipped_contents) &&
                        options->lay_out_skipped_contents;

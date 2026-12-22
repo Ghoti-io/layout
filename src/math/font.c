@@ -204,11 +204,28 @@ static GLAY_Result fraction(const GLAY_MathFont * font, GFNT_MathConstant which,
   return r;
 }
 
+/* The x-height in ems, where the font has one. */
+static GLAY_Result x_height(const GLAY_MathFont * font, bool * found, double * em, GLAY_Error * error) {
+  GLAY_FontEntry entry;
+  memset(&entry, 0, sizeof entry);
+  entry.match.faces = &font->face;
+  entry.match.variations = &font->variation;
+  entry.match.count = 1;
+  return glay__font_height(&entry, false, font->a, found, em, error);
+}
+
+GLAY_Result glay__math_x_height(const GLAY_MathFont * font, double * out, GLAY_Error * error) {
+  bool found = false;
+  double em = 0;
+  const GLAY_Result r = x_height(font, &found, &em, error);
+  *out = found ? em * font->size_px : font->em_px / 2;
+  return r;
+}
+
 GLAY_Result glay__math_constants_read(const GLAY_MathFont * font, GLAY_MathConstants * out, bool * clamped, GLAY_Error * error) {
   const GFNT_Post * post = NULL;
   const GFNT_Os2 * os2 = NULL;
   double rule = 0.0, subscript = 0.0, superscript = 0.0, x_em = 0.0; /* font units; the x-height in ems */
-  GLAY_FontEntry entry;
   bool has_x = false;
   GLAY_Result r = GLAY_OK;
   memset(out, 0, sizeof *out);
@@ -227,11 +244,7 @@ GLAY_Result glay__math_constants_read(const GLAY_MathFont * font, GLAY_MathConst
   if (r != GLAY_OK) {
     return r;
   }
-  memset(&entry, 0, sizeof entry);
-  entry.match.faces = &font->face;
-  entry.match.variations = &font->variation;
-  entry.match.count = 1;
-  if ((r = glay__font_height(&entry, false, font->a, &has_x, &x_em, error)) != GLAY_OK) {
+  if ((r = x_height(font, &has_x, &x_em, error)) != GLAY_OK) {
     return r;
   }
   out->default_rule_thickness = glay__math_scale(font, rule, clamped);
