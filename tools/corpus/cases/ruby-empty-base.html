@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-empty-base</title>
+<meta name="spec" content="css-ruby-1 #interlinear-block">
+<meta name="assert" content="A base container with no in-flow content is sized and positioned as if it contained a single empty ruby base: its annotation stands where one over a letter does, in a font whose ascent and descent add up to more than the em.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+body { font: 60px/3 Lato; }
+rt { font: 30px Ahem; }
+a { float: right; width: 5px; height: 5px; }
+</style>
+<div id="a"><ruby>x<rt id="t1">bb</rt></ruby></div>
+<div id="b"><ruby><rt id="t2">bb</rt></ruby></div>
+<div id="c"><ruby><a></a><rt id="t3">bb</rt></ruby></div>
+<div id="d"><ruby><rb id="b4"></rb><rt id="t4">bb</rt></ruby></div>

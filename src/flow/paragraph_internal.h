@@ -1324,11 +1324,10 @@ GLAY_Result glay__inline_ann_box_edges(Build * b, const GMARK_CSS_Computed_Style
 GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineView * v, double content_px, GLAY_FragmentBuilder * lb,
     GLAY_Error * error);
 
-/** The object of an empty ruby base (CSS Ruby 1, 2.3.2) in a box of style `s`: no advance of its own (its column is its
-    annotation's, which layout-inline reserves), and the content area of the box it is in, which its annotation stands
+/** The object of an empty ruby base (CSS Ruby 1, 2.3.2): no advance of its own (its column is its annotation's, which
+    layout-inline reserves), and otherwise text of its span's style with nothing in it, which its annotation stands
     against (3.1.2: an empty base container is sized as if it held one empty base). It takes no part in breaking. */
-GLAY_Result glay__inline_empty_base_object(Build * b, const GMARK_CSS_Computed_Style * s, GLAYINLINE_InlineObject * ob, bool * clamped,
-    GLAY_Error * error);
+void glay__inline_empty_base_object(GLAYINLINE_InlineObject * ob);
 
 /** The column of annotation box `box` in `columns`; NULL none. */
 GLAY_InlineColumn * glay__inline_column_find(const GLAY_InlineColumns * columns, const GLAY_Box * box);

@@ -2458,7 +2458,8 @@ annotation container is sized "to contain exactly all of its ruby annotations'
 margin boxes" ("Block-axis Interlinear Layout"), which it is not. Each level
 pairs its annotations with the segment's bases in order. An annotation past the
 bases pairs with an anonymous empty base, which is an object of no advance
-with its ruby container's content area. A level holding one anonymous
+that is measured across the line as text of its ruby container would be
+(`as_text`), so its annotation stands where one over a letter does. A level holding one anonymous
 annotation spans the segment's bases, and so does an annotation container with
 no in-flow content, which "is sized and positioned as if it contained a single
 empty ruby annotation" (3.1.2) and is laid out as that.

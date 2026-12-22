@@ -3920,9 +3920,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
         ts->inline_object = &h->objects[o - 1];
       }
       else if (p->b.info[i].ruby_empty) {
-        if ((r = glay__inline_empty_base_object(&p->b, p->b.info[i].style, &h->objects[o], clamped, error)) != GLAY_OK) {
-          goto done;
-        }
+        glay__inline_empty_base_object(&h->objects[o]);
         ts->inline_object = &h->objects[o++];
       }
     }

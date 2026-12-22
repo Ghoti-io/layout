@@ -2691,25 +2691,12 @@ GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineVie
   return r;
 }
 
-GLAY_Result glay__inline_empty_base_object(Build * b, const GMARK_CSS_Computed_Style * s, GLAYINLINE_InlineObject * ob, bool * clamped,
-    GLAY_Error * error) {
-  const GLAY_FontEntry * fe = NULL;
-  double size = 0;
-  GLAY_Result r = glay__inline_fonts_for(b->env, s, &fe, error);
-  if (r != GLAY_OK) {
-    return r;
-  }
-  if (!fe) {
-    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A ruby whose font matches no face was generated", "font-family");
-  }
-  glay__inline_read_size(b->env, s, &size, clamped);
+void glay__inline_empty_base_object(GLAYINLINE_InlineObject * ob) {
   memset(ob, 0, sizeof *ob);
-  ob->ascent = glay__inline_line_side(fe, size, b->env->dpr, true);
-  ob->descent = glay__inline_line_side(fe, size, b->env->dpr, false);
   ob->alignment = GLAYINLINE_ALIGNMENT_BASELINE;
   ob->baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   ob->break_transparent = true;
-  return GLAY_OK;
+  ob->as_text = true;
 }
 
 /* `ts`, a box of an annotation in style `s` and at size `size` whose parent box's is `parent`: set off its baseline by
@@ -2862,9 +2849,7 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
       s->object = &obs[o++];
     }
     else if (s->empty) {
-      if ((r = glay__inline_empty_base_object(b, s->style, &obs[o], clamped, error)) != GLAY_OK) {
-        return r;
-      }
+      glay__inline_empty_base_object(&obs[o]);
       sp[i].style.inline_object = &obs[o++];
     }
   }
