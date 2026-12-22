@@ -830,6 +830,15 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       return GLAY_OK;
     }
   }
+  /* A box laid out by a script (CSS Layout API 1, 2: `layout(<ident>)` as the inside, alone or beside an outside). */
+  for (size_t i = 0; i < (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1); i++) {
+    const GMARK_CSS_Value * c = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    if (c->kind == GMARK_CSS_VAL_FUNCTION) {
+      out->feature = "display: layout() (custom layout is not implemented)";
+      out->step = "out";
+      return GLAY_OK;
+    }
+  }
   /* A pair markup keeps as two or three keywords (`inline flow-root list-item`, `block flex`). Every such value other
      than those read above has an inside a later step builds; the parts decide which step. One that names none of them
      is a value layout does not know. */
