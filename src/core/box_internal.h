@@ -34,6 +34,7 @@
 #ifndef GHOTI_IO_GLAY_BOX_INTERNAL_H
 #define GHOTI_IO_GLAY_BOX_INTERNAL_H
 
+#include "box_table.h"
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>

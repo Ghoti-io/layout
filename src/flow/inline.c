@@ -409,11 +409,13 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
 
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
-  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode || m == &env->break_mode;
+  return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode ||
+         m == &env->atomic_table_mode || m == &env->break_mode;
 }
 
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  return glay_box_mode(box) == &env->atomic_mode || glay_box_mode(box) == &env->atomic_flex_mode || glay_box_mode(box) == &env->atomic_grid_mode;
+  const GLAY_Mode * m = glay_box_mode(box);
+  return m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode || m == &env->atomic_table_mode;
 }
 
 /* The box after `k` in a walk of an inline formatting context: into an inline box (when `into`), never into an atomic
@@ -430,7 +432,7 @@ static const GLAY_Box * ifc_next(const GLAY_InlineEnv * env, const GLAY_Box * ow
 
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after) {
   const GLAY_Box * k = after ? ifc_next(env, owner, after, false) : glay__inflow_first(owner);
-  while (k && glay_box_mode(k) != &env->atomic_mode && glay_box_mode(k) != &env->atomic_flex_mode && glay_box_mode(k) != &env->atomic_grid_mode) {
+  while (k && !glay__inline_atomic(env, k)) {
     k = ifc_next(env, owner, k, true);
   }
   return k;
@@ -1938,7 +1940,7 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
         b->info[b->count - 1].box = k;
       }
     }
-    else if (glay_box_mode(k) == &env->atomic_mode || glay_box_mode(k) == &env->atomic_flex_mode || glay_box_mode(k) == &env->atomic_grid_mode) {
+    else if (glay__inline_atomic(env, k)) {
       /* An atomic inline (CSS 2 §9.2.2): one object in its paragraph, in the style of the box it is in, its content
          its own. */
       size_t use;

@@ -76,6 +76,7 @@ struct GLAY_Box {
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
   bool fieldset;               /* the box of an HTML fieldset element (box_internal.h) */
   bool legend;                 /* a fieldset's rendered legend */
+  GLAY_BoxTable table;         /* its part in a table (box_internal.h) */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
   uint32_t top; /* a box of the top layer: its rank in painting it, from 1; 0 for one that is not */
   void * option_style;        /* the style of the position option in effect (box_internal.h); NULL: none */
@@ -853,6 +854,14 @@ bool glay__box_fieldset(const GLAY_Box * box) {
 
 bool glay__box_legend(const GLAY_Box * box) {
   return box->legend;
+}
+
+void glay__box_set_table(GLAY_Box * box, GLAY_BoxTable table) {
+  box->table = table;
+}
+
+const GLAY_BoxTable * glay__box_table(const GLAY_Box * box) {
+  return &box->table;
 }
 
 GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree) {

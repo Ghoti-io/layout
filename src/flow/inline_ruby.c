@@ -516,7 +516,7 @@ const GLAY_Box * glay__inline_column_of(const GLAY_InlineEnv * env, const GLAY_B
 
 bool glay__inline_reads_column(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-  bool atom = glay_box_mode(box) == &env->atomic_mode || glay_box_mode(box) == &env->atomic_flex_mode || glay_box_mode(box) == &env->atomic_grid_mode;
+  bool atom = glay__inline_atomic(env, box);
   if (!s || glay__inline_text(env, box) || (atom && glay__box_replaced(box) && glay__box_replaced(box)->anonymous)) {
     return false;
   }
@@ -619,7 +619,7 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
         r = text_put(env, m, t, n, s, cur, error);
       }
     }
-    else if (glay_box_mode(k) == &env->atomic_mode || glay_box_mode(k) == &env->atomic_flex_mode || glay_box_mode(k) == &env->atomic_grid_mode) {
+    else if (glay__inline_atomic(env, k)) {
       /* An atomic inline: an object in the annotation's text, in the style of the box it is in, its content its own;
          its track grows to hold it where it reaches further, as Chromium's does. In an inter-character annotation, a
          vertical-rl column, its object is made in the column's axes (glay__inline_atom_object()). */
