@@ -56,7 +56,7 @@ typedef struct ViewportLocal {
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
   GLAY_LogicalSize icb;
-  GLAY_Scrollport scrollport; /* the initial containing block, as the root's spaces carry it (glay__block_orthogonal_available()) */
+  GLAY_Scrollport scrollport; /* the viewport, or where a document is laid out in a rectangle that, as the root's spaces carry it (glay__block_orthogonal_available()) */
   GLAY_LayoutResult * root_res; /* held until the answer is made */
   bool clamped;
   bool embedded; /* GLAY_ViewportData::embedded */
@@ -114,21 +114,22 @@ void glay__viewport_release(const GLAY_Mode * mode, void * local) {
 }
 
 /* The initial containing block for the scrollbars shown: the viewport's size (CSS 2 §10.1), in the root's writing mode,
-   less the gutters (the scrollbars are outside it). */
+   less the gutters (the scrollbars are outside it). An orthogonal flow's fallback is the whole viewport, the scrollbars'
+   room included, as both pinned browsers have it. */
 static void viewport_icb(ViewportLocal * l, const GLAY_Environment * env) {
   GLAY_Unit zero = glay_unit_zero();
   bool horizontal = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   glay__overflow_gutters(&l->ov, &l->flow, l->inline_bar, l->block_bar, &l->gutter);
   l->icb.inline_size = horizontal ? env->viewport_width : env->viewport_height;
   l->icb.block_size = horizontal ? env->viewport_height : env->viewport_width;
-  l->icb.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.inline_size, l->gutter.inline_start, &l->clamped),
-      l->gutter.inline_end, &l->clamped), zero);
-  l->icb.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.block_size, l->gutter.block_start, &l->clamped),
-      l->gutter.block_end, &l->clamped), zero);
   l->scrollport.inline_size.kind = GLAY_SIZE_DEFINITE;
   l->scrollport.inline_size.value = l->icb.inline_size;
   l->scrollport.block_size.kind = GLAY_SIZE_DEFINITE;
   l->scrollport.block_size.value = l->icb.block_size;
+  l->icb.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.inline_size, l->gutter.inline_start, &l->clamped),
+      l->gutter.inline_end, &l->clamped), zero);
+  l->icb.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.block_size, l->gutter.block_start, &l->clamped),
+      l->gutter.block_end, &l->clamped), zero);
 }
 
 /* Ask for the root: its layout in the initial containing block, or first its measure when an intrinsic keyword in its

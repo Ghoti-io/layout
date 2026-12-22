@@ -1808,37 +1808,22 @@ sizing "triggers ... when their available inline space is infinite"; both pinned
 browsers agree). Otherwise it is the fallback of 7.3.1, the smallest of the
 containing block's `max-height` floored by its `min-height` when that is fixed,
 the nearest ancestor scrollport's inner size when that is fixed (else its max
-size floored by its min), and the initial containing block's size in that axis.
-Fixed is a length or a percentage: 7.3.1 does not define the term, and CSS
-Sizing 3 names "fixed sizes (such as <length>s and <percentage>s)". A percentage
-of an indefinite size behaves as `auto` or `none` (CSS 2 §10.5, §10.7), so it is
-not fixed. Both pinned browsers fall back on the initial containing block under
-a scroll container whose size is a percentage (Firefox reads a length alone,
-Chromium no scrollport at all); `wm-orthogonal-scroll-fixed` is ruled against
-both for the text. The nearest scroll
+size floored by its min), and the viewport's size in that axis.
+Fixed is a length: 7.3.1 does not define the term, and CSS Sizing 3 names "fixed
+sizes (such as <length>s and <percentage>s)", but both pinned browsers take a
+size, a max or a min with a percentage for none, of a definite size too
+(`wm-orthogonal-fixed-sizes`). The nearest scroll
 container is the only one read: one with no fixed size leaves the initial
 containing block, whatever a farther one has. A scroll container
 puts its own scrollport in its children's spaces (`GLAY_Scrollport`, in its own
 flow), and every other box passes on its space's, turned into its own flow; an
 answer that read it reports `scrollport` (§4), and one that read the initial
-containing block reports the environment. The initial containing block is the
-viewport less the room its scrollbars take: CSS 2 §10.1 gives it "the
-dimensions of the viewport", and §11.1.1 takes "any space taken up by the
-scrollbars" out of "the containing block formed by the element with the
-scrollbars", which for the root's `overflow` is the viewport (CSS Overflow 3
-§3.1.4); CSS Values 4 §6.1.2.1 reduces the viewport units "in accordance with
-the initial containing block" where the root forces its scrollbars, and keeps
-them whole otherwise "even if this diverges from the initial containing block",
-which says the same. So the viewport passes its scrollport, the initial
-containing block it lays the root in, as the root's spaces' `GLAY_Scrollport`,
-and a scrollbar the root forces (`overflow: scroll`) or one `auto` shows takes
-its room from the fallback as from the root. Both pinned browsers take the
-whole viewport here, against their own initial containing block (which they
-report without the scrollbars); `wm-orthogonal-viewport-scroll` and
-`wm-orthogonal-nested` are ruled against both (settled at step 3.9e2, from the
-CSS 2.2 text pinned then; before it layout followed the browsers). The
-environment's viewport is the last candidate, for a box laid out with no
-viewport above it. Where the containing block's block size is indefinite the
+containing block reports the environment. By CSS 2 the initial containing block
+leaves out the room the viewport's scrollbars take (§10.1, §11.1.1), and layout
+lays the root in it so. The fallback is the whole viewport all the same, a
+scrollbar the root forces or an `auto` one included, as both pinned browsers have
+it (`wm-orthogonal-viewport-scroll`, `wm-orthogonal-nested`): the viewport passes
+its size as the root's spaces' `GLAY_Scrollport`. Where the containing block's block size is indefinite the
 box's inline-axis percentages (its inline size, min and max) resolve against
 the same fallback ("a percentage of the containing block's inline size cannot
 be defined ... an additional constraint is used as a fallback"; both pinned

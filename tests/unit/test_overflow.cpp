@@ -464,38 +464,36 @@ TEST(Overflow, AnOrthogonalFallbackIsKeyedOnTheScrollport) {
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
-// A scrollport's size counts for that fallback where it is fixed, and a percentage of a definite size is (CSS Sizing 3:
-// "fixed sizes (such as <length>s and <percentage>s)"): #a's max-height, 50% of #p's 100px, gives #b 50px. #c's 50% is
-// of an indefinite height, which makes it `none` (CSS 2 §10.7), so #d falls back on the initial containing block's 800px.
-// #e is vertical, so its max-height bounds its inline size, and is 50% of #q's height, not of its width: #f, horizontal
-// with an indefinite height, takes #e's scrollport's inline size (turned into its block axis) as #g's fallback, 50px.
-TEST(Overflow, APercentageOfADefiniteSizeIsAFixedScrollport) {
+// A scrollport's size counts for that fallback where it is fixed, and a percentage of a definite size is not, as both
+// pinned browsers have it (design.md): #a's max-height is 50% of #p's 100px, and #b falls back on the viewport's 800px;
+// #c's, 50px, is a length. So it is of the containing block of an orthogonal flow, #h, whether or not it scrolls, and
+// where #e, vertical, has it for its inline size: #f is horizontal, and #e's scrollport is turned into its block axis.
+TEST(Overflow, APercentageIsNoFixedScrollport) {
   Page p("<div id=p><div id=a><div><div id=b>XX XX XX XX</div></div></div></div>"
          "<div id=c><div><div id=d>XX XX XX XX</div></div></div>"
-         "<div id=q><div id=e><div id=f><div id=g>XX XX XX XX</div></div></div></div>",
-      kBase + "#p,#q{height:100px} #a,#c,#e{overflow:hidden;max-height:50%} #b,#d,#g,#e{writing-mode:vertical-rl}"
-              " #f{writing-mode:horizontal-tb}");
+         "<div id=q><div id=e><div id=f><div id=g>XX XX XX XX</div></div></div></div>"
+         "<div id=r><div id=h><div id=i>XX XX XX XX</div></div></div>",
+      kBase + "#p,#q,#r{height:100px} #a,#e,#h{max-height:50%} #c{max-height:50px} #a,#c,#e{overflow:hidden}"
+              " #b,#d,#g,#e,#i{writing-mode:vertical-rl} #f{writing-mode:horizontal-tb}");
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_EQ(W(l.find(p.el("#b"))), 50);
-  EXPECT_EQ(H(l.find(p.el("#b"))), 80);
-  EXPECT_EQ(W(l.find(p.el("#d"))), 220);
-  EXPECT_EQ(H(l.find(p.el("#d"))), 20);
-  EXPECT_EQ(W(l.find(p.el("#g"))), 50);
-  EXPECT_EQ(H(l.find(p.el("#g"))), 80);
+  EXPECT_EQ(W(l.find(p.el("#b"))), 220);
+  EXPECT_EQ(H(l.find(p.el("#b"))), 20);
+  EXPECT_EQ(W(l.find(p.el("#d"))), 50);
+  EXPECT_EQ(H(l.find(p.el("#d"))), 80);
+  EXPECT_EQ(W(l.find(p.el("#g"))), 220);
+  EXPECT_EQ(H(l.find(p.el("#g"))), 20);
+  EXPECT_EQ(W(l.find(p.el("#i"))), 220);
+  EXPECT_EQ(H(l.find(p.el("#i"))), 20);
   EXPECT_TRUE(cx.refused.features.empty());
 }
 
-// Above every scroll container that fallback is the initial containing block, which has "the dimensions of the
-// viewport" (CSS 2 §10.1) less the space the viewport's scrollbars take (§11.1.1; the root's overflow is the
-// viewport's): with the root's overflow scroll the viewport's horizontal scrollbar takes 15px of its 800px, so the
-// vertical #b holds as many "XX" to a column as 785px fit, and #c's height of 50% is 392.5px. With `auto` the scrollbar
-// shows once #w overflows the viewport's width, and the root is laid out again in the smaller block. Both pinned
-// browsers take the whole 800px here (the corpus's wm-orthogonal-viewport-scroll, ruled against both). The vertical
-// scrollbar takes its 15px from the width: #g, horizontal in the vertical #f (whose width is its content's), has a width
-// of 50% of the 1265px left.
-TEST(Overflow, AnOrthogonalFallbackAboveEveryScrollContainerIsTheInitialContainingBlock) {
+// Above every scroll container that fallback is the whole viewport, the room of its scrollbars included, as both pinned
+// browsers have it: with the root's overflow `scroll`, or `auto` once #w overflows, the initial containing block is 15px
+// shorter, but the vertical #b holds as many "XX" to a column as 800px fit, #c's height of 50% is 400px, and #g,
+// horizontal in the vertical #f (whose width is its content's), has a width of 50% of 1280px.
+TEST(Overflow, AnOrthogonalFallbackAboveEveryScrollContainerIsTheWholeViewport) {
   for (const char * root : {"scroll", "auto", "hidden"}) {
     SCOPED_TRACE(root);
     Page p("<div id=b>XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>"
@@ -507,17 +505,17 @@ TEST(Overflow, AnOrthogonalFallbackAboveEveryScrollContainerIsTheInitialContaini
     ASSERT_NO_FATAL_FAILURE(lay(cx, l));
     bool bar = std::string(root) != "hidden";
     EXPECT_EQ(H(l.icb()), bar ? 785 : 800);
-    EXPECT_EQ(W(l.find(p.el("#b"))), bar ? 785 : 800);
-    EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(l.find(p.el("#c"))).inline_size), bar ? 25120 : 25600);
-    EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(l.find(p.el("#g"))).inline_size), bar ? 40480 : 40960);
+    EXPECT_EQ(W(l.find(p.el("#b"))), 800);
+    EXPECT_EQ(W(l.find(p.el("#c"))), 400);
+    EXPECT_EQ(W(l.find(p.el("#g"))), 640);
     EXPECT_TRUE(cx.refused.features.empty());
   }
 }
 
 // The root's intrinsic sizes read the same fallback: with `width: max-content` the root is measured first, and #b's
-// contribution is its width, its columns of 15px "X"s. 26 fit in the 785px the forced scrollbar leaves (30 * 26 - 15),
-// 27 would in 800px, so the 54 take three columns, 45px, and not two.
-TEST(Overflow, TheRootsMeasureFallsBackOnTheInitialContainingBlock) {
+// contribution is its width, its columns of 15px "X"s. 27 fit in 800px (30 * 27 - 15), and 26 would in the 785px the
+// forced scrollbar leaves, so the 54 take two columns, 30px, and not three.
+TEST(Overflow, TheRootsMeasureFallsBackOnTheWholeViewport) {
   std::string words;
   for (int i = 0; i < 54; i++) {
     words += i ? " X" : "X";
@@ -527,8 +525,8 @@ TEST(Overflow, TheRootsMeasureFallsBackOnTheInitialContainingBlock) {
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  EXPECT_EQ(H(l.find(p.el("#b"))), 45);
-  EXPECT_EQ(W(l.find(p.el("html"))), 45);
+  EXPECT_EQ(H(l.find(p.el("#b"))), 30);
+  EXPECT_EQ(W(l.find(p.el("html"))), 30);
   EXPECT_TRUE(cx.refused.features.empty());
 }
 

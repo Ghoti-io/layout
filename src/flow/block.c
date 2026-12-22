@@ -408,14 +408,12 @@ static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep 
 
 /* A scrollport's inner size in one axis, as CSS Writing Modes 4, 7.3.1 reads it: its size there if that is fixed,
    clamped by its min and max as a used size is, else its max if that is fixed, floored by its min if that is, else
-   indefinite. Fixed is a length or a percentage: the term is not defined there, and CSS Sizing 3 names "fixed sizes
-   (such as <length>s and <percentage>s)" (box-sizing). A percentage is of the containing block's size in the axis
-   (`basis`); where that is indefinite it behaves as `auto` (CSS 2 §10.5) or as `none` (§10.7), so it is not fixed.
-   Both pinned browsers fall back on the initial containing block under a scroll container whose size is a percentage
-   (the corpus's wm-orthogonal-scroll-fixed, ruled against both). In content-box terms (`pb` the axis's padding and
-   border, taken off under border-box sizing), less the scrollbar gutters in the axis. */
-static GLAY_Result scrollport_inner(const GLAY_SizeValue * size, const GLAY_SizeValue * min, const GLAY_SizeValue * max,
-    const GLAY_Unit * basis, bool bb, GLAY_Unit pb, GLAY_Unit gutters, GLAY_Size * out, bool * clamped, GLAY_Error * error) {
+   indefinite; with no `size`, a containing block's max alone. Fixed is a length: the term is not defined there, and both
+   pinned browsers take a size with a percentage for none, of a definite size too (csswg-drafts issues 1391 and 2239 do
+   not say). In content-box terms (`pb` the axis's padding and border, taken off under border-box sizing), less the
+   scrollbar gutters in the axis. */
+static GLAY_Result scrollport_inner(const GLAY_SizeValue * size, const GLAY_SizeValue * min, const GLAY_SizeValue * max, bool bb,
+    GLAY_Unit pb, GLAY_Unit gutters, GLAY_Size * out, bool * clamped, GLAY_Error * error) {
   const GLAY_SizeValue * sv[3] = {size, min, max};
   GLAY_Unit v[3];
   bool has[3] = {false, false, false};
@@ -426,8 +424,8 @@ static GLAY_Result scrollport_inner(const GLAY_SizeValue * size, const GLAY_Size
     v[i] = glay_unit_zero();
     /* With no basis a percentage reads as not fixed; block_axis() reads nothing else but the stretch keywords, which
        are not lengths. */
-    if (sv[i]->kind == GLAY_SV_LENGTH &&
-        (r = glay__block_axis(sv[i], basis, NULL, glay_unit_zero(), bb, pb, &v[i], &has[i], NULL, clamped, error)) != GLAY_OK) {
+    if (sv[i] && sv[i]->kind == GLAY_SV_LENGTH &&
+        (r = glay__block_axis(sv[i], NULL, NULL, glay_unit_zero(), bb, pb, &v[i], &has[i], NULL, clamped, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -452,17 +450,13 @@ static GLAY_Result scrollport_inner(const GLAY_SizeValue * size, const GLAY_Size
 
 /* The scrollport this box's children's spaces carry (CSS Writing Modes 4, 7.3.1, "the nearest ancestor scrollport"):
    its own when it is a scroll container, from its sizing properties (the block axis's `size`, `min` and `max` are
-   glay__block_begin()'s, with `block_basis` its percentages' basis), else the space's, turned into this box's flow (an orthogonal
-   box's inline axis is its space's block axis). */
+   glay__block_begin()'s), else the space's, turned into this box's flow (an orthogonal box's inline axis is its space's
+   block axis). */
 static GLAY_Result scrollport_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l,
-    const GLAY_SizeValue * size, const GLAY_SizeValue * min, const GLAY_SizeValue * max, const GLAY_Unit * block_basis, bool bb,
-    GLAY_Unit pb_block, GLAY_Error * error) {
+    const GLAY_SizeValue * size, const GLAY_SizeValue * min, const GLAY_SizeValue * max, bool bb, GLAY_Unit pb_block,
+    GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(glay_step_box(step));
-  /* The inline axis's percentages are of the containing block's size in that axis: its inline size, or for an
-     orthogonal box its block size. */
-  const GLAY_Size * ipct = l->orthogonal ? &space->percent_block : &space->percent_inline;
-  const GLAY_Unit * inline_basis = ipct->kind == GLAY_SIZE_DEFINITE ? &ipct->value : NULL;
   GLAY_SizeValue isz[3];
   GLAY_Unit pb_inline, gutters_inline;
   GLAY_Result r;
@@ -481,11 +475,11 @@ static GLAY_Result scrollport_begin(const GLAY_BlockModeData * data, GLAY_ModeSt
   pb_inline = glay_unit_sub(glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
                                 glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped),
       gutters_inline, &l->clamped);
-  if ((r = scrollport_inner(&isz[0], &isz[1], &isz[2], inline_basis, bb, pb_inline, gutters_inline, &l->scrollport.inline_size,
+  if ((r = scrollport_inner(&isz[0], &isz[1], &isz[2], bb, pb_inline, gutters_inline, &l->scrollport.inline_size,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  return scrollport_inner(size, min, max, block_basis, bb, pb_block, l->gutter_block, &l->scrollport.block_size, &l->clamped,
+  return scrollport_inner(size, min, max, bb, pb_block, l->gutter_block, &l->scrollport.block_size, &l->clamped,
       error);
 }
 
@@ -773,6 +767,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (!l->has_max && max.calc && l->max_block_content) {
     l->content_calc[2] = max;
   }
+  if ((r = scrollport_inner(NULL, &min, &max, bb, pb_block, glay_unit_zero(), &l->fixed_max, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = glay__block_axis(&size, basis, available, block_margins, bb, pb_block, &v, &definite, NULL, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -883,6 +880,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        flex-container-max-content-002; a single line keeps the height in both browsers). */
     l->max_block = l->has_max ? glay_unit_min_of(l->max_block, v) : v;
     l->has_max = true;
+    l->fixed_max.kind = GLAY_SIZE_DEFINITE;
+    l->fixed_max.value = glay_unit_max_of(l->max_block, l->min_block);
     definite = false;
   }
   l->height_auto = !definite;
@@ -995,7 +994,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box is offered its containing block's own block size as the available one. */
   l->inset_block = glay__block_passed_over(data, l) ? space->available_block : l->content_block;
   l->reads_available = l->reads_available || glay__block_passed_over(data, l);
-  if ((r = scrollport_begin(data, step, l, &size, &min, &max, basis, bb, pb_block, error)) != GLAY_OK) {
+  if ((r = scrollport_begin(data, step, l, &size, &min, &max, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
   l->top_adjoins = !l->independent && is_zero(l->border.block_start) && is_zero(l->padding.block_start);

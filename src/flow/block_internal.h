@@ -234,6 +234,7 @@ typedef struct BlockLocal {
   bool ratio_block;        /* the block size is ratio-dependent (CSS Sizing 4, 5.2), `content_block` its definite size */
   bool ratio_floor;        /* its automatic minimum is its content's block size, capped by its max (CSS Sizing 4, 5.3) */
   GLAY_Unit min_block, max_block;
+  GLAY_Size fixed_max; /* the max, floored by the min, as an orthogonal child's fallback reads them: lengths alone */
   bool has_max;
   bool independent;
   bool top_adjoins;    /* the block-start margin can collapse with the content's */

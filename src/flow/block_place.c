@@ -93,9 +93,8 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
     *out = l->content_block.value;
     return GLAY_OK;
   }
-  if (l->has_max) {
-    *out = glay_unit_max_of(glay_unit_sub(glay_unit_max_of(l->max_block, l->min_block), l->gutter_block, &l->clamped),
-        glay_unit_zero());
+  if (l->fixed_max.kind == GLAY_SIZE_DEFINITE) {
+    *out = glay_unit_max_of(glay_unit_sub(l->fixed_max.value, l->gutter_block, &l->clamped), glay_unit_zero());
     have = true;
   }
   if (!l->ov.scroll) {
