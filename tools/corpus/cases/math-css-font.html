@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-css-font</title>
+<meta name="spec" content="https://drafts.csswg.org/css-fonts-5/#font-size-adjust-prop">
+<meta name="assert" content="a fraction, a radical and an operator are placed by the font that the text is set in">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 40px STIXTwoMath; }
+math * { font-size: 40px }
+mtext, mspace { font: 20px Ahem !important }
+.o { width: 400px; border: 1px solid; position:relative }
+section { position: absolute; width: 410px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2"><mfrac id="e3"><mtext id="e4">X</mtext><mtext id="e5">X</mtext></mfrac></math></div></section>
+<section style="left: 410px; top: 0px"><div id="e6" class="o"><math id="e7"><mfrac id="e8" style="font-size-adjust:1"><mtext id="e9">X</mtext><mtext id="e10">X</mtext></mfrac></math></div></section>
+<section style="left: 820px; top: 0px"><div id="e11" class="o"><math id="e12"><mfrac id="e13" style="font-size-adjust:0.25"><mtext id="e14">X</mtext><mtext id="e15">X</mtext></mfrac></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e16" class="o"><math id="e17"><mfrac id="e18" style="font-size-adjust:from-font"><mtext id="e19">X</mtext><mtext id="e20">X</mtext></mfrac></math></div></section>
+<section style="left: 410px; top: 240px"><div id="e21" class="o"><math id="e22"><mfrac id="e23" style="font-size-adjust:0"><mtext id="e24">X</mtext><mtext id="e25">X</mtext></mfrac></math></div></section>
+<section style="left: 820px; top: 240px"><div id="e26" class="o"><math id="e27"><mfrac id="e28" style="font-size-adjust:cap-height 1"><mtext id="e29">X</mtext><mtext id="e30">X</mtext></mfrac></math></div></section>
+<section style="left: 0px; top: 480px"><div id="e31" class="o"><math id="e32"><msqrt id="e33"><mtext id="e34">X</mtext></msqrt></math></div></section>
+<section style="left: 410px; top: 480px"><div id="e35" class="o"><math id="e36"><msqrt id="e37" style="font-size-adjust:1"><mtext id="e38">X</mtext></msqrt></math></div></section>
+<section style="left: 820px; top: 480px"><div id="e39" class="o"><math id="e40"><msqrt id="e41" style="font-size-adjust:0.25"><mtext id="e42">X</mtext></msqrt></math></div></section>
+<section style="left: 0px; top: 720px"><div id="e43" class="o"><math id="e44"><mroot id="e45" style="font-size-adjust:1"><mtext id="e46">X</mtext><mtext id="e47">X</mtext></mroot></math></div></section>
+<section style="left: 410px; top: 720px"><div id="e48" class="o"><math id="e49"><mroot id="e50" style="font-size-adjust:0"><mtext id="e51">X</mtext><mtext id="e52">X</mtext></mroot></math></div></section>
+<section style="left: 820px; top: 720px"><div id="e53" class="o"><math id="e54"><mo id="e55" style="font-size-adjust:1">(</mo><mspace id="e56" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 960px"><div id="e57" class="o"><math id="e58"><mo id="e59">(</mo><mspace id="e60" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 410px; top: 960px"><div id="e61" class="o"><math id="e62"><mo id="e63" style="font-size-adjust:0.25">(</mo><mspace id="e64" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 820px; top: 960px"><div id="e65" class="o"><math id="e66"><mo id="e67" style="font-size-adjust:0">(</mo><mspace id="e68" height="60px" depth="50px"></mspace></math></div></section>
+<section style="left: 0px; top: 1200px"><div id="e69" class="o"><math id="e70"><mi id="e71" style="font-size-adjust:1">x</mi><mo id="e72" style="font-size-adjust:1">=</mo></math></div></section>

@@ -105,24 +105,6 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
       return r != GLAY_OK ? r : glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, c->inl.has_fonts ? "font-family: no face matches"
                                                                                        : "a formula (no fonts given)", "-", error);
     }
-    const GLAY_FontUnmeasured other = glay__text_font_unmeasured(&c->inl.t, style, fe->match.faces[0]);
-    if (other.feature) {
-      return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, other.feature, other.step, error);
-    }
-  }
-  if (element == GLAY_MATH_ELEMENT_OPERATOR && c->inl.has_fonts) {
-    /* The same of one whose font may draw it as a glyph; any other is text. */
-    const GLAY_FontEntry * fe = NULL;
-    GLAY_Result r = glay__inline_fonts_for(&c->inl, style, &fe, error);
-    if (r != GLAY_OK) {
-      return r;
-    }
-    if (fe && gfnt_face_has_table(fe->match.faces[0], GFNT_TAG('M', 'A', 'T', 'H'))) {
-      const GLAY_FontUnmeasured other = glay__text_font_unmeasured(&c->inl.t, style, fe->match.faces[0]);
-      if (other.feature) {
-        return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, other.feature, other.step, error);
-      }
-    }
   }
   *ok = true;
   return GLAY_OK;

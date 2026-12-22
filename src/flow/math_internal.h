@@ -97,6 +97,7 @@ typedef struct GLAY_MathArrangement {
   const GLAY_FlowProps * props;
   struct GLAY_InlineEnv * inl;
   const GLAY_Allocator * allocator;
+  struct GLAY_TextStore * store; ///< What a font read here points into, until the arrangement is done.
   GLAY_MathPass pass;
   GLAY_MathShape shape;
   GLAY_MathKid * kids;
@@ -127,6 +128,11 @@ GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * er
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_table(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
+
+/** The first available font of `style`, which there must be, as text in the style is set in it: `font-size-adjust`, its axes and all.
+    What it points to besides the face is in `store`, as is what is allocated through it. */
+GLAY_Result glay__math_font_of(struct GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, struct GLAY_TextStore * store,
+    GLAY_MathFont * font, bool * clamped, GLAY_Error * error);
 
 /**
  * What the font of the box gives a formula: `font`, and with `constants` (NULL: not asked) its layout constants. The font is
@@ -164,6 +170,7 @@ GLAY_Result glay__math_operator_read(const GLAY_FlowProps * props, struct GLAY_I
  * size. The answer is good until the next call.
  */
 typedef struct GLAY_MathKept {
+  GLAY_MathFont font; ///< The font asked of, its location a copy.
   GLAY_MathConstruction construction;
   GLAY_Unit axis_height;                 ///< The font's.
   GLAY_Unit display_operator_min_height; ///< The same.

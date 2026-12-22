@@ -108,23 +108,24 @@ bool glay__math_arranged(const GLAY_Box * box) {
 
 /* ---- what the arrange functions share ---- */
 
-GLAY_Result glay__math_read_font(GLAY_MathArrangement * m, GLAY_MathFont * font, GLAY_MathConstants * constants, GLAY_Error * error) {
-  const GLAY_FontEntry * fe = NULL;
+GLAY_Result glay__math_font_of(GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, GLAY_TextStore * store, GLAY_MathFont * font,
+    bool * clamped, GLAY_Error * error) {
+  GLAYINLINE_TextStyle ts;
+  const GFNT_Variation * variation = NULL;
   double size = 0;
-  GLAY_Result r = glay__inline_fonts_for(m->inl, m->style, &fe, error);
-  if (r != GLAY_OK) {
+  GLAY_Result r;
+  if ((r = glay__inline_text_style(inl, style, &ts, clamped, error)) != GLAY_OK ||
+      (r = glay__text_first_font(&inl->t, style, &ts, store, &variation, &size, error)) != GLAY_OK) {
     return r;
   }
-  if (!fe) {
-    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A math box whose font matches no face was generated", "font-family");
-  }
-  glay__inline_read_size(m->inl, m->style, &size, m->clamped);
-  if ((r = glay__math_font_init(font, fe->match.faces[0],
-           fe->match.variations ? fe->match.variations[0] : NULL, size, m->allocator, error)) == GLAY_OK &&
-      constants) {
-    r = glay__math_constants_read(font, constants, m->clamped, error);
-  }
+  r = glay__math_font_init(font, ts.faces[0], variation, size, store->a, error);
+  font->em_px = ts.size;
   return r;
+}
+
+GLAY_Result glay__math_read_font(GLAY_MathArrangement * m, GLAY_MathFont * font, GLAY_MathConstants * constants, GLAY_Error * error) {
+  GLAY_Result r = glay__math_font_of(m->inl, m->style, m->store, font, m->clamped, error);
+  return r == GLAY_OK && constants ? glay__math_constants_read(font, constants, m->clamped, error) : r;
 }
 
 GLAY_Result glay__math_read_length(GLAY_MathArrangement * m, const char * name, const GLAY_Unit * basis, GLAY_MathLength * out,
@@ -365,8 +366,10 @@ GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step
 
 static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_MathPass pass, bool draws, GLAY_MathBox * out, GLAY_Error * error) {
   GLAY_MathArrangement m;
+  GLAY_TextStore store = {l->allocator, NULL, 0, 0};
   GLAY_Result r;
   memset(&m, 0, sizeof m);
+  m.store = &store;
   m.box = l->box;
   m.style = glay__block_style_of(l->box);
   m.props = data->props;
@@ -386,6 +389,7 @@ static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY
   if ((r = arrange_of(glay__box_math(l->box)->element)(&m, error)) == GLAY_OK) {
     *out = m.content;
   }
+  glay__text_store_free(&store);
   return r;
 }
 

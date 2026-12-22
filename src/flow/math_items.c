@@ -91,17 +91,21 @@ static void line_rect(GLAY_MathItem * it, bool * clamped) {
 
 GLAY_Result glay__math_items_make(const GLAY_Allocator * a, const GLAY_MathItem * items, size_t count, GLAY_FragmentMath ** out,
     bool * clamped, GLAY_Error * error) {
-  /* One block, from the strictest alignment down: the record, the items, the stretched glyphs, their parts. */
+  /* One block, from the strictest alignment down: the record, the items, the stretched glyphs, their fonts' locations, their parts, the locations'
+     coordinates. */
   _Static_assert(sizeof(GLAY_FragmentMath) % _Alignof(GLAY_MathItem) == 0 &&
           sizeof(GLAY_MathItem) % _Alignof(GLAY_MathStretched) == 0 &&
-          sizeof(GLAY_MathStretched) % _Alignof(GLAY_MathPart) == 0,
+          sizeof(GLAY_MathStretched) % _Alignof(GFNT_Variation) == 0 && sizeof(GFNT_Variation) % _Alignof(GLAY_MathPart) == 0 &&
+          sizeof(GLAY_MathPart) % _Alignof(GFNT_F2Dot14) == 0,
       "the parts of the record are laid out without padding");
-  size_t runs = 0, parts = 0, bytes;
+  size_t runs = 0, parts = 0, places = 0, coords = 0, bytes;
   char * block;
   GLAY_FragmentMath * math;
   GLAY_MathItem * copy;
   GLAY_MathStretched * run;
   GLAY_MathPart * part;
+  GFNT_Variation * place;
+  GFNT_F2Dot14 * coord;
   *out = NULL;
   for (size_t i = 0; i < count; i++) {
     if (!item_valid(&items[i])) {
@@ -112,21 +116,27 @@ GLAY_Result glay__math_items_make(const GLAY_Allocator * a, const GLAY_MathItem 
       size_t n = ((const GLAY_MathStretched *)items[i].glyphs)->part_count;
       runs++;
       parts = n > SIZE_MAX - parts ? SIZE_MAX : parts + n;
+      if (items[i].variation) {
+        places++;
+        coords = items[i].variation->count > SIZE_MAX - coords ? SIZE_MAX : coords + items[i].variation->count;
+      }
     }
   }
-  if (count > SIZE_MAX / 4 / (sizeof *items + sizeof *run) || parts > SIZE_MAX / 4 / sizeof *part) {
+  if (count > SIZE_MAX / 4 / (sizeof *items + sizeof *run + sizeof *place) || parts > SIZE_MAX / 4 / sizeof *part || coords > SIZE_MAX / 8 / sizeof *coord) {
     glay__error_set(error, GLAY_ERR_OOM, "Out of memory recording a math box's graphical items", NULL);
     return GLAY_ERR_OOM;
   }
-  bytes = sizeof *math + count * sizeof *items + runs * sizeof *run + parts * sizeof *part;
+  bytes = sizeof *math + count * sizeof *items + runs * sizeof *run + places * sizeof *place + parts * sizeof *part + coords * sizeof *coord;
   if (!(block = (char *)a->calloc_fn(a->ctx, 1, bytes))) {
     glay__error_set(error, GLAY_ERR_OOM, "Out of memory recording a math box's graphical items", NULL);
     return GLAY_ERR_OOM;
   }
   math = (GLAY_FragmentMath *)(void *)block;
-  copy = (GLAY_MathItem *)(void *)(block + sizeof *math);
-  run = (GLAY_MathStretched *)(void *)(block + sizeof *math + count * sizeof *copy);
-  part = (GLAY_MathPart *)(void *)(block + sizeof *math + count * sizeof *copy + runs * sizeof *run);
+  copy = (GLAY_MathItem *)(void *)(block += sizeof *math);
+  run = (GLAY_MathStretched *)(void *)(block += count * sizeof *copy);
+  place = (GFNT_Variation *)(void *)(block += runs * sizeof *run);
+  part = (GLAY_MathPart *)(void *)(block += places * sizeof *place);
+  coord = (GFNT_F2Dot14 *)(void *)(block + parts * sizeof *part);
   for (size_t i = 0; i < count; i++) {
     GLAY_MathItem * it = &copy[i];
     *it = items[i];
@@ -141,6 +151,16 @@ GLAY_Result glay__math_items_make(const GLAY_Allocator * a, const GLAY_MathItem 
       run->parts = part;
       part += run->part_count;
       it->glyphs = run++;
+      if (it->variation) {
+        const size_t n = it->variation->count;
+        *place = *it->variation;
+        if (n) {
+          memcpy(coord, place->coords, n * sizeof *coord);
+        }
+        place->coords = coord;
+        coord += n;
+        it->variation = place++;
+      }
     }
   }
   math->items = copy;

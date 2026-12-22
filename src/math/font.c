@@ -76,7 +76,7 @@ GLAY_Result glay__math_font_init(GLAY_MathFont * out, const GFNT_Face * face, co
   out->face = face;
   out->variation = variation;
   out->a = a;
-  out->size_px = size_px;
+  out->size_px = out->em_px = size_px;
   out->has_variants = has_variants(face);
   return GLAY_OK;
 }
@@ -253,7 +253,7 @@ GLAY_Result glay__math_constants_read(const GLAY_MathFont * font, GLAY_MathConst
       case BASIS_NONE: break;
       case BASIS_RULE: v = glay__math_scale(font, rule * k->num / k->den, clamped); break;
       case BASIS_X_HEIGHT: v = glay__math_px(x * k->num / k->den, clamped); break;
-      case BASIS_EM: v = glay__math_px(font->size_px * k->num / k->den, clamped); break;
+      case BASIS_EM: v = glay__math_px(font->em_px * k->num / k->den, clamped); break;
       case BASIS_SUBSCRIPT: v = glay__math_scale(font, subscript, clamped); break;
       case BASIS_SUPERSCRIPT: v = glay__math_scale(font, superscript, clamped); break;
       case BASIS_RULE_AND_X:

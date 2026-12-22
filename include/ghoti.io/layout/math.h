@@ -66,11 +66,11 @@ typedef struct GLAY_MathItem {
   GLAY_Unit thickness;           ///< ::GLAY_MATH_ITEM_LINE and ::GLAY_MATH_ITEM_ROUND: greater than zero; 0 for the others.
   GLAY_LogicalOffset from, to;   ///< ::GLAY_MATH_ITEM_LINE: the middle of its two ends.
   GLAY_LogicalSize radius;       ///< ::GLAY_MATH_ITEM_ROUND: never negative.
-  /** ::GLAY_MATH_ITEM_GLYPHS: the face, NULL for the other kinds. It and `variation` are the caller's
-      (GLAY_FontSource::match), as those of a text run are, and live as long. */
+  /** ::GLAY_MATH_ITEM_GLYPHS: the face, NULL for the other kinds. It is the caller's (GLAY_FontSource::match), as a
+      text run's is, and lives as long. */
   const GFNT_Face * face;
-  const GFNT_Variation * variation; ///< NULL for the face's default.
-  double size_px;                ///< ::GLAY_MATH_ITEM_GLYPHS: the font size, the element's zoom in it.
+  const GFNT_Variation * variation; ///< NULL for the face's default. It lives as long as the fragment.
+  double size_px;                ///< ::GLAY_MATH_ITEM_GLYPHS: the font size, the element's zoom and its `font-size-adjust` in it.
   GLAY_Unit ascent;              ///< ::GLAY_MATH_ITEM_GLYPHS: from the rectangle's line-over side to the baseline of the first glyph.
   const void * glyphs;           ///< ::GLAY_MATH_ITEM_GLYPHS: what glay_math_glyphs() reads.
 } GLAY_MathItem;

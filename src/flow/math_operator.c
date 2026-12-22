@@ -179,26 +179,61 @@ GLAY_Result glay__math_operator_read(const GLAY_FlowProps * props, GLAY_InlineEn
 
 typedef struct GLAY_MathConstructionSlot {
   bool used;
-  GLAY_MathFont font;
+  GFNT_Variation at; /* what `kept.font.variation` points to, unless it is NULL */
   uint32_t glyph, c;
   GLAY_MathAxis axis;
   GLAY_MathKept kept;
 } GLAY_MathConstructionSlot;
 
-/* (The faces and variations are the font table's, which keeps them while the context lives.) */
+/* (The faces are the font table's, which keeps them while the context lives; a location is the style's, and compared by its
+   coordinates.) */
+static bool same_location(const GFNT_Variation * a, const GFNT_Variation * b) {
+  return a == b || (a && b && a->count == b->count && a->delta_rounding == b->delta_rounding &&
+                       (!a->count || !memcmp(a->coords, b->coords, a->count * sizeof *a->coords)));
+}
+
 static bool slot_is(const GLAY_MathConstructionSlot * s, const GLAY_MathFont * font, uint32_t glyph, uint32_t c, GLAY_MathAxis axis) {
-  return s->used && s->font.face == font->face && s->font.variation == font->variation && s->font.size_px == font->size_px &&
+  return s->used && s->kept.font.face == font->face && same_location(s->kept.font.variation, font->variation) &&
+         s->kept.font.size_px == font->size_px &&
          s->glyph == glyph && s->c == c && s->axis == axis;
 }
 
 static size_t slot_of(const GLAY_MathFont * font, uint32_t glyph, uint32_t c, GLAY_MathAxis axis) {
   uint64_t h = (uint64_t)(uintptr_t)font->face, size = 0;
   memcpy(&size, &font->size_px, sizeof size);
-  h = (h ^ (uint64_t)(uintptr_t)font->variation) * 0x9E3779B97F4A7C15u;
+  for (size_t i = 0; font->variation && i < font->variation->count; i++) {
+    h = (h ^ (uint64_t)(uint16_t)font->variation->coords[i]) * 0x9E3779B97F4A7C15u;
+  }
   h = (h ^ (h >> 32) ^ size) * 0x9E3779B97F4A7C15u;
   h = (h ^ (h >> 32) ^ ((uint64_t)glyph << 32 | c)) * 0x9E3779B97F4A7C15u;
   h = (h ^ (h >> 32) ^ (uint64_t)axis) * 0x9E3779B97F4A7C15u;
   return (size_t)(h >> 32) % SLOTS;
+}
+
+static void slot_empty(GLAY_InlineEnv * inl, GLAY_MathConstructionSlot * s) {
+  glay__math_construction_free(&s->kept.construction);
+  inl->a->free_fn(inl->a->ctx, (void *)glay__mutable(s->at.coords));
+  memset(s, 0, sizeof *s);
+}
+
+/* `font` in the slot, which is empty: for as long as the slot is. */
+static GLAY_Result slot_font(GLAY_InlineEnv * inl, GLAY_MathConstructionSlot * s, const GLAY_MathFont * font, GLAY_Error * error) {
+  s->kept.font = *font;
+  s->kept.font.a = inl->a;
+  if (font->variation) {
+    const size_t bytes = font->variation->count * sizeof *font->variation->coords;
+    GFNT_F2Dot14 * coords = bytes ? (GFNT_F2Dot14 *)inl->a->malloc_fn(inl->a->ctx, bytes) : NULL;
+    if (bytes && !coords) {
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping the forms of a formula's operators", NULL);
+    }
+    if (bytes) {
+      memcpy(coords, font->variation->coords, bytes);
+    }
+    s->at = *font->variation;
+    s->at.coords = coords;
+    s->kept.font.variation = &s->at;
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__math_construction_keep(GLAY_InlineEnv * inl, const GLAY_MathFont * font, uint32_t glyph, uint32_t c, GLAY_MathAxis axis,
@@ -214,14 +249,13 @@ GLAY_Result glay__math_construction_keep(GLAY_InlineEnv * inl, const GLAY_MathFo
   }
   s = &inl->math_constructions[slot_of(font, glyph, c, axis)];
   if (!slot_is(s, font, glyph, c, axis)) {
-    glay__math_construction_free(&s->kept.construction);
-    memset(s, 0, sizeof *s);
-    if ((r = glay__math_construction_read(font, glyph, c, axis, inl->max_math_glyphs, &s->kept.construction, &over, error)) != GLAY_OK ||
-        (r = glay__math_constants_read(font, &constants, &over, error)) != GLAY_OK) {
-      glay__math_construction_free(&s->kept.construction);
+    slot_empty(inl, s);
+    if ((r = slot_font(inl, s, font, error)) != GLAY_OK ||
+        (r = glay__math_construction_read(&s->kept.font, glyph, c, axis, inl->max_math_glyphs, &s->kept.construction, &over, error)) != GLAY_OK ||
+        (r = glay__math_constants_read(&s->kept.font, &constants, &over, error)) != GLAY_OK) {
+      slot_empty(inl, s);
       return r;
     }
-    s->font = *font;
     s->glyph = glyph;
     s->c = c;
     s->axis = axis;
@@ -237,7 +271,7 @@ GLAY_Result glay__math_construction_keep(GLAY_InlineEnv * inl, const GLAY_MathFo
 
 void glay__math_constructions_free(GLAY_InlineEnv * inl) {
   for (size_t i = 0; inl->math_constructions && i < SLOTS; i++) {
-    glay__math_construction_free(&inl->math_constructions[i].kept.construction);
+    slot_empty(inl, &inl->math_constructions[i]);
   }
   if (inl->math_constructions) {
     inl->a->free_fn(inl->a->ctx, inl->math_constructions);
@@ -250,7 +284,6 @@ void glay__math_constructions_free(GLAY_InlineEnv * inl) {
 /* An operator the font has forms of along its stretch axis, and that its properties have them drawn for. */
 typedef struct Glyph {
   const GLAY_MathKept * kept; ///< NULL: it is text.
-  GLAY_MathFont font;
   GLAY_MathOperatorProperties op;
 } Glyph;
 
@@ -269,7 +302,8 @@ static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, boo
   const GLAY_MathKept * kept;
   Reader rd;
   uint32_t c = 0, glyph = 0;
-  double size = 0;
+  GLAY_TextStore store = {l->allocator, NULL, 0, 0};
+  GLAY_MathFont font;
   bool found = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
@@ -289,18 +323,14 @@ static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, boo
   if ((r = glay__inline_fonts_for(data->inl, style, &fe, error)) != GLAY_OK || !fe) {
     return r;
   }
-  glay__inline_read_size(data->inl, style, &size, &l->clamped);
-  if ((r = glay__math_font_init(&out->font, fe->match.faces[0], fe->match.variations ? fe->match.variations[0] : NULL, size, l->allocator,
-           error)) != GLAY_OK ||
-      (r = glay__math_glyph_for_char(&out->font, c, l->flow.direction == GMARK_CSS_DIRECTION_RTL, &found, &glyph, error)) != GLAY_OK ||
-      !found) {
-    return r;
-  }
-  if ((r = glay__math_construction_keep(data->inl, &out->font, glyph, c,
+  if ((r = glay__math_font_of(data->inl, style, &store, &font, &l->clamped, error)) == GLAY_OK &&
+      (r = glay__math_glyph_for_char(&font, c, l->flow.direction == GMARK_CSS_DIRECTION_RTL, &found, &glyph, error)) == GLAY_OK && found &&
+      (r = glay__math_construction_keep(data->inl, &font, glyph, c,
            out->op.stretchy && out->op.stretches_inline ? GLAY_MATH_AXIS_INLINE : GLAY_MATH_AXIS_BLOCK, &kept, &l->clamped, error)) == GLAY_OK &&
       kept->construction.exists) {
     out->kept = kept;
   }
+  glay__text_store_free(&store);
   return r;
 }
 
@@ -415,7 +445,7 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   rect.offset.block_offset = glay__block_content_block_start(l);
   rect.size.inline_size = s.width;
   rect.size.block_size = glay_unit_add(ascent, descent, &l->clamped);
-  item = glay__math_item_glyphs(&g.font, &s, &rect);
+  item = glay__math_item_glyphs(&g.kept->font, &s, &rect);
   if ((r = glay__math_items_make(l->allocator, &item, 1, &math, &l->clamped, error)) != GLAY_OK) {
     return r;
   }

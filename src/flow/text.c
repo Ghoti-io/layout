@@ -883,29 +883,50 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
   return GLAY_OK;
 }
 
-GLAY_FontUnmeasured glay__text_font_unmeasured(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_Face * face) {
-  const GMARK_CSS_Value * adjust = root(s, t->font_size_adjust), * settings = root(s, t->font_variation_settings);
-  static const GLAY_FontUnmeasured none = {NULL, NULL}, size = {"font-size-adjust in a formula", "8.11"},
-                                   set = {"font-variation-settings in a formula", "8.11"}, optical = {"font-optical-sizing in a formula", "8.11"};
-  size_t axes = 0;
-  if (adjust && !is(adjust, "none")) {
-    return size;
-  }
-  if (!gfnt_face_is_variable(face) || gfnt_face_axis_count(face, &axes, NULL) != GFNT_OK) {
-    return none;
-  }
-  if (settings && settings->kind == GMARK_CSS_VAL_LIST) {
-    return set;
-  }
-  if (is(root(s, t->font_optical_sizing), "auto")) {
-    for (size_t i = 0; i < axes; i++) {
-      GFNT_Axis axis;
-      if (gfnt_face_axis_at(face, i, &axis, NULL) == GFNT_OK && axis.tag == GFNT_TAG('o', 'p', 's', 'z')) {
-        return optical;
-      }
+/* font-size-adjust (CSS Fonts 4, #font-size-adjust-prop): none, or a metric (ex-height when omitted) and a number or from-font. */
+static void size_adjust_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, GLAYINLINE_SizeAdjust * out) {
+  const GMARK_CSS_Value * v = root(s, t->font_size_adjust);
+  memset(out, 0, sizeof *out);
+  if (v && !is(v, "none")) {
+    double n = 0;
+    out->metric = has(v, "cap-height")   ? GLAYINLINE_SIZE_ADJUST_CAP_HEIGHT
+                  : has(v, "ch-width")   ? GLAYINLINE_SIZE_ADJUST_CH_WIDTH
+                  : has(v, "ic-width")   ? GLAYINLINE_SIZE_ADJUST_IC_WIDTH
+                  : has(v, "ic-height")  ? GLAYINLINE_SIZE_ADJUST_IC_HEIGHT
+                                         : GLAYINLINE_SIZE_ADJUST_EX_HEIGHT;
+    out->from_font = has(v, "from-font");
+    if (!out->from_font) {
+      const GMARK_CSS_Value * last = v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[v->child_count - 1] : v;
+      out->value = number(last, &n) && n >= 0 ? n : 0;
     }
   }
-  return none;
+}
+
+/* The location of face `i` of `ts` in the style. */
+static GLAY_Result located(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts, size_t i,
+    GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
+  return locate(ts->faces[i], ts->face_variations ? ts->face_variations[i] : ts->variation, root(s, t->font_variation_settings),
+      is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1, store, out, error);
+}
+
+GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts,
+    GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error) {
+  GLAYINLINE_TextStyle first = *ts;
+  GLAYINLINE_Error e;
+  GLAYINLINE_Result got;
+  GLAY_Result r = located(t, s, ts, 0, store, variation, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  first.face_count = 1;
+  first.face_variations = NULL;
+  first.variation = *variation;
+  size_adjust_of(t, s, &first.size_adjust);
+  if ((got = glayinline_first_font_size(&first, size, &e)) != GLAYINLINE_OK) {
+    return got == GLAYINLINE_ERR_OOM ? fail(error, GLAY_ERR_OOM, "Out of memory reading the size of a font", NULL)
+                                     : fail(error, GLAY_ERR_INTERNAL, "layout-inline refused the font of a style it takes text in", "font-size-adjust");
+  }
+  return GLAY_OK;
 }
 
 static GLAYINLINE_TextSpacingValues spacing_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
@@ -1058,8 +1079,6 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
   ts->language = v && v->kind == GMARK_CSS_VAL_STRING ? tag_of(v) : ot;
   /* Each face's location. */
   {
-    const GMARK_CSS_Value * settings = root(s, t->font_variation_settings);
-    double optical = is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1;
     const GFNT_Variation ** each = NULL;
     bool any = false;
     if (ts->face_count) {
@@ -1069,7 +1088,7 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
     }
     for (size_t i = 0; i < ts->face_count; i++) {
       const GFNT_Variation * given = ts->face_variations ? ts->face_variations[i] : ts->variation;
-      if ((r = locate(ts->faces[i], given, settings, optical, store, &each[i], error)) != GLAY_OK) {
+      if ((r = located(t, s, ts, i, store, &each[i], error)) != GLAY_OK) {
         return r;
       }
       any = any || each[i] != given;
@@ -1092,22 +1111,7 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
   ts->position = is(v, "sub") ? GFNT_POSITION_SUB : is(v, "super") ? GFNT_POSITION_SUPER : GFNT_POSITION_NORMAL;
   ts->forbid_synthesis = (is(root(s, t->font_synthesis_small_caps), "none") ? GFNT_SYNTHESIS_NO_SMALL_CAPS : 0u) |
                          (is(root(s, t->font_synthesis_position), "none") ? GFNT_SYNTHESIS_NO_POSITION : 0u);
-  /* font-size-adjust (CSS Fonts 4, #font-size-adjust-prop): none, or a metric (ex-height when omitted) and a number or from-font. */
-  v = root(s, t->font_size_adjust);
-  memset(&ts->size_adjust, 0, sizeof ts->size_adjust);
-  if (v && !is(v, "none")) {
-    double n = 0;
-    ts->size_adjust.metric = has(v, "cap-height")   ? GLAYINLINE_SIZE_ADJUST_CAP_HEIGHT
-                             : has(v, "ch-width")   ? GLAYINLINE_SIZE_ADJUST_CH_WIDTH
-                             : has(v, "ic-width")   ? GLAYINLINE_SIZE_ADJUST_IC_WIDTH
-                             : has(v, "ic-height")  ? GLAYINLINE_SIZE_ADJUST_IC_HEIGHT
-                                                    : GLAYINLINE_SIZE_ADJUST_EX_HEIGHT;
-    ts->size_adjust.from_font = has(v, "from-font");
-    if (!ts->size_adjust.from_font) {
-      const GMARK_CSS_Value * last = v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[v->child_count - 1] : v;
-      ts->size_adjust.value = number(last, &n) && n >= 0 ? n : 0;
-    }
-  }
+  size_adjust_of(t, s, &ts->size_adjust);
   /* font-variant-emoji (CSS Fonts 4, #font-variant-emoji-prop): layout-inline presents the Emoji Presentation
      Participating Code Points as if the selector followed each, and picks among the span's faces by it. */
   v = root(s, t->font_variant_emoji);

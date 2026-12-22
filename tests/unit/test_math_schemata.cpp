@@ -413,23 +413,62 @@ TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
   } cases[] = {
       {"<mfrac linethickness=1cqw><mi>X</mi><mi>X</mi></mfrac>", "container-relative length in a MathML attribute (-)"},
       {"<mpadded lspace=1cqh><mi>X</mi></mpadded>", "container-relative length in a MathML attribute (-)"},
-      {"<mfrac style='font-size-adjust:0.5'><mspace/><mspace/></mfrac>", "font-size-adjust in a formula (8.11)"},
       {"<mo minsize=1cqw>(</mo>", "container-relative length in a MathML attribute (-)"},
-      {"<mo style='font-size-adjust:0.5'>(</mo>", "font-size-adjust in a formula (8.11)"},
-      {"<msup style='font-size-adjust:0.5'><mspace/><mspace/></msup>", "font-size-adjust in a formula (8.11)"},
-      {"<munderover style='font-size-adjust:0.5'><mspace/><mspace/><mspace/></munderover>", "font-size-adjust in a formula (8.11)"},
-      {"<mmultiscripts style='font-size-adjust:0.5'><mspace/></mmultiscripts>", "font-size-adjust in a formula (8.11)"},
-      {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-variation-settings:'wght' 900\"></msqrt>", "font-variation-settings in a formula (8.11)"},
-      {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf'\"></msqrt>", "font-optical-sizing in a formula (8.11)"},
   };
   for (const auto & c : cases) {
     Laid l("<math>" + std::string(c.body) + "</math>");
     EXPECT_EQ(l.context.refused.features, std::vector<std::string>{c.want}) << c.body;
   }
-  Laid fine("<math><msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-optical-sizing:none\"></msqrt>"
-            "<msqrt style=\"font-variation-settings:'wght' 900\"></msqrt>"
-            "<mo style=\"font-family:'RobotoExtremo-VF.subset.ttf'\">(</mo></math>");
-  EXPECT_TRUE(fine.context.refused.features.empty()) << "a face without axes has no variation, and one without a MATH table draws no operator";
+}
+
+// The bar, the sign and an operator are read of the font the text of the element is set in: at the size that
+// `font-size-adjust` gives it and at its location, both the item's too.
+TEST(MathSchemata, TheFontIsTheOneTheTextIsSetIn) {
+  const auto drawn = [](const std::string & style, const char * sheet = kStix) {
+    const std::string s = " style=\"" + style + "\">";
+    Laid l("<math><mfrac id=a" + s + k100 + k100 + "</mfrac><msqrt id=b" + s + k100 + "</msqrt><mrow><mo id=c" + s + "(</mo>" + k100 + "</mrow></math>", sheet);
+    EXPECT_TRUE(l.context.refused.features.empty()) << style;
+    std::vector<double> out;
+    for (const char * id : {"#a", "#b", "#c"}) {
+      for (const GLAY_MathItem & i : l.items(id)) {
+        const std::vector<double> at = rect(i);
+        out.insert(out.end(), at.begin(), at.end());
+        out.push_back(i.size_px);
+      }
+    }
+    return out;
+  };
+  const std::vector<double> plain = drawn("");
+  EXPECT_EQ(drawn("font-size-adjust:from-font"), plain);
+  EXPECT_EQ(drawn("font-size:500px;font-size-adjust:0.5"), drawn("font-size:1000px;font-size-adjust:0.25"));
+  const std::vector<double> half = drawn("font-size-adjust:0.25");
+  ASSERT_EQ(half.size(), plain.size());
+  EXPECT_LT(half[3], plain[3]) << "a smaller font has a thinner bar";
+  Laid l("<math><mrow><mo id=c style='font-size-adjust:0.25'>(</mo>" + k100 + "</mrow></math>");
+  ASSERT_EQ(l.items("#c").size(), 1u);
+  EXPECT_LT(l.items("#c")[0].size_px, 1000);
+  EXPECT_GT(l.items("#c")[0].size_px, 250);
+  const std::vector<double> none = drawn("font-size-adjust:0");
+  for (size_t i = 4; i < none.size(); i += 5) {
+    EXPECT_EQ(none[i], 0);
+  }
+  // A face with axes: its instance is named by the item, and lives with the fragment.
+  const std::string face = "font-family:'RobotoExtremo-VF.subset.ttf';";
+  for (const char * axes : {"", "font-optical-sizing:none", "font-variation-settings:'wght' 900", "font-variation-settings:'wght' 900;font-size-adjust:0.4"}) {
+    Laid v("<math><mfrac style=\"" + face + axes + "\">" + k100 + k100 + "</mfrac><msqrt style=\"" + face + axes + "\">" + k100 + "</msqrt><mo style=\"" + face + axes + "\">(</mo></math>");
+    EXPECT_TRUE(v.context.refused.features.empty()) << axes;
+  }
+  // The em of a constant the font does not give, the kern of a degree (5/18 em), is the element's.
+  for (const char * adjust : {"", "font-size-adjust:1", "font-size-adjust:0.2"}) {
+    Laid v("<math><mroot id=a style=\"font-size:180px;font-family:'RobotoExtremo-VF.subset.ttf';" + std::string(adjust) + "\"><mspace/><mspace id=i /></mroot></math>");
+    std::vector<double> at;
+    const GLAY_Fragment * f = v.at("#a");
+    ASSERT_NE(f, nullptr);
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      at.push_back(Px(glay_fragment_child_offset(f, i).inline_offset));
+    }
+    EXPECT_NE(std::find(at.begin(), at.end(), 50), at.end()) << adjust;
+  }
 }
 
 // One edit after another, of attributes too, against a context made from the page as it is.

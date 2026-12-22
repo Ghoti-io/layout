@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-css-font-axes</title>
+<meta name="spec" content="https://drafts.csswg.org/css-fonts-4/#font-variation-settings-def">
+<meta name="assert" content="a fraction and a radical in a font with axes">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+@font-face { font-family: RobotoExtremo; src: url(/fonts/RobotoExtremo-VF.subset.ttf); }
+math { font: 100px RobotoExtremo; }
+math * { font-size: 100px }
+mtext, mspace { font: 20px Ahem !important }
+.o { width: 600px; border: 1px solid; position:relative }
+section { position: absolute; width: 610px; height: 240px }
+</style>
+<section style="left: 0px; top: 0px"><div id="e1" class="o"><math id="e2"><mfrac id="e3"><mtext id="e4">X</mtext><mtext id="e5">X</mtext></mfrac></math></div></section>
+<section style="left: 610px; top: 0px"><div id="e6" class="o"><math id="e7"><mfrac id="e8" style="font-variation-settings:'wght' 900"><mtext id="e9">X</mtext><mtext id="e10">X</mtext></mfrac></math></div></section>
+<section style="left: 0px; top: 240px"><div id="e11" class="o"><math id="e12"><mfrac id="e13" style="font-optical-sizing:none"><mtext id="e14">X</mtext><mtext id="e15">X</mtext></mfrac></math></div></section>
+<section style="left: 610px; top: 240px"><div id="e16" class="o"><math id="e17"><mfrac id="e18" style="font-size-adjust:1"><mtext id="e19">X</mtext><mtext id="e20">X</mtext></mfrac></math></div></section>
+<section style="left: 0px; top: 480px"><div id="e21" class="o"><math id="e22"><mfrac id="e23" style="font-size-adjust:0.3;font-variation-settings:'opsz' 100"><mtext id="e24">X</mtext><mtext id="e25">X</mtext></mfrac></math></div></section>
+<section style="left: 610px; top: 480px"><div id="e26" class="o"><math id="e27"><msqrt id="e28" style="font-variation-settings:'wght' 900"><mtext id="e29">X</mtext></msqrt></math></div></section>
+<section style="left: 0px; top: 720px"><div id="e30" class="o"><math id="e31"><msqrt id="e32" style="font-size-adjust:0.3"><mtext id="e33">X</mtext></msqrt></math></div></section>
+<section style="left: 610px; top: 720px"><div id="e34" class="o"><math id="e35"><mroot id="e36" style="font-size-adjust:1"><mtext id="e37">X</mtext><mtext id="e38">X</mtext></mroot></math></div></section>

@@ -54,7 +54,8 @@ typedef struct GLAY_MathFont {
   const GFNT_Face * face;           ///< Borrowed.
   const GFNT_Variation * variation; ///< Borrowed; NULL for the face's default.
   const GLAY_Allocator * a;         ///< Where outlines and constructions are allocated.
-  double size_px;                   ///< The used `font-size`, finite and not negative.
+  double size_px;                   ///< The size the face is set at, finite and not negative.
+  double em_px;                     ///< The element's em, which `font-size-adjust` does not change: `size_px`, unless it is told.
   uint16_t units_per_em;            ///< Not zero.
   bool has_variants;                ///< The face has a `MATH` table with a `MathVariants` table.
 } GLAY_MathFont;

@@ -6223,10 +6223,10 @@ makes no box, as in both browsers, unless its `display` is not a math one.
 
 **A length of an attribute** is a CSS length without a function: `calc()` and its like
 make the attribute invalid, as both browsers and the web platform tests have it. The font
-of a fraction, a radical, scripts or limits is the first available one at its default instance: where the
-style asks for another (`font-size-adjust`, `font-variation-settings`, the optical size of
-a face that has that axis) the element is refused (8.11), because its text would be set
-in one font and its bar placed by another. So is an operator whose font has a `MATH` table.
+of a fraction, a radical, scripts, limits or an operator is the first available one as the element's text is
+set in it: at the size `font-size-adjust` gives it, and at the location of
+`font-variation-settings` and the optical size (`glay__math_font_of()`). The location is
+made for one arrangement; an item that is drawn keeps its own copy.
 
 **In a line** a `math` is an atomic inline on its own baseline.
 

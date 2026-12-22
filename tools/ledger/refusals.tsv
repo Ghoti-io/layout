@@ -27,9 +27,6 @@ display: table-row-group	7.T3
 float on a box inside a ruby box	7.F5
 float: a page float	7.Z4
 float: footnote	7.Z5
-font-optical-sizing in a formula	8.11
-font-size-adjust in a formula	8.11
-font-variation-settings in a formula	8.11
 fragmentation of a block box	7.B1
 fragmentation of a replaced element	7.B3
 generated content: cross-references	7.P4

@@ -111,17 +111,13 @@ GLAY_Result glay__text_check_span(const GLAY_TextProps * t, const GMARK_CSS_Comp
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * style,
     GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error);
 
-/** @brief A refusal of glay__text_font_unmeasured()'s; NULL and NULL for none. */
-typedef struct GLAY_FontUnmeasured {
-  const char * feature, * step;
-} GLAY_FontUnmeasured;
-
 /**
- * What `style` says of its font that glay__text_span() gives its text and the measures of a formula's font do not have yet: the
- * refusal's feature and step, static, or NULLs for nothing. `face` is the first available font's. `font-size-adjust` changes the size;
- * `font-variation-settings` and the optical size set axes of a variable face, and count only where the face has them.
+ * The first face of `ts` as text in `style` is set in it: its location, by `font-variation-settings` and the optical size, NULL
+ * for the face's default, and its size, by `font-size-adjust`. `ts` is glay__inline_text_style()'s of the style. A location
+ * other than the caller's is in `store`.
  */
-GLAY_FontUnmeasured glay__text_font_unmeasured(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GFNT_Face * face);
+GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * ts,
+    GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error);
 
 /** Whether text in `style` is hyphenated automatically (`hyphens: auto`). */
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
