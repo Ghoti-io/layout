@@ -5393,8 +5393,10 @@ axis's physical sides, `start` where the axis is not horizontal) and the three
 distributing values `space-between`, `space-around` and `space-evenly`. With
 negative free space `space-between` falls back to `flex-start` and the other two
 to a safe `center`; `safe` makes any value fall back to the start edge and
-`unsafe` keeps it. A baseline value in a content property is `start` (`end` for
-last). The positions are floored to a unit in the axis's own direction, which is
+`unsafe` keeps it. `align-content: baseline` packs the lines as `flex-start` does,
+which under `wrap-reverse` is the other edge than the text's `safe start`, and
+lets them overflow (both pinned browsers); `last baseline` is the text's `safe
+end`, where the browsers differ (csswg-drafts 13421 has it unshipped). The positions are floored to a unit in the axis's own direction, which is
 not the logical one in a reversed container: a reversed row's, and a
 `wrap-reverse` container's lines', centered and distributed offsets are rounded
 up in the logical coordinate, so that the position measured from the edge the

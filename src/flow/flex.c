@@ -1582,9 +1582,10 @@ static AlignContent read_align_content(const GLAY_Flex * f, const GLAY_FlexInput
   }
   if (baseline) {
     /* The lines are not in a shared alignment context, so the fallback alignment is used (CSS Box Alignment 3, 6.1): `safe
-       start` for the first baseline, `safe end` for the last: the container's own edges. */
-    *safe = true;
-    out = last != f->wrap_reverse ? AC_FEND : AC_FSTART;
+       end`, the container's own edge, for the last baseline. For the first the text has `safe start`, and both pinned
+       browsers have `flex-start`, which is another edge under `wrap-reverse` and is not safe; it is that here. */
+    *safe = last;
+    out = last && !f->wrap_reverse ? AC_FEND : AC_FSTART;
   }
   return out;
 }
