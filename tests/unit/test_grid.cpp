@@ -466,6 +466,37 @@ TEST(Grid, ContentSizes) {
   EXPECT_EQ(square.at("#c").w, px(130));
 }
 
+// Automatic repetitions fill the size a maximum holds the grid to, which is the minimum where that is the larger; without a
+// maximum they are the fewest that fulfill the minimum. The last track's item says how many there are.
+TEST(Grid, RepetitionsFillAMaximumBelowTheMinimum) {
+  struct Case {
+    const char * max;
+    int min;
+    int last; // where the last track starts, in the content box
+    const char * sizing;
+  };
+  const Case cases[] = {
+      {"none", 0, 0, "content-box"},
+      {"none", 125, 100, "content-box"},
+      {"50px", 125, 50, "content-box"},
+      {"125px", 50, 50, "content-box"},
+      {"50px", 100, 50, "content-box"},
+      {"50px", 100, 0, "border-box"},
+      {"0", 60, 0, "content-box"},
+      {"max-content", 125, 100, "content-box"},
+  };
+  for (const Case & k : cases) {
+    for (const char * axis : {"height", "width"}) {
+      const bool rows = std::string(axis) == "height";
+      GridPage f(std::string("<div style='width:max-content'><div style='display:grid;padding:5px;box-sizing:") + k.sizing + ";grid:" +
+                 (rows ? "repeat(auto-fill,50px)/20px" : "20px/repeat(auto-fill,50px)") + ";max-" + axis + ":" + k.max + ";min-" + axis +
+                 ":" + std::to_string(k.min) + "px'><div id=i style='grid-area:-2/-2'></div></div></div>");
+      ASSERT_EQ(f.status, GLAY_OK);
+      EXPECT_EQ(rows ? f.at("#i").y : f.at("#i").x, px(5 + k.last)) << axis << " " << k.max << " " << k.min << " " << k.sizing;
+    }
+  }
+}
+
 // Only an explicit `stretch` stretches a box with a preferred aspect ratio (`normal` fills the width where its height is
 // not definite); the ratio follows the box's flow and carries `min-height` and `max-height` to the width.
 TEST(Grid, AspectRatioItems) {

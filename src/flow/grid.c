@@ -1706,6 +1706,13 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   if (in->inline_indefinite && (r = transfer_room(in, style, room, error)) != GLAY_OK) {
     return r;
   }
+  /* The repetitions are the most that do not "overflow the content box", which a maximum below the minimum leaves at the
+     minimum (CSS 2, 10.4 and 10.7). */
+  for (int x = 0; x < 2; x++) {
+    if (room[x].has_max && room[x].has_min) {
+      room[x].max = glay_unit_max_of(room[x].max, room[x].min);
+    }
+  }
   /* A percentage gap counts against the size the repetitions fill. */
   for (int x = 0; x < 2; x++) {
     const GLAY_Unit * basis = room[x].has_size  ? &room[x].size
