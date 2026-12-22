@@ -159,6 +159,28 @@ TEST(Overflow, ScrollTakesItsGutterInsideTheSize) {
   EXPECT_EQ(glay_fragment_scroll(c)->block_axis, GLAY_OVERFLOW_AUTO);
 }
 
+// A definite block size smaller than its scrollbar is the box's all the same, however it is given: the scrollbar takes its
+// room out of the box and never adds to it. The room for the content is then none.
+TEST(Overflow, AGutterThatDoesNotFitLeavesTheSize) {
+  static const struct {
+    const char * css;
+    double h;
+  } rows[] = {{"height:0", 0}, {"height:5px", 5}, {"height:20px", 20}, {"height:0;min-height:5px", 5}, {"height:0;padding:7px", 14},
+      {"height:20px;padding:6px;box-sizing:border-box", 20}, {"height:5px;position:absolute", 5}, {"height:5px;display:flex", 5},
+      {"height:5px;display:grid", 5}, {"max-height:5px", 5}, {"", 25}};
+  for (const auto & k : rows) {
+    SCOPED_TRACE(k.css);
+    Page p("<div id=a><div id=b></div></div>", kBase + "#b{height:10px}#a{width:100px;overflow:scroll;" + k.css + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * a = l.find(p.el("#a"));
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(H(a), k.h);
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_scroll(a)->gutter_block_end), 15);
+  }
+}
+
 // `auto` shows a scrollbar once the content overflows the scrollport, and the box is laid out again around it: a child
 // 200px tall in a 100px box makes the vertical scrollbar show, and the child's auto width becomes 100 - 15.
 TEST(Overflow, AutoShowsWhenTheContentOverflows) {

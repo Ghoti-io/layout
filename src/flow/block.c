@@ -645,6 +645,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   l->border.inline_start = glay_unit_add(l->border.inline_start, l->gutter.inline_start, &l->clamped);
   l->border.inline_end = glay_unit_add(l->border.inline_end, l->gutter.inline_end, &l->clamped);
   l->gutter_block = glay_unit_add(l->gutter.block_start, l->gutter.block_end, &l->clamped);
+  l->bar_block = l->gutter_block;
   l->content_inline = glay_unit_max_of(
       glay_unit_sub(glay_unit_sub(glay_unit_sub(glay_unit_sub(l->inline_size, l->padding.inline_start, &l->clamped),
                                                   l->padding.inline_end, &l->clamped),
@@ -962,9 +963,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     /* The scrollport's content box is the content box less the block-axis gutter: what the children are offered, as
        their percentage basis and their room, where those are this box's content box. */
     GLAY_Unit full = l->content_block.value;
+    l->bar_block = glay_unit_min_of(l->gutter_block, full); /* the box is no larger for a gutter that does not fit in it */
     GLAY_Size * sizes[3] = {&l->content_block, &l->child_percent_block, &l->child_available_block};
-    /* A box less tall than its scrollbar is no taller for it. */
-    l->gutter_over = glay_unit_max_of(glay_unit_sub(l->gutter_block, full, &l->clamped), glay_unit_zero());
     for (int i = 0; i < 3; i++) {
       if (sizes[i]->kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(sizes[i]->value, full) == 0) {
         sizes[i]->value = glay_unit_max_of(glay_unit_sub(full, l->gutter_block, &l->clamped), glay_unit_zero());
@@ -1327,7 +1327,7 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
     return;
   }
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    limit = glay_unit_add(l->content_block.value, l->gutter_block, &l->clamped);
+    limit = glay_unit_add(l->content_block.value, l->bar_block, &l->clamped);
   }
   else if (l->has_max) {
     limit = glay_unit_max_of(l->max_block, l->min_block);
@@ -1398,7 +1398,7 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
   GLAY_Unit block_size, v;
   GLAY_Result r;
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    block_size = glay_unit_add(l->content_block.value, glay_unit_sub(l->gutter_block, l->gutter_over, &l->clamped), &l->clamped);
+    block_size = glay_unit_add(l->content_block.value, l->bar_block, &l->clamped);
     if (l->ratio_floor) {
       /* CSS Sizing 4, 5.3: never below its content, which its max caps. */
       GLAY_Unit floor = l->has_max ? glay_unit_min_of(content, l->max_block) : content;
