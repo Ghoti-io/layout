@@ -210,6 +210,49 @@ TEST(FloatLayout, AFloatInACachedBoxIsSeenAfterIt) {
   EXPECT_TRUE(found);
 }
 
+// A box laid out with no float beside it is laid out again once one grows to stand beside the text or the formatting context
+// in it, wherever its margins have moved that to, and is kept where the float misses it.
+TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
+  const std::string bfc = "<div style='display:flow-root;height:5px'></div>";
+  struct Case {
+    std::string body;
+    const char * refused; // once #x is 30px high
+  };
+  const char * const root = "a formatting context beside a float (7.F4)";
+  const Case cases[] = {
+      {"<div class=b></div><div id=x></div><div>" + bfc + "</div>", root},
+      {"<div class=b></div><div id=x></div><div><div><div>" + bfc + "</div></div></div>", root},
+      {"<div class=b></div><div id=x></div><div>X</div>", "text beside a float (7.F3)"},
+      {"<div class=b></div><div id=x></div><div style='padding-top:29px'>" + bfc + "</div>", root},
+      {"<div class=b></div><div id=x></div><div style='padding-top:30px'>" + bfc + "</div>", nullptr},
+      // It would start at 0, and the margin inside takes it down to 48, beside the float at 50.
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:48px'>" + bfc + "</div></div>", root},
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:45px'>" + bfc + "</div></div>", nullptr},
+      // And one inside takes it up from 85, where the float has ended, to 75.
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:35px'><div style='margin-top:-10px'>" + bfc + "</div></div>", root},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.body);
+    Page p(k.body, std::string(kSheet) + "#x{float:left;width:40px}#x.t{height:30px}");
+    Context cx(p, false);
+    LayOut(cx);
+    EXPECT_TRUE(cx.refused.features.empty());
+    GMARK_Tree_Node * x = p.el("#x");
+    ASSERT_EQ(gmark_tree_element_set_attribute(x, nullptr, nullptr, "class", "t", 1), GMARK_TREE_OK);
+    p.sync();
+    GLAY_Change ch{x, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    const uint64_t hits = glay_context_stats(cx.c).cache_hits;
+    LayOut(cx);
+    EXPECT_GT(glay_context_stats(cx.c).cache_hits, hits); // (something was kept, so the box could have been)
+    std::vector<std::string> want;
+    if (k.refused) {
+      want.push_back(k.refused);
+    }
+    EXPECT_EQ(cx.refused.features, want);
+  }
+}
+
 // What no slice has built yet is refused by the slice that owns it, and only where it is met.
 TEST(FloatLayout, RefusalsNameTheirSlice) {
   struct Case {
