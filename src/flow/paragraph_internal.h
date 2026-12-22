@@ -1383,6 +1383,10 @@ GLAY_Result glay__inline_atomic_letter_on_line(Build * b, const GLAYINLINE_LineR
     the first (7.4). */
 GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * error);
 
+/** Whether the block overflow ellipsis of `p` is before its initial letter: the letter's (last) line does not fit beside it, so
+    the ellipsis displaced the letter from the line. */
+bool glay__inline_letter_displaced(const Para * p);
+
 /** CSS Overflow 4's block overflow ellipsis on line box `j` of a multi-line initial letter's lines before its last
     (glay__inline_letter_only_make()), whose only content is the letter's line `j` (nothing but collapsible spaces can be before a
     letter, and a line's start drops them): the line before a clamp point among them. The paragraph is `lp` (the first line's where `twin`, else the ordinary `o`).

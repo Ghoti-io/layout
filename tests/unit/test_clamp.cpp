@@ -1104,6 +1104,39 @@ TEST(Clamp, EllipsisOnALineOfAMultiLineInitialLetter) {
   EXPECT_DOUBLE_EQ(m.e[1].start, 67.5);
 }
 
+// The same on the letter's last line, where the ellipsis is in the text's own line and goes before the letter: the letter's lines
+// before it are laid out as without the ellipsis. (They were laid out with it, in one line box, which it broke: an internal error.)
+TEST(Clamp, EllipsisDisplacingTheLastLineOfAnInitialLetter) {
+  for (const char * html : {"<div id=a><span id=s>X X</span> X</div>", "<div id=a><span id=s>X X</span>X X</div>",
+           "<div id=a> <b id=w><span id=s>X X</span>X</b> X</div>"}) {
+    SCOPED_TRACE(html);
+    const double pad = std::strstr(html, "id=w") ? 3 : 0;
+    LetterClamp m;
+    ASSERT_NO_FATAL_FAILURE(letter_clamp(m, html, "#a{width:30px;line-clamp:2} #w{padding-left:3px} #s{initial-letter:2}"));
+    EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+    ASSERT_GE(m.e.size(), 2u);
+    EXPECT_EQ(m.s[0], (std::vector<std::vector<double>>{{pad, 0, 22.5, 23}}));
+    EXPECT_TRUE(m.s[1].empty());
+    EXPECT_DOUBLE_EQ(m.e[1].start, 0);
+    EXPECT_DOUBLE_EQ(m.line_h[1], 10);
+    EXPECT_DOUBLE_EQ(m.height, 33);
+  }
+}
+
+// An ellipsis takes in the forced break that ends its line; where that break ends the paragraph an empty line comes after it, which
+// is no second line of the letter.
+TEST(Clamp, EllipsisAfterAnInitialLetterBeforeAFinalBreak) {
+  LetterClamp m;
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X X</span><br><br></div>", "#a{width:40px;line-clamp:2} #s{initial-letter:2}"));
+  ASSERT_GE(m.e.size(), 2u);
+  EXPECT_EQ(m.s[1], (std::vector<std::vector<double>>{{0, 0, 22.5, 23}}));
+  EXPECT_DOUBLE_EQ(m.e[1].start, 22.5);
+  EXPECT_DOUBLE_EQ(m.height, 46);
+  ASSERT_NO_FATAL_FAILURE(letter_clamp(m, "<div id=a><span id=s>X<br></span><br></div>", "#a{width:40px;line-clamp:1} #s{initial-letter:2}"));
+  ASSERT_GE(m.e.size(), 1u);
+  EXPECT_DOUBLE_EQ(m.e[0].start, 22.5);
+}
+
 // "If this results in the entire contents of the line box being displaced, the line box is considered to contain a strut
 // styled according to the root inline box": in 30px the letter's line and the mark do not fit and its line has no soft
 // wrap opportunity, so the whole of it is displaced. No fragment of the letter is on the line, which holds the mark at its

@@ -4602,25 +4602,26 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
        its lines, and what starts a formatting context holds the letter (glay__block_floats_end()). Where there is no such context to
        tell, or a clamp point is right after it, this block does. */
     GLAY_Unit bottom;
-    /* (Its last kept line's, where a clamp point is among its lines: the one the block overflow ellipsis is on, unless
-       the mark displaced all of the letter's line there, and then none where that is its first.) */
-    size_t shown = letter_kept && letter->mark_drops ? letter_kept - 1 : letter_kept;
-    double last_top = shift + (letter_kept ? (double)(shown ? shown - 1 : 0) * letter->step : pre_height);
+    /* (Its last kept line's, where a clamp point is among its lines or after its last: the one the block overflow ellipsis is
+       on, unless the mark displaced all of the letter's line there, and then none where that is its first.) */
+    bool whole = !letter_kept && !glay__inline_letter_displaced(twin ? &q : &p);
+    size_t shown = !letter_kept ? pre : letter->mark_drops ? letter_kept - 1 : letter_kept;
+    double last_top = shift + (whole ? pre_height : (double)(shown ? shown - 1 : 0) * letter->step);
     if (!room.floats) {
       lf.lift = trim_start;
       lf.letter_top = last_top;
       lf.letter_rtl = room.rtl; /* (`plaintext` may have turned it) */
       lf.letter_indent = room.letter_indent;
     }
-    else if (!letter_kept) {
+    else if (whole) {
       last_top = lf.letter_top;
     }
     letter_out = floats && !em.count.found && !floats->suppressed;
-    if ((!letter_kept || shown) && glay_unit_from_measure(last_top + letter->bottom, &bottom, clamped)) {
+    if ((whole || shown) && glay_unit_from_measure(last_top + letter->bottom, &bottom, clamped)) {
       if (!letter_out && glay_unit_cmp(bottom, top) > 0) {
         top = bottom;
       }
-      /* Its line is before the clamp point (letter_kept, else its last is on the first line of the normal text, which a
+      /* Its line is before the clamp point (among those `shown`, else its last is on the first line of the normal text, which a
          clamp point between lines always follows). */
       if (em.count.found && glay_unit_cmp(bottom, em.reach) > 0) {
         em.reach = bottom;

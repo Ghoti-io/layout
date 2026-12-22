@@ -1377,12 +1377,26 @@ GLAY_Result glay__inline_atomic_letter_on_line(Build * b, const GLAYINLINE_LineR
   }
 }
 
+bool glay__inline_letter_displaced(const Para * p) {
+  return p->b.letter.on && p->h->mark_end > p->h->mark_start && p->h->mark_end <= p->b.info[p->b.elems[p->b.letter.elem].last].start;
+}
+
+/* Whether the content up to byte `end` is on the first line of `l`, laid out up to there. Where a forced break after it ends the
+   paragraph and is on that line too (a block overflow ellipsis takes such breaks in), the empty line after the break follows. */
+static bool on_one_line(const GLAYINLINE_Layout * l, size_t end) {
+  return l->line_count && l->lines[0].end >= end &&
+         (l->line_count == 1 || (l->line_count == 2 && l->lines[1].start == l->lines[0].end && l->lines[1].end == l->lines[1].start));
+}
+
 GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * error) {
   Letter * L = &p->b.letter;
   const GLAY_Allocator * a = p->b.a;
   Holder * h = p->h;
   const Elem * e = &p->b.elems[L->elem];
   size_t start = p->b.info[e->last].start, end = p->b.info[e->last].end;
+  /* Where not even the letter's last line fits beside a block overflow ellipsis, the ellipsis is before the letter and the only
+     one on that line: the letter's other lines are without it. */
+  size_t first = glay__inline_letter_displaced(p) ? h->mark_end : 0;
   double tallest = 0;
   L->from = start;
   for (int k = 0; k < 2; k++) {
@@ -1391,7 +1405,7 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
     GLAYINLINE_Result lr;
     LetterRoom room;
     Holder * oh;
-    if (k == 1 && start == 0) {
+    if (k == 1 && start == first) {
       L->only[1] = L->only[0];
       gcu_atomic_size_fetch_add(&L->only[0]->refs, 1);
       break;
@@ -1422,7 +1436,7 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
     fo.boxes = letter_room_box;
     fo.ctx = &room;
     fo.policy = GLAYINLINE_FLOW_PROGRESS;
-    fo.start_byte = k == 0 ? 0 : start;
+    fo.start_byte = k == 0 ? first : start;
     fo.end_byte = end >= p->b.length ? 0 : end;
     if ((lr = glayinline_paragraph_layout_boxes(h->paragraph, &fo, &oh->layout, &ie)) != GLAYINLINE_OK) {
       return glay__inline_to_glay(lr, &ie, error);
@@ -1431,7 +1445,7 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
     if (oh->layout.stopped_by_budget) {
       return glay__inline_fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline");
     }
-    if (oh->layout.line_count != 1 || oh->layout.lines[0].end < end) {
+    if (!on_one_line(&oh->layout, end)) {
       return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline broke the line of an initial letter's line", "layout-inline");
     }
     {
@@ -1492,7 +1506,7 @@ static GLAY_Result letter_cut_hold(const GLAY_Allocator * a, Para * w, size_t k,
   if (oh->layout.stopped_by_budget) {
     return glay__inline_fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline");
   }
-  if (oh->layout.line_count != 1) {
+  if (!on_one_line(&oh->layout, fo.start_byte)) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline broke what a block overflow ellipsis left of an initial letter's line",
         "layout-inline");
   }
@@ -1607,8 +1621,7 @@ GLAY_Result glay__inline_letter_mark(Relay * x, Para * o, Para * lp, bool twin, 
     if (lr == GLAYINLINE_OK) {
       mp->h->laid_out = true;
     }
-    if (lr != GLAYINLINE_OK || mp->h->layout.stopped_by_budget || mp->h->layout.line_count != 1 ||
-        mp->h->layout.lines[0].end < mp->h->mark_end) {
+    if (lr != GLAYINLINE_OK || mp->h->layout.stopped_by_budget || !on_one_line(&mp->h->layout, mp->h->mark_end)) {
       r = lr != GLAYINLINE_OK                ? glay__inline_to_glay(lr, &ie, error)
           : mp->h->layout.stopped_by_budget ? glay__inline_fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline")
                                             : glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline broke the line a block overflow ellipsis goes on",
