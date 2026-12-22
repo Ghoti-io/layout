@@ -35,6 +35,7 @@
 
 #include "../flow/exclusion.h"
 #include "../flow/subgrid.h"
+#include "../flow/wrap.h"
 #include "box_internal.h"
 
 #include <stdint.h>
@@ -141,6 +142,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "cell_length",
   "table_captions",
   "character_axis",
+  "wrap",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -569,6 +571,11 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_TABLE_CAPTIONS:
         if (glay_unit_cmp(key->table_captions, space->table_captions) != 0) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_WRAP:
+        if (!glay__wrap_equal(key->wrap, space->wrap)) {
           return false;
         }
         break;

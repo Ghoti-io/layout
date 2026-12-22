@@ -39,6 +39,7 @@
 
 #include "../flow/subgrid.h"
 #include "box_internal.h"
+#include "../flow/wrap.h"
 #include "fragment_internal.h"
 
 #include <ghoti.io/math/basic.h>
@@ -2190,6 +2191,7 @@ static GLAY_Result check_key(const GLAY_Dependencies * deps, const GLAY_Constrai
 static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
   k->space = *key;
   k->space.exclusions = glay_exclusions_ref(key->exclusions);
+  k->space.wrap = glay__wrap_ref(key->wrap);
   k->space.subgrid = glay__subgrid_ref(key->subgrid);
   k->space.stop_at = glay_break_point_ref(key->stop_at);
   if (key->environment) {
@@ -2200,6 +2202,7 @@ static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
 
 static void key_drop(Key * k) {
   glay_exclusions_unref(k->space.exclusions);
+  glay__wrap_unref(k->space.wrap);
   glay__subgrid_unref(k->space.subgrid);
   glay_break_point_unref(k->space.stop_at);
 }

@@ -213,8 +213,10 @@ scale	not-a-length	not-a-length
 scrollbar-gutter	not-a-length	not-a-length
 scrollbar-width	not-a-length	not-a-length
 shape-image-threshold	not-a-length	not-a-length
+shape-inside	saturate	zero
 shape-margin	saturate	zero
 shape-outside	saturate	zero
+shape-padding	saturate	zero
 tab-size	saturate	up
 table-layout	not-a-length	not-a-length
 text-align-all	not-a-length	not-a-length

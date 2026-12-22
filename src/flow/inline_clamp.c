@@ -78,6 +78,10 @@ void glay__inline_clamp_plan(const Laid * laid, ClampCount c, bool follows, Para
       if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[li])) {
         continue;
       }
+      if (glay__inline_line_beside(&ps[i]->h->layout, li)) {
+        ll = li;
+        continue;
+      }
       if (glay__inline_clamp_meet(&c) == CLAMP_FOUND) {
         *ep = lp;
         *eli = ll;

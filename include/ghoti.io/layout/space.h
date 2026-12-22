@@ -125,6 +125,13 @@ typedef struct GLAY_Exclusion {
 typedef struct GLAY_ExclusionSpace GLAY_ExclusionSpace;
 
 /**
+ * @brief The areas lines keep out of besides the floats, for the boxes whose `shape-inside` holds them (the wrapping context of CSS
+ * Exclusions 1): immutable and reference-counted, made by layout alone. In the block formatting context's coordinates, as an
+ * exclusion space is.
+ */
+typedef struct GLAY_WrapContext GLAY_WrapContext;
+
+/**
  * @brief Make an exclusion space holding a copy of `list` (`count` entries; `list` may be NULL when
  * `count` is 0). Its reference count is 1.
  *
@@ -487,6 +494,7 @@ typedef struct GLAY_ConstraintSpace {
   uint8_t stretch_joined;
   GLAY_Size cell_length;             ///< To an anonymous block in a table cell with a length for its `height`: that, which percentages of replaced elements are of (zeroed: none).
   GLAY_Unit table_captions;          ///< To a table: how wide its captions need it, border box, whatever columns collapse (zeroed: they need nothing).
+  GLAY_WrapContext * wrap;           ///< What the box's lines keep out of besides the floats (NULL: nothing). Borrowed, as `exclusions` is.
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -532,6 +540,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_CELL_LENGTH,          ///< Compared for equality: the kind, and the value where definite.
   GLAY_FIELD_TABLE_CAPTIONS,       ///< Compared for equality.
   GLAY_FIELD_CHARACTER_AXIS,       ///< Compared for equality, every member.
+  GLAY_FIELD_WRAP,                 ///< Compared for equality of contents.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

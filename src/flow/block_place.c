@@ -1360,6 +1360,14 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   if (glay__block_styled(data, glay_step_box(step)) && !data->embedded) {
     glay__oof_contains(data->props, glay_step_box(step), false, &s->absolute, &s->fixed);
+    for (size_t i = 0; i < l->oof.count; i++) {
+      if (!l->oof.items[i].done && (glay__box_position(data->props, l->oof.items[i].box) == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
+        glay__block_wrap_meets(l, l->oof.items[i].box);
+      }
+    }
+    if ((r = glay__block_wrap_end(l, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if ((r = oof_inline_cbs(data, glay_step_box(step), l, error)) != GLAY_OK) {
     return r;

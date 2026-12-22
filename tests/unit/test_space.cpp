@@ -13,6 +13,10 @@
 
 #include <ghoti.io/layout/layout.h>
 
+extern "C" {
+#include "../../src/flow/wrap.h"
+}
+
 #include <cstdlib>
 
 namespace {
@@ -343,6 +347,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_GRID), "line_grid");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_MATH_STRETCH), "math_stretch");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STRETCH_JOINED), "stretch_joined");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_WRAP), "wrap");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -454,9 +459,24 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   ASSERT_EQ(glay_break_point_create(nullptr, (const GLAY_Box *)(const void *)&one, GLAY_BREAK_BEFORE_CHILD, 1,
                 GLAY_BREAK_APPEAL_PERFECT, nullptr, &point, nullptr),
       GLAY_OK);
+  // A square text flows in, twice.
+  GLAY_WrapContext * wraps[2] = {};
+  for (GLAY_WrapContext *& w : wraps) {
+    GLAY_ShapeEdge sides[2] = {{0, 0, 0, 10, false}, {10, 0, 10, 10, true}};
+    GLAY_ShapeEdges edges{};
+    edges.edge = sides;
+    edges.count = 2;
+    GLAY_WrapWork work{0, 1000};
+    GLAY_WrapShape * shape = nullptr;
+    const GLAY_LogicalRect box = {{U(0), U(0)}, {U(10), U(10)}};
+    ASSERT_EQ(glay__wrap_shape_create(glay_allocator_default(), &edges, 0, 0, &work, &shape, nullptr), GLAY_OK);
+    ASSERT_EQ(glay__wrap_create(glay_allocator_default(), nullptr, shape, {U(0), U(0)}, &box, &w, nullptr), GLAY_OK);
+    glay__wrap_shape_unref(shape);
+  }
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
   key.exclusions = ex1;
+  key.wrap = wraps[0];
   key.environment = &env1;
   struct Case {
     GLAY_SpaceField field;
@@ -468,6 +488,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->bfc_offset.block_offset = U(1); }, nullptr},
     {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->bfc_offset.inline_offset = U(1); }, nullptr},
     {GLAY_FIELD_EXCLUSIONS, [](GLAY_ConstraintSpace * p, void *) { p->exclusions = nullptr; }, nullptr},
+    {GLAY_FIELD_WRAP, [](GLAY_ConstraintSpace * p, void *) { p->wrap = nullptr; }, nullptr},
     {GLAY_FIELD_MARGIN_STRUT, [](GLAY_ConstraintSpace * p, void *) { p->margin_strut.positive = U(1); }, nullptr},
     {GLAY_FIELD_MARGIN_STRUT, [](GLAY_ConstraintSpace * p, void *) { p->margin_strut.negative = U(-1); }, nullptr},
     {GLAY_FIELD_FRAGMENTAINER, [](GLAY_ConstraintSpace * p, void *) { p->fragmentainer.kind = GLAY_FRAGMENTATION_PAGE; }, nullptr},
@@ -529,6 +550,9 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   GLAY_ConstraintSpace s = key;
   s.exclusions = ex2;
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  glay_deps_exact(&d, GLAY_FIELD_WRAP, U(0));
+  s.wrap = wraps[1];
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   // In a fragmentainer, its size and the box's offset in it matter; outside one they are not read.
   glay_deps_init(&d);
   glay_deps_exact(&d, GLAY_FIELD_FRAGMENTAINER, U(0));
@@ -556,6 +580,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   s.scrollport.inline_size.value = U(7);
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   glay_exclusions_unref(ex1);
+  glay__wrap_unref(wraps[0]);
+  glay__wrap_unref(wraps[1]);
   glay_exclusions_unref(ex2);
   glay_break_point_unref(point);
 }

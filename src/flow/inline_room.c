@@ -112,14 +112,16 @@ static double nearer(double top, double a, double b) {
   return !(a > 0) || (b > 0 && b < a) ? b : a;
 }
 
+static GLAYINLINE_Result room_lower(void * ctx, double top, double height, double width, double * next_top);
+
 /* The room beside an initial letter with floats round its paragraph or in it. */
 static GLAYINLINE_Result letter_and_floats(LineFloats * f, const Room * room, double top, double height, GLAYINLINE_Segment * segments,
-    size_t * count, double * next_top) {
+    size_t capacity, size_t * count, double * next_top) {
   double take = 0, until = 0, below = 0, lo, hi;
   if (!f->letter_ended || top <= f->letter_top) {
     *count = glay__inline_floats_letter_room(f, top, height, &segments[0].start, &segments[0].width, &below) ? 1 : 0;
     *next_top = below;
-    return GLAYINLINE_OK;
+    return f->failed == GLAY_OK ? GLAYINLINE_OK : GLAYINLINE_ERR_LIMIT;
   }
   GLAYINLINE_Result r = letter_band(room, top - f->letter_top, height, &take, &until);
   if (r != GLAYINLINE_OK) {
@@ -132,6 +134,14 @@ static GLAYINLINE_Result letter_and_floats(LineFloats * f, const Room * room, do
     take += f->letter_at;
     lo = !room->rtl && take > lo ? take : lo;
     hi = room->rtl && room->width - take < hi ? room->width - take : hi;
+  }
+  if (f->io->wrap) {
+    /* The pieces of what the letter and the floats leave; with none, where there is one. */
+    *next_top = 0;
+    if ((r = glay__inline_floats_pieces(f, top, height, lo, hi > lo ? hi - lo : 0, segments, capacity, count)) != GLAYINLINE_OK || *count) {
+      return r;
+    }
+    return room_lower((void *)room, top, height, 0, next_top);
   }
   *next_top = nearer(top, until > 0 ? f->letter_top + until : 0, below);
   *count = hi > lo || !(*next_top > 0) ? 1 : 0; /* (there is room somewhere below) */
@@ -155,7 +165,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
     ((Room *)ctx)->first_top = top;
   }
   if (room->letter && room->floats) {
-    return letter_and_floats(room->floats, room, top, height, segments, count, next_top);
+    return letter_and_floats(room->floats, room, top, height, segments, capacity, count, next_top);
   }
   if (room->letter && top > room->first_top) {
     double until = 0;
@@ -188,6 +198,16 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
         /* Not even what takes no width fits between floats that cross, as it does where they leave exactly none. */
         hint = hint > top ? hint : other;
         *count = hint > top ? 0 : 1;
+      }
+    }
+    if (room->floats->io->wrap && segments[0].width > 0) {
+      GLAYINLINE_Result r = glay__inline_floats_pieces(room->floats, top, height, segments[0].start, segments[0].width, segments, capacity, count);
+      hint = 0;
+      if (r == GLAYINLINE_OK && !*count) {
+        r = glay__inline_floats_lower(room->floats, top, height, 0, 0, &hint);
+      }
+      if (r != GLAYINLINE_OK) {
+        return r;
       }
     }
   }
@@ -298,6 +318,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
   memset(out, 0, sizeof *out);
   fo.boxes = room_box;
   fo.ctx = room;
+  fo.max_segments = room->floats && room->floats->io->wrap ? GLAYINLINE_SEGMENTS_MAX : 0;
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
   if (room->stop) {

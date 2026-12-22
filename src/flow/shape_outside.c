@@ -347,6 +347,7 @@ typedef struct Piece {
   At a, b;
   size_t curve; /* its curve; (size_t)-1 for a line */
   size_t seq;
+  bool up;      /* the outline runs from b to a */
 } Piece;
 
 #define NO_CURVE ((size_t)-1)
@@ -405,6 +406,7 @@ static GLAY_Result add_piece(GLAY_ShapeContour * s, size_t curve, const At * a, 
   p.a = a->pt.y > b->pt.y ? *b : *a;
   p.b = a->pt.y > b->pt.y ? *a : *b;
   p.curve = curve;
+  p.up = a->pt.y > b->pt.y;
   p.seq = s->pieces;
   s->piece[s->pieces++] = p;
   return GLAY_OK;
@@ -1406,6 +1408,8 @@ GLAY_Result glay__shape_props_init(GLAY_ShapeProps * props, const GMARK_CSS_Regi
   GLAY_Result r;
   memset(props, 0, sizeof *props);
   if ((r = find(registry, "shape-outside", &props->shape_outside, error)) != GLAY_OK ||
+      (r = find(registry, "shape-inside", &props->shape_inside, error)) != GLAY_OK ||
+      (r = find(registry, "shape-padding", &props->shape_padding, error)) != GLAY_OK ||
       (r = find(registry, "shape-margin", &props->shape_margin, error)) != GLAY_OK ||
       (r = find(registry, "shape-image-threshold", &props->shape_image_threshold, error)) != GLAY_OK) {
     return r;
@@ -1421,7 +1425,8 @@ GLAY_Result glay__shape_props_init(GLAY_ShapeProps * props, const GMARK_CSS_Regi
 
 typedef enum ShapeBoxKind { BOX_MARGIN, BOX_BORDER, BOX_HALF_BORDER, BOX_PADDING, BOX_CONTENT } ShapeBoxKind;
 
-/* A computed `shape-outside`: its basic shape (NULL without one) and its box; false when it is an image. */
+/* A computed `shape-outside` or `shape-inside`: its basic shape (NULL without one) and its box, unless it has one that of `*box`;
+   false when it is an image. */
 static bool read_shape(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** fn, ShapeBoxKind * box) {
   static const struct {
     const char * name;
@@ -1432,7 +1437,6 @@ static bool read_shape(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** fn, S
   size_t n = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
   const GMARK_CSS_Value * items = v->kind == GMARK_CSS_VAL_LIST ? v->children : v;
   *fn = NULL;
-  *box = BOX_MARGIN;
   for (size_t i = 0; i < n; i++) {
     bool known = false;
     for (size_t k = 0; k < sizeof boxes / sizeof boxes[0] && !known; k++) {
@@ -1454,10 +1458,16 @@ static bool read_shape(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** fn, S
   return n > 0;
 }
 
+bool glay__shape_value_image(const GMARK_CSS_Value * v) {
+  const GMARK_CSS_Value * fn;
+  ShapeBoxKind box = BOX_MARGIN;
+  return !read_shape(v, &fn, &box);
+}
+
 GLAY_ShapeKind glay__shape_kind(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->shape_outside) : NULL;
   const GMARK_CSS_Value * fn;
-  ShapeBoxKind box;
+  ShapeBoxKind box = BOX_MARGIN;
   if (!v || glay__is_keyword(v, "none")) {
     return GLAY_SHAPE_NONE;
   }
@@ -1521,6 +1531,15 @@ GLAY_Result glay__shape_margin(const GLAY_ShapeProps * props, const GMARK_CSS_Co
       clamped, "shape-margin", error);
 }
 
+GLAY_Result glay__shape_padding(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit basis, double * out,
+    bool * clamped, GLAY_Error * error) {
+  return glay__outline_length(gmark_css_computed_root(style, props->shape_padding), px(basis), glay__used_zoom(style), out,
+      clamped, "shape-padding", error);
+}
+
+static GLAY_OutlineRect content_box(const GLAY_ShapeBox * box);
+static GLAY_ShapeContour * shape_new(const GLAY_Allocator * a, GLAY_Error * error);
+
 /* The margin box the area is clipped to, and the margin round the shape; `*border` is the border box in it. False with nothing
    left of the margin box. */
 static GLAY_Result frame(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
@@ -1553,20 +1572,15 @@ static GLAY_Result frame(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, c
   return GLAY_OK;
 }
 
-static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
-    const GLAY_ShapeBox * box, bool * clamped, GLAY_Error * error) {
-  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->shape_outside);
+/* The outline of `v`, in the box `kind` where it names none; `border` is the border box in the margin box. */
+static GLAY_Result draw(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_ShapeBox * box, const GMARK_CSS_Value * v, ShapeBoxKind kind, const GLAY_OutlineRect * of, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Value * fn = NULL;
   double zoom = glay__used_zoom(style), inset[4];
-  GLAY_OutlineRect border;
-  ShapeBoxKind kind = BOX_MARGIN;
-  bool any;
+  const GLAY_OutlineRect border = *of;
   GLAY_Result r;
   if (!v || !read_shape(v, &fn, &kind)) {
-    return fail(error, GLAY_ERR_INTERNAL, "A float's shape is asked for that is not a geometry", "shape-outside");
-  }
-  if ((r = frame(s, props, style, box, &border, &any, clamped, error)) != GLAY_OK || !any) {
-    return r;
+    return fail(error, GLAY_ERR_INTERNAL, "A box's shape is asked for that is not a geometry", "shape-outside");
   }
   for (int side = 0; side < 4; side++) {
     double b = px(box->border[side]);
@@ -1619,7 +1633,127 @@ static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, co
     }
     r = add_box(s, &border, inset, radii, k, error);
   }
-  return r == GLAY_OK ? finish(s, error) : r;
+  return r;
+}
+
+static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_ShapeBox * box, bool * clamped, GLAY_Error * error) {
+  GLAY_OutlineRect border;
+  bool any;
+  GLAY_Result r;
+  if ((r = frame(s, props, style, box, &border, &any, clamped, error)) != GLAY_OK || !any ||
+      (r = draw(s, props, style, box, gmark_css_computed_root(style, props->shape_outside), BOX_MARGIN, &border, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  return finish(s, error);
+}
+
+/* ---- an outline as edges ---- */
+
+#define CHORDS_MAX 1024
+
+/* How many chords a curve is drawn with from `u0` to `u1`: a chord over du is off by at most du^2 / 8 of the second derivative. */
+static size_t chords(const Curve * c, double u0, double u1) {
+  double most = 0, n;
+  if (c->kind == CURVE_CONIC && c->e != 1) {
+    return CHORDS_MAX / 4; /* a superellipse's corner, whose second derivative has no bound */
+  }
+  if (c->kind == CURVE_CUBIC) {
+    for (int k = 0; k < 2; k++) {
+      double x = c->v[k].x - 2 * c->v[k + 1].x + c->v[k + 2].x, y = c->v[k].y - 2 * c->v[k + 1].y + c->v[k + 2].y;
+      most = glay__outline_greater(most, 6 * glay__outline_hyp(x, y));
+    }
+  }
+  else if (c->kind == CURVE_CONIC) {
+    most = glay__outline_hyp(c->v[1].x, c->v[1].y) + glay__outline_hyp(c->v[2].x, c->v[2].y);
+  }
+  n = gmath_ceil(gmath_fabs(u1 - u0) * gmath_sqrt(most / (8 * GLAY_SHAPE_CHORD)));
+  return n > 1 ? n < CHORDS_MAX ? (size_t)n : CHORDS_MAX : 1;
+}
+
+static void edge_put(GLAY_ShapeEdge * at, Pt a, Pt b, bool up) {
+  at->x0 = a.x;
+  at->y0 = a.y;
+  at->x1 = b.x;
+  at->y1 = b.y;
+  at->up = up;
+}
+
+/* Whether the value's basic shape fills by the even-odd rule. (A shape with one outline that does not cross itself may be filled by
+   either; a box's outline is put together from its sides and corners in no one direction, so by that one.) */
+static bool even_odd(const GMARK_CSS_Value * v) {
+  const GMARK_CSS_Value * fn = NULL;
+  ShapeBoxKind kind = BOX_MARGIN;
+  GLAY_OutlineAtoms a;
+  if (!read_shape(v, &fn, &kind) || !fn) {
+    return true;
+  }
+  if (!glay__outline_is_function(fn, "path") && !glay__outline_is_function(fn, "shape") && !glay__outline_is_function(fn, "polygon")) {
+    return true;
+  }
+  glay__outline_atoms_start(&a, fn->children, fn->child_count);
+  return glay__outline_is_word(glay__outline_atoms_next(&a), "evenodd");
+}
+
+GLAY_Result glay__shape_edges(const GLAY_Allocator * a, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_ShapeBox * box, const GMARK_CSS_Value * v, bool content, GLAY_ShapeEdges * out, bool * clamped, GLAY_Error * error) {
+  GLAY_ShapeContour * s = shape_new(a, error);
+  GLAY_OutlineRect border;
+  bool any;
+  size_t n = 0;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if (!s) {
+    return GLAY_ERR_OOM;
+  }
+  if ((r = frame(s, props, style, box, &border, &any, clamped, error)) != GLAY_OK ||
+      (r = draw(s, props, style, box, v, content ? BOX_CONTENT : BOX_MARGIN, &border, clamped, error)) != GLAY_OK) {
+    glay__shape_unref(s);
+    return r;
+  }
+  out->none = s->none;
+  out->even_odd = even_odd(v);
+  for (size_t i = 0; i < s->pieces; i++) {
+    const Piece * p = &s->piece[i];
+    n += p->curve == NO_CURVE ? 1 : chords(&s->curve[p->curve], p->a.u, p->b.u);
+    if (n > GLAY_SHAPE_EDGES_MAX) {
+      glay__shape_unref(s);
+      return fail(error, GLAY_ERR_LIMIT, "The outline text is to flow in has too many segments", "shape-inside");
+    }
+  }
+  if (n && !(out->edge = (GLAY_ShapeEdge *)a->calloc_fn(a->ctx, n, sizeof *out->edge))) {
+    glay__shape_unref(s);
+    return fail(error, GLAY_ERR_OOM, "Out of memory building a shape text flows in", "shape-inside");
+  }
+  for (size_t i = 0; i < s->pieces; i++) {
+    const Piece * p = &s->piece[i];
+    const size_t k = p->curve == NO_CURVE ? 1 : chords(&s->curve[p->curve], p->a.u, p->b.u);
+    Pt from = p->a.pt;
+    for (size_t j = 1; j <= k; j++) {
+      Pt to = j == k ? p->b.pt : curve_at(&s->curve[p->curve], p->a.u + (p->b.u - p->a.u) * (double)j / (double)k).pt;
+      edge_put(&out->edge[out->count++], from, to, p->up);
+      from = to;
+    }
+  }
+  glay__shape_unref(s);
+  return GLAY_OK;
+}
+
+GLAY_LogicalRect glay__shape_content(const GLAY_ShapeBox * box, bool * clamped) {
+  const double w = px(box->width) + px(box->margin[GMARK_CSS_SIDE_LEFT]) + px(box->margin[GMARK_CSS_SIDE_RIGHT]);
+  const double h = px(box->height) + px(box->margin[GMARK_CSS_SIDE_TOP]) + px(box->margin[GMARK_CSS_SIDE_BOTTOM]);
+  const Map m = line_map(&box->flow, w, h);
+  GLAY_OutlineRect at = content_box(box);
+  Pt a = {at.x, at.y}, b = {at.x + at.w, at.y + at.h};
+  GLAY_LogicalRect out;
+  a = map_pt(&m, a);
+  b = map_pt(&m, b);
+  memset(&out, 0, sizeof out);
+  (void)glay_unit_from_px(glay__outline_lesser(a.x, b.x), &out.offset.inline_offset, clamped);
+  (void)glay_unit_from_px(glay__outline_lesser(a.y, b.y), &out.offset.block_offset, clamped);
+  (void)glay_unit_from_px(gmath_fabs(b.x - a.x), &out.size.inline_size, clamped);
+  (void)glay_unit_from_px(gmath_fabs(b.y - a.y), &out.size.block_size, clamped);
+  return out;
 }
 
 /* ---- from an image ---- */
@@ -1678,39 +1812,48 @@ static double read_threshold(const GMARK_CSS_Value * v) {
   return clamp(t, 0, 1);
 }
 
+void glay__shape_pixels(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box,
+    const uint8_t * alpha, uint32_t width, uint32_t height, size_t stride, GLAY_ShapePixels * out) {
+  GLAY_OutlineRect at = content_box(box);
+  const Map m = line_map(&box->flow, px(box->width) + px(box->margin[GMARK_CSS_SIDE_LEFT]) + px(box->margin[GMARK_CSS_SIDE_RIGHT]),
+      px(box->height) + px(box->margin[GMARK_CSS_SIDE_TOP]) + px(box->margin[GMARK_CSS_SIDE_BOTTOM]));
+  Pt a = {at.x, at.y}, b = {at.x + at.w, at.y + at.h};
+  const bool upright = m.xx != 0;
+  a = map_pt(&m, a);
+  b = map_pt(&m, b);
+  out->alpha = alpha;
+  out->row = upright ? (ptrdiff_t)stride : 1;
+  out->pixel = upright ? 1 : (ptrdiff_t)stride;
+  out->rows = upright ? height : width;
+  out->pixels = upright ? width : height;
+  /* Where a row or its pixels run against the image's, from its other end. */
+  if (b.y < a.y) {
+    out->alpha += (ptrdiff_t)(out->rows - 1) * out->row;
+    out->row = -out->row;
+  }
+  if (b.x < a.x) {
+    out->alpha += (ptrdiff_t)(out->pixels - 1) * out->pixel;
+    out->pixel = -out->pixel;
+  }
+  out->top = glay__outline_lesser(a.y, b.y);
+  out->left = glay__outline_lesser(a.x, b.x);
+  out->row_size = gmath_fabs(b.y - a.y) / (double)out->rows;
+  out->pixel_size = gmath_fabs(b.x - a.x) / (double)out->pixels;
+  out->threshold = read_threshold(gmark_css_computed_root(style, props->shape_image_threshold));
+  out->margin = 0;
+}
+
 static GLAY_Result fill_image(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
     const GLAY_ShapeBox * box, const uint8_t * alpha, uint32_t width, uint32_t height, size_t stride, bool * clamped,
     GLAY_Error * error) {
-  GLAY_OutlineRect border, at = content_box(box);
+  GLAY_OutlineRect border;
   GLAY_ShapePixels p;
-  Pt a = {at.x, at.y}, b = {at.x + at.w, at.y + at.h};
-  bool any, upright;
+  bool any;
   GLAY_Result r;
   if ((r = frame(s, props, style, box, &border, &any, clamped, error)) != GLAY_OK || !any || !width || !height || !alpha) {
     return r;
   }
-  a = map_pt(&s->to_line, a);
-  b = map_pt(&s->to_line, b);
-  upright = s->to_line.xx != 0;
-  p.alpha = alpha;
-  p.row = upright ? (ptrdiff_t)stride : 1;
-  p.pixel = upright ? 1 : (ptrdiff_t)stride;
-  p.rows = upright ? height : width;
-  p.pixels = upright ? width : height;
-  /* Where a row or its pixels run against the image's, from its other end. */
-  if (b.y < a.y) {
-    p.alpha += (ptrdiff_t)(p.rows - 1) * p.row;
-    p.row = -p.row;
-  }
-  if (b.x < a.x) {
-    p.alpha += (ptrdiff_t)(p.pixels - 1) * p.pixel;
-    p.pixel = -p.pixel;
-  }
-  p.top = glay__outline_lesser(a.y, b.y);
-  p.left = glay__outline_lesser(a.x, b.x);
-  p.row_size = gmath_fabs(b.y - a.y) / (double)p.rows;
-  p.pixel_size = gmath_fabs(b.x - a.x) / (double)p.pixels;
-  p.threshold = read_threshold(gmark_css_computed_root(style, props->shape_image_threshold));
+  glay__shape_pixels(props, style, box, alpha, width, height, stride, &p);
   p.margin = s->margin;
   return glay__shape_rows_create(s->a, &p, &s->rows, error);
 }

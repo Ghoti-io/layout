@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "flow_internal.h"
+#include "shape_image.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -50,6 +51,9 @@ typedef enum GLAY_ShapeKind {
   GLAY_SHAPE_GEOMETRY, ///< A basic shape, a `<shape-box>` or both: glay__shape_create() builds it.
   GLAY_SHAPE_IMAGE     ///< An `<image>`: glay__shape_create_image() builds it from its alpha.
 } GLAY_ShapeKind;
+
+/** Whether a computed `shape-outside` or `shape-inside` that is no keyword of its own is an `<image>`. */
+bool glay__shape_value_image(const GMARK_CSS_Value * v);
 
 /** What `shape-outside` names. */
 GLAY_ShapeKind glay__shape_kind(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style);
@@ -116,8 +120,47 @@ GLAY_Result glay__float_shape(const GLAY_FloatShapeAsk * ask, GLAY_ShapeContour 
 GLAY_Result glay__box_shape(const GLAY_FloatShapeAsk * ask, const GLAY_ShapeBox * of, GLAY_ShapeContour ** out, bool * lacks, bool * clamped,
     GLAY_Error * error);
 
+/** One edge of an outline, in the coordinates of a margin box as its lines see it: along the line from its line-left edge, and in the
+    block direction from its block-start edge. `y0` is not after `y1`; `up`: the outline runs the other way. */
+typedef struct GLAY_ShapeEdge {
+  double x0, y0, x1, y1;
+  bool up;
+} GLAY_ShapeEdge;
+
+/** How far a chord may be from the curve it is held for, px: a sixteenth of a unit, since along a line that all but touches the curve it is off by more. */
+#define GLAY_SHAPE_CHORD (GLAY_UNIT_LEAST_PX / 16)
+
+/** An outline as straight edges, each curve as chords that are off it by ::GLAY_SHAPE_CHORD at most. */
+typedef struct GLAY_ShapeEdges {
+  GLAY_ShapeEdge * edge; ///< Allocated with the allocator given; the caller frees it.
+  size_t count;
+  bool even_odd;         ///< What is inside by the even-odd rule; else by the winding number, `up` counting against it.
+  bool none;             ///< The value is no shape (a path that cannot be read).
+  bool parted;           ///< Each edge is known to have what is inside on one side of it alone, as an image's have.
+} GLAY_ShapeEdges;
+
+/** The most edges an outline may have: more is ::GLAY_ERR_LIMIT. */
+#define GLAY_SHAPE_EDGES_MAX ((size_t)1 << 20)
+
+/** The outline of `v`, a basic shape, a box or both, for `box`: of its content box where `content` and the value names no box, else of its
+    margin box. Nothing is clipped. */
+GLAY_Result glay__shape_edges(const GLAY_Allocator * a, const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_ShapeBox * box, const GMARK_CSS_Value * v, bool content, GLAY_ShapeEdges * out, bool * clamped, GLAY_Error * error);
+
+/** The alpha of an image drawn over the content box of `box` (glay__shape_image_size()) as rows of pixels in the coordinates of its edges
+    (GLAY_ShapeEdge), with the threshold of `style` and no margin. */
+void glay__shape_pixels(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box,
+    const uint8_t * alpha, uint32_t width, uint32_t height, size_t stride, GLAY_ShapePixels * out);
+
+/** The content box of `box` in the coordinates of its edges (GLAY_ShapeEdge). */
+GLAY_LogicalRect glay__shape_content(const GLAY_ShapeBox * box, bool * clamped);
+
 /** The used `shape-margin` of a box, px, a percentage being of `basis`. */
 GLAY_Result glay__shape_margin(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit basis, double * out,
+    bool * clamped, GLAY_Error * error);
+
+/** And its used `shape-padding`. */
+GLAY_Result glay__shape_padding(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit basis, double * out,
     bool * clamped, GLAY_Error * error);
 
 /** Whether two contours are the same area, found the same way. NULL is the same as NULL alone. */

@@ -211,8 +211,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"page-break-before", "7.P1"},
       {"page-break-inside", "7.P1"},
       {"region-fragment", "7.Z2"},
-      {"shape-inside", "7.Z8"},
-      {"shape-padding", "7.Z8"},
       {"string-set", "7.P3"},
       {"wrap-flow", "7.Z3"},
       {"wrap-through", "7.Z3"},

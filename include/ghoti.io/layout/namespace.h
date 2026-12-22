@@ -124,6 +124,7 @@
 #define GLAY_StyledTree GHOTIIO_LAYOUT(GLAY_StyledTree)
 #define GLAY_Unit GHOTIIO_LAYOUT(GLAY_Unit)
 #define GLAY_ViewSource GHOTIIO_LAYOUT(GLAY_ViewSource)
+#define GLAY_WrapContext GHOTIIO_LAYOUT(GLAY_WrapContext)
 
 /* Public functions. */
 #define glay_allocator_default GHOTIIO_LAYOUT(glay_allocator_default)

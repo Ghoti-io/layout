@@ -242,6 +242,11 @@ void glay__block_child_floats(BlockLocal * l) {
   box.size.block_size = glay_unit_zero();
   space->bfc_offset.inline_offset = glay__context_from_box(&f->frame, box, &l->clamped).offset.inline_offset;
   space->exclusions = f->space;
+  glay__block_wrap_meets(l, l->child);
+  if (glay__block_shares_context(l->child)) {
+    const GLAY_LogicalRect content = content_in_context(l);
+    space->wrap = glay__block_wrap_at(l, &content);
+  }
   if (f->beside.on) {
     /* A formatting context root: it reads none of what follows. */
     space->bfc_settled = true;
@@ -319,8 +324,9 @@ void glay__block_child_floats(BlockLocal * l) {
   space->bfc_offset.block_offset = resolve(l, ask->base, &ask->strut, false, glay_unit_zero(), NULL);
   space->float_state.has_clear = ask->has_clear;
   space->float_state.clear_to = ask->has_clear ? ask->clear_to : glay_unit_zero();
-  /* What this box has placed at an estimate decides whether the child is laid out here at all. */
-  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate);
+  /* What this box has placed at an estimate decides whether the child is laid out here at all; and the lines in a shape of this box's
+     are where it starts, which the child's margins say. */
+  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate || l->wrap.shape);
 }
 
 static bool reads_floats(const GLAY_Dependencies * deps) {
@@ -711,6 +717,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   l->child = box; /* what a measure asks for */
   const bool table = glay__table_wrapper(box);
+  glay__block_wrap_meets(l, box);
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   cb_inline.kind = GLAY_SIZE_DEFINITE;
@@ -934,6 +941,7 @@ GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l) 
   out.content = content_in_context(l); /* (which brings the frame up to date) */
   out.frame = f->frame;
   out.before = f->space;
+  out.wrap = glay__block_wrap_at(l, &out.content);
   out.floats = f->text;
   out.count = out.placed = f->count;
   out.first = f->first;
@@ -1048,6 +1056,8 @@ void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * spac
   if (l->independent) {
     return;
   }
+  glay_deps_exact(deps, GLAY_FIELD_WRAP, glay_unit_zero());
+  f->reads = f->reads || l->wrap.now; /* (what its lines keep out of is at places in the context) */
   if (!f->reads && !f->stopped && f->has_band) {
     GLAY_Dependencies band;
     glay_deps_init(&band);

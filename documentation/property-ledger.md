@@ -6,14 +6,14 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 285 |
+| layout | 284 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 154 |
+| paint (layout-paint's) | 155 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 298 |
+| implemented | 300 |
 | unscheduled (`?`, needs a ruling) | 0 |
-| drawn by layout-paint (a painting step, or `?`) | 252 |
+| drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
 | layout or inline, and its grammar reaches a length or percentage | 141 |
@@ -188,7 +188,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `border-bottom-right-radius` | css-borders | layout | 3,7.F6 | 5 | implemented (saturate, zero) | yes | a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's |
 | `border-bottom-style` | css-borders | layout | 3,7.T4 | 5 | implemented (not-a-length, not-a-length) |  | a style of none or hidden makes the used width zero, which layout applies (markup keeps the computed width, CSS Backgrounds 3, 4.3); table border conflicts read it (7.T4); drawing it is layout-paint's |
 | `border-bottom-width` | css-borders | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `border-boundary` | css-round-display | layout | 7.Z8 | - | refused |  | border-boundary on round displays; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `border-boundary` | css-round-display | paint | - | 7.Z8 |  |  | "the layout doesn't occur and it only draws the border lines inward from the containing block's borders"; the display is taken for a rectangle the viewport is inside of, where border-boundary: display has no effect |
 | `border-clip` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `border-collapse` | css-tables | layout | 7.T4 | 7.PT2 | implemented (not-a-length, not-a-length) |  | collapsed borders are resolved by layout and drawn by layout-paint |
 | `border-color` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -706,10 +706,10 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `scrollbar-gutter` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | the thickness comes from the caller's environment |
 | `scrollbar-width` | css-scrollbars | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
 | `shape-image-threshold` | css-shapes | layout | 7.F7 | - | implemented (not-a-length, not-a-length) |  |  |
-| `shape-inside` | css-shapes-2 | layout | 7.Z8 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `shape-inside` | css-shapes-2 | layout | 7.Z8 | - | implemented (saturate, zero) | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-margin` | css-shapes | layout | 7.F7 | - | implemented (saturate, zero) | yes |  |
 | `shape-outside` | css-shapes | layout | 7.F7 | - | implemented (saturate, zero) | yes | also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b) |
-| `shape-padding` | css-shapes-2 | layout | 7.Z8 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `shape-padding` | css-shapes-2 | layout | 7.Z8 | - | implemented (saturate, zero) | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-rendering` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `slider-orientation` | css-forms | none | - | - |  |  | form controls are the caller's replaced content, which the caller measures |

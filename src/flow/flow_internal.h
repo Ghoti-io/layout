@@ -51,7 +51,7 @@
 
 /** The properties a float's shape is read from (shape_outside.h). */
 typedef struct GLAY_ShapeProps {
-  GMARK_CSS_Property_Id shape_outside, shape_margin, shape_image_threshold;
+  GMARK_CSS_Property_Id shape_outside, shape_margin, shape_image_threshold, shape_inside, shape_padding;
   GMARK_CSS_Property_Id border_radius[4], corner_shape[4]; ///< By corner: top-left, top-right, bottom-right, bottom-left.
 } GLAY_ShapeProps;
 
@@ -204,6 +204,9 @@ typedef struct GLAY_Rhythm {
 /** What `round` adds to an outer size `size` to make it a multiple of `step` (all raw), or takes from it. Rounded up a size
     is one step at least. */
 int64_t glay__rhythm_round(int64_t size, int64_t step, GLAY_StepRound round);
+
+/** Whether `shape-inside` of a style is a shape (shape_inside.c). */
+bool glay__shape_inside_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** Whether `block-step-size` is other than `none`: "Values other than none cause the box to establish an independent
     formatting context". */

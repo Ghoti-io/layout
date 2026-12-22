@@ -1296,6 +1296,14 @@ static double no_line_offset(const Para * p, const Room * room, const GMARK_CSS_
     return glay__inline_static_offset(p->b.env, p->b.root_style, flow, content_inline, first, clamped);
   }
   glay__inline_floats_room(room->floats, first ? p->top : room->floats->next, 0, &start, &width, &below);
+  if (room->floats->io->wrap && width > 0) {
+    /* In the piece a line there would begin in; what a line would be, with none, is a guess (CSS 2 §10.3.7). */
+    GLAYINLINE_Segment piece;
+    if (glay__inline_floats_first_piece(room->floats, first ? p->top : room->floats->next, start, width, room->rtl, &piece)) {
+      start = piece.start;
+      width = piece.width;
+    }
+  }
   if (!glay_unit_from_px(width, &left, clamped)) {
     left = content_inline;
   }
@@ -1459,6 +1467,11 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
   return edge_before(p, l, an);
 }
 
+bool glay__inline_line_beside(const GLAYINLINE_Layout * lay, size_t li) {
+  /* (Outside a flow every line has the box and the segment 0.) */
+  return li > 0 && li < lay->line_count && lay->lines[li].box_index == lay->lines[li - 1].box_index && lay->lines[li].segment != lay->lines[li - 1].segment;
+}
+
 bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Room * room, size_t li, bool phantom, GLAY_Unit * gap,
     bool * clamped) {
   const GLAYINLINE_Layout * lay = &p->h->layout;
@@ -1539,7 +1552,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
         em->tail_top = *top;
       }
     }
-    else if (em->clamping && !ph) {
+    else if (em->clamping && !ph && !glay__inline_line_beside(&h->layout, li)) {
       bool was = em->count.found;
       if (glay__inline_clamp_meet(&em->count) == CLAMP_FOUND && !was) {
         /* The clamp point: the content ends at the block-end edge of the line before it. */
@@ -1702,11 +1715,13 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
       out->baseline_source.last = p->b.root_style;
       out->has_lines = true;
     }
-    *top = glay_unit_add(*top, height, clamped);
-    em->top_pre = glay_unit_add(em->top_pre, height_pre, clamped);
     if (!ph && !suppressed) {
-      em->prev_end = *top;
-      em->prev_end_pre = em->top_pre;
+      em->prev_end = glay_unit_add(*top, height, clamped);
+      em->prev_end_pre = glay_unit_add(em->top_pre, height_pre, clamped);
+    }
+    if (!glay__inline_line_beside(&h->layout, li + 1)) {
+      *top = glay_unit_add(*top, height, clamped);
+      em->top_pre = glay_unit_add(em->top_pre, height_pre, clamped);
     }
   }
   /* What stands below the last line, after a forced break that ends it, or on no line at all. */

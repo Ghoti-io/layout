@@ -508,7 +508,7 @@ by hand, in the same way.
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
-| Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
+| Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases. Text inside a shape is built (§12, "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
@@ -4634,6 +4634,45 @@ makes the line taller than there is room for it goes to the next line, and what
 stays has the room of its own height. If the piece would then fit again, no
 height answers itself, and the line keeps the narrower room, as in both
 browsers.
+
+**Lines in a shape** (`wrap.c`, `shape_inside.c`; CSS Shapes 2). No browser has
+`shape-inside`, so the text alone decides, and `test_shape_inside.cpp` holds
+values worked by hand. "The exclusion areas are defined by subtracting the shape
+from the element's content area": lines keep out of them, and so do the lines of
+the boxes in the element's block formatting context, while blocks and floats go
+where they went. Below the content box nothing is excluded, so what the shape has
+no room for "continues outside the rectangular bounds of the element".
+
+*The geometry.* The outline is the same as a float's (`shape_outside.c`), taken as
+line segments at most 1/1024 px off the curve. A line may be where, over its whole
+height, no point of the outline is nearer than `shape-padding` and the inside is on
+that side. Each segment within reach takes away the stretch its points, grown by
+the padding, cover in the band; what is left between the stretches is in the shape
+or out of it as a whole, which one point of it tells by the fill rule. The segments
+are in a tree by block position, so that a line asks only for those near it. For
+`outside-shape` with a `shape-margin` the shape is grown first. An outline that
+crosses itself is cut where it does, and only what divides the inside from the
+outside is kept, so padding is measured from the boundary. The pixels of an image
+are taken as the squares they are.
+
+*The lines.* Every stretch is a segment of the line box for layout-inline: one
+line, whose pieces share a baseline and a height, and which `::first-line` and a
+clamp count as one. A piece of text with no room in any goes to the next whole CSS
+px where one is wide enough, the steps being counted against `max_shape_steps`. The
+stretches are cut by the floats beside them. A box in a shape with a shape of its
+own keeps to both.
+
+*The height.* A definite one is known. An automatic one is laid out within the
+shape where that is the same at every height, and is no larger than the shape:
+"an auto-sized element should use the shape as a constraint". Where the shape
+depends on the height, the box is laid out without it, and once more with the
+height that gave held. An image is always laid out so, for it is drawn over the
+content box.
+
+*Refused by name.* A formatting context root with content, in a shape: its lines
+are to keep out of the same areas, and with them those of a flex or grid
+container's items (step 7.Z3). A box with a `shape-inside` in a fragmentainer
+(7.B4).
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

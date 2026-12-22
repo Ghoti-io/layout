@@ -41,6 +41,7 @@
 #include "../core/fragment_internal.h"
 #include "exclusion.h"
 #include "inline_internal.h"
+#include "wrap.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -716,6 +717,7 @@ typedef struct LineFloats {
   const Letter * letter;
   bool letter_rtl, letter_ended;
   double letter_top, letter_at, letter_indent, text_indent;
+  GLAY_WrapRoom wrapped;           /* what glay__inline_floats_pieces() found last */
 } LineFloats;
 
 /** Where the lines of a paragraph stop short of its text (inline_break.c), counted as they are laid. */
@@ -1065,6 +1067,15 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
     work to find. */
 GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double taken, double * next_top);
 
+/** With GLAY_InlineFloats::wrap: the pieces it leaves, over the whole band, of the room of a line that is `width` from `start` (both as
+    glay__inline_floats_room() gives them), in layout-inline's order. More than `capacity` is an error, and so is running out of
+    `max_shape_steps`; LineFloats::failed then says which. */
+GLAYINLINE_Result glay__inline_floats_pieces(LineFloats * f, double top, double height, double start, double width, GLAYINLINE_Segment * segments,
+    size_t capacity, size_t * count);
+
+/** The piece at `top` that a line set right to left (`rtl`) or left to right begins in; false for none. */
+bool glay__inline_floats_first_piece(LineFloats * f, double top, double start, double width, bool rtl, GLAYINLINE_Segment * piece);
+
 /** The room of the line the paragraph's initial letter is on, as glay__inline_floats_room(): the whole of the letter's margin box
     "must not overlap the margin boxes of any floats" (CSS Inline 3, "Interaction with floats"), and the line's start moves with it.
     False where it fits only below, at `*below`. */
@@ -1310,6 +1321,10 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
 /** Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
     (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured
     is (Emit). */
+/** Whether line `li` is in one line box with the one before it, in another piece of the room the box has: at one block position, as tall,
+    and one line to whatever counts lines. */
+bool glay__inline_line_beside(const GLAYINLINE_Layout * lay, size_t li);
+
 /** What the lines of `p` are stacked with before line `li`: a line beside a float or an initial letter that left it no room was moved
     past it toward the block end (room_box()), and one after a break that clears is below what it clears. A phantom line is nowhere,
     and takes none. False: not a number. */

@@ -153,6 +153,7 @@ typedef struct GLAY_InlineFloats {
   GLAY_ContextFrame frame;            ///< Of the block container's border box.
   GLAY_LogicalRect content;           ///< Its content box in the context: the edges of lines and floats, and the first line's top.
   GLAY_ExclusionSpace * before;       ///< The floats before the paragraph; borrowed. NULL: none.
+  GLAY_WrapContext * wrap;            ///< What its lines keep out of besides (wrap.h); borrowed. NULL: nothing.
   const GLAY_InlineFloat * floats;    ///< Its own, in glay__inline_next_float() order.
   size_t count;
   const GLAY_Limits * limits;         ///< Their `max_floats`.

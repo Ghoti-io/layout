@@ -2300,6 +2300,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     GLAY_AlignSafety safety;
     glay__align_content(&c->props, style, &position, &safety);
     independent = independent || position != GLAY_ALIGN_NORMAL || glay__rhythm_independent(&c->props, style);
+    if (display.flex && !out->atomic && glay__shape_inside_on(&c->props, style) &&
+        (r = glay__gen_refuse(c, n, pseudo, "shape-inside on a flex or grid container", "7.Z3", error)) != GLAY_OK) {
+      goto done;
+    }
     if ((out->part == GLAY_TABLE_BOX_WRAPPER || out->math) && !out->atomic && !out->oof && !(place && place->item)) {
       const GMARK_CSS_Value * insert = gmark_css_computed_root(style, c->props.block_step_insert);
       if (glay__rhythm_independent(&c->props, style) && !glay__is_keyword(insert, "margin-box") &&

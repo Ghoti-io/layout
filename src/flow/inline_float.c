@@ -39,6 +39,7 @@
 #include "inline_internal.h"
 #include "paragraph_internal.h"
 #include "shape_outside.h"
+#include "wrap.h"
 
 #include <math.h>
 #include <string.h>
@@ -118,6 +119,7 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->error = error;
   f->flow = flow;
   f->far = glay__inline_far_start(flow);
+  f->wrapped.a = a;
   f->space = io->before ? glay_exclusions_ref(io->before) : NULL;
   f->ended = SIZE_MAX;
   f->under = f->under_now = SIZE_MAX;
@@ -173,6 +175,7 @@ void glay__inline_floats_free(LineFloats * f) {
     glay_exclusions_unref(f->places[i].before);
   }
   glay_exclusions_unref(f->space);
+  glay__wrap_room_free(&f->wrapped);
   f->a->free_fn(f->a->ctx, f->clears);
   f->a->free_fn(f->a->ctx, f->anchors);
   f->a->free_fn(f->a->ctx, f->places);
@@ -187,14 +190,124 @@ static GLAY_ExclusionSide letter_side(const LineFloats * f) {
   return f->letter_rtl == (f->far != f->io->frame.mirrored) ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
 }
 
+/* The pieces of the line's room from `from` to `to` that what it is wrapped in leaves over the band, the room and the pieces in px from the
+   context's line-left. */
+static GLAYINLINE_Result wrapped(LineFloats * f, double top, double height, double from, double to) {
+  GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
+  GLAY_Result r = glay__wrap_room(f->io->wrap, top, height, from, to, &f->wrapped, &work, f->error);
+  f->io->steps += (size_t)(work.steps - f->io->shape_steps);
+  f->io->shape_steps = (size_t)work.steps;
+  if (r != GLAY_OK) {
+    f->failed = r;
+    return r == GLAY_ERR_LIMIT ? GLAYINLINE_ERR_LIMIT : GLAYINLINE_ERR_OOM;
+  }
+  return GLAYINLINE_OK;
+}
+
+/* Where a line `line` large goes that starts at `from` and does not fit there: the first whole number of CSS px down at which a piece of
+   its room beside the floats in `content` is as wide as it needs over its whole height, as beside a float's shape
+   (glay__exclusions_line_fit()). Below all that it is wrapped in, the floats alone decide. */
+static GLAYINLINE_Result wrapped_lower(LineFloats * f, GLAY_Unit from, const GLAY_LogicalRect * content, GLAY_LogicalSize line, GLAY_Unit * next,
+    bool * below) {
+  const GLAY_Unit end = glay__wrap_end(f->io->wrap), px = glay_unit_from_px_int(1, NULL);
+  const GLAY_Unit left = content->offset.inline_offset, right = glay_unit_add(left, content->size.inline_size, f->clamped);
+  const double need = glay_unit_to_px(line.inline_size);
+  GLAY_Unit at = from;
+  *below = glay_unit_cmp(from, end) >= 0;
+  while (!*below) {
+    GLAY_ExclusionRoom room;
+    GLAY_Unit lo, hi;
+    GLAYINLINE_Result r;
+    at = glay_unit_add(at, px, f->clamped);
+    if (glay_unit_cmp(at, end) >= 0) {
+      at = end;
+      *below = true;
+    }
+    glay__exclusions_line_room(f->space, at, line.block_size, &room, &f->io->steps);
+    lo = glay_unit_max_of(room.start, left);
+    hi = glay_unit_min_of(room.end, right);
+    f->io->shape_steps++;
+    if (glay_unit_cmp(hi, lo) <= 0) {
+      continue;
+    }
+    if ((r = wrapped(f, glay_unit_to_px(at), glay_unit_to_px(line.block_size), glay_unit_to_px(lo), glay_unit_to_px(hi))) != GLAYINLINE_OK) {
+      return r;
+    }
+    for (size_t i = 0; i < f->wrapped.count; i++) {
+      if (f->wrapped.span[i].to - f->wrapped.span[i].from >= need) {
+        *next = at;
+        *below = false;
+        return GLAYINLINE_OK;
+      }
+    }
+  }
+  *next = at;
+  return GLAYINLINE_OK;
+}
+
+/* The piece the line starts in, `*count` 0 for none that is `need` wide or for no need to look; false where the search failed. */
+static bool letter_piece(LineFloats * f, double top, double height, double start, double width, double need, GLAYINLINE_Segment * out, size_t * count) {
+  const double content = glay_unit_to_px(f->io->content.offset.inline_offset), full = glay_unit_to_px(f->io->content.size.inline_size);
+  const bool turned = f->far != f->io->frame.mirrored;
+  const double from = content + (turned ? full - start - width : start);
+  *count = 0;
+  if (wrapped(f, glay_unit_to_px(in_context(f, top)), height, from, from + width) != GLAYINLINE_OK) {
+    return false;
+  }
+  f->io->reads = true;
+  for (size_t i = 0; i < f->wrapped.count && !*count; i++) {
+    /* The line begins at the far side of layout-inline's measure where it is set right to left. */
+    const GLAY_WrapSpan * s = &f->wrapped.span[turned == f->letter_rtl ? i : f->wrapped.count - 1 - i];
+    if (s->to - s->from >= need) {
+      out->start = turned ? full - (s->to - content) : s->from - content;
+      out->width = s->to - s->from;
+      *count = 1;
+    }
+  }
+  return true;
+}
+
+bool glay__inline_floats_first_piece(LineFloats * f, double top, double start, double width, bool rtl, GLAYINLINE_Segment * piece) {
+  size_t n = 0;
+  f->letter_rtl = rtl;
+  return letter_piece(f, top, 0, start, width, 0, piece, &n) && n;
+}
+
+GLAYINLINE_Result glay__inline_floats_pieces(LineFloats * f, double top, double height, double start, double width, GLAYINLINE_Segment * segments,
+    size_t capacity, size_t * count) {
+  const double content = glay_unit_to_px(f->io->content.offset.inline_offset), full = glay_unit_to_px(f->io->content.size.inline_size);
+  const bool turned = f->far != f->io->frame.mirrored; /* (as in glay__inline_floats_room()) */
+  const double from = content + (turned ? full - start - width : start);
+  GLAYINLINE_Result r;
+  *count = 0;
+  if ((r = wrapped(f, glay_unit_to_px(in_context(f, top)), height, from, from + width)) != GLAYINLINE_OK) {
+    return r;
+  }
+  f->io->reads = true;
+  if (f->wrapped.count > capacity) {
+    f->failed = glay__inline_fail(f->error, GLAY_ERR_LIMIT, "A shape leaves a line too many pieces", "shape-inside");
+    return GLAYINLINE_ERR_LIMIT;
+  }
+  for (size_t i = 0; i < f->wrapped.count; i++) {
+    const GLAY_WrapSpan * s = &f->wrapped.span[turned ? f->wrapped.count - 1 - i : i];
+    segments[i].start = turned ? full - (s->to - content) : s->from - content;
+    segments[i].width = s->to - s->from;
+  }
+  *count = f->wrapped.count;
+  return GLAYINLINE_OK;
+}
+
 GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double taken, double * next_top) {
   GLAY_LogicalSize line = {glay_unit_zero(), glay_unit_zero()};
   GLAY_LogicalRect content = f->io->content;
   GLAY_Unit from = in_context(f, top), next;
   size_t steps = 0;
-  bool found;
+  bool found, below = true;
   if (line_stays(f)) {
-    return GLAYINLINE_OK;
+    if (!f->io->wrap) {
+      return GLAYINLINE_OK;
+    }
+    width = 0; /* it goes no lower for its width, but where a shape leaves no room at all there is no line */
   }
   if (!glay_unit_from_measure(height, &line.block_size, f->clamped) || !glay_unit_from_measure(width, &line.inline_size, f->clamped)) {
     *f->clamped = true;
@@ -208,6 +321,20 @@ GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double h
     if (letter_side(f) == GLAY_EXCLUSION_INLINE_START) {
       content.offset.inline_offset = glay_unit_add(content.offset.inline_offset, by, f->clamped);
     }
+  }
+  if (f->io->wrap) {
+    GLAYINLINE_Result r = wrapped_lower(f, from, &content, line, &next, &below);
+    if (r != GLAYINLINE_OK) {
+      return r;
+    }
+    if (!below || line_stays(f)) {
+      *next_top = in_flow(f, next);
+      return GLAYINLINE_OK;
+    }
+    /* At `next`, the first position below it all, it does not fit beside the floats either. */
+    top = in_flow(f, next);
+    *next_top = glay_unit_cmp(next, from) > 0 ? top : *next_top;
+    from = next;
   }
   found = glay__exclusions_line_fit(f->space, from, &content, line,
       (size_t)(f->io->shape_steps < f->io->limits->max_shape_steps ? f->io->limits->max_shape_steps - f->io->shape_steps : 0), &next, &steps);
@@ -297,6 +424,33 @@ bool glay__inline_floats_letter_room(LineFloats * f, double top, double height, 
     return false;
   }
   glay__inline_floats_room(f, top, height, start, width, below);
+  if (f->io->wrap) {
+    /* The line and the letter are in one piece of what the shape leaves over the height of both. */
+    const double over = L->top < 0 ? L->top : 0, high = (L->bottom > height ? L->bottom : height) - over;
+    const double need = L->advance + f->text_indent;
+    GLAYINLINE_Segment piece[1];
+    double next = top;
+    size_t n = 0;
+    const double at_from = *start, at_wide = *width;
+    if (!letter_piece(f, top + over, high, at_from, at_wide, need, &piece[0], &n)) {
+      return false;
+    }
+    if (!n) {
+      if (glay__inline_floats_lower(f, top + over, high, need, 0, &next) != GLAYINLINE_OK) {
+        return false;
+      }
+      next -= over;
+      if (next > top) {
+        *below = next;
+        return false;
+      }
+    }
+    else {
+      *start = piece[0].start;
+      *width = piece[0].width;
+      *below = 0;
+    }
+  }
   glay__exclusions_room(f->space, fit.top, size, &room, &f->io->steps);
   lo = *start;
   hi = *start + *width;
@@ -564,6 +718,7 @@ GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEve
 bool glay__inline_floats_below(LineFloats * f) {
   GLAY_Unit end = glay__exclusions_end(f->space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END);
   f->io->reads = true;
+  end = glay_unit_max_of(end, glay__wrap_end(f->io->wrap));
   return f->io->count || glay_unit_cmp(end, f->io->content.offset.block_offset) > 0;
 }
 

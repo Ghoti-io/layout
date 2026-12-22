@@ -42,6 +42,7 @@
 #include "float_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
+#include "wrap.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -142,6 +143,24 @@ typedef struct BlockFloats {
   size_t count, at;
   size_t first;                /* how many are in fragments before this one */
 } BlockFloats;
+
+/** What the box's lines, and those of the boxes in its block formatting context, are held in besides the floats (shape_inside.c). */
+typedef struct BlockWrap {
+  GLAY_WrapContext * now;      /* what its space says; a reference */
+  GLAY_WrapShape * shape;      /* its own `shape-inside`; NULL for none, or none yet */
+  GLAY_LogicalOffset inset;    /* where its content box starts in the shape's coordinates */
+  GLAY_Unit height;            /* and that box's block size: below it nothing is excluded */
+  GLAY_WrapContext * own;      /* both, with the box where it was last asked for: at `at` */
+  GLAY_LogicalOffset at;
+  bool ends;                   /* the height is automatic, and content makes the box no higher than `end` */
+  GLAY_Unit end;
+  /* The shape depends on a height that is automatic: the box is laid out without it (`waits`), and then again (`again`) with its
+     content box `hold` high (`held`). */
+  bool waits, again, held;
+  GLAY_Unit hold;
+  const GLAY_Box * refused;    /* the first box in it with a formatting context, and lines, of its own */
+  bool lost;                   /* the memory for `own` ran out */
+} BlockWrap;
 
 /** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
     min-height and its max-height, content boxes in raw units: how much is laid out, and the size that is a part of. */
@@ -418,6 +437,7 @@ typedef struct BlockLocal {
   } rhythm;
   bool step_again, stepped;
   GLAY_Unit step_content;
+  BlockWrap wrap;
   ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
   bool clamp_again;         /* the search lays the box out again */
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
@@ -740,6 +760,26 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
 
 /** The space a replaced child or float of this box is sized in, whatever its own writing mode. */
 GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l);
+
+/* ---- shape_inside.c ---- */
+
+/** Read what the box's lines are held in, once glay__block_begin() has its edges and its block size, if that is definite. */
+GLAY_Result glay__block_wrap_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+void glay__block_wrap_free(BlockLocal * l);
+
+/** That, with the box's content box at `content` in the context: the box's own reference, or NULL. */
+GLAY_WrapContext * glay__block_wrap_at(BlockLocal * l, const GLAY_LogicalRect * content);
+
+/** `box` is laid out in the box: one with a formatting context of its own is refused for its lines (CSS Exclusions 1 has it inherit the
+    wrapping context). glay__block_wrap_end(), before the box answers, says so, and what went wrong since glay__block_wrap_begin(). */
+void glay__block_wrap_meets(BlockLocal * l, const GLAY_Box * box);
+GLAY_Result glay__block_wrap_end(BlockLocal * l, GLAY_Error * error);
+
+/** The block size of the content for an automatic height: no more than the shape's. */
+GLAY_Unit glay__block_wrap_content(BlockLocal * l, GLAY_Unit content);
+
+/** The box's border box is `block_size` high without its shape: true where it is to be laid out again with that and the shape. */
+bool glay__block_wrap_holds(BlockLocal * l, GLAY_Unit block_size);
 
 /* ---- block_float.c ---- */
 

@@ -4542,7 +4542,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if ((r = glay__inline_floats_begin(&lf, floats, &p, flow, a, clamped, error)) != GLAY_OK) {
       goto done;
     }
-    room.floats = lf.space || floats->count || lf.clear_count ? &lf : NULL;
+    room.floats = lf.space || floats->wrap || floats->count || lf.clear_count ? &lf : NULL;
     lf.letter = room.letter;
     lf.letter_rtl = room.rtl;
     if (room.floats && pre) {

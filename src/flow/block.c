@@ -164,6 +164,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
     glay__block_floats_free(a, l);
+    glay__block_wrap_free(l);
     glay__block_break_free(a, l);
     glay__flex_free(a, l->flex);
     glay__grid_free(a, l->grid);
@@ -937,9 +938,10 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->content_block.kind = GLAY_SIZE_DEFINITE;
     l->content_block.value = used;
   }
-  if (l->stepped) {
-    /* The block size that makes its outer size a multiple of its step, in place of its own (glay__rhythm_box()). */
-    v = glay_unit_add(l->step_content, l->gutter_block, &l->clamped);
+  if (l->stepped || l->wrap.held) {
+    /* The block size that makes its outer size a multiple of its step, in place of its own (glay__rhythm_box()); or the one it has
+       without its `shape-inside` (glay__block_wrap_holds()). */
+    v = glay_unit_add(l->stepped ? l->step_content : l->wrap.hold, l->gutter_block, &l->clamped);
     if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
       l->content_block.value = v;
     }
@@ -1070,6 +1072,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (!measuring) {
     glay__block_floats_begin(step, l);
     glay__block_break_room(step, l);
+    return glay__block_wrap_begin(step, l, error);
   }
   return GLAY_OK;
 }
@@ -1737,6 +1740,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   content = glay__block_floats_end(l, content);
   /* The alignment subject is the content as laid out, whatever size containment sizes the box as. */
   subject = glay_unit_max_of(content, glay_unit_zero());
+  content = glay__block_wrap_content(l, content);
   if (l->contain_block && !outputs.collapsed_through) {
     /* CSS Containment 2, 3.2: sized as if it had no content but its contain-intrinsic block size (CSS Sizing 4, 5.2:
        "as if it contained a single in-flow child" of it, which stops the last child's margin adjoining the box's). Its
@@ -1763,6 +1767,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     return r;
   }
   if (l->brk.on && ((r = glay__block_break_size(step, l, &block_size, error)) != GLAY_OK || l->brk.push)) {
+    return r;
+  }
+  if ((r = glay__block_wrap_end(l, error)) != GLAY_OK || glay__block_wrap_holds(l, block_size)) {
     return r;
   }
   if (l->clamp.active && !l->clamp_root) {
@@ -2712,7 +2719,7 @@ stopped:
     if (l->floats.stopped || l->brk.push) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
@@ -2720,7 +2727,7 @@ stopped:
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->counting || l->narrowing)) {
+    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
@@ -2732,6 +2739,8 @@ stopped:
       const bool counted = l->counting, narrowed = l->narrowing || l->narrowed;
       const GLAY_Unit narrow = l->narrow, step_content = l->step_content;
       const bool stepped = l->step_again || (l->stepped && !again);
+      const bool held = l->wrap.again || (l->wrap.held && !again);
+      const GLAY_Unit hold = l->wrap.hold;
       const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
       if (again || l->group_again) {
         memset(&search, 0, sizeof search);
@@ -2754,6 +2763,8 @@ stopped:
       l->narrow = narrow;
       l->stepped = stepped;
       l->step_content = step_content;
+      l->wrap.held = held;
+      l->wrap.hold = hold;
       *local = l;
       if ((r = start(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;
