@@ -251,6 +251,58 @@ TEST(Atomic, AnOddWidthMovesNothingOnTheLine) {
   }
 }
 
+// However many stand on a line, their places are the exact sums; and the line holds them in a room of just their length and not
+// in one 1/64 px shorter.
+TEST(Atomic, ARowIsAsLongAsItsBoxes) {
+  for (const char * mode : {"horizontal-tb", "vertical-rl", "vertical-lr"}) {
+    for (bool rtl : {false, true}) {
+      for (const auto & [count, width] : {std::pair(3, 2133), std::pair(7, 2128), std::pair(12, 2133), std::pair(100, 449)}) {
+        const int32_t all = count * width;
+        for (int32_t room : {-1, all, all - 1}) {
+          SCOPED_TRACE(::testing::Message() << mode << (rtl ? " rtl " : " ") << count << " of " << width << " in " << room);
+          std::string body = "<div id=w>", css = "html,body{margin:0;padding:0}i{display:inline-block;block-size:5px;inline-size:";
+          for (int i = 0; i < count; i++) body += "<i id=i" + std::to_string(i) + "></i>";
+          css += std::to_string(width / 64.0) + "px}#w{position:absolute;top:0;left:0;font:16px/1 Ahem;writing-mode:";
+          css += std::string(mode) + (rtl ? ";direction:rtl" : "");
+          if (room >= 0) css += ";inline-size:" + std::to_string(room / 64.0) + "px";
+          Page p(body + "</div>", css + "}");
+          Context cx(p);
+          Laid l;
+          ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+          const bool row = mode[0] == 'h';
+          const Rect w = l.at(p.el("#w"));
+          const int32_t length = room < 0 ? all : room;
+          EXPECT_EQ(row ? w.w : w.h, length);
+          for (int i = 0; i < count; i++) {
+            const Rect r = l.at(p.el(("#i" + std::to_string(i)).c_str()));
+            const int32_t at = room == all - 1 && i == count - 1 ? 0 : i * width;
+            EXPECT_EQ(row ? r.x : r.y, rtl ? length - at - width : at) << i;
+          }
+        }
+      }
+    }
+  }
+}
+
+// So is an inline box around one: 7.296875px of padding is 7.3 px on the paragraph's grid, and both browsers have it exact.
+TEST(Atomic, AnInlineBoxAroundItIsAsLongAsItsParts) {
+  for (const char * mode : {"horizontal-tb", "vertical-rl"}) {
+    for (bool rtl : {false, true}) {
+      Page p("<div id=w><span id=s><i id=a></i></span></div>",
+          std::string("html,body{margin:0;padding:0}#w{font:25px/1 Ahem;inline-size:300px;writing-mode:") + mode + (rtl ? ";direction:rtl" : "") +
+              "}#s{padding-inline:7.296875px}i{display:inline-block;block-size:9px;inline-size:11.703125px}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      const bool row = mode[0] == 'h';
+      const Rect s = l.at(p.el("#s")), i = l.at(p.el("#a"));
+      EXPECT_EQ(row ? s.w : s.h, 1683) << mode << rtl;
+      EXPECT_EQ(row ? s.x : s.y, rtl ? 300 * 64 - 1683 : 0) << mode << rtl;
+      EXPECT_EQ(row ? i.x : i.y, rtl ? 300 * 64 - 467 - 749 : 467) << mode << rtl;
+    }
+  }
+}
+
 // It is one unbreakable object in its parent's paragraph, with a break opportunity before and after it (CSS Text 3,
 // 5.1), and its margin box is what takes room; negative margins pull what follows back.
 TEST(Atomic, ItIsOneUnbreakableItemOfItsMarginBox) {

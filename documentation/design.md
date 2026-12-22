@@ -2095,12 +2095,14 @@ start edge on the part that holds the box's first content and the end edge on
 the part that holds its last, under `clone` both edges on every part.
 The sizes that come back, on the grid, are
 converted once by §2's rules, and the places along the line of atomic inlines, inline
-boxes and static positions to the nearest 1/64 px (`glay__inline_position()`): a sum
+boxes and static positions, and the lengths of inline boxes, to the nearest 1/64 px (`glay__inline_position()`): a sum
 of whole 1/64 px is a little over or under itself on the grid, and rounded up as a
 size is it would be 1/64 px too far from the line's start, to the left where the
-line is right-to-left. Both pinned browsers have it exact. Where many such boxes
-stand on one line the steps of the grid can still add up to more than half of
-1/64 px (the corpus's `atomic-odd-width`). So the geometry is within 1/64 px of the exact
+line is right-to-left. Both pinned browsers have it exact. Atomic inlines themselves are
+exact in layout-inline, however many stand on a line, so a row of them fits a room of
+its own length and wraps in one that is 1/64 px shorter, as in Firefox and as CSS 2,
+9.4.2 has it; Chromium keeps a line that is 1/64 px too long (the corpus's
+`atomic-rows`). So the geometry is within 1/64 px of the exact
 lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
 widths). The block-axis margins

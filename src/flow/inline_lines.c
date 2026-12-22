@@ -742,7 +742,7 @@ GLAY_Result glay__inline_frag_of(Build * b, const GLAY_Box * box, double left, d
   right += b->frag_dx;
   top += b->frag_dy;
   bottom += b->frag_dy;
-  if (!glay_unit_from_measure(right - left, &size.inline_size, b->clamped) ||
+  if (!glay__inline_position(right - left, &size.inline_size, b->clamped) ||
       !glay_unit_from_measure(bottom - top, &size.block_size, b->clamped) ||
       !glay__inline_position(glay__inline_far_start(flow) ? content_px - right : left, &at.inline_offset, b->clamped) ||
       !glay_unit_from_measure(top - origin, &at.block_offset, b->clamped)) {

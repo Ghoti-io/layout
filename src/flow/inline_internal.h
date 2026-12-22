@@ -481,7 +481,7 @@ GLAY_Result glay__inline_column_heights(GLAY_InlineEnv * env, const GLAY_Box * b
 uint8_t glay__inline_text_group(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
 /**
- * @brief A position along a line, in px, to the nearest 1/64 px.
+ * @brief A place along a line, or the length of an inline box on it, in px, to the nearest 1/64 px.
  *
  * Not glay_unit_from_measure(), which rounds up so that a box is never narrower than its text: layout-inline has each length on
  * its paragraph's own grid, so a sum of whole 1/64 px comes back a little over or under it, and rounded up it is 1/64 px too
