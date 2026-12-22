@@ -751,6 +751,18 @@ TEST(FloatGrowth, LongAndShortInterleaved) {
   });
 }
 
+// Blocks after a negative margin come back to the top, however many floats there are by then, and each asks what room it has.
+TEST(FloatGrowth, EachAsksForTheRoomAtTheTopAgain) {
+  Grows("from_the_top", [](Floats & f, int n) {
+    for (int i = 0; i < n; i++) {
+      ASSERT_EQ(f.put(i % 2 ? kEnd : kStart, 10, 7, 0, 3), At(i % 2 ? 90 : 0, 7 * i));
+      GLAY_ExclusionRoom room;
+      glay__exclusions_room(f.s, Units(0), Units(7), &room, &f.visits);
+      ASSERT_EQ(Raw(room.start), 10);
+    }
+  });
+}
+
 TEST(FloatGrowth, EachClearsTheLast) {
   Grows("clearing", [](Floats & f, int n) {
     for (int i = 0; i < n; i++) {
