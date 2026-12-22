@@ -1771,9 +1771,12 @@ GLAY_Result glay__inline_oof_in_letter(const Para * p, const OofAnchor * an, con
     if (!in) {
       return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An initial letter's paragraph lost an out-of-flow box in it", NULL);
     }
-    size_t box = glay__inline_oof_tree_box(&lp, in), before = glay__inline_oof_boxes_before(&lp, in, box);
+    GLAYINLINE_FlowAnchor place;
     GLAYINLINE_Anchor found;
-    if ((r = glay__inline_oof_query(lp.h, in->at, box, before, &found, error)) != GLAY_OK) {
+    size_t of;
+    OofQuery q = {.places = &place, .found = &found, .of = &of};
+    glay__inline_oof_query_add(&lp, &q, (size_t)(in - lp.b.oofs));
+    if ((r = glay__inline_oof_query_ask(lp.h, &q, 0, 1, error)) != GLAY_OK) {
       return r;
     }
     if (!last && found.line + 1 >= L->lines) {
@@ -1808,7 +1811,7 @@ GLAY_Result glay__inline_oof_in_letter(const Para * p, const OofAnchor * an, con
     }
     else {
       *rect = glay__inline_oof_rect(in, glay__inline_far_start(flow) ? position - dx : position + dx, wide, high,
-          glay__inline_oof_preceded(&lp, l, flow, width, in, position), clamped);
+          glay__inline_oof_preceded(&lp, l, flow, width, in, position, glay__inline_line_content(&lp, l)), clamped);
     }
     rect->offset.inline_offset = glay_unit_add(rect->offset.inline_offset, L->placed.inline_offset, clamped);
     rect->offset.block_offset = glay_unit_add(glay_unit_add(rect->offset.block_offset, down, clamped),
@@ -1826,6 +1829,8 @@ static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CS
     GLAY_Error * error) {
   const Letter * L = &p->b.letter;
   double width = glay_unit_to_px(content_inline);
+  size_t content, next = 0;
+  OofQuery q;
   GLAY_Result r;
   if (!em->oofs || !p->b.oof_count) {
     return GLAY_OK;
@@ -1833,6 +1838,21 @@ static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CS
   if ((r = glay__inline_oofs_claims(p, em, error)) != GLAY_OK) {
     return r;
   }
+  if ((r = glay__inline_oof_query_make(p, &q, error)) != GLAY_OK) {
+    goto done;
+  }
+  /* The first line is its own paragraph's one: the block container's from its start to the letter's end. */
+  for (size_t i = 0; k == 0 && i < p->b.oof_count; i++) {
+    const OofAnchor * an = &p->b.oofs[i];
+    if (!em->oof_claimed[i] && !(em->own_floats && glay__box_floats(an->box)) && !an->letter &&
+        glay__box_tree_order(an->box, p->b.elems[L->elem].box) < 0) {
+      glay__inline_oof_query_add(p, &q, i);
+    }
+  }
+  if (q.count && (r = glay__inline_oof_query_ask(L->only[0], &q, 0, q.count, error)) != GLAY_OK) {
+    goto done;
+  }
+  content = glay__inline_line_content(p, line);
   for (size_t i = 0; i < p->b.oof_count; i++) {
     const OofAnchor * an = &p->b.oofs[i];
     GLAY_LogicalRect rect;
@@ -1842,32 +1862,29 @@ static GLAY_Result oofs_on_letter_line(const Para * p, Emit * em, const GMARK_CS
     if (an->letter) {
       size_t on;
       if ((r = glay__inline_oof_in_letter(p, an, flow, &on, &rect, clamped, error)) != GLAY_OK) {
-        return r;
+        goto done;
       }
       if (on != k) {
         continue;
       }
     }
-    else if (k == 0 && glay__box_tree_order(an->box, p->b.elems[L->elem].box) < 0) {
-      /* The first line is its own paragraph's one: the block container's from its start to the letter's end. */
-      size_t box = glay__inline_oof_tree_box(p, an);
-      GLAYINLINE_Anchor found;
-      if ((r = glay__inline_oof_query(L->only[0], an->at, box, glay__inline_oof_boxes_before(p, an, box), &found, error)) != GLAY_OK) {
-        return r;
-      }
-      double pos = glay__inline_far_start(flow) ? width - found.position : found.position;
-      rect = glay__inline_oof_rect(an, pos, content_inline, height, glay__inline_oof_preceded(p, line, flow, width, an, pos), clamped);
+    else if (next < q.count && q.of[next] == i) {
+      const GLAYINLINE_Anchor * found = &q.found[next++];
+      double pos = glay__inline_far_start(flow) ? width - found->position : found->position;
+      rect = glay__inline_oof_rect(an, pos, content_inline, height, glay__inline_oof_preceded(p, line, flow, width, an, pos, content), clamped);
     }
     else {
       continue;
     }
     if ((r = glay__inline_oof_send(p, em, an, flow, glay__fragment_builder_child_count(builder) - 1, 0, rect, clamped,
              error)) != GLAY_OK) {
-      return r;
+      goto done;
     }
     em->oof_claimed[i] = true;
   }
-  return GLAY_OK;
+done:
+  glay__inline_oof_query_free(p, &q);
+  return r;
 }
 
 GLAY_Result glay__inline_emit_letter_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,

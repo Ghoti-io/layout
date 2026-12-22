@@ -1960,6 +1960,7 @@ TEST(Inline, WorkGrowsAsTheParagraphDoes) {
     const char * name;
     const char * unit;
     const char * sheet;
+    const char * tail = ""; // as many of these after the units
   } kinds[] = {
       {"words", "XX XXX ", ""},
       {"one line", "XX XXX ", "div{white-space:nowrap}"},
@@ -1995,6 +1996,8 @@ TEST(Inline, WorkGrowsAsTheParagraphDoes) {
       {"moved boxes", "<b>XX</b> XX ", "b{position:relative;top:1px}"},
       {"out-of-flow boxes", "<b>XX</b>XX ", "b{position:absolute}"},
       {"out-of-flow boxes that begin lines", "<i></i><b></b>XX<br>", "b{position:absolute}"},
+      {"out-of-flow boxes that begin one line", "<b></b>", "b{position:absolute}div{white-space:nowrap}", "<i>XX</i> "},
+      {"out-of-flow boxes among text of no width", "<i>&#8203;</i><b></b>", "b{position:absolute}div{white-space:nowrap}"},
       {"hanging spaces in boxes", "<b> </b><b> </b><b> </b><b> </b>", "div{white-space:pre-wrap}"},
   };
   // Long enough that a pass over the whole paragraph for each line would show, where the blocks are counted.
@@ -2005,6 +2008,9 @@ TEST(Inline, WorkGrowsAsTheParagraphDoes) {
       std::string body;
       for (int n = 0; n < (i ? 8 : 1) * units; n++) {
         body += k.unit;
+      }
+      for (int n = 0; *k.tail && n < (i ? 8 : 1) * units; n++) {
+        body += k.tail;
       }
       Page p("<div>" + body + "</div>", std::string(kBase) + "div{width:200px}" + k.sheet);
       Context cx(p, false);

@@ -1225,10 +1225,37 @@ size_t glay__inline_oof_tree_box(const Para * p, const OofAnchor * an) {
   return 0;
 }
 
-GLAY_Result glay__inline_oof_query(const Holder * h, size_t at, size_t box, size_t before, GLAYINLINE_Anchor * out,
-    GLAY_Error * error) {
-  const GLAYINLINE_Paragraph * q = h->paragraph ? h->paragraph : h->base->paragraph;
-  GLAYINLINE_Result r = glayinline_layout_anchor(q, &h->layout, at, box, before, out);
+GLAY_Result glay__inline_oof_query_make(const Para * p, OofQuery * q, GLAY_Error * error) {
+  const GLAY_Allocator * a = p->b.a;
+  memset(q, 0, sizeof *q);
+  q->places = (GLAYINLINE_FlowAnchor *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *q->places);
+  q->found = (GLAYINLINE_Anchor *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *q->found);
+  q->of = (size_t *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *q->of);
+  return q->places && q->found && q->of ? GLAY_OK
+                                        : glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing out-of-flow boxes", NULL);
+}
+
+void glay__inline_oof_query_free(const Para * p, OofQuery * q) {
+  const GLAY_Allocator * a = p->b.a;
+  a->free_fn(a->ctx, q->places);
+  a->free_fn(a->ctx, q->found);
+  a->free_fn(a->ctx, q->of);
+  memset(q, 0, sizeof *q);
+}
+
+void glay__inline_oof_query_add(const Para * p, OofQuery * q, size_t k) {
+  const OofAnchor * an = &p->b.oofs[k];
+  const size_t box = glay__inline_oof_tree_box(p, an);
+  GLAYINLINE_FlowAnchor * place = &q->places[q->count];
+  place->offset = an->at;
+  place->box = box;
+  place->boxes_before = glay__inline_oof_boxes_before(p, an, box);
+  q->of[q->count++] = k;
+}
+
+GLAY_Result glay__inline_oof_query_ask(const Holder * h, OofQuery * q, size_t from, size_t count, GLAY_Error * error) {
+  const GLAYINLINE_Paragraph * paragraph = h->paragraph ? h->paragraph : h->base->paragraph;
+  GLAYINLINE_Result r = glayinline_layout_anchors(paragraph, &h->layout, q->places + from, count, q->found + from);
   if (r != GLAYINLINE_OK) {
     GLAYINLINE_Error ie;
     memset(&ie, 0, sizeof ie);
@@ -1386,6 +1413,7 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const Room * room, const GM
   size_t n = h->layout.line_count;
   double width = glay_unit_to_px(content_inline);
   OofPlace * at;
+  OofQuery q;
   GLAY_Result r;
   *out = NULL;
   if (!em->oofs || !p->b.oof_count) {
@@ -1398,10 +1426,11 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const Room * room, const GM
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing out-of-flow boxes", NULL);
   }
   *out = at;
+  if ((r = glay__inline_oof_query_make(p, &q, error)) != GLAY_OK) {
+    goto done;
+  }
   for (size_t k = 0; k < p->b.oof_count; k++) {
     const OofAnchor * an = &p->b.oofs[k];
-    size_t box = glay__inline_oof_tree_box(p, an), line;
-    GLAYINLINE_Anchor found;
     at[k].line = SIZE_MAX;
     if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte) || (em->own_floats && glay__box_floats(an->box))) {
       continue;
@@ -1410,52 +1439,71 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const Room * room, const GM
       size_t on;
       GLAY_LogicalRect unplaced;
       if ((r = glay__inline_oof_in_letter(p, an, flow, &on, &unplaced, clamped, error)) != GLAY_OK) {
-        return r;
+        goto done;
       }
       at[k].line = letter_object_line(p);
       at[k].in_letter = true;
       if (on + 1 < p->b.letter.lines || at[k].line == SIZE_MAX) {
         /* (Those on the letter's earlier lines are glay__inline_emit_letter_lines()'s, sent with them.) */
-        return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An initial letter's line with an out-of-flow box was not laid out", NULL);
+        r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "An initial letter's line with an out-of-flow box was not laid out", NULL);
+        goto done;
       }
     }
     else if (an->at < p->start_byte) {
-      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An out-of-flow box before a multi-line initial letter was not sent", NULL);
+      r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "An out-of-flow box before a multi-line initial letter was not sent", NULL);
+      goto done;
     }
     else if (!n) {
       at[k].line = 0;
       at[k].pos = no_line_offset(p, room, flow, content_inline, true, clamped);
     }
     else {
-      size_t before = glay__inline_oof_boxes_before(p, an, box);
-      if ((r = glay__inline_oof_query(h, an->at, box, before, &found, error)) != GLAY_OK) {
-        return r;
-      }
-      line = found.line;
-      if (line >= n) {
-        if (em->rest_follows) {
-          continue;
-        }
-        at[k].pos = no_line_offset(p, room, flow, content_inline, false, clamped);
-      }
-      else {
-        if (p->fit && p->fit[line] && (r = glay__inline_oof_query(p->fit[line], an->at, box, before, &found, error)) != GLAY_OK) {
-          return r;
-        }
-        at[k].pos = glay__inline_far_start(flow) ? width - found.position : found.position;
-        if (!found.shown) {
-          /* (No paragraph here has a line limit: the block layout clamps lines itself.) */
-          return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline cut short a line that no limit was set on", "layout-inline");
-        }
-      }
-      at[k].line = line;
-      if ((r = glay__inline_oof_in_annotation(p, an, flow, width, &at[k], clamped, error)) != GLAY_OK) {
-        return r;
-      }
+      glay__inline_oof_query_add(p, &q, k);
+      continue;
     }
     em->oof_claimed[k] = true;
   }
-  return GLAY_OK;
+  if (q.count && (r = glay__inline_oof_query_ask(h, &q, 0, q.count, error)) != GLAY_OK) {
+    goto done;
+  }
+  for (size_t i = 0; i < q.count; i++) {
+    at[q.of[i]].line = q.found[i].line;
+  }
+  /* Those on a line that text-fit laid again are where that has them. */
+  for (size_t i = 0, end; p->fit && i < q.count; i = end) {
+    const size_t line = q.found[i].line;
+    for (end = i + 1; end < q.count && q.found[end].line == line; end++) {
+    }
+    if (line < n && p->fit[line] && (r = glay__inline_oof_query_ask(p->fit[line], &q, i, end - i, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  for (size_t i = 0; i < q.count; i++) {
+    const GLAYINLINE_Anchor * found = &q.found[i];
+    const size_t k = q.of[i];
+    if (at[k].line >= n) {
+      if (em->rest_follows) {
+        at[k].line = SIZE_MAX;
+        continue;
+      }
+      at[k].pos = no_line_offset(p, room, flow, content_inline, false, clamped);
+    }
+    else {
+      at[k].pos = glay__inline_far_start(flow) ? width - found->position : found->position;
+      if (!found->shown) {
+        /* (No paragraph here has a line limit: the block layout clamps lines itself.) */
+        r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline cut short a line that no limit was set on", "layout-inline");
+        goto done;
+      }
+    }
+    if ((r = glay__inline_oof_in_annotation(p, &p->b.oofs[k], flow, width, &at[k], clamped, error)) != GLAY_OK) {
+      goto done;
+    }
+    em->oof_claimed[k] = true;
+  }
+done:
+  glay__inline_oof_query_free(p, &q);
+  return r;
 }
 
 GLAY_Result glay__inline_oof_send(const Para * p, Emit * em, const OofAnchor * an, const GMARK_CSS_Flow * flow,
@@ -1533,20 +1581,24 @@ static bool edge_before(const Para * p, const GLAYINLINE_Line * l, const OofAnch
   return false;
 }
 
+size_t glay__inline_line_content(const Para * p, const GLAYINLINE_Line * l) {
+  size_t first = SIZE_MAX;
+  for (size_t k = 0; k < l->run_count; k++) {
+    /* (An atomic inline of no size is content all the same.) */
+    if (l->runs[k].start < first && (l->runs[k].advance > 0 || p->b.info[l->runs[k].span].atom != SIZE_MAX)) {
+      first = l->runs[k].start;
+    }
+  }
+  return first;
+}
+
 bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_CSS_Flow * flow, double width,
-    const OofAnchor * an, double pos) {
-  const size_t at = an->at;
+    const OofAnchor * an, double pos, size_t content) {
   double start = glay__inline_far_start(flow) ? width - l->offset - l->extent : l->offset;
   if (fabs(pos - start) > GLAY_UNIT_LEAST_PX / 2) {
     return true;
   }
-  for (size_t k = 0; k < l->run_count; k++) {
-    /* (An atomic inline of no size is content all the same.) */
-    if (l->runs[k].start < at && (l->runs[k].advance > 0 || p->b.info[l->runs[k].span].atom != SIZE_MAX)) {
-      return true;
-    }
-  }
-  return edge_before(p, l, an);
+  return content < an->at || edge_before(p, l, an);
 }
 
 bool glay__inline_line_beside(const GLAYINLINE_Layout * lay, size_t li) {
@@ -1756,12 +1808,18 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
     if (r != GLAY_OK) {
       goto done;
     }
+    size_t content = 0;
+    bool content_known = false;
     while (places && next_oof < p->b.oof_count && (places[next_oof].line == SIZE_MAX || places[next_oof].line <= li)) {
       const OofAnchor * an = &p->b.oofs[next_oof];
       const OofPlace * pl = &places[next_oof++];
       if (pl->line == li) {
         size_t child = glay__fragment_builder_child_count(builder) - 1;
-        bool below = !ph && !pl->in_annotation && !pl->in_letter && glay__inline_oof_preceded(p, l, flow, width, an, pl->pos);
+        if (!content_known) {
+          content = glay__inline_line_content(p, l);
+          content_known = true;
+        }
+        bool below = !ph && !pl->in_annotation && !pl->in_letter && glay__inline_oof_preceded(p, l, flow, width, an, pl->pos, content);
         GLAY_LogicalRect rect = pl->in_annotation ? pl->rect : glay__inline_oof_rect(an, pl->pos, content_inline, height, below, clamped);
         size_t on;
         if (ph && room->floats && li + 1 == n && !em->rest_follows) {

@@ -1298,8 +1298,24 @@ GLAY_Result glay__inline_move_runs(const Build * b, const GLAY_Box * stop, LineR
 /** The box of layout-inline's array an out-of-flow box is in: its innermost inline box's piece, 0 none. */
 size_t glay__inline_oof_tree_box(const Para * p, const OofAnchor * an);
 
-GLAY_Result glay__inline_oof_query(const Holder * h, size_t at, size_t box, size_t before, GLAYINLINE_Anchor * out,
-    GLAY_Error * error);
+/** Out-of-flow boxes of a paragraph whose places its layout is asked for in one question, as layout-inline reads a line
+    once for all of them that are on it. */
+typedef struct {
+  GLAYINLINE_FlowAnchor * places;
+  GLAYINLINE_Anchor * found; /**< the answers */
+  size_t * of;               /**< each one's index in Build.oofs */
+  size_t count;
+} OofQuery;
+
+/** Make `q` hold up to all of `p`'s out-of-flow boxes, none yet. Free it, a failure included. */
+GLAY_Result glay__inline_oof_query_make(const Para * p, OofQuery * q, GLAY_Error * error);
+void glay__inline_oof_query_free(const Para * p, OofQuery * q);
+
+/** Add out-of-flow box `k` of `p`. */
+void glay__inline_oof_query_add(const Para * p, OofQuery * q, size_t k);
+
+/** Ask `h`'s layout for those of `q` from `from`, `count` of them. */
+GLAY_Result glay__inline_oof_query_ask(const Holder * h, OofQuery * q, size_t from, size_t count, GLAY_Error * error);
 
 /** How many of the paragraph's boxes begin before out-of-flow box `an`, which box `box` of them (1 + its index; 0:
     none) holds: what places the empty ones where `an` is (glayinline_layout_anchor()). The boxes are in document order,
@@ -1332,10 +1348,14 @@ GLAY_LogicalRect glay__inline_oof_rect(const OofAnchor * an, double pos, GLAY_Un
 /** Note at each of the paragraph's inline boxes the last ones up to it that Elem::edged and Elem::bare are of. */
 void glay__inline_note_boxes(Build * b);
 
+/** Where the first content of line `l` in the text begins: a run with an advance, or an atomic inline. SIZE_MAX: it has none.
+    A pass over the line, for every out-of-flow box on it. */
+size_t glay__inline_line_content(const Para * p, const GLAYINLINE_Line * l);
+
 /** Whether something of line `l` comes before `an`, which stands at `pos` on it, so that a block there would start below the
-    line: content, or an inline box's edge that is not zero. */
+    line: content, which begins at `content` (glay__inline_line_content()), or an inline box's edge that is not zero. */
 bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const GMARK_CSS_Flow * flow, double width,
-    const OofAnchor * an, double pos);
+    const OofAnchor * an, double pos, size_t content);
 
 /** Each line of `p`'s layout a fragment, a child of `builder` at `*top` below `origin`, on from there. Under a line clamp
     (`em`), the lines after the clamp point are laid out and marked visually suppressed, and what the clamp needs measured
