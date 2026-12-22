@@ -1072,7 +1072,9 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   sc.gutter_block_start = l->gutter.block_start;
   sc.gutter_block_end = l->gutter.block_end;
   sc.scrollport.offset.inline_offset = l->border.inline_start;
-  sc.scrollport.offset.block_offset = glay_unit_add(pad.offset.block_offset, l->gutter.block_start, &l->clamped);
+  /* (Not outside the padding box where that has no room for the gutter.) */
+  sc.scrollport.offset.block_offset = glay_unit_add(pad.offset.block_offset,
+      glay_unit_min_of(l->gutter.block_start, pad.size.block_size), &l->clamped);
   sc.scrollport.size.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(pad.size.inline_size, l->gutter.inline_start,
       &l->clamped), l->gutter.inline_end, &l->clamped), zero);
   sc.scrollport.size.block_size = glay_unit_max_of(glay_unit_sub(pad.size.block_size, l->gutter_block, &l->clamped), zero);
