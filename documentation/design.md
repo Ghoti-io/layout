@@ -3403,8 +3403,12 @@ clipped by the initial letter's margin edges", so both values lay out as
 `none` does. Neither pinned browser makes an atomic inline an initial letter
 (corpus `initial-letter-atomic-outline`, ruled against both).
 Where `shape-outside` is set, "`shape-outside` is used instead of the glyph
-outline" (§7.7), for any letter; `shape-outside` is refused until slice 7.F7
-builds CSS Shapes, and its ledger row carries the letter's outline with it.
+outline" (§7.7), for any letter: its shape is made as a float's is and held in
+an exclusion space of its own, which the lines beside it ask as they ask one
+with a float ("Lines beside a shape", below). The letter is as wide in its line
+as its exclusion on the first line, and stays at the line's start where that is
+less than its box. While the block is measured it takes its margin box, as a
+float with a shape does.
 
 One orthogonal to its block container is laid out too. "If the box has an
 automatic block size (height: auto), then its block size is determined as for
@@ -4374,7 +4378,7 @@ path). `shape_outside.c` answers one question for a float with a
 `shape-outside`: over a band of block positions, how much room is there
 between each side of its margin box and its float area. It is geometry alone,
 built once from the style and the used sizes; floats are placed, and lines
-shortened by it, elsewhere. It and motion paths build their basic shapes with
+shortened by it, elsewhere ("Lines beside a shape"). It and motion paths build their basic shapes with
 the same code (`outline.c`).
 
 The float area is the shape and every point within `shape-margin` of it,
@@ -4387,15 +4391,49 @@ halving what could still change the answer by 1/64 px, so a curve is never
 flattened. A tree over the pieces leads to those that matter. One question
 takes a bounded number of steps however long the path is; if the bound is met
 the answer is the upper bound found so far, which can leave a line less room
-than there is and never more. Lengths are rounded the same way.
+than there is and never more. The ends of the area are lengths, rounded down to
+1/64 px as every length is (both pinned browsers round them so).
 
 An outline that encloses nothing counts by its edges, and one that is only a
 horizontal line is an empty float area (Shapes 1, "Relation to the box model
-and float behavior"). The fill rule matters only where the shape covers the
-margin box's edge, since crossing the outermost edge is inside by either. A
+and float behavior"). Only the outermost edge matters, so the fill rule never
+does. Three answers follow both pinned browsers and not the text: a shape wholly
+past an edge of the margin box still reaches that edge, where the text clips it
+away; insets that add up to more than the box are not reduced, and leave an area
+of no size where the first of them ends; and a position alone (a line of no
+height) is beside an area whose edge it is at, but not at the margin box's own
+top, nor where it only touches an edge of a `polygon()`. A
 `<shape-box>` alone is the border contour path at that box's inset, so
 `border-radius` and `corner-shape` both shape it; where a thick border makes
 two corners' cuts overlap, what is left is outside both.
+
+*An image* (`shape_image.c`) is the alpha the caller's `image_alpha` draws, one
+pixel to a CSS px of the float's content box, or fewer, larger ones where that
+would be more than `max_shape_pixels`. The pixels above `shape-image-threshold`
+are the shape. Only the first and last of each row are kept, and equal rows
+once. `shape-margin` counts from pixel center to pixel center, as both browsers
+do it, so the area is made of whole pixels. An image that is not valid gives no
+shape; without the callback the float is refused, naming the caller. The caller
+says that an image changed as it says that a style did.
+
+**Lines beside a shape** (`exclusion.c`, `float_shape.c`; CSS Shapes 1, 4.1). An
+exclusion holds its margin box and, for a shape, the contour. Floats, clearance
+and formatting context roots go by the margin box; only lines and static
+positions ask the contour (`glay__exclusions_line_room()`), over the whole height
+of the line. A line that does not fit goes down: beside a contour the room may be
+another at every position, so `glay__exclusions_line_fit()` looks for the first
+whole number of CSS px down where the piece has room over the line's height. The
+text names no step, and whole px is what both browsers take (csswg-drafts 2949
+asks for the algorithm). It does not try each: a contour that leaves too
+little room at the middle of a line does so for every position whose line holds
+that place, so one question rules out a line's height of positions. The steps
+of a layout's searches are counted and end at `max_shape_steps`.
+
+A line's height depends on its pieces, and its room on its height. A piece that
+makes the line taller than there is room for it goes to the next line, and what
+stays has the room of its own height. If the piece would then fit again, no
+height answers itself, and the line keeps the narrower room, as in both
+browsers.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or

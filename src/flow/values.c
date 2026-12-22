@@ -36,6 +36,7 @@
 #include "../core/box_table.h"
 #include "flex.h"
 #include "flow_internal.h"
+#include "shape_outside.h"
 #include "align.h"
 
 #include <string.h>
@@ -221,7 +222,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       return r;
     }
   }
-  return GLAY_OK;
+  return glay__shape_props_init(&p->shape, registry, error);
 }
 
 bool glay__is_keyword(const GMARK_CSS_Value * v, const char * word) {

@@ -570,7 +570,7 @@ static List * list_append(Build * b, List * n, unsigned level, size_t index, con
 }
 
 static bool exclusion_equal(const GLAY_Exclusion * a, const GLAY_Exclusion * b) {
-  return a->side == b->side && a->shape == b->shape && glay_unit_cmp(a->rect.offset.inline_offset, b->rect.offset.inline_offset) == 0 &&
+  return a->side == b->side && glay__shape_equal(a->shape, b->shape) && glay_unit_cmp(a->rect.offset.inline_offset, b->rect.offset.inline_offset) == 0 &&
       glay_unit_cmp(a->rect.offset.block_offset, b->rect.offset.block_offset) == 0 &&
       glay_unit_cmp(a->rect.size.inline_size, b->rect.size.inline_size) == 0 &&
       glay_unit_cmp(a->rect.size.block_size, b->rect.size.block_size) == 0;
@@ -868,14 +868,15 @@ void glay__exclusions_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLA
   }
 }
 
-void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size,
-    GLAY_ExclusionRoom * out, size_t * visits) {
+/* glay__exclusions_line_room(); true when an exclusion with a contour takes up a position of the band. */
+static bool line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size, GLAY_ExclusionRoom * out,
+    size_t * visits) {
   GLAY_Unit band = glay_unit_max_of(block_size, glay_unit_zero());
   Room r = room_all();
   bool shaped = false;
   glay__exclusions_room(space, top, block_size, out, visits);
   if (!space || !space->shaped) {
-    return;
+    return false;
   }
   for (size_t i = 0; (i = glay__exclusions_in_band(space, i, top, block_size, visits)) < space->count; i++) {
     const GLAY_Exclusion * e = glay_exclusions_at(space, i);
@@ -909,6 +910,73 @@ void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top
     out->end = r.end;
     out->same_from = out->same_to = top;
   }
+  return shaped;
+}
+
+void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top, GLAY_Unit block_size,
+    GLAY_ExclusionRoom * out, size_t * visits) {
+  (void)line_room(space, top, block_size, out, visits);
+}
+
+/* Whether the room takes `width` between the edges of the containing block, or has nothing that a line could go below. */
+static bool line_fits(const GLAY_ExclusionRoom * room, GLAY_Unit start, GLAY_Unit end, GLAY_Unit width) {
+  GLAY_Unit from = glay_unit_max_of(room->start, start), to = glay_unit_min_of(room->end, end);
+  return (glay_unit_cmp(from, start) == 0 && glay_unit_cmp(to, end) == 0) ||
+      (glay_unit_cmp(from, to) <= 0 && glay_unit_cmp(glay_unit_sub(to, from, NULL), width) >= 0);
+}
+
+bool glay__exclusions_line_fit(const GLAY_ExclusionSpace * space, GLAY_Unit top, const GLAY_LogicalRect * content,
+    GLAY_LogicalSize line, size_t most, GLAY_Unit * next, size_t * visits) {
+  GLAY_Unit one = glay_unit_from_raw(1, NULL), start = content->offset.inline_offset;
+  GLAY_Unit end = glay_unit_add(start, content->size.inline_size, NULL);
+  GLAY_Unit width = glay_unit_max_of(line.inline_size, one), size = glay_unit_max_of(line.block_size, glay_unit_zero());
+  /* Half the line's height, in whole px. */
+  int32_t half = glay_unit_to_raw(size) / (2 * GLAY_UNIT_PER_PX), jump = half;
+  GLAY_ExclusionRoom room;
+  size_t spent = 0;
+  bool wide = glay_unit_cmp(width, content->size.inline_size) > 0, shaped, ok = true;
+  /* A line of no height that is wider than the content box goes below the floats all the same, those it starts level with too. */
+  size = wide ? glay_unit_max_of(size, one) : size;
+  shaped = line_room(space, top, size, &room, &spent);
+  *next = top;
+  if (glay_unit_cmp(glay_unit_max_of(room.start, start), start) == 0 && glay_unit_cmp(glay_unit_min_of(room.end, end), end) == 0 && wide) {
+    shaped = false; /* nothing beside it, and wider than the content box: no lower place has more room */
+  }
+  else if (!shaped) {
+    *next = glay_unit_cmp(room.same_to, glay_unit_max()) < 0 ? glay_unit_add(room.same_to, one, NULL) : top;
+  }
+  while (shaped) {
+    GLAY_Unit px = glay_unit_from_px_int(1, NULL);
+    if (jump > 0) {
+      /* Of the lines that start 1 to `jump` px down, each has the band from the last one's top to the first one's bottom in it. */
+      GLAY_Unit by = glay_unit_from_px_int(jump, NULL), last = glay_unit_add(*next, by, NULL);
+      if (line_room(space, last, glay_unit_sub(glay_unit_add(size, px, NULL), by, NULL), &room, &spent) &&
+          !line_fits(&room, start, end, width)) {
+        *next = last;
+        jump = jump < half ? jump * 2 < half ? jump * 2 : half : half;
+      }
+      else {
+        jump /= 2;
+      }
+    }
+    else {
+      GLAY_Unit was = *next;
+      *next = glay_unit_add(*next, px, NULL);
+      shaped = line_room(space, *next, size, &room, &spent);
+      if (line_fits(&room, start, end, width) || glay_unit_cmp(was, *next) == 0) {
+        break;
+      }
+      jump = half ? 1 : 0;
+    }
+    if (spent > most) {
+      ok = false;
+      break;
+    }
+  }
+  if (visits) {
+    *visits += spent;
+  }
+  return ok;
 }
 
 /* What a box needs of the room beside it. Put against the inline-start side it starts at the containing block's edge or

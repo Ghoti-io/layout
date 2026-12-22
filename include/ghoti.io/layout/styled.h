@@ -577,8 +577,13 @@ typedef struct GLAY_StyledTree {
   GLAY_Result (*cell_spans)(void * user, GLAY_Node element, uint32_t * columns, uint32_t * rows, GLAY_Error * error);
   /**
    * The alpha of the `<image>` that `shape-outside` or `shape-inside` of `element` (or of its pseudo-element `pseudo`)
-   * names, drawn `width` by `height` pixels large (CSS Shapes 1, "Shapes from Image"; at least 1 each, one pixel to a CSS
-   * pixel at zoom 1). Layout chooses the size from the natural dimensions `image` gives. `*alpha` receives `height` rows of
+   * names, drawn `width` by `height` pixels large (CSS Shapes 1, "Shapes from Image"; at least 1 each). That is one pixel to a
+   * CSS px of the float's content box, whatever the device pixel ratio, or fewer where that would be more than
+   * GLAY_Limits::max_shape_pixels. The image is "sized and positioned as if it were a replaced element whose specified width
+   * and height are the same as the element's used content box size": it fills the box, its natural size and `object-fit`
+   * aside, except as an SVG image keeps its own ratio in the size it is given; one with no natural size (a gradient) is drawn
+   * at that size. A larger or smaller image is sampled and not smoothed, as both pinned browsers do it: smoothing would spread its
+   * edges into pixels that are then in the shape. An animated image is its first frame. `*alpha` receives `height` rows of
    * `width` bytes, 0 transparent and 255 opaque, `*stride` bytes from one row to the next, valid until the next call of
    * this callback or the end of the layout call. `*valid` (true on entry) false is an image that failed to load or decode,
    * or that the page may not read (the text asks for a CORS-enabled fetch): there is then no shape, as for `none`. A change

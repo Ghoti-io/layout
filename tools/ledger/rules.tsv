@@ -170,7 +170,7 @@ group	border-style	layout	3,7.T4	5	a style of none or hidden makes the used widt
 group	border-color	paint	-	5
 group	border-clip	paint	-	5
 group	border-radius	layout	3,7.F6	5	a <coord-box> offset path alone is rounded by its containing block's radius (3); shape-outside's margin-box follows the radius (7.F6); clipping and drawing are layout-paint's
-group	corner-shape	paint	-	5	layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws
+group	corner-shape	layout	7.F7	5	the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it
 group	overflow	layout	3	5
 group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
 group	overscroll-behavior	none	-	-	scrolling behavior is the caller's

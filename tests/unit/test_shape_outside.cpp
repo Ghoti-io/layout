@@ -143,9 +143,11 @@ double down(double v) {
   return std::floor(v * 64 + 1e-4) / 64;
 }
 
+// As glay__shape_room() rounds them: the ends of the area, from the margin box's left edge, are lengths, rounded down. (Every
+// width here is whole.)
 std::string pair(double left, double right) {
   char out[80];
-  std::snprintf(out, sizeof out, "%g %g", down(left), down(right));
+  std::snprintf(out, sizeof out, "%g %g", down(left), std::fabs(std::ceil(right * 64 - 1e-4) / 64)); // (no -0)
   return out;
 }
 
@@ -223,6 +225,37 @@ TEST(ShapeOutside, BandsAreOpenAndPositionsHalfOpen) {
   EXPECT_EQ(s.room(60, 60), "none");
   EXPECT_EQ(s.room(59, 59), "30 50");
   EXPECT_EQ(s.room(50, 45), "30 50"); // a band turned over is its start
+}
+
+// Of a polygon a line of no height is beside the sides it crosses, and not those that only end at it: both pinned browsers.
+TEST(ShapeOutside, ALineOfNoHeightBesideAPolygon) {
+  Shape s("shape-outside:polygon(0 20px,100px 20px,100px 60px,60px 60px,60px 80px,0 80px)");
+  EXPECT_EQ(s.room(20, 20), "none");
+  EXPECT_EQ(s.room(30, 30), "0 0");
+  EXPECT_EQ(s.room(60, 60), pair(0, 100)); // the side at 0 alone goes on past 60
+  EXPECT_EQ(s.room(70, 70), "0 40");
+  EXPECT_EQ(s.room(80, 80), "none");
+  // Any height at all takes the whole band.
+  EXPECT_EQ(s.room(60, 60.015625), "0 40");
+  EXPECT_EQ(s.room(59.984375, 60), "0 0");
+  // Grown by a margin it starts higher, by the same rule.
+  Shape m("shape-outside:polygon(0 20px,100px 20px,100px 60px,60px 60px,60px 80px,0 80px);shape-margin:10px");
+  EXPECT_EQ(m.room(10, 10), "none");
+  EXPECT_EQ(m.room(20, 20), "0 0");
+  EXPECT_EQ(m.room(60, 60), "0 0");
+  // At the top margin edge nothing is beside a line of no height.
+  EXPECT_EQ(Shape("shape-outside:circle(60px)").room(0, 0), "none");
+}
+
+// Insets of more than the box: the shape, of no size, stays where the top and left ones put it, in both pinned browsers.
+TEST(ShapeOutside, InsetsOfMoreThanTheBox) {
+  EXPECT_EQ(Shape("shape-outside:inset(0 80% 0 60%)").room(0, 100), "60 40");
+  EXPECT_EQ(Shape("shape-outside:inset(0 80% 0 60%);shape-margin:10px").room(0, 100), "50 30");
+  EXPECT_EQ(Shape("shape-outside:inset(75%)").room(0, 100), "none");
+  Shape s("shape-outside:inset(75% round 10px);shape-margin:10px"); // a disc about (75, 75)
+  EXPECT_EQ(s.room(0, 65), "none");
+  EXPECT_EQ(s.room(70, 80), "65 15");
+  EXPECT_EQ(s.room(85, 100), "none");
 }
 
 TEST(ShapeOutside, APathsCurves) {
@@ -326,18 +359,18 @@ TEST(ShapeOutside, ClippedToTheMarginBox) {
   EXPECT_EQ(s.room(100, 120), "none");
   EXPECT_EQ(s.room(100, 100), "none");
   EXPECT_EQ(s.room(-20, 0), "none");
-  // One wholly line-right of the box, and one line-left of it, leave nothing in it.
-  EXPECT_EQ(Shape("shape-outside:inset(0 -80px 0 120px)").room(0, 100), "none");
-  EXPECT_EQ(Shape("shape-outside:inset(0 120px 0 -80px)").room(0, 100), "none");
+  // One wholly line-right of the box, or line-left of it, reaches the edge on its side, as in both pinned browsers: content
+  // after a left float keeps out of the whole box beside the one, and content before a right float beside the other.
+  EXPECT_EQ(Shape("shape-outside:inset(0 -80px 0 120px)").room(0, 100), "100 0");
+  EXPECT_EQ(Shape("shape-outside:inset(0 120px 0 -80px)").room(0, 100), "0 100");
+  EXPECT_EQ(Shape("shape-outside:inset(20px -80px 20px 120px)").room(0, 20), "none");
   // But its margin may come in: 20 from the edge, 30 wide.
   EXPECT_EQ(Shape("shape-outside:inset(0 -80px 0 120px);shape-margin:30px").room(40, 60), "90 0");
   EXPECT_EQ(Shape("shape-outside:inset(0 120px 0 -80px);shape-margin:30px").room(40, 60), "0 90");
-  // A ring around the box covers it with nonzero and not with evenodd.
+  // A ring around the box covers it by either fill rule.
   const char * ring = "'M-50 -50H150V150H-50ZM-20 -20H120V120H-20Z'";
   EXPECT_EQ(Shape(std::string("shape-outside:path(") + ring + ")").room(0, 100), "0 0");
-  EXPECT_EQ(Shape(std::string("shape-outside:path(evenodd,") + ring + ")").room(0, 100), "none");
-  // Drawn the other way round, the inner square is a hole by either rule.
-  EXPECT_EQ(Shape("shape-outside:path('M-50 -50H150V150H-50ZM-20 -20V120H120V-20Z')").room(0, 100), "none");
+  EXPECT_EQ(Shape(std::string("shape-outside:path(evenodd,") + ring + ")").room(0, 100), "0 0");
   // A wedge entering from the right with its tip at (60, 50): its upper edge is x = 160 - 2y, at 80 at 40.
   EXPECT_EQ(Shape("shape-outside:polygon(60px 50px,160px 0,160px 100px)").room(0, 40), "80 0");
 }
@@ -379,7 +412,7 @@ TEST(ShapeOutside, TheReferenceBox) {
       if (c.at > 0) {
         EXPECT_EQ(v.room(0, c.at), "none");
       }
-      EXPECT_EQ(v.room(c.at, c.at), pair(c.at, c.at));
+      EXPECT_EQ(v.room(c.at, c.at), c.at > 0 ? pair(c.at, c.at) : "none"); // "below the top margin edge"
       EXPECT_EQ(v.room(120 - c.at, 120), "none");
     }
   }
@@ -625,17 +658,13 @@ struct Extent {
 
 // How far the sampled area reaches over the band, clipped to the margin box w by h (line-relative coordinates). `slack` widens the band, the
 // margin and the reach by that much: what the samples may miss.
-Extent sampled(const std::vector<std::vector<P>> & subs, double w, double h, double from, double to, double m, bool even_odd, double slack) {
+Extent sampled(const std::vector<std::vector<P>> & subs, double w, double h, double from, double to, double m, double slack) {
   Extent e;
   double a = std::max(from, 0.0) - slack, b = std::min(to, h) + slack, r = m + slack;
   double lo = 1e300, hi = -1e300;
   auto cover = [&](double x0, double x1) {
-    x0 = std::max(x0, 0.0);
-    x1 = std::min(x1, w);
-    if (x0 <= x1) {
-      lo = std::min(lo, x0);
-      hi = std::max(hi, x1);
-    }
+    lo = std::min(lo, x0);
+    hi = std::max(hi, x1);
   };
   for (const auto & sub : subs) {
     for (const P & p : sub) {
@@ -646,28 +675,9 @@ Extent sampled(const std::vector<std::vector<P>> & subs, double w, double h, dou
       }
     }
   }
-  // The inside at the box's two sides, where the outline does not cross them in the band.
-  for (int row = 0; row < 3; row++) {
-    double y = std::max(from, 0.0) + (std::min(to, h) - std::max(from, 0.0)) * (row + 0.5) / 3;
-    for (double x : {0.0, w}) {
-      long winding = 0;
-      for (const auto & sub : subs) {
-        for (size_t i = 0; i < sub.size(); i++) {
-          const P & p = sub[i];
-          const P & q = sub[(i + 1) % sub.size()];
-          if ((p.y <= y) != (q.y <= y) && p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y) > x) {
-            winding += p.y <= y ? 1 : -1;
-          }
-        }
-      }
-      if (even_odd ? winding % 2 != 0 : winding != 0) {
-        cover(x, x);
-      }
-    }
-  }
   e.any = lo <= hi;
-  e.left = lo;
-  e.right = hi;
+  e.left = std::clamp(lo, 0.0, w);
+  e.right = std::clamp(hi, 0.0, w);
   return e;
 }
 
@@ -701,8 +711,8 @@ TEST(ShapeOutside, RandomOutlinesAgainstDenseSamples) {
     }
     for (int k = 0; k < 12; k++) {
       double from = std::floor((g() % 1000) / 1000.0 * (h + 10) * 64) / 64 - 5, to = from + (1 + g() % 1600) / 64.0;
-      Extent least = sampled(o.subs, w, h, from, to, margin, even_odd, 0);
-      Extent most = sampled(o.subs, w, h, from, to, margin, even_odd, o.step + 1e-6);
+      Extent least = sampled(o.subs, w, h, from, to, margin, 0);
+      Extent most = sampled(o.subs, w, h, from, to, margin, o.step + 1e-6);
       GLAY_ShapeRoom r = s.ask(from, to);
       double left = glay_unit_to_px(r.line_left), right = w - glay_unit_to_px(r.line_right);
       SCOPED_TRACE("band " + num(from) + num(to));
@@ -715,7 +725,7 @@ TEST(ShapeOutside, RandomOutlinesAgainstDenseSamples) {
       if (least.any) {
         ASSERT_TRUE(r.any);
         ASSERT_LE(left, least.left + 1e-5);
-        ASSERT_GE(right, least.right - 1e-5);
+        ASSERT_GE(right, least.right - 1.0 / 64 - 1e-5); // (the box is a unit narrower where its width is not whole)
       }
       if (r.any) {
         ASSERT_TRUE(most.any);
@@ -779,7 +789,7 @@ TEST(ShapeOutside, RandomCornersAgainstTheirEquations) {
       ASSERT_TRUE(r.any);
       // A notch's flat side makes the reach jump within a row's distance of the band's end; elsewhere it is the rows'.
       ASSERT_LE(glay_unit_to_px(r.line_left), left + 1e-4);
-      ASSERT_LE(glay_unit_to_px(r.line_right), right + 1e-4);
+      ASSERT_LE(glay_unit_to_px(r.line_right), right + 1.0 / 64 + 1e-4);
       ASSERT_GE(glay_unit_to_px(r.line_left), left - 1.0 / 64 - 1e-4);
       ASSERT_GE(glay_unit_to_px(r.line_right), right - 1.0 / 64 - 1e-4);
     }
@@ -819,9 +829,9 @@ TEST(ShapeOutside, HugeAndDegenerateNumbers) {
   // A circle so large that its edge is a line: center 10^7 px to the left, reaching x = 50 at 50.
   EXPECT_EQ(Shape("shape-outside:circle(10000050px at -10000000px 50px)").room(0, 100), "0 50");
   // An arc of radius 10^9 through (0, 0) and (0, 100) bulges by 50^2 / (2 10^9) = 1.25 10^-6: what a double loses at that
-  // size is given away, and it is less than 1/64.
+  // size is given away, and it is less than a unit.
   Shape arc("shape-outside:path('M0 0A1e9 1e9 0 0 1 0 100Z')");
-  EXPECT_EQ(arc.room(20, 40), "0 99.9844");
+  EXPECT_EQ(arc.room(20, 40), "0 100");
   EXPECT_TRUE(Shape("shape-outside:circle(1e30px)").clamped);
 }
 
@@ -882,7 +892,7 @@ TEST(ShapeOutside, VeryLongPathsAreBounded) {
             double left = std::max(0.0, cx - half), right = std::max(0.0, 100 - cx - half);
             ASSERT_TRUE(r.any) << y;
             ASSERT_LE(glay_unit_to_px(r.line_left), left + 1e-4) << y;
-            ASSERT_LE(glay_unit_to_px(r.line_right), right + 0.0033) << y;
+            ASSERT_LE(glay_unit_to_px(r.line_right), right + 1.0 / 64 + 0.0033) << y;
             loosest = std::max(loosest, std::max(left - glay_unit_to_px(r.line_left), right - glay_unit_to_px(r.line_right)));
           }
           exhausted += r.steps >= 4096;
@@ -916,6 +926,7 @@ TEST(ShapeOutside, AnExclusionSpaceSharesTheContour) {
     ASSERT_EQ(s.result, GLAY_OK);
     GLAY_ShapeContour * other = nullptr;
     GLAY_ShapeBox b = box();
+    b.width = U(101);
     ASSERT_EQ(glay__shape_create(&a, &props(), s.style, &b, &s.clamped, &other, nullptr), GLAY_OK);
     GLAY_Exclusion e{};
     e.rect.size.inline_size = U(10);
@@ -1059,6 +1070,294 @@ TEST(ShapeOutside, RandomLinesAmongShapesMatchAPlainSearch) {
     glay_exclusions_unref(space);
   }
   EXPECT_GT(narrowed, 1000); // the population: lines a contour gave more room than the margin box
+}
+
+// Where a line goes that does not fit, among random shapes: the plainest search in whole px finds the same place.
+TEST(ShapeOutside, WhereALineFitsMatchesAPlainSearch) {
+  std::vector<std::unique_ptr<Shape>> shapes;
+  for (const char * css : {"polygon(0 0,100px 100px,0 100px)", "circle(40px at 30px 50px)", "polygon(0 0,100px 0,20px 50px,100px 100px,0 100px)",
+           "inset(20px 0 30.4px 0)", "polygon(100px 0,100px 100px,0 100px)", "path('M0 0H90V3H5V40H70V44H5V90H0Z')"}) {
+    shapes.push_back(std::make_unique<Shape>(std::string("shape-outside:") + css));
+    ASSERT_EQ(shapes.back()->result, GLAY_OK);
+  }
+  std::mt19937 g(23);
+  auto in = [&g](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(g); };
+  int moved = 0, stepped = 0, stayed = 0, gave_up = 0;
+  for (int round = 0; round < 1500; round++) {
+    GLAY_ExclusionSpace * space = nullptr;
+    int n = in(1, 6);
+    for (int k = 0; k < n; k++) {
+      GLAY_Exclusion e{};
+      bool start = in(0, 1) != 0;
+      int which = in(-1, static_cast<int>(shapes.size()) - 1);
+      e.side = start ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
+      e.rect.offset.inline_offset = U(start ? in(0, 80) : in(120, 200));
+      e.rect.offset.block_offset = U(in(0, 800) / 4.0);
+      e.rect.size.inline_size = U(100);
+      e.rect.size.block_size = U(100);
+      e.shape = which < 0 ? nullptr : shapes[static_cast<size_t>(which)]->contour;
+      GLAY_ExclusionSpace * next = nullptr;
+      ASSERT_EQ(glay__exclusions_add(nullptr, space, &e, &next, nullptr), GLAY_OK);
+      glay_exclusions_unref(space);
+      space = next;
+    }
+    for (int q = 0; q < 8; q++) {
+      GLAY_LogicalRect content{};
+      GLAY_LogicalSize line;
+      const int64_t size = in(0, 3) ? in(0, 45 * 64) : in(0, 3), width = in(0, 330) * 64;
+      GLAY_Unit top = U(in(0, 1200) / 4.0), next, want = top;
+      content.size.inline_size = U(300);
+      line.block_size = glay_unit_from_raw(size, nullptr);
+      line.inline_size = glay_unit_from_raw(width, nullptr);
+      // Whether a contour is in the band shows in the answer being known at the top alone.
+      auto room = [&](GLAY_Unit at, bool & shaped) {
+        GLAY_ExclusionRoom r;
+        // (One of no height that is too wide for the content box is below the floats it starts level with.)
+        glay__exclusions_line_room(space, at, glay_unit_from_raw(size == 0 && width > px(300) ? 1 : size, nullptr), &r, nullptr);
+        shaped = glay_unit_cmp(r.same_from, at) == 0 && glay_unit_cmp(r.same_to, at) == 0;
+        return r;
+      };
+      auto wide = [&](const GLAY_ExclusionRoom & r) {
+        return std::min<int64_t>(glay_unit_to_raw(r.end), px(300)) - std::max<int64_t>(glay_unit_to_raw(r.start), 0);
+      };
+      bool shaped;
+      GLAY_ExclusionRoom r = room(top, shaped);
+      if (wide(r) == px(300) && width > px(300)) {
+        stayed++;
+      }
+      else if (!shaped) {
+        want = glay_unit_cmp(r.same_to, glay_unit_max()) < 0 ? glay_unit_from_raw(glay_unit_to_raw(r.same_to) + 1, nullptr) : top;
+      }
+      else {
+        do {
+          want = glay_unit_from_raw(glay_unit_to_raw(want) + 64, nullptr);
+          r = room(want, shaped);
+          stepped++;
+        } while (shaped && wide(r) < std::clamp<int64_t>(width, 1, px(300)));
+      }
+      size_t visits = 0;
+      ASSERT_TRUE(glay__exclusions_line_fit(space, top, &content, line, 1000000, &next, &visits));
+      ASSERT_EQ(glay_unit_to_raw(next), glay_unit_to_raw(want)) << "round " << round << ", from " << glay_unit_to_px(top) << " " << width / 64 << " by "
+                                                                << static_cast<double>(size) / 64;
+      moved += glay_unit_cmp(next, top) > 0;
+      // Out of steps, it says so, no further than the place.
+      if (!glay__exclusions_line_fit(space, top, &content, line, 0, &next, nullptr)) {
+        gave_up++;
+        ASSERT_LE(glay_unit_to_raw(next), glay_unit_to_raw(want));
+      }
+      else {
+        ASSERT_EQ(glay_unit_to_raw(next), glay_unit_to_raw(want));
+      }
+    }
+    glay_exclusions_unref(space);
+  }
+  EXPECT_GT(moved, 3000);
+  EXPECT_GT(stepped, 50000);
+  EXPECT_GT(stayed, 20);
+  EXPECT_GT(gave_up, 1000);
+}
+
+// Down a wedge a hundred thousand px tall, the steps are in proportion to the lines that would fit above, not to the px.
+TEST(ShapeOutside, ALineGoesDownATallShapeInFewSteps) {
+  size_t steps[2] = {0, 0};
+  for (int k = 0; k < 2; k++) {
+    double tall = k ? 100000 : 50000;
+    Shape s("shape-outside:polygon(0 0,100px 0,0 100%)", box(100, tall));
+    GLAY_Exclusion e{};
+    e.rect.size.inline_size = U(100);
+    e.rect.size.block_size = U(tall);
+    e.shape = s.contour;
+    GLAY_ExclusionSpace * space = nullptr;
+    ASSERT_EQ(glay_exclusions_create(nullptr, &e, 1, &space, nullptr), GLAY_OK);
+    GLAY_LogicalRect content{};
+    GLAY_LogicalSize line{U(250), U(20)};
+    GLAY_Unit next;
+    content.size.inline_size = U(300);
+    ASSERT_TRUE(glay__exclusions_line_fit(space, U(0), &content, line, 1000000, &next, &steps[k]));
+    // Half as wide half way down, and less than a unit wider in the whole px before that, which is no wider rounded.
+    EXPECT_EQ(glay_unit_to_px(next), tall / 2 - std::floor(tall / 6400));
+    glay_exclusions_unref(space);
+  }
+  EXPECT_LT(steps[1], 60000u); // 5,000 half lines of a few looks each
+  EXPECT_LT(steps[1], 2 * steps[0] + 200);
+}
+
+namespace {
+
+// The contour of a box whose image has this alpha.
+GLAY_ShapeContour * image_shape(const Shape & s, const GLAY_ShapeBox & b, const std::vector<uint8_t> & alpha, uint32_t w, uint32_t h,
+    const GLAY_Allocator * a = glay_allocator_default(), GLAY_Result expect = GLAY_OK) {
+  GLAY_ShapeContour * out = nullptr;
+  bool clamped = false;
+  GLAY_Error error{};
+  EXPECT_EQ(glay__shape_create_image(a, &props(), s.style, &b, alpha.data(), w, h, w, &clamped, &out, &error), expect);
+  return out;
+}
+
+} // namespace
+
+// Random images: every pixel above the threshold grows by whole px to those whose centers are within the margin, and the
+// room is up to the furthest one in a row of the band.
+TEST(ShapeOutside, RandomImagesMatchAPlainCount) {
+  static const GMARK_CSS_Writing_Mode modes[] = {GMARK_CSS_WRITING_MODE_HORIZONTAL_TB, GMARK_CSS_WRITING_MODE_VERTICAL_RL,
+      GMARK_CSS_WRITING_MODE_VERTICAL_LR, GMARK_CSS_WRITING_MODE_SIDEWAYS_LR};
+  std::mt19937 g(31);
+  auto in = [&g](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(g); };
+  int held = 0, none = 0, inner = 0;
+  for (int round = 0; round < 400; round++) {
+    int mode = round % 4, W = in(1, 40), H = in(1, 40), threshold = in(0, 4);
+    double margin = in(0, 1) ? 0 : in(0, 60) / 4.0;
+    GLAY_ShapeBox b = box(W, H, modes[mode]);
+    int side[4]; // top, right, bottom, left
+    for (int k = 0; k < 4; k++) {
+      side[k] = in(-6, 12);
+      b.margin[k] = U(side[k]);
+    }
+    std::vector<uint8_t> alpha(static_cast<size_t>(W * H));
+    int some = in(1, 60);
+    for (uint8_t & v : alpha) {
+      v = in(0, some) ? static_cast<uint8_t>(in(0, 1) ? 0 : 60) : static_cast<uint8_t>(in(100, 255));
+    }
+    char css[120];
+    std::snprintf(css, sizeof css, "shape-outside:url(a.png);shape-image-threshold:%g;shape-margin:%gpx", threshold / 4.0, margin);
+    Shape s(css, b, false);
+    GLAY_ShapeContour * c = image_shape(s, b, alpha, static_cast<uint32_t>(W), static_cast<uint32_t>(H));
+    ASSERT_NE(c, nullptr);
+    const double mw = W + side[1] + side[3], mh = H + side[0] + side[2];
+    const double w = mode == 0 ? mw : mh, h = mode == 0 ? mh : mw;
+    for (int q = 0; q < 12; q++) {
+      double from = in(-8, static_cast<int>(4 * std::max(h, 0.0)) + 8) / 4.0, to = from + in(0, 40) / 4.0;
+      double lo = 1e9, hi = -1e9;
+      bool point = to == from;
+      double a = std::max(from, 0.0), z = std::min(to, h);
+      if (w >= 0 && h > 0 && (point ? from > 0 && from < h : a < z)) {
+        for (int y = 0; y < H; y++) {
+          for (int x = 0; x < W; x++) {
+            if (!(alpha[static_cast<size_t>(y * W + x)] / 255.0 > threshold / 4.0)) {
+              continue;
+            }
+            // The pixel in the margin box's physical coordinates, then along the line and down the block.
+            double x0 = x + side[3], y0 = y + side[0];
+            double l = mode == 0 ? x0 : mode == 3 ? mh - y0 - 1 : y0, t = mode == 0 ? y0 : mode == 1 ? mw - x0 - 1 : x0;
+            for (int d = -16; d <= 16; d++) { // rows away
+              bool hit = point ? t + d <= from && t + d + 1 > from : t + d < z && t + d + 1 > a;
+              if (hit && std::abs(d) <= margin) {
+                double by = std::floor(std::sqrt(margin * margin - d * d) + 1e-9);
+                lo = std::min(lo, l - by);
+                hi = std::max(hi, l + 1 + by);
+              }
+            }
+          }
+        }
+      }
+      GLAY_ShapeRoom r = glay__shape_room(c, U(from), U(to));
+      SCOPED_TRACE(std::string(css) + " mode " + std::to_string(mode) + " band " + num(from) + num(to));
+      ASSERT_EQ(r.any, lo <= hi);
+      if (r.any) {
+        held++;
+        inner += lo > 0 && hi < w;
+        ASSERT_EQ(glay_unit_to_px(r.line_left), std::clamp(lo, 0.0, w));
+        ASSERT_EQ(glay_unit_to_px(r.line_right), w - std::clamp(hi, 0.0, w));
+      }
+      else {
+        none++;
+      }
+    }
+    glay__shape_unref(c);
+  }
+  EXPECT_GT(held, 1500);
+  EXPECT_GT(inner, 300);
+  EXPECT_GT(none, 500);
+}
+
+TEST(ShapeOutside, AnImagesThresholdSizeAndRows) {
+  Shape s("shape-outside:url(a.png)", box(), false), half("shape-outside:url(a.png);shape-image-threshold:0.5", box(), false);
+  // One pixel for 25 px each way; alpha 127/255 is below a half, 128/255 above it.
+  std::vector<uint8_t> four = {0, 1, 0, 0, 127, 128, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255};
+  GLAY_ShapeContour * c = image_shape(s, box(), four, 4, 4);
+  auto room = [](GLAY_ShapeContour * k, double from, double to) {
+    GLAY_ShapeRoom r = glay__shape_room(k, U(from), U(to));
+    return r.any ? std::to_string(static_cast<int>(glay_unit_to_px(r.line_left))) + " " + std::to_string(static_cast<int>(glay_unit_to_px(r.line_right))) : "none";
+  };
+  EXPECT_EQ(room(c, 0, 25), "25 50");
+  EXPECT_EQ(room(c, 25, 50), "0 50");
+  EXPECT_EQ(room(c, 50, 75), "none");
+  EXPECT_EQ(room(c, 70, 76), "50 0");
+  GLAY_ShapeContour * d = image_shape(half, box(), four, 4, 4);
+  EXPECT_EQ(room(d, 0, 25), "none");
+  EXPECT_EQ(room(d, 25, 50), "25 50");
+  // The same picture twice is the same area; another threshold or pixel is not, unless no row's ends move.
+  GLAY_ShapeContour * again = image_shape(s, box(), four, 4, 4);
+  EXPECT_TRUE(glay__shape_equal(c, again));
+  EXPECT_FALSE(glay__shape_equal(c, d));
+  EXPECT_FALSE(glay__shape_equal(c, nullptr));
+  glay__shape_unref(again);
+  four[14] = 0;
+  again = image_shape(s, box(), four, 4, 4);
+  EXPECT_FALSE(glay__shape_equal(c, again));
+  for (GLAY_ShapeContour * k : {c, d, again}) glay__shape_unref(k);
+  // How large to draw it: the content box to the px, at least one, and under the limit in proportion.
+  GLAY_ShapeBox b = box(80.5, 40.25);
+  uint32_t w = 0, h = 0;
+  ASSERT_TRUE(glay__shape_image_size(&b, 1 << 24, &w, &h));
+  EXPECT_EQ(w, 81u);
+  EXPECT_EQ(h, 40u);
+  b = box(1000000, 250000);
+  ASSERT_TRUE(glay__shape_image_size(&b, 1000000, &w, &h));
+  EXPECT_EQ(w, 2000u);
+  EXPECT_EQ(h, 500u);
+  b = box(1000000, 0.25);
+  ASSERT_TRUE(glay__shape_image_size(&b, 1000, &w, &h));
+  EXPECT_EQ(w, 1000u);
+  EXPECT_EQ(h, 1u);
+  all(b.padding, 1);
+  EXPECT_FALSE(glay__shape_image_size(&b, 1000, &w, &h)); // nothing is left for the content
+}
+
+// A noise of a thousand rows with a wide margin: the search is bounded, and what it gives up it gives up safely.
+TEST(ShapeOutside, AHostileImageIsBounded) {
+  const uint32_t W = 64, H = 20000;
+  Shape s("shape-outside:url(a.png);shape-margin:3000px", box(W, H), false), tight("shape-outside:url(a.png)", box(W, H), false);
+  std::vector<uint8_t> alpha(static_cast<size_t>(W) * H);
+  std::mt19937 g(5);
+  for (uint32_t y = 0; y < H; y++) {
+    alpha[y * W + g() % W] = 255;
+  }
+  for (const Shape * k : {&s, &tight}) {
+    GLAY_ShapeContour * c = image_shape(*k, box(W, H), alpha, W, H);
+    EXPECT_LE(glay__shape_pieces(c), 2u * H);
+    size_t worst = 0;
+    for (int y = 0; y < 19000; y += 97) {
+      GLAY_ShapeRoom r = glay__shape_room(c, U(y), U(y + 1 + y % 900));
+      ASSERT_TRUE(r.any);
+      worst = std::max(worst, r.steps);
+    }
+    EXPECT_LE(worst, 2u * 4096u);
+    glay__shape_unref(c);
+  }
+}
+
+TEST(ShapeOutside, EveryAllocationOfAnImageCanFail) {
+  Shape s("shape-outside:url(a.png);shape-margin:2px", box(), false);
+  std::vector<uint8_t> alpha = {255, 0, 0, 255};
+  int failed = 0;
+  for (long at = 0;; at++) {
+    Budget budget;
+    budget.fail_at = at;
+    GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+    GLAY_ShapeContour * out = nullptr;
+    bool clamped = false;
+    GLAY_ShapeBox b = box();
+    GLAY_Result r = glay__shape_create_image(&a, &props(), s.style, &b, alpha.data(), 2, 2, 2, &clamped, &out, nullptr);
+    glay__shape_unref(out);
+    ASSERT_EQ(budget.live, 0) << at;
+    if (r == GLAY_OK && budget.count <= at) {
+      break;
+    }
+    ASSERT_TRUE(r == GLAY_ERR_OOM || r == GLAY_OK) << at; // giving memory back may fail without harm
+    failed += r == GLAY_ERR_OOM;
+  }
+  EXPECT_GE(failed, 6);
 }
 
 TEST(ShapeOutside, EveryAllocationCanFail) {

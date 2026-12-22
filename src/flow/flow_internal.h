@@ -49,8 +49,15 @@
 #include <stdbool.h>
 #include <string.h>
 
+/** The properties a float's shape is read from (shape_outside.h). */
+typedef struct GLAY_ShapeProps {
+  GMARK_CSS_Property_Id shape_outside, shape_margin, shape_image_threshold;
+  GMARK_CSS_Property_Id border_radius[4], corner_shape[4]; ///< By corner: top-left, top-right, bottom-right, bottom-left.
+} GLAY_ShapeProps;
+
 /** The properties the flow code reads, looked up once in the context's registry. Sides are physical, by ::GMARK_CSS_Side. */
 typedef struct GLAY_FlowProps {
+  GLAY_ShapeProps shape;
   GMARK_CSS_Property_Id display;
   GMARK_CSS_Property_Id math_style, math_shift;
   GMARK_CSS_Property_Id content;

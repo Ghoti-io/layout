@@ -165,6 +165,32 @@ void glay__inline_floats_free(LineFloats * f) {
   memset(f, 0, sizeof *f);
 }
 
+/* What a place a line is tried in counts for in `max_shape_steps`, beyond the search for it: the line is broken there again. */
+#define LOWER_COST 64
+
+GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double * next_top) {
+  GLAY_LogicalSize line = {glay_unit_zero(), glay_unit_zero()};
+  GLAY_Unit from = in_context(f, top), next;
+  size_t steps = 0;
+  bool found;
+  if (!glay_unit_from_measure(height, &line.block_size, f->clamped) || !glay_unit_from_measure(width, &line.inline_size, f->clamped)) {
+    *f->clamped = true;
+  }
+  f->io->reads = true;
+  found = glay__exclusions_line_fit(f->space, from, &f->io->content, line,
+      (size_t)(f->io->shape_steps < f->io->limits->max_shape_steps ? f->io->limits->max_shape_steps - f->io->shape_steps : 0), &next, &steps);
+  f->io->steps += steps;
+  f->io->shape_steps += steps + LOWER_COST;
+  if (!found) {
+    f->failed = glay__inline_fail(f->error, GLAY_ERR_LIMIT, "Finding where a line fits beside a float's shape took too much work", "max_shape_steps");
+    return GLAYINLINE_ERR_LIMIT;
+  }
+  if (glay_unit_cmp(next, from) > 0) {
+    *next_top = in_flow(f, next);
+  }
+  return GLAYINLINE_OK;
+}
+
 void glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below) {
   GLAY_Unit from = f->io->content.offset.inline_offset, to = content_end(f), size = glay_unit_zero();
   GLAY_ExclusionRoom room;
@@ -219,6 +245,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   p.inline_end = content_end(f);
   p.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, f->flow), &fl->margins, f->clamped);
   glay__float_position(f->space, &p, &put, &f->io->steps, f->clamped);
+  put.shape = fl->shape;
   if (beside) {
     /* "If there is not enough horizontal room for the float, it is shifted downward until either it fits or there are no more
        floats present" (§9.5): beside what is on the line before it, or below the line. */

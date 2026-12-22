@@ -880,12 +880,12 @@ static GLAY_Result inset_shape(
   }
   /* "A pair of insets in either dimension that add up to more than the used dimension ... use the corner-overlap rules
      to proportionally reduce the inset effect to 100%." */
-  if (d[0] + d[2] > at->rb.h && d[0] + d[2] > 0) {
+  if (!at->insets_kept && d[0] + d[2] > at->rb.h && d[0] + d[2] > 0) {
     double f = at->rb.h / (d[0] + d[2]);
     d[0] *= f;
     d[2] *= f;
   }
-  if (d[1] + d[3] > at->rb.w && d[1] + d[3] > 0) {
+  if (!at->insets_kept && d[1] + d[3] > at->rb.w && d[1] + d[3] > 0) {
     double f = at->rb.w / (d[1] + d[3]);
     d[1] *= f;
     d[3] *= f;
@@ -894,6 +894,10 @@ static GLAY_Result inset_shape(
   right = at->rb.x + at->rb.w - d[1];
   bottom = at->rb.y + at->rb.h - d[2];
   left = at->rb.x + d[3];
+  if (at->insets_kept) {
+    right = glay__outline_greater(right, left);
+    bottom = glay__outline_greater(bottom, top);
+  }
   if ((r = corner_radii(at, (const GMARK_CSS_Value * const(*)[4])rad, nr, right - left, bottom - top, radii, error)) !=
       GLAY_OK) {
     return r;

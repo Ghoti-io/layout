@@ -6,12 +6,12 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 276 |
+| layout | 284 |
 | inline (layout-inline's) | 71 |
-| paint (layout-paint's) | 163 |
+| paint (layout-paint's) | 155 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 275 |
+| implemented | 286 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -315,14 +315,14 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `corner-block-start-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-bottom` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-bottom-left` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-bottom-left-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-bottom-left-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-bottom-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-bottom-right-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-bottom-right-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-bottom-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-end-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-end-end-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-end-end-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-end-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-end-start-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-end-start-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-inline-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-inline-end-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-inline-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -333,14 +333,14 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `corner-right-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `corner-start-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-start-end-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-start-end-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-start-start` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-start-start-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-start-start-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-top` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-top-left` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-top-left-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-top-left-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-top-right` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
-| `corner-top-right-shape` | css-borders | paint | - | 5 |  |  | layout places nothing by a corner shape: it changes the curve a corner is drawn with and the shape clipped to, which layout-paint draws |
+| `corner-top-right-shape` | css-borders | layout | 7.F7 | 5 | implemented (not-a-length, not-a-length) |  | the corners of a <shape-box> in shape-outside have the curve of the box's own (7.F7); no box is placed by it otherwise, and layout-paint draws and clips to it |
 | `corner-top-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `counter-increment` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
 | `counter-reset` | css-lists | layout | 3 | - | implemented (not-a-length, not-a-length) |  | list markers and counters |
@@ -705,10 +705,10 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `scrollbar-color` | css-scrollbars | paint | - | 5 |  | yes |  |
 | `scrollbar-gutter` | css-overflow | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | the thickness comes from the caller's environment |
 | `scrollbar-width` | css-scrollbars | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  | none and thin change the scrollbar's thickness, which the caller's environment gives |
-| `shape-image-threshold` | css-shapes | layout | 7.F7 | - | refused |  |  |
+| `shape-image-threshold` | css-shapes | layout | 7.F7 | - | implemented (not-a-length, not-a-length) |  |  |
 | `shape-inside` | css-shapes-2 | layout | 7.Z8 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
-| `shape-margin` | css-shapes | layout | 7.F7 | - | refused | yes |  |
-| `shape-outside` | css-shapes | layout | 7.F7 | - | refused | yes | also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b) |
+| `shape-margin` | css-shapes | layout | 7.F7 | - | implemented (saturate, zero) | yes |  |
+| `shape-outside` | css-shapes | layout | 7.F7 | - | implemented (saturate, zero) | yes | also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b) |
 | `shape-padding` | css-shapes-2 | layout | 7.Z8 | - | refused | yes | shape-inside and shape-padding, with shape-outside; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `shape-rendering` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `size` | css-sizing-4 | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

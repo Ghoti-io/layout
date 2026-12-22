@@ -38,6 +38,7 @@
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
 #include "paragraph_internal.h"
+#include "shape_outside.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -189,6 +190,15 @@ static double letter_wrap_adjust(const GLAY_InlineEnv * env, const GMARK_CSS_Com
   return glay_unit_to_px(u);
 }
 
+/* `shape-outside` where the letter's wrap reads it: refused for an image whose alpha nothing gives. */
+static Verdict read_letter_shape(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_InitialLetterWrap wrap) {
+  if ((wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL || wrap == GLAYINLINE_INITIAL_LETTER_WRAP_FIRST) &&
+      glay__shape_kind(&env->flow->shape, s) == GLAY_SHAPE_IMAGE && !glay_styled_tree_has(env->tree, GLAY_STYLED_CB_IMAGE_ALPHA)) {
+    return (Verdict){"shape-outside: an image, with no image_alpha callback in the styled tree", "-", NULL, NULL};
+  }
+  return glay__inline_ok_verdict();
+}
+
 bool glay__inline_initial_taken(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s) {
   Initial in;
   GLAYINLINE_InitialLetterAlign align;
@@ -217,7 +227,10 @@ GLAY_Result glay__inline_check_initial_letter(GLAY_InlineEnv * env, const GMARK_
   if ((r = glay__inline_deliver(read_letter_align(env, style, &align, &border_box), refuse, user, error)) != GLAY_OK) {
     return r;
   }
-  return glay__inline_deliver(read_letter_wrap(env, style, &wrap), refuse, user, error);
+  if ((r = glay__inline_deliver(read_letter_wrap(env, style, &wrap), refuse, user, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__inline_deliver(read_letter_shape(env, style, wrap), refuse, user, error);
 }
 
 /* The direction of the first strong character of `t`, what an isolate holds passed over (UAX #9, P2): 1 right to left,
@@ -399,6 +412,18 @@ static GLAYINLINE_Layout letter_line(const Letter * L) {
 GLAYINLINE_Result glay__inline_letter_exclusion(const Letter * L, double top, double height, bool first_line, double * width,
     GLAYINLINE_Error * ie) {
   double full;
+  if (L->shape && (L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL || (first_line && !L->wrap.followed_by_space))) {
+    GLAY_Unit from = glay_unit_zero(), size = glay_unit_zero();
+    GLAY_ExclusionRoom room;
+    (void)glay_unit_from_measure(top, &from, NULL);
+    (void)glay_unit_from_measure(height, &size, NULL);
+    glay__exclusions_line_room(L->shape, from, size, &room, NULL);
+    *width = L->shape_right ? -glay_unit_to_px(room.end) : glay_unit_to_px(room.start);
+    if (glay_unit_cmp(L->shape_right ? room.end : room.start, L->shape_right ? glay_unit_max() : glay_unit_min()) == 0 || !(*width > 0)) {
+      *width = 0; /* (the shape is not in the band, or not past the line's start) */
+    }
+    return GLAYINLINE_OK;
+  }
   if (!L->atomic) {
     GLAYINLINE_Layout v = letter_line(L);
     return glayinline_initial_letter_exclusion(&v, &L->wrap, top, height, first_line, width, ie);
@@ -411,6 +436,31 @@ GLAYINLINE_Result glay__inline_letter_exclusion(const Letter * L, double top, do
     full = ceil(full / L->wrap.grid - 1e-9) * L->wrap.grid;
   }
   *width = full > 0 ? full : 0;
+  return GLAYINLINE_OK;
+}
+
+bool glay__inline_letter_varies(const Letter * L) {
+  return L->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL && (!L->atomic || L->shape);
+}
+
+GLAYINLINE_Result glay__inline_letter_lower(const Letter * L, double top, double height, double width, double room, double * next_top) {
+  GLAY_LogicalSize line = {glay_unit_zero(), glay_unit_zero()};
+  GLAY_LogicalRect content;
+  GLAY_Unit from = glay_unit_zero(), next;
+  bool clamped = false;
+  size_t steps = 0;
+  memset(&content, 0, sizeof content);
+  (void)glay_unit_from_measure(top, &from, &clamped);
+  (void)glay_unit_from_measure(height, &line.block_size, &clamped);
+  (void)glay_unit_from_measure(width, &line.inline_size, &clamped);
+  (void)glay_unit_from_measure(room, &content.size.inline_size, &clamped);
+  if (L->shape_right) {
+    content.offset.inline_offset = glay_unit_neg(content.size.inline_size);
+  }
+  if (!glay__exclusions_line_fit(L->shape, from, &content, line, (size_t)(L->shape_steps < SIZE_MAX ? L->shape_steps : SIZE_MAX), &next, &steps)) {
+    return GLAYINLINE_ERR_LIMIT;
+  }
+  *next_top = glay_unit_cmp(next, from) > 0 ? glay_unit_to_px(next) : top;
   return GLAYINLINE_OK;
 }
 
@@ -758,6 +808,75 @@ failed:
   return r;
 }
 
+/* Whether the letter's line is right to left. */
+static bool line_rtl(const Build * b, const GMARK_CSS_Computed_Style * cs) {
+  if (glay__inline_bidi_kind(b->env, cs) == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
+    /* CSS Text 3, 7.3: under `plaintext` a line's start side is its bidi paragraph's, which its first strong character
+       decides (UAX #9, P2 and P3): the block's text's, in which the letter is one neutral object. */
+    int strong = first_strong(b->text, b->length);
+    if (strong >= 0) {
+      return strong == 1;
+    }
+  }
+  return gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL;
+}
+
+/* The side its line starts at. */
+static void letter_start(const Build * b, Letter * L, const GMARK_CSS_Computed_Style * cs) {
+  L->shape_right = line_rtl(b, cs);
+  L->kern_far = glay__inline_far_start(b->flow) != (L->shape_right != (gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL));
+}
+
+/* What `shape-outside` and `shape-margin` make of the letter's outline, under a wrap that reads it (CSS Inline 3, 7.7: "If the
+   value of shape-outside is not none, shape-outside is used instead of the glyph outline. In both cases, shape-margin is applied
+   to expand the outline, and the resulting outline is clipped by the initial letter's margin edges"). Its margin box is `outer`
+   along the line, from L->top to L->bottom; its edges are `of`, or an atomic letter's (`of` NULL) its atom's. While the block is measured the letter takes its whole margin box, as a float with a
+   shape does. */
+static GLAY_Result letter_shape(const Build * b, Letter * L, const GMARK_CSS_Computed_Style * s, const GLAY_Box * box, const GLAY_ShapeBox * of,
+    const GLAY_InlineAtom * at, GLAY_Unit outer, bool * clamped, GLAY_Error * error) {
+  const GLAY_InlineEnv * env = b->env;
+  GLAY_Edges margins = {glay_unit_zero(), glay_unit_zero(), glay_unit_zero(), glay_unit_zero()};
+  GLAY_FloatShapeAsk ask = {b->a, env->flow, env->tree, env->max_shape_pixels, box, s, NULL, &margins, b->flow, b->content_inline};
+  GLAY_Exclusion x;
+  GLAY_Unit bottom;
+  bool lacks = false;
+  GLAY_Result r;
+  memset(&x, 0, sizeof x);
+  if (L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_ALL && L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_FIRST) {
+    return GLAY_OK;
+  }
+  if ((r = glay__shape_margin(&env->flow->shape, s, b->content_inline, &L->wrap.shape_margin, clamped, error)) != GLAY_OK || b->pass != 0) {
+    return r;
+  }
+  if (at) {
+    ask.fragment = at->fragment;
+    margins.inline_start = at->margin_inline_start;
+    margins.inline_end = at->margin_inline_end;
+    margins.block_start = at->margin_block_start;
+    margins.block_end = at->margin_block_end;
+  }
+  r = at ? glay__float_shape(&ask, &x.shape, &lacks, clamped, error) : glay__box_shape(&ask, of, &x.shape, &lacks, clamped, error);
+  if (r != GLAY_OK || !x.shape) {
+    return r; /* (`lacks`: refused when the boxes were made, read_letter_shape()) */
+  }
+  x.side = L->shape_right ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
+  x.rect.size.inline_size = outer;
+  if (!glay_unit_from_measure(L->shape_right ? L->kern : -L->kern, &x.rect.offset.inline_offset, clamped) ||
+      !glay_unit_from_measure(L->top, &x.rect.offset.block_offset, clamped) || !glay_unit_from_measure(L->bottom, &bottom, clamped)) {
+    r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter as not a number", "layout-inline");
+  }
+  else {
+    if (L->shape_right) {
+      x.rect.offset.inline_offset = glay_unit_sub(x.rect.offset.inline_offset, x.rect.size.inline_size, clamped);
+    }
+    x.rect.size.block_size = glay_unit_sub(bottom, x.rect.offset.block_offset, clamped);
+    L->shape_steps = env->max_shape_steps;
+    r = glay__exclusions_add(b->a, NULL, &x, &L->shape, error);
+  }
+  glay__shape_unref(x.shape); /* (the space has its own) */
+  return r;
+}
+
 GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, const GLAYINLINE_TextStyle * body, bool * clamped,
     GLAY_Error * error) {
   Build * b = &p->b;
@@ -787,15 +906,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   }
   read_letter_align(env, e->style, &align, &border_box);
   read_letter_wrap(env, e->style, &wrap);
-  L->kern_far = glay__inline_far_start(b->flow);
-  if (glay__inline_bidi_kind(env, cs) == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
-    /* CSS Text 3, 7.3: under `plaintext` a line's start side is its bidi paragraph's, which its first strong character
-       decides (UAX #9, P2 and P3): the block's text's, in which the letter is one neutral object. */
-    int strong = first_strong(b->text, b->length);
-    if (strong >= 0) {
-      L->kern_far = glay__inline_far_start(b->flow) != ((strong == 1) != (gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL));
-    }
-  }
+  letter_start(b, L, cs);
   if ((r = letter_frame(env, b->root_box, cs, body, e->style, b->root_size, &fr, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -988,14 +1099,31 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
      explicitly": whether the first typographic character unit after the letter is a space separator, where both
      behave as `none` (layout-inline's exclusion reads it for both). */
   L->wrap.followed_by_space = letter_followed_by_space(b, e->first);
+  {
+    /* (Without its start edges on a line that is not the first of its own.) */
+    GLAY_Unit none = glay_unit_zero(), inline_size, block_size;
+    GLAY_ShapeBox of;
+    memset(&of, 0, sizeof of);
+    of.flow = *b->flow;
+    of.margin_basis = b->content_inline;
+    if (!glay_unit_from_measure(L->box_width, &inline_size, clamped) || !glay_unit_from_measure(L->box_height, &block_size, clamped)) {
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter as not a number", "layout-inline");
+    }
+    of.width = glay__inline_vertical_flow(b->flow) ? block_size : inline_size;
+    of.height = glay__inline_vertical_flow(b->flow) ? inline_size : block_size;
+    glay__physical_edges(b->flow, L->start_on ? ms.value : none, me.value, bs.value, be.value, of.margin);
+    glay__physical_edges(b->flow, L->start_on ? pad.inline_start : none, pad.inline_end, pad.block_start, pad.block_end, of.padding);
+    glay__physical_edges(b->flow, L->start_on ? bor.inline_start : none, bor.inline_end, bor.block_start, bor.block_end, of.border);
+    if ((r = letter_shape(b, L, e->style, e->box, &of, NULL,
+             glay_unit_add(glay_unit_add(L->start_on ? ms.value : none, me.value, clamped), inline_size, clamped), clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if ((r = letter_grid(b, e->style, L, clamped, error)) != GLAY_OK) {
     return r;
   }
-  {
-    GLAYINLINE_Layout v = letter_line(L);
-    if ((lr = glayinline_initial_letter_exclusion(&v, &L->wrap, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
-      return glay__inline_to_glay(lr, &ie, error);
-    }
+  if ((lr = glay__inline_letter_exclusion(L, 0, pitch, true, &w, &ie)) != GLAYINLINE_OK) {
+    return glay__inline_to_glay(lr, &ie, error);
   }
   L->advance = w;
   return GLAY_OK;
@@ -1074,6 +1202,14 @@ GLAY_Result glay__inline_atomic_letter_make(Para * p, const GMARK_CSS_Computed_S
   L->wrap.margin_end = me;
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, s, width, clamped) : 0;
   L->wrap.followed_by_space = letter_followed_by_space(b, L->span);
+  letter_start(b, L, cs);
+  if (b->pass == 0 &&
+      (r = letter_shape(b, L, s, at->box, NULL, at,
+           glay_unit_add(glay_unit_add(at->margin_inline_start, at->margin_inline_end, clamped),
+               glay_fragment_size_in(at->fragment, b->flow).inline_size, clamped),
+           clamped, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = letter_grid(b, s, L, clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -1122,6 +1258,14 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
   return glay__inline_move_relative(&lp->b, b->elems[L->elem].box, fb, error);
 }
 
+/* How far past its object's edge its margin box begins, where the line starts at the far side of the axis: the object is only as
+   wide as the first line keeps clear of the letter, which is at the line's start (under `grid`, letter_justify()). */
+static double letter_past(const Letter * L) {
+  return L->kern_far && L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_GRID
+             ? L->advance - (L->wrap.margin_start + L->text_width + L->wrap.margin_end)
+             : 0;
+}
+
 GLAY_Result glay__inline_letter_on_line(Build * b, const GLAYINLINE_LineRun * run, size_t k, double content_px,
     double line_top, double line_pos, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Letter * L = &b->letter;
@@ -1144,7 +1288,8 @@ GLAY_Result glay__inline_letter_on_line(Build * b, const GLAYINLINE_LineRun * ru
   if (last) {
     /* Its start margin on the side its own direction names (CSS 2 §8.6), as it was read (glay__inline_enter()), where its start
        edges are on this line (letter_lines()). */
-    left = run->pos + (glay__inline_box_far_start(e) ? e->me : (L->start_on ? e->ms : 0)) - (L->kern_far ? 0 : L->kern);
+    left = run->pos + (glay__inline_box_far_start(e) ? e->me : (L->start_on ? e->ms : 0)) - (L->kern_far ? 0 : L->kern) +
+           letter_past(L);
     dx = glay__inline_box_far_start(e) ? e->bpe : (L->start_on ? e->bps : 0);
   }
   else {
@@ -1207,7 +1352,7 @@ GLAY_Result glay__inline_atomic_letter_on_line(Build * b, const GLAYINLINE_LineR
     double first_top, double line_pos, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const Letter * L = &b->letter;
   const GLAY_InlineAtom * at = &b->atoms[b->info[run->span].atom];
-  double left = run->pos + glay_unit_to_px(glay__inline_far_start(b->flow) ? at->margin_inline_end : at->margin_inline_start);
+  double left = run->pos + glay_unit_to_px(glay__inline_far_start(b->flow) ? at->margin_inline_end : at->margin_inline_start) + letter_past(L);
   double right = left + L->text_width;
   double top = first_top + L->baseline - L->ascent;
   GLAY_LogicalOffset where;
@@ -1763,7 +1908,7 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
   bool border_box = false;
-  Verdict v[3];
+  Verdict v[4];
   GLAY_Result r;
   *built = false;
   while (owner && glay_box_mode(owner) == &env->inline_mode) {
@@ -1775,12 +1920,13 @@ GLAY_Result glay__inline_check_atomic_letter(GLAY_InlineEnv * env, const GLAY_Bo
   v[0] = read_initial(env, s, &in);
   v[1] = read_letter_align(env, s, &align, &border_box);
   v[2] = read_letter_wrap(env, s, &wrap);
-  for (int i = 0; i < 3; i++) {
+  v[3] = in.size > 0 ? read_letter_shape(env, s, wrap) : glay__inline_ok_verdict();
+  for (int i = 0; i < 4; i++) {
     if ((r = glay__inline_deliver(v[i], refuse, user, error)) != GLAY_OK) {
       return r;
     }
   }
-  if (in.size == 0 || v[0].feature || v[0].internal || v[1].feature || v[1].internal || v[2].feature || v[2].internal) {
+  if (in.size == 0 || v[0].feature || v[0].internal || v[1].feature || v[1].internal || v[2].feature || v[2].internal || v[3].feature) {
     return GLAY_OK;
   }
   *built = true;

@@ -1414,6 +1414,128 @@ static GLAY_Result caller_image(void * user, const GMARK_Tree_Node * element, GL
   return GLAY_OK;
 }
 
+/* The alpha of the last image asked for, `g_alpha_size` bytes of room. */
+static uint8_t * g_alpha;
+static size_t g_alpha_size;
+
+/* The bytes of base64 text, in place of `*out`; their number, or 0 where it is not that. */
+static size_t base64_bytes(const char * text, size_t n, unsigned char * out) {
+  uint32_t bits = 0;
+  size_t made = 0;
+  int have = 0;
+  while (n && text[n - 1] == '=') {
+    n--;
+  }
+  for (size_t i = 0; i < n; i++) {
+    char c = text[i];
+    int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52
+        : c == '+'               ? 62
+        : c == '/'               ? 63
+                                 : -1;
+    if (v < 0) {
+      return 0;
+    }
+    bits = bits << 6 | (uint32_t)v;
+    if ((have += 6) >= 8) {
+      have -= 8;
+      out[made++] = (unsigned char)(bits >> have);
+    }
+  }
+  return made;
+}
+
+/* The rows of an 8-bit RGBA PNG whose one IDAT is stored, not compressed, and whose rows have no filter: what the cases'
+   own images are. Each row is a filter byte and its pixels; they are moved together over the blocks' headers. */
+static bool stored_png(unsigned char * d, size_t len, uint32_t * w, uint32_t * h, const unsigned char ** rows) {
+  size_t at, end, n = 0, size;
+  unsigned char * to;
+  bool last = false;
+  if (len < 33 + 12 || memcmp(d, "\x89PNG\r\n\x1a\n", 8) != 0 || memcmp(d + 12, "IHDR", 4) != 0 || d[24] != 8 || d[25] != 6 || d[28] != 0 ||
+      memcmp(d + 37, "IDAT", 4) != 0) {
+    return false;
+  }
+  *w = be32(d + 16);
+  *h = be32(d + 20);
+  at = 41;
+  end = at + be32(d + 33);
+  if (end > len || *w > 4096 || *h > 4096 || !*w || !*h) {
+    return false;
+  }
+  size = ((size_t)*w * 4 + 1) * *h;
+  *rows = to = d + at;
+  at += 2;
+  while (!last && at + 5 <= end) {
+    size_t block = d[at + 1] | (size_t)d[at + 2] << 8;
+    if ((d[at] & 6) != 0 || at + 5 + block > end) {
+      return false;
+    }
+    last = d[at] & 1;
+    memmove(to + n, d + at + 5, block);
+    n += block;
+    at += 5 + block;
+  }
+  if (n != size) {
+    return false;
+  }
+  for (size_t y = 0; y < *h; y++) {
+    if (to[y * ((size_t)*w * 4 + 1)] != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The styled tree's `image_alpha`: a `data:image/png;base64,` url() whose PNG is stored_png()'s, each pixel drawn from the
+   image's at its center. Another url() is an image that failed to load; an image function is not drawn. */
+static GLAY_Result caller_image_alpha(void * user, const GMARK_Tree_Node * element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image,
+    uint32_t width, uint32_t height, const uint8_t ** alpha, size_t * stride, bool * valid, GLAY_Error * error) {
+  static const char prefix[] = "data:image/png;base64,";
+  size_t n = sizeof prefix - 1, len, need = (size_t)width * height;
+  unsigned char * bytes;
+  const unsigned char * rows = NULL;
+  uint32_t w = 0, h = 0;
+  (void)user;
+  (void)element;
+  (void)pseudo;
+  if (image->kind != GMARK_CSS_VAL_URL) {
+    memset(error, 0, sizeof *error);
+    error->message = "the corpus does not draw an image function's alpha";
+    error->field = "image_alpha";
+    return GLAY_ERR_UNSUPPORTED;
+  }
+  *valid = false;
+  if (!image->text.data || image->text.length <= n || memcmp(image->text.data, prefix, n) != 0) {
+    return GLAY_OK;
+  }
+  if (!(bytes = (unsigned char *)malloc(image->text.length))) {
+    return GLAY_ERR_OOM;
+  }
+  len = base64_bytes(image->text.data + n, image->text.length - n, bytes);
+  if (stored_png(bytes, len, &w, &h, &rows)) {
+    if (need > g_alpha_size) {
+      free(g_alpha);
+      g_alpha = (uint8_t *)malloc(need);
+      g_alpha_size = g_alpha ? need : 0;
+    }
+    if (!g_alpha) {
+      free(bytes);
+      return GLAY_ERR_OOM;
+    }
+    for (uint32_t y = 0; y < height; y++) {
+      size_t from = (size_t)(((uint64_t)2 * y + 1) * h / ((uint64_t)2 * height));
+      for (uint32_t x = 0; x < width; x++) {
+        size_t of = (size_t)(((uint64_t)2 * x + 1) * w / ((uint64_t)2 * width));
+        g_alpha[(size_t)y * width + x] = rows[from * ((size_t)w * 4 + 1) + 1 + of * 4 + 3];
+      }
+    }
+    *valid = true;
+    *alpha = g_alpha;
+    *stride = width;
+  }
+  free(bytes);
+  return GLAY_OK;
+}
+
 /* ---- one case ---- */
 
 /* An environment to answer in: an engine's name and its scrollbars. */
@@ -2464,6 +2586,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   to.root = embedded.root;
   to.replaced = &caller_replaced;
   to.image = &caller_image;
+  to.image_alpha = &caller_image_alpha;
   to.top_layer = top_element;
   Declared declared = read_declarations(markup, path);
   declared.position_property = gmark_css_registry_find_property(registry, "position", 8);

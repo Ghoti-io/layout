@@ -173,6 +173,7 @@ typedef struct GLAY_OutlineFrame {
   double sx, sy;
   double zoom;
   double box_w, box_h;
+  bool insets_kept;   ///< Insets of an inset() that add up to more than the reference box are not reduced: its top left corner stays where its insets put it.
   bool * clamped;
   const char * field; ///< The property an error names.
 } GLAY_OutlineFrame;

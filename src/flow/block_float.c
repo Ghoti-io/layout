@@ -31,6 +31,7 @@
 #include "block_internal.h"
 #include "exclusion.h"
 #include "float_internal.h"
+#include "shape_outside.h"
 
 #include <string.h>
 
@@ -108,6 +109,9 @@ void glay__block_floats_free(const GLAY_Allocator * a, BlockLocal * l) {
   glay_exclusions_unref(f->space);
   for (size_t i = 0; f->held && i < f->count; i++) {
     glay_layout_result_unref(f->held[i]);
+  }
+  for (size_t i = 0; f->text && i < f->count; i++) {
+    glay__shape_unref(f->text[i].shape);
   }
   a->free_fn(a->ctx, f->held);
   a->free_fn(a->ctx, f->text);
@@ -458,8 +462,8 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
 }
 
 /* Take the layout `res` of a float: what it takes to place it. */
-static GLAY_Result float_read(const GLAY_BlockModeData * data, BlockLocal * l, const GLAY_LayoutResult * res, GLAY_InlineFloat * out,
-    GLAY_Error * error) {
+static GLAY_Result float_read(const GLAY_BlockModeData * data, const GLAY_Limits * limits, BlockLocal * l, const GLAY_LayoutResult * res,
+    GLAY_InlineFloat * out, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = glay__block_style_of(l->child);
   GLAY_Result r;
   glay__block_absorb(l, glay_layout_result_deps(res));
@@ -474,7 +478,18 @@ static GLAY_Result float_read(const GLAY_BlockModeData * data, BlockLocal * l, c
   }
   (void)glay__clear_sides(gmark_css_computed_root(cs, data->props->clear), &l->flow, &out->clear);
   l->child_sized = false;
-  return glay__float_margins(data->props, l->child, cs, &l->flow, l->content_inline, &out->margins, &l->clamped, error);
+  if ((r = glay__float_margins(data->props, l->child, cs, &l->flow, l->content_inline, &out->margins, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  {
+    GLAY_FloatShapeAsk ask = {l->allocator, data->props, data->inl->tree, limits->max_shape_pixels, l->child, cs, out->fragment, &out->margins, &l->flow,
+        l->content_inline};
+    bool lacks = false;
+    if ((r = glay__float_shape(&ask, &out->shape, &lacks, &l->clamped, error)) != GLAY_OK || !lacks) {
+      return r;
+    }
+    return glay__block_refusal_add(l->allocator, l, l->child, "shape-outside: an image, with no image_alpha callback in the styled tree", "-", error);
+  }
 }
 
 /* Place a float met among this box's block-level children (CSS 2 §9.5.1): no higher than where the next block would be. That
@@ -508,6 +523,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   place.inline_end = glay_unit_add(content.offset.inline_offset, content.size.inline_size, &l->clamped);
   place.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, &l->flow), &fl->margins, &l->clamped);
   glay__float_position(f->space, &place, &put, NULL, &l->clamped);
+  put.shape = fl->shape;
   if ((r = glay__float_add(glay_step_limits(step), l->allocator, f->space, &put, &after, error)) != GLAY_OK) {
     return r;
   }
@@ -559,7 +575,7 @@ GLAY_Result glay__block_float_laid_out(const GLAY_BlockModeData * data, GLAY_Mod
   if (!res) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A float answered with no layout", NULL);
   }
-  if ((r = float_read(data, l, res, &one, error)) != GLAY_OK) {
+  if ((r = float_read(data, glay_step_limits(step), l, res, &one, error)) != GLAY_OK) {
     return r;
   }
   if (l->ifc) {
@@ -569,7 +585,9 @@ GLAY_Result glay__block_float_laid_out(const GLAY_BlockModeData * data, GLAY_Mod
     return GLAY_OK;
   }
   tail_next(l, l->child);
-  if ((r = float_place(step, l, &one, res, error)) != GLAY_OK) {
+  r = float_place(step, l, &one, res, error);
+  glay__shape_unref(one.shape); /* (the space has its own) */
+  if (r != GLAY_OK) {
     return r;
   }
   return glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error);

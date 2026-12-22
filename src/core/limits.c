@@ -51,6 +51,8 @@ static const struct {
     F(max_table_steps, (uint64_t)1 << 28, (uint64_t)1 << 31),
     F(max_math_glyphs, (uint64_t)1 << 14, (uint64_t)1 << 24),
     F(max_floats, (uint64_t)1 << 20, (uint64_t)1 << 26),
+    F(max_shape_pixels, (uint64_t)1 << 24, (uint64_t)1 << 30),
+    F(max_shape_steps, (uint64_t)1 << 26, (uint64_t)1 << 31),
     F(max_columns, (uint64_t)1 << 12, (uint64_t)1 << 20),
     F(max_fragmentainers, (uint64_t)1 << 20, (uint64_t)1 << 28),
     F(max_pages, (uint64_t)1 << 16, (uint64_t)1 << 24),

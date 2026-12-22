@@ -97,6 +97,21 @@ void glay__exclusions_line_room(const GLAY_ExclusionSpace * space, GLAY_Unit top
     GLAY_ExclusionRoom * out, size_t * visits);
 
 /**
+ * Where a line `line` large (its inline size what its first piece needs) goes that starts at `top` and does not fit there
+ * between the edges of `content`, the content box it is in: `*next`, below `top`, or `top` itself where nothing narrows the
+ * content box there and it is wider than that box, so that it fits no better anywhere (CSS 2 §9.5: "shifted downward ... until either some content fits or there
+ * are no more floats present"). Beside a contour the room is another at every position, and it is the first whole number of
+ * CSS px down with room over the line's whole height, as both pinned browsers look for it; the text names no step. With no
+ * contour in the band it is only where the floats beside it next change, from where to ask again.
+ *
+ * False when it took more than `most` steps, `*next` being as far as it came. A band that holds the middle of the line at
+ * each of several positions rules them all out at once, so the steps are of the order of the distance divided by the
+ * line's height, times the logarithm of it and of the contours' pieces. `visits` as in glay__exclusions_room().
+ */
+bool glay__exclusions_line_fit(const GLAY_ExclusionSpace * space, GLAY_Unit top, const GLAY_LogicalRect * content,
+    GLAY_LogicalSize line, size_t most, GLAY_Unit * next, size_t * visits);
+
+/**
  * The first block offset at or below `fit->top` where the box overlaps no float over its whole block size, and, unless it
  * touches the containing block's edge on its own side, does not reach past the other one. There always is one: below the
  * floats a box fits however wide it is.

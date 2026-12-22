@@ -114,7 +114,7 @@ typedef struct GLAY_Exclusion {
   GLAY_ExclusionSide side;
   /** The float area inside `rect`, which lines go up to; or NULL for all of it. Boxes and other floats are placed by
       `rect` whatever it is. A space holding the exclusion takes a reference. Two exclusions are the same only with the
-      same contour: a float laid out once has one, and those who place it share it. */
+      same area, whichever contour holds it: a float laid out again to the same size has a new one. */
   GLAY_ShapeContour * shape;
 } GLAY_Exclusion;
 

@@ -133,6 +133,7 @@ typedef struct GLAY_InlineFloat {
   GLAY_Edges margins;             ///< glay__float_margins(), in the block container's flow.
   GLAY_ExclusionSide side;        ///< glay__float_side().
   unsigned clear;                 ///< glay__clear_sides().
+  GLAY_ShapeContour * shape;      ///< Its float area (glay__block_float_shape()), a reference; NULL: its margin box.
 } GLAY_InlineFloat;
 
 /**
@@ -154,7 +155,8 @@ typedef struct GLAY_InlineFloats {
   GLAY_LogicalOffset reach;
   /** Floats where text cannot take them yet, which the block container refuses (7.F5): the paragraph placed none. */
   enum { GLAY_INLINE_FLOATS_TAKEN, GLAY_INLINE_FLOATS_BY_LETTER, GLAY_INLINE_FLOATS_BY_CLAMP } refused;
-  size_t steps;                       ///< Work counted: events of its lines, and nodes of the space looked at.
+  size_t steps;                       ///< Work counted: events of its lines, and nodes of the space and parts of shapes looked at.
+  size_t shape_steps;                 ///< And of those, looking for places beside shapes, which `limits->max_shape_steps` bounds.
 } GLAY_InlineFloats;
 
 #ifdef __cplusplus

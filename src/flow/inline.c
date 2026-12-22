@@ -220,6 +220,8 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
   }
   env->max_text_bytes = limits->max_text_bytes;
   env->max_math_glyphs = (uint32_t)limits->max_math_glyphs; /* at most 2^24 */
+  env->max_shape_pixels = limits->max_shape_pixels;
+  env->max_shape_steps = limits->max_shape_steps;
   env->inline_mode.name = "inline box";
   env->inline_mode.step = never_step;
   env->inline_mode.release = never_release;
@@ -3948,6 +3950,8 @@ void glay__inline_paragraph_free(const GLAY_Allocator * a, Para * p) {
     a->free_fn(a->ctx, p->b.letter.para);
     p->b.letter.para = NULL;
   }
+  glay_exclusions_unref(p->b.letter.shape);
+  p->b.letter.shape = NULL;
   if (p->b.letter.wrap_para) {
     glay__inline_paragraph_free(a, p->b.letter.wrap_para);
     a->free_fn(a->ctx, p->b.letter.wrap_para);

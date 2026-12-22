@@ -35,16 +35,11 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** The properties a float's shape is read from, looked up once in the registry. */
-typedef struct GLAY_ShapeProps {
-  GMARK_CSS_Property_Id shape_outside, shape_margin;
-  GMARK_CSS_Property_Id border_radius[4], corner_shape[4]; ///< By corner: top-left, top-right, bottom-right, bottom-left.
-} GLAY_ShapeProps;
 
 /** Look every property up; ::GLAY_ERR_INTERNAL naming one the registry lacks. */
 GLAY_Result glay__shape_props_init(GLAY_ShapeProps * props, const GMARK_CSS_Registry * registry, GLAY_Error * error);
@@ -53,15 +48,17 @@ GLAY_Result glay__shape_props_init(GLAY_ShapeProps * props, const GMARK_CSS_Regi
 typedef enum GLAY_ShapeKind {
   GLAY_SHAPE_NONE = 0, ///< `none`: the float area is the margin box.
   GLAY_SHAPE_GEOMETRY, ///< A basic shape, a `<shape-box>` or both: glay__shape_create() builds it.
-  GLAY_SHAPE_IMAGE     ///< An `<image>`, whose shape is in its alpha channel: not built here.
+  GLAY_SHAPE_IMAGE     ///< An `<image>`: glay__shape_create_image() builds it from its alpha.
 } GLAY_ShapeKind;
 
+/** What `shape-outside` names: ::GLAY_SHAPE_NONE too for an `ellipse()` of one length, which has no meaning. */
 GLAY_ShapeKind glay__shape_kind(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** A box's used sizes, physical (sides by ::GMARK_CSS_Side), and what its shape is asked in. */
 typedef struct GLAY_ShapeBox {
   GLAY_Unit width, height;                    ///< Its border box.
   GLAY_Unit margin[4], border[4], padding[4];
+  GLAY_Unit gutter[4];    ///< What scrollbars take between its border and its padding box.
   GLAY_Unit margin_basis; ///< The inline size of its containing block, which a percentage `shape-margin` is of.
   GMARK_CSS_Flow flow; ///< The containing block's: the lines beside the float run in it, and its block axis is asked along.
 } GLAY_ShapeBox;
@@ -71,6 +68,52 @@ typedef struct GLAY_ShapeBox {
 GLAY_Result glay__shape_create(const GLAY_Allocator * allocator, const GLAY_ShapeProps * props,
     const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box, bool * clamped, GLAY_ShapeContour ** out,
     GLAY_Error * error);
+
+/**
+ * How many pixels across and down to draw the image of a box whose `shape-outside` is ::GLAY_SHAPE_IMAGE: one to a CSS px of
+ * its content box, which it is drawn into as a replaced element of that size would be; fewer, each standing for more, where
+ * that is above `most` pixels. False when the content box is empty: the float area is then empty too, and
+ * glay__shape_create_image() takes no pixels.
+ */
+bool glay__shape_image_size(const GLAY_ShapeBox * box, uint64_t most, uint32_t * width, uint32_t * height);
+
+/** As glay__shape_create(), from the image's alpha drawn `width` by `height` pixels large, `stride` bytes to a row; it is
+    not kept. */
+GLAY_Result glay__shape_create_image(const GLAY_Allocator * allocator, const GLAY_ShapeProps * props,
+    const GMARK_CSS_Computed_Style * style, const GLAY_ShapeBox * box, const uint8_t * alpha, uint32_t width, uint32_t height,
+    size_t stride, bool * clamped, GLAY_ShapeContour ** out, GLAY_Error * error);
+
+/** What glay__float_shape() reads of a float that is laid out. */
+typedef struct GLAY_FloatShapeAsk {
+  const GLAY_Allocator * allocator;
+  const GLAY_FlowProps * props;
+  const GLAY_StyledTree * tree;
+  uint64_t max_pixels;           ///< The limits' `max_shape_pixels`.
+  const GLAY_Box * box;
+  const GMARK_CSS_Computed_Style * style;
+  const GLAY_Fragment * fragment; ///< Its border box (for glay__float_shape()).
+  const GLAY_Edges * margins;     ///< Its used margins, in `flow`.
+  const GMARK_CSS_Flow * flow;    ///< Its containing block's.
+  GLAY_Unit cb_inline;            ///< And the inline size of that.
+} GLAY_FloatShapeAsk;
+
+/**
+ * The float area of a float, from its style: `*out` is a reference, or NULL for the margin box, which `none` is and an image
+ * that is not valid. The alpha of an image is asked of the tree's `image_alpha`; without that callback `*lacks` is set, and
+ * the caller refuses the box. Only lines go by the area: other floats and formatting contexts keep to the margin box.
+ */
+GLAY_Result glay__float_shape(const GLAY_FloatShapeAsk * ask, GLAY_ShapeContour ** out, bool * lacks, bool * clamped, GLAY_Error * error);
+
+/** The same for a box whose edges are `of`, whatever `fragment` and `margins` are: an initial letter's, which has no fragment yet. */
+GLAY_Result glay__box_shape(const GLAY_FloatShapeAsk * ask, const GLAY_ShapeBox * of, GLAY_ShapeContour ** out, bool * lacks, bool * clamped,
+    GLAY_Error * error);
+
+/** The used `shape-margin` of a box, px, a percentage being of `basis`. */
+GLAY_Result glay__shape_margin(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Unit basis, double * out,
+    bool * clamped, GLAY_Error * error);
+
+/** Whether two contours are the same area, found the same way. NULL is the same as NULL alone. */
+bool glay__shape_equal(const GLAY_ShapeContour * a, const GLAY_ShapeContour * b);
 
 /** Take a reference; returns `contour`. NULL is accepted and returned. */
 GLAY_ShapeContour * glay__shape_ref(GLAY_ShapeContour * contour);
@@ -93,18 +136,20 @@ typedef struct GLAY_ShapeRoom {
  * block direction; line-left and line-right are the flow's, whatever its `direction`.
  *
  * The band is open: a float area that only touches one of its ends is not in it. With `end` not after `start` it is the
- * one position `start`, which an area starting there is in and one ending there is not. Each room is that of the exact
- * geometry, snapped to 2^-20 px as a length is and rounded down to 1/64 px.
+ * one position `start`: an area that starts there is in it, but not at the margin box's own edge (CSS 2, 9.5: a line is beside a
+ * float where it is "below the top margin edge of the float"), nor where only an edge of a `polygon()` touches it; one that ends
+ * there is not. The area is clipped to the margin box: one wholly past an edge of it reaches that edge, so that content on the other
+ * side keeps out of the whole box. The ends of the area are those of the exact geometry, as lengths from the margin box's
+ * line-left edge: snapped to 2^-20 px and rounded down to 1/64 px, as in the pinned browsers.
  *
- * Each side is searched in at most 4096 steps, and its margin box edge, where the outline passes it, in as many again.
- * A search that runs out takes the bounding boxes of what it has not looked at (or the hull of a curve's part) for the
- * area itself, and an edge it could not settle for a covered one. So the room is then at most the exact one: less by as
- * much as those boxes stand out past the outline, down to none at the worst. `any` may be true for a band that the area
- * comes near and does not reach; it is never false for one it does.
+ * Each side is searched in at most 4096 steps. A search that runs out takes the bounding boxes of what it has not looked at (or the
+ * hull of a curve's part) for the area itself. So the room is then at most the exact one: less by as much as those boxes stand out
+ * past the outline, down to none at the worst. `any` may be true for a band that the area comes near and does not reach; it is
+ * never false for one it does.
  */
 GLAY_ShapeRoom glay__shape_room(const GLAY_ShapeContour * contour, GLAY_Unit start, GLAY_Unit end);
 
-/** The number of pieces the contour is held as (for the tests' bounds). */
+/** The number of pieces, or of runs of an image's rows, the contour is held as (for the tests' bounds). */
 size_t glay__shape_pieces(const GLAY_ShapeContour * contour);
 
 #ifdef __cplusplus

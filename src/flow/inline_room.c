@@ -72,7 +72,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
            the exclusion beside every band it reaches is its margin box, so that is below it; under `all` its outline's
            reach changes from band to band, and the first band with room is found a unit at a time. */
         double t = room->letter->bottom;
-        if (!room->letter->atomic && room->letter->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
+        if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
           for (t = rel + 1.0 / 64; t < room->letter->bottom; t += 1.0 / 64) {
             double w = 0;
             if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : 1.0 / 64, false, &w, &ie)) != GLAYINLINE_OK) {
@@ -82,6 +82,10 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
               break;
             }
           }
+        }
+        if (glay__inline_letter_varies(room->letter) && room->letter->shape &&
+            (r = glay__inline_letter_lower(room->letter, rel, height, 0, room->width, &t)) != GLAYINLINE_OK) {
+          return r;
         }
         *count = 0; /* a stretch of no width is no segment */
         *next_top = room->first_top + t;
@@ -93,7 +97,7 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
          under `all` where its outline's reach does. */
       {
         double t = room->letter->bottom;
-        if (!room->letter->atomic && room->letter->wrap.wrap == GLAYINLINE_INITIAL_LETTER_WRAP_ALL) {
+        if (glay__inline_letter_varies(room->letter) && !room->letter->shape) {
           for (t = rel + 1.0 / 64; t < room->letter->bottom; t += 1.0 / 64) {
             double w = 0;
             if ((r = glay__inline_letter_exclusion(room->letter, t, height > 0 ? height : 1.0 / 64, false, &w, &ie)) != GLAYINLINE_OK) {
@@ -114,9 +118,38 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
   *count = 1;
   if (room->floats) { /* (Then no letter: 7.F5.) */
     glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
+    if (!(segments[0].width > 0) && hint > 0) {
+      /* No room at all: layout-inline goes to the hint before it has a piece to ask a place for. */
+      GLAYINLINE_Result r;
+      hint = 0;
+      if ((r = glay__inline_floats_lower(room->floats, top, height, 0, &hint)) != GLAYINLINE_OK) {
+        return r;
+      }
+    }
   }
   *next_top = hint;
   return GLAYINLINE_OK;
+}
+
+/* Where a line goes that needs `width` and does not fit at `top`. Beside an initial letter it is where
+   its exclusion ends, but under `all`, whose shape is another in every band. */
+static GLAYINLINE_Result room_lower(void * ctx, double top, double height, double width, double * next_top) {
+  const Room * room = (const Room *)ctx;
+  if (room->letter) {
+    double rel = top - room->first_top;
+    *next_top = top;
+    if (!(rel > 0) || !(rel < room->letter->bottom)) {
+      return GLAYINLINE_OK;
+    }
+    if (glay__inline_letter_varies(room->letter)) {
+      GLAYINLINE_Result r = glay__inline_letter_lower(room->letter, rel, height, width, room->width, next_top);
+      *next_top += room->first_top;
+      return r;
+    }
+    *next_top = room->first_top + room->letter->bottom;
+    return GLAYINLINE_OK;
+  }
+  return glay__inline_floats_lower(((const Room *)ctx)->floats, top, height, width, next_top);
 }
 
 /* Of the lines of `l`, how many ended at hyphenation points one after another up to its last (a line with a hyphen run;
@@ -151,7 +184,11 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
     fo.anchors = room->floats->anchors;
     fo.anchor_count = room->floats->io->count;
     fo.on_event = glay__inline_floats_event;
+    fo.lower = room_lower;
     room->floats->ended = SIZE_MAX;
+  }
+  if (room->letter && room->letter->on && room->letter->shape) {
+    fo.lower = room_lower;
   }
   room->first_top = top;
   room->started = false;

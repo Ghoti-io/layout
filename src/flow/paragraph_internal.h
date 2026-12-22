@@ -39,6 +39,7 @@
 #include <ghoti.io/markup/css/css_registry.h>
 
 #include "../core/fragment_internal.h"
+#include "exclusion.h"
 #include "inline_internal.h"
 
 #include <stdbool.h>
@@ -386,6 +387,12 @@ typedef struct Letter {
   double box_width, box_height, box_top;
   double advance;        /* its margin box's inline size, its object's advance */
   GLAYINLINE_InitialLetterWrapOptions wrap;
+  /* Its `shape-outside` where its `initial-letter-wrap` reads one (letter_shape()): a space that holds its margin box as one
+     exclusion with the shape, the line's start edge being the position 0 and `top` and `bottom` as here, on the line's right
+     where `shape_right`. NULL: its glyph outline or its margin box. `shape_steps`: the most work one search takes. */
+  GLAY_ExclusionSpace * shape;
+  bool shape_right;
+  uint64_t shape_steps;
   double justify;        /* under `wrap: grid`, where `justify-self` puts the letter in its room: 0 start, 1 end */
   /* The letter's fragment last placed (glay__inline_letter_on_line()): where in its line, where the letter's line begins along it,
      and its width. */
@@ -965,8 +972,13 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
 void glay__inline_floats_free(LineFloats * f);
 
 /** The room of a line `height` high at `top`: from `*start`, along the line as layout-inline measures it, `*width` long; and
-    where below it there is another room, 0 for nowhere. */
+    where below it there is another room, 0 for nowhere (just below, beside a shape). */
 void glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
+
+/** Where a line goes, below `top`, whose `width` and `height` do not fit there (glay__exclusions_line_fit()): `*next_top`,
+    untouched when it fits nowhere better. GLAYINLINE_ERR_LIMIT, with the reason in `f->failed`, when that took too much
+    work to find. */
+GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double * next_top);
 
 /** GLAYINLINE_FlowOptions::on_event, its context the Room. */
 GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEvent * event, GLAYINLINE_FlowAnswer * answer);
@@ -1265,9 +1277,16 @@ bool glay__inline_initial_taken(const GLAY_InlineEnv * env, const GMARK_CSS_Comp
     inline: the reading built takes its margin box as that outline, as Sizing the Initial Letter Box counts "the margin
     boxes of any atomic inlines it contains" with "the glyph outlines of all the glyphs it contains". `shape-margin`
     expands it and "the resulting outline is clipped by the initial letter's margin edges", so both are the margin box,
-    as `none` is. */
+    as `none` is. Where `shape-outside` is not `none`, either letter's shape "is used instead of the glyph outline". */
 GLAYINLINE_Result glay__inline_letter_exclusion(const Letter * L, double top, double height, bool first_line, double * width,
     GLAYINLINE_Error * ie);
+
+/** Whether how far the exclusion of an initial letter reaches changes from band to band: `all`, of an outline or a shape. */
+bool glay__inline_letter_varies(const Letter * L);
+
+/** For a letter with a shape, where a line `height` tall goes that needs `width` of the `room` there is without the letter and
+    does not fit at `top`, as glay__inline_floats_lower() finds it for a float. */
+GLAYINLINE_Result glay__inline_letter_lower(const Letter * L, double top, double height, double width, double room, double * next_top);
 
 /** Where text aligned by `align` (for a line that ends at a forced break: `last`, CSS Text 3, `text-align-last`) puts
     something `free` px short of its line, from the line's left, in a line whose start is its right where `rtl`. A
