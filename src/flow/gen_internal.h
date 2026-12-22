@@ -527,6 +527,11 @@ bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word);
 GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error);
 
+/** The same for the floated ::first-letter `pseudo` of `n`, in `style` and not in the one the styled tree gives it alone (it
+    inherits from the box its text is in). */
+GLAY_Result glay__gen_float(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style, uint64_t version,
+    const GMARK_CSS_Flow * parent_flow, const Place * place, Made * out, GLAY_Error * error);
+
 /* ---- gen_table.c ---- */
 
 /** What the `display` of a table or one of its parts makes of an element or pseudo-element, `display->table` being its

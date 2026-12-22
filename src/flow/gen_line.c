@@ -158,6 +158,29 @@ static GLAY_Result style_through(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo p
   return r;
 }
 
+/* Floated ::first-letter `q` in its style on the first formatted line, `up` being its parent's there: CSS 2 §5.12.2, "the
+   :first-letter element is inside the :first-line element. Properties set on :first-line are inherited by :first-letter".
+   It is on no other line, so that style is its box's own, and its text's. */
+static GLAY_Result float_letter_style(GLAY_Context * c, const GLAY_Box * q, const GMARK_CSS_Computed_Style * up, GLAY_Error * error) {
+  GMARK_CSS_Computed_Style * made = NULL;
+  GLAY_Result r = glay__gen_parented_style(c, glay_box_node(q), glay_box_pseudo(q),
+      (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(q)), up, &made, error);
+  if (r == GLAY_OK) {
+    r = line_check(c, glay_box_node(q), glay_box_pseudo(q), q, made, error);
+  }
+  for (const GLAY_Box * k = q; r == GLAY_OK && k; k = k == q ? glay_box_first_child(q) : NULL) {
+    GLAY_Box * box = (GLAY_Box *)glay__mutable(k);
+    const void * old = glay__box_base_style(k);
+    glay__box_set_style(box, gmark_css_computed_retain(made), glay_box_style_version(k));
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(old));
+    if (glay__gen_style_block_dependent(c, made)) {
+      glay__box_mark_block_dependent(box);
+    }
+  }
+  gmark_css_computed_free(made);
+  return r;
+}
+
 /* The styles of what is on the first formatted line of block container `b`, whose ::first-line is `fls`, that line being
    in block container `a` (`b` or a block it reaches it through), as box generation keeps them for the first line's
    paragraph (inline.c): CSS Pseudo 4, 2.4, every inherited property but `writing-mode`, `direction` and
@@ -195,6 +218,10 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
     const GLAY_Box * parent = glay_box_parent(q);
     const GMARK_CSS_Computed_Style * up = (const GMARK_CSS_Computed_Style *)glay__box_line_style(parent);
     GMARK_CSS_Computed_Style * made = NULL;
+    if (parents && up && glay__box_floats(q) && glay__pseudo_first_letter(glay_box_pseudo(q)) &&
+        (r = float_letter_style(c, q, up, error)) != GLAY_OK) {
+      return r;
+    }
     if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q)) || glay__inline_atomic(&c->inl, q) ||
         !glay__inline_level(&c->inl, q) || !up) {
       q = next_over(q, a);

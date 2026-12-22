@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-letter-line</title>
+<meta name="spec" content="css-pseudo-4 2.4, 3; css2 5.12.2">
+<meta name="assert" content="A floated first letter inherits from the first line it is in.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.c1::first-letter{float:left;padding-left:1em}
+.c1::first-line{font-size:30px}
+.c2::first-letter{float:left;font-size:2em}
+.c2::first-line{font-size:30px}
+.c3::first-letter{float:left;}
+.c3::first-line{font-size:30px}
+.c4::first-letter{float:left;font-size:40px;line-height:inherit}
+.c4::first-line{line-height:30px}
+.c5::first-letter{float:left;font-size:10px}
+.c5::first-line{font-size:30px}
+.c6::first-letter{float:left;font-size:2em}
+.c6::first-line{font-size:30px}
+.c7::first-letter{float:left;font-size:2em}
+.c7::first-line{font-size:30px}
+.c8::first-letter{float:left;line-height:1}
+.c8::first-line{font-size:30px;line-height:40px}
+.c9::first-letter{float:left;font-size:200%;margin-right:10px}
+.c9::first-line{font-size:30px}
+.c10::first-letter{float:left;font-size:2em}
+.c10::first-line{font-size:30px}
+.c11::first-letter{float:left;}
+.c11::first-line{letter-spacing:10px}
+.c12::first-letter{float:left;font-size:2em}
+.c12::first-line{font-size:30px}
+.c13::first-letter{float:left;letter-spacing:0;padding-right:1em}
+.c13::first-line{font-size:30px;letter-spacing:5px}
+</style>
+<!-- em pad -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1b class="c1" style="width:200px">X<i id=c1m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c1n style="height:2px"></div></div></div>
+<!-- em size -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2b class="c2" style="width:200px">X<i id=c2m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c2n style="height:2px"></div></div></div>
+<!-- inherit -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3b class="c3" style="width:200px">X<i id=c3m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c3n style="height:2px"></div></div></div>
+<!-- lh -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4b class="c4" style="width:200px">X<i id=c4m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c4n style="height:2px"></div></div></div>
+<!-- both set -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5b class="c5" style="width:200px">X<i id=c5m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c5n style="height:2px"></div></div></div>
+<!-- span -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6b class="c6" style="width:200px"><span>X<i id=c6m style="display:inline-block;width:5px;height:5px"></i>XX</span> XXXX XXXX</div><div id=c6n style="height:2px"></div></div></div>
+<!-- span fs -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7b class="c7" style="width:200px"><span style="font-size:10px">X<i id=c7m style="display:inline-block;width:5px;height:5px"></i>XX</span> XXXX XXXX</div><div id=c7n style="height:2px"></div></div></div>
+<!-- lh number -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8b class="c8" style="width:200px">X<i id=c8m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c8n style="height:2px"></div></div></div>
+<!-- pct -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9b class="c9" style="width:200px">X<i id=c9m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c9n style="height:2px"></div></div></div>
+<!-- punct -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10b class="c10" style="width:200px">"X<i id=c10m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c10n style="height:2px"></div></div></div>
+<!-- letter spacing -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11b class="c11" style="width:200px">X<i id=c11m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c11n style="height:2px"></div></div></div>
+<!-- inner div -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12b class="c12" style="width:200px"><div>X<i id=c12m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div></div><div id=c12n style="height:2px"></div></div></div>
+<!-- padding ls -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13b class="c13" style="width:200px">X<i id=c13m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XXXX</div><div id=c13n style="height:2px"></div></div></div>

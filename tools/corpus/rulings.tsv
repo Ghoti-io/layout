@@ -13996,6 +13996,20 @@ first-line-nested-rules	u	y	chromium	css-pseudo-4 §first-text-line: the innermo
 first-line-nested-rules	e	y	chromium	css-pseudo-4 §first-text-line: the innermost ::first-line on a line is alone there, as both browsers have it, so #d::first-line's 10px is the line's and it is 10px tall, as Chromium has it; Firefox keeps a 20px line
 first-line-nested-rules	f	y	chromium	css-pseudo-4 §first-text-line: the innermost ::first-line on a line is alone there, as both browsers have it, so #d::first-line's 10px is the line's and it is 10px tall, as Chromium has it; Firefox keeps a 20px line
 first-line-nested-rules	v	y	chromium	css-pseudo-4 §first-text-line: the innermost ::first-line on a line is alone there, as both browsers have it, so #d::first-line's 10px is the line's and it is 10px tall, as Chromium has it; Firefox keeps a 20px line
+float-letter	c5e	x	chromium	css2 §10.6.3: the automatic height of a block container is its line boxes, and the letter's one line is its inherited line-height of 20px; Firefox makes the float as tall as its font
+float-letter-line	c1m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c2m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c3m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c8m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c9m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c10m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c11m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c12	height	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c12b	height	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c12m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c12m	y	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c12n	y	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
+float-letter-line	c13m	x	chromium	css2 §5.12.2: "Properties set on :first-line are inherited by :first-letter"; Firefox takes a floated letter from the first line's styles
 table-absolute	n26	width	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it
 table-absolute	n27	width	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it
 table-absolute	n28	x	chromium	css-position-3 #abspos-layout: a table is sized to fit its containing block, never under its least size, and `align-self` and `justify-self` apply to it; Firefox does not align it

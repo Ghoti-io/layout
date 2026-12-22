@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-letter</title>
+<meta name="spec" content="css-pseudo-4 3; css2 5.12.2, 9.5">
+<meta name="assert" content="A floated first letter is a float holding the letter: its size, edges, side and clearance, and the text beside it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.c1::first-letter{float:left;font-size:40px;line-height:1}
+.c2::first-letter{float:right;font-size:40px;line-height:1}
+.c3::first-letter{float:left}
+.c4::first-letter{float:left;font-size:40px;line-height:normal}
+.c5::first-letter{float:left;font-size:40px}
+.c6::first-letter{float:left;font-size:40px;line-height:1;margin:3px 7px 5px 4px}
+.c7::first-letter{float:left;font-size:40px;line-height:1;margin:-6px 0 -10px -4px}
+.c8::first-letter{float:left;font-size:40px;line-height:1;padding:3px 6px;border:2px solid}
+.c9::first-letter{float:left;font-size:40px;line-height:1;width:70px;height:25px}
+.c10::first-letter{float:left;font-size:40px;line-height:1;width:50%;height:50%}
+.c11::first-letter{float:left;font-size:40px;line-height:1;min-width:60px;min-height:50px}
+.c12::first-letter{float:left;font-size:40px;line-height:1;max-width:10px;max-height:10px}
+.c13::first-letter{float:left;font-size:40px;line-height:1;width:70px;padding:10px;box-sizing:border-box}
+.c14::first-letter{float:left;font-size:40px;line-height:1;display:inline-block}
+.c15::first-letter{float:left;font-size:40px;line-height:1;vertical-align:10px}
+.c16::first-letter{float:left;font-size:40px;line-height:1}
+.c17::first-letter{float:left;font-size:40px;line-height:1}
+.c18::first-letter{float:left;font-size:40px;line-height:1}
+.c19::first-letter{float:left;font-size:40px;line-height:1}
+.c20::first-letter{float:left;font-size:40px;line-height:1}
+.c21::first-letter{float:left;font-size:40px;line-height:1}
+.c22::first-letter{float:left;font-size:40px;line-height:1}
+.c23::first-letter{float:left;font-size:40px;line-height:1}
+.c24::first-letter{float:left;font-size:40px;line-height:1}
+.c25::first-letter{float:left;font-size:40px;line-height:1}
+.c26::first-letter{float:left;font-size:40px;line-height:1}
+</style>
+<!-- left 40 -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1b class="c1" style="width:200px">X<i id=c1m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c1e style="display:inline-block;width:5px;height:5px"></i></div><div id=c1n style="height:2px"></div></div></div>
+<!-- right 40 -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2b class="c2" style="width:200px">X<i id=c2m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c2e style="display:inline-block;width:5px;height:5px"></i></div><div id=c2n style="height:2px"></div></div></div>
+<!-- same size -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3b class="c3" style="width:200px">X<i id=c3m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c3e style="display:inline-block;width:5px;height:5px"></i></div><div id=c3n style="height:2px"></div></div></div>
+<!-- lh normal -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4b class="c4" style="width:200px">X<i id=c4m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c4e style="display:inline-block;width:5px;height:5px"></i></div><div id=c4n style="height:2px"></div></div></div>
+<!-- lh inherited -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5b class="c5" style="width:200px">X<i id=c5m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c5e style="display:inline-block;width:5px;height:5px"></i></div><div id=c5n style="height:2px"></div></div></div>
+<!-- margin -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6b class="c6" style="width:200px">X<i id=c6m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c6e style="display:inline-block;width:5px;height:5px"></i></div><div id=c6n style="height:2px"></div></div></div>
+<!-- neg margin -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7b class="c7" style="width:200px">X<i id=c7m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c7e style="display:inline-block;width:5px;height:5px"></i></div><div id=c7n style="height:2px"></div></div></div>
+<!-- pad border -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8b class="c8" style="width:200px">X<i id=c8m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c8e style="display:inline-block;width:5px;height:5px"></i></div><div id=c8n style="height:2px"></div></div></div>
+<!-- width -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9b class="c9" style="width:200px">X<i id=c9m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c9e style="display:inline-block;width:5px;height:5px"></i></div><div id=c9n style="height:2px"></div></div></div>
+<!-- width pct -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10b class="c10" style="width:200px">X<i id=c10m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c10e style="display:inline-block;width:5px;height:5px"></i></div><div id=c10n style="height:2px"></div></div></div>
+<!-- min w -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11b class="c11" style="width:200px">X<i id=c11m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c11e style="display:inline-block;width:5px;height:5px"></i></div><div id=c11n style="height:2px"></div></div></div>
+<!-- max w -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12b class="c12" style="width:200px">X<i id=c12m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c12e style="display:inline-block;width:5px;height:5px"></i></div><div id=c12n style="height:2px"></div></div></div>
+<!-- box-sizing -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13b class="c13" style="width:200px">X<i id=c13m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c13e style="display:inline-block;width:5px;height:5px"></i></div><div id=c13n style="height:2px"></div></div></div>
+<!-- display ib -->
+<div class="w"><div id=c14 class="t" style=""><div id=c14b class="c14" style="width:200px">X<i id=c14m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c14e style="display:inline-block;width:5px;height:5px"></i></div><div id=c14n style="height:2px"></div></div></div>
+<!-- vertical-align -->
+<div class="w"><div id=c15 class="t" style=""><div id=c15b class="c15" style="width:200px">X<i id=c15m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c15e style="display:inline-block;width:5px;height:5px"></i></div><div id=c15n style="height:2px"></div></div></div>
+<!-- center -->
+<div class="w"><div id=c16 class="t" style=""><div id=c16b class="c16" style="width:200px;text-align:center">X<i id=c16m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c16e style="display:inline-block;width:5px;height:5px"></i></div><div id=c16n style="height:2px"></div></div></div>
+<!-- space after -->
+<div class="w"><div id=c17 class="t" style=""><div id=c17b class="c17" style="width:200px">X <i id=c17m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX</div><div id=c17n style="height:2px"></div></div></div>
+<!-- nbsp -->
+<div class="w"><div id=c18 class="t" style=""><div id=c18b class="c18" style="width:200px">X&nbsp;<i id=c18m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX</div><div id=c18n style="height:2px"></div></div></div>
+<!-- pre -->
+<div class="w"><div id=c19 class="t" style=""><div id=c19b class="c19" style="width:200px;white-space:pre"> X <i id=c19m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c19n style="height:2px"></div></div></div>
+<!-- alone -->
+<div class="w"><div id=c20 class="t" style=""><div id=c20b class="c20" style="width:200px">X</div><div id=c20n style="height:2px"></div></div></div>
+<!-- alone then br -->
+<div class="w"><div id=c21 class="t" style=""><div id=c21b class="c21" style="width:200px">X<br></div><div id=c21n style="height:2px"></div></div></div>
+<!-- alone br more -->
+<div class="w"><div id=c22 class="t" style=""><div id=c22b class="c22" style="width:200px">X<br><i id=c22m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c22n style="height:2px"></div></div></div>
+<!-- alone span end -->
+<div class="w"><div id=c23 class="t" style=""><div id=c23b class="c23" style="width:200px">X<span></span></div><div id=c23n style="height:2px"></div></div></div>
+<!-- alone bordered -->
+<div class="w"><div id=c24 class="t" style=""><div id=c24b class="c24" style="width:200px;border:1px solid">X</div><div id=c24n style="height:2px"></div></div></div>
+<!-- punct -->
+<div class="w"><div id=c25 class="t" style=""><div id=c25b class="c25" style="width:200px">(X)<i id=c25m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c25n style="height:2px"></div></div></div>
+<!-- quote space -->
+<div class="w"><div id=c26 class="t" style=""><div id=c26b class="c26" style="width:200px">“ X”<i id=c26m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c26n style="height:2px"></div></div></div>

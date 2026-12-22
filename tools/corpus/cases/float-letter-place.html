@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-letter-place</title>
+<meta name="spec" content="css-pseudo-4 3; css2 5.12.2, 9.5">
+<meta name="assert" content="A floated first letter in inline boxes and beside other floats.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 160px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.c1::first-letter{float:left;font-size:40px;line-height:1}
+.c2::first-letter{float:left;font-size:40px;line-height:1}
+.c3::first-letter{float:left;font-size:40px;line-height:1}
+.c4::first-letter{float:left;font-size:2em;line-height:1}
+.c5::first-letter{float:left;font-size:40px;line-height:1}
+.c6::first-letter{float:left;font-size:40px;line-height:1}
+.c7::first-letter{float:left;font-size:40px;line-height:1}
+.c8::first-letter{float:left;font-size:40px;line-height:1}
+.c9::first-letter{float:left;font-size:40px;line-height:1}
+.c10::first-letter{float:left;font-size:40px;line-height:1}
+.c11::first-letter{float:left;font-size:40px;line-height:1;clear:left}
+.c12::first-letter{float:left;font-size:40px;line-height:1;clear:right}
+.c13::first-letter{float:left;font-size:40px;line-height:1}
+.c14::first-letter{float:left;font-size:40px;line-height:1}
+</style>
+<!-- in span -->
+<div class="w"><div id=c1 class="t" style=""><div id=c1b class="c1" style="width:200px"><span id=c1s style="padding:0 5px;border:1px solid">X<i id=c1m style="display:inline-block;width:5px;height:5px"></i>XX</span>XX</div><div id=c1n style="height:2px"></div></div></div>
+<!-- span only letter -->
+<div class="w"><div id=c2 class="t" style=""><div id=c2b class="c2" style="width:200px"><span id=c2s style="padding:0 5px">X</span><i id=c2m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c2n style="height:2px"></div></div></div>
+<!-- span big font -->
+<div class="w"><div id=c3 class="t" style=""><div id=c3b class="c3" style="width:200px"><span id=c3s style="font-size:30px">X<i id=c3m style="display:inline-block;width:5px;height:5px"></i>XX</span>XX</div><div id=c3n style="height:2px"></div></div></div>
+<!-- em in span -->
+<div class="w"><div id=c4 class="t" style=""><div id=c4b class="c4" style="width:200px"><span id=c4s style="font-size:30px">X<i id=c4m style="display:inline-block;width:5px;height:5px"></i>XX</span>XX</div><div id=c4n style="height:2px"></div></div></div>
+<!-- span margin left -->
+<div class="w"><div id=c5 class="t" style=""><div id=c5b class="c5" style="width:200px"><span id=c5s style="margin-left:15px">X<i id=c5m style="display:inline-block;width:5px;height:5px"></i>XX</span>XX</div><div id=c5n style="height:2px"></div></div></div>
+<!-- after float -->
+<div class="w"><div id=c6 class="t" style=""><div id=c6b class="c6" style="width:200px"><div id=c6f style="float:left;width:30px;height:30px"></div>X<i id=c6m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c6e style="display:inline-block;width:5px;height:5px"></i></div><div id=c6n style="height:2px"></div></div></div>
+<!-- after wide float -->
+<div class="w"><div id=c7 class="t" style=""><div id=c7b class="c7" style="width:200px"><div id=c7f style="float:left;width:170px;height:30px"></div>X<i id=c7m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c7e style="display:inline-block;width:5px;height:5px"></i></div><div id=c7n style="height:2px"></div></div></div>
+<!-- after right float -->
+<div class="w"><div id=c8 class="t" style=""><div id=c8b class="c8" style="width:200px"><div id=c8f style="float:right;width:130px;height:30px"></div>X<i id=c8m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c8e style="display:inline-block;width:5px;height:5px"></i></div><div id=c8n style="height:2px"></div></div></div>
+<!-- float after -->
+<div class="w"><div id=c9 class="t" style=""><div id=c9b class="c9" style="width:200px">X<i id=c9m style="display:inline-block;width:5px;height:5px"></i>XX<div id=c9f style="float:left;width:30px;height:30px"></div>XXXX</div><div id=c9n style="height:2px"></div></div></div>
+<!-- float after 0 -->
+<div class="w"><div id=c10 class="t" style=""><div id=c10b class="c10" style="width:200px">X<div id=c10f style="float:left;width:30px;height:30px"></div><i id=c10m style="display:inline-block;width:5px;height:5px"></i>XX</div><div id=c10n style="height:2px"></div></div></div>
+<!-- clear -->
+<div class="w"><div id=c11 class="t" style=""><div id=c11b class="c11" style="width:200px"><div id=c11f style="float:left;width:30px;height:30px"></div>X<i id=c11m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c11e style="display:inline-block;width:5px;height:5px"></i></div><div id=c11n style="height:2px"></div></div></div>
+<!-- clear other -->
+<div class="w"><div id=c12 class="t" style=""><div id=c12b class="c12" style="width:200px"><div id=c12f style="float:left;width:30px;height:30px"></div>X<i id=c12m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c12e style="display:inline-block;width:5px;height:5px"></i></div><div id=c12n style="height:2px"></div></div></div>
+<!-- too wide -->
+<div class="w"><div id=c13 class="t" style=""><div id=c13b class="c13" style="width:30px">X<i id=c13m style="display:inline-block;width:5px;height:5px"></i>XX XXXX XX<i id=c13e style="display:inline-block;width:5px;height:5px"></i></div><div id=c13n style="height:2px"></div></div></div>
+<!-- too wide text -->
+<div class="w"><div id=c14 class="t" style=""><div id=c14b class="c14" style="width:200px">X<i id=c14m style="display:inline-block;width:5px;height:5px"></i>XXXXXXXXXXXX</div><div id=c14n style="height:2px"></div></div></div>

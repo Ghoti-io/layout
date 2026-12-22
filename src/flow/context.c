@@ -1850,18 +1850,22 @@ static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return r;
 }
 
-static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
-    bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
+/* (`given`, NULL but for a floated ::first-letter: its style, of `version`, which is not asked of the styled tree. It has no
+   `content`: its box is there because its text is.) */
+static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * given, uint64_t version,
+    const GMARK_CSS_Flow * parent_flow, bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * style = NULL;
   const GMARK_CSS_Value * content = NULL;
-  uint64_t version = 0;
   GLAY_DisplayRead display;
   Place out_of_ruby, legend_place_in, legacy_place;
   bool fieldset = false, legend = false;
   bool independent = false, scroll = false, embedded_root = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
-  if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
+  if (given) {
+    style = gmark_css_computed_retain(given);
+  }
+  else if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (!style) {
@@ -1870,7 +1874,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
   }
-  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY &&
+  if (!given && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_DETAILS_CONTENT && pseudo != GLAY_PSEUDO_DEFAULT_SUMMARY &&
       !glay__pseudo_scroll_group(pseudo)) { /* a marker group's box is what holds the markers, whatever its `content` */
     /* CSS Generated Content 3: `none`, and `normal`, which computes to `none` on ::before and ::after, generate no box
        whatever the display. A details' slot and default summary are elements of its shadow tree (an element-backed
@@ -2343,7 +2347,16 @@ done:
 
 GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Flow * parent_flow,
     bool is_root, GLAY_FillQuirk fill, const Place * place, Made * out, GLAY_Error * error) {
-  GLAY_Result r = element_in(c, n, pseudo, parent_flow, is_root, fill, place, out, error);
+  GLAY_Result r = element_in(c, n, pseudo, NULL, 0, parent_flow, is_root, fill, place, out, error);
+  if (r != GLAY_OK && error && !error->node) {
+    error->node = n;
+  }
+  return r;
+}
+
+GLAY_Result glay__gen_float(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style, uint64_t version,
+    const GMARK_CSS_Flow * parent_flow, const Place * place, Made * out, GLAY_Error * error) {
+  GLAY_Result r = element_in(c, n, pseudo, style, version, parent_flow, false, GLAY_FILL_NONE, place, out, error);
   if (r != GLAY_OK && error && !error->node) {
     error->node = n;
   }

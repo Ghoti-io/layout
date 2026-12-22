@@ -3192,7 +3192,18 @@ starting value is computed from the increments after it) is set at the end
 of the walk as usual, and the boxes are then generated once more with every
 counter's starting value from that walk (`box_builds` counts both).
 
-Refused: `float` on it (7.F5); without `style_with_parents`, one
+*A floated first letter* (CSS 2 §5.12.2: "similar to a floated element") is a
+float like any other pseudo-element's: a block container with the letter as its
+text, so its height is that of its line, with its own sizes and edges.
+(Firefox makes it as tall as its font where the line is lower.) It is on the
+first line and no other, and inherits from the `::first-line` as an inline one
+does ("Properties set on :first-line are inherited by :first-letter"), where
+Firefox leaves the `::first-line` out. The box is made before the first line's
+styles are known, and takes its style there afterwards (`float_letter_style()`).
+`initial-letter` other than `normal` leaves its `float` without effect
+(csswg-drafts issue 8842, resolved); Chromium floats it all the same.
+
+Refused: without `style_with_parents`, one
 inside a box whose font or line height is not its element's (§3.2 has it
 inherit from the box it is in, `-`).
 

@@ -216,17 +216,36 @@ static bool letter_dutch(const GLAY_Context * c) {
          (l.length == 2 || l.tag[2] == '-');
 }
 
+/* The pending ::first-letter's box where it floats (CSS 2 §5.12.2: "similar to an inline-level element if its 'float'
+   property is 'none', otherwise it is similar to a floated element"): a float as any other pseudo-element's is, a block container of the
+   letter. `made` holds nothing where the box is refused. */
+static GLAY_Result letter_float(GLAY_Context * c, const Place * place, Made * made, bool * ok, GLAY_Error * error) {
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(place->container);
+  GLAY_Result r = glay__gen_float(c, c->fl_node, c->fl_pseudo, c->fl_style, c->fl_version, &flow, place, made, error);
+  *ok = false;
+  if (r == GLAY_OK && made->makes_box) {
+    GMARK_CSS_Flow own = gmark_css_computed_flow(made->style);
+    r = glay__gen_container_check(c, c->fl_node, c->fl_pseudo, made->style, &own, ok, error);
+  }
+  if (r != GLAY_OK || !*ok) {
+    gmark_css_computed_free(made->style);
+    memset(made, 0, sizeof *made);
+  }
+  return r;
+}
+
 /* The pending ::first-letter's box, before it is made around text of `style` in `place`: made from that style when it is
    not its element's (CSS Pseudo 4, 3.1: "even if that text is in a descendant", it inherits from the box it is in), and
-   checked as an inline box of its style is. `*ok` false: it is not made (refused), and the pending ::first-letter is
-   dropped: its text is then ordinary text. */
-static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const Place * place, bool * ok,
+   checked as an inline box of its style is, or as the float it is (`*made`, letter_float()). `*ok` false: it is not made
+   (refused), and the pending ::first-letter is dropped: its text is then ordinary text. */
+static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const Place * place, Made * made, bool * ok,
     GLAY_Error * error) {
   GLAY_Node node = c->fl_node;
   InlineRefusal ir;
   GMARK_CSS_Property_Id ids[GLAY_FIRST_LINE_PROPS];
   GLAY_Result r;
   *ok = false;
+  memset(made, 0, sizeof *made);
   if (style != c->fl_origin) {
     /* Inside an inline box (or a block box it was looked for in): the letter's box wraps it there and inherits from that
        box, not from its element. */
@@ -246,6 +265,15 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
       return r;
     }
   }
+  /* An initial letter does not float: `initial-letter` other than `normal` leaves the `float` of a ::first-letter without
+     effect (csswg-drafts issue 8842, resolved). Chromium floats it all the same. */
+  if (!glay__is_keyword(gmark_css_computed_root(c->fl_style, c->inl.p.float_), "none") &&
+      glay__is_keyword(gmark_css_computed_root(c->fl_style, c->inl.p.initial_letter), "normal")) {
+    if ((r = letter_float(c, place, made, ok, error)) != GLAY_OK || !*ok) {
+      glay__gen_fl_cancel(c);
+    }
+    return r;
+  }
   /* The box, checked as an inline box of its style is. */
   ir.c = c;
   ir.node = node;
@@ -258,35 +286,39 @@ static GLAY_Result letter_ready(GLAY_Context * c, const GMARK_CSS_Computed_Style
     return GLAY_OK;
   }
   *ok = false;
-  if (!glay__is_keyword(gmark_css_computed_root(c->fl_style, c->inl.p.float_), "none") &&
-      (r = glay__gen_refuse(c, node, c->fl_pseudo, "::first-letter: float", "7.F5", error)) != GLAY_OK) {
-    return r;
-  }
   if ((r = glay__inline_check_initial_letter(&c->inl, c->fl_style, glay__gen_inline_refuse, &ir, error)) != GLAY_OK) {
     return r;
   }
+  made->makes_box = true;
+  made->mode = &c->inl.inline_mode;
+  made->style = c->fl_style;
+  made->version = c->fl_version;
+  c->fl_style = NULL;
   *ok = true;
   return GLAY_OK;
 }
 
-/* The pending ::first-letter's box, ready (letter_ready()), holding the `k` bytes of `text`, as the last child of `parent`
-   (`*out`). The pending ::first-letter is then done. */
-static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, const char * text, size_t k,
+/* The pending ::first-letter's box `made` (letter_ready(), whose reference to the style it takes), holding the `k` bytes of
+   `text`, as the last child of `parent` (`*out`). The pending ::first-letter is then done. */
+static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, Made * made, const char * text, size_t k,
     GLAY_Box ** out, GLAY_Error * error) {
   GLAY_Box * box = NULL;
-  Made made;
-  GLAY_Result r;
-  memset(&made, 0, sizeof made);
-  made.makes_box = true;
-  made.mode = &c->inl.inline_mode;
-  made.style = c->fl_style;
-  made.version = c->fl_version;
-  c->fl_style = NULL;
-  if ((r = glay__gen_append(c, parent, c->fl_node, c->fl_pseudo, &made, &box, error)) != GLAY_OK) {
+  GLAY_Node node = c->fl_node;
+  GLAY_Pseudo pseudo = c->fl_pseudo;
+  GLAY_Result r = glay__gen_append(c, parent, node, pseudo, made, &box, error);
+  if (r != GLAY_OK) {
     glay__gen_fl_cancel(c);
     return r;
   }
   *out = box;
+  if (made->oof) {
+    /* A float is a block container: the letter is a text run in it. */
+    if ((r = glay__gen_append_sharing(c, box, node, pseudo, &c->inl.text_mode, (const GMARK_CSS_Computed_Style *)glay_box_style(box),
+             glay_box_style_version(box), 0, &box, error)) != GLAY_OK) {
+      glay__gen_fl_cancel(c);
+      return r;
+    }
+  }
   glay__gen_fl_cancel(c);
   if ((r = glay__box_set_text(box, text, k, error)) != GLAY_OK) {
     return r;
@@ -311,6 +343,7 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   const void * node = NULL;
   char * buf;
   bool ok = false;
+  Made made;
   GLAY_Result r;
   c->fl_punct = NULL;
   if (!t || skip >= n0) {
@@ -322,9 +355,11 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory making a first letter", NULL);
   }
   memcpy(buf, t + skip, n0 - skip);
-  r = letter_ready(c, (const GMARK_CSS_Computed_Style *)glay_box_style(run), &place, &ok, error);
-  if (r == GLAY_OK && ok && (r = glay__box_set_text(run, t, skip, error)) == GLAY_OK &&
-      (r = letter_build(c, glay_box_parent(run), buf, n0 - skip, &box, error)) == GLAY_OK) {
+  r = letter_ready(c, (const GMARK_CSS_Computed_Style *)glay_box_style(run), &place, &made, &ok, error);
+  if (r == GLAY_OK && ok && (r = glay__box_set_text(run, t, skip, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
+  }
+  if (r == GLAY_OK && ok && (r = letter_build(c, glay_box_parent(run), &made, buf, n0 - skip, &box, error)) == GLAY_OK) {
     glay__box_move_after(box, run);
     /* It is where it was in its node's data (nothing for generated content's). */
     if (glay_box_text_source(run, &node, &from)) {
@@ -371,6 +406,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
   size_t skip = 0, k = 0, from = 0, end = 0;
   bool ok = false;
   FirstText kind;
+  Made made;
   GLAY_Result r;
   while (skip < len && (s[skip] == ' ' || s[skip] == '\t' || s[skip] == '\n' || s[skip] == '\r' || s[skip] == '\f')) {
     skip++;
@@ -428,7 +464,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     return GLAY_OK;
   }
   place = run ? *at : glay__gen_place_of(c, fi);
-  if ((r = letter_ready(c, style, &place, &ok, error)) != GLAY_OK) {
+  if ((r = letter_ready(c, style, &place, &made, &ok, error)) != GLAY_OK) {
     return r;
   }
   if (!ok) {
@@ -438,7 +474,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     /* The box, then the rest, after the run, which keeps the white space before the letter (its own text, `s`, read
        to the end before it is cut). */
     parent = glay_box_parent(run);
-    if ((r = letter_build(c, parent, s + skip, k, &box, error)) != GLAY_OK) {
+    if ((r = letter_build(c, parent, &made, s + skip, k, &box, error)) != GLAY_OK) {
       return r;
     }
     glay__box_move_after(box, run);
@@ -453,14 +489,16 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     return glay__box_set_text(run, s, skip, error);
   }
   if (skip && (r = glay__gen_text_append(c, fi, n, style, s, skip, version, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
     glay__gen_fl_cancel(c);
     return r;
   }
   if ((r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
     glay__gen_fl_cancel(c);
     return r;
   }
-  if ((r = letter_build(c, parent, s + skip, k, &box, error)) != GLAY_OK) {
+  if ((r = letter_build(c, parent, &made, s + skip, k, &box, error)) != GLAY_OK) {
     return r;
   }
   return skip + k < len ? glay__gen_text_append(c, fi, n, style, s + skip + k, len - skip - k, version, error) : GLAY_OK;
