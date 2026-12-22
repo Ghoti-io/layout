@@ -2876,8 +2876,10 @@ an initial letter, whose room depends on the block position. A block with a
 ::first-line has its first line in a paragraph of its own, laid to where the
 ordinary one goes on; the two are measured in the flows they were laid in and
 are one block's lines: under `consistent` they take the smallest factor of both
-("all lines in the container are scaled with a single scaling factor"), and
-under `per-line` the first line is left where it ends at a forced break or is
+("all lines in the container are scaled with a single scaling factor"). A blank
+line, having nothing to scale, has 1 and holds the others to it, which is what
+the text says; a line treated as not existing, as what follows a last forced
+break is, does not. Under `per-line` the first line is left where it ends at a forced break or is
 the block's last. Intrinsic sizes are of the unscaled text.
 
 **Line boxes and fragments.** The paragraph is laid out once per layout of the

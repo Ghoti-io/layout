@@ -535,7 +535,9 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
       glay__inline_holder_release(fh);
       return glay__inline_fail(error, GLAY_ERR_LIMIT, "layout-inline ran out of its budget laying a paragraph out", "layout-inline");
     }
-    if (fh->layout.line_count == 1) {
+    /* A last line that ends at a forced break has an empty line after it, which this flow, to the paragraph's end, makes
+       again; it is the paragraph's next line, and not a wrap. */
+    if (fh->layout.line_count == 1 || (fh->layout.line_count == 2 && fh->layout.lines[1].start >= l->end)) {
       *out = fh;
       return GLAY_OK;
     }
@@ -633,7 +635,8 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     goto done;
   }
   p->fit_count = n;
-  if ((lr = glayinline_layout_text_fit(mp, ml, mode, scope, limit, p->factor, n, &count)) != GLAYINLINE_OK) {
+  if ((lr = glayinline_layout_text_fit(mp, ml, mode,
+           scope == GLAYINLINE_TEXT_FIT_CONSISTENT ? GLAYINLINE_TEXT_FIT_PER_LINE_ALL : scope, limit, p->factor, n, &count)) != GLAYINLINE_OK) {
     r = glay__inline_to_glay(lr, &ie, error);
     goto done;
   }
@@ -703,7 +706,10 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
   if (scope == GLAYINLINE_TEXT_FIT_CONSISTENT) {
     for (int i = 0; i < 2; i++) {
       for (size_t li = 0; on[i] && li < ps[i]->fit_count; li++) {
-        least = ps[i]->factor[li] < least ? ps[i]->factor[li] : least;
+        /* (A line treated as not existing, as what follows a last forced break is, is no line box to be scaled.) */
+        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[li])) {
+          least = ps[i]->factor[li] < least ? ps[i]->factor[li] : least;
+        }
       }
     }
     for (int i = 0; i < 2; i++) {

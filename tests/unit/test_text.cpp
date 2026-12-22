@@ -1123,6 +1123,37 @@ TEST(TextFit, LinesAreLaidAgainAtTheirFactor) {
   EXPECT_EQ(l.at(p.el("#w")), R(60, 120 + 26, 20, 20));
 }
 
+// What follows a last forced break is no line box: the lines before it are laid at their factor, the last too, whose flow
+// has that empty line after it, and it is none of the lines whose smallest factor `consistent` takes. A blank line is one,
+// with nothing to scale, and holds the others at 1.
+TEST(TextFit, TheEmptyLineAfterALastBreakIsNoLine) {
+  struct T {
+    const char * fit;
+    const char * text;
+    const char * more;
+    Rect s;
+    int h;
+  } cases[] = {
+      {"shrink", "XXXXXXXXXXXXXXXX\n<span id=s>XX</span>\n", "", R(0, 10, 20, 10), 20},
+      {"shrink per-line-all", "XX\n<span id=s>XXXXXXXXXXXXXXXX</span>\n", "", R(0, 20, 160, 10), 30},
+      {"grow", "XX\n<span id=s>XXXX</span>\n", "", R(0, 40, 160, 40), 80},
+      {"grow", "<span id=s>XXXX</span>\n", "#a::first-line{font-size:10px}", R(0, 0, 160, 40), 40},
+      {"grow", "XX\n\n<span id=s>XXXX</span>\n", "", R(0, 40, 80, 20), 60},
+      {"grow", "<span id=s></span>\n", "", R(0, 0, 0, 20), 20},
+      {"grow", "<span id=s>XXXX</span>\n ", "#a{white-space:pre-line}", R(0, 0, 160, 40), 40}, // a line of collapsed white space
+  };
+  for (const T & k : cases) {
+    Page p(std::string("<div id=a>") + k.text + "</div>",
+        std::string(kAhem) + "#a{width:160px;white-space:pre;text-fit:" + k.fit + "}" + k.more);
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l)) << k.fit << " " << k.text;
+    EXPECT_TRUE(cx.refused.features.empty()) << k.fit << ": " << cx.all();
+    EXPECT_EQ(l.at(p.el("#s")), k.s) << k.fit << " " << k.text << k.more;
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.h)) << k.fit << " " << k.text << k.more;
+  }
+}
+
 // Justification comes after the fit: the factor is measured on the lines laid without it.
 TEST(TextFit, JustifyIsAppliedAfter) {
   Page p("<div id=a style='text-fit:grow per-line-all;text-align:justify'>XX <span id=s>XX</span> XXXXXXXXX</div>",
