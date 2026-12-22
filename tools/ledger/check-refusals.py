@@ -20,10 +20,10 @@
 
 Usage: check-refusals.py list | check | selftest
 
-tools/ledger/refusals.tsv has one row for each feature a source file refuses with a slice of step 7 or with step 8 as its
+tools/ledger/refusals.tsv has one row for each feature a source file refuses with a slice of step 7 or of step 8 as its
 owner (design.md section 9): the feature, as the refusal or the error's field names it, and the owner. The properties the
 ledger refuses are not in it: their owners are in rules.tsv. `check` fails when a source names an owner for a feature the
-list lacks or gives another owner, when a row is in no source, and when a source names step 7 and no slice of it. `list`
+list lacks or gives another owner, when a row is in no source, and when a source names step 7 or 8 and no slice of it. `list`
 prints the rows the sources give, for the file; `selftest` plants each defect and requires check to name it.
 """
 
@@ -57,8 +57,8 @@ def scan(files):
         if paired != len(ANY.findall(text)):
             wrong.append("%s: an owner stands beside no feature" % name)
         for m in ANY.finditer(text):
-            if m.group(1) == "7":
-                wrong.append("%s: a refusal names step 7 and no slice of it" % name)
+            if "." not in m.group(1):
+                wrong.append("%s: a refusal names step %s and no slice of it" % (name, m.group(1)))
     return pairs, wrong
 
 
@@ -90,14 +90,15 @@ def sources():
 
 
 def selftest():
-    good = [("a.c", 'refuse(c, "display: table", "7.T1", e); out->step = "8";')]
-    table = "# a comment\ndisplay: table\t7.T1\n-\t8\n"
+    good = [("a.c", 'refuse(c, "display: table", "7.T1", e); out->step = "8.7";')]
+    table = "# a comment\ndisplay: table\t7.T1\n-\t8.7\n"
     cases = [
         ("the control", good, table, None),
-        ("a feature not listed", good, "-\t8\n", "does not list"),
+        ("a feature not listed", good, "-\t8.7\n", "does not list"),
         ("another owner", good, table.replace("7.T1", "7.T2"), "does not list"),
         ("a row no source has", good, table + "float\t7.F2\n", "no source refuses"),
         ("step 7 with no slice", [("a.c", 'refuse(c, "float", "7", e);')], "float\t7\n", "no slice of it"),
+        ("step 8 with no slice", [("a.c", 'out->step = "8";')], "-\t8\n", "no slice of it"),
         ("an owner beside no feature", [("a.c", 'refuse(c, name, "7.T1", e);')], "", "beside no feature"),
     ]
     bad = 0

@@ -137,7 +137,7 @@ module	filter-effects	none	-	-	filter primitives of SVG; vector's
 module	filter-effects-2	layout	4	-	a backdrop filter establishes a containing block and a stacking context; drawing it is layout-paint's
 module	fullscreen	layout	4	-	the top layer and ::backdrop (step 4)
 module	html	layout	3	-	the HTML Standard's rendering rules: markup's opt-in user-agent sheet, and which elements are replaced (step 3)
-module	mathml-core	layout	8	-	MathML Core layout, its own mode (Corey, 2026-12-05)
+module	mathml-core	layout	8.7	-	MathML Core layout, its own mode (Corey, 2026-12-05)
 module	mediaqueries	none	-	-	media queries are markup's
 module	mediaqueries-5	none	-	-	media queries are markup's
 module	motion	layout	3,4	5b	an offset path transforms the box, as a transform does

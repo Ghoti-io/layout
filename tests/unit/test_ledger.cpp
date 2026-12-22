@@ -144,6 +144,8 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
+  EXPECT_STREQ(Find("math-style")->steps, "8.7"); // a slice, as step 7's
+  EXPECT_STREQ(Find("math-shift")->steps, "8.7");
 }
 
 // Painting is scheduled in the same ledger (design.md §9): every paint entry names the steps that draw it, a none

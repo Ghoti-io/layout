@@ -44,6 +44,7 @@
 #include "flow_internal.h"
 #include "frameset_internal.h"
 #include "inline_internal.h"
+#include "math_internal.h"
 #include "multicol_internal.h"
 #include "page_internal.h"
 #include "table_internal.h"
@@ -137,6 +138,7 @@ struct GLAY_Context {
   GLAY_Mode grid_modes[3][3];
   /* Those of tables, multi-column containers, framesets and pages, each its own file's to set up. */
   GLAY_TableModes table;
+  GLAY_MathModes math;
   GLAY_MulticolModes multicol;
   GLAY_FramesetModes frameset;
   GLAY_PageModes page;
@@ -494,6 +496,13 @@ GLAY_Result glay__gen_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
 /** Make the box of an element or pseudo-element whose `display` is a table's or one of its parts' (gen_table.c): `display`
     has the role. ::GLAY_OK after a refusal that was reported, and then there is no box. */
 GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
+    GLAY_Error * error);
+
+/** The local name of an element of the MathML namespace; NULL for any other, and where the tree names none (gen_math.c). */
+const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n);
+
+/** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part. */
+GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
     GLAY_Error * error);
 
 /** The same of an HTML `frameset` (frameset.c). */

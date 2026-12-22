@@ -63,6 +63,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
     GMARK_CSS_Property_Id * id;
   } one[] = {
       {"display", &p->display},
+      {"math-style", &p->math_style},
+      {"math-shift", &p->math_shift},
       {"content", &p->content},
       {"white-space-collapse", &p->white_space_collapse},
       {"box-sizing", &p->box_sizing},
@@ -677,7 +679,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"table-column-group", "display: table-column-group", "7.T1", GLAY_TABLE_ROLE_COLUMN_GROUP},
       {"table-column", "display: table-column", "7.T1", GLAY_TABLE_ROLE_COLUMN},
       {"table-caption", "display: table-caption", "7.T1", GLAY_TABLE_ROLE_CAPTION},
-      {"math", "display: inline math", "8", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
+      {"math", "display: inline math", "8.7", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
   };
   const GMARK_CSS_Value * v;
   GLAY_Result r = root(style, props->display, &v, error);
@@ -687,6 +689,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   out->feature = NULL;
   out->step = NULL;
   out->table = GLAY_TABLE_ROLE_NONE;
+  out->math = out->inline_math = false;
   out->flex = false;
   out->grid = false;
   out->list_item = false;
@@ -831,6 +834,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       out->feature = later[i].feature;
       out->step = later[i].step;
       out->table = later[i].table;
+      out->math = out->inline_math = !strcmp(later[i].word, "math");
       return GLAY_OK;
     }
   }
@@ -865,7 +869,9 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       else if (glay__is_keyword(c, "math")) {
         /* MathML Core's two (markup ee8dbe8e computes `block math` on every MathML element but the root, and
            `inline math` or `block math` on that). */
-        out->step = "8";
+        out->step = "8.7";
+        out->math = true;
+        out->inline_math = glay__is_keyword(&v->children[0], "inline");
         out->feature = glay__is_keyword(&v->children[0], "inline") ? "display: inline math" : "display: block math";
       }
     }

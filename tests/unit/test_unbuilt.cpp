@@ -30,6 +30,7 @@
 extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/flow/break_internal.h"
 #include "../../src/flow/frameset_internal.h"
+#include "../../src/flow/math_internal.h"
 #include "../../src/flow/multicol_internal.h"
 #include "../../src/flow/page_internal.h"
 #include "../../src/flow/table_internal.h"
@@ -69,16 +70,26 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_MulticolModes multicol;
   GLAY_FramesetModes frameset;
   GLAY_PageModes page;
+  GLAY_MathModes math;
   glay__table_modes_init(&table, &base);
   glay__multicol_modes_init(&multicol, &base);
   glay__frameset_modes_init(&frameset, &base);
   glay__page_modes_init(&page, &base);
+  glay__math_modes_init(&math, &base);
   EXPECT_EQ(refusal(&table.grid), "layout of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&table.part), "layout of a part of a table: Slice 7.T3 builds this");
   EXPECT_EQ(refusal(&table.wrapper), "layout of a table with its captions: Slice 7.T5 builds this");
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
   EXPECT_EQ(refusal(&frameset.frameset), "layout of a frameset: Slice 7.T8 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
+  EXPECT_EQ(refusal(&math.row), "layout of a row of a formula: Slice 8.7 builds this");
+  EXPECT_EQ(refusal(&math.token), "layout of a token of a formula: Slice 8.7 builds this");
+  EXPECT_EQ(refusal(&math.op), "layout of a math operator: Slice 8.8 builds this");
+  EXPECT_EQ(refusal(&math.space), "layout of a space of a formula: Slice 8.9 builds this");
+  EXPECT_EQ(refusal(&math.fraction), "layout of a fraction: Slice 8.9 builds this");
+  EXPECT_EQ(refusal(&math.radical), "layout of a radical: Slice 8.9 builds this");
+  EXPECT_EQ(refusal(&math.scripts), "layout of scripts: Slice 8.10 builds this");
+  EXPECT_EQ(refusal(&math.table), "layout of a table of a formula: Slice 8.12 builds this");
 }
 
 // The part a display value makes a box is what sends it to the table's box generation; the refusal it meets there names
@@ -112,6 +123,73 @@ TEST(Unbuilt, EveryTableDisplayHasItsPart) {
     GLAY_DisplayRead read{};
     EXPECT_EQ(glay__read_display(&props, style, &read, nullptr), GLAY_OK) << display;
     EXPECT_EQ(read.table, role) << display;
+    gmark_css_computed_free(style);
+  }
+}
+
+// What step 8 refuses, by the element: under a root laid out as a block, each makes no box and names its slice.
+TEST(Unbuilt, EveryMathMLElementNamesItsSlice) {
+  const std::vector<std::pair<std::string, std::string>> cases = {
+      {"mrow", "display: block math (8.7)"},
+      {"mstyle", "display: block math (8.7)"},
+      {"unheard-of", "display: block math (8.7)"},
+      {"mi", "display: block math (8.7)"},
+      {"mtext", "display: block math (8.7)"},
+      {"mo", "MathML mo (8.8)"},
+      {"mspace", "MathML mspace (8.9)"},
+      {"mpadded", "MathML mpadded (8.9)"},
+      {"mfrac", "MathML mfrac (8.9)"},
+      {"msqrt", "MathML msqrt (8.9)"},
+      {"mroot", "MathML mroot (8.9)"},
+      {"msub", "MathML msub (8.10)"},
+      {"msup", "MathML msup (8.10)"},
+      {"msubsup", "MathML msubsup (8.10)"},
+      {"munder", "MathML munder (8.10)"},
+      {"mover", "MathML mover (8.10)"},
+      {"munderover", "MathML munderover (8.10)"},
+      {"mmultiscripts", "MathML mmultiscripts (8.10)"},
+      {"mtable", "a table of MathML (8.12)"},
+      {"mtr", "a table of MathML (8.12)"},
+      {"mtd", "a table of MathML (8.12)"},
+      {"mi style='display:table'", "a table of MathML (8.12)"},
+  };
+  for (const auto & [tag, want] : cases) {
+    const std::string name = tag.substr(0, tag.find(' '));
+    Page p("<math id=m style='display:block'><" + tag + " id=t>x</" + name + "></math>", "#m,#t{math-style:normal;math-shift:normal}", false, true);
+    Context cx(p, false);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+    EXPECT_EQ(cx.refused.features, std::vector<std::string>{want}) << tag;
+    glay_layout_result_unref(res);
+  }
+}
+
+// An element's box takes its layout from its name, and a formula's two inherited properties are read where they are set.
+TEST(Unbuilt, MathMLIsRead) {
+  EXPECT_EQ(glay__math_element("mn"), GLAY_MATH_ELEMENT_TOKEN);
+  EXPECT_EQ(glay__math_element("munder"), GLAY_MATH_ELEMENT_UNDER);
+  EXPECT_EQ(glay__math_element("math"), GLAY_MATH_ELEMENT_ROW);
+  EXPECT_EQ(glay__math_element("MN"), GLAY_MATH_ELEMENT_ROW) << "MathML's names are case-sensitive";
+  GLAY_FlowProps props;
+  ASSERT_EQ(glay__flow_props_init(&props, registry(), nullptr), GLAY_OK);
+  struct Case {
+    const char * id;
+    bool math, inline_math, style, shift;
+  };
+  Page p("<math id=i><mi id=t style='math-shift:compact'>x</mi></math><math id=b display=block><mi id=n>x</mi></math><p id=p>x</p>", "",
+      false, true);
+  for (const Case & k : {Case{"#i", true, true, true, false}, Case{"#t", true, false, true, true}, Case{"#b", true, false, false, false},
+           Case{"#n", true, false, false, false}, Case{"#p", false, false, false, false}}) {
+    GMARK_CSS_Computed_Style * style = nullptr;
+    uint64_t version = 0;
+    ASSERT_EQ(p.t()->style(p.t()->user, p.el(k.id), GLAY_PSEUDO_NONE, &style, &version, nullptr), GLAY_OK);
+    GLAY_DisplayRead read{};
+    EXPECT_EQ(glay__read_display(&props, style, &read, nullptr), GLAY_OK) << k.id;
+    EXPECT_EQ(read.math, k.math) << k.id;
+    EXPECT_EQ(read.inline_math, k.inline_math) << k.id;
+    EXPECT_EQ(glay__math_style_compact(&props, style), k.style) << k.id;
+    EXPECT_EQ(glay__math_shift_compact(&props, style), k.shift) << k.id;
     gmark_css_computed_free(style);
   }
 }

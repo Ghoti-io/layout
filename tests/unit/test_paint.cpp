@@ -22,6 +22,7 @@
 // browsers (the `paint-*` cases); these hold what a hit cannot see: the list itself, its groups and its chains.
 
 extern "C" {
+#include "../../src/core/box_math.h"
 #include "../../src/core/fragment_internal.h"
 #include "../../src/flow/math_items.h"
 }
@@ -190,7 +191,7 @@ GLAY_Fragment * with_items(const GLAY_Fragment * f, const void * target, size_t 
 
 // The order of `body` with two items of its mode's on the box of `#m`, each checked for its fragment and rectangle.
 std::string paint_items(const std::string & body, const std::string & sheet, const std::vector<std::string> & ids,
-    const std::vector<std::vector<double>> & rects) {
+    const std::vector<std::vector<double>> & rects, const GLAY_BoxMath * record = nullptr) {
   Page p(body.c_str(), std::string(kBase) + sheet);
   Context cx(p);
   Painted d;
@@ -203,6 +204,14 @@ std::string paint_items(const std::string & body, const std::string & sheet, con
   GLAY_Fragment * root = with_items(glay_layout_result_fragment(laid), p.el("#m"), 2);
   EXPECT_EQ(glay_layout_result_create(nullptr, root, nullptr, &deps, &space, &d.result, nullptr), GLAY_OK);
   glay_layout_result_unref(laid);
+  if (record) {
+    const GLAY_Fragment * f = root;
+    while (f && !(glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == p.el("#m"))) {
+      f = glay_fragment_child(f, 0);
+    }
+    EXPECT_TRUE(f);
+    EXPECT_EQ(f ? glay__box_set_math(const_cast<GLAY_Box *>(glay_fragment_box(f)), record, nullptr) : GLAY_ERR_INTERNAL, GLAY_OK);
+  }
   EXPECT_EQ(glay_context_paint_list(cx.c, d.result, &d.list, nullptr), GLAY_OK);
   for (const std::string & id : ids) {
     d.names[p.el(("#" + id).c_str())] = id;
@@ -241,6 +250,13 @@ TEST(Paint, TheItemsOfAModeComeAfterItsText) {
       "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
   EXPECT_EQ(paint_items(body, sheet + "#m{position:relative}", ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}),
       "bg-o bg-after text-after (m bg-m bg-in bg-t text-in text-t mode0-m mode1-m m) (pos bg-pos pos)");
+  // A box of a formula is a stacking context of its own, but for a table's.
+  GLAY_BoxMath math{};
+  EXPECT_EQ(paint_items(body, sheet, ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}, &math),
+      "bg-o bg-after text-after [m bg-m bg-in bg-t text-in text-t mode0-m mode1-m (pos bg-pos pos) m]");
+  math.element = GLAY_MATH_ELEMENT_TABLE;
+  EXPECT_EQ(paint_items(body, sheet, ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}, &math),
+      "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
   // Their rectangles are physical: from the right edge of a vertical-rl box, 100 wide and 50 high at 30.
   EXPECT_EQ(paint_items(body, sheet + "#m{writing-mode:vertical-rl;height:50px}", ids,
                 {{124, 1, 4, 3}, {124, 11, 4, 3}}),

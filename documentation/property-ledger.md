@@ -526,8 +526,8 @@ name (`GLAY_ERR_UNSUPPORTED`).
 | `mask-size` | css-masking | paint | - | 5b |  | yes |  |
 | `mask-type` | css-masking | paint | - | 5b |  |  |  |
 | `math-depth` | mathml-core | none | - | - |  |  | it changes the computed font-size, which is markup's |
-| `math-shift` | mathml-core | layout | 8 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
-| `math-style` | mathml-core | layout | 8 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
+| `math-shift` | mathml-core | layout | 8.7 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
+| `math-style` | mathml-core | layout | 8.7 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `max-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |

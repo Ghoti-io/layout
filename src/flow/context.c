@@ -818,6 +818,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     }
   }
   glay__table_modes_init(&c->table, &c->block_data[GLAY_FILL_NONE][1]);
+  glay__math_modes_init(&c->math, &c->block_data[GLAY_FILL_NONE][1]);
   glay__multicol_modes_init(&c->multicol, &c->block_data[GLAY_FILL_NONE][1]);
   glay__frameset_modes_init(&c->frameset, &c->block_data[GLAY_FILL_NONE][1]);
   glay__page_modes_init(&c->page, &c->block_data[GLAY_FILL_NONE][1]);
@@ -1915,6 +1916,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   out->fieldset = fieldset;
   out->legend = legend;
+  if (display.math || (display.table != GLAY_TABLE_ROLE_NONE && pseudo == GLAY_PSEUDO_NONE && glay__gen_math_name(c, n))) {
+    r = glay__gen_math(c, n, pseudo, &display, error);
+    goto done;
+  }
   if (display.kind == GLAY_DISPLAY_REFUSED) {
     r = display.table != GLAY_TABLE_ROLE_NONE ? glay__gen_table(c, n, pseudo, &display, error)
                                               : glay__gen_refuse(c, n, pseudo, display.feature, display.step, error);

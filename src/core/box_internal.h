@@ -41,6 +41,8 @@
 #include <ghoti.io/layout/styled.h>
 #include <ghoti.io/markup/css/css_computed.h>
 
+#include "box_math.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 

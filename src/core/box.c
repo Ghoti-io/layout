@@ -70,6 +70,7 @@ struct GLAY_Box {
   GLAY_AnchorMemory * memory;  /* the remembered scroll offsets its next placing takes, `memory_count` of them */
   size_t memory_count;
   GLAY_BoxReplaced * replaced; /* a replaced box's content, owned by the tree; NULL for a box that is not one */
+  GLAY_BoxMath * math;         /* what it is in a formula, owned by the tree; NULL for a box of none */
   GLAY_BoxHtml html;           /* what the HTML rendering rules ask of the box (box_internal.h) */
   GLAY_BoxSkip skip;           /* whether it skips its contents, and its last remembered size (box_internal.h) */
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
@@ -167,6 +168,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
       }
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
+      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].math);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].uses);
       tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].memory);
@@ -566,6 +568,20 @@ size_t glay_box_content_image(const GLAY_Box * box) {
 
 const GLAY_BoxReplaced * glay__box_replaced(const GLAY_Box * box) {
   return box ? box->replaced : NULL;
+}
+
+GLAY_Result glay__box_set_math(GLAY_Box * box, const GLAY_BoxMath * math, GLAY_Error * error) {
+  const GLAY_Allocator * a = box->tree->allocator;
+  if (!box->math && !(box->math = (GLAY_BoxMath *)a->malloc_fn(a->ctx, sizeof *box->math))) {
+    fail(error, GLAY_ERR_OOM, "Out of memory keeping what a box is in a formula", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *box->math = *math;
+  return GLAY_OK;
+}
+
+GLAY_BoxMath * glay__box_math(const GLAY_Box * box) {
+  return box->math;
 }
 
 void glay__box_set_leader(GLAY_Box * box) {

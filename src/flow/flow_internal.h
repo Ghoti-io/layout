@@ -52,6 +52,7 @@
 /** The properties the flow code reads, looked up once in the context's registry. Sides are physical, by ::GMARK_CSS_Side. */
 typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id display;
+  GMARK_CSS_Property_Id math_style, math_shift;
   GMARK_CSS_Property_Id content;
   GMARK_CSS_Property_Id white_space_collapse;
   GMARK_CSS_Property_Id box_sizing;
@@ -278,6 +279,8 @@ typedef struct GLAY_DisplayRead {
   bool grid; ///< And that context is a grid one (grid.c).
   GLAY_RubyRole ruby;   ///< The ruby part the box is, ::GLAY_RUBY_NONE for none: an inline box's, or a principal box's.
   GLAY_TableRole table; ///< The part of a table the box is, ::GLAY_TABLE_ROLE_NONE for none.
+  bool math;            ///< `block math` or `inline math`.
+  bool inline_math;     ///< The second.
   bool list_item;       ///< The box is a list item (CSS Lists 3, 2): block-level, or an inline box or atomic inline.
   bool run_in;          ///< For ::GLAY_DISPLAY_INLINE and ::GLAY_DISPLAY_INLINE_BLOCK: the outer display is `run-in` (CSS Display 3, 5).
   const char * feature; ///< For ::GLAY_DISPLAY_REFUSED: static.
