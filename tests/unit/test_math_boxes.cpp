@@ -187,6 +187,36 @@ TEST(MathBoxes, EachBoxSaysWhatItIsOfTheFormula) {
   }
 }
 
+// `annotation` and `annotation-xml` are laid out as `mtext` is, once a style sheet shows them: a row would drop their text.
+TEST(MathBoxes, AnAnnotationIsAToken) {
+  Laid l("<math><semantics><mrow></mrow><annotation id=e1>XX</annotation></semantics></math>"
+         "<math><semantics><mrow></mrow><annotation-xml id=e2>XX</annotation-xml></semantics></math>",
+      "semantics > :first-child { display: none; } annotation, annotation-xml { display: block math; } math { font-family: Ahem; }");
+  Context fresh(l.page, false);
+  const GLAY_Environment env = viewport(800, 600);
+  GLAY_LayoutResult * res = nullptr;
+  ASSERT_EQ(glay_context_layout(fresh.c, &env, &res, nullptr), GLAY_OK);
+  size_t seen = 0;
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    const GLAY_Box * b = glay_fragment_box(f);
+    if (b && !glay_box_anonymous(b) && (glay_box_node(b) == l.page.el("#e1") || glay_box_node(b) == l.page.el("#e2"))) {
+      seen++;
+      ASSERT_NE(glay__box_math(b), nullptr);
+      EXPECT_EQ(glay__box_math(b)->element, GLAY_MATH_ELEMENT_TOKEN);
+      EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(f).inline_size), 64 * 40);
+      EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(f).block_size), 64 * 20);
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  EXPECT_EQ(seen, 2u);
+  glay_layout_result_unref(res);
+}
+
 // What the parser takes out of a row a script can put there: a box of the row like any other. Text there makes none, and
 // `annotation-xml` is a token, whose element children are in its lines. A `br` and bare text make no box, and nothing floats.
 TEST(MathBoxes, AnElementOfHtmlInARowIsABoxOfIt) {
