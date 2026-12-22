@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-display</title>
+<meta name="spec" content="css-display-3 #the-display-properties; mathml-core #new-display-math-value">
+<meta name="assert" content="A math element with another display is that, and a MathML element in a row is a box of the row whatever its display.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+div { width: 300px; }
+</style>
+<div id="e1">X<math id="e2" style="display:block"><mtext id="e3">É</mtext><mtext id="e4">p</mtext></math></div>
+<div id="e5">X<math id="e6" style="display:inline-block"><mtext id="e7">É</mtext><mtext id="e8">p</mtext></math>X</div>
+<div id="e9">X<math style="display:inline"><mtext id="e11">É</mtext><mtext id="e12">p</mtext></math>X</div>
+<div id="e13"><math id="e14"><mtext id="e15" style="display:inline">É</mtext><mtext id="e16" style="display:inline-block">p</mtext><mtext id="e17" style="display:block">X</mtext></math></div>
+<div id="e18"><math id="e19"><mtext id="e20" style="display:inline math">É</mtext><mtext id="e21">p</mtext></math></div>
+<div id="e22"><math id="e23"><mrow id="e24" style="display:inline"><mtext id="e25">É</mtext><mtext id="e26">p</mtext></mrow><mtext id="e27">X</mtext></math></div>
+<div id="e28"><math id="e29"><mrow id="e30" style="display:block"><mtext id="e31">É</mtext><mtext id="e32">p</mtext></mrow><mtext id="e33">X</mtext></math></div>
+<div id="e34"><math id="e35"><mtext id="e36">X</mtext><mtext id="e37" style="display:none">p</mtext></math></div>
+<div id="e38"><math id="e39"><mrow id="e40"><mrow id="e41" style="display:contents"><mtext id="e42">X</mtext>X</mrow><mtext id="e43">É</mtext></mrow></math></div>
+<div id="e44">X<span id="e45" style="display:math">X</span>X</div>
+<div id="e46"><b id="e47" style="display:block math"><i id="e48">X</i>X</b></div>
+<div id="e49"><math id="e50"><mtext id="e51">X</mtext><mtext id="e52" style="display:flex">p</mtext></math></div>
+<div id="e53"><math id="e54">X<mtext id="e55">É</mtext>X</math></div>

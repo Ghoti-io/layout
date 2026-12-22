@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-row-overflow</title>
+<meta name="spec" content="css-overflow-3; css-contain-2 #containment-layout; mathml-core #layout-of-mrow">
+<meta name="assert" content="A row that clips keeps its baseline, one that scrolls has its scrollbars in it, and one with layout containment has none to give.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1"><math id="e2"><mrow style="overflow:hidden"><mtext id="e4">X</mtext><mtext id="e5">p</mtext></mrow><mtext id="e6">X</mtext></math></div>
+<div id="e7"><math id="e8"><mrow style="overflow:scroll"><mtext id="e10">X</mtext><mtext id="e11">p</mtext></mrow><mtext id="e12">X</mtext></math></div>
+<div id="e13"><math id="e14"><mrow id="e15" style="contain:layout"><mtext id="e16">X</mtext><mtext id="e17">p</mtext></mrow><mtext id="e18">X</mtext></math></div>
+<div id="e19"><math id="e20"><mtext id="e21" style="contain:layout">X</mtext><mtext id="e22">X</mtext></math></div>

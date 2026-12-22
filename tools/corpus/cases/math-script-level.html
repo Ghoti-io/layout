@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-script-level</title>
+<meta name="spec" content="mathml-core #the-displaystyle-and-scriptlevel-attributes; mathml-core #the-math-depth-property">
+<meta name="assert" content="A row takes the font size of its script level and of its displaystyle.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1"><math id="e2"><mstyle id="e3" scriptlevel="1"><mtext id="e4">X</mtext></mstyle><mstyle id="e5" scriptlevel="+2"><mtext id="e6">X</mtext></mstyle><mtext id="e7">X</mtext></math></div>
+<div id="e8"><math id="e9"><mstyle id="e10" displaystyle="true"><mtext id="e11">X</mtext></mstyle><mstyle id="e12" mathsize="30px"><mtext id="e13">X</mtext></mstyle></math></div>
+<div id="e14"><math id="e15"><mrow id="e16" style="math-depth:add(1)"><mtext id="e17">X</mtext></mrow><mrow id="e18" style="math-depth:add(1);font-size:math"><mtext id="e19">X</mtext></mrow><mrow id="e20" style="math-style:normal;math-shift:compact"><mtext id="e21">X</mtext></mrow></math></div>

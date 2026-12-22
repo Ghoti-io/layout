@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-sideways-lr</title>
+<meta name="spec" content="css-writing-modes-4 #orthogonal-flows; mathml-core #user-agent-stylesheet">
+<meta name="assert" content="A math element in vertical text is horizontal, and an atomic inline of its line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+main { writing-mode: sideways-lr; height: 200px; }
+</style>
+<main id="e1"><div id="e2">X<math id="e3"><mtext id="e4">XX</mtext><mtext id="e5">p</mtext></math>X</div><div id="e6"><math id="e7" display=block><mtext id="e8">XX</mtext></math></div><div id="e9"><math id="e10"><mrow id="e11"><mtext id="e12" style=writing-mode:vertical-rl>X</mtext><mtext id="e13">É</mtext></mrow></math></div></main>

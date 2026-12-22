@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-direction</title>
+<meta name="spec" content="mathml-core #layout-of-mrow; mathml-core #the-dir-attribute">
+<meta name="assert" content="A right-to-left row starts at its right edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+.w { width: 300px; }
+</style>
+<div id="e1"><math id="e2" dir="rtl"><mtext id="e3">É</mtext><mtext id="e4">pX</mtext><mtext id="e5">X</mtext></math></div>
+<div id="e6"><math id="e7" dir="rtl"><mrow id="e8" style="width:100px;height:40px"><mtext id="e9">X</mtext><mtext id="e10">pp</mtext></mrow><mtext id="e11">X</mtext></math></div>
+<div id="e12"><math id="e13" dir="rtl"><mtext id="e14" style="width:100px">X</mtext><mtext id="e15">X</mtext></math></div>
+<div id="e16"><math id="e17" dir="rtl"><mrow id="e18"><mtext id="e19" style="margin-left:3px;margin-right:7px">X</mtext><mtext id="e20">XX</mtext></mrow><mrow id="e21" dir="ltr"><mtext id="e22">X</mtext><mtext id="e23">XXX</mtext></mrow></math></div>
+<div id="e24"><math id="e25" dir="rtl"><mtext id="e26" style="position:relative;left:5px">X</mtext><mtext id="e27">X</mtext></math></div>
+<div id="e28" class="w"><math id="e29" dir=rtl display=block><mtext id="e30">É</mtext><mtext id="e31">pX</mtext><mtext id="e32" style=margin-right:7px>X</mtext></math></div><div id="e33" class="w"><math id="e34" dir=rtl display=block><mtext id="e35">XXXXXXXXXXXXXXXXX</mtext></math></div><div id="e36" class="w" dir="rtl">X<math id="e37"><mtext id="e38">É</mtext><mtext id="e39">pp</mtext></math>X</div>

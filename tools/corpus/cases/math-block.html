@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-block</title>
+<meta name="spec" content="mathml-core #layout-of-mrow (the math element)">
+<meta name="assert" content="A block-level math element is as wide as its container and centers its content; content that does not fit starts at the start edge.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+div { width: 300px; }
+</style>
+<div id="e1"><math id="e2" display="block"><mtext id="e3">É</mtext><mtext id="e4">p</mtext></math></div>
+<div id="e5"><math id="e6" display="block"><mtext id="e7">XXXXXXXXXXXXXXXXXXXX</mtext></math></div>
+<div id="e8"><math id="e9" display="block" style="width:100px;margin:auto"><mtext id="e10">X</mtext></math></div>
+<div id="e11"><math id="e12" display="block" style="height:50px"><mtext id="e13">X</mtext></math></div>
+<div id="e14"><math id="e15" display="block" style="padding:3px 40px 5px 2px"><mtext id="e16">X</mtext></math></div>
+<div id="e17"><math id="e18" display="block"></math></div>
+<div id="e19"><math id="e20" display="block" style="margin:10px 0"><mtext id="e21" style="margin:10px">X</mtext></math><math id="e22" display="block" style="margin:10px 0"><mtext id="e23">X</mtext></math><p id="e24" style="margin:15px 0">X</p></div>
+<div id="e29"><math id="e30" display="block" style="position:absolute"><mtext id="e31">X</mtext></math>X</div>
+<div id="e32"><math id="e33" display="block" style="text-align:right"><mtext id="e34">X</mtext><mrow id="e35" style="display:block math"><mtext id="e36">X</mtext></mrow></math></div>

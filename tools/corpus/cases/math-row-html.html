@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-row-html</title>
+<meta name="spec" content="mathml-core #layout-of-mrow; css-display-3 #blockify">
+<meta name="assert" content="A box of another layout mode in a row takes its place on the baseline, as wide as its margin box.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+annotation-xml { display: block; } semantics > :first-child { display: none; } b, i { font: inherit; }
+</style>
+<div id="e1"><math id="e2"><semantics id="e3"><mrow></mrow><annotation-xml id="e4" encoding="text/html"><span id="e5">X</span><i id="e6">p</i></annotation-xml></semantics><mtext id="e7">X</mtext></math></div>
+<div id="e8"><math id="e9"><semantics id="e10"><mrow></mrow><annotation-xml id="e11" encoding="text/html"><span id="e12">X</span>X<i id="e13">É</i>X</annotation-xml></semantics><mtext id="e14">X</mtext></math></div>
+<div id="e15"><math id="e16"><semantics id="e17"><mrow></mrow><annotation-xml id="e18" encoding="text/html"><div id="e19">X<br>p</div></annotation-xml></semantics><mtext id="e20">X</mtext></math></div>
+<div id="e21"><math id="e22"><semantics id="e23"><mrow></mrow><annotation-xml id="e24" encoding="text/html"><span id="e25" style="display:inline-block">X<br>p</span></annotation-xml></semantics><mtext id="e26">X</mtext></math></div>
+<div id="e27"><math id="e28"><semantics id="e29"><mrow></mrow><annotation-xml id="e30" encoding="text/html"><img src="/images/png-40x20.png" id="e31" width="10" height="30"></annotation-xml></semantics><mtext id="e32">X</mtext></math></div>
+<div id="e33"><math id="e34"><semantics id="e35"><mrow></mrow><annotation-xml id="e36" encoding="text/html"><div id="e37" style="display:flex"><b id="e38">X</b><b id="e39">p</b></div></annotation-xml></semantics><mtext id="e40">X</mtext></math></div>
+<div id="e48"><math id="e49"><semantics id="e50"><mrow></mrow><annotation-xml id="e51" encoding="text/html"><span style="display:contents"><i id="e52">X</i><i id="e53">É</i></span></annotation-xml></semantics><mtext id="e54">X</mtext></math></div>
+<div id="e55"><math id="e56"><semantics id="e57"><mrow></mrow><annotation-xml id="e58" encoding="text/html"><div id="e59" style="width:10px">X X X</div></annotation-xml></semantics><mtext id="e60">X</mtext></math></div>
+<div id="e61"><math id="e62"><semantics id="e63"><mrow></mrow><annotation-xml id="e64" encoding="text/html"><div id="e65" style="padding:4px;margin:3px">p</div></annotation-xml></semantics><mtext id="e66">X</mtext></math></div>
+<div id="e67"><math id="e68"><semantics id="e69"><mrow></mrow><annotation-xml id="e70" encoding="text/html">X<br>X</annotation-xml></semantics><mtext id="e71">X</mtext></math></div>
+<div id="e72"><math id="e73"><semantics id="e74"><mrow></mrow><annotation-xml id="e75" encoding="text/html"><i id="e76">É</i><math id="e77"><mtext id="e78">p</mtext></math></annotation-xml></semantics><mtext id="e79">X</mtext></math></div>

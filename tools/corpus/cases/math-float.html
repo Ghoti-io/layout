@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-float</title>
+<meta name="spec" content="mathml-core #layout-of-mrow (the math element)">
+<meta name="assert" content="A formula that floats is a block formula shrunk to its content; a float beside text in an annotation is in the flow of that annotation.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+div { width: 300px; }
+annotation-xml { display: block; } semantics > :first-child { display: none; } i { font: inherit; }
+</style>
+<div id="e25"><math id="e26" display="block" style="float:left"><mtext id="e27">É</mtext><mtext id="e28">p</mtext></math>X</div>
+<div id="e41"><math id="e42"><semantics id="e43"><mrow></mrow><annotation-xml id="e44" encoding="text/html"><span id="e45" style="float:left">X</span><i id="e46">É</i></annotation-xml></semantics><mtext id="e47">X</mtext></math></div>

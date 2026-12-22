@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-row</title>
+<meta name="spec" content="mathml-core #layout-of-mrow; mathml-core #box-model">
+<meta name="assert" content="A row sets its children side by side on one baseline, between the greatest ascent and descent of their margin boxes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1"><math id="e2"><mrow id="e3"><mtext id="e4">É</mtext><mtext id="e5">p</mtext></mrow><mtext id="e6">X</mtext></math></div>
+<div id="e7"><math id="e8"><mrow id="e9" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px"><mtext id="e10">É</mtext></mrow><mtext id="e11">X</mtext></math></div>
+<div id="e12"><math id="e13" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px"><mtext id="e14">É</mtext><mtext id="e15">p</mtext></math></div>
+<div id="e16">X<math id="e17"></math>X</div>
+<div id="e18"><math id="e19"><mrow id="e20"></mrow><mtext id="e21">X</mtext></math></div>
+<div id="e22"><math id="e23"><mrow id="e24" style="padding:3px"></mrow><mtext id="e25">X</mtext></math></div>
+<div id="e26"><math id="e27"><mrow id="e28"><mtext id="e29" style="margin:5px 6px 7px 8px">X</mtext><mtext id="e30" style="margin:-5px -6px">X</mtext><mtext id="e31">X</mtext></mrow></math></div>
+<div id="e32"><math id="e33"><mrow id="e34"><mtext id="e35" style="margin:-15px -36px">X</mtext><mtext id="e36">X</mtext></mrow></math></div>
+<div id="e37"><math id="e38"><mrow id="e39"><mtext id="e40" style="margin:auto">X</mtext><mtext id="e41">X</mtext></mrow></math></div>
+<div id="e42"><math id="e43"><mrow id="e44"><mtext id="e45" style="margin:10%">X</mtext><mtext id="e46">X</mtext></mrow></math></div>
+<div id="e47"><math id="e48"><mrow id="e49"><mtext id="e50" style="position:relative;left:5px;top:3px">X</mtext><mtext id="e51">X</mtext></mrow></math></div>
+<div id="e52"><math id="e53"><mrow id="e54"><mtext id="e55">X</mtext><mtext id="e56" style="position:absolute">p</mtext><mtext id="e57">X</mtext></mrow></math></div>
+<div id="e58"><math id="e59"><mstyle id="e60"><mtext id="e61">É</mtext></mstyle><mphantom id="e62"><mtext id="e63">p</mtext></mphantom><merror id="e64"><mtext id="e65">X</mtext></merror><maction id="e66"><mtext id="e67">X</mtext><mtext id="e68">XX</mtext></maction><semantics id="e69"><mtext id="e70">X</mtext><annotation id="e71">X</annotation></semantics></math></div>
+<div id="e72"><math id="e73"><foo id="e74"><mtext id="e75">É</mtext><mtext id="e76">p</mtext></foo><mtext id="e77">X</mtext></math></div>

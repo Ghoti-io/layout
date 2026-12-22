@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-token-wide</title>
+<meta name="spec" content="mathml-core #layout-of-mtext">
+<meta name="assert" content="The min-content and max-content inline sizes of a token are both the inline size of its text, in a line narrower than it too.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+.w { width: 300px; }
+</style>
+<div id="e1" class="w"><math id="e2"><mtext id="e3">XX XX XX XX XX XX XX</mtext></math></div>
+<div id="e4" class="w"><math id="e5"><mrow id="e6"><mtext id="e7">XX XX XX XX XX XX XX</mtext><mtext id="e8">X</mtext></mrow></math></div>

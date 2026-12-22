@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-token-ink</title>
+<meta name="spec" content="mathml-core #layout-of-mtext; mathml-core #box-model">
+<meta name="assert" content="A token that is text is as tall as the ink of its text, its padding, border and margin around that; one with no ink has no height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">É</mtext><mtext id="e4">p</mtext><mtext id="e5">X</mtext></math></div>
+<div id="e6"><math id="e7"><mtext id="e8" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px">É</mtext><mtext id="e9">p</mtext></math></div>
+<div id="e10"><math id="e11"><mtext id="e12" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px">p</mtext><mtext id="e13">É</mtext></math></div>
+<div id="e14"><math id="e15"><mtext id="e16">&nbsp;</mtext><mtext id="e17">X</mtext></math></div>
+<div id="e18"><math id="e19"><mtext id="e20"> </mtext><mtext id="e21">X</mtext></math></div>
+<div id="e22"><math id="e23"><mtext id="e24"></mtext><mtext id="e25">X</mtext></math></div>
+<div id="e26"><math id="e27"><mtext id="e28" style="padding:3px"></mtext><mtext id="e29">X</mtext></math></div>
+<div id="e30"><math id="e31"><mtext id="e32">X</mtext><mn id="e33">É</mn><ms id="e34">p</ms><mi id="e35">Xp</mi></math></div>
+<div id="e36"><math id="e37"><mtext id="e38">É<!-- a -->p</mtext><mtext id="e39">X</mtext></math></div>
+<div id="e40"><math id="e41"><mtext id="e42">É<span style="display:contents">p</span></mtext><mtext id="e43">X</mtext></math></div>
+<div id="e44"><math id="e45"><mtext id="e46" style="font-size:10px">X</mtext><mtext id="e47">É</mtext></math></div>

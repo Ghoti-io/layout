@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-token-break</title>
+<meta name="spec" content="mathml-core #layout-of-mtext">
+<meta name="assert" content="A token with a forced line break is a block container; its row has it on the baseline of its first line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">É<br>pX</mtext><mtext id="e4">X</mtext></math></div>
+<div id="e5"><math id="e6"><mtext id="e7">X<br><br>X</mtext><mtext id="e8">X</mtext></math></div>
+<div id="e9"><math id="e10"><mtext id="e11">X<br></mtext><mtext id="e12">X</mtext></math></div>
+<div id="e13"><math id="e14"><mtext id="e15">X<wbr>X</mtext><mtext id="e16">X</mtext></math></div>

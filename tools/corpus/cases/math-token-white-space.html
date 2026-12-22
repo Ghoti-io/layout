@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-token-white-space</title>
+<meta name="spec" content="mathml-core #layout-of-mtext; mathml-core #css-styling (white-space)">
+<meta name="assert" content="The text of a token does not wrap, whatever white-space says; spaces are collapsed or kept as it says.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+.w { width: 300px; } .n { width: min-content; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">X  X</mtext></math></div>
+<div id="e4"><math id="e5"><mtext id="e6">  X  </mtext><mtext id="e7">X</mtext></math></div>
+<div id="e8"><math id="e9"><mtext id="e10" style="white-space:pre">  X  </mtext><mtext id="e11">X</mtext></math></div>
+<div id="e12"><math id="e13"><mtext id="e14" style="white-space:pre">X
+XX</mtext><mtext id="e15">X</mtext></math></div>
+<div id="e16"><math id="e17"><mtext id="e18" style="white-space:pre-line">X
+XX</mtext><mtext id="e19">X</mtext></math></div>
+<div id="e20"><math id="e21"><mtext id="e22" style="white-space:pre-wrap">X XX</mtext><mtext id="e23">X</mtext></math></div>
+<div id="e24" class="n"><math id="e25"><mtext id="e26">X X X</mtext></math></div><div id="e27" class="n"><math id="e28"><mtext id="e29"  style=white-space:normal>X X</mtext><mtext id="e30">p</mtext></math></div>

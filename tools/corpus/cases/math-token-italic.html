@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-token-italic</title>
+<meta name="spec" content="mathml-core #layout-of-mtext; mathml-core #math-auto-transform">
+<meta name="assert" content="An mi of one character is italic, and as tall as the ink of that glyph; the italic correction of a glyph is in the size of no token and no row.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); } math { font: 100px STIXTwoMath; }
+</style>
+<div id="e1"><math id="e2"><mi id="e3">f</mi><mi id="e4">f</mi></math></div>
+<div id="e5"><math id="e6"><mi id="e7" mathvariant="normal">f</mi><mi id="e8">x</mi></math></div>
+<div id="e9"><math id="e10"><mi id="e11">sin</mi><mi id="e12">x</mi></math></div>
+<div id="e13"><math id="e14"><mrow id="e15"><mi id="e16">f</mi></mrow><mn id="e17">1</mn></math></div>
+<div id="e18"><math id="e19"><mi id="e20" style="text-transform:none">f</mi><mtext id="e21">f</mtext></math></div>
+<div id="e22"><math id="e23"><mi id="e24" style="padding:0 5px;margin:0 7px">f</mi><mn id="e25">1</mn></math></div>
+<div id="e26"><math id="e27"><mi id="e28" style="width:80px">f</mi><mn id="e29">1</mn></math></div>

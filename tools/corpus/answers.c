@@ -59,7 +59,8 @@
  * font is given to the context by that family: a query is answered with the pinned families it names, in its order
  * (so a character the first lacks falls back to the next, as in a browser), and a query naming none of them has no
  * face, so text set in any other family is refused (`font-family: no face matches`) rather than set in a font the
- * browsers did not use. The same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap`
+ * browsers did not use. A @font-face rule whose file is /fonts/math/NAME is loaded from FONTS_DIR/math/ for its document
+ * (load_page_fonts()). The same table answers markup's font-metric callbacks (font_metrics.h), so `ex`, `ch`, `cap`
  * and `lh` are the pinned font's, and a unit whose metric it lacks (`ic` in Ahem: it has no U+6C34) is refused rather
  * than assumed. Each case's elements have their content language from `lang` (the markup tree's), as in a browser.
  *
@@ -177,10 +178,10 @@ static void json_string(const char * s, size_t n) {
 
 /* ---- the fonts: the pinned families, by name ---- */
 
-enum { MAX_FAMILIES = 8 };
+enum { MAX_FAMILIES = 32 };
 
 static struct {
-  char family[64];
+  char family[128];
   GFNT_Blob * blob;
   GFNT_Face * face;
 } g_fonts[MAX_FAMILIES];
@@ -217,8 +218,9 @@ static GLAY_Result match_pinned(void * user, const GFNT_FontQuery * query, GLAY_
       }
     }
   }
-  for (size_t k = 0; !n && g_wpt_root && k < g_font_count; k++) {
-    if (strcmp(g_fonts[k].family, "Lato") == 0) {
+  /* The font of a query that names none here: the table's one of the family `*`, or for a web-platform-tests page Lato. */
+  for (size_t k = 0; !n && k < g_font_count; k++) {
+    if (strcmp(g_fonts[k].family, "*") == 0 || (g_wpt_root && strcmp(g_fonts[k].family, "Lato") == 0)) {
       found[n++] = g_fonts[k].face;
     }
   }
@@ -245,6 +247,51 @@ static GLAY_Result match_pinned(void * user, const GFNT_FontQuery * query, GLAY_
   out->faces = g_lists[g_list_count++];
   out->count = n;
   return GLAY_OK;
+}
+
+/* Where the pinned fonts are, and how many of g_fonts are for every document. */
+static const char * g_fonts_dir;
+static size_t g_font_common;
+
+/* The fonts that the @font-face rules of a document name under /fonts/math/, for that document alone: a page captured from
+   web-platform-tests (capture.py) brings its own, and several give theirs one name. A rule is read as those pages write it. */
+static void load_page_fonts(const char * html, const char * file) {
+  static const char src[] = "url(\"/fonts/math/";
+  for (const char * at = strstr(html, "@font-face"); at; at = strstr(at + 1, "@font-face")) {
+    const char * end = strchr(at, '}'), * family = strstr(at, "font-family:"), * url = strstr(at, src);
+    char path[4096];
+    size_t n, name;
+    if (!end || !family || family > end || !url || url > end) {
+      continue; /* the style sheet's own, which names a pinned family */
+    }
+    family += strlen("font-family:");
+    family += strspn(family, " \"'");
+    url += sizeof src - 1;
+    n = strcspn(family, ";\"'\n}");
+    name = strcspn(url, "\"");
+    if (g_font_count == MAX_FAMILIES || !n || n >= sizeof g_fonts[0].family || memchr(url, '/', name) ||
+        (size_t)snprintf(path, sizeof path, "%s/math/%.*s", g_fonts_dir, (int)name, url) >= sizeof path) {
+      die(file, "a @font-face rule that answers.c cannot keep");
+    }
+    if (gfnt_blob_create_file(path, NULL, NULL, &g_fonts[g_font_count].blob, NULL) != GFNT_OK ||
+        gfnt_face_load(g_fonts[g_font_count].blob, 0, NULL, NULL, &g_fonts[g_font_count].face, NULL) != GFNT_OK) {
+      die(path, "cannot be loaded as a font (tools/math-fonts/fetch.sh puts it there)");
+    }
+    memcpy(g_fonts[g_font_count].family, family, n);
+    g_fonts[g_font_count++].family[n] = '\0';
+  }
+}
+
+/* Free the fonts from `keep` on, and every list of faces, one of which may hold them. */
+static void drop_fonts(size_t keep) {
+  while (g_list_count) {
+    free(g_lists[--g_list_count]);
+  }
+  while (g_font_count > keep) {
+    g_font_count--;
+    gfnt_face_free(g_fonts[g_font_count].face);
+    gfnt_blob_destroy(g_fonts[g_font_count].blob);
+  }
 }
 
 /* Load every font of the table (tab-separated: file, family, ...; `-` a style sheet, `#` a comment) from `dir`. */
@@ -282,6 +329,8 @@ static void load_fonts(const char * table, const char * dir) {
   if (!g_font_count) {
     die(table, "no font");
   }
+  g_fonts_dir = dir;
+  g_font_common = g_font_count;
 }
 
 /* ---- the states a case declares (geometry_driver.mjs's header) ---------------------------------------------------- */
@@ -2341,6 +2390,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     die("a path is too long", file);
   }
   html = read_file(path, &len);
+  load_page_fonts(html, path);
   memset(&hr, 0, sizeof hr);
   if (gmark_html_parse(html, len, NULL, &markup, &hr) != GMARK_HTML_OK) {
     die(path, "Markup's HTML parser refused it");
@@ -2389,7 +2439,8 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_CSS_MODULES, NULL, NULL) != GMARK_CSS_OK ||
       (mode == GMARK_TREE_MODE_QUIRKS &&
           gmark_cssom_document_register_html_ua_sheet(doc, GMARK_CSS_HTML_UA_QUIRKS, NULL, NULL) != GMARK_CSS_OK) ||
-      gmark_cssom_document_register_html_presentational_hints(doc, NULL, NULL) != GMARK_CSS_OK) {
+      gmark_cssom_document_register_html_presentational_hints(doc, NULL, NULL) != GMARK_CSS_OK ||
+      gmark_cssom_document_register_mathml_presentational_hints(doc, NULL) != GMARK_CSS_OK) {
     die(path, "the CSSOM document or the user-agent sheet");
   }
   bo = gmark_cssom_markup_options_default();
@@ -2580,6 +2631,9 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.anchors.items);
   free(rs.text);
   free(html);
+  if (g_font_count > g_font_common) {
+    drop_fonts(g_font_common);
+  }
 }
 
 static GLAY_Unit css_px(const char * text) {
@@ -2607,16 +2661,6 @@ static void add_engine(char * text) {
   g_engines[g_engine_count].thick = css_px(eq + 1);
   g_engines[g_engine_count].thin = css_px(comma + 1);
   g_engine_count++;
-}
-
-static void free_fonts(void) {
-  for (size_t i = 0; i < g_list_count; i++) {
-    free(g_lists[i]);
-  }
-  for (size_t i = 0; i < g_font_count; i++) {
-    gfnt_face_free(g_fonts[i].face);
-    gfnt_blob_destroy(g_fonts[i].blob);
-  }
 }
 
 /* `--check-layout ROOT FONTS FONTS_DIR PAGE [--select SELECTOR]... ENGINE=AUTO,THIN` (above). */
@@ -2647,7 +2691,7 @@ static int check_layout(int argc, char ** argv) {
   snprintf(g_wpt_dir, sizeof g_wpt_dir, "%.*s", (int)(slash - argv[5]), argv[5]);
   g_images = g_wpt_dir;
   answer(g_wpt_dir, slash + 1, css_px("800"), css_px("600"), &fonts);
-  free_fonts();
+  drop_fonts(0);
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("writing the answers", strerror(errno));
   }
@@ -2715,7 +2759,7 @@ int main(int argc, char ** argv) {
     free(names[i]);
   }
   free(names);
-  free_fonts();
+  drop_fonts(0);
   if (fflush(stdout) != 0 || ferror(stdout)) {
     die("writing the answers", strerror(errno));
   }

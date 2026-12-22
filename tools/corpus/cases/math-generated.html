@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-generated</title>
+<meta name="spec" content="css-pseudo-4 #generated-content; mathml-core #layout-of-mrow">
+<meta name="assert" content="The ::before and ::after of a row are boxes in it, and those of a token are in its text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+.a::before { content: "X"; } .b::before { content: "p"; display: block; } .c::after { content: "XX"; } p::first-letter { font-size: 40px; } p { margin: 0; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3" class="a">É</mtext><mtext id="e4">X</mtext></math></div>
+<div id="e5"><math id="e6"><mtext id="e7" class="b">É</mtext><mtext id="e8">X</mtext></math></div>
+<div id="e9"><math id="e10"><mtext id="e11" class="c">É</mtext><mtext id="e12">X</mtext></math></div>
+<div id="e13"><math id="e14"><mrow id="e15" class="a"><mtext id="e16">É</mtext></mrow><mtext id="e17">X</mtext></math></div>
+<div id="e18"><math id="e19"><mrow id="e20" class="b"><mtext id="e21">É</mtext></mrow><mtext id="e22">X</mtext></math></div>
+<div id="e23"><math id="e24" class="a"><mtext id="e25">É</mtext></math></div>
+<p id="e26"><math id="e27"><mtext id="e28">X</mtext></math>X</p><p id="e29" style="text-indent:5px">X<math id="e30"><mtext id="e31">X</mtext></math></p>

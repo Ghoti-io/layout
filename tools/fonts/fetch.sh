@@ -26,7 +26,7 @@
 # A `wpt:PATH` file is PATH in web-platform-tests/wpt at the commit in
 # tools/fonts/WPT_COMMIT: copied from WPT_DIR, a checkout of that commit, when
 # one is given, and fetched from that commit otherwise. A `repo:PATH` file is
-# copied from this repository. third_party/ is excluded by .gitignore. A file
+# copied from this repository, and an `https:` one from there. third_party/ is excluded by .gitignore. A file
 # that does not hash as pinned is removed and the script fails, naming it. A
 # file already there that hashes as pinned is kept, so this needs no network
 # once it has run.
@@ -66,8 +66,12 @@ grep -v '^#' "$root/tools/fonts/FONTS" | grep -v '^$' | while IFS='	' read -r na
 			curl -fsSL -o "$file.partial" "https://raw.githubusercontent.com/web-platform-tests/wpt/$commit/${source#wpt:}"
 		fi
 		;;
+	https:*)
+		printf 'fetch   %s\n' "$name"
+		curl -fsSL -o "$file.partial" "$source"
+		;;
 	*)
-		printf '%s: the source %s is neither wpt: nor repo:\n' "$name" "$source" >&2
+		printf '%s: the source %s is neither wpt:, repo: nor https:\n' "$name" "$source" >&2
 		exit 1
 		;;
 	esac

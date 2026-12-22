@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-inline</title>
+<meta name="spec" content="css-inline-3 #baseline-alignment-property; mathml-core #layout-of-mrow">
+<meta name="assert" content="An inline math element is an atomic inline whose baseline is its row's.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+math { font-family: Ahem; }
+</style>
+<div id="e1">X<math id="e2" style="width:100px"><mtext id="e3">X</mtext></math>X</div>
+<div id="e4">X<math id="e5" style="width:10px"><mtext id="e6">XXXX</mtext></math>X</div>
+<div id="e7">X<math id="e8" style="height:50px"><mtext id="e9">X</mtext></math>X</div>
+<div id="e10">X<math id="e11" style="line-height:3"><mtext id="e12">X</mtext></math>X</div>
+<div id="e13">X<math id="e14" style="vertical-align:10px"><mtext id="e15">X</mtext></math>X</div>
+<div id="e16">X<math id="e17" style="vertical-align:middle"><mtext id="e18">X</mtext></math>X</div>
+<div id="e19">X<math id="e20" style="vertical-align:top;margin:3px"><mtext id="e21">X</mtext></math>X</div>
+<div id="e22">X<math id="e23" style="contain:layout"><mtext id="e24">X</mtext></math>X</div>
+<div id="e25">X<math style="overflow:hidden"><mtext id="e27">X</mtext></math>X</div>
+<div id="e28">X<span id="e29" style="display:inline-block"><math id="e30"><mtext id="e31">X</mtext><mtext id="e32">p</mtext></math></span>X</div>
+<div id="e33">X<span id="e34"><math id="e35"><mtext id="e36">É</mtext></math></span>X</div>
+<div id="e37" style="width:100px">XX <math id="e38"><mtext id="e39">XX</mtext></math> <math id="e40"><mtext id="e41">X</mtext><mtext id="e42">XX</mtext></math> X</div><div id="e43" style="text-indent:30px"><math id="e44"><mtext id="e45">X</mtext><mtext id="e46">p</mtext></math></div><div id="e47"><math id="e48" style=letter-spacing:3px><mtext id="e49">XX</mtext><mtext id="e50">p</mtext></math></div>
