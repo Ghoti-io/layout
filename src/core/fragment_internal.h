@@ -32,6 +32,7 @@
 
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/gaps.h>
+#include <ghoti.io/layout/math.h>
 #include <ghoti.io/layout/table.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/markup/css/css_computed.h>
@@ -158,6 +159,8 @@ void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const G
 void glay__fragment_builder_set_gaps(GLAY_FragmentBuilder * builder, GLAY_FragmentGaps * gaps);
 /** The same for its table record (glay_fragment_table()). */
 void glay__fragment_builder_set_table(GLAY_FragmentBuilder * builder, GLAY_FragmentTable * table);
+/* The same of a math box's graphical items (flow/math_items.h makes them). */
+void glay__fragment_builder_set_math(GLAY_FragmentBuilder * builder, GLAY_FragmentMath * math);
 /* The same for a scroll container whose scroll origin is `origin`, in its logical coordinates: a child whose border box is
    wholly within its unreachable scrollable overflow region, before the origin in either axis, adds nothing (CSS Overflow
    3, 3.3). `end` (NULL: none) is where that region begins past the content in an axis whose origin is at its end: a

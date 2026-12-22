@@ -5733,3 +5733,18 @@ A `frameset` divides its box into a grid from its `cols` and `rows`
 the borders of frames are an item of the paint list. Not built yet: a frameset is
 refused by name and generates no box. Its `display` is `block`, so laying it out
 as one would put its frames one under the other without a word.
+
+## 20. MathML
+
+A formula is laid out by modes of its own, and is told and tells what a CSS box
+does not: how far an operator is to be stretched (§3, `GLAY_MathStretch`), and the
+ink and italic correction of what was laid out (`GLAY_LayoutOutputs::math`).
+
+**Graphical items** (`math.h`, `glay_fragment_math()`). What a math box draws
+besides text is recorded on its fragment in one list: bars, glyphs an operator or
+a radical was stretched to, lines and ellipses. They are in the box's logical
+axes, as gaps are, and the painter never works out a stretch again. A stretched
+glyph is kept as the parts it is made of and how often they repeat, not as a
+position for each glyph; `glay_math_glyphs()` walks the positions, turned with
+the writing mode. No part of a fraction or a radical is a border or a box, because
+author CSS could then move or hide it.

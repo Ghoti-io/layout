@@ -45,6 +45,7 @@
 #include <ghoti.io/layout/limits.h>
 #include <ghoti.io/layout/libver.h>
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/math.h>
 #include <ghoti.io/layout/markup_tree.h>
 #include <ghoti.io/layout/paint.h>
 #include <ghoti.io/layout/paint_box.h>
