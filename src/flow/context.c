@@ -1980,6 +1980,7 @@ placed:
   }
   if (pseudo == GLAY_PSEUDO_NONE && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
     out->html.size = sizeof out->html;
+    out->html.frameset_border_width = -1;
     if ((r = c->tree->html_rendering(c->tree->user, n, &out->html, error)) != GLAY_OK) {
       goto done;
     }

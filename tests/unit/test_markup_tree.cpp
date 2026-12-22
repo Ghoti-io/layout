@@ -350,6 +350,95 @@ TEST(MarkupTree, ColumnsAreStyledAndPageBoxesAreNoElements) {
   gmark_css_computed_free(own);
 }
 
+// Spans as "Forming a table" reads them; MathML's cell has its own name for the first, and nothing else spans.
+TEST(MarkupTree, SpansAreReadFromTheAttributesOfTableParts) {
+  Page p("<!doctype html><table><colgroup id=g span=3><col id=c0 span=0><col id=c1 span=2000></colgroup><tr>"
+         "<td id=a colspan=2 rowspan=3><td id=b colspan=0 rowspan=0><td id=c colspan=1001 rowspan=70000><td id=d colspan=x rowspan=-1>"
+         "<th id=e colspan=' +4z' rowspan=99999999999999></table><div id=v colspan=5 rowspan=5 span=5></div>"
+         "<math><mtable><mtr><mtd id=m columnspan=4 rowspan=0></mtd><mtd id=n colspan=6></mtd></mtr></mtable></math>");
+  const GLAY_StyledTree * t = p.t();
+  auto spans = [&](const char * id) {
+    uint32_t columns = 77, rows = 77;
+    EXPECT_EQ(t->cell_spans(t->user, p.el(id), &columns, &rows, nullptr), GLAY_OK) << id;
+    return std::to_string(columns) + "x" + std::to_string(rows);
+  };
+  EXPECT_EQ(spans("#a"), "2x3");
+  EXPECT_EQ(spans("#b"), "1x0") << "a rowspan of 0 is every row to the end of the group";
+  EXPECT_EQ(spans("#c"), "1000x65534");
+  EXPECT_EQ(spans("#d"), "1x1");
+  EXPECT_EQ(spans("#e"), "4x65534");
+  EXPECT_EQ(spans("#g"), "3x1");
+  EXPECT_EQ(spans("#c0"), "1x1");
+  EXPECT_EQ(spans("#c1"), "1000x1");
+  EXPECT_EQ(spans("#v"), "1x1");
+  EXPECT_EQ(spans("#m"), "4x0");
+  EXPECT_EQ(spans("#n"), "1x1");
+  uint32_t c = 0, r = 0;
+  GLAY_Error e{};
+  EXPECT_EQ(t->cell_spans(t->user, gmark_tree_document_root(p.markup), &c, &r, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+}
+
+// "Frames and framesets": the attributes of a frameset, and the borders and colors frames take from those around them.
+TEST(MarkupTree, FramesHaveTheirAttributes) {
+  Page p("<!doctype html><frameset id=o cols='20%,*' border=4 bordercolor=red><frame id=f><frameset id=i rows='1,2' frameborder=no>"
+         "<frame id=g><frame id=h frameborder=1 bordercolor=''></frameset></frameset>");
+  const GLAY_StyledTree * t = p.t();
+  auto of = [&](const char * id) {
+    GLAY_HtmlRendering h{};
+    h.size = sizeof h;
+    EXPECT_EQ(t->html_rendering(t->user, p.el(id), &h, nullptr), GLAY_OK) << id;
+    return h;
+  };
+  GLAY_HtmlRendering o = of("#o"), f = of("#f"), i = of("#i"), g = of("#g"), h = of("#h"), root = of("html");
+  EXPECT_EQ(std::string(o.frameset_columns, o.frameset_columns_length), "20%,*");
+  EXPECT_EQ(o.frameset_rows, nullptr);
+  EXPECT_EQ(o.frameset_border_width, 4);
+  EXPECT_TRUE(o.frame_border);
+  EXPECT_EQ(std::string(i.frameset_rows, i.frameset_rows_length), "1,2");
+  EXPECT_EQ(i.frameset_border_width, -1);
+  EXPECT_FALSE(i.frame_border);
+  EXPECT_TRUE(f.frame_border);
+  EXPECT_EQ(f.frameset_border_width, -1);
+  EXPECT_FALSE(g.frame_border) << "from the frameset around it";
+  EXPECT_TRUE(h.frame_border);
+  for (const GLAY_HtmlRendering * x : {&o, &f, &i, &g, &h}) {
+    EXPECT_EQ(x->frame_border_color[0], 255) << "the outer frameset's, through every frame that has none";
+    EXPECT_EQ(x->frame_border_color[1], 0);
+  }
+  EXPECT_FALSE(root.frame_border);
+  EXPECT_EQ(root.frameset_border_width, -1);
+}
+
+// The alpha of an image is the caller's, and without one the table has no such callback.
+TEST(MarkupTree, TheAlphaOfAnImageIsTheCallers) {
+  static const uint8_t pixels[6] = {0, 255, 9, 128, 0, 9};
+  Page none;
+  EXPECT_FALSE(glay_styled_tree_has(none.t(), GLAY_STYLED_CB_IMAGE_ALPHA));
+  int calls = 0;
+  Page p(kPage, [&](GLAY_MarkupTreeOptions & o) {
+    o.image_alpha_user = &calls;
+    o.image_alpha = [](void * user, const GMARK_Tree_Node *, GLAY_Pseudo, const GMARK_CSS_Value *, uint32_t width, uint32_t height,
+                        const uint8_t ** alpha, size_t * stride, bool *, GLAY_Error *) {
+      ++*static_cast<int *>(user);
+      EXPECT_EQ(width * height, 4u);
+      *alpha = pixels;
+      *stride = 3;
+      return GLAY_OK;
+    };
+  });
+  const GLAY_StyledTree * t = p.t();
+  const uint8_t * alpha = nullptr;
+  size_t stride = 0;
+  bool valid = true;
+  ASSERT_EQ(t->image_alpha(t->user, p.el("#a"), GLAY_PSEUDO_NONE, nullptr, 2, 2, &alpha, &stride, &valid, nullptr), GLAY_OK);
+  EXPECT_EQ(calls, 1);
+  EXPECT_EQ(alpha[stride], 128);
+  EXPECT_EQ(t->image_alpha(t->user, t->first_child(t->user, p.el("#a")), GLAY_PSEUDO_NONE, nullptr, 2, 2, &alpha, &stride, &valid,
+      nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(calls, 1);
+}
+
 // A details' shadow boxes: its ::details-content as the selector styles it, its default summary and that summary's
 // marker as markup styles them apart from any selector, each with a version that moves with `open`; none of them on an
 // element that is no details. The slot's own pseudo-elements are its selector's (`::details-content::before`); the

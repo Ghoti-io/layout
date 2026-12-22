@@ -149,6 +149,29 @@ GLAY_Result f_anonymous_style(void *, const GMARK_CSS_Computed_Style *, GMARK_CS
   return GLAY_OK;
 }
 
+GLAY_Result f_cell_spans(void *, GLAY_Node, uint32_t *, uint32_t *, GLAY_Error *) {
+  return GLAY_OK;
+}
+GLAY_Result f_image_alpha(void *, GLAY_Node, GLAY_Pseudo, const GMARK_CSS_Value *, uint32_t, uint32_t, const uint8_t **, size_t *,
+    bool * valid, GLAY_Error *) {
+  *valid = false;
+  return GLAY_OK;
+}
+GLAY_Result f_page_style(void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, const GMARK_CSS_Computed_Style *,
+    GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error *) {
+  *out = nullptr;
+  *version = 0;
+  return GLAY_OK;
+}
+GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, const char *, GMARK_CSS_Atrule_Descriptor *, bool * found,
+    GLAY_Error *) {
+  *found = false;
+  return GLAY_OK;
+}
+GLAY_Result f_link_target(void *, GLAY_Node, const GMARK_CSS_Value *, GLAY_Node *, GLAY_Error *) {
+  return GLAY_OK;
+}
+
 GLAY_Node f_top_layer(void *, size_t) {
   return nullptr;
 }
@@ -190,6 +213,11 @@ GLAY_StyledTree full(Fake * f) {
   t.position_option = f_position_option;
   t.highlight_style = f_highlight_style;
   t.anonymous_style = f_anonymous_style;
+  t.cell_spans = f_cell_spans;
+  t.image_alpha = f_image_alpha;
+  t.page_style = f_page_style;
+  t.page_descriptor = f_page_descriptor;
+  t.link_target = f_link_target;
   return t;
 }
 
@@ -223,6 +251,11 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_POSITION_OPTION: t.position_option = nullptr; break;
   case GLAY_STYLED_CB_HIGHLIGHT_STYLE: t.highlight_style = nullptr; break;
   case GLAY_STYLED_CB_ANONYMOUS_STYLE: t.anonymous_style = nullptr; break;
+  case GLAY_STYLED_CB_CELL_SPANS: t.cell_spans = nullptr; break;
+  case GLAY_STYLED_CB_IMAGE_ALPHA: t.image_alpha = nullptr; break;
+  case GLAY_STYLED_CB_PAGE_STYLE: t.page_style = nullptr; break;
+  case GLAY_STYLED_CB_PAGE_DESCRIPTOR: t.page_descriptor = nullptr; break;
+  case GLAY_STYLED_CB_LINK_TARGET: t.link_target = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -258,6 +291,11 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_POSITION_OPTION: return offsetof(GLAY_StyledTree, position_option);
   case GLAY_STYLED_CB_HIGHLIGHT_STYLE: return offsetof(GLAY_StyledTree, highlight_style);
   case GLAY_STYLED_CB_ANONYMOUS_STYLE: return offsetof(GLAY_StyledTree, anonymous_style);
+  case GLAY_STYLED_CB_CELL_SPANS: return offsetof(GLAY_StyledTree, cell_spans);
+  case GLAY_STYLED_CB_IMAGE_ALPHA: return offsetof(GLAY_StyledTree, image_alpha);
+  case GLAY_STYLED_CB_PAGE_STYLE: return offsetof(GLAY_StyledTree, page_style);
+  case GLAY_STYLED_CB_PAGE_DESCRIPTOR: return offsetof(GLAY_StyledTree, page_descriptor);
+  case GLAY_STYLED_CB_LINK_TARGET: return offsetof(GLAY_StyledTree, link_target);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -285,7 +323,7 @@ TEST(StyledTree, CallbackNames) {
       "counter_style", "lang", "image", "html_rendering", "style_with_parents", "containers", "container_reads", "container_style",
       "feature_values", "media_assumed", "url_shape", "element_name", "top_layer", "implicit_anchor", "tree_scope_parent",
       "position_option_style", "position_option", "highlight_style",
-      "anonymous_style"};
+      "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -332,7 +370,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
         cb == GLAY_STYLED_CB_URL_SHAPE || cb == GLAY_STYLED_CB_ELEMENT_NAME || cb == GLAY_STYLED_CB_TOP_LAYER ||
         cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT ||
         cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION || cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE ||
-        cb == GLAY_STYLED_CB_ANONYMOUS_STYLE) {
+        cb == GLAY_STYLED_CB_ANONYMOUS_STYLE || cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA ||
+        cb == GLAY_STYLED_CB_PAGE_STYLE || cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

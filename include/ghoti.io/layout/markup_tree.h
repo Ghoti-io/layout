@@ -57,8 +57,11 @@
  * - **Replaced content** is the caller's (`replaced` in the options), because only the caller has decoded the
  *   image or made the widget. Without it, the table has no `replaced` callback, and a layout says of each element that is replaced whatever its content that nothing measured it (::GLAY_DIAG_MISSING_MEASURE). So is what a CSS `<image>` measures
  *   (`image`): without it, the table has no `image` callback.
+ * - **The spans of a table's parts** (`cell_spans`) are read from the attributes of HTML's `td`, `th`, `col` and
+ *   `colgroup` and MathML's `mtd`. The alpha of an image in `shape-outside` is the caller's (`image_alpha` in the
+ *   options), as its measures are.
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
- *   gmark_css_html_alignment() and a `marquee`'s `direction`. Whether an `img` represents text depends on whether its
+ *   gmark_css_html_alignment(), a `marquee`'s `direction` and the attributes of frames. Whether an `img` represents text depends on whether its
  *   image is available, which only the caller knows: the options' `html_rendering`, when set, is called after the
  *   adapter has filled its part, and may set `represents_text` and its text.
  *
@@ -114,6 +117,11 @@ typedef GLAY_Result (*GLAY_MarkupReplacedFn)(void * user, const GMARK_Tree_Node 
 typedef GLAY_Result (*GLAY_MarkupImageFn)(void * user, const GMARK_Tree_Node * element, GLAY_Pseudo pseudo,
     const GMARK_CSS_Value * image, bool * valid, GLAY_Replaced * out, GLAY_Error * error);
 
+/** @brief The caller's alpha of an `<image>` in a shape: the same contract as ::GLAY_StyledTree's `image_alpha`. */
+typedef GLAY_Result (*GLAY_MarkupImageAlphaFn)(void * user, const GMARK_Tree_Node * element, GLAY_Pseudo pseudo,
+    const GMARK_CSS_Value * image, uint32_t width, uint32_t height, const uint8_t ** alpha, size_t * stride, bool * valid,
+    GLAY_Error * error);
+
 /** @brief The caller's part of an element's HTML rendering rules: `out` holds what markup reported, which it may add to. */
 typedef GLAY_Result (*GLAY_MarkupHtmlRenderingFn)(void * user, const GMARK_Tree_Node * element, GLAY_HtmlRendering * out,
     GLAY_Error * error);
@@ -156,6 +164,8 @@ typedef struct GLAY_MarkupTreeOptions {
       ::GLAY_StyledTree. NULL: no element has one. */
   GLAY_MarkupImplicitAnchorFn implicit_anchor;
   void * implicit_anchor_user; ///< Passed to `implicit_anchor`.
+  GLAY_MarkupImageAlphaFn image_alpha; ///< Draws an `<image>` for its alpha. NULL: the table has no `image_alpha`.
+  void * image_alpha_user;             ///< Passed to `image_alpha`.
 } GLAY_MarkupTreeOptions;
 
 /** @brief The defaults: `size` set, everything else NULL. */

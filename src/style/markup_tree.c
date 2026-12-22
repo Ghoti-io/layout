@@ -61,6 +61,8 @@ struct GLAY_MarkupTree {
   void * top_layer_user;
   GLAY_MarkupImplicitAnchorFn implicit_anchor;
   void * implicit_anchor_user;
+  GLAY_MarkupImageAlphaFn image_alpha;
+  void * image_alpha_user;
   GMARK_CSS_Property_Id overlay; // the registry's `overlay` (only with a registry)
   GMARK_CSS_Status last_status;
   char * shape_path; // the last url_shape()'s path data, the document's allocator's; NULL none
@@ -724,6 +726,16 @@ static GLAY_Result cb_image(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   return a->image(a->image_user, n, pseudo, image, valid, out, error);
 }
 
+static GLAY_Result cb_image_alpha(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image,
+    uint32_t width, uint32_t height, const uint8_t ** alpha, size_t * stride, bool * valid, GLAY_Error * error) {
+  const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "An image is asked of an element, and this node is not one", "node");
+  }
+  return a->image_alpha(a->image_alpha_user, n, pseudo, image, width, height, alpha, stride, valid, error);
+}
+
 /* An HTML element's local name, or NULL. */
 static const char * html_local(const GMARK_Tree_Node * n) {
   const char * ns = gmark_tree_element_namespace(n);
@@ -750,6 +762,90 @@ static bool attribute_is(const GMARK_Tree_Node * n, const char * name, const cha
     }
   }
   return true;
+}
+
+/* A span: the rules for parsing non-negative integers, an absent attribute and an error being 1, held to `most`. */
+static uint32_t span_of(const GMARK_Tree_Node * n, const char * name, int32_t most) {
+  GMARK_Tree_Attribute at;
+  int32_t v;
+  if (!gmark_tree_element_get_attribute(n, NULL, name, &at) || !at.value ||
+      !gmark_css_html_parse_non_negative_integer(at.value, at.value_length, &v)) {
+    return 1;
+  }
+  return (uint32_t)(v < most ? v : most);
+}
+
+/* HTML, "Forming a table", and MathML Core, "Entry in Table or Matrix": a `columnspan` "has the same syntax and semantics
+   as the colspan attribute" of a `td`. Of these only a `rowspan` may be 0, every row to the end of the group. */
+static GLAY_Result cb_cell_spans(void * user, GLAY_Node element, uint32_t * columns, uint32_t * rows, GLAY_Error * error) {
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  const char * column_attribute = NULL;
+  (void)user;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "Spans are asked of an element, and this node is not one", "node");
+  }
+  *columns = *rows = 1;
+  const char * name = html_local(n);
+  if (name) {
+    if (!strcmp(name, "td") || !strcmp(name, "th")) {
+      column_attribute = "colspan";
+      *rows = span_of(n, "rowspan", 65534);
+    }
+    else if (!strcmp(name, "col") || !strcmp(name, "colgroup")) {
+      column_attribute = "span";
+    }
+  }
+  else {
+    const char * ns = gmark_tree_element_namespace(n);
+    if (ns && !strcmp(ns, GMARK_TREE_NS_MATHML) && !strcmp(gmark_tree_element_local_name(n), "mtd")) {
+      column_attribute = "columnspan";
+      *rows = span_of(n, "rowspan", 65534);
+    }
+  }
+  if (column_attribute) {
+    *columns = span_of(n, column_attribute, 1000);
+    *columns = *columns ? *columns : 1;
+  }
+  return GLAY_OK;
+}
+
+/* "Frames and framesets": whether a frame or frameset has a border, and its color, each from the nearest of it and the
+   framesets around it whose attribute says (an unreadable color says nothing); and a frameset's own attributes. */
+static void frame_attributes(const GMARK_Tree_Node * n, bool frameset, GLAY_HtmlRendering * out) {
+  GMARK_Tree_Attribute at;
+  bool bordered = false, colored = false;
+  int32_t width;
+  if (frameset) {
+    if (gmark_tree_element_get_attribute(n, NULL, "cols", &at)) {
+      out->frameset_columns = at.value;
+      out->frameset_columns_length = at.value_length;
+    }
+    if (gmark_tree_element_get_attribute(n, NULL, "rows", &at)) {
+      out->frameset_rows = at.value;
+      out->frameset_rows_length = at.value_length;
+    }
+    if (gmark_tree_element_get_attribute(n, NULL, "border", &at) && at.value &&
+        gmark_css_html_parse_non_negative_integer(at.value, at.value_length, &width)) {
+      out->frameset_border_width = width;
+    }
+  }
+  out->frame_border = true;
+  memset(out->frame_border_color, 0x80, sizeof out->frame_border_color); // gray
+  while (n && !(bordered && colored)) {
+    if (!bordered && gmark_tree_element_get_attribute(n, NULL, "frameborder", &at)) {
+      char c = at.value && at.value_length ? at.value[0] : 0;
+      out->frame_border = c == '1' || c == 'y' || c == 'Y';
+      bordered = true;
+    }
+    if (!colored && gmark_tree_element_get_attribute(n, NULL, "bordercolor", &at) && at.value) {
+      colored = gmark_css_html_parse_legacy_color(at.value, at.value_length, out->frame_border_color);
+    }
+    n = gmark_tree_node_parent(n);
+    const char * name = n && gmark_tree_node_kind(n) == GMARK_TREE_KIND_ELEMENT ? html_local(n) : NULL;
+    if (!name || strcmp(name, "frameset") != 0) {
+      break;
+    }
+  }
 }
 
 /* The HTML Standard's rendering rules that markup reports and no computed value carries: the alignment of an `align`
@@ -789,6 +885,10 @@ static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRe
   }
   if (name && strcmp(name, "marquee") == 0) {
     out->vertical_marquee = attribute_is(n, "direction", "up") || attribute_is(n, "direction", "down");
+  }
+  out->frameset_border_width = -1;
+  if (name && (strcmp(name, "frameset") == 0 || strcmp(name, "frame") == 0)) {
+    frame_attributes(n, name[5] != 0, out);
   }
   if (a->html_rendering) {
     return a->html_rendering(a->html_rendering_user, n, out, error);
@@ -1246,6 +1346,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->top_layer_user = OPTION_HAS(top_layer_user) ? options->top_layer_user : NULL;
   a->implicit_anchor = OPTION_HAS(implicit_anchor) ? options->implicit_anchor : NULL;
   a->implicit_anchor_user = OPTION_HAS(implicit_anchor_user) ? options->implicit_anchor_user : NULL;
+  a->image_alpha = OPTION_HAS(image_alpha) ? options->image_alpha : NULL;
+  a->image_alpha_user = OPTION_HAS(image_alpha_user) ? options->image_alpha_user : NULL;
   a->registry = OPTION_HAS(registry) ? options->registry : NULL;
   if (a->registry && OPTION_HAS(conditions) && options->conditions) {
     a->base = *options->conditions;
@@ -1277,6 +1379,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.position_option = cb_position_option;
   a->table.highlight_style = cb_highlight_style;
   a->table.anonymous_style = cb_anonymous_style;
+  a->table.cell_spans = cb_cell_spans;
+  a->table.image_alpha = a->image_alpha ? cb_image_alpha : NULL;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;
   if (a->registry) {

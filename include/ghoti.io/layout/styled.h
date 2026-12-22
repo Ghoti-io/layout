@@ -56,11 +56,13 @@
 #include <ghoti.io/layout/error.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/unit.h>
+#include <ghoti.io/markup/css/css_atrule_set.h>
 #include <ghoti.io/markup/css/css_computed.h>
 #include <ghoti.io/markup/css/css_condition.h>
 #include <ghoti.io/markup/css/css_container.h>
 #include <ghoti.io/markup/css/css_counter_style.h>
 #include <ghoti.io/markup/css/css_font_rules.h>
+#include <ghoti.io/markup/css/css_page.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -158,6 +160,18 @@ typedef struct GLAY_HtmlRendering {
   bool represents_text;
   const char * text;
   size_t text_length;
+  /** A `frameset`'s `cols` and `rows` as written ("Frames and framesets"), UTF-8 that stays valid until the layout call
+      returns; NULL for an absent attribute and for every other element. */
+  const char * frameset_columns;
+  size_t frameset_columns_length;
+  const char * frameset_rows;
+  size_t frameset_rows_length;
+  /** A `frameset` or `frame` "has a border", its own `frameborder` or else the nearest frameset's around it deciding. */
+  bool frame_border;
+  uint8_t frame_border_color[3]; ///< Its "frame border color", as RGB.
+  /** A `frameset`'s `border` attribute in CSS pixels, which the Standard gives no meaning to and browsers take for the
+      width of its borders; -1 where it has none that is a number, and for every other element. */
+  int32_t frameset_border_width;
 } GLAY_HtmlRendering;
 
 /**
@@ -253,6 +267,11 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_POSITION_OPTION,
   GLAY_STYLED_CB_HIGHLIGHT_STYLE,
   GLAY_STYLED_CB_ANONYMOUS_STYLE,
+  GLAY_STYLED_CB_CELL_SPANS,
+  GLAY_STYLED_CB_IMAGE_ALPHA,
+  GLAY_STYLED_CB_PAGE_STYLE,
+  GLAY_STYLED_CB_PAGE_DESCRIPTOR,
+  GLAY_STYLED_CB_LINK_TARGET,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -529,6 +548,57 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*anonymous_style)(void * user, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out,
       GLAY_Error * error);
+  /**
+   * How many columns and rows an element of a table spans, which its attributes say and no property does. Asked of each
+   * element whose box is a cell, a column or a column group. `*columns` and `*rows` are 1 on entry.
+   *
+   * - A cell: HTML's `colspan` and `rowspan` of a `td` or `th` ("Forming a table": `*columns` 1 to 1000; `*rows` at most
+   *   65534, and 0 for every row to the end of the row group), MathML's `columnspan` and `rowspan` of an `mtd`, which
+   *   MathML Core gives the same syntax and meaning.
+   * - A column or a column group: `*columns` is its `span`, 1 to 1000. Layout reads a group's only where it holds no
+   *   column.
+   *
+   * Any other element spans one of each. A change is reported as a ::GLAY_CHANGE_CHILDREN of the element. Without the
+   * callback everything spans one.
+   */
+  GLAY_Result (*cell_spans)(void * user, GLAY_Node element, uint32_t * columns, uint32_t * rows, GLAY_Error * error);
+  /**
+   * The alpha of the `<image>` that `shape-outside` or `shape-inside` of `element` (or of its pseudo-element `pseudo`)
+   * names, drawn `width` by `height` pixels large (CSS Shapes 1, "Shapes from Image"; at least 1 each, one pixel to a CSS
+   * pixel at zoom 1). Layout chooses the size from the natural dimensions `image` gives. `*alpha` receives `height` rows of
+   * `width` bytes, 0 transparent and 255 opaque, `*stride` bytes from one row to the next, valid until the next call of
+   * this callback or the end of the layout call. `*valid` (true on entry) false is an image that failed to load or decode,
+   * or that the page may not read (the text asks for a CORS-enabled fetch): there is then no shape, as for `none`. A change
+   * of the image is reported as a ::GLAY_CHANGE_STYLE of the element. Without it an image in these properties is refused
+   * naming the caller (`-`).
+   */
+  GLAY_Result (*image_alpha)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GMARK_CSS_Value * image, uint32_t width,
+      uint32_t height, const uint8_t ** alpha, size_t * stride, bool * valid, GLAY_Error * error);
+  /**
+   * The computed style of a box of a page: the cascade of the `@page` rules that match `page` (CSS Paged Media 3, 4.4).
+   * `area` is ::GLAY_PSEUDO_PAGE for the page context, one of its margin boxes, or ::GLAY_PSEUDO_PAGE_FOOTNOTES. `parent`
+   * is the style it inherits from: the root element's for the page context, and the page context's for the others. On
+   * ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); a page context always has a
+   * style, and NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
+   * refused naming `page_style` without it.
+   */
+  GLAY_Result (*page_style)(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area,
+      const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
+  /**
+   * The cascaded value of an `@page` descriptor for `page`, which is no property and so in no style: `size`,
+   * `page-orientation`, `marks`, `bleed` or `page-margin-safety`, by its `name` (NUL-terminated). `*found` false: no rule
+   * that matches has it. What `out` points to stays valid until the layout call returns. Without the callback no
+   * descriptor is set, and the page has the size the caller gives.
+   */
+  GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, const char * name,
+      GMARK_CSS_Atrule_Descriptor * out, bool * found, GLAY_Error * error);
+  /**
+   * The element of this tree that a link leads to, for `target-counter()`, `target-counters()` and `target-text()` (CSS
+   * Generated Content 3): `url` is the function's computed first argument, in the `content` of `element` or of one of its
+   * pseudo-elements. `*out` is NULL (as on entry) where the link leads out of the document or to nothing. Without it these
+   * functions are refused naming the caller (`-`).
+   */
+  GLAY_Result (*link_target)(void * user, GLAY_Node element, const GMARK_CSS_Value * url, GLAY_Node * out, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -545,7 +615,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
- * `highlight_style` and `anonymous_style`) is present.
+ * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor` and `link_target`)
+ * is present.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.
