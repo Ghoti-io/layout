@@ -151,13 +151,22 @@ typedef struct GLAY_FontMatch {
   const GFNT_Face * const * faces;           ///< The faces; at least one when the query matched. Owned by the table.
   const GFNT_Variation * const * variations; ///< One per face (an entry may be NULL for the face's default), or NULL for all defaults.
   size_t count;                              ///< How many faces; 0 when no face matches the query.
+  /**
+   * For each face, the features the rule that describes it asks for (`font-feature-settings` of `@font-face`), `feature_counts[i]`
+   * of them, or NULL for no face's. They come after the font's defaults and before what the text's own style asks for (CSS Fonts 4,
+   * "Feature and variation precedence"); only `tag` and `value` are read. Owned by the table. Layout clears both before it asks,
+   * so a `match` that knows of none leaves them.
+   */
+  const GFNT_ShapeFeature * const * features;
+  const size_t * feature_counts;             ///< See @p features.
 } GLAY_FontMatch;
 
 /**
  * @brief The caller's fonts: how inline layout (design.md §12) finds the faces a computed style names.
  *
  * `match` is asked once for each distinct query (a family list, weight, width and slant, as GFNT_FontQuery has them;
- * a generic family is passed by its keyword, `serif`, `monospace`) and its answer is kept by the context until it is
+ * a generic family is passed by its keyword, `serif`, `monospace`, and GFNT_FontQuery::family_named tells it from a family of
+ * that name, which `font-family: "serif"` asks for and an `@font-face` rule may describe) and its answer is kept by the context until it is
  * destroyed, so the faces, variations and arrays it gives must stay valid and unchanged that long. An answer of no
  * face is a refusal of the text and of every inline box set in that style (`font-family: no face matches`). Where
  * `font-variant-alternates` names a feature value, each family of a list is also asked for alone, and a face of the list

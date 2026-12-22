@@ -42,7 +42,8 @@
 /** One font query's answer, as a cache keeps it. */
 typedef struct GLAY_FontEntry {
   GLAY_FontMatch match;
-  double ascent;  ///< The first face's ascent (font-wide metrics), in ems.
+  size_t first;   ///< The index of its first available font (CSS Fonts 4), which the metrics are of.
+  double ascent;  ///< That face's ascent (font-wide metrics), in ems.
   double descent; ///< Its descent, positive, in ems.
   double gap;     ///< Its line gap, in ems.
 } GLAY_FontEntry;
@@ -67,6 +68,10 @@ typedef struct GLAY_FontCache {
   struct GLAY_FontSlot * slots;
   size_t cap, count;
 } GLAY_FontCache;
+
+/** What `size-adjust` multiplies a face's glyphs and metrics by (CSS Fonts 5), 1 for a face without it: the font library answers
+ *  in the face's units, before it. The metrics of a ::GLAY_FontEntry have it. */
+double glay__face_scale(const GFNT_Face * face);
 
 /** The ascent, descent and line gap of an entry's first face at a size, px. */
 typedef struct GLAY_FontLine {
@@ -108,8 +113,8 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
  * where it has none the height of a glyph: the top of "x" (of "H" for the cap height), as both browsers measure it, and in a
  * face without an "x" the specification's heuristic, the top of "o" less how far it reaches below the baseline. `*found`
  * false: neither, because the face maps no such letter, the glyph draws nothing, or its outline cannot be read (which is
- * the specification's "impossible or impractical"). ::GLAY_ERR_OOM when an outline could not be allocated; the allocator
- * is the outline's.
+ * the specification's "impossible or impractical"). Before `size-adjust` (::glay__face_scale()). ::GLAY_ERR_OOM when an outline
+ * could not be allocated; the allocator is the outline's.
  */
 GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_Allocator * a, bool * found, double * em,
     GLAY_Error * error);
@@ -118,7 +123,7 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
  * The advance of `cp` in the first listed face of `f` that maps it, at its variation, in ems (CSS Values 4, the `ch` and
  * `ic` units): the horizontal one, or (`upright`) the one down a vertical line, as text set upright is shaped (`vmtx`,
  * and for a face without it the height of the face's line). `*found` false: none maps it, or the face that does cannot
- * say. ::GLAY_ERR_OOM when shaping could not allocate.
+ * say. With `size-adjust`. ::GLAY_ERR_OOM when shaping could not allocate.
  */
 GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool upright, const GLAY_Allocator * a, bool * found,
     double * em, GLAY_Error * error);

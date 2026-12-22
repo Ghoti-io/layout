@@ -33,7 +33,7 @@
  *
  * It answers, in the faces the table matches for the query's font (its family list, weight, width and slant):
  *
- * - `ex`: the `OS/2` table's `sxHeight` of the first face (the first available font), moved to the face's
+ * - `ex`: the `OS/2` table's `sxHeight` of the first face (the first available font: the first whose `unicode-range` has the space), moved to the face's
  *   variation by `MVAR`'s `xhgt`. A face with no `OS/2`, one before version 2, or an `sxHeight` of zero is measured
  *   instead, at the face's variation: the top of its "x", or where it maps none the heuristic CSS Values 4 gives, the top
  *   of the bounding box of its "o" less how far that glyph extends below the baseline. A face with neither letter, or

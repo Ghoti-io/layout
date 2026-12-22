@@ -2246,6 +2246,10 @@ GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Comput
   out->faces = f->match.faces;
   out->face_count = f->match.count;
   out->face_variations = f->match.variations;
+  if (f->match.features && f->match.feature_counts) {
+    out->face_features = f->match.features; /* the rules' alone, until glay__text_span() adds the style's */
+    out->face_feature_counts = f->match.feature_counts;
+  }
   out->metrics_step = 1.0 / env->dpr; /* as glay__font_line() has them (design.md §12, "Font metrics on device pixels") */
   glay__inline_read_size(env, s, &out->size, clamped);
   read_line_height(env, s, out->size, &out->line_height, clamped);

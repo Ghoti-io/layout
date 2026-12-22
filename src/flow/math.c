@@ -119,7 +119,7 @@ GLAY_Result glay__math_font_of(GLAY_InlineEnv * inl, const GMARK_CSS_Computed_St
       (r = glay__text_first_font(&inl->t, style, &ts, store, &variation, &size, error)) != GLAY_OK) {
     return r;
   }
-  r = glay__math_font_init(font, ts.faces[0], variation, size, store->a, error);
+  r = glay__math_font_init(font, ts.faces[gfnt_first_available_face(ts.faces, ts.face_count)], variation, size, store->a, error);
   font->em_px = ts.size;
   return r;
 }

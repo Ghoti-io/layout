@@ -95,13 +95,17 @@ static const GFNT_Variation * variation_of(const GLAY_FontEntry * f, size_t i) {
   return f->match.variations ? f->match.variations[i] : NULL;
 }
 
-/* The first face's x-height or cap height (glay__font_height()), in ems; `*found` false: it has none. False: a failure (kept). */
+/* The first available font's x-height or cap height (glay__font_height()), in ems; `*found` false: it has none. False: a failure
+   (kept). */
 static bool face_height(GLAY_FontMetrics * m, const GLAY_FontEntry * f, bool cap, bool * found, double * em) {
   GLAY_Error e;
   glay__error_set(&e, GLAY_OK, NULL, NULL);
   if (glay__font_height(f, cap, m->a, found, em, &e) != GLAY_OK) {
     note_failure(m, &e);
     return false;
+  }
+  if (*found) {
+    *em *= glay__face_scale(f->match.faces[f->first]);
   }
   return true;
 }
@@ -140,7 +144,8 @@ static bool font_metric(void * user, const GMARK_CSS_Font_Query * q, GMARK_CSS_F
     case GMARK_CSS_METRIC_EX:
       ok = face_height(m, f, false, &found, &em);
       if (!found) {
-        em = 0.5;
+        /* `size-adjust` scales the assumed height as it does a face's own, in both browsers; the assumed advances it does not. */
+        em = 0.5 * (f->match.count ? glay__face_scale(f->match.faces[f->first]) : 1.0);
       }
       break;
     case GMARK_CSS_METRIC_CAP:
@@ -196,12 +201,12 @@ static bool math_constants(void * user, const GMARK_CSS_Font_Query * q, GMARK_CS
   if (!f || !f->match.count) {
     return false;
   }
-  if (!gfnt_face_has_math(f->match.faces[0])) {
+  if (!gfnt_face_has_math(f->match.faces[f->first])) {
     out->has_math_table = false;
     return true;
   }
   for (int i = 0; i < 2; i++) {
-    GFNT_Result got = gfnt_face_math_constant(f->match.faces[0], variation_of(f, 0), which[i], &v[i], NULL);
+    GFNT_Result got = gfnt_face_math_constant(f->match.faces[f->first], variation_of(f, f->first), which[i], &v[i], NULL);
     if (got == GFNT_ERR_OOM) {
       GLAY_Error e;
       glay__error_set(&e, GLAY_ERR_OOM, "Out of memory reading a font's MATH constants", NULL);

@@ -90,6 +90,7 @@ typedef struct Query {
   char * buf;
   size_t length, cap;
   const char ** names;
+  bool * named; /* GFNT_FontQuery::family_named */
   size_t name_cap;
 } Query;
 
@@ -118,10 +119,16 @@ static bool query_put(const GLAY_Allocator * a, Query * k, const void * bytes, s
 static void query_free(const GLAY_Allocator * a, Query * k) {
   a->free_fn(a->ctx, k->buf);
   a->free_fn(a->ctx, k->names);
+  a->free_fn(a->ctx, k->named);
 }
 
 static GFNT_F16Dot16 fixed(double v) {
   return (GFNT_F16Dot16)(v >= 0 ? v * 65536.0 + 0.5 : v * 65536.0 - 0.5);
+}
+
+/* Whether a family of the computed list is a name, not a generic family's keyword. */
+static bool family_named(const GMARK_CSS_Value * f) {
+  return f->kind != GMARK_CSS_VAL_KEYWORD;
 }
 
 /* One family of the computed list: a string, a sequence of identifiers (joined by spaces), or a generic keyword. */
@@ -141,6 +148,7 @@ static bool family_put(const GLAY_Allocator * a, Query * k, const GMARK_CSS_Valu
 
 static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, Query * k, GLAY_Error * error) {
   const GMARK_CSS_Value * fam = key->family;
+  const GMARK_CSS_Value * each = fam;
   size_t count = 0;
   memset(k, 0, sizeof *k);
   gfnt_fontquery_init(&k->q);
@@ -151,6 +159,7 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
       }
     }
     count = fam->child_count;
+    each = fam->children;
   }
   else {
     if (!family_put(a, k, fam)) {
@@ -172,7 +181,7 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
     k->q.oblique_angle_set = true;
   }
   {
-    /* The key: the names, then the numbers. */
+    /* The key: the names, then the numbers, then which names are generic. */
     int32_t nums[4];
     nums[0] = k->q.weight;
     nums[1] = k->q.width;
@@ -182,24 +191,37 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
       goto oom;
     }
   }
+  for (size_t i = 0; i < count; i++) {
+    const char named = family_named(&each[i]);
+    if (!query_put(a, k, &named, 1)) {
+      goto oom;
+    }
+  }
   k->names = (const char **)a->calloc_fn(a->ctx, count ? count : 1, sizeof *k->names);
-  if (!k->names) {
+  k->named = (bool *)a->calloc_fn(a->ctx, count ? count : 1, sizeof *k->named);
+  if (!k->names || !k->named) {
     goto oom;
   }
   {
     size_t at = 0;
     for (size_t i = 0; i < count; i++) {
       k->names[i] = k->buf + at;
+      k->named[i] = family_named(&each[i]);
       at += strlen(k->buf + at) + 1;
     }
   }
   k->q.families = k->names;
+  k->q.family_named = k->named;
   k->q.family_count = count;
   return GLAY_OK;
 oom:
   query_free(a, k);
   memset(k, 0, sizeof *k);
   return fail(error, GLAY_ERR_OOM, "Out of memory making a font query", NULL);
+}
+
+double glay__face_scale(const GFNT_Face * face) {
+  return gfnt_face_size_adjust(face) / 65536.0;
 }
 
 GLAY_FontLine glay__font_line(const GLAY_FontEntry * f, double size, double dpr) {
@@ -276,15 +298,18 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
     uint16_t upem = 0;
     GFNT_Error fe;
     memset(&fe, 0, sizeof fe);
-    if (gfnt_face_units_per_em(e.match.faces[0], &upem, &fe) != GFNT_OK || !upem ||
-        gfnt_face_line_metrics(e.match.faces[0], GFNT_LINE_METRICS_FONT, e.match.variations ? e.match.variations[0] : NULL, &m,
+    e.first = gfnt_first_available_face(e.match.faces, e.match.count);
+    if (gfnt_face_units_per_em(e.match.faces[e.first], &upem, &fe) != GFNT_OK || !upem ||
+        gfnt_face_line_metrics(e.match.faces[e.first], GFNT_LINE_METRICS_FONT, e.match.variations ? e.match.variations[e.first] : NULL, &m,
             &fe) != GFNT_OK) {
       query_free(a, &k);
       return fail(error, GLAY_ERR_CORRUPT, "A matched face has no line metrics", "fonts");
     }
-    e.ascent = (double)m.ascent / upem;
-    e.descent = -(double)m.descent / upem;
-    e.gap = (double)m.line_gap / upem;
+    /* `size-adjust` scales every metric of the face (CSS Fonts 5, "size-adjust"), as layout-inline has the size it is set at. */
+    const double scale = glay__face_scale(e.match.faces[e.first]) / upem;
+    e.ascent = m.ascent * scale;
+    e.descent = -m.descent * scale;
+    e.gap = m.line_gap * scale;
   }
   /* Keep it: grow at half full. */
   {
@@ -347,11 +372,11 @@ GLAY_Result glay__font_height(const GLAY_FontEntry * f, bool cap, const GLAY_All
   int64_t height;
   bool flat;
   *found = false;
-  if (!f || !f->match.count || !f->match.faces[0]) {
+  if (!f || !f->match.count || !f->match.faces[f->first]) {
     return GLAY_OK;
   }
-  face = f->match.faces[0];
-  variation = f->match.variations ? f->match.variations[0] : NULL;
+  face = f->match.faces[f->first];
+  variation = f->match.variations ? f->match.variations[f->first] : NULL;
   if (gfnt_face_units_per_em(face, &upem, NULL) != GFNT_OK || !upem) {
     return GLAY_OK;
   }
@@ -433,7 +458,7 @@ GLAY_Result glay__font_advance(const GLAY_FontEntry * f, uint32_t cp, bool uprig
       return GLAY_OK;
     }
     if (adv >= 0) {
-      *em = (double)adv / upem;
+      *em = (double)adv / upem * glay__face_scale(face);
       *found = true;
     }
     return GLAY_OK;

@@ -1081,6 +1081,17 @@ TEST(TabSize, NumberAndLength) {
   EXPECT_EQ(l.at(p.el("#v")).x, px(140));
 }
 
+// The spaces are counted as the text has them, at the size `font-size-adjust` sets the face at: half of it for .4, as Ahem's
+// ex-height is .8.
+TEST(TabSize, ANumberIsOfSpacesAtTheSizeTheFaceIsSetAt) {
+  Page p("<div id=a style='tab-size:2'>a\tb<span id=s>b</span></div>",
+      std::string(kAhem) + "div{white-space:pre;font-size-adjust:.4}");
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(l.at(p.el("#s")).x, px(30)); // stops every 20px, and letters of 10
+}
+
 // ---- inline-sizing (CSS Inline 3, #inline-sizing) ----
 
 // `stretch` makes an inline box's margin box fill its line box in the block axis; the line box is not changed.
@@ -1816,6 +1827,63 @@ TEST(Alternates, AFallbackProviderTakesNone) {
   ASSERT_NE(w[3], w[4]);
   EXPECT_EQ(w[1], w[0]) << "the provider's face takes none of the list's";
   EXPECT_EQ(w[2], w[3]);
+}
+
+// A quoted `"serif"` is the name of a family, "to prevent confusion with the keywords of the same names" (CSS Fonts 4), and is asked
+// for apart from the generic family.
+TEST(FontFamily, AQueryTellsAGenericFamilyFromAFamilyOfItsName) {
+  static std::vector<std::string> asked;
+  asked.clear();
+  static GLAY_Fonts asking;
+  asking = *named_fonts();
+  asking.match = [](void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) -> GLAY_Result {
+    std::string s;
+    for (size_t i = 0; i < query->family_count; i++) {
+      s += std::string(i ? ", " : "") + (query->family_named[i] ? "name " : "generic ") + query->families[i];
+    }
+    asked.push_back(s);
+    return match_named(user, query, out, error);
+  };
+  Page p("<div style='font-family:serif, Ahem'>X</div><div style='font-family:\"serif\", Ahem'>X</div>"
+         "<div style='font-family:Ahem'>X</div><div style='font-family:No Such, Ahem'>X</div>", "");
+  TextContext cx(p, {}, false, &asking);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  for (const char * want : {"generic serif, name Ahem", "name serif, name Ahem", "name Ahem", "name No Such, name Ahem"}) {
+    EXPECT_EQ(std::count(asked.begin(), asked.end(), want), 1) << want;
+  }
+}
+
+// The features of the rule that describes a face come before the style's own ("Feature and variation precedence"), for that
+// face alone.
+TEST(FaceFeatures, TheRulesComeBeforeTheStyles) {
+  static GLAY_Fonts described;
+  described = *named_fonts();
+  described.match = [](void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) -> GLAY_Result {
+    static const GFNT_ShapeFeature salt[] = {{GFNT_TAG('s', 'a', 'l', 't'), 1, 7, 9}};   // its range is not read
+    static const GFNT_ShapeFeature * lists[2];
+    static size_t counts[2];
+    const GLAY_Result r = match_named(user, query, out, error);
+    for (size_t i = 0; r == GLAY_OK && i < out->count && i < 2; i++) {
+      const bool lato = out->faces[i] == pinned("Lato-Medium.ttf");
+      lists[i] = lato ? salt : nullptr;
+      counts[i] = lato;
+    }
+    out->features = lists;
+    out->feature_counts = counts;
+    return r;
+  };
+  Page p(salted_div("rule", "") + salted_div("off", "font-feature-settings:'salt' 0") +
+             salted_div("other", "font-feature-settings:'kern' 1") + salted_div("alternates", "font-variant-alternates:stylistic(none)"),
+      std::string(kLato) + "@font-feature-values Lato { @stylistic { none: 0; } }");
+  const std::vector<int32_t> w = widths(p, {"#rule", "#off", "#other", "#alternates"}, &described);
+  Page q(salted_div("salt", "font-feature-settings:'salt' 1") + salted_div("plain", ""), kLato);
+  const std::vector<int32_t> v = widths(q, {"#salt", "#plain"});
+  ASSERT_NE(v[0], v[1]);
+  EXPECT_EQ(w[0], v[0]);
+  EXPECT_EQ(w[1], v[1]);
+  EXPECT_EQ(w[2], v[0]);
+  EXPECT_EQ(w[3], v[1]);
 }
 
 // A generic family takes no values ("These values never apply to generic font families"), even a rule written for a

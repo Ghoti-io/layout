@@ -22,6 +22,7 @@
 #include "../core/error_internal.h"
 #include "text_internal.h"
 
+#include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/face.h>
 #include <ghoti.io/font/metrics.h>
 #include <ghoti.io/font/shape.h>
@@ -744,12 +745,16 @@ size_t glay__text_alternates(const GLAY_TextProps * t, const GMARK_CSS_Computed_
   return n;
 }
 
-/* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then those `font-kerning`,
-   `font-variant-*` and spacing imply, then `font-feature-settings`. */
-static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+/* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then `rule`, those the face's `@font-face`
+   rule sets, then those `font-kerning`, `font-variant-*` and spacing imply, then `font-feature-settings`. */
+static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_ShapeFeature * rule,
+    size_t rule_count, const GMARK_CSS_Value * numeric,
     const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, Features * fs) {
   const GMARK_CSS_Value * v;
   fs->n = 0;
+  for (size_t i = 0; i < rule_count; i++) {
+    feature(fs, rule[i].tag, rule[i].value);
+  }
   /* 7.2 step 3: "letter-spacing" non-zero disables the optional ligatures (CSS Text 3, 8.2: the user agent should not
      apply optional ligatures between letters spaced apart). */
   if (letter_spacing != 0) {
@@ -923,10 +928,12 @@ GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Comp
   GLAYINLINE_TextStyle first = *ts;
   GLAYINLINE_Error e;
   GLAYINLINE_Result got;
-  GLAY_Result r = located(t, s, ts, 0, store, variation, error);
+  const size_t at = gfnt_first_available_face(ts->faces, ts->face_count);
+  GLAY_Result r = located(t, s, ts, at, store, variation, error);
   if (r != GLAY_OK) {
     return r;
   }
+  first.faces = ts->faces + at;
   first.face_count = 1;
   first.face_variations = NULL;
   first.variation = *variation;
@@ -1031,22 +1038,23 @@ double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Compute
   return n > LENGTH_MAX ? LENGTH_MAX : n < -LENGTH_MAX ? -LENGTH_MAX : n;
 }
 
-/* The features a face of a span set from `s` is shaped with, its family's alternates among them, from `store`. */
-static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
+/* The features a face of a span set from `s` is shaped with, its rule's and its family's alternates among them, from `store`. */
+static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_ShapeFeature * rule,
+    size_t rule_count, const GMARK_CSS_Value * numeric,
     const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, GLAY_TextStore * store,
     const GFNT_ShapeFeature ** out, size_t * count, GLAY_Error * error) {
   Features fs;
   const GMARK_CSS_Value * v = root(s, t->font_feature_settings);
   /* Room for a tag from every setting features_of() makes: four for letter-spacing, `kern`, `ssty`, five for
-     `font-variant-ligatures: none`, one for each keyword_features[] entry, each alternate and each entry of
+     `font-variant-ligatures: none`, one for each keyword_features[] entry, each of the rule's, each alternate and each entry of
      font-feature-settings. */
-  fs.cap = 11 + sizeof keyword_features / sizeof keyword_features[0] + alternate_count +
+  fs.cap = 11 + sizeof keyword_features / sizeof keyword_features[0] + rule_count + alternate_count +
            (v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 0);
   fs.n = 0;
   if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
   }
-  features_of(t, s, numeric, alternates, alternate_count, letter_spacing, &fs);
+  features_of(t, s, rule, rule_count, numeric, alternates, alternate_count, letter_spacing, &fs);
   *out = fs.n ? fs.f : NULL;
   *count = fs.n;
   return GLAY_OK;
@@ -1059,19 +1067,24 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
   GLAYINLINE_ContentLanguage content;
   GFNT_Tag ot;
   GLAY_Result r;
-  if ((r = span_features(t, s, numeric, alternates ? alternates->every : NULL, alternates ? alternates->every_count : 0,
+  const GFNT_ShapeFeature * const * rules = ts->face_features; /* what glay__inline_text_style() took from the match */
+  const size_t * rule_counts = ts->face_feature_counts;
+  if ((r = span_features(t, s, NULL, 0, numeric, alternates ? alternates->every : NULL, alternates ? alternates->every_count : 0,
            ts->letter_spacing, store, &ts->features, &ts->feature_count, error)) != GLAY_OK) {
     return r;
   }
-  if (alternates && alternates->each && ts->face_count) {
-    /* A list for each face; `features` above, with no alternates, is what a fallback provider's faces take. */
+  if (ts->face_count && (rules || (alternates && alternates->each))) {
+    /* A list for each face; `features` above, with neither a rule's nor alternates each its own, is what a fallback provider's faces take. */
     const GFNT_ShapeFeature ** each = (const GFNT_ShapeFeature **)glay__text_store_alloc(store, ts->face_count * sizeof *each);
     size_t * counts = (size_t *)glay__text_store_alloc(store, ts->face_count * sizeof *counts);
     if (!each || !counts) {
       return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
     }
     for (size_t i = 0; i < ts->face_count; i++) {
-      if ((r = span_features(t, s, numeric, alternates->each[i], alternates->each_count[i], ts->letter_spacing, store,
+      const bool own = alternates && alternates->each;
+      if ((r = span_features(t, s, rules ? rules[i] : NULL, rules ? rule_counts[i] : 0, numeric,
+               own ? alternates->each[i] : alternates ? alternates->every : NULL,
+               own ? alternates->each_count[i] : alternates ? alternates->every_count : 0, ts->letter_spacing, store,
                &each[i], &counts[i], error)) != GLAY_OK) {
         return r;
       }
@@ -1182,29 +1195,42 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
 
 /* ---- the paragraph ---- */
 
-/* The advance of a space in `ts`'s first face at its size, px (0 when it cannot be had). */
+/* The advance of the space of `ts`, px (0 when it cannot be had): in the first of its faces that has one, at the size that face is
+   set at. */
 static double space_advance(const GLAYINLINE_TextStyle * ts) {
   uint32_t sp = 0x20;
   uint16_t upem = 0;
   GFNT_ShapeOptions o;
   GFNT_ShapedRun run;
-  double adv = 0;
-  if (!ts || !ts->face_count || gfnt_face_units_per_em(ts->faces[0], &upem, NULL) != GFNT_OK || !upem) {
+  double adv = 0, size = 0;
+  uint32_t glyph = 0;
+  size_t at = 0;
+  if (!ts || !ts->face_count) {
+    return 0;
+  }
+  while (at < ts->face_count && (gfnt_face_glyph_for_codepoint(ts->faces[at], sp, &glyph, NULL) != GFNT_OK || !glyph)) {
+    at++;
+  }
+  if (at == ts->face_count) {
+    at = gfnt_first_available_face(ts->faces, ts->face_count);
+  }
+  if (gfnt_face_units_per_em(ts->faces[at], &upem, NULL) != GFNT_OK || !upem) {
     return 0;
   }
   memset(&o, 0, sizeof o);
   memset(&run, 0, sizeof run);
-  o.features = ts->face_features ? ts->face_features[0] : ts->features;
-  o.feature_count = ts->face_features ? ts->face_feature_counts[0] : ts->feature_count;
-  o.variation = ts->face_variations ? ts->face_variations[0] : ts->variation;
-  if (gfnt_face_shape(ts->faces[0], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
+  o.features = ts->face_features ? ts->face_features[at] : ts->features;
+  o.feature_count = ts->face_features ? ts->face_feature_counts[at] : ts->feature_count;
+  o.variation = ts->face_variations ? ts->face_variations[at] : ts->variation;
+  if (gfnt_face_shape(ts->faces[at], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
     return 0;
   }
   for (size_t i = 0; i < run.count; i++) {
     adv += run.glyphs[i].x_advance;
   }
   gfnt_shaped_run_free(&run);
-  return adv * ts->size / upem;
+  /* At the size the face is set at, as the spaces of the text are. */
+  return glayinline_face_size(ts, at, &size, NULL) == GLAYINLINE_OK ? adv * size / upem : 0;
 }
 
 /* text-justify (CSS Text 4, #text-justify-property): auto is the user agent's, which layout-inline's AUTO is (Chromium's).

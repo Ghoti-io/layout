@@ -4082,6 +4082,24 @@ state reaches it in them.
   reference outside the pin).
 - `hyphens: auto` in a language no patterns were given for (`-`, above).
 
+**Faces a style sheet describes** (`@font-face`, CSS Fonts 4 and 5). Layout reads
+no such rule and loads no file: the caller does, and gives the faces through
+`GLAY_Fonts::match` like any others. What a rule says of its face is in the face
+itself (font's `gfnt_face_load_described()`): the characters it is for, so that
+a list goes on to the next face for others; its line metrics; and `size-adjust`,
+which scales "all metrics associated with this font" and the units made of them
+(`ex`, `ch`, `cap`, `ic`, `lh`), and not the font size or `em`. Of the values
+assumed for a face that lacks a metric, it scales that of `ex`, as both browsers
+do, and not those of `ch` and `ic`: both leave `ic` alone, and for `ch` they
+differ. A location on
+its axes is given beside it (`variations`), and so are its features
+(`features`), which come before every feature the style asks for ("Feature and
+variation precedence"). To load the file of a rule, to leave out a face whose
+file cannot be used, and to lay out again when one arrives are the caller's. The
+query says which entries of `font-family` are names
+(`GFNT_FontQuery::family_named`), because `"serif"` in quotation marks is a
+family that a rule may describe and never the generic one.
+
 **font-variant-alternates** (CSS Fonts 4, 6.8 and 6.9). `historical-forms` is
 `hist`. The functions name feature indices through the family's
 `@font-feature-values`: `stylistic()` is `salt` *n*, `styleset()` `ss`*nn* for

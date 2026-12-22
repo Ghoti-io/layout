@@ -227,6 +227,100 @@ TEST(FontMetrics, AhemAnswersEveryUnit) {
   EXPECT_EQ(boxes[p.el("#l")].w, px(60));
 }
 
+// CSS Fonts 5, `size-adjust`: "all metrics associated with this font" are scaled, `ex` and `ch` with them, and the line and the
+// letters; the computed font size, and `em`, are not. Half of Ahem, at 20px.
+TEST(FontMetrics, AFacesMultiplierIsInEveryMetricAndNotInTheSize) {
+  static GFNT_Blob * blob = nullptr;
+  static GFNT_Face * face = nullptr;
+  GFNT_FaceDescriptors d{};
+  d.has_size_adjust = true;
+  d.size_adjust = 0x8000;
+  ASSERT_EQ(gfnt_blob_create_file("third_party/fonts/Ahem.ttf", nullptr, nullptr, &blob, nullptr), GFNT_OK);
+  ASSERT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &face, nullptr), GFNT_OK);
+  static GLAY_Fonts half = one_face(face);
+  {
+    Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div><div id=l></div><div id=e></div>"
+           "<div id=t>XXXX</div><div id=f>XXXX</div>",
+        "div{font:20px Ahem} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic} #l{line-height:normal;width:3lh}"
+        "#e{width:10em} #t,#f{width:max-content} #f{float:left;line-height:1}",
+        false, false, &half);
+    EXPECT_EQ(computed(p, "#x", "width"), 80.0);
+    EXPECT_EQ(computed(p, "#c", "width"), 80.0);
+    EXPECT_EQ(computed(p, "#h", "width"), 100.0);
+    EXPECT_EQ(computed(p, "#i", "width"), 100.0);
+    EXPECT_EQ(computed(p, "#l", "width"), 30.0);
+    EXPECT_EQ(computed(p, "#e", "width"), 200.0);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &half);
+    auto boxes = lay(cx);
+    EXPECT_EQ(boxes[p.el("#t")].w, px(40));
+    EXPECT_EQ(boxes[p.el("#t")].h, px(10));
+    EXPECT_EQ(boxes[p.el("#f")].h, px(20)); // a number is of the font size
+  }
+  gfnt_face_free(face);
+  gfnt_blob_destroy(blob);
+}
+
+// The values assumed for a face that lacks the metrics, under a `size-adjust` of 50%: `ex` is half of what it was, as both browsers
+// have it, and `ch` and `ic` are not. The ascent, which is `cap` here, is the face's and is scaled.
+TEST(FontMetrics, AFacesMultiplierIsInTheAssumedExAndInNoAssumedAdvance) {
+  static GFNT_Blob * blob = nullptr;
+  static GFNT_Face * face = nullptr;
+  GFNT_FaceDescriptors d{};
+  d.has_size_adjust = true;
+  d.size_adjust = 0x8000;
+  ASSERT_EQ(gfnt_blob_create_file("tests/data/fonts/os2-v1.ttf", nullptr, nullptr, &blob, nullptr), GFNT_OK);
+  ASSERT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &face, nullptr), GFNT_OK);
+  static GLAY_Fonts half = one_face(face);
+  {
+    Page p("<div id=x></div><div id=c></div><div id=h></div><div id=i></div>",
+        "div{font:20px Ahem} #x{width:10ex} #c{width:10cap} #h{width:10ch} #i{width:10ic}", false, false, &half);
+    EXPECT_EQ(computed(p, "#x", "width"), 50.0);
+    EXPECT_EQ(computed(p, "#c", "width"), 80.0);
+    EXPECT_EQ(computed(p, "#h", "width"), 100.0);
+    EXPECT_EQ(computed(p, "#i", "width"), 200.0);
+  }
+  gfnt_face_free(face);
+  gfnt_blob_destroy(blob);
+}
+
+// CSS Fonts 4, the first available font: "the first font for which the character U+0020 (space) is not excluded by a
+// 'unicode-range' descriptor". The first face is Ahem for the letters alone; the second, Ahem at half the size, has the space, so
+// `ex`, a normal line and the strut are its own, and the letters are the first's.
+TEST(FontMetrics, TheFirstAvailableFontHasTheSpaceInItsRange) {
+  static GFNT_Blob * blob = nullptr;
+  static GFNT_Face * faces[2] = {nullptr, nullptr};
+  const GFNT_CodeRange letters[] = {{'A', 'Z'}};
+  GFNT_FaceDescriptors d{};
+  ASSERT_EQ(gfnt_blob_create_file("third_party/fonts/Ahem.ttf", nullptr, nullptr, &blob, nullptr), GFNT_OK);
+  d.ranges = letters;
+  d.range_count = 1;
+  ASSERT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &faces[0], nullptr), GFNT_OK);
+  d = GFNT_FaceDescriptors{};
+  d.has_size_adjust = true;
+  d.size_adjust = 0x8000;
+  ASSERT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &faces[1], nullptr), GFNT_OK);
+  static GLAY_Fonts two{};
+  two.size = sizeof two;
+  two.user = faces;
+  two.match = [](void * user, const GFNT_FontQuery *, GLAY_FontMatch * out, GLAY_Error *) {
+    out->faces = static_cast<const GFNT_Face * const *>(user);
+    out->count = 2;
+    return GLAY_OK;
+  };
+  {
+    Page p("<div id=x></div><div id=l></div><div id=t>XX</div>",
+        "div{font:20px Ahem} #x{width:10ex} #l{line-height:normal;width:3lh} #t{width:max-content}", false, false, &two);
+    EXPECT_EQ(computed(p, "#x", "width"), 80.0);
+    EXPECT_EQ(computed(p, "#l", "width"), 30.0);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &two);
+    auto boxes = lay(cx);
+    EXPECT_EQ(boxes[p.el("#t")].w, px(40));
+  }
+  gfnt_face_free(faces[0]);
+  gfnt_face_free(faces[1]);
+  gfnt_blob_destroy(blob);
+}
+
 // The line height and the ascent are of metrics on whole device pixels at the environment's ratio, as text laid out in the
 // face has them (design.md §12, "Font metrics on device pixels"): 9.84px and 2.46px at 12.3px.
 TEST(FontMetrics, LineMetricsAreOnDevicePixels) {
