@@ -25,6 +25,10 @@
  *
  * A child of a math box is sized and laid out as an atomic inline is, by the block mode's own functions
  * (glay__block_atom_ask()): at its fit-content size in the parent's content box, in its own writing mode, its result held.
+ * A row stretches its operators to its other children: those are laid out after the rest (glay__math_next()). An embellished
+ * operator that is told a size hands it on to its core and finds none, so each `mo` is asked for at most two sizes however
+ * deep it is nested.
+ *
  * With all of them answered, the element's arrange function places them.
  */
 
@@ -55,15 +59,19 @@ void glay__math_modes_init(GLAY_MathModes * modes, const GLAY_BlockModeData * ba
   modes->anonymous.ctx = &modes->anonymous_data;
 }
 
-/* MathML Core, "Layout of <mrow>". With no operator built, no child is embellished. */
+/* MathML Core, "Layout of <mrow>". */
 GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error) {
+  const GLAY_BoxMath * math = glay__box_math(m->box);
   GLAY_MathRow row;
   (void)error;
-  glay__math_row_init(&row, true);
+  glay__math_row_init(&row, math->formula || !math->embellishment.core);
   for (size_t i = 0; i < m->count; i++) {
     GLAY_MathRowChild child;
     memset(&child, 0, sizeof child);
     child.box = m->kids[i].metrics;
+    child.embellished = m->kids[i].embellished;
+    child.lspace = m->kids[i].op.lspace;
+    child.rspace = m->kids[i].op.rspace;
     glay__math_row_add(&row, &child, &m->kids[i].place, m->clamped);
   }
   glay__math_row_finish(&row, &m->content, m->clamped);
@@ -73,8 +81,8 @@ GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error)
 static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   switch (element) {
   case GLAY_MATH_ELEMENT_ROW: return glay__math_arrange_row;
-  case GLAY_MATH_ELEMENT_TOKEN: return NULL;
-  case GLAY_MATH_ELEMENT_OPERATOR: return glay__math_arrange_operator;
+  case GLAY_MATH_ELEMENT_TOKEN:
+  case GLAY_MATH_ELEMENT_OPERATOR: return NULL;
   case GLAY_MATH_ELEMENT_SPACE:
   case GLAY_MATH_ELEMENT_PADDED: return glay__math_arrange_space;
   case GLAY_MATH_ELEMENT_FRACTION: return glay__math_arrange_fraction;
@@ -145,7 +153,7 @@ GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inlin
 
 GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * items, size_t count, GLAY_Error * error) {
   GLAY_FragmentMath * math = NULL;
-  GLAY_Result r = count ? glay__math_items_make(m->allocator, items, count, &math, m->clamped, error) : GLAY_OK;
+  GLAY_Result r = count && m->builder ? glay__math_items_make(m->allocator, items, count, &math, m->clamped, error) : GLAY_OK;
   if (r == GLAY_OK && math) {
     glay__fragment_builder_set_math(m->builder, math);
   }
@@ -154,7 +162,7 @@ GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * item
 
 /* ---- the children ---- */
 
-GLAY_Result glay__math_kids_find(GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error) {
+GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   const GLAY_Box * first = glay_box_first_child(glay_step_box(step));
   size_t n = 0;
@@ -195,18 +203,104 @@ GLAY_Result glay__math_kids_find(GLAY_ModeStep * step, BlockLocal * l, bool meas
   }
   for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
     if (!glay__box_out_of_flow(k)) {
-      l->atoms[l->atom_count].box = l->kids[l->atom_count].box = k;
+      GLAY_MathKid * kid = &l->kids[l->atom_count];
+      const GLAY_BoxMath * math = glay__box_math(k);
+      l->atoms[l->atom_count].box = kid->box = k;
+      kid->embellished = math && math->embellishment.core;
+      if (kid->embellished && (r = glay__math_operator_read(data->props, data->inl, k, &kid->op, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
       l->atom_count++;
     }
   }
   return GLAY_OK;
 }
 
+static void metrics_of(BlockLocal * l, size_t i);
+
+/* Whether the children are laid out as a row's: those of `mfrac` and `mroot` too when there are not two. */
+static bool is_row(const BlockLocal * l) {
+  const GLAY_MathElement e = glay__box_math(l->box)->element;
+  return e == GLAY_MATH_ELEMENT_ROW || ((e == GLAY_MATH_ELEMENT_FRACTION || e == GLAY_MATH_ELEMENT_ROOT) && l->atom_count != 2);
+}
+
+/* The parts of a row's layout. */
+enum {
+  ROUND_REST = 0, /* what is not stretched, and every child of a box that stretches none of its own */
+  ROUND_ALONE,    /* with none of those, the operators as nothing stretches them */
+  ROUND_STRETCH   /* the operators, stretched to what was laid out before */
+};
+
+/* Whether the box finds what child `i` is to be stretched to: "embellished operators with a stretchy property and block
+   stretch axis", in a row that is not itself told a size. */
+static bool stretched_here(const GLAY_ModeStep * step, const BlockLocal * l, size_t i) {
+  const GLAY_MathKid * k = &l->kids[i];
+  return k->embellished && k->op.stretchy && !k->op.stretches_inline && is_row(l) &&
+         (l->orthogonal || glay_step_space(step)->math_stretch.kind == GLAY_MATH_STRETCH_NONE);
+}
+
+bool glay__math_next(GLAY_ModeStep * step, BlockLocal * l) {
+  for (;;) {
+    size_t stretched = 0;
+    for (; l->atom < l->atom_count; l->atom++) {
+      if (stretched_here(step, l, l->atom) == (l->math_round != ROUND_REST)) {
+        return true;
+      }
+    }
+    for (size_t i = 0; i < l->atom_count; i++) {
+      stretched += stretched_here(step, l, i);
+    }
+    if (!stretched || l->math_round == ROUND_STRETCH) {
+      return false;
+    }
+    memset(&l->math_stretch, 0, sizeof l->math_stretch);
+    l->math_stretch.kind = GLAY_MATH_STRETCH_BLOCK;
+    if (l->math_round == ROUND_REST && stretched == l->atom_count) {
+      l->math_round = ROUND_ALONE;
+      l->math_refusals = l->refusal_count;
+    }
+    else {
+      /* "The unconstrained target sizes Uascent and Udescent": the greatest ink of what is laid out. */
+      bool any = false;
+      for (size_t i = 0; i < l->atom_count; i++) {
+        if (l->held[i]) {
+          const GLAY_MathKid * k = &l->kids[i];
+          metrics_of(l, i);
+          l->math_stretch.ascent = any ? glay_unit_max_of(l->math_stretch.ascent, k->over) : k->over;
+          l->math_stretch.descent = any ? glay_unit_max_of(l->math_stretch.descent, k->under) : k->under;
+          any = true;
+        }
+      }
+      if (l->math_round == ROUND_ALONE) {
+        l->refusal_count = l->math_refusals; /* the same boxes say them again */
+      }
+      l->math_round = ROUND_STRETCH;
+    }
+    l->atom = 0;
+  }
+}
+
+/* What the current child is told to be stretched to, its layout just asked for: what the box found, or the box's own, which
+   "the one in-flow child that is an embellished operator" takes. A child across the block axis has no such size. */
+static void tell_stretch(const GLAY_ModeStep * step, BlockLocal * l) {
+  const GLAY_MathKid * k = &l->kids[l->atom];
+  if (stretched_here(step, l, l->atom)) {
+    l->child_space.math_stretch = l->math_stretch;
+  }
+  else if (k->embellished && !l->orthogonal && glay__box_math(l->box)->embellishment.core) {
+    l->child_space.math_stretch = glay_step_space(step)->math_stretch;
+  }
+}
+
 GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Box * k = l->atoms[l->atom].box;
   GLAY_Unit fit;
   if (!glay_box_anonymous(k)) {
-    return glay__block_atom_ask(data, step, l, error);
+    GLAY_Result r = glay__block_atom_ask(data, step, l, error);
+    if (r == GLAY_OK && *glay_step_state(step) == 5) {
+      tell_stretch(step, l);
+    }
+    return r;
   }
   /* An anonymous row has no margins, border, padding or sizes: its fit-content size (CSS Sizing 3, 5.1). */
   l->child = k;
@@ -220,12 +314,13 @@ GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step
   glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->content_block, fit, glay_step_space(step)->environment,
       &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
+  tell_stretch(step, l);
   *glay_step_state(step) = 5;
   glay_step_layout(step, k, &l->child_space);
   return GLAY_OK;
 }
 
-static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_MathPass pass, GLAY_MathBox * out, GLAY_Error * error) {
+static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_MathPass pass, bool draws, GLAY_MathBox * out, GLAY_Error * error) {
   GLAY_MathArrangement m;
   GLAY_Result r;
   memset(&m, 0, sizeof m);
@@ -242,7 +337,7 @@ static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY
     m.available = l->content_inline;
     m.origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     m.origin.block_offset = glay__block_content_block_start(l);
-    m.builder = l->builder;
+    m.builder = draws ? l->builder : NULL;
   }
   if ((r = arrange_of(glay__box_math(l->box)->element)(&m, error)) == GLAY_OK) {
     *out = m.content;
@@ -258,7 +353,7 @@ GLAY_Result glay__math_measure(const GLAY_BlockModeData * data, BlockLocal * l, 
       memset(&l->kids[i].metrics, 0, sizeof l->kids[i].metrics);
       l->kids[i].metrics.inline_size = max ? l->atoms[i].contribution.max_content : l->atoms[i].contribution.min_content;
     }
-    if ((r = arrange(data, l, max ? GLAY_MATH_PASS_MAX : GLAY_MATH_PASS_MIN, &out, error)) != GLAY_OK) {
+    if ((r = arrange(data, l, max ? GLAY_MATH_PASS_MAX : GLAY_MATH_PASS_MIN, false, &out, error)) != GLAY_OK) {
       return r;
     }
     *(max ? &l->acc.max_content : &l->acc.min_content) = out.inline_size;
@@ -275,6 +370,7 @@ static GLAY_Unit italic_past(GLAY_Unit italic, GLAY_Unit edge, bool * clamped) {
 
 void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics * out) {
   memset(out, 0, sizeof *out);
+  out->narrowed = l->math_content.narrowed;
   if (l->contain_layout) {
     return; /* its baselines are not its content's (CSS Containment 2, 3.3), and what is told from them is not either */
   }
@@ -312,12 +408,17 @@ static void metrics_of(BlockLocal * l, size_t i) {
        the border box", so the text has it out; both pinned browsers have a bar and a radical sign clear of it. */
     m->ink_ascent = o->math.has_ink && glay_unit_to_raw(at->margin_block_start) == 0 ? o->math.ink_ascent : m->ascent;
     m->ink_descent = o->math.has_ink && glay_unit_to_raw(at->margin_block_end) == 0 ? o->math.ink_descent : m->descent;
+    /* It is not what an operator is stretched over (both again). */
+    l->kids[i].over = o->math.has_ink ? o->math.ink_ascent : b.first;
+    l->kids[i].under = o->math.has_ink ? o->math.ink_descent : glay_unit_sub(size.block_size, b.first, &l->clamped);
     m->italic_correction = italic_past(o->math.italic_correction, at->margin_inline_end, &l->clamped);
   }
   else {
     /* A box with no alphabetic baseline of its own stands on the parent's: one is synthesized from the line-under edge of
        its margin box (CSS Inline 3, 4.1), as for any atomic inline. */
     m->ascent = m->ink_ascent = glay_unit_add(glay_unit_add(at->margin_block_start, size.block_size, &l->clamped), at->margin_block_end, &l->clamped);
+    l->kids[i].over = glay_unit_add(size.block_size, at->margin_block_end, &l->clamped);
+    l->kids[i].under = glay_unit_zero();
   }
 }
 
@@ -354,14 +455,68 @@ static GLAY_Result put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i
   return glay__block_oof_from_child(l, l->held[i], error);
 }
 
-GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error) {
+GLAY_Result glay__math_shrink(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GLAY_Box * parent = glay_box_parent(l->box);
+  GLAY_Unit used, less;
+  GLAY_Result r;
+  content = glay_unit_max_of(content, glay_unit_zero()); /* (margins may take off more than there is) */
+  if (glay_unit_cmp(content, l->content_inline) >= 0 || l->orthogonal || !space->content_inline ||
+      !(data->atomic || (parent && glay__box_math(parent)))) {
+    return GLAY_OK;
+  }
+  used = glay_unit_add(content, glay_unit_sub(l->inline_size, l->content_inline, &l->clamped), &l->clamped);
+  if (!data->anonymous) {
+    const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+    const GLAY_Intrinsic sizes = {used, used};
+    const GLAY_Size none = {GLAY_SIZE_INDEFINITE, {0}};
+    GLAY_SizeValue width;
+    bool needs = false;
+    if ((r = glay__box_read_size(l->box, style, glay__axis_property(data->props, &l->flow, true, 0), &width, error)) != GLAY_OK) {
+      return r;
+    }
+    if (width.kind != GLAY_SV_AUTO) {
+      return GLAY_OK;
+    }
+    /* `min-width` and `max-width`, as where the size was found. */
+    if ((r = glay__fit_inline_size(data->props, NULL, style, &space->flow, &space->percent_inline, &space->percent_inline, &space->percent_block,
+             &space->percent_block, 0, &none, NULL, used, &sizes, false, &used, &needs, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  less = glay_unit_sub(l->inline_size, used, &l->clamped);
+  l->math_content.narrowed = glay_unit_cmp(less, glay_unit_zero()) > 0;
+  l->inline_size = used;
+  l->content_inline = glay_unit_max_of(glay_unit_sub(l->content_inline, less, &l->clamped), glay_unit_zero());
+  for (size_t i = 0; i < l->oof.count; i++) {
+    /* (Of the boxes kept so far, those in this box: what its children hold is taken when they are placed.) */
+    l->oof.items[i].rect.size.inline_size = l->content_inline;
+  }
+  return GLAY_OK;
+}
+
+/* Whether a glyph may have made the content narrower than was measured: a sign of the box's own, or one in a child. What is
+   narrower for another reason, as a child of a percentage of the width, leaves the box as it is. */
+static bool narrowed(const BlockLocal * l) {
+  const GLAY_MathElement e = glay__box_math(l->box)->element;
+  bool any = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT;
+  for (size_t i = 0; i < l->atom_count && !any; i++) {
+    any = l->held[i] && glay_layout_result_outputs(l->held[i])->math.narrowed;
+  }
+  return any;
+}
+
+GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   GLAY_LogicalOffset origin;
   GLAY_MathBox content;
   GLAY_Result r;
   for (size_t i = 0; i < l->atom_count; i++) {
     metrics_of(l, i);
   }
-  if ((r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, &content, error)) != GLAY_OK) {
+  /* The box may be narrower than it was thought, and what is drawn as wide as it is waits for that. A row draws nothing. */
+  if ((r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, false, &content, error)) != GLAY_OK ||
+      (narrowed(l) && (r = glay__math_shrink(data, step, l, content.inline_size, error)) != GLAY_OK) ||
+      (!is_row(l) && (r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, true, &content, error)) != GLAY_OK)) {
     return r;
   }
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);

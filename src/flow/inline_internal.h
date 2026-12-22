@@ -90,6 +90,7 @@ typedef struct GLAY_InlineEnv {
   GLAY_Fonts fonts;
   uint64_t max_text_bytes;
   uint32_t max_math_glyphs; ///< GLAY_Limits::max_math_glyphs, for a formula's stretched glyphs.
+  struct GLAY_MathConstructionSlot * math_constructions; ///< What fonts can do with the glyphs of operators (math_operator.c), or NULL.
   /* The modes of an inline box and of a text run's box: never run (the block container that holds them lays their
      content out); each step fails if it is. */
   GLAY_Mode inline_mode, text_mode;

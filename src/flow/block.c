@@ -1722,6 +1722,12 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
     glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);
   }
+  if (data->math) {
+    glay_deps_exact(deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero()); /* (glay__math_shrink()) */
+    if (glay__box_math(glay_step_box(step))->embellishment.core) {
+      glay_deps_exact(deps, GLAY_FIELD_MATH_STRETCH, glay_unit_zero());
+    }
+  }
   if (l->reads_environment) {
     glay_deps_exact(deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero());
   }
@@ -2435,10 +2441,10 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       }
     }
     else if (l->math) {
-      if (l->atom < l->atom_count) {
+      if (glay__math_next(step, l)) {
         return glay__math_ask(data, step, l, error);
       }
-      if ((r = glay__math_lay_out(data, l, error)) != GLAY_OK) {
+      if ((r = glay__math_lay_out(data, step, l, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -2470,7 +2476,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         return r;
       }
     }
-    if (!l->floats.stopped && data->math && !l->math && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
+    if (!l->floats.stopped && data->math && !l->math && !l->math_drawn && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
       return r;
     }
     if (!l->floats.stopped) {

@@ -412,6 +412,8 @@ TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
       {"<mfrac linethickness=1cqw><mi>X</mi><mi>X</mi></mfrac>", "container-relative length in a MathML attribute (-)"},
       {"<mpadded lspace=1cqh><mi>X</mi></mpadded>", "container-relative length in a MathML attribute (-)"},
       {"<mfrac style='font-size-adjust:0.5'><mspace/><mspace/></mfrac>", "font-size-adjust in a formula (8.11)"},
+      {"<mo minsize=1cqw>(</mo>", "container-relative length in a MathML attribute (-)"},
+      {"<mo style='font-size-adjust:0.5'>(</mo>", "font-size-adjust in a formula (8.11)"},
       {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-variation-settings:'wght' 900\"></msqrt>", "font-variation-settings in a formula (8.11)"},
       {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf'\"></msqrt>", "font-optical-sizing in a formula (8.11)"},
   };
@@ -420,8 +422,9 @@ TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
     EXPECT_EQ(l.context.refused.features, std::vector<std::string>{c.want}) << c.body;
   }
   Laid fine("<math><msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-optical-sizing:none\"></msqrt>"
-            "<msqrt style=\"font-variation-settings:'wght' 900\"></msqrt></math>");
-  EXPECT_TRUE(fine.context.refused.features.empty()) << "a face without axes has no variation";
+            "<msqrt style=\"font-variation-settings:'wght' 900\"></msqrt>"
+            "<mo style=\"font-family:'RobotoExtremo-VF.subset.ttf'\">(</mo></math>");
+  EXPECT_TRUE(fine.context.refused.features.empty()) << "a face without axes has no variation, and one without a MATH table draws no operator";
 }
 
 // One edit after another, of attributes too, against a context made from the page as it is.

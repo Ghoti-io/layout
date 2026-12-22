@@ -21,7 +21,7 @@
 /**
  * @file
  *
- * The text of `mi`, `mn`, `ms` and `mtext` (math_internal.h; MathML Core, "Layout of <mtext>").
+ * The text of `mi`, `mn`, `ms` and `mtext`, and of an `mo` that is not drawn as a stretched glyph (math_internal.h; MathML Core, "Layout of <mtext>").
  *
  * A token's content is a block container's, laid out by the block mode and inline layout. Two things are its own: its text
  * does not wrap (glay__math_text_owner()), and where it is text and nothing else its one line is no line box but the text
@@ -40,7 +40,7 @@
 
 static bool token(const GLAY_Box * box) {
   const GLAY_BoxMath * math = box ? glay__box_math(box) : NULL;
-  return math && math->element == GLAY_MATH_ELEMENT_TOKEN;
+  return math && (math->element == GLAY_MATH_ELEMENT_TOKEN || math->element == GLAY_MATH_ELEMENT_OPERATOR);
 }
 
 bool glay__math_text_owner(const GLAY_Box * box) {

@@ -1159,7 +1159,13 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     return GLAY_OK;
   }
   if (data->math && glay__math_arranged(glay_step_box(step))) {
-    return glay__math_kids_find(step, l, false, error);
+    return glay__math_kids_find(data, step, l, false, error);
+  }
+  if (data->math) {
+    GLAY_Result r = glay__math_operator_draw(data, step, l, error);
+    if (r != GLAY_OK || l->math_drawn) {
+      return r;
+    }
   }
   if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
     /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */

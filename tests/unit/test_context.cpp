@@ -1410,7 +1410,7 @@ TEST(Refusal, MathMLDisplaysGoToTheirSlices) {
     const char * body;
     std::vector<std::string> want;
   } cases[] = {
-      {"<math id=m><mo id=t>x</mo></math>", {"MathML mo (8.8)"}},
+      {"<math id=m><mo id=t>x</mo></math>", {}},
       {"<math id=m><mi>x</mi></math>", {}},
       {"<math id=m display=block><mi>x</mi></math>", {}},
       {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"a table of MathML (8.12)"}},

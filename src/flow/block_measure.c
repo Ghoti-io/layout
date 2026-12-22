@@ -590,6 +590,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
   void ** local = glay_step_local(step);
   uint32_t * state = glay_step_state(step);
   BlockLocal * l = (BlockLocal *)*local;
+  bool glyph = false;
   GLAY_Result r;
   if (*state == 0) {
     l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
@@ -650,9 +651,15 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
       }
     }
     else if (data->math && glay__math_arranged(glay_step_box(step))) {
-      if ((r = glay__math_kids_find(step, l, true, error)) != GLAY_OK) {
+      if ((r = glay__math_kids_find(data, step, l, true, error)) != GLAY_OK) {
         return r;
       }
+    }
+    else if (data->math && ((r = glay__math_operator_measure(data, l, &glyph, error)) != GLAY_OK || glyph)) {
+      if (r != GLAY_OK) {
+        return r;
+      }
+      l->child = NULL;
     }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;

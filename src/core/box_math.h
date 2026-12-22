@@ -58,6 +58,7 @@ typedef struct GLAY_BoxMath {
   GLAY_MathElement element;
   GLAY_MathBoxKind kind; ///< What the definitions of embellished operators and space-like boxes take it for.
   bool centered;         ///< A `math` element that is `block math`: a formula set by itself, in the middle of its box.
+  bool formula;          ///< A `math` element, which spaces its operators even where it is itself an embellished one.
   GLAY_MathEmbellishment embellishment; ///< A core operator in it is a `GLAY_Box`.
 } GLAY_BoxMath;
 

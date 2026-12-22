@@ -34,6 +34,7 @@
 #include "../core/box_math.h"
 #include "../math/font_internal.h"
 #include "../math/row_internal.h"
+#include "../math/stretch_internal.h"
 #include "flow_internal.h"
 
 #include <ghoti.io/layout/math.h>
@@ -66,6 +67,10 @@ typedef struct GLAY_MathKid {
   /** Of its margin box. In a measure only the inline size, its min-content or max-content contribution, is set, and the
       rest are 0: no size of MathML Core's as browsers have it takes an italic correction. */
   GLAY_MathBox metrics;
+  GLAY_Unit over, under; ///< What an operator beside it is stretched over, above and below the baseline: its ink without its margins.
+  /** It is an embellished operator, and these are its properties: its core operator's, with the form of its own place. */
+  bool embellished;
+  GLAY_MathOperatorProperties op; ///< Meant only where `embellished`.
   GLAY_MathPlace place; ///< What the arrange function sets: where its margin box goes in the math content box.
 } GLAY_MathKid;
 
@@ -91,7 +96,7 @@ typedef struct GLAY_MathArrangement {
    *  @{ */
   GLAY_Unit available;            ///< The content box's inline size, which `content` is at the start of, whatever its own.
   GLAY_LogicalOffset origin;      ///< Where the content box starts in the border box.
-  GLAY_FragmentBuilder * builder; ///< The box's fragment, for glay__math_draw().
+  GLAY_FragmentBuilder * builder; ///< The box's fragment, for glay__math_draw(); NULL while its size is found, when nothing is drawn.
   /** @} */
   bool * clamped;
 } GLAY_MathArrangement;
@@ -106,7 +111,6 @@ typedef GLAY_Result (*GLAY_MathArrange)(GLAY_MathArrangement * m, GLAY_Error * e
 /** @name The arrange functions, by element (math.c has the table)
  *  @{ */
 GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error); ///< Also a schema's with the wrong number of children.
-GLAY_Result glay__math_arrange_operator(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_space(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * error);
@@ -134,6 +138,27 @@ GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * item
 
 /** Whether the content of `box` is laid out by an arrange function. Not a token's, which is text or a block container's. */
 bool glay__math_arranged(const GLAY_Box * box);
+
+/* ---- operators (math_operator.c) ---- */
+
+/** The properties of `box`, an embellished operator (its record has a core operator). */
+GLAY_Result glay__math_operator_read(const GLAY_FlowProps * props, struct GLAY_InlineEnv * inl, const GLAY_Box * box,
+    GLAY_MathOperatorProperties * out, bool * clamped, GLAY_Error * error);
+
+/**
+ * What a font can do with a glyph along an axis, and its layout constants, kept while the context lives in a table of fixed
+ * size. The answer is good until the next call.
+ */
+typedef struct GLAY_MathKept {
+  GLAY_MathConstruction construction;
+  GLAY_Unit axis_height;                 ///< The font's.
+  GLAY_Unit display_operator_min_height; ///< The same.
+} GLAY_MathKept;
+/** `font`, `glyph`, `c` and `axis` are glay__math_construction_read()'s. */
+GLAY_Result glay__math_construction_keep(struct GLAY_InlineEnv * inl, const GLAY_MathFont * font, uint32_t glyph, uint32_t c,
+    GLAY_MathAxis axis, const GLAY_MathKept ** out, bool * clamped, GLAY_Error * error);
+/** Free what the calls above keep. */
+void glay__math_constructions_free(struct GLAY_InlineEnv * inl);
 
 /* ---- tokens (math_token.c) ---- */
 

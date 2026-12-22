@@ -3,7 +3,6 @@
 -	7.T3
 ::first-letter: float	7.F5
 MathML mmultiscripts	8.10
-MathML mo	8.8
 MathML mover	8.10
 MathML msub	8.10
 MathML msubsup	8.10
@@ -43,7 +42,6 @@ fragmentation of a replaced element	7.B3
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
-layout of a math operator	8.8
 layout of a multi-column container	7.M1
 layout of a page	7.P1
 layout of a part of a table	7.T3

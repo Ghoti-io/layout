@@ -443,6 +443,7 @@ typedef struct GLAY_MathMetrics {
   GLAY_Unit ink_ascent;        ///< From its alphabetic baseline up to its ink-over baseline; negative where all ink is below.
   GLAY_Unit ink_descent;       ///< From its alphabetic baseline down to its ink-under baseline.
   GLAY_Unit italic_correction; ///< How far it slants past its inline end; 0 for none, which the text gives the same meaning.
+  bool narrowed; ///< It came out narrower than its max-content size, a glyph in it being stretched to less than its widest form.
 } GLAY_MathMetrics;
 
 /** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */

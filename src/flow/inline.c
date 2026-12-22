@@ -254,6 +254,7 @@ void glay__inline_env_free(GLAY_InlineEnv * env) {
   glay__hyphenation_free(&env->hyph);
   guni_sa_dictionary_free(env->sa_dict);
   env->sa_dict = NULL;
+  glay__math_constructions_free(env);
   glay__font_cache_free(&env->fonts_cache);
   env->a->free_fn(env->a->ctx, env->parts);
   env->parts = NULL;

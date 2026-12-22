@@ -43,7 +43,7 @@ const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n) {
 }
 
 static GenMath kind_of(const GLAY_BoxMath * math) {
-  return !math ? GEN_MATH_NONE : math->element == GLAY_MATH_ELEMENT_TOKEN ? GEN_MATH_TOKEN : GEN_MATH_ROW;
+  return !math ? GEN_MATH_NONE : math->element == GLAY_MATH_ELEMENT_TOKEN || math->element == GLAY_MATH_ELEMENT_OPERATOR ? GEN_MATH_TOKEN : GEN_MATH_ROW;
 }
 
 GenMath glay__gen_math_of(const GLAY_Box * b) {
@@ -56,8 +56,11 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
   static const char * const fraction[] = {"linethickness", NULL};
   static const char * const space[] = {"height", NULL};
   static const char * const padded[] = {"height", "depth", "lspace", "voffset", NULL};
-  const char * const * names = element == GLAY_MATH_ELEMENT_FRACTION ? fraction : element == GLAY_MATH_ELEMENT_SPACE ? space
+  static const char * const oper[] = {"lspace", "rspace", "minsize", "maxsize", NULL};
+  const char * const * names = element == GLAY_MATH_ELEMENT_FRACTION ? fraction
+      : element == GLAY_MATH_ELEMENT_SPACE                           ? space
       : element == GLAY_MATH_ELEMENT_PADDED                          ? padded
+      : element == GLAY_MATH_ELEMENT_OPERATOR                        ? oper
                                                                      : NULL;
   *ok = false;
   for (; names && *names && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MATH_LENGTH); names++) {
@@ -90,6 +93,20 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
       return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, other.feature, other.step, error);
     }
   }
+  if (element == GLAY_MATH_ELEMENT_OPERATOR && c->inl.has_fonts) {
+    /* The same of one whose font may draw it as a glyph; any other is text. */
+    const GLAY_FontEntry * fe = NULL;
+    GLAY_Result r = glay__inline_fonts_for(&c->inl, style, &fe, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (fe && gfnt_face_has_table(fe->match.faces[0], GFNT_TAG('M', 'A', 'T', 'H'))) {
+      const GLAY_FontUnmeasured other = glay__text_font_unmeasured(&c->inl.t, style, fe->match.faces[0]);
+      if (other.feature) {
+        return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, other.feature, other.step, error);
+      }
+    }
+  }
   *ok = true;
   return GLAY_OK;
 }
@@ -102,7 +119,6 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     const char * feature;
     const char * step;
   } later[] = {
-      {GLAY_MATH_ELEMENT_OPERATOR, "MathML mo", "8.8"},
       {GLAY_MATH_ELEMENT_SUB, "MathML msub", "8.10"},
       {GLAY_MATH_ELEMENT_SUP, "MathML msup", "8.10"},
       {GLAY_MATH_ELEMENT_SUBSUP, "MathML msubsup", "8.10"},
@@ -142,7 +158,8 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     }
   }
   out->math_box.kind = glay__math_box_kind(name, strlen(name));
-  out->math_box.centered = !display->inline_math && strcmp(name, "math") == 0;
+  out->math_box.formula = strcmp(name, "math") == 0;
+  out->math_box.centered = !display->inline_math && out->math_box.formula;
   out->math = kind_of(&out->math_box);
   display->kind = display->inline_math ? GLAY_DISPLAY_INLINE_BLOCK : GLAY_DISPLAY_FLOW_ROOT;
   return GLAY_OK;

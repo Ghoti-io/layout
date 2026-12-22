@@ -496,7 +496,7 @@ by hand, in the same way.
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12), and the table quirks act on content refused until their step builds it |
-| MathML Core layout but for rows and tokens, which are built | 8.8 to 8.15 | modes of its own (§20) |
+| MathML Core layout but for rows, tokens, operators, fractions, radicals, spaces and padding, which are built | 8.10 to 8.15 | modes of its own (§20) |
 | MathML beyond Core: `menclose`, line breaking in formulas, `ssty` and `MathKern`, elementary math, `maction` with `selection` | 8.16 to 8.20 | |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
@@ -531,7 +531,6 @@ Step 8 is owned in the same way:
 
 | Slice | Builds |
 | --- | --- |
-| 8.8 | `mo`: its spacing, large operators, stretching along the block axis |
 | 8.10 | scripts, under and over, stretching along the inline axis |
 | 8.11 | the properties of CSS on boxes of a formula, formulas as items, changes |
 | 8.12 | `mtable` |
@@ -1317,7 +1316,7 @@ list-item` an atomic inline that is one. `run-in` makes a run-in box (below,
 `ruby-base`, `ruby-text`, `ruby-base-container` and `ruby-text-container` the
 internal ruby boxes, each an inline box (below, "Ruby"); `block ruby` a
 block box and `run-in ruby` a run-in, each the principal box of a ruby. Every other
-value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element are §20's, refused by the element (8.8 to 8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
+value is refused with the step that builds it: flex and grid (6); tables (7.T3); `inline math` and `block math` on a MathML element are §20's, refused by the element (8.10; on any other element markup computes them to `inline` and `block`, CSS Display 3, 2.6). MathML Core's default displays come from the CSS modules' user agent sheet: `block math` on every MathML element but the `math` root, and `inline-table`, `table-row` and `table-cell` on `mtable`, `mtr` and `mtd`, which are tables; an element of MathML that is one is refused apart from the tables of CSS (8.12), because its cells hold a row and its center is on the math axis. A replaced element, and an
 element whose `content` is a single image, which makes it one (CSS Generated
 Content 3; on an element any other `content` has no effect), make a replaced
 box (below, "Replaced elements"). Also refused: a
@@ -6108,7 +6107,7 @@ box, or in a sticky inline box; and `offset-path` on one or on a frame.
 
 The arithmetic is in `src/math/`, functions over numbers that see no box. The
 modes that call it are in `src/flow/math*.c`, one file for each kind of element,
-and box generation is in `gen_math.c`. Rows, tokens, fractions, radicals, spaces and
+and box generation is in `gen_math.c`. Rows, tokens, operators, fractions, radicals, spaces and
 padding are built; any other element is refused by name with the slice that builds it. A box of a formula keeps what it is there
 (`box_math.h`): its element, and whether it is an embellished operator and of
 which core. Attributes and their lengths come from the styled tree (§10).
@@ -6139,6 +6138,39 @@ A line break that `white-space` preserves still breaks. When a token holds only 
 its ascent and descent are those of the ink of its glyphs, not rounded; otherwise it
 is as high as its lines. An empty token has no height.
 
+**Operators** (`mo`, `math_operator.c`). An operator is a token: its text is laid out as any token's.
+What it has besides, `glay__math_operator_read()` answers from the dictionary and
+the attributes: its form, the space about it, whether it stretches and how far.
+
+- *Space.* A row puts the space about each child that is an embellished operator, by the
+  properties of its core and in the core's font, outside the child's margin box. A row that is not
+  the `math` itself and is an embellished operator adds none: what holds it does. A negative space is
+  taken as it is; Chromium takes it as none and Firefox as not given.
+- *Stretching along the block axis.* The target is made of the ink above and below the
+  baseline of the row's children that do not stretch; where all do, of their
+  unstretched ink. Margins and padding are not ink here; a border is. The row tells the
+  child its target in the constraint space (`GLAY_MathStretch`), and an embellished
+  operator hands it to its embellished child, down to the core.
+- *Large operators.* One that is not stretched and is `largeop` in a formula of normal
+  `math-style` is the first variant as tall as DisplayOperatorMinHeight.
+- *What is drawn* in either case is one glyph of the font, or an assembly of parts, kept as a
+  graphical item in place of the text. The box is as tall as the ink of that
+  glyph, not rounded (both browsers round it to device pixels), and as wide as its
+  advance: `glay__math_shrink()` makes a box of `width: auto` that had
+  room for its widest variant, and each around it, as narrow as what is
+  drawn, within `min-width` and `max-width`. Firefox does so; Chromium keeps the
+  preferred width.
+- *Text it stays* where its text is not one character, or the font has nothing to
+  draw it larger with. White space at the edges counts as text, as `white-space` leaves it.
+- *Lengths* that this tree cannot compute refuse the element while boxes are made, so
+  that layout meets none.
+
+*Cost.* A child is laid out at most twice by its row, once to be measured and
+once to be stretched. A child told a target does not measure its own children again: an
+operator down to which a target is handed through any number of rows is laid
+out twice in all (`AnOperatorIsStretchedTwiceAtMost` counts them). Glyph constructions of a
+font at a size are kept for the layout, in a table of fixed size.
+
 **Fractions** (`mfrac`) put their two children above each other, around a bar that is as
 wide as the content box. The two and the bar are centered in it, over both edges where
 they are the wider. `linethickness` is a length, or a percentage of the font's own
@@ -6149,8 +6181,8 @@ second item, which meet at the sign's top right (at its top left right-to-left, 
 sign is the font's `rtlm` form). A font whose sign cannot grow draws it as it is, and a
 font without the sign draws the bar alone; right-to-left a font without a mirrored form
 draws the unmirrored sign. The text leaves all three to the user agent. The min-content
-and max-content sizes count the widest form of the sign, as the text says, so the content
-box may be wider than its content.
+and max-content sizes count the widest form of the sign, as the text says, and the box is
+as narrow as the one drawn (`glay__math_shrink()`, below).
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the
@@ -6165,7 +6197,7 @@ make the attribute invalid, as both browsers and the web platform tests have it.
 of a fraction or a radical is the first available one at its default instance: where the
 style asks for another (`font-size-adjust`, `font-variation-settings`, the optical size of
 a face that has that axis) the element is refused (8.11), because its text would be set
-in one font and its bar placed by another.
+in one font and its bar placed by another. So is an operator whose font has a `MATH` table.
 
 **In a line** a `math` is an atomic inline on its own baseline.
 

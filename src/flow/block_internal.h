@@ -232,6 +232,12 @@ typedef struct BlockLocal {
   GLAY_MathMetrics math_content;
   BlockFloats floats;
   bool intrinsic_float; /* a size of the content that something here used leaves a float out (GLAY_Dependencies::intrinsic_float) */
+  /* A row lays its stretchy operators out after what they stretch to (glay__math_next()): which part of that it is at, what
+     they are stretched to, and the refusals there were before a part that is laid out again. */
+  uint8_t math_round;
+  GLAY_MathStretch math_stretch;
+  size_t math_refusals;
+  bool math_drawn; /* an operator whose content is a glyph drawn in its fragment and no text (glay__math_operator_draw()) */
   /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
      principal box once the first line box's baseline is known. */
   const GLAY_Box * marker;
@@ -486,13 +492,24 @@ GLAY_Result glay__block_place_marker(const GLAY_BlockModeData * data, GLAY_ModeS
 /** @name A math box's content (math.c, math_token.c)
  *  @{ */
 /** Its in-flow children, as its `atoms`; the others noted, but in a measure. */
-GLAY_Result glay__math_kids_find(GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error);
+GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error);
+/** Find the next child to lay out, from the current one on: every one once, and the operators a row stretches after the rest,
+    or twice where there is no rest (MathML Core, "Algorithm for stretching operators along the block axis"). False: all are
+    laid out. */
+bool glay__math_next(GLAY_ModeStep * step, BlockLocal * l);
 /** Ask for the current child's layout, or its measure first: glay__block_atom_ask(), or that of an anonymous row. */
 GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Its min-content and max-content sizes, every child's contributions known. */
 GLAY_Result glay__math_measure(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
 /** Its children placed, every one laid out. */
-GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** An operator, in place of its text: whether it is a glyph that is drawn, which is then its whole content (`math_drawn`), or
+    in a measure, how wide that may be (`*sized`). */
+GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+GLAY_Result glay__math_operator_measure(const GLAY_BlockModeData * data, BlockLocal * l, bool * sized, GLAY_Error * error);
+/** Make the box as wide as its content came out, `content`, where that is narrower than was measured (a stretched operator is
+    measured at its widest) and its width is `auto` and found from its content. */
+GLAY_Result glay__math_shrink(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, GLAY_Error * error);
 /** What it tells its parent, its border box being of `size`. */
 void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics * out);
 /** A token of text alone, its line placed or none: it is as tall as its ink. */
