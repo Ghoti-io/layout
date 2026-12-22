@@ -28,7 +28,7 @@
  */
 
 #include "table_width.h"
-#include "table_share.h"
+#include "share.h"
 #include "../core/error_internal.h"
 
 #include <string.h>

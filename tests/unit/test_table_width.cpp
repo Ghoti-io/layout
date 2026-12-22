@@ -24,7 +24,7 @@
 
 #include <gtest/gtest.h>
 
-#include "../../src/flow/table_share.h"
+#include "../../src/flow/share.h"
 #include "../../src/flow/table_width.h"
 
 #include <algorithm>
@@ -550,6 +550,24 @@ TEST(TableShare, AgainstWideArithmetic) {
     uint64_t a = rng() >> (rng() % 64), b = rng() >> (rng() % 64), add = rng() >> (rng() % 64), c = (rng() >> (rng() % 64)) | 1;
     Wide q = (static_cast<Wide>(a) * b + add) / c;
     ASSERT_EQ(glay__mul_div64(a, b, add, c), q > UINT64_MAX ? UINT64_MAX : static_cast<uint64_t>(q)) << a << " " << b << " " << add << " " << c;
+  }
+#else
+  GTEST_SKIP() << "no 128-bit integers to compare with";
+#endif
+}
+
+TEST(TableShare, DivisionAgainstWideArithmetic) {
+#ifdef __SIZEOF_INT128__
+  __extension__ typedef unsigned __int128 Wide;
+  std::mt19937_64 rng(6);
+  auto wide = [&] {
+    Wide w = (static_cast<Wide>(rng()) << 64) | rng();
+    return w >> (rng() % 128);
+  };
+  auto parts = [](Wide w) { return GLAY_Wide{static_cast<uint64_t>(w >> 64), static_cast<uint64_t>(w)}; };
+  for (int i = 0; i < 200000; i++) {
+    Wide a = wide(), b = wide() | 1, q = a / b;
+    ASSERT_EQ(glay__wide_div(parts(a), parts(b)), q > UINT64_MAX ? UINT64_MAX : static_cast<uint64_t>(q));
   }
 #else
   GTEST_SKIP() << "no 128-bit integers to compare with";

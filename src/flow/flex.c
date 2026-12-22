@@ -37,6 +37,7 @@
 #include "../core/fragment_internal.h"
 #include "align.h"
 #include "balance.h"
+#include "share.h"
 
 #include <ghoti.io/layout/length.h>
 
@@ -919,67 +920,22 @@ static GLAY_Result item_base(const FlexItem * measured, const ItemSizes * s, Fle
   return GLAY_OK;
 }
 
-/* An unsigned 128-bit integer, for the shares of free space (design.md §14: exact, with a named rounding). */
-typedef struct Wide {
-  uint64_t hi, lo;
-} Wide;
-
-static Wide wide_add(Wide a, Wide b) {
-  Wide s;
-  s.lo = a.lo + b.lo;
-  s.hi = a.hi + b.hi + (s.lo < a.lo);
-  return s;
-}
-
-static Wide wide_mul(uint64_t a, uint64_t b) {
-  uint64_t al = a & 0xffffffffu, ah = a >> 32, bl = b & 0xffffffffu, bh = b >> 32;
-  uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
-  uint64_t mid = (ll >> 32) + (lh & 0xffffffffu) + (hl & 0xffffffffu);
-  Wide p;
-  p.lo = (mid << 32) | (ll & 0xffffffffu);
-  p.hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
-  return p;
-}
-
-static bool wide_ge(Wide a, Wide b) {
-  return a.hi > b.hi || (a.hi == b.hi && a.lo >= b.lo);
-}
-
-static Wide wide_sub(Wide a, Wide b) {
-  Wide d;
-  d.lo = a.lo - b.lo;
-  d.hi = a.hi - b.hi - (a.lo < b.lo);
-  return d;
-}
-
 /* magnitude * factor / total, factor <= total: the quotient is at most magnitude. Halves round up when `nearest`,
-   else it is truncated. */
-static uint64_t share(uint64_t magnitude, Wide factor, Wide total, bool nearest) {
+   else it is truncated (design.md §14: exact, with a named rounding). */
+static uint64_t share(uint64_t magnitude, GLAY_Wide factor, GLAY_Wide total, bool nearest) {
   /* factor and total are below 2^95 (2^26 items of factors below 2^62), magnitude below 2^31. */
-  Wide product = wide_mul(magnitude, factor.lo);
+  GLAY_Wide product = glay__wide_mul(magnitude, factor.lo);
   product.hi += magnitude * factor.hi;
   if (nearest) {
-    Wide half = {total.hi >> 1, (total.lo >> 1) | (total.hi << 63)};
-    product = wide_add(product, half);
+    GLAY_Wide half = {total.hi >> 1, (total.lo >> 1) | (total.hi << 63)};
+    product = glay__wide_add(product, half);
   }
-  Wide rem = {0, 0};
-  uint64_t q = 0;
-  for (int bit = 127; bit >= 0; bit--) {
-    uint64_t in = bit >= 64 ? (product.hi >> (bit - 64)) & 1 : (product.lo >> bit) & 1;
-    rem.hi = (rem.hi << 1) | (rem.lo >> 63);
-    rem.lo = (rem.lo << 1) | in;
-    q <<= 1;
-    if (wide_ge(rem, total)) {
-      rem = wide_sub(rem, total);
-      q |= 1;
-    }
-  }
-  return q;
+  return glay__wide_div(product, total);
 }
 
 /* An item's factor in the shares: flex-grow, or the scaled flex shrink factor (flex-shrink times the base size). */
-static Wide item_factor(const FlexItem * it, bool growing) {
-  Wide w = {0, growing ? it->grow : it->shrink * (uint64_t)glay_unit_to_raw(it->base)};
+static GLAY_Wide item_factor(const FlexItem * it, bool growing) {
+  GLAY_Wide w = {0, growing ? it->grow : it->shrink * (uint64_t)glay_unit_to_raw(it->base)};
   return w;
 }
 
@@ -1030,7 +986,7 @@ static void resolve(GLAY_Flex * f, const FlexLine * ln, GLAY_Unit inner, bool * 
   }
   initial = free_space(f, ln, inner, clamped);
   for (;;) {
-    Wide total = {0, 0};
+    GLAY_Wide total = {0, 0};
     uint64_t factors = 0; /* the sum of the flex factors, saturating at one: what matters is whether it is below */
     GLAY_Unit remaining, violation = glay_unit_zero();
     bool negative;
@@ -1045,7 +1001,7 @@ static void resolve(GLAY_Flex * f, const FlexLine * ln, GLAY_Unit inner, bool * 
       unfrozen++;
       x = growing ? it->grow : it->shrink;
       factors = x >= FACTOR_ONE || factors + x >= FACTOR_ONE ? FACTOR_ONE : factors + x;
-      total = wide_add(total, item_factor(it, growing));
+      total = glay__wide_add(total, item_factor(it, growing));
     }
     if (!unfrozen) {
       return;
@@ -1063,7 +1019,7 @@ static void resolve(GLAY_Flex * f, const FlexLine * ln, GLAY_Unit inner, bool * 
     left = (uint64_t)(negative ? -(int64_t)glay_unit_to_raw(remaining) : (int64_t)glay_unit_to_raw(remaining));
     for (size_t i = ln->first; i < end_item; i++) {
       FlexItem * it = &f->items[i];
-      Wide mine;
+      GLAY_Wide mine;
       GLAY_Unit part = glay_unit_zero(), unclamped;
       if (it->frozen) {
         continue;
@@ -1075,7 +1031,7 @@ static void resolve(GLAY_Flex * f, const FlexLine * ln, GLAY_Unit inner, bool * 
         uint64_t q = share(left, mine, total, growing && !negative);
         part = glay_unit_from_raw((int64_t)q, clamped);
         left -= q;
-        total = wide_sub(total, mine);
+        total = glay__wide_sub(total, mine);
       }
       unclamped = negative ? glay_unit_sub(it->base, part, clamped) : glay_unit_add(it->base, part, clamped);
       it->target = unclamped;
