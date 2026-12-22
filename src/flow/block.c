@@ -1585,6 +1585,9 @@ static GLAY_Unit align_content(BlockLocal * l, const GLAY_ConstraintSpace * spac
     container = glay_unit_sub(glay_unit_sub(block_size, glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end,
         &l->clamped), glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped), &l->clamped),
         l->gutter_block, &l->clamped);
+    if (l->brk.on && l->brk.ends_later) {
+      container = glay_unit_add(container, glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
+    }
     free_space = glay_unit_sub(glay_unit_max_of(container, zero), subject, &l->clamped);
     if (glay_unit_cmp(free_space, zero) < 0 && safe) {
       return zero;
@@ -1806,7 +1809,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
                         l->step_again)) {
     return r;
   }
-  shift = l->brk.token || l->brk.from ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);
+  /* Content that breaks is in no one place to be aligned in; what begins and ends in this fragment is aligned in the part of the
+     box that is here. */
+  shift = glay__block_break_content_parted(l) ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);
   shift_content(l, stepped);
   shift = glay_unit_add(shift, stepped, &l->clamped);
   if (l->legend_done) {

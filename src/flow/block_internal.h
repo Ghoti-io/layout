@@ -30,6 +30,7 @@
 #ifndef GHOTI_IO_GLAY_BLOCK_INTERNAL_H
 #define GHOTI_IO_GLAY_BLOCK_INTERNAL_H
 
+#include "break_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -244,6 +245,9 @@ typedef struct BlockBreak {
   GLAY_BreakPoint * best;       /* what the box answers */
   bool has_shortage;
   GLAY_Unit shortage, tallest;  /* the outputs of those names */
+  bool ends_later;              /* its end edges are in a later fragment, and none here */
+  GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
+  GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
 } BlockBreak;
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
@@ -974,6 +978,8 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */
 GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit * block_size, GLAY_Error * error);
+/** Whether the box's content, or what is beside it, goes on in another fragment than this one, or began in one. */
+bool glay__block_break_content_parted(const BlockLocal * l);
 /** What the box says of its breaks, and what of the fragmentainer was read for it; its start margins are in `out`. */
 GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps, GLAY_Error * error);
 /** An out-of-flow box or a float in a fragmentainer, which is not laid out across the breaks yet. */

@@ -835,6 +835,99 @@ TEST(FragmentBreak, TheScrollbarsOfABoxThatBreaksAreRefusedByName) {
   EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"the scrollbars of a box that breaks 7.B4"});
 }
 
+// `box-decoration-break: clone`. Chromium's values, but Firefox's, which are the text's, where the two differ: the edges of a `border-box`
+// height are of it once; what overflows the box goes on in the room its content has; and where what is not divided takes their room, the
+// end edges are cut (CSS Fragmentation 4, 4.4).
+TEST(FragmentBreak, ClonedEdgesAreInEveryFragment) {
+  const Probe rows[] = {
+      {"auto, blocks", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div><div id=c class=m style=\"height:60px;\"></div></div>",
+          "p 0:0+100 1:0+100 2:0+80 | a 0:10+60 | b 1:10+60 | c 2:10+60"},
+      {"auto, child breaks", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a style=\"height:200px\"></div></div>",
+          "p 0:0+100 1:0+100 2:0+60 | a 0:10+80 1:10+80 2:10+40"},
+      {"height 200", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;height:200px\"></div>",
+          "p 0:0+100 1:0+100 2:0+60"},
+      {"height 200 border-box", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;height:200px;box-sizing:border-box\"></div>",
+          "p 0:0+100 1:0+100 2:0+40"},
+      {"height 90 fits not", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;height:90px\"></div>",
+          "p 0:0+100 1:0+30"},
+      {"min-height 200", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;min-height:200px\"><div id=a class=m style=\"height:30px;\"></div></div>",
+          "p 0:0+100 1:0+100 2:0+60 | a 0:10+30"},
+      {"max-height 150", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;max-height:150px\"><div id=a style=\"height:300px\"></div></div>",
+          "p 0:0+100 1:0+90 2:0+0 3:0+0 | a 0:10+80 1:10+80 2:0+100 3:0+40"},
+      {"padding too", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;padding:5px 0\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+          "p 0:0+100 1:0+90 | a 0:15+60 | b 1:15+60"},
+      {"starts at 50", "<div id=z class=m style=\"height:50px;\"></div><div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:30px;\"></div><div id=b class=m style=\"height:30px;\"></div><div id=c class=m style=\"height:30px;\"></div></div>",
+          "z 0:0+50 | p 0:50+50 1:0+80 | a 0:60+30 | b 1:10+30 | c 1:40+30"},
+      {"starts at 85", "<div id=z class=m style=\"height:85px;\"></div><div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:30px;\"></div><div id=b class=m style=\"height:30px;\"></div></div>",
+          "z 0:0+85 | p 1:0+80 | a 1:10+30 | b 1:40+30"},
+      {"nested", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=q style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:50px;\"></div><div id=b class=m style=\"height:50px;\"></div><div id=c class=m style=\"height:50px;\"></div></div></div>",
+          "p 0:0+100 1:0+100 2:0+90 | q 0:10+80 1:10+80 2:10+70 | a 0:20+50 | b 1:20+50 | c 2:20+50"},
+      {"child 100 whole", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:100px;\"></div><div id=b class=m style=\"height:10px;\"></div></div>",
+          "p 0:0+110 1:0+30 | a 0:10+100 | b 1:10+10"},
+      {"edges 60+60", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:60px 0\"><div id=a class=m style=\"height:30px;\"></div><div id=b class=m style=\"height:30px;\"></div></div>",
+          "p 0:0+100 1:0+150 | a 0:60+30 | b 1:60+30"},
+      {"forced break", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:20px;\"></div><div id=b class=m style=\"height:20px;break-before:column\"></div></div>",
+          "p 0:0+100 1:0+40 | a 0:10+20 | b 1:10+20"},
+      {"child margin at top", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:70px;\"></div><div id=b class=m style=\"height:30px;margin-top:20px\"></div></div>",
+          "p 0:0+100 1:0+50 | a 0:10+70 | b 1:10+30"},
+      {"margin after break, no border", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><div id=a class=m style=\"height:90px;\"></div><div id=b class=m style=\"height:30px;margin-top:20px\"></div></div>",
+          "p 0:0+100 1:0+30 | a 0:0+90 | b 1:0+30"},
+      {"own margin", "<div id=z class=m style=\"height:50px;\"></div><div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;margin:15px 0\"><div id=a class=m style=\"height:40px;\"></div><div id=b class=m style=\"height:40px;\"></div></div>",
+          "z 0:0+50 | p 1:0+100 | a 1:10+40 | b 1:50+40"},
+      {"zero left", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:80px;\"></div><div id=q style=\"height:0\"></div></div>",
+          "p 0:0+100 | a 0:10+80 | q 0:90+0"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
+// `align-content` and sizes of the content's. Chromium aligns content that is in one fragment in the box's part there, and Firefox none;
+// content that breaks is moved in neither. A size of the content's is `auto` in both.
+TEST(FragmentBreak, ContentIsAlignedWhereItIsWhole) {
+  const Probe rows[] = {
+    {"al center height 150",
+        "<div id=p style=\"height:150px;align-content:center\"><div id=a class=m style=\"height:40px;\"></div></div>",
+        "p 0:0+100 1:0+50 | a 0:30+40"},
+    {"al end height 150",
+        "<div id=p style=\"height:150px;align-content:end\"><div id=a class=m style=\"height:40px;\"></div></div>",
+        "p 0:0+100 1:0+50 | a 0:60+40"},
+    {"al center content breaks",
+        "<div id=p style=\"height:260px;align-content:center\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+100 2:0+60 | a 0:0+60 | b 1:0+60"},
+    {"al end content breaks",
+        "<div id=p style=\"height:260px;align-content:end\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+100 2:0+60 | a 0:0+60 | b 1:0+60"},
+    {"al center auto",
+        "<div id=p style=\"align-content:center\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+60 | a 0:0+60 | b 1:0+60"},
+    {"al end min-height 250",
+        "<div id=p style=\"min-height:250px;align-content:end\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+100 2:0+50 | a 0:0+60 | b 1:0+60"},
+    {"al center overflow",
+        "<div id=p style=\"height:110px;align-content:center\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div><div id=c class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+10 2:0+0 | a 0:0+60 | b 1:0+60 | c 2:0+60"},
+    {"al center fits",
+        "<div id=p style=\"height:90px;align-content:center\"><div id=a class=m style=\"height:40px;\"></div></div>",
+        "p 0:0+90 | a 0:25+40"},
+    {"sz min-content height",
+        "<div id=p style=\"height:min-content\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+60 | a 0:0+60 | b 1:0+60"},
+    {"sz min-height max-content",
+        "<div id=p style=\"min-height:max-content\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+60 | a 0:0+60 | b 1:0+60"},
+    {"sz max-height min-content",
+        "<div id=p style=\"max-height:min-content\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
+        "p 0:0+100 1:0+60 | a 0:0+60 | b 1:0+60"},
+    {"sz fit-content nested",
+        "<div id=p style=\"height:fit-content\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div><div id=z class=m style=\"height:30px;\"></div>",
+        "p 0:0+100 1:0+60 | a 0:0+60 | b 1:0+60 | z 1:60+30"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 // The box that is itself laid out in fragmentainers is asked what its children are asked: whether its own breaks are built.
 TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsRefusedWhereItIsNotBuilt) {
   const struct {
@@ -842,7 +935,6 @@ TEST(FragmentBreak, TheBoxThatIsLaidOutInFragmentainersIsRefusedWhereItIsNotBuil
   } rows[] = {
       {"line-height:20px;continue:collapse;max-lines:6", "fragmentation of a line-clamp container 7.B4"},
       {"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text", "fragmentation of a line-clamp container 7.B4"},
-      {"-webkit-box-decoration-break:clone;box-decoration-break:clone", "box-decoration-break: clone on fragments 7.B4"},
   };
   for (const auto & row : rows) {
     Flow f("a<br>a<br>a<br>a<br>a<br>a<br>a<br>a", std::string("#t{") + row.style + "}");
@@ -1449,9 +1541,6 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
           "fragmentation of a line-clamp container 7.B4"},
       {"<div id=a style=\"line-height:20px;continue:collapse;max-lines:6;text-box:trim-both text\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div>",
           "fragmentation of a line-clamp container 7.B4"},
-      {"<div id=a style=\"height:150px;-webkit-box-decoration-break:clone;box-decoration-break:clone\"></div>",
-          "box-decoration-break: clone on fragments 7.B4"},
-      {"<div id=a style=\"height:150px;align-content:center\"></div>", "align-content of a box that breaks 7.B4"},
       {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4"},
       {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4"},
   };

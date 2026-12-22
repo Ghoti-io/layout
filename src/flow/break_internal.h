@@ -68,6 +68,25 @@ bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in,
 /** Reduce what `wish` forces to the contexts the box is in, and its side to a page's; false: it forces nothing here. */
 bool glay__break_wish_here(const GLAY_Fragmentainer * f, GLAY_BreakWish * wish);
 
+/** What a fragment of a box with `box-decoration-break: clone` takes from its fragmentainer for the edges it repeats; zero in one
+    that repeats none. */
+typedef struct GLAY_ClonedEdges {
+  GLAY_Unit start, end; /* border and padding, of the block axis */
+} GLAY_ClonedEdges;
+
+/**
+ * Leave in `border` and `padding` what a fragment of a box of `style` (NULL: an anonymous box) has at its block-start edge, and
+ * answer what it repeats. `from` is the token it goes on from, NULL in its first fragment. By `slice` a box has its start edges in the
+ * first fragment and its end edges in the last (CSS Fragmentation 3, 5.4); by `clone` every fragment has both. A fragment
+ * after the box has ended has none by either: it only holds what overflows the box.
+ */
+GLAY_ClonedEdges glay__fragment_edges(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_BreakToken * from,
+    GLAY_Edges * border, GLAY_Edges * padding, bool * clamped);
+
+/** Make `f`, the fragmentainer of a box, that of its content: what is between the edges it repeats. They are no progress, so what is
+    right after them is at the start of it. */
+void glay__fragmentainer_within(GLAY_Fragmentainer * f, const GLAY_ClonedEdges * edges, bool * clamped);
+
 /** The contexts whose breaks `break-inside` of `style` avoids: bits as in GLAY_BreakWish::avoid. */
 uint8_t glay__break_inside(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
