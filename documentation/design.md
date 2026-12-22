@@ -966,12 +966,11 @@ and `lh` are the pinned font's, and a metric the table cannot give is refused
 rather than assumed. Each case's elements have the content language their
 `lang` gives them, as in a browser. An element's answer is the union of its fragments, as
 `getBoundingClientRect()` unions an element's client rects: when it has one
-with both a width and a height, the union is of those "of which the height or
-width is not zero" (CSSOM View 1), leaving out only one with neither, so a
-fragment of an inline box on a line where it holds only a forced break and no
-edge, a line tall and no wide, counts (both pinned browsers leave it out, and
-the corpus's br-start-edge is ruled against both); with none sized, the answer
-is the first. An inline box has
+with both a width and a height, the union is of those with both. The text has it
+of those "of which the height or width is not zero" (CSSOM View 1), and both
+pinned browsers leave out one with a zero side: an empty block that breaks an
+inline box, or an inline box's fragment on a line where it holds only a forced
+break. With none sized, the answer is the first. An inline box has
 one fragment a line, and an inline box split around a block covers the block
 too, which both pinned browsers include in its rectangle. A box on a line inside
 it (an atomic inline it holds, or a nested inline box) is not unioned in:

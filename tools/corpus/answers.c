@@ -2377,8 +2377,9 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
              getBoundingClientRect() takes it: "If all rectangles in list have zero width or height, return the first
              rectangle in list. Otherwise, return a DOMRect object describing the smallest rectangle that includes all
              of the rectangles in list of which the height or width is not zero." So when one fragment has both a width
-             and a height, the union is of those with either (an inline box's fragment that holds only a forced break
-             and no edge is a line tall and no wide, and counts), leaving out only one with neither. */
+             and a height, the union is by the text of those with either. Both pinned browsers leave out one with a zero
+             side, an empty block that breaks an inline box or a line that holds only a forced break among them, as
+             csswg-drafts 6588 chose for `offsetWidth`, and so is it here. */
           int64_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
           bool any = false, sized = false;
           for (size_t i = 0; i < placed.count && !sized; i++) {
@@ -2386,7 +2387,7 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
           }
           for (size_t i = 0; i < placed.count; i++) {
             const Placed * p = &placed.items[i];
-            if (!counts_toward(&placed, p, n) || (sized && !(p->w > 0 || p->h > 0)) || (!sized && any)) {
+            if (!counts_toward(&placed, p, n) || (sized && !(p->w > 0 && p->h > 0)) || (!sized && any)) {
               continue;
             }
             if (!any || p->x < x0) {
