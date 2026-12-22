@@ -166,6 +166,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
       glay_layout_result_unref(l->held[i]);
     }
     a->free_fn(a->ctx, l->held);
+    a->free_fn(a->ctx, l->kids);
     a->free_fn(a->ctx, l->flex_sizes);
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
@@ -550,7 +551,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   }
   if (!data->flex) {
     /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
-    glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
+    if (!data->math) { /* "align-content ... have no effect on MathML elements" */
+      glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
+    }
   }
   l->flex_item = glay__box_flex_container(glay_box_parent(box)) && glay__box_out_of_flow(box) == GLAY_IN_FLOW &&
                  !glay__box_legend(box);
@@ -1632,6 +1635,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   }
   outputs = l->outputs;
   size = l->size;
+  if (data->math) {
+    glay__math_outputs(l, size, &outputs.math);
+  }
   if ((r = place_motion(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = set_transforms(data, glay_step_box(step), l, size, error)) != GLAY_OK ||
       (r = judge_lines(data, glay_step_box(step), l, error)) != GLAY_OK ||
@@ -2299,6 +2305,14 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         return r;
       }
     }
+    else if (l->math) {
+      if (l->atom < l->atom_count) {
+        return glay__math_ask(data, step, l, error);
+      }
+      if ((r = glay__math_lay_out(data, l, error)) != GLAY_OK) {
+        return r;
+      }
+    }
     else if (l->ifc) {
       if (l->columns_found) {
         glay__block_atom_column_next(data, l, false);
@@ -2318,6 +2332,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     }
     else if (l->child) {
       return glay__block_ask_child(data->props, step, l, error);
+    }
+    if (data->math && !l->math && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
+      return r;
     }
     {
       bool boxes = false;

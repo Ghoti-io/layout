@@ -54,6 +54,7 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "inline_internal.h"
+#include "math_internal.h"
 #include "paragraph_internal.h"
 
 #include <math.h>
@@ -410,12 +411,13 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
   return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode ||
-         m == &env->atomic_table_mode || m == &env->break_mode;
+         m == &env->atomic_table_mode || m == &env->atomic_math_mode || m == &env->break_mode;
 }
 
 bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
-  return m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode || m == &env->atomic_table_mode;
+  return m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode || m == &env->atomic_table_mode ||
+         m == &env->atomic_math_mode;
 }
 
 /* The box after `k` in a walk of an inline formatting context: into an inline box (when `into`), never into an atomic
@@ -516,7 +518,7 @@ bool glay__inline_owner(const GLAY_InlineEnv * env, const GLAY_Box * box) {
 static bool same_context_block(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   const GLAY_Mode * m = glay_box_mode(k);
   return !glay__inline_level(env, k) && !glay__inline_outside_marker(env, k) && m && m->step == glay__block_step &&
-      !glay__box_flex_container(k);
+      !glay__box_flex_container(k) && !glay__box_math(k);
 }
 
 const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
@@ -3752,6 +3754,10 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   p->po.boxes = h->boxes;
   p->po.box_count = h->box_count;
   glay__inline_read_white_space(env, ls, &p->ws);
+  /* MathML Core: `white-space` "is treated as nowrap on all MathML elements". What wraps is what that is taken to change:
+     spaces the author preserves stay, as in both pinned browsers (the corpus's math-token-white-space). */
+  const bool no_wrap = glay__math_text_owner(box);
+  p->ws.no_wrap = p->ws.no_wrap || no_wrap;
   {
     /* Each inline box has its own white-space-collapse and text-wrap-mode, and the root inline box the block
        container's (CSS Text 3, 4.1.1 and 5.1). A span's characters are its innermost inline box's, or the innermost
@@ -3782,7 +3788,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       }
       h->boxes[k].has_white_space = true;
       h->boxes[k].white_space_collapse = w.collapse;
-      h->boxes[k].no_wrap = w.no_wrap;
+      h->boxes[k].no_wrap = w.no_wrap || no_wrap;
     }
   }
   {

@@ -422,12 +422,6 @@ TEST(LayoutResult, KeepsWhatAMathBoxSaysOfItself) {
   EXPECT_EQ(glay_unit_to_raw(m.italic_correction), 3 * 64);
   glay_layout_result_unref(r);
   glay_fragment_unref(f);
-  GLAY_MeasureResult * measured = nullptr;
-  ASSERT_EQ(glay_measure_result_create(nullptr, U(1), U(2), false, &deps, &key, &measured, nullptr), GLAY_OK);
-  EXPECT_EQ(glay_unit_to_raw(glay__measure_result_math_italic(measured)), 0);
-  glay__measure_result_set_math_italic(measured, U(5));
-  EXPECT_EQ(glay_unit_to_raw(glay__measure_result_math_italic(measured)), 5 * 64);
-  glay_measure_result_unref(measured);
 }
 
 // A result keeps the best break it was given, and refuses a shortage of nothing.

@@ -29,8 +29,7 @@
 
 #include "math_internal.h"
 
-GLAY_Result glay__math_operator_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  (void)mode;
-  (void)step;
+GLAY_Result glay__math_arrange_operator(GLAY_MathArrangement * m, GLAY_Error * error) {
+  (void)m;
   return glay__unbuilt(error, "layout of a math operator", "8.8");
 }

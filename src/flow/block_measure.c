@@ -37,6 +37,7 @@
 #include "flow_internal.h"
 #include "block_internal.h"
 #include "inline_internal.h"
+#include "math_internal.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -221,6 +222,20 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
   indefinite.value = glay_unit_zero();
   if (!cs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
+  }
+  if (glay_box_anonymous(k) && !glay__box_replaced(k)) {
+    /* An anonymous mrow: it has no box properties of its own. */
+    if (!l->child_sized) {
+      l->child = k;
+      glay__block_ask_measure(step, l, &indefinite);
+      *glay_step_state(step) = 6;
+      *asked = true;
+      return GLAY_OK;
+    }
+    l->atoms[l->atom].contribution = l->child_sizes;
+    l->child_sized = false;
+    l->atom++;
+    return GLAY_OK;
   }
   if ((r = glay__inline_letter_block(data->inl, k, &letter, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -618,6 +633,11 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
         }
       }
     }
+    else if (data->math && glay__math_arranged(glay_step_box(step))) {
+      if ((r = glay__math_kids_find(step, l, true, error)) != GLAY_OK) {
+        return r;
+      }
+    }
     else if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
       l->ifc = true;
       if ((r = glay__block_atoms_find(data, step, l, error)) != GLAY_OK) {
@@ -732,6 +752,18 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     }
     l->child_sized = false;
     l->child = l->on_legend ? NULL : measured_child(l, glay_box_next_sibling(l->child));
+  }
+  if (l->math) {
+    while (l->atom < l->atom_count) {
+      bool asked;
+      if ((r = atom_measure(data, step, l, &asked, error)) != GLAY_OK || asked) {
+        return r;
+      }
+    }
+    if ((r = glay__math_measure(data, l, error)) != GLAY_OK) {
+      return r;
+    }
+    l->child = NULL; /* (none is block-level content, whose largest would be taken below) */
   }
   if (l->ifc) {
     /* An inline formatting context: its atomic inlines' contributions, then its paragraph's sizes. With percentages in

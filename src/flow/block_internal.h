@@ -169,6 +169,11 @@ typedef struct BlockLocal {
   GLAY_InlineColumns columns;
   bool reads_columns, columns_found, columns_laying; /* (a measure's: past the contributions) */
   bool ifc; /* the box lays out an inline formatting context */
+  /* A math box whose children an arrange function places (math_internal.h): they are its `atoms`, and `kids` what the
+     function reads and says of each. What the box tells its parent, of its content box, is `math_content`, a token's too. */
+  bool math;
+  struct GLAY_MathKid * kids;
+  GLAY_MathMetrics math_content;
   /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
      principal box once the first line box's baseline is known. */
   const GLAY_Box * marker;
@@ -416,6 +421,22 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     at the top of its content box. The spec leaves the placement to the UA; both pinned browsers place it so (the
     corpus's marker cases; design.md §12, list markers). */
 GLAY_Result glay__block_place_marker(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** @name A math box's content (math.c, math_token.c)
+ *  @{ */
+/** Its in-flow children, as its `atoms`; the others noted, but in a measure. */
+GLAY_Result glay__math_kids_find(GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error);
+/** Ask for the current child's layout, or its measure first: glay__block_atom_ask(), or that of an anonymous row. */
+GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Its min-content and max-content sizes, every child's contributions known. */
+GLAY_Result glay__math_measure(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+/** Its children placed, every one laid out. */
+GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+/** What it tells its parent, its border box being of `size`. */
+void glay__math_outputs(BlockLocal * l, GLAY_LogicalSize size, GLAY_MathMetrics * out);
+/** A token of text alone, its line placed or none: it is as tall as its ink. */
+GLAY_Result glay__math_token_fit(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+/** @} */
 
 /** Grow the in-flow content's end edges (BlockLocal) to `inline_end` and `block_end`. */
 void glay__block_inflow_reach(BlockLocal * l, GLAY_Unit inline_end, GLAY_Unit block_end);

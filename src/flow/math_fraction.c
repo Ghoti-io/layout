@@ -29,14 +29,12 @@
 
 #include "math_internal.h"
 
-GLAY_Result glay__math_space_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  (void)mode;
-  (void)step;
+GLAY_Result glay__math_arrange_space(GLAY_MathArrangement * m, GLAY_Error * error) {
+  (void)m;
   return glay__unbuilt(error, "layout of a space of a formula", "8.9");
 }
 
-GLAY_Result glay__math_fraction_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  (void)mode;
-  (void)step;
+GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * error) {
+  (void)m;
   return glay__unbuilt(error, "layout of a fraction", "8.9");
 }

@@ -2301,7 +2301,6 @@ struct GLAY_MeasureResult {
   GLAY_Dependencies deps;
   Key key;
   GLAY_SubgridAsks * asks; /* what a subgrid's items ask of the parent's tracks */
-  GLAY_Unit math_italic;   /* a math box's italic correction */
 };
 
 GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Unit min_content,
@@ -2341,14 +2340,6 @@ void glay__measure_result_set_asks(GLAY_MeasureResult * result, GLAY_SubgridAsks
 
 GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result) {
   return result->asks;
-}
-
-void glay__measure_result_set_math_italic(GLAY_MeasureResult * result, GLAY_Unit italic_correction) {
-  result->math_italic = italic_correction;
-}
-
-GLAY_Unit glay__measure_result_math_italic(const GLAY_MeasureResult * result) {
-  return result->math_italic;
 }
 
 GLAY_MeasureResult * glay_measure_result_ref(GLAY_MeasureResult * result) {

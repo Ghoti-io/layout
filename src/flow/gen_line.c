@@ -390,6 +390,9 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   glay__box_set_skip(t, glay__box_skip(o));
   glay__box_set_out_of_flow(t, glay__box_out_of_flow(o));
   glay__box_set_table(t, *glay__box_table(o));
+  if (glay__box_math(o) && (r = glay__box_set_math(t, glay__box_math(o), error)) != GLAY_OK) {
+    return r;
+  }
   if (parts && (r = glay__inline_part_mark(&c->inl, t, parts, error)) != GLAY_OK) {
     return r;
   }

@@ -94,6 +94,13 @@ typedef struct CQSnap {
   size_t n, cap;
 } CQSnap;
 
+/** What a box is to its children where it is of a formula (gen_math.c). */
+typedef enum GenMath {
+  GEN_MATH_NONE = 0,
+  GEN_MATH_ROW,  /* its children are boxes: text in it makes none */
+  GEN_MATH_TOKEN /* a block container, in which nothing floats */
+} GenMath;
+
 /** Where a box would go: the inline formatting context its inline content would join. */
 typedef struct Place {
   const GMARK_CSS_Computed_Style * container; /* the block container's style; NULL for the root */
@@ -104,6 +111,7 @@ typedef struct Place {
   bool annotation; /* ... in a ruby annotation or annotation container, whose text is set in a track of its own */
   bool item;       /* it would be a flex item: the box it goes into is a flex container */
   bool legacy;     /* ... a legacy `-webkit-box`, which makes items of block-level boxes alone */
+  GenMath math;    /* the box it goes into is of a formula */
 } Place;
 
 /* A text node of white space alone, and the style it is set in (a reference). */
@@ -358,6 +366,8 @@ typedef struct Made {
   bool fieldset;   /* an HTML fieldset's box, and its rendered legend (box_internal.h) */
   bool legend;
   GLAY_TableBoxPart part; /* what it is of a table; a table's element is the WRAPPER, whose grid is made with it */
+  GenMath math;           /* a box of a formula, of the element `math_box` says */
+  GLAY_BoxMath math_box;
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -379,6 +389,7 @@ typedef struct Frame {
   /* a block frame's */
   bool flex;           /* its box is a flex container, whose children are its items */
   bool legacy;         /* ... a legacy `-webkit-box`, whose inline-level content goes into anonymous items */
+  GenMath math;        /* its box is of a formula (Made::math) */
   bool mixed;          /* it has block-level children: its inline content goes into anonymous block boxes */
   GLAY_Box * anon;     /* the anonymous block box open now, or NULL */
   GLAY_Box * run;      /* a legacy box's: the anonymous item open now, where a block-level box inside an inline box has made it
@@ -570,9 +581,23 @@ GLAY_Result glay__gen_table_item(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_
 /** The local name of an element of the MathML namespace; NULL for any other, and where the tree names none (gen_math.c). */
 const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n);
 
-/** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part. */
-GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GLAY_DisplayRead * display,
-    GLAY_Error * error);
+/** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part:
+    `display` becomes that of a block container, block-level or atomic, and `out` says what it is; or it is refused, and
+    `display` stays ::GLAY_DISPLAY_REFUSED. */
+GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
+
+/** Box `b` is `made`'s, a box of a formula: that is written in it. `*in`: the box its children go into, an anonymous row
+    where the element's children are in one. */
+GLAY_Result glay__gen_math_box(GLAY_Context * c, const Made * made, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error);
+
+/** What `b` is to its children. */
+GenMath glay__gen_math_of(const GLAY_Box * b);
+
+/** An anonymous `mrow` box in `parent`, which every child of the element goes into (MathML Core, "Anonymous <mrow> boxes"). */
+GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GLAY_Box ** out, GLAY_Error * error);
+
+/** `b` is a box: where it is the outermost of a formula, find what the boxes in it are (embellish_internal.h). */
+void glay__gen_math_embellish(GLAY_Box * b);
 
 /** The same of text: `*taken` when it makes no box, or waits for the one after it. */
 GLAY_Result glay__gen_table_text(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,

@@ -271,3 +271,5 @@ flex-wrap	not-a-length	not-a-length
 order	not-a-length	not-a-length
 row-gap	saturate	zero
 column-gap	saturate	zero
+math-shift	not-a-length	not-a-length
+math-style	not-a-length	not-a-length

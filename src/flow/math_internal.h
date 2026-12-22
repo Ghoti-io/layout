@@ -32,38 +32,86 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "../core/box_math.h"
+#include "../math/row_internal.h"
 #include "flow_internal.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/** The modes of the boxes of a formula. A layout context holds one of these. */
+/**
+ * The modes of the boxes of a formula. A layout context holds one of these. They are block modes (`GLAY_BlockModeData::math`):
+ * a math box's size, edges, overflow, containment, transforms and out-of-flow boxes are any block container's, and only
+ * what is in its content box is laid out here. Which element it is is on the box (glay__box_math()), not in the mode.
+ */
 typedef struct GLAY_MathModes {
-  GLAY_BlockModeData data; ///< What the modes point to: the properties, inline layout's data and the document's quirks.
-  GLAY_Mode row;           ///< `math`, the grouping elements and an anonymous `mrow` box (math.c).
-  GLAY_Mode token;         ///< `mi`, `mn`, `ms` and `mtext` (math_token.c).
-  GLAY_Mode op;            ///< `mo` (math_operator.c).
-  GLAY_Mode space;         ///< `mspace` and `mpadded` (math_fraction.c).
-  GLAY_Mode fraction;      ///< `mfrac` (math_fraction.c).
-  GLAY_Mode radical;       ///< `msqrt` and `mroot` (math_radical.c).
-  GLAY_Mode scripts;       ///< The scripted elements (math_scripts.c).
-  GLAY_Mode table;         ///< `mtable`: a table placed on the math axis (math_table.c).
+  GLAY_BlockModeData block_data, line_data, root_data, anonymous_data;
+  GLAY_Mode block;     ///< A block-level box, and every box whose parent is a math box.
+  GLAY_Mode line;      ///< An atomic inline: `inline math` in a line. Inline layout has a copy (`GLAY_InlineEnv::atomic_math_mode`).
+  GLAY_Mode root;      ///< The root element.
+  GLAY_Mode anonymous; ///< An anonymous `mrow` box (glay__gen_math_anonymous_row()): its style is its parent's, whose box properties are not its own.
 } GLAY_MathModes;
 
 /** Set the modes up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__math_modes_init(GLAY_MathModes * modes, const GLAY_BlockModeData * base);
 
-/** @name The modes' steps
+/* ---- how an element places its children ---- */
+
+/** An in-flow child of a math box, in the order of the tree. */
+typedef struct GLAY_MathKid {
+  const GLAY_Box * box;
+  /** Of its margin box. In a measure only the inline size, its min-content or max-content contribution, is set, and the
+      rest are 0: no size of MathML Core's as browsers have it takes an italic correction. */
+  GLAY_MathBox metrics;
+  GLAY_MathPlace place; ///< What the arrange function sets: where its margin box goes in the math content box.
+} GLAY_MathKid;
+
+/** What a math box is being arranged for. */
+typedef enum GLAY_MathPass {
+  GLAY_MATH_PASS_MIN = 0, ///< Its min-content inline size.
+  GLAY_MATH_PASS_MAX,     ///< Its max-content inline size.
+  GLAY_MATH_PASS_LAYOUT   ///< Its layout: the children are laid out.
+} GLAY_MathPass;
+
+/** One arrangement of the content of a math box. */
+typedef struct GLAY_MathArrangement {
+  const GLAY_Box * box;
+  const GMARK_CSS_Computed_Style * style;
+  const GLAY_FlowProps * props;
+  struct GLAY_InlineEnv * inl;
+  const GLAY_Allocator * allocator;
+  GLAY_MathPass pass;
+  GLAY_MathKid * kids;
+  size_t count;
+  GLAY_MathBox content; ///< What the function sets: the math content box. In a measure only what a kid's has.
+  bool * clamped;
+} GLAY_MathArrangement;
+
+/**
+ * The layout of an element (MathML Core, "Layout Algorithms"), of which the arithmetic is in src/math/: the metrics of the
+ * children in, their places and the math content box out. One function answers for the two intrinsic sizes and for the
+ * layout, so that they cannot differ. It draws nothing and asks nothing of a child: that is math.c's, around it.
+ */
+typedef GLAY_Result (*GLAY_MathArrange)(GLAY_MathArrangement * m, GLAY_Error * error);
+
+/** @name The arrange functions, by element (math.c has the table)
  *  @{ */
-GLAY_Result glay__math_token_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_operator_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_space_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_fraction_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_radical_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_scripts_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
-GLAY_Result glay__math_table_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
+GLAY_Result glay__math_arrange_operator(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_space(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
+GLAY_Result glay__math_arrange_table(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
+
+/** Whether the content of `box` is laid out by an arrange function. Not a token's, which is text or a block container's. */
+bool glay__math_arranged(const GLAY_Box * box);
+
+/* ---- tokens (math_token.c) ---- */
+
+/** Whether `box` holds the text of a token, which is on one line however wide it is: a token, or an anonymous block box
+    in one. */
+bool glay__math_text_owner(const GLAY_Box * box);
 
 /** What an element of the MathML namespace is laid out as. An unknown one is a row, as are `math` and the grouping
     elements (MathML Core, "Unknown elements"). */

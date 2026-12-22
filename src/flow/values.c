@@ -680,7 +680,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       {"table-column-group", "display: table-column-group", "7.T3", GLAY_TABLE_ROLE_COLUMN_GROUP},
       {"table-column", "display: table-column", "7.T3", GLAY_TABLE_ROLE_COLUMN},
       {"table-caption", "display: table-caption", "7.T3", GLAY_TABLE_ROLE_CAPTION},
-      {"math", "display: inline math", "8.7", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
+      {"math", "display: inline math", "-", GLAY_TABLE_ROLE_NONE}, /* `inline math`, which markup keeps as the one keyword */
   };
   const GMARK_CSS_Value * v;
   GLAY_Result r = root(style, props->display, &v, error);
@@ -875,7 +875,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
       else if (glay__is_keyword(c, "math")) {
         /* MathML Core's two (markup ee8dbe8e computes `block math` on every MathML element but the root, and
            `inline math` or `block math` on that). */
-        out->step = "8.7";
+        out->step = "-"; /* what box generation lays out as a formula (gen_math.c) */
         out->math = true;
         out->inline_math = glay__is_keyword(&v->children[0], "inline");
         out->feature = glay__is_keyword(&v->children[0], "inline") ? "display: inline math" : "display: block math";

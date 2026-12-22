@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 163 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 267 |
+| implemented | 269 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -526,8 +526,8 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `mask-size` | css-masking | paint | - | 5b |  | yes |  |
 | `mask-type` | css-masking | paint | - | 5b |  |  |  |
 | `math-depth` | mathml-core | none | - | - |  |  | it changes the computed font-size, which is markup's |
-| `math-shift` | mathml-core | layout | 8.7 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
-| `math-style` | mathml-core | layout | 8.7 | - | refused |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
+| `math-shift` | mathml-core | layout | 8.7 | - | implemented (not-a-length, not-a-length) |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
+| `math-style` | mathml-core | layout | 8.7 | - | implemented (not-a-length, not-a-length) |  | MathML Core layout, its own mode (Corey, 2026-12-05) |
 | `max-block-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `max-inline-size` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |

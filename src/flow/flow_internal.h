@@ -552,6 +552,7 @@ typedef struct GLAY_BlockModeData {
   /** A flex or grid container's mode: the box is a block box's, whose children are items, laid out by flex.c or, */
   bool flex;
   bool grid; ///< with `flex` set too, by grid.c.
+  bool math; ///< A box of a formula, whose content math.c or math_token.c lays out (math_internal.h).
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {

@@ -1401,31 +1401,32 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
 // for; on any other box markup computes it to the initial value (CSS Anchor Positioning 1, "Resolution of
 // anchor-size()"), so nothing is refused.
 // MathML Core's displays, from the CSS modules' sheet: the math root is `inline math` (`block math` for display=block),
-// every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. Each is refused with the
-// slice that builds it, and makes no box: an mtable is never laid out as a block, nor as a table of CSS (8.12). MathML
-// Core's sheet gives the math root `math-style: compact` where it has no display=block attribute, which math layout
-// builds, so a root laid out as a block box (style='display:block') is refused for that too.
+// every other MathML element `block math`, and mtable, mtr and mtd a table, a row and a cell. What another
+// slice builds is refused with its name, and makes no box: an mtable is never laid out as a block, nor as a table of CSS
+// (8.12).
 TEST(Refusal, MathMLDisplaysGoToTheirSlices) {
   struct Case {
     const char * body;
     std::vector<std::string> want;
   } cases[] = {
-      {"<math id=m><mi>x</mi></math>", {"display: inline math (8.7)"}},
-      {"<math id=m display=block><mi>x</mi></math>", {"display: block math (8.7)"}},
-      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"math-style (8.7)", "a table of MathML (8.12)"}},
-      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {"math-style (8.7)", "a table of MathML (8.12)"}},
-      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {"math-style (8.7)", "a table of MathML (8.12)"}},
+      {"<math id=m><mo id=t>x</mo></math>", {"MathML mo (8.8)"}},
+      {"<math id=m><mi>x</mi></math>", {}},
+      {"<math id=m display=block><mi>x</mi></math>", {}},
+      {"<math id=m style='display:block'><mtable id=t><mtr><mtd>x</mtd></mtr></mtable></math>", {"a table of MathML (8.12)"}},
+      {"<math id=m style='display:block'><mtr id=t><mtd>x</mtd></mtr></math>", {"a table of MathML (8.12)"}},
+      {"<math id=m style='display:block'><mtd id=t>x</mtd></math>", {"a table of MathML (8.12)"}},
       // semantics shows its first child only; it is a math box itself, so neither is walked into.
       {"<math id=m style='display:block'><mi id=t>x</mi><semantics><mi>y</mi><annotation>z</annotation></semantics></math>",
-          {"math-style (8.7)", "display: block math (8.7)", "display: block math (8.7)"}},
+          {}},
   };
   for (const Case & k : cases) {
     Page p(k.body, "", false, true);
     Context cx(p, false);
     auto boxes = layout(cx, viewport());
     EXPECT_EQ(cx.refused.features, k.want) << k.body;
+    EXPECT_EQ(boxes.count(p.el("#m")), 1u) << k.body;
     if (strstr(k.body, "id=t")) {
-      EXPECT_EQ(boxes.count(p.el("#t")), 0u) << k.body;
+      EXPECT_EQ(boxes.count(p.el("#t")), k.want.empty() ? 1u : 0u) << k.body;
     }
   }
 }

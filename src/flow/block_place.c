@@ -35,6 +35,7 @@
 #include "flow_internal.h"
 #include "block_internal.h"
 #include "inline_internal.h"
+#include "math_internal.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -1109,6 +1110,9 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
   if (data->flex) {
     l->child = NULL; /* its items are flex.c's (flex_content()) */
     return GLAY_OK;
+  }
+  if (data->math && glay__math_arranged(glay_step_box(step))) {
+    return glay__math_kids_find(step, l, false, error);
   }
   if (data->inl && glay__inline_owner(data->inl, glay_step_box(step))) {
     /* An inline formatting context (CSS 2 §9.4.2): its atomic inlines laid out, then its lines, in one go. */

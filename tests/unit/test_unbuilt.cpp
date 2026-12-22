@@ -82,14 +82,20 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
   EXPECT_EQ(refusal(&frameset.frameset), "layout of a frameset: Slice 7.T8 builds this");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
-  EXPECT_EQ(refusal(&math.row), "layout of a row of a formula: Slice 8.7 builds this");
-  EXPECT_EQ(refusal(&math.token), "layout of a token of a formula: Slice 8.7 builds this");
-  EXPECT_EQ(refusal(&math.op), "layout of a math operator: Slice 8.8 builds this");
-  EXPECT_EQ(refusal(&math.space), "layout of a space of a formula: Slice 8.9 builds this");
-  EXPECT_EQ(refusal(&math.fraction), "layout of a fraction: Slice 8.9 builds this");
-  EXPECT_EQ(refusal(&math.radical), "layout of a radical: Slice 8.9 builds this");
-  EXPECT_EQ(refusal(&math.scripts), "layout of scripts: Slice 8.10 builds this");
-  EXPECT_EQ(refusal(&math.table), "layout of a table of a formula: Slice 8.12 builds this");
+  GLAY_MathArrangement m{};
+  const std::pair<GLAY_MathArrange, const char *> arranged[] = {
+      {glay__math_arrange_operator, "layout of a math operator: Slice 8.8 builds this"},
+      {glay__math_arrange_space, "layout of a space of a formula: Slice 8.9 builds this"},
+      {glay__math_arrange_fraction, "layout of a fraction: Slice 8.9 builds this"},
+      {glay__math_arrange_radical, "layout of a radical: Slice 8.9 builds this"},
+      {glay__math_arrange_scripts, "layout of scripts: Slice 8.10 builds this"},
+      {glay__math_arrange_table, "layout of a table of a formula: Slice 8.12 builds this"},
+  };
+  for (const auto & [arrange, want] : arranged) {
+    GLAY_Error e{};
+    EXPECT_EQ(arrange(&m, &e), GLAY_ERR_UNSUPPORTED) << want;
+    EXPECT_EQ(said(e), want);
+  }
 }
 
 // The part a display value makes a box is what sends it to the table's box generation; the refusal it meets there names
@@ -130,11 +136,6 @@ TEST(Unbuilt, EveryTableDisplayHasItsPart) {
 // What step 8 refuses, by the element: under a root laid out as a block, each makes no box and names its slice.
 TEST(Unbuilt, EveryMathMLElementNamesItsSlice) {
   const std::vector<std::pair<std::string, std::string>> cases = {
-      {"mrow", "display: block math (8.7)"},
-      {"mstyle", "display: block math (8.7)"},
-      {"unheard-of", "display: block math (8.7)"},
-      {"mi", "display: block math (8.7)"},
-      {"mtext", "display: block math (8.7)"},
       {"mo", "MathML mo (8.8)"},
       {"mspace", "MathML mspace (8.9)"},
       {"mpadded", "MathML mpadded (8.9)"},

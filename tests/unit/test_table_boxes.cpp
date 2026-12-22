@@ -460,8 +460,8 @@ TEST(TableBoxes, WhatHasNoTableBox) {
 }
 
 // A replaced element's part is `inline` and a table's display its outer one (CSS Tables 3, "Table structure").
-// An element of MathML that is a table or its part is none of CSS (8.12), and a formula beside parts is no part: with tables
-// on too, each is refused as its element is, and nothing is made for it.
+// An element of MathML that is a table or its part is none of CSS (8.12): with tables on too it is refused as its element is,
+// and nothing is made for it. A formula beside parts is no part, and goes into an anonymous cell.
 TEST(TableBoxes, MathIsRefusedByItsOwnName) {
   const struct {
     const char * body;
@@ -472,9 +472,9 @@ TEST(TableBoxes, MathIsRefusedByItsOwnName) {
       {"<math style='display:block'><mtr><mtd>x</mtd></mtr></math>", "b", "a table of MathML (8.12)"},
       {"<math style='display:block'><mrow style='display:table'><mi>x</mi></mrow></math>", "b", "a table of MathML (8.12)"},
       {"<math style='display:table-cell'><mi>x</mi></math>", "", "a table of MathML (8.12)"},
-      {"<div class=t id=T><math><mi>x</mi></math></div>", "TT", "display: inline math (8.7)"},
-      {"<div class=r id=R>x<math display=block><mi>x</mi></math><div class=d id=D></div></div>", "t[RR[d['x']DD]]", "display: block math (8.7)"},
-      {"<div class=r id=R><math><mtable></mtable></math></div>", "t[RR]", "display: inline math (8.7)"},
+      {"<div class=t id=T><math><mi>x</mi></math></div>", "TT[r[d[j[b['x']]]]]", nullptr},
+      {"<div class=r id=R>x<math display=block><mi>x</mi></math><div class=d id=D></div></div>", "t[RR[d[b['x']b[b['x']]]DD]]", nullptr},
+      {"<div class=r id=R><math><mtable></mtable></math></div>", "t[RR[d[j]]]", "a table of MathML (8.12)"},
   };
   for (const auto & k : cases) {
     Page page(std::string("<div id=r>") + k.body + "</div>", std::string(kParts) + "#r{display:block}", false, true);
@@ -484,11 +484,11 @@ TEST(TableBoxes, MathIsRefusedByItsOwnName) {
     size_t said = 0;
     std::string all;
     for (const std::string & f : b.context.refused.features) {
-      said += f == k.refused;
+      said += k.refused && f == k.refused;
       all += f + "; ";
     }
     if (b.result == GLAY_OK) {
-      EXPECT_EQ(said, 1u) << k.body << ": " << all;
+      EXPECT_EQ(said, k.refused ? 1u : 0u) << k.body << ": " << all;
     }
     else {
       EXPECT_EQ(b.said.rfind(kTable, 0), 0u) << b.said; // the table around it stops the layout before the refusals are told

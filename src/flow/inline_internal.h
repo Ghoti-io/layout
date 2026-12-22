@@ -106,6 +106,7 @@ typedef struct GLAY_InlineEnv {
   GLAY_Mode atomic_grid_mode;
   /** And of the wrapper of an `inline-table`, which the layout context sets up with the tables' other modes. */
   GLAY_Mode atomic_table_mode;
+  GLAY_Mode atomic_math_mode; ///< `inline math`: a math box in a line (math_internal.h).
   /* The font cache: one entry per distinct query, kept until the context is destroyed. */
   GLAY_FontCache fonts_cache;
   /* The parts of an inline box split by a block-level box inside it (CSS 2 §9.2.1.1): box to flags. */
