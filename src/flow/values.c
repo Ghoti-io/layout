@@ -70,6 +70,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"orphans", &p->orphans}, {"widows", &p->widows},
       {"break-before", &p->break_before},
       {"break-after", &p->break_after},
+      {"break-inside", &p->break_inside},
       {"box-decoration-break", &p->box_decoration_break},
       {"math-style", &p->math_style},
       {"math-shift", &p->math_shift},

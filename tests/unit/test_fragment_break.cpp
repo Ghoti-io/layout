@@ -243,9 +243,6 @@ const Probe kProbes[] = {
     {"at 60: height 38, border-bottom 20, empty",
      R"(<div id=s class=m style="height:60px;"></div><div id=d style="height:38px;border-bottom:20px solid"></div><div id=z class=m style="height:10px;"></div>)",
      "s 0:0+60 | d 0:60+38 1:0+20 | z 1:20+10"},
-    {"kid 50, padding-bottom 170",
-     R"(<div id=d style="padding-bottom:170px"><div id=a class=m style="height:50px;"></div></div><div id=z class=m style="height:10px;"></div>)",
-     "d 0:0+50 1:0+170 | a 0:0+50 | z 2:0+10"},
     {"empty then 110",
      R"(<div id=e></div><div id=a class=m style="height:110px;"></div><div id=z class=m style="height:10px;"></div>)",
      "e 0:0+0 | a 0:0+110 | z 1:0+10"},
@@ -362,30 +359,567 @@ const Probe kProbes[] = {
      "d 0:0+100 | a 0:0+100 | b 1:0+20"},
 };
 
-// Where a box's end edges have no room after several children, the break goes back to between the last two (Chromium). Nothing
-// goes back into a box yet (7.B3): the break is before the box, as Firefox has it.
-TEST(FragmentBreak, EndEdgesWithNoRoomMoveTheBox) {
-  Flow f(R"(<div id=s class=m style="height:60px"></div><div id=d style="border-bottom:20px solid"><div id=a class=m
-      style="height:20px"></div><div id=b class=m style="height:10px"></div></div><div id=z class=m style="height:10px"></div>)");
-  Broken b = lay(f);
-  const char * want = "s 0:0+60 | d 1:0+50 | a 1:0+20 | b 1:20+10 | z 1:50+10";
-  EXPECT_EQ(shown(f, b, want), want);
-  // A box that has begun before cannot be moved: the edges alone go on, after all of its content.
-  Flow g(R"(<div id=d style="border-bottom:20px solid"><div id=a class=m style="height:60px"></div><div id=b class=m
-      style="height:60px"></div><div id=c class=m style="height:30px"></div></div><div id=z class=m style="height:10px"></div>)");
-  Broken h = lay(g);
-  want = "d 0:0+100 1:0+90 2:0+20 | a 0:0+60 | b 1:0+60 | c 1:60+30 | z 2:20+10";
-  EXPECT_EQ(shown(g, h, want), want);
+// Avoided breaks, as Chromium lays them out. It alone goes back between two boxes where the break after them is avoided, which
+// is the text (CSS Fragmentation 3, 4.4: rule 1 is dropped only where there are not enough break points without it).
+const Probe kAvoided[] = {
+    {"before",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "a 0:0+40 | b 1:0+40 | c 1:40+40"},
+    {"after",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;break-after:avoid;"></div><div id=c class=m style="height:40px;"></div>)",
+     "a 0:0+40 | b 1:0+40 | c 1:40+40"},
+    {"before all",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;break-before:avoid;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "a 0:0+40 | b 0:40+40 | c 1:0+40"},
+    {"before two of three",
+     R"(<div id=a class=m style="height:30px;"></div><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;break-before:avoid;"></div><div id=d class=m style="height:30px;break-before:avoid;"></div>)",
+     "a 0:0+30 | b 1:0+30 | c 1:30+30 | d 1:60+30"},
+    {"first child before",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=p><div id=c class=m style="height:40px;break-before:avoid;"></div><div id=d class=m style="height:20px;"></div></div>)",
+     "a 0:0+40 | b 1:0+40 | p 1:40+60 | c 1:40+40 | d 1:80+20"},
+    {"last child after",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p><div id=b class=m style="height:40px;break-after:avoid;"></div></div><div id=c class=m style="height:40px;"></div>)",
+     "a 0:0+40 | p 1:0+40 | b 1:0+40 | c 1:40+40"},
+    {"best inside earlier box",
+     R"(<div id=p><div id=a class=m style="height:30px;"></div><div id=b class=m style="height:30px;"></div></div><div id=c class=m style="height:30px;break-before:avoid;"></div><div id=d class=m style="height:30px;break-before:avoid;"></div>)",
+     "p 0:0+100 1:0+30 | a 0:0+30 | b 1:0+30 | c 1:30+30 | d 1:60+30"},
+    {"best inside, border end",
+     R"(<div id=p style="border-bottom:5px solid"><div id=a class=m style="height:30px;"></div><div id=b class=m style="height:30px;"></div></div><div id=c class=m style="height:30px;break-before:avoid;"></div><div id=d class=m style="height:30px;break-before:avoid;"></div>)",
+     "p 0:0+100 1:0+35 | a 0:0+30 | b 1:0+30 | c 1:35+30 | d 1:65+30"},
+    {"inside",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div></div>)",
+     "a 0:0+40 | p 1:0+80 | b 1:0+40 | c 1:40+40"},
+    {"inside at start",
+     R"(<div id=p style="break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div><div id=e class=m style="height:40px;"></div></div>)",
+     "p 0:0+100 1:0+40 | b 0:0+40 | c 0:40+40 | e 1:0+40"},
+    {"inside tall after",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div><div id=e class=m style="height:40px;"></div></div>)",
+     "a 0:0+40 | p 1:0+100 2:0+40 | b 1:0+40 | c 1:40+40 | e 2:0+40"},
+    {"inside tall after, before avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid;break-before:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div><div id=e class=m style="height:40px;"></div></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+80 | b 0:40+40 | c 1:0+40 | e 1:40+40"},
+    {"inside then before avoid",
+     R"(<div id=p style="break-inside:avoid;"><div id=a class=m style="height:50px;"></div><div id=b class=m style="height:50px;"></div></div><div id=c class=m style="height:100px;break-before:avoid;"></div>)",
+     "p 0:0+100 | a 0:0+50 | b 0:50+50 | c 1:0+100"},
+    {"inside short then before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=p style="break-inside:avoid;"><div id=a class=m style="height:30px;"></div><div id=b class=m style="height:30px;"></div></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "z 0:0+20 | p 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:60+40"},
+    {"inside nested",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p><div id=q style="break-inside:avoid;"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div><div id=e class=m style="height:30px;"></div></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+30 | q 0:40+60 | b 0:40+30 | c 0:70+30 | e 1:0+30"},
+    {"inside, auto inside it",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid;"><div id=q><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div></div>)",
+     "a 0:0+40 | p 0:40+60 | q 0:40+60 | b 0:40+30 | c 0:70+30"},
+    {"leaf inside",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:80px;break-inside:avoid;"></div>)",
+     "a 0:0+40 | p 1:0+80"},
+    {"leaf inside tall",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:180px;break-inside:avoid;"></div>)",
+     "a 0:0+40 | p 1:0+100 2:0+80"},
+    {"leaf inside tall before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=p style="height:180px;break-inside:avoid;break-before:avoid;"></div>)",
+     "z 0:0+20 | a 1:0+20 | p 1:20+80 2:0+100"},
+    {"leaf tall before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=p style="height:180px;break-before:avoid;"></div>)",
+     "z 0:0+20 | a 0:20+20 | p 0:40+60 1:0+100 2:0+20"},
+    {"monolith before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:80px;break-before:avoid;"></div>)",
+     "z 0:0+20 | a 1:0+20 | b 1:20+80"},
+    {"monolith tall before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:150px;break-before:avoid;"></div>)",
+     "z 0:0+20 | a 1:0+20 | b 2:0+150"},
+    {"monolith before avoid only",
+     R"(<div id=a class=m style="height:20px;"></div><div id=b class=m style="height:90px;break-before:avoid;"></div><div id=c class=m style="height:10px;"></div>)",
+     "a 0:0+20 | b 1:0+90 | c 1:90+10"},
+    {"avoid-column",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;break-before:avoid-column"></div>)",
+     "a 0:0+40 | b 1:0+40 | c 1:40+40"},
+    {"avoid-page",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;break-before:avoid-page"></div>)",
+     "a 0:0+40 | b 0:40+40 | c 1:0+40"},
+    {"inside avoid-column",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid-column"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div></div>)",
+     "a 0:0+40 | p 1:0+80 | b 1:0+40 | c 1:40+40"},
+    {"inside avoid-page",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="break-inside:avoid-page"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+40 | b 0:40+40 | c 1:0+40"},
+    {"inside + forced",
+     R"(<div id=a class=m style="height:10px;"></div><div id=p style="break-inside:avoid;"><div id=b class=m style="height:10px;"></div><div id=c class=m style="height:10px;break-before:column"></div><div id=e class=m style="height:10px;"></div></div>)",
+     "a 0:0+10 | p 0:10+90 1:0+20 | b 0:10+10 | c 1:0+10 | e 1:10+10"},
+    {"forced earlier then avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:10px;break-after:column"></div><div id=c class=m style="height:60px;"></div><div id=e class=m style="height:60px;break-before:avoid;"></div>)",
+     "a 0:0+40 | b 0:40+10 | c 1:0+60 | e 2:0+60"},
+    {"end border back",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+35 | b 0:40+30 | c 1:0+30 | e 1:35+10"},
+    {"end border back, inside avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid;break-inside:avoid;"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+65 | b 1:0+30 | c 1:30+30 | e 1:65+10"},
+    {"end border, one child",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=b class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+65 | b 1:0+60 | e 1:65+10"},
+    {"end border, one child before avoid",
+     R"(<div id=z class=m style="height:10px;"></div><div id=a class=m style="height:30px;"></div><div id=p style="border-bottom:5px solid;break-before:avoid;"><div id=b class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "z 0:0+10 | a 1:0+30 | p 1:30+65 | b 1:30+60 | e 2:0+10"},
+    {"end border, at start one child",
+     R"(<div id=p style="border-bottom:5px solid"><div id=b class=m style="height:100px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "p 0:0+100 1:0+5 | b 0:0+100 | e 1:5+10"},
+    {"end border, at start two avoid",
+     R"(<div id=p style="border-bottom:5px solid"><div id=b class=m style="height:50px;"></div><div id=c class=m style="height:50px;break-before:avoid;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "p 0:0+100 1:0+55 | b 0:0+50 | c 1:0+50 | e 1:55+10"},
+    {"end border, gap by height",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:60px;border-bottom:5px solid"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:20px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+5 | b 0:40+30 | c 0:70+20 | e 1:5+10"},
+    {"end border, gap, inside avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:60px;border-bottom:5px solid;break-inside:avoid;"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:20px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+65 | b 1:0+30 | c 1:30+20 | e 1:65+10"},
+    {"end border, leaf in block",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=c class=m style="height:10px;"></div><div id=b style="height:50px"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+55 | c 0:40+10 | b 1:0+50 | e 1:55+10"},
+    {"end border, nested",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=q><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+35 | q 0:40+60 1:0+30 | b 0:40+30 | c 1:0+30 | e 1:35+10"},
+    {"end border, zero high last",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div><div id=g class=m style="height:0px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+5 | b 0:40+30 | c 0:70+30 | g 1:0+0 | e 1:5+10"},
+    {"ended inside avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:50px;break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+50 | b 1:0+40 | c 1:40+60 | e 1:50+10"},
+    {"ended leafs avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:50px"><div id=b style="height:120px;break-inside:avoid;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+50 2:0+0 | b 1:0+100 2:0+20 | e 1:50+10"},
+    {"ended then before avoid",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="height:50px"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:20px;"></div><div id=f class=m style="height:30px;break-before:avoid;"></div>)",
+     "a 0:0+20 | p 0:20+50 1:0+0 | b 0:20+40 | c 1:0+60 | e 1:0+20 | f 1:20+30"},
+    {"neg margin",
+     R"(<div id=a class=m style="height:60px;"></div><div id=b class=m style="height:30px;margin-top:-20px"></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "a 0:0+60 | b 1:0+30 | c 1:30+40"},
+    {"start border avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=p style="border-top:5px solid"><div id=c class=m style="height:40px;break-before:avoid;"></div></div>)",
+     "a 0:0+40 | b 1:0+40 | p 1:40+45 | c 1:45+40"},
+    {"start border child no room before avoid",
+     R"(<div id=z class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=p style="border-top:5px solid;break-before:avoid;"><div id=c class=m style="height:60px;"></div></div>)",
+     "z 0:0+20 | a 1:0+20 | p 1:20+65 | c 1:25+60"},
+    {"three levels",
+     R"(<div id=p><div id=q><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:20px;"></div></div><div id=r style="break-before:avoid;"><div id=c class=m style="height:20px;break-before:avoid;"></div><div id=e class=m style="height:20px;break-before:avoid;"></div></div></div><div id=s style="break-before:avoid;"><div id=f class=m style="height:30px;break-before:avoid;"></div></div>)",
+     "p 0:0+100 1:0+60 | q 0:0+100 1:0+20 | a 0:0+20 | b 1:0+20 | r 1:20+40 | c 1:20+20 | e 1:40+20 | s 1:60+30 | f 1:60+30"},
+    {"second column inside",
+     R"(<div id=z class=m style="height:90px;"></div><div id=p><div id=a class=m style="height:40px;"></div><div id=b class=m style="height:50px;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div><div id=e class=m style="height:20px;"></div></div>)",
+     "z 0:0+90 | p 1:0+100 2:0+100 3:0+20 | a 1:0+40 | b 2:0+50 | c 2:50+40 | e 3:0+20"},
+    {"leaf passed",
+     R"(<div id=p style="height:60px"></div><div id=c class=m style="height:60px;break-before:avoid;"></div>)",
+     "p 0:0+60 | c 1:0+60"},
+    {"gap passed",
+     R"(<div id=z class=m style="height:10px;"></div><div id=p style="height:60px"><div id=a class=m style="height:30px;"></div></div><div id=c class=m style="height:60px;break-before:avoid;"></div>)",
+     "z 0:0+10 | p 1:0+60 | a 1:0+30 | c 2:0+60"},
+    {"two leaves passed",
+     R"(<div id=z class=m style="height:10px;"></div><div id=p><div id=q style="height:20px"></div><div id=r style="height:20px"></div></div><div id=c class=m style="height:60px;break-before:avoid;"></div>)",
+     "z 0:0+10 | p 0:10+90 1:0+20 | q 0:10+20 | r 1:0+20 | c 1:20+60"},
+    {"empty first, inside avoid tall",
+     R"(<div id=g></div><div id=p style="height:180px;break-inside:avoid;"></div>)",
+     "g 0:0+0 | p 0:0+100 1:0+80"},
+    {"empty first, margin, inside avoid tall",
+     R"(<div id=g></div><div id=p style="height:180px;margin-top:10px;break-inside:avoid;"></div>)",
+     "g 0:0+0 | p 1:0+100 2:0+80"},
+    {"after a in w, empty first, mt, avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=w><div id=g></div><div id=p style="margin-top:5px;break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div></div></div>)",
+     "a 0:0+40 | w 0:45+55 1:0+80 | g 0:45+0 | p 1:0+80 | b 1:0+40 | c 1:40+40"},
+    {"w unsettled margins",
+     R"(<div id=a class=m style="height:30px;"></div><div id=w style="margin-top:5px"><div id=g></div><div id=b class=m style="height:40px;margin-top:10px"></div><div id=c class=m style="height:40px;break-before:avoid;"></div></div>)",
+     "a 0:0+30 | w 0:40+60 1:0+80 | g 0:40+0 | b 1:0+40 | c 1:40+40"},
+    {"neg at start, avoid tall",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="height:180px;margin-top:-20px;break-inside:avoid;"></div>)",
+     "a 0:0+20 | p 0:0+100 1:0+80"},
+    {"ended avoid, later room",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="height:30px;break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div><div id=f class=m style="height:60px;"></div>)",
+     "a 0:0+20 | p 1:0+30 | b 1:0+40 | c 1:40+60 | e 1:30+10 | f 1:40+60"},
+    {"ended avoid at start then avoid",
+     R"(<div id=p style="height:50px;break-inside:avoid;"><div id=b class=m style="height:60px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div><div id=f class=m style="height:60px;break-before:avoid;"></div>)",
+     "p 0:0+50 1:0+0 | b 0:0+60 | c 1:0+60 | e 1:0+10 | f 1:10+60"},
+    {"ended perfect, last resort end",
+     R"(<div id=w style="border-bottom:5px solid"><div id=p style="height:50px"><div id=b class=m style="height:60px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:50px;"></div></div>)",
+     "w 0:0+100 1:0+5 | p 0:0+50 1:0+0 | b 0:0+60 | c 1:0+60 | e 0:50+50"},
+    {"avoid w, ended child",
+     R"(<div id=a class=m style="height:20px;"></div><div id=w style="break-inside:avoid;"><div id=p style="height:30px"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:60px;"></div></div><div id=e class=m style="height:10px;"></div></div><div id=f class=m style="height:10px;"></div>)",
+     "a 0:0+20 | w 1:0+40 | p 1:0+30 | b 1:0+40 | c 1:40+60 | e 1:30+10 | f 1:40+10"},
+    {"resumed ended, before avoid",
+     R"(<div id=p style="height:50px"><div id=b class=m style="height:60px;"></div><div id=c class=m style="height:60px;"></div><div id=g class=m style="height:30px;"></div><div id=h class=m style="height:30px;break-before:avoid;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "p 0:0+50 1:0+0 2:0+0 | b 0:0+60 | c 1:0+60 | g 2:0+30 | h 2:30+30 | e 0:50+10"},
+    {"avoid nested two tall",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="break-inside:avoid;"><div id=b class=m style="height:50px;"></div><div id=q style="break-inside:avoid;"><div id=c class=m style="height:40px;"></div><div id=e class=m style="height:40px;"></div></div></div>)",
+     "a 0:0+20 | p 1:0+100 2:0+80 | b 1:0+50 | q 2:0+80 | c 2:0+40 | e 2:40+40"},
+    {"avoid between in avoid",
+     R"(<div id=p style="break-inside:avoid;"><div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div></div>)",
+     "p 0:0+100 1:0+80 | a 0:0+40 | b 1:0+40 | c 1:40+40"},
+    {"avoid p tall, last avoid c",
+     R"(<div id=z class=m style="height:10px;"></div><div id=p style="break-inside:avoid;"><div id=a class=m style="height:40px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div></div>)",
+     "z 0:0+10 | p 1:0+100 2:0+80 | a 1:0+40 | b 2:0+40 | c 2:40+40"},
+    {"forced in avoid, before avoid",
+     R"(<div id=z class=m style="height:30px;"></div><div id=y class=m style="height:30px;"></div><div id=p style="break-inside:avoid;break-before:avoid;"><div id=a class=m style="height:30px;"></div><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:10px;break-before:column"></div></div>)",
+     "z 0:0+30 | y 1:0+30 | p 1:30+70 2:0+10 | a 1:30+30 | b 1:60+30 | c 2:0+10"},
+    {"min-height gap avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="min-height:70px;break-inside:avoid;"><div id=b class=m style="height:30px;"></div></div>)",
+     "a 0:0+40 | p 1:0+70 | b 1:0+30"},
+    {"max-height avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="max-height:60px;break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:40px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 1:0+60 | b 1:0+40 | c 1:40+40 | e 1:60+10"},
+    {"padding end gap mb",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="padding-bottom:5px"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:20px;margin-bottom:10px"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+35 | b 0:40+30 | c 1:0+20 | e 1:35+10"},
+    {"2 border levels inner no room",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=q style="border-bottom:3px solid"><div id=b class=m style="height:20px;"></div><div id=c class=m style="height:39px;"></div></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+47 | q 0:40+60 1:0+42 | b 0:40+20 | c 1:0+39 | e 1:47+10"},
+    {"end border, before last avoid",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=b class=m style="height:20px;"></div><div id=c class=m style="height:20px;"></div><div id=g class=m style="height:20px;break-before:avoid;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+45 | b 0:40+20 | c 1:0+20 | g 1:20+20 | e 1:45+10"},
+    {"end border, ended child",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="border-bottom:5px solid"><div id=b class=m style="height:20px;"></div><div id=q style="height:40px"><div id=c class=m style="height:80px;"></div></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+45 | b 0:40+20 | q 1:0+40 | c 1:0+80 | e 1:45+10"},
+    {"end border, resumed",
+     R"(<div id=z class=m style="height:100px;"></div><div id=w style="border-bottom:5px solid"><div id=a class=m style="height:100px;"></div><div id=b class=m style="height:60px;"></div><div id=c class=m style="height:40px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "z 0:0+100 | w 1:0+100 2:0+100 3:0+45 | a 1:0+100 | b 2:0+60 | c 3:0+40 | e 3:45+10"},
+    {"height, end border",
+     R"(<div id=a class=m style="height:40px;"></div><div id=p style="height:60px;border-bottom:5px solid"><div id=b class=m style="height:30px;"></div><div id=c class=m style="height:30px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "a 0:0+40 | p 0:40+60 1:0+5 | b 0:40+30 | c 1:0+30 | e 1:5+10"},
+    {"before p / inside+before c",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="break-inside:avoid;break-before:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:50px;break-before:avoid;"></div></div>)",
+     "a 0:0+20 | p 0:20+80 1:0+50 | b 0:20+40 | c 1:0+50"},
+    {"inside+inside+before / inside+inside",
+     R"(<div id=w style="break-inside:avoid;"><div id=p style="break-inside:avoid;"><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:50px;break-before:avoid;"></div></div></div>)",
+     "w 0:0+100 1:0+90 | p 0:0+100 1:0+90 | a 0:0+20 | b 1:0+40 | c 1:40+50"},
+    {"inside+inside+inside first / inside+before q",
+     R"(<div id=w style="break-inside:avoid;"><div id=a class=m style="height:20px;"></div><div id=p style="break-inside:avoid;break-before:avoid;"><div id=q style="break-inside:avoid;"><div id=b class=m style="height:40px;"></div><div id=c class=m style="height:50px;"></div></div></div></div>)",
+     "w 0:0+100 1:0+50 | a 0:0+20 | p 0:20+80 1:0+50 | q 0:20+80 1:0+50 | b 0:20+40 | c 1:0+50"},
+    {"inside+before inside / before later",
+     R"(<div id=p style="break-inside:avoid;"><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:30px;break-before:avoid;"></div></div><div id=c class=m style="height:60px;break-before:avoid;"></div>)",
+     "p 0:0+50 | a 0:0+20 | b 0:20+30 | c 1:0+60"},
+    {"inside / before+first inside+before",
+     R"(<div id=p style="break-inside:avoid;"><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:30px;"></div></div><div id=q style="break-inside:avoid;break-before:avoid;"><div id=c class=m style="height:60px;"></div><div id=e class=m style="height:40px;break-before:avoid;"></div></div>)",
+     "p 0:0+50 | a 0:0+20 | b 0:20+30 | q 1:0+100 | c 1:0+60 | e 1:60+40"},
+    {"last resort inside / before",
+     R"(<div id=a class=m style="height:20px;"></div><div id=p style="border-bottom:5px solid;break-inside:avoid;break-before:avoid;"><div id=b class=m style="height:80px;"></div></div>)",
+     "a 0:0+20 | p 1:0+85 | b 1:0+80"},
+    {"last resort at start inside, inside+inside+before",
+     R"(<div id=w style="break-inside:avoid;"><div id=p style="border-bottom:5px solid;break-inside:avoid;"><div id=a class=m style="height:20px;"></div><div id=b class=m style="height:80px;break-before:avoid;"></div></div></div>)",
+     "w 0:0+100 1:0+85 | p 0:0+100 1:0+85 | a 0:0+20 | b 1:0+80"},
+    {"zero avoid at end",
+     R"(<div id=a class=m style="height:100px;"></div><div id=b class=m style="height:0px;break-before:avoid;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "a 0:0+100 | b 0:100+0 | c 1:0+40"},
+    {"zero at end then avoid",
+     R"(<div id=y class=m style="height:50px;"></div><div id=a class=m style="height:50px;"></div><div id=b class=m style="height:0px;"></div><div id=c class=m style="height:40px;break-before:avoid;"></div>)",
+     "y 0:0+50 | a 0:50+50 | b 1:0+0 | c 1:0+40"},
+    {"held overflow avoid",
+     R"(<div id=y class=m style="height:20px;"></div><div id=a class=m style="height:20px;"></div><div id=p style="height:30px;break-before:avoid;"><div id=b class=m style="height:80px;"></div></div><div id=e class=m style="height:10px;"></div>)",
+     "y 0:0+20 | a 0:20+20 | p 0:40+30 | b 0:40+80 | e 0:70+10"},
+    {"monolith tall, end border",
+     R"(<div id=p style="border-bottom:5px solid"><div id=a class=m style="height:150px;"></div></div><div id=b class=m style="height:10px;"></div>)",
+     "p 0:0+150 1:0+5 | a 0:0+150 | b 1:5+10"},
+    {"monolith tall second, avoid",
+     R"(<div id=p style="break-inside:avoid;"><div id=a class=m style="height:50px;"></div><div id=b class=m style="height:150px;break-before:avoid;"></div></div><div id=c class=m style="height:10px;"></div>)",
+     "p 0:0+100 1:0+150 | a 0:0+50 | b 1:0+150 | c 2:0+10"},
+};
+
+void compare(const Probe & k, int32_t high = 100) {
+  Flow f(k.body);
+  ASSERT_NE(f.root, nullptr) << k.name;
+  Rooms in;
+  in.high = [high](size_t) { return high * 64; };
+  Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+  EXPECT_EQ(shown(f, b, k.want), k.want) << k.name << "\n  " << k.body;
+  EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+}
+
+TEST(FragmentBreak, TheBestBreakIsTaken) {
+  for (const Probe & k : kAvoided) {
+    compare(k);
+  }
+}
+
+// Where the box's end edges have no room, and the one break in it is avoided, the break before the box is better by the text,
+// and Firefox takes that; Chromium takes the avoided one.
+TEST(FragmentBreak, AnAvoidedBreakIsNoBetterForTheEndEdgesAfterIt) {
+  compare({"end border, one avoided break inside",
+      R"(<div id=a class=m style="height:40px"></div><div id=p style="border-bottom:5px solid"><div id=b class=m
+      style="height:30px"></div><div id=c class=m style="height:30px;break-before:avoid"></div></div><div id=e class=m
+      style="height:10px"></div>)", "a 0:0+40 | p 1:0+65 | b 1:0+30 | c 1:30+30 | e 1:65+10"});
+}
+
+// "When a box breaks, its content box extends to fill any remaining fragmentainer extent" (CSS Fragmentation 3, 5.1), also where
+// only its end edges go on: Chromium ends it with its content, and Firefox does not break it.
+TEST(FragmentBreak, ABoxThatBreaksBeforeItsEndEdgesFillsTheFragmentainer) {
+  compare({"end border on its own", R"(<div id=d style="padding-bottom:170px"><div id=a class=m style="height:50px;"></div></div><div id=z class=m style="height:10px;"></div>)",
+      "d 0:0+100 1:0+170 | a 0:0+50 | z 2:0+10"});
+  compare({"as far as its max-height lets it", R"(<div id=d style="padding-bottom:70px;max-height:60px"><div id=a class=m style="height:50px;"></div></div><div id=z class=m style="height:10px;"></div>)",
+      "d 0:0+60 1:0+70 | a 0:0+50 | z 1:70+10"});
+}
+
+// Whether a break has something to give depends on what is in the flow it is in.
+// A paragraph's breaks are weighed with those around it; rows of Chromium's, and Firefox's where it goes back at all.
+TEST(FragmentBreak, GoesBackAmongLines) {
+  const Probe rows[] = {
+      {"end edges after lines",
+      R"(<div id=s class=m style="height:20px"></div><div id=a style="orphans:1;widows:1;border-bottom:15px
+      solid">x<br>x<br>x<br>x</div>)",
+          "s 0:0+20 | a 0:20+80 1:0+35"},
+      {"two lines at least on each side",
+      R"(<div id=s class=m style="height:20px"></div><div id=a style="orphans:2;widows:2;border-bottom:15px
+      solid">x<br>x<br>x<br>x</div>)",
+          "s 0:0+20 | a 0:20+80 1:0+55"},
+      {"an avoided break after the lines",
+      R"(<div id=s class=m style="height:20px"></div><div id=a style="orphans:1;widows:1">x<br>x</div><div id=z class=m
+      style="height:50px;break-before:avoid"></div>)",
+          "s 0:0+20 | a 0:20+80 1:0+20 | z 1:20+50"},
+      {"before them, where they stay together",
+      R"(<div id=s class=m style="height:20px"></div><div id=a style="orphans:2;widows:2">x<br>x</div><div id=z class=m
+      style="height:50px;break-before:avoid"></div>)",
+          "s 0:0+20 | a 1:0+40 | z 1:40+50"},
+      {"end edges after lines that go on",
+      R"(<div id=a style="orphans:1;widows:1;border-bottom:15px solid">x<br>x<br>x<br>x<br>x<br>x<br>x<br>x<br>x<br>x</div>)",
+          "a 0:0+100 1:0+100 2:0+35"},
+      {"an avoided break after lines that go on",
+      R"(<div id=a style="orphans:1;widows:1">x<br>x<br>x<br>x<br>x<br>x<br>x<br>x<br>x</div><div id=z class=m
+      style="height:50px;break-before:avoid"></div>)",
+          "a 0:0+100 1:0+80 | z 2:0+50"},
+      {"lines that are not to be divided",
+      R"(<div id=s class=m style="height:20px"></div><div id=a style="orphans:1;widows:1;border-bottom:15px
+      solid;break-inside:avoid">x<br>x<br>x<br>x</div>)",
+          "s 0:0+20 | a 1:0+95"},
+      {"the end edges of the box around them",
+      R"(<div id=p style="border-bottom:15px solid"><div id=a style="orphans:2;widows:2">x<br>x<br>x<br>x<br>x</div></div>)",
+          "p 0:0+100 1:0+55 | a 0:0+100 1:0+40"},
+      {"a gap after them",
+      R"(<div id=a style="orphans:1;widows:1;border-bottom:15px solid;height:90px">x<br>x<br>x<br>x</div>)",
+          "a 0:0+90 1:0+15"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
+TEST(FragmentBreak, AnInitialLetterPastTheEndIsRefusedByName) {
+  Flow f("<div id=a>x</div><div id=b class=m style=\"height:10px\"></div>", "#a::first-letter{initial-letter:3}");
+  Rooms in;
+  in.high = [](size_t) { return 40 * 64; };
+  EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"an initial letter past the end of a fragmentainer 7.B4"});
+  in.high = [](size_t) { return 100 * 64; };
+  EXPECT_TRUE(lay(f, in).refused.empty());
+}
+
+// A break in a parallel flow counts where the flow is, a forced one against no rule, and a point after empty boxes less than one
+// in what follows them. Chromium's boxes.
+TEST(FragmentBreak, WhichBreaksCountForWhom) {
+  const Probe rows[] = {
+      {"cap",
+      R"(<div id=s class=m style="height:20px"></div><div id=q><div id=p style="height:30px"><div id=b class=m
+      style="height:50px"></div><div id=c class=m style="height:50px;break-before:avoid"></div></div><div id=e class=m
+      style="height:30px"></div><div id=f class=m style="height:40px;break-before:avoid"></div></div>)",
+          "s 0:0+20 | q 1:0+100 | p 1:0+30 | b 1:0+50 | c 1:50+50 | e 1:30+30 | f 1:60+40"},
+      {"cap, no box around",
+      R"(<div id=s class=m style="height:20px"></div><div id=p style="height:30px"><div id=b class=m style="height:50px"></div><div id=c
+      class=m style="height:50px;break-before:avoid"></div></div><div id=e class=m style="height:30px"></div><div id=f class=m
+      style="height:40px;break-before:avoid"></div>)",
+          "s 0:0+20 | p 1:0+30 | b 1:0+50 | c 1:50+50 | e 1:30+30 | f 1:60+40"},
+      {"cap, first in the column",
+      R"(<div id=q><div id=p style="height:30px"><div id=b class=m style="height:50px"></div><div id=c class=m
+      style="height:60px;break-before:avoid"></div></div><div id=e class=m style="height:30px"></div><div id=f class=m
+      style="height:50px;break-before:avoid"></div></div>)",
+          "q 0:0+100 1:0+80 | p 0:0+30 1:0+0 | b 0:0+50 | c 1:0+60 | e 1:0+30 | f 1:30+50"},
+      {"what goes on beside end edges with no room",
+      R"(<div id=p style="height:80px"><div id=b class=m style="height:90px"></div><div id=c class=m style="height:50px"></div><div id=g
+      class=m style="height:40px"></div></div><div id=e style="border-bottom:50px solid"><div id=z class=m
+      style="height:60px"></div></div>)",
+          "p 0:0+80 1:0+0 | b 0:0+90 | c 1:0+50 | g 1:50+40 | e 1:0+100 2:0+50 | z 1:0+60"}, // `e` fills its column (5.1)
+      {"forced, avoided inside",
+      R"(<div id=s class=m style="height:20px"></div><div id=p style="break-inside:avoid"><div id=a class=m
+      style="height:20px"></div><div id=b class=m style="height:20px;break-before:column"></div></div><div id=e class=m
+      style="height:20px"></div>)",
+          "s 0:0+20 | p 0:20+80 1:0+20 | a 0:20+20 | b 1:0+20 | e 1:20+20"},
+      {"forced, avoided inside, then",
+      R"(<div id=s class=m style="height:20px"></div><div id=p style="break-inside:avoid"><div id=a class=m
+      style="height:20px"></div><div id=b class=m style="height:20px;break-before:column"></div></div><div id=e class=m
+      style="height:60px"></div><div id=f class=m style="height:50px;break-before:avoid"></div>)",
+          "s 0:0+20 | p 0:20+80 1:0+20 | a 0:20+20 | b 1:0+20 | e 2:0+60 | f 3:0+50"},
+      {"forced, avoided around the box it is in",
+      R"(<div id=s class=m style="height:20px"></div><div id=p style="break-inside:avoid"><div id=w><div id=a class=m
+      style="height:20px"></div><div id=b class=m style="height:20px;break-before:column"></div></div></div><div id=e class=m
+      style="height:20px"></div>)",
+          "s 0:0+20 | p 0:20+80 1:0+20 | w 0:20+80 1:0+20 | a 0:20+20 | b 1:0+20 | e 1:20+20"},
+      {"empty, then a point inside",
+      R"(<div id=g></div><div id=p><div id=a class=m style="height:40px"></div><div id=b class=m style="height:40px"></div></div><div
+      id=e class=m style="height:50px;break-before:avoid"></div>)",
+          "g 0:0+0 | p 0:0+100 1:0+40 | a 0:0+40 | b 1:0+40 | e 1:40+50"},
+      {"empty, then a point inside, edges",
+      R"(<div id=g></div><div id=p style="border-bottom:20px solid"><div id=a class=m style="height:40px"></div><div id=b class=m
+      style="height:50px"></div></div>)",
+          "g 0:0+0 | p 0:0+100 1:0+70 | a 0:0+40 | b 1:0+50"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
+// CSS Fragmentation 3, 5.2 truncates the margins that adjoin the break. The break is inside a box that ends past the column's end
+// while its content goes on, and a formatting context root of no height is between the break and the margin after it. Both browsers.
+TEST(FragmentBreak, MarginsThatDoNotAdjoinTheBreakAreKept) {
+  compare({"its own end margin",
+      R"(<div id=p style="border-top:20px solid;max-height:10px"><div id=q style="margin-bottom:40px;max-height:50px"><div id=c class=m
+      style="margin-top:40px;height:70px"></div><div id=e class=m style="height:100px"></div></div><div id=f class=m
+      style="height:30px"></div></div>)", "p 0:0+30 1:0+0 | q 0:60+50 1:0+0 | c 0:60+70 | e 1:0+100 | f 1:40+30"});
+  compare({"the start margin of what follows",
+      R"(<div id=a class=m style="height:50px"></div><div id=p style="border-top:5px solid;height:0"><div id=q style="max-height:50px"><div
+      id=c class=m style="height:70px"></div><div id=e class=m style="height:30px"></div></div><div id=f class=m
+      style="margin-top:10px;height:5px"></div></div>)",
+      "a 0:0+50 | p 0:50+5 1:0+0 | q 0:55+50 1:0+0 | c 0:55+70 | e 1:0+30 | f 1:10+5"});
+  compare({"after a box that ends at the end, truncated",
+      R"(<div id=a class=m style="height:50px"></div><div id=q style="max-height:50px;margin-bottom:10px"><div id=c class=m
+      style="height:70px"></div><div id=e class=m style="height:30px"></div></div><div id=f class=m style="height:5px"></div>)",
+      "a 0:0+50 | q 0:50+50 1:0+0 | c 0:50+70 | e 1:0+30 | f 1:0+5"});
+  compare({"after a formatting context root of no height",
+      R"(<div id=a class=m style="height:120px"></div><div id=b style="display:flow-root;margin-bottom:5px"></div><div id=z class=m
+      style="height:10px"></div>)", "a 0:0+120 | b 1:0+0 | z 1:5+10"});
+}
+
+TEST(FragmentBreak, WhatABreakPointIsWorth) {
+  compare({"margins to come settle where the first child starts",
+      R"(<div id=a class=m style="height:100px"></div><div id=b style="margin-top:5px"><div id=c class=m
+      style="height:0;margin-bottom:-10px"></div></div>)", "a 0:0+100 | b 0:95+0 | c 0:95+0"});
+  compare({"a gap is up to the last margin's edge",
+      R"(<div id=a class=m style="height:50px;margin-bottom:-10px"></div><div id=b style="margin-top:5px;border-bottom:10px
+      solid;height:50px;display:flow-root"><div id=c class=m style="margin-top:25px;margin-bottom:-10px;height:30px"></div></div>)",
+      "a 0:0+50 | b 0:45+50 1:0+10 | c 0:70+30"});
+  /* After an empty box at the start: CSS Fragmentation 3 leaves open whether that is worth a break, and Chromium takes it. */
+  compare({"a break after an empty box, for end edges with no room",
+      R"(<div id=p style="border-bottom:20px solid"><div id=b></div><div id=c class=m style="height:90px"></div></div>)",
+      "p 0:0+100 1:0+100 2:0+20 | b 0:0+0 | c 1:0+90"});
+  compare({"for an avoided break",
+      R"(<div id=p><div id=b></div><div id=c class=m style="height:90px"></div><div id=z class=m
+      style="height:30px;break-before:avoid"></div></div>)", "p 0:0+100 1:0+100 2:0+30 | b 0:0+0 | c 1:0+90 | z 2:0+30"});
+  compare({"and where only what overflows the next box goes on",
+      R"(<div id=p><div id=b></div><div id=c style="height:90px"><div id=e style="height:120px"></div></div><div id=z class=m
+      style="height:30px;break-before:avoid"></div></div>)",
+      "p 0:0+100 1:0+100 2:0+30 | b 0:0+0 | c 1:0+90 2:0+0 | e 1:0+100 2:0+20 | z 2:0+30"});
+  compare({"but not where the next box itself breaks",
+      R"(<div id=p><div id=b></div><div id=c style="break-inside:avoid"><div id=e class=m style="height:90px"></div><div id=f class=m
+      style="height:30px"></div></div></div>)", "p 0:0+100 1:0+30 | b 0:0+0 | c 0:0+100 1:0+30 | e 0:0+90 | f 1:0+30"});
+  compare({"one in a flow that ended gives what follows no room",
+      R"(<div id=a style="max-height:50px"><div id=b class=m style="height:60px"></div><div id=c class=m style="height:50px"></div><div id=d
+      class=m style="height:5px"></div></div><div id=e style="border-top:20px solid"><div id=f class=m
+      style="margin-top:25px;height:70px"></div></div>)",
+      "a 0:0+50 1:0+0 | b 0:0+60 | c 1:0+50 | d 1:50+5 | e 1:0+100 2:0+70 | f 2:0+70"});
+  compare({"one in a child of a given height leaves it as long as it was",
+      R"(<div id=p><div id=q style="height:90px"><div id=a class=m style="height:20px"></div><div id=b class=m style="height:20px"></div></div><div
+      id=z class=m style="height:30px;break-before:avoid"></div></div>)", "p 0:0+100 1:0+30 | q 0:0+90 | a 0:0+20 | b 0:20+20 | z 1:0+30"});
+  compare({"and so in one whose max-height is met",
+      R"(<div id=p><div id=q style="max-height:90px"><div id=a class=m style="height:50px"></div><div id=b class=m style="height:40px"></div></div><div
+      id=z class=m style="height:30px;break-before:avoid"></div></div>)", "p 0:0+100 1:0+30 | q 0:0+90 | a 0:0+50 | b 0:50+40 | z 1:0+30"});
+  compare({"but not where it is not",
+      R"(<div id=p><div id=q style="max-height:150px"><div id=a class=m style="height:50px"></div><div id=b class=m style="height:40px"></div></div><div
+      id=z class=m style="height:30px;break-before:avoid"></div></div>)", "p 0:0+100 1:0+70 | q 0:0+100 1:0+40 | a 0:0+50 | b 1:0+40 | z 1:40+30"});
+}
+
+// Neither browser goes back into a child that itself goes on from an earlier fragmentainer, and so takes an avoided break after it,
+// against 4.4. For end edges with no room, before which no break is allowed at all, the text decides: Chromium breaks there, and
+// Firefox lets them overflow.
+TEST(FragmentBreak, ABreakPointInAChildThatGoesOn) {
+  compare({"an avoided break after it",
+      R"(<div id=p><div id=q><div id=s class=m style="height:100px"></div><div id=a class=m style="height:50px"></div><div id=b class=m
+      style="height:50px"></div></div><div id=z class=m style="height:30px;break-before:avoid"></div></div>)",
+      "p 0:0+100 1:0+100 2:0+30 | q 0:0+100 1:0+100 | s 0:0+100 | a 1:0+50 | b 1:50+50 | z 2:0+30"});
+  compare({"end edges after it",
+      R"(<div id=p style="border-bottom:20px solid"><div id=q><div id=s class=m style="height:100px"></div><div id=a class=m style="height:50px"></div><div
+      id=b class=m style="height:50px"></div></div></div>)",
+      "p 0:0+100 1:0+100 2:0+70 | q 0:0+100 1:0+100 2:0+50 | s 0:0+100 | a 1:0+50 | b 2:0+50"});
+}
+
+// Pages that web-platform-tests has under css/css-break and that Chromium and Firefox both pass, and the geometry both give.
+TEST(FragmentBreak, WhatBothBrowsersPassOfWebPlatformTests) {
+  const struct {
+    int32_t high;
+    Probe probe;
+  } pages[] = {
+      {110, {"break-between-avoid-005", R"(<style>.q{height:50px;break-inside:avoid}</style><div id=a class=q></div><div id=b class=q
+          style="break-after:column"></div><div id=c class=q style="break-before:avoid"></div><div id=d class=q></div>)",
+          "a 0:0+50 | b 0:50+50 | c 1:0+50 | d 1:50+50"}},
+      {110, {"break-between-avoid-006", R"(<style>.q{height:50px;break-inside:avoid}</style><div id=a class=q></div><div id=e><div><div id=b
+          class=q style="break-after:column"></div></div></div><div id=f><div><div id=c class=q
+          style="break-before:avoid"></div></div></div><div id=d class=q></div>)",
+          "a 0:0+50 | e 0:50+50 | b 0:50+50 | f 1:0+50 | c 1:0+50 | d 1:50+50"}},
+      {100, {"break-between-avoid-008", R"(<div id=p style="break-inside:avoid"><div id=a class=m style="height:50px"></div><div id=b class=m
+          style="height:50px"></div></div><div id=c class=m style="break-before:avoid;height:100px"></div>)",
+          "p 0:0+100 | a 0:0+50 | b 0:50+50 | c 1:0+100"}},
+      {100, {"tall-break-inside-avoid-at-start", R"(<div id=e></div><div id=p style="break-inside:avoid;height:200px"></div>)",
+          "e 0:0+0 | p 0:0+100 1:0+100"}},
+      {100, {"forced-break-at-fragmentainer-start-001", R"(<div id=e><div id=p style="break-before:column;height:200px"></div></div>)",
+          "e 0:0+100 1:0+100 | p 0:0+100 1:0+100"}},
+      {100, {"trailing-child-margin-000", R"(<div id=e style="display:flow-root"><div id=a style="height:70px;margin-bottom:50px"></div></div><div
+          id=b style="break-before:column;height:100px"></div>)",
+          "e 0:0+100 | a 0:0+70 | b 1:0+100"}},
+      {100, {"trailing-child-margin-001", R"(<div id=e style="display:flow-root"><div id=a style="height:70px;margin-bottom:50px"></div><div
+          id=b style="height:100px"></div></div>)",
+          "e 0:0+100 1:0+100 | a 0:0+70 | b 1:0+100"}},
+      {100, {"margin-at-break-001", R"(<div id=a style="height:70px"><div id=b style="height:150px"></div></div><div id=c><div id=d
+          style="margin-top:60px"><div id=e style="height:50px"></div><div id=f style="height:50px"></div></div></div>)",
+          "a 0:0+70 1:0+0 | b 0:0+100 1:0+50 | c 1:0+100 | d 1:0+100 | e 1:0+50 | f 1:50+50"}},
+      {60, {"monolithic-overflow-001", R"(<div id=p style="height:100px"><div id=a class=m style="height:100px"></div></div>)",
+          "p 0:0+100 | a 0:0+100"}},
+      {60, {"monolithic-overflow-002", R"(<div id=p><div id=a class=m style="height:100px"></div></div>)", "p 0:0+100 | a 0:0+100"}},
+      {60, {"monolithic-overflow-003", R"(<div id=p style="height:200px"><div id=a class=m style="height:100px"></div><div id=b class=m
+          style="height:100px"></div></div>)", "p 0:0+100 1:0+100 | a 0:0+100 | b 1:0+100"}},
+      {60, {"monolithic-overflow-004", R"(<div id=p><div id=a class=m style="height:100px"></div><div id=b class=m
+          style="height:100px"></div></div>)", "p 0:0+100 1:0+100 | a 0:0+100 | b 1:0+100"}},
+      {60, {"monolithic-overflow-005", R"(<div id=p style="height:100px"><div id=a class=m style="height:300px"></div><div id=b class=m
+          style="height:100px"></div></div>)", "p 0:0+100 1:0+0 | a 0:0+300 | b 1:0+100"}},
+      {60, {"monolithic-overflow-006", R"(<div id=p style="height:150px"><div id=a class=m style="height:100px"></div><div id=b
+          style="height:60px"><div id=c style="height:50px"></div><div id=d style="height:10px"></div></div></div>)",
+          "p 0:0+100 1:0+50 | a 0:0+100 | b 1:0+60 | c 1:0+50 | d 1:50+10"}},
+      {50, {"monolithic-with-overflow", R"(<div id=a style="height:50px"></div><div id=b class=m style="height:0"><div id=c
+          style="height:25px"></div><div id=d style="height:25px"></div></div><div id=e class=m style="height:100px"></div>)",
+          "a 0:0+50 | b 0:50+0 | c 0:50+25 | d 0:75+25 | e 1:0+100"}},
+  };
+  for (const auto & [high, probe] : pages) {
+    compare(probe, high);
+  }
+}
+
+// What a fragmentation root that balances is told: the tallest piece no break may divide, how much room something further in
+// lacked, and how good the break taken is.
+TEST(FragmentBreak, WhatBalancingIsTold) {
+  const struct {
+    const char * body;
+    double tallest, shortage;
+    GLAY_BreakAppeal appeal;
+  } kinds[] = {
+      {R"(<div class=m style="height:70px"></div><div class=m style="height:50px"></div>)", 70, 20, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div class=m style="height:70px"></div><div class=m style="height:50px"></div><div class=m style="height:31px"></div>)", 70, 20,
+          GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="height:130px"></div>)", 0, 30, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="height:130px;break-inside:avoid"></div>)", 100, 30, GLAY_BREAK_APPEAL_AVOIDED},
+      {R"(<div class=m style="height:300px"></div><div class=m style="height:50px"></div>)", 300, 200, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div class=m style="height:60px"></div><div class=m style="height:50px;break-before:avoid"></div>)", 60, 10, GLAY_BREAK_APPEAL_AVOIDED},
+      {R"(<div style="break-inside:avoid"><div class=m style="height:30px"></div><div class=m style="height:30px"></div></div><div class=m
+          style="height:50px"></div>)", 60, 10, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="border-top:60px solid"><div style="height:80px"></div></div>)", 60, 40, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="border-bottom:7px solid"><div class=m style="height:97px"></div></div>)", 97, 4, GLAY_BREAK_APPEAL_LAST_RESORT},
+      {R"(<div class=m style="height:20px"></div><div style="border-bottom:7px solid"><div class=m style="height:77px"></div></div>)", 20, 4,
+          GLAY_BREAK_APPEAL_PERFECT},
+  };
+  for (const auto & k : kinds) {
+    Flow f(k.body);
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.body;
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(b.pieces[0]);
+    EXPECT_EQ(glay_unit_to_raw(o->tallest_unbreakable) / 64.0, k.tallest) << k.body;
+    EXPECT_TRUE(o->has_shortage) << k.body;
+    EXPECT_EQ(glay_unit_to_raw(o->shortage) / 64.0, k.shortage) << k.body;
+    EXPECT_EQ(o->break_appeal, k.appeal) << k.body;
+    EXPECT_FALSE(glay_layout_result_outputs(b.pieces.back())->has_shortage) << k.body;
+  }
 }
 
 TEST(FragmentBreak, BoxesAreBrokenAsChromiumBreaksThem) {
   for (const Probe & k : kProbes) {
-    Flow f(k.body);
-    ASSERT_NE(f.root, nullptr) << k.name;
-    Broken b = lay(f);
-    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
-    EXPECT_EQ(shown(f, b, k.want), k.want) << k.name << "\n  " << k.body;
-    EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+    compare(k);
   }
 }
 
@@ -395,7 +929,7 @@ TEST(FragmentBreak, BoxesAreBrokenAsChromiumBreaksThem) {
 std::string page_of(std::mt19937 & rng, bool forced, bool fractions = false) {
   auto one = [&](std::initializer_list<const char *> of) { return std::string(*(of.begin() + rng() % of.size())); };
   auto chance = [&](unsigned percent) { return rng() % 100 < percent; };
-  const char * next = Flow::kIds;
+  const char * next = "sabcdefpyz";
   std::function<std::string(int)> box = [&](int depth) -> std::string {
     if (!*next) {
       return "";
@@ -495,7 +1029,7 @@ TEST(FragmentBreak, KeptAnswersEqualFreshOnes) {
       reused += glay_fragment_child(one, i) == glay_fragment_child(two, i);
     }
   }
-  EXPECT_EQ(reused, asked);
+  EXPECT_GE(reused * 20, asked * 19); // (not one that begins with an empty box: whether a break may follow that depends on where it is)
   EXPECT_GT(asked, 150u);
 }
 
@@ -656,6 +1190,40 @@ TEST(FragmentBreak, FragmentainersAreLimited) {
   EXPECT_EQ(lay(f, in).result, GLAY_OK);
 }
 
+// Tables that no break may divide, as both browsers place them. A table is two boxes of one element, its wrapper and its grid.
+TEST(FragmentBreak, ATableThatStaysWhole) {
+  const Probe rows[] = {
+      {"one that cuts its overflow",
+      R"(<div id=s class=m style="height:50px"></div><table id=a style="border-spacing:0;overflow:hidden"><tr><td
+      style="padding:0;height:30px;width:20px"></td></tr><tr><td style="padding:0;height:30px;width:20px"></td></tr><tr><td
+      style="padding:0;height:30px;width:20px"></td></tr></table><div id=e class=m style="height:20px"></div>)",
+          "s 0:0+50 | a 1:0+90 1:0+90 | e 2:0+20"},
+      {"one in a line",
+      R"(<div id=s class=m style="height:80px"></div><div id=p><table id=a
+      style="border-spacing:0;display:inline-table;vertical-align:top"><td
+      style="padding:0;height:40px;width:20px"></td></table></div><div id=e class=m style="height:20px"></div>)",
+          "s 0:0+80 | p 1:0+40 | a 1:0+40 1:0+40 | e 1:40+20"},
+      {"of several rows, in a line",
+      R"(<div id=s class=m style="height:50px"></div><div id=p><table id=a
+      style="border-spacing:0;display:inline-table;vertical-align:top"><tr><td
+      style="padding:0;height:30px;width:20px"></td></tr><tr><td style="padding:0;height:30px;width:20px"></td></tr><tr><td
+      style="padding:0;height:30px;width:20px"></td></tr></table></div><div id=e class=m style="height:20px"></div>)",
+          "s 0:0+50 | p 1:0+90 | a 1:0+90 1:0+90 | e 2:0+20"},
+      {"taller than its column, in a line",
+      R"(<div id=s class=m style="height:20px"></div><div id=p><table id=a
+      style="border-spacing:0;display:inline-table;vertical-align:top"><td
+      style="padding:0;height:120px;width:20px"></td></table></div><div id=e class=m style="height:20px"></div>)",
+          "s 0:0+20 | p 1:0+120 | a 1:0+120 1:0+120 | e 2:0+20"},
+      {"one with room",
+      R"(<div id=s class=m style="height:20px"></div><table id=a style="border-spacing:0;"><td
+      style="padding:0;height:40px;width:20px"></td></table><div id=e class=m style="height:20px"></div>)",
+          "s 0:0+20 | a 0:20+40 0:20+40 | e 0:60+20"},
+  };
+  for (const Probe & k : rows) {
+    compare(k);
+  }
+}
+
 TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
@@ -664,6 +1232,7 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
       {"<div id=a style=\"display:flex;height:150px\"></div>", "fragmentation of a flex container 7.B5"},
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<table id=a style=\"height:150px\"><td>", "fragmentation of a table 7.B7"},
+      {"<table id=a style=\"height:150px;overflow:auto\"><td>", "fragmentation of a table 7.B7"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<table id=a><caption><div class=m style=\"height:80px\"></div><div class=m style=\"height:80px\"></div></caption><td>",
@@ -739,9 +1308,24 @@ TEST(FragmentBreak, WorkGrowsWithTheContentAndTheFragmentainers) {
   EXPECT_LT(n40 - n20, (n20 - n10) * 21 / 10);
 }
 
+TEST(FragmentBreak, GoingBackIsOnceAFragmentainer) {
+  // Every break wants to go back over a chain of avoided ones, in nested boxes: one more layout of each fragmentainer.
+  auto pages = [&](size_t n) {
+    return times("<div>" + times("<div>", 8) + "<div class=m style=\"height:20px\"></div>" +
+        times("<div class=m style=\"height:20px;break-before:avoid\"></div>", 3) + times("</div>", 8) + "</div>", n);
+  };
+  Flow one(pages(20)), two(pages(40));
+  const Broken a = lay(one), b = lay(two);
+  ASSERT_EQ(a.result, GLAY_OK);
+  EXPECT_GT(a.back, 15);
+  EXPECT_LE(static_cast<size_t>(b.back), b.pieces.size());
+  EXPECT_LT(cost(pages(40), 100 * 64), cost(pages(20), 100 * 64) * 21 / 10);
+}
+
 TEST(FragmentBreak, AnUnbrokenPageCostsNothingMore) {
   const std::string body = times("<div style=\"margin:3px 0\"><div class=m style=\"height:9px\"></div></div>", 300);
-  EXPECT_EQ(cost(body, 1000000 * 64), cost(body, 0, GLAY_FRAGMENTATION_NONE));
+  // (One: the best break point of the box that holds them all.)
+  EXPECT_LE(cost(body, 1000000 * 64), cost(body, 0, GLAY_FRAGMENTATION_NONE) + 1);
 }
 
 TEST(FragmentBreak, DeepNestingTakesNoStack) {

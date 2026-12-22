@@ -51,6 +51,16 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
 /** What `break-before` (`after` false) or `break-after` of `style` asks for. */
 GLAY_BreakWish glay__break_wish(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool after);
 
+/** The contexts whose breaks `break-inside` of `style` avoids: bits as in GLAY_BreakWish::avoid. */
+uint8_t glay__break_inside(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * Where the root of a fragmented flow, laid out in a fragmentainer to `res`, is to break instead, or NULL where that break
+ * stands: a better one was passed. The root is then laid out once more in the same space with this for
+ * GLAY_ConstraintSpace::stop_at, and that answer stands whatever it says itself. Borrowed from `res`.
+ */
+GLAY_BreakPoint * glay__fragmentainer_better(const GLAY_LayoutResult * res);
+
 /** The same of a monolithic box (CSS Fragmentation 3, 4.1), which has content past a break only where it was sliced. */
 GLAY_Result glay__monolith_resume(GLAY_ModeStep * step, GLAY_Error * error);
 

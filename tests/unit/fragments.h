@@ -127,7 +127,7 @@ struct Flow {
     }
     return "";
   }
-  static constexpr const char * kIds = "sabcdefghpyz";
+  static constexpr const char * kIds = "sabcdefpyzghqrw";
 };
 
 struct Broken {
@@ -135,10 +135,11 @@ struct Broken {
   std::vector<std::string> refused;
   GLAY_Result result = GLAY_OK;
   std::string field, message;
+  int back = 0; // fragmentainers laid out again to end at a better break
   Broken() = default;
   Broken(const Broken &) = delete;
   Broken & operator=(const Broken &) = delete;
-  Broken(Broken && o) noexcept : pieces(std::move(o.pieces)), refused(std::move(o.refused)), result(o.result), field(o.field), message(o.message) {
+  Broken(Broken && o) noexcept : pieces(std::move(o.pieces)), refused(std::move(o.refused)), result(o.result), field(o.field), message(o.message), back(o.back) {
     o.pieces.clear();
   }
   ~Broken() {
@@ -187,6 +188,19 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
       out.field = e.field ? e.field : e.message ? e.message : "";
       out.message = e.message ? e.message : "";
       return out;
+    }
+    if (GLAY_BreakPoint * better = in.kind == GLAY_FRAGMENTATION_NONE ? nullptr : glay__fragmentainer_better(r)) {
+      GLAY_LayoutResult * first = r;
+      s.stop_at = better;
+      r = nullptr;
+      out.result = from ? glay_resume(f.root, &s, from, &limits, in.allocator, &r, &e) : glay_layout(f.root, &s, &limits, in.allocator, &r, &e);
+      glay_layout_result_unref(first);
+      if (out.result != GLAY_OK) {
+        out.field = e.field ? e.field : e.message ? e.message : "";
+        out.message = e.message ? e.message : "";
+        return out;
+      }
+      out.back++;
     }
     out.pieces.push_back(r);
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);

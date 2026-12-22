@@ -181,6 +181,22 @@ typedef struct BlockBreak {
   GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
   size_t beside_count, beside_cap;
   GLAY_BreakToken * token;      /* the box's */
+  /* Which break is best (CSS Fragmentation 3, 4.4). `index`: the current child's, counted from the fragment's first. */
+  size_t index;
+  bool avoid;                   /* a break before the current child is avoided */
+  uint8_t inside;               /* the box's own `break-inside: avoid` is of this kind of context */
+  bool passed;                  /* a break point was passed: the best, and the last of those as good, is `inner` in the child
+                                   `best_index`, or where that is NULL before it */
+  GLAY_BreakAppeal best_appeal;
+  size_t best_index;
+  GLAY_BreakPoint * inner;
+  bool after_lines;             /* (of a box that holds lines: after so many of them) */
+  bool back;                    /* and is better than a break the box took after it: which one is best is known */
+  GLAY_BreakAppeal cap;         /* no later point is better than this: a break before all of them was taken */
+  GLAY_BreakAppeal took;        /* the worst break taken */
+  GLAY_BreakPoint * best;       /* what the box answers */
+  bool has_shortage;
+  GLAY_Unit shortage, tallest;  /* the outputs of those names */
 } BlockBreak;
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
@@ -704,8 +720,6 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l);
 void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
 /** What it takes that the floats before `floats->placed` are in it, and the others not. */
 GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
-/** And what they say of how they broke. `out->best_break` is the caller's to drop. */
-GLAY_Result glay__block_break_lines_outputs(BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Error * error);
 /** Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
     collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
@@ -840,8 +854,8 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */
 GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit * block_size, GLAY_Error * error);
-/** What the answer read of the fragmentainer; `start` is what it says of its start margins. */
-void glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, const GLAY_MarginStrut * start, GLAY_Dependencies * deps);
+/** What the box says of its breaks, and what of the fragmentainer was read for it; its start margins are in `out`. */
+GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps, GLAY_Error * error);
 /** An out-of-flow box or a float in a fragmentainer, which is not laid out across the breaks yet. */
 GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
 

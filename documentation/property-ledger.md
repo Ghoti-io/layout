@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 154 |
 | none | 139 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 296 |
+| implemented | 297 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 252 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -257,7 +257,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `box-snap` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `break-after` | css-break | layout | 7.B1 | - | implemented (not-a-length, not-a-length) |  |  |
 | `break-before` | css-break | layout | 7.B1 | - | implemented (not-a-length, not-a-length) |  |  |
-| `break-inside` | css-break | layout | 7.B3 | - | refused |  |  |
+| `break-inside` | css-break | layout | 7.B3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `caption-side` | css-tables | layout | 7.T5 | - | implemented (not-a-length, not-a-length) |  |  |
 | `caret` | css-ui | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `caret-animation` | css-ui | none | - | - |  |  | the caret is the caller's |

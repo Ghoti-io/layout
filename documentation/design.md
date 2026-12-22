@@ -6702,6 +6702,25 @@ Its content learns that from the space (`fragmentainer_held`), as how much lower
 it may start with that still true, because its start is settled only by the
 margins inside it.
 
+**The best break.** Every box keeps the best break point it passed, by the rules
+of 4.4 that a break there violates (`GLAY_BreakAppeal`), and of equals the last.
+It weighs that against the breaks it takes as each is *in that box*, and answers
+with the better one in `best_break`; its own `break-inside: avoid` then makes that
+no better than avoided for the boxes around it. So a break that violates a rule in
+an inner box too loses to one that does not. The root, which hears whether a better
+one was passed anywhere, lays out the fragmentainer once more with that point as
+`stop_at`, which goes down one box at a time (`glay__fragmentainer_better()`).
+Children before it answer from the cache. No box goes back by itself, so the work
+is at most twice that of taking the first break. The end edges of a box are such a
+case: with no room for them the break before them is a last resort, and any point
+in the box or before it is better. A break in what overflows a box that has ended
+is no answer to what follows the box, and does not count there.
+
+**What balancing is told.** A box reports the tallest piece in it that no break may
+divide (a monolithic box, one with `break-inside: avoid`, start or end edges) and
+the least room more that would have let something further in. A box divided anywhere
+is short of all that is left of it.
+
 **Forced breaks.** Between two siblings the `break-after` values down the last
 children of the one and the `break-before` values down the first children of the
 other are read before the second is asked for: no layout is thrown away for a
@@ -6719,8 +6738,8 @@ resumed first, each from the fragmentainer's start, and then the box's own.
 it (5.1 of the text), kept as an exact pair: the length done, and the size that
 was measured against. With an unchanged size the pieces add up to it exactly; with
 another, what is left is that fraction of it. End borders and padding are not
-divided: where they have no room after a single child, the box moves as a whole,
-and otherwise they go on alone. Margins that reach an unforced break are cut
+divided: where they have no room and no better break is before them, they go on
+alone. A box that breaks fills the fragmentainer, unless its height ends. Margins that reach an unforced break are cut
 there, and those after one are dropped; those after a forced break are kept.
 
 **Lines** (`inline_break.c`). The token of a box that holds lines says where in

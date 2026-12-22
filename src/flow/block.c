@@ -1955,9 +1955,10 @@ static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep
     return r;
   }
   answer_reads(data, step, l, &deps);
-  glay__block_break_answer(l, glay_step_space(step), &outputs.start_margin_strut, &deps);
-  glay__block_floats_answer(l, glay_step_space(step), &outputs, &deps);
-  r = glay_layout_result_create(l->allocator, frag, &outputs, &deps, glay_step_space(step), out, error);
+  if ((r = glay__block_break_answer(l, glay_step_space(step), &outputs, &deps, error)) == GLAY_OK) {
+    glay__block_floats_answer(l, glay_step_space(step), &outputs, &deps);
+    r = glay_layout_result_create(l->allocator, frag, &outputs, &deps, glay_step_space(step), out, error);
+  }
   glay_fragment_unref(frag);
   return r;
 }
@@ -2080,12 +2081,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     outputs.line_room = l->line_room;
   }
   answer_reads(data, step, l, &deps);
-  glay__block_break_answer(l, glay_step_space(step), &outputs.start_margin_strut, &deps);
-  glay__block_floats_answer(l, space, &outputs, &deps);
-  if ((r = glay__block_break_lines_outputs(l, &outputs, error)) == GLAY_OK) {
+  if ((r = glay__block_break_answer(l, space, &outputs, &deps, error)) == GLAY_OK) {
+    glay__block_floats_answer(l, space, &outputs, &deps);
     r = glay_layout_result_create(a, frag, &outputs, &deps, space, out, error);
   }
-  glay_break_point_unref(outputs.best_break);
   glay_fragment_unref(frag);
   a->free_fn(a->ctx, escaped);
   return r;
