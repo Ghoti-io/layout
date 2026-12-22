@@ -1736,6 +1736,12 @@ float's place depends on the top of every one, and `clear` on every bottom.
     says how a margin that lies under a float counts for `justify-self`, and it counts as
     in Chromium. An orthogonal root is sized first and then placed like the others, where
     Firefox always puts it below.
+- *A line that does not wrap*: where the block container has `text-wrap-mode:
+  nowrap` a line stays beside the float and runs past the edge of the box. CSS 2
+  §9.5 shifts a line box down that is "too small to contain any content"; both
+  browsers leave these alone, since a line box moves down by a break before its
+  first word, and here there is none (csswg-drafts issue 3038, open). `nowrap` on
+  an inline box in a container that wraps changes nothing.
 - *Refused by name*: a table beside a float (7.T6); a float in a line clamp, and one
   in or beside a paragraph with an initial letter (7.F5).
 

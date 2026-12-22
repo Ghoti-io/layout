@@ -130,6 +130,7 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->space = io->before ? glay_exclusions_ref(io->before) : NULL;
   f->ended = SIZE_MAX;
   f->under = f->under_now = SIZE_MAX;
+  f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
   if ((r = find_clears(f, p, error)) != GLAY_OK || !io->count) {
     return r;
   }
@@ -173,6 +174,9 @@ GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double h
   GLAY_Unit from = in_context(f, top), next;
   size_t steps = 0;
   bool found;
+  if (f->stays) {
+    return GLAYINLINE_OK;
+  }
   if (!glay_unit_from_measure(height, &line.block_size, f->clamped) || !glay_unit_from_measure(width, &line.inline_size, f->clamped)) {
     *f->clamped = true;
   }
@@ -201,11 +205,11 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   }
   glay__exclusions_line_room(f->space, in_context(f, top), size, &room, &f->io->steps);
   if (glay_unit_cmp(room.start, from) > 0) {
-    lo = glay_unit_to_px(glay_unit_sub(glay_unit_min_of(room.start, to), from, f->clamped));
+    lo = glay_unit_to_px(glay_unit_sub(f->stays ? room.start : glay_unit_min_of(room.start, to), from, f->clamped));
     f->io->reads = true;
   }
   if (glay_unit_cmp(room.end, to) < 0) {
-    hi = glay_unit_to_px(glay_unit_sub(glay_unit_max_of(room.end, from), from, f->clamped));
+    hi = glay_unit_to_px(glay_unit_sub(f->stays ? room.end : glay_unit_max_of(room.end, from), from, f->clamped));
     f->io->reads = true;
   }
   if (f->far != f->io->frame.mirrored) {
@@ -215,7 +219,16 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
     hi = full - was;
   }
   cross = hi < lo;
-  if (cross) {
+  if (cross && f->stays) {
+    /* Where the floats at the line's start end, however far that is. */
+    if (f->far) {
+      lo = hi;
+    }
+    else {
+      hi = lo;
+    }
+  }
+  else if (cross) {
     /* No room at all, between floats that cross: a line goes below them, and a static position, which CSS 2 §10.3.7 lets a
        user agent guess, is the start of the content box. */
     lo = hi = f->far ? full : 0;
@@ -223,7 +236,7 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
   *start = lo;
   *width = hi - lo;
   /* Where the room is another: what does not fit here is tried there (CSS 2 §9.5). */
-  *below = (lo > 0 || hi < full) && glay_unit_cmp(room.same_to, glay_unit_max()) < 0
+  *below = !f->stays && (lo > 0 || hi < full) && glay_unit_cmp(room.same_to, glay_unit_max()) < 0
                ? in_flow(f, room.same_to) + GLAY_UNIT_LEAST_PX
                : 0;
   return cross;

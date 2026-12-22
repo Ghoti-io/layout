@@ -678,6 +678,10 @@ typedef struct LineFloats {
   bool * clamped;
   GLAY_Error * error;
   GLAY_Result failed;              /* why glay__inline_floats_event() stopped the layout */
+  /* The block container's text does not wrap: its lines are not moved down where they do not fit beside a float. CSS 2 §9.5
+     shifts a line box "too small to contain any content"; csswg-drafts issue 3038 (open) would except these, whose start is no
+     place to break, as both pinned browsers do. */
+  bool stays;
 } LineFloats;
 
 /** The line boxes a paragraph is laid into: the content box's inline size, less what floats take of it, or an initial
