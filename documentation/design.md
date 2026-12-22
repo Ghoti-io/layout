@@ -4875,7 +4875,8 @@ box, so its padding takes nothing from it, which both pinned browsers do
 otherwise). The box is moved only inward and its margin box never leaves its
 containing block; where that is the scroll container itself, it is all that
 scrolls in it, less the padding. A sticky box inside another is resolved after
-it. A sticky inline box is one box however many lines it is on: it is
+it, and its containing block moves with the outer one only if it is inside it: a
+sticky row in a sticky row group stays in the grid, which the group does not move. A sticky inline box is one box however many lines it is on: it is
 constrained where all its fragments are and they move as one, carrying what it
 holds, the absolutely positioned boxes it is the containing block of among
 them. One that a block breaks is still one box: its pieces and the block move

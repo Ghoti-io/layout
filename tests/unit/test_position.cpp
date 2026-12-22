@@ -639,6 +639,24 @@ TEST(Position, StickyGridItemsStayInTheirAreas) {
   EXPECT_EQ(shifted(s.fragments[p.el("#s")], 90)[s.fragments[p.el("#b")]], 50);
 }
 
+// The grid holds a sticky row as it holds the sticky group the row is in: the group's shift does not move it. A row is moved with its group and then by its own.
+TEST(Position, StickyRowsOfAStickyGroupStayInTheGrid) {
+  Page p("<div id=s><table><thead id=h><tr id=r><td></thead><tbody><tr><td></tbody></table><div></div></div>",
+      std::string(kBase) + "#s{width:100px;height:30px;overflow:hidden}#s>div{height:300px}table{border-spacing:0}"
+                           "td{padding:0;height:10px}tbody td{height:100px}#h{position:sticky;top:0}#r{position:sticky;top:5px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  const struct {
+    double offset, group, row;
+  } cases[] = {{0, 0, 5}, {40, 40, 5}, {105, 100, 0}, {200, 100, 0}};
+  for (const auto & k : cases) {
+    std::map<const GLAY_Fragment *, double> at = shifted(s.fragments[p.el("#s")], k.offset);
+    EXPECT_EQ(at[s.fragments[p.el("#h")]], k.group) << k.offset;
+    EXPECT_EQ(at[s.fragments[p.el("#r")]], k.row) << k.offset;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

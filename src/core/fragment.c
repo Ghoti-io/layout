@@ -342,6 +342,9 @@ typedef struct Sticky {
   bool interim;       /* a later entry of the same fragment has its shift too: this one is not reported */
   const GLAY_Box * as; /* the inline box this is a piece of, where the fragment is another box's; NULL: its own */
   bool contained;     /* `containing` is set */
+  bool inside;        /* it is in the fragment of an entry of this list, by itself or by what it follows */
+  bool held;          /* what it is in lies in `containing` and does not move that: a sticky part of a table in another */
+  size_t mover;       /* `held`: the entry that does move `containing`, with all in it; SIZE_MAX: none */
   bool fixed;         /* it is in a child fixed to the viewport, which scrolling the viewport does not move */
   Area box, containing;
   bool set[4];        /* the insets against this fragment's scrollport, where it claims an axis */
@@ -2743,6 +2746,7 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
           e->parent = at[i]; /* inside the child, if that is one */
           e->follows = false;
         }
+        e->mover = e->held && from->mover != SIZE_MAX && map[from->mover] != SIZE_MAX ? map[from->mover] : at[i];
         e->box.x = glay_unit_add(e->box.x, where.x, &clamped);
         e->box.y = glay_unit_add(e->box.y, where.y, &clamped);
         e->containing.x = glay_unit_add(e->containing.x, where.x, &clamped);
@@ -2782,10 +2786,15 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
     Area content;
     if (area_of(&f->flow, f->size, &f->content, &content)) {
       for (size_t i = 0; i < l->count; i++) {
+        /* An entry comes after its parent, so one pass finds what each is inside. */
+        size_t up = l->e[i].parent;
+        l->e[i].inside = up != SIZE_MAX && (!l->e[i].follows || l->e[up].inside);
         if (!l->e[i].contained) {
           l->e[i].contained = true;
           l->e[i].own_content = true;
           l->e[i].containing = content;
+          l->e[i].held = l->e[i].inside;
+          l->e[i].mover = SIZE_MAX;
         }
       }
     }
@@ -2939,6 +2948,10 @@ static void sticky_resolve(const StickyList * l, size_t i, StickyAt * at) {
     /* The containing block of one in a sticky inline box does not move with that box. */
     GLAY_Unit fx = e->follows ? glay_unit_sub(dx, at->carried[e->parent][0], &at->clamped) : dx;
     GLAY_Unit fy = e->follows ? glay_unit_sub(dy, at->carried[e->parent][1], &at->clamped) : dy;
+    if (e->held) {
+      fx = e->mover == SIZE_MAX ? sx : glay_unit_add(sx, at->shift[e->mover][0], &at->clamped);
+      fy = e->mover == SIZE_MAX ? sy : glay_unit_add(sy, at->shift[e->mover][1], &at->clamped);
+    }
     GLAY_Unit cx = glay_unit_add(e->containing.x, fx, &at->clamped);
     GLAY_Unit cy = glay_unit_add(e->containing.y, fy, &at->clamped);
     if (e->claimed & AXIS_X) {
@@ -3132,6 +3145,9 @@ GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GL
     }
     if (l->e[i].group != SIZE_MAX) {
       wanted[l->e[i].group] = true;
+    }
+    if (l->e[i].held && l->e[i].mover != SIZE_MAX) {
+      wanted[l->e[i].mover] = true;
     }
   }
   for (size_t i = 0; i < l->count; i++) {

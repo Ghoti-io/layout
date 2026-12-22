@@ -14422,6 +14422,82 @@ table-sticky	h12	width	chromium	css-tables-3 #visibility-collapse-rendering: a c
 table-sticky	h12	height	chromium	css-tables-3 #visibility-collapse-rendering: a collapsed row has the columns' width; Firefox has the spacing in it too
 table-sticky	r12	width	chromium	css-tables-3 #visibility-collapse-rendering: a collapsed row has the columns' width; Firefox has the spacing in it too
 table-sticky	q12	width	chromium	css-tables-3 #visibility-collapse-rendering: a collapsed row has the columns' width; Firefox has the spacing in it too
+table-sticky-parts	n641	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n643	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n643	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n643	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n653	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n653	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n655	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n655	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n655	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n665	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n667	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n667	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n667	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n677	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n679	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n679	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n679	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n689	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n691	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n691	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n691	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n701	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n703	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n703	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n703	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n713	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n715	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n715	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n715	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n725	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n727	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n727	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n727	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n737	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n739	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n739	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n739	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n749	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n751	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n751	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n751	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n752	y	firefox	css-position-3 #stickypos-insets: a sticky part of a table stays in the grid's content box; Chromium takes the captions' room too
+table-sticky-parts	n753	y	firefox	css-position-3 #stickypos-insets: a sticky part of a table stays in the grid's content box; Chromium takes the captions' room too
+table-sticky-parts	n754	y	firefox	css-position-3 #stickypos-insets: a sticky part of a table stays in the grid's content box; Chromium takes the captions' room too
+table-sticky-parts	n761	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n763	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n763	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n763	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n768	y	firefox	css-position-3 #stickypos-insets: a sticky part of a table stays in the grid's content box; Chromium takes the captions' room too
+table-sticky-parts	n769	y	firefox	css-position-3 #stickypos-insets: a sticky part of a table stays in the grid's content box; Chromium takes the captions' room too
+table-sticky-parts	n773	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n775	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n775	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n775	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n785	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n787	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n787	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n787	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n797	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n799	y	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n799	width	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	n799	height	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s64	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s65	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s66	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s67	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s68	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s69	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s70	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s71	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s72	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s73	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s74	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s75	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s76	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
+table-sticky-parts	s77	scrollHeight	chromium	css-tables-3 #table-structure: a table's wrapper holds each of its captions; Firefox makes a box for the first alone
 table-parts-contain	n3	height	firefox	css-tables-3 #height-distribution-algorithm: the extra height is shared by the rows of every group; Chromium gives it to the body
 table-parts-contain	n4	y	firefox	css-tables-3 #height-distribution-algorithm: the extra height is shared by the rows of every group; Chromium gives it to the body
 table-parts-contain	n4	height	firefox	css-tables-3 #height-distribution-algorithm: the extra height is shared by the rows of every group; Chromium gives it to the body
