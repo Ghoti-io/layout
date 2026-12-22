@@ -122,7 +122,7 @@ struct Table {
         rows.push_back({0, 0});
         continue;
       }
-      GLAY_TableCellWidth cell{no_size(), false, glay_unit_zero(), glay_unit_zero(), glay_unit_zero()};
+      GLAY_TableCellWidth cell{no_size(), false, glay_unit_zero(), glay_unit_zero(), glay_unit_zero(), false};
       uint32_t span = 1;
       size_t star = word.find('*');
       if (star != std::string::npos) {
@@ -334,8 +334,15 @@ TEST(TableWidth, Percentages) {
            // "if this ratio is undefined because the denominator is zero, instead use the 1 divided by the number"
            {"", "2*0,w50% 0 | 0 0 20", "0/0:25% 0/0:25% 20/20"},
            {"", "3*0,w50% 0 | 0,w20% 0 0 20", "0/0:20% 0/0:15% 0/0:15% 20/20"},
-           // Non-spanning: the 500 of the other row's span does not count.
-           {"", "3*0,w30% | 2*500 0 | 10 10 10", "250/250:10% 250/250:10% 10/10:10%"},
+           // By the text the 500 of the other row's span would not count ("non-spanning"); in both browsers it does.
+           {"", "3*0,w30% | 2*500 0 | 10 10 10", "250/250:14.7059% 250/250:14.7059% 10/10:0.588235%"},
+           // Columns with percentages wide enough together still take their parts of a span, and what that leaves: 40% of 150 is
+           // 60, less than the 83 of the second, and the 7 over are shared.
+           {"", "2*30/150 | 55/88,w40% 83,w40%", "55/88:40% 83/86.5:40%"},
+           // The max-content width of an auto cell over a length and a percentage widens the second; a length's, the first.
+           {"", "2*10/200 | 10,w15 10,w30%", "10/15c 10/185:30%"},
+           {"", "2*10,w100 | 10,w15 10,w30%", "10/70c 10/30:30%"},
+           {"", "2*127 | 10,w15 79,w30%", "48/48c 79/79:30%"},
            // "100% minus the sum of the intrinsic percentage width of all prior columns"
            {"", "1,w60% 1,w60% 1,w10%", "1/1:60% 1/1:40% 1/1"},
            {"", "1,w500% 1", "1/1:100% 1/1"},
@@ -454,6 +461,8 @@ TEST(TableWidth, FixedTables) {
            {"", "999,p100 999,w280", 300, "20 280"},
            {"", "0,n150 0", 300, "150 150"},
            {"", "0,w100,x60 0", 300, "60 240"},
+           {"-,w50,x20", "0 0", 300, "50 250"}, // not of a column box
+           {"-,w50,n80", "0 0", 300, "80 220"},
            {"", "0,w100,n160 0", 300, "160 140"},
            {"", "0,w50% 0", 230, "100 100", 10},
            {"", "0,w100 0,w50% 0", 300, "100 150 50"},
@@ -783,7 +792,7 @@ TEST(TableWidth, WhatSpansCost) {
       t.spans.push_back({span, 1});
     }
     for (size_t i = 0; i < t.spans.size(); i++) {
-      t.cells.push_back({no_size(), false, px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1)});
+      t.cells.push_back({no_size(), false, px(static_cast<double>(i % 97) * 10), px(static_cast<double>(i % 89) * 20), px(1), false});
     }
     t.form(false);
     size_t n = 0;

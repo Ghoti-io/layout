@@ -98,6 +98,7 @@ typedef struct GLAY_TableGridInput {
 typedef struct GLAY_TableArea {
   uint32_t row, column;    ///< The first of them, where the cell originates.
   uint32_t rows, columns;  ///< How many; at least 1 each.
+  uint32_t span;           ///< Its columns before any was merged: more than `columns`, or the same.
 } GLAY_TableArea;
 
 typedef struct GLAY_TableGrid {

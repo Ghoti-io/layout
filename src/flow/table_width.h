@@ -110,6 +110,7 @@ typedef struct GLAY_TableCellWidth {
   bool border_box; ///< `box-sizing: border-box`. Only read beside a percentage in fixed mode.
   GLAY_Unit min_content, max_content; ///< Of the content box.
   GLAY_Unit offsets; ///< Its padding and borders, start and end together.
+  bool only_min; ///< Its `width` or `max-width` is `min-content`: its max-content width counts as its min-content one.
 } GLAY_TableCellWidth;
 
 /** A column box, or a column group box that holds none (which is `own`, with an `auto` group). */
@@ -142,9 +143,14 @@ typedef struct GLAY_TableColumnMeasure {
  * - it says itself that its formulas for a spanning cell are wrong and should be the rules by which a table's width is
  *   shared out, so they are: the columns take the cell's min-content width as they would take a table's, and then its
  *   max-content width. A percentage column takes that part of the cell;
- * - a cell of `auto` width that spans only constrained columns counts as one in a constrained column;
+ * - a cell of `auto` width that spans only constrained columns counts as one in a constrained column; over columns with
+ *   lengths and percentages and no others, its max-content width widens those with percentages alone, as in both browsers;
  * - a column box that is not `auto` counts and its group does not;
- * - `max-width` of a cell caps its min-content width too, and `min-width` wins over it.
+ * - `max-width` of a cell caps its min-content width too, and `min-width` wins over it;
+ * - what a spanning cell's percentage is more than its columns' is shared out by their max-content widths so far, those from
+ *   shorter spans included. The text takes "non-spanning" ones; neither browser does;
+ * - a cell that spans several columns is one that does, in all of this, when they were merged into one: its width does not
+ *   constrain that column, and it is measured after the cells that ask for fewer.
  *
  * `steps` (may be NULL) has the work done added to it. @return ::GLAY_OK or ::GLAY_ERR_OOM.
  */
@@ -157,6 +163,9 @@ GLAY_Result glay__table_measure(const GLAY_Allocator * allocator, const GLAY_Tab
  *
  * "Cells ignore their border and padding size if their width is a percentage" (CSS Tables 3) is only so for a cell that
  * spans several columns, on which the browsers differ. One of a single column has them beside its percentage.
+ *
+ * A `max-width` holds a cell's width and not a column box's, in both browsers. A `min-width` raises both, by the text: one
+ * browser has it so for cells, and the other for column boxes.
  */
 void glay__table_measure_fixed(const GLAY_TableWidthInput * in, GLAY_TableColumnMeasure * out);
 

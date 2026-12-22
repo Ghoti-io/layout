@@ -117,7 +117,7 @@ static GLAY_Result place_cells(const GLAY_TableGridInput * in, GLAY_TableGrid * 
       area->row = (uint32_t)y;
       area->column = x;
       area->rows = rows;
-      area->columns = columns;
+      area->columns = area->span = columns;
       *width = end > *width ? end : *width;
       x = (uint32_t)end;
     }

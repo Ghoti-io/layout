@@ -87,7 +87,9 @@ static uint64_t excess_weight(const Column * c, int rule) {
   }
 }
 
-static void distribute_auto(const Column * columns, size_t n, int64_t assignable, GLAY_Unit * widths) {
+/* `contents`: for the max-content width of cells without a length of their own. What they have over goes to the columns with
+   a percentage and not to those with a length, where there are no others (both browsers). */
+static void distribute_auto(const Column * columns, size_t n, int64_t assignable, bool contents, GLAY_Unit * widths) {
   int64_t sum[4] = {0, 0, 0, 0};
   for (size_t i = 0; i < n; i++) {
     for (int g = 0; g < 4; g++) {
@@ -108,12 +110,12 @@ static void distribute_auto(const Column * columns, size_t n, int64_t assignable
   }
   for (; s.amount && !s.total; rule += !s.total) {
     for (size_t i = 0; i < n; i++) {
-      s.total = glay__sum64(s.total, excess_weight(&columns[i], rule));
+      s.total = glay__sum64(s.total, excess_weight(&columns[i], contents && (rule == 2 || rule == 3) ? 5 - rule : rule));
     }
   }
   for (size_t i = 0; i < n; i++) {
     int64_t base = guess(&columns[i], below, assignable);
-    uint64_t weight = below < 3 ? (uint64_t)(guess(&columns[i], below + 1, assignable) - base) : excess_weight(&columns[i], rule);
+    uint64_t weight = below < 3 ? (uint64_t)(guess(&columns[i], below + 1, assignable) - base) : excess_weight(&columns[i], contents && (rule == 2 || rule == 3) ? 5 - rule : rule);
     widths[i] = unit(base + (int64_t)glay__next_share(&s, weight));
   }
 }
@@ -153,7 +155,7 @@ void glay__table_distribute(const GLAY_TableColumnMeasure * columns, size_t coun
     distribute_fixed(columns, count, width, widths);
   }
   else if (count) {
-    distribute_auto(columns, count, width, widths);
+    distribute_auto(columns, count, width, false, widths);
   }
 }
 
@@ -176,7 +178,7 @@ static GLAY_Unit outer_max(const GLAY_TableCellWidth * c, bool constrained) {
     width = larger(width, c->size.width);
   }
   else if (!constrained) {
-    width = larger(width, c->max_content);
+    width = c->only_min ? width : larger(width, c->max_content);
   }
   return glay_unit_add(bounded(&c->size, width), c->offsets, NULL);
 }
@@ -195,66 +197,71 @@ static void measure_box(const GLAY_TableSize * s, Column * c) {
 /* Cells that span the same columns, and the most any of them asks for. */
 typedef struct Span {
   uint32_t first, count;
-  int64_t min, max; /* without the spacing they span */
+  uint32_t asked; /* their number before columns were merged, which is the order the spans are taken in */
+  int64_t min;    /* without the spacing they span, as is `max` */
+  int64_t max[2]; /* of the cells whose width is a length, and of the others */
   GLAY_TablePercent percent;
 } Span;
 
 typedef struct Measure {
   const GLAY_TableWidthInput * in;
   Column * out;
-  GLAY_Unit * narrow; /* of each column, the max-content width from cells that span it alone */
   Column * next;      /* what the spans of one length give, which they do not see of one another */
-  GLAY_Unit * widths; /* as long as the longest span */
+  Column * grown;     /* of a span's columns, with their part of its min-content width */
+  GLAY_Unit * widths; /* of a span's columns */
   Span * spans;
   size_t span_count, steps;
 } Measure;
 
-/* The spans, by their length and then by their first column. False when memory runs out. */
+/* The spans, by the columns their cells ask for and then by their first column. False when memory runs out. */
 static bool collect_spans(const GLAY_Allocator * a, Measure * m) {
   const GLAY_TableGrid * g = m->in->grid;
   size_t n = 0;
+  uint32_t longest = g->columns;
   for (size_t i = 0; i < g->cells; i++) {
-    n += g->areas[i].columns > 1;
+    n += g->areas[i].span > 1;
+    longest = g->areas[i].span > longest ? g->areas[i].span : longest;
   }
   if (!n) {
     return true;
   }
   /* A radix sort of two digits: the column, then the length. */
   uint32_t * order = (uint32_t *)a->calloc_fn(a->ctx, n, 2 * sizeof *order);
-  size_t * start = (size_t *)a->calloc_fn(a->ctx, (size_t)g->columns + 2, sizeof *start);
+  size_t * start = (size_t *)a->calloc_fn(a->ctx, (size_t)longest + 2, sizeof *start);
   m->spans = (Span *)a->calloc_fn(a->ctx, n, sizeof *m->spans);
   bool ok = order && start && m->spans;
   if (ok) {
     size_t k = 0;
     for (size_t i = 0; i < g->cells; i++) {
-      if (g->areas[i].columns > 1) {
+      if (g->areas[i].span > 1) {
         order[k++] = (uint32_t)i;
       }
     }
     for (int digit = 0; digit < 2; digit++) {
       const uint32_t * from = order + (digit ? n : 0);
       uint32_t * to = order + (digit ? 0 : n);
-      memset(start, 0, ((size_t)g->columns + 2) * sizeof *start);
+      memset(start, 0, ((size_t)longest + 2) * sizeof *start);
       for (size_t i = 0; i < n; i++) {
         const GLAY_TableArea * at = &g->areas[from[i]];
-        start[(digit ? at->columns : at->column) + 1]++;
+        start[(digit ? at->span : at->column) + 1]++;
       }
-      for (size_t c = 1; c <= g->columns; c++) {
+      for (size_t c = 1; c <= longest; c++) {
         start[c] += start[c - 1];
       }
       for (size_t i = 0; i < n; i++) {
         const GLAY_TableArea * at = &g->areas[from[i]];
-        to[start[digit ? at->columns : at->column]++] = from[i];
+        to[start[digit ? at->span : at->column]++] = from[i];
       }
     }
     bool constrained = false;
     for (size_t i = 0; i < n; i++) {
       const GLAY_TableArea * at = &g->areas[order[i]];
       Span * s = m->span_count ? &m->spans[m->span_count - 1] : NULL;
-      if (!s || s->first != at->column || s->count != at->columns) {
+      if (!s || s->first != at->column || s->count != at->columns || s->asked != at->span) {
         s = &m->spans[m->span_count++];
         s->first = at->column;
         s->count = at->columns;
+        s->asked = at->span;
         constrained = true;
         for (uint32_t c = 0; c < at->columns && constrained; c++, m->steps++) {
           constrained = m->out[at->column + c].constrained;
@@ -264,7 +271,8 @@ static bool collect_spans(const GLAY_Allocator * a, Measure * m) {
       int64_t spacing = raw(m->in->spacing) * (at->columns - 1);
       int64_t min = raw(outer_min(cell)) - spacing, max = raw(outer_max(cell, constrained)) - spacing;
       s->min = min > s->min ? min : s->min;
-      s->max = max > s->max ? max : s->max;
+      int64_t * const most = &s->max[cell->size.kind != GLAY_TABLE_SIZE_LENGTH];
+      *most = max > *most ? max : *most;
       if (cell->size.kind == GLAY_TABLE_SIZE_PERCENT && cell->size.percent > s->percent) {
         s->percent = cell->size.percent;
       }
@@ -283,37 +291,40 @@ static bool collect_spans(const GLAY_Allocator * a, Measure * m) {
 static void contribute(Measure * m, const Span * s) {
   const Column * c = m->out + s->first;
   Column * next = m->next + s->first;
-  int64_t min = 0, max = 0;
-  uint64_t percent = 0, narrow = 0, without = 0;
+  int64_t min = 0;
+  uint64_t percent = 0, wide = 0, without = 0;
   for (uint32_t i = 0; i < s->count; i++) {
     min += raw(c[i].min);
-    max += raw(c[i].max);
     percent = glay__sum64(percent, c[i].percent);
     if (!c[i].percent) {
-      narrow += (uint64_t)raw(m->narrow[s->first + i]);
+      wide += (uint64_t)raw(c[i].max);
       without++;
     }
   }
+  memcpy(m->grown, c, s->count * sizeof *c);
   m->steps += s->count;
   if (s->min > min) {
-    distribute_auto(c, s->count, s->min, m->widths);
+    distribute_auto(c, s->count, s->min, false, m->widths);
     m->steps += s->count;
     for (uint32_t i = 0; i < s->count; i++) {
       next[i].min = larger(next[i].min, m->widths[i]);
+      m->grown[i].min = larger(c[i].min, m->widths[i]);
+      m->grown[i].max = larger(c[i].max, m->widths[i]);
     }
   }
-  if (s->max > max) {
-    distribute_auto(c, s->count, s->max, m->widths);
+  /* Even when the columns are wide enough together: one with a percentage may get more than it has. */
+  for (int contents = 0; contents < 2; contents++) {
+    distribute_auto(contents ? m->grown : c, s->count, s->max[contents], contents, m->widths);
     m->steps += s->count;
     for (uint32_t i = 0; i < s->count; i++) {
       next[i].max = larger(next[i].max, m->widths[i]);
     }
   }
   if (s->percent > percent && without) {
-    GLAY_Shares shares = {s->percent - percent, narrow ? narrow : without, 0, 0};
+    GLAY_Shares shares = {s->percent - percent, wide ? wide : without, 0, 0};
     for (uint32_t i = 0; i < s->count; i++) {
       if (!c[i].percent) {
-        uint64_t p = glay__next_share(&shares, narrow ? (uint64_t)raw(m->narrow[s->first + i]) : 1);
+        uint64_t p = glay__next_share(&shares, wide ? (uint64_t)raw(c[i].max) : 1);
         next[i].percent = p > next[i].percent ? p : next[i].percent;
       }
     }
@@ -354,7 +365,7 @@ static void measure_narrow(const GLAY_TableWidthInput * in, Column * out) {
   for (size_t i = 0; i < g->cells; i++) {
     Column * c = &out[g->areas[i].column];
     c->originates = true;
-    if (g->areas[i].columns == 1) {
+    if (g->areas[i].span == 1) {
       const GLAY_TableSize * s = &in->cells[i].size;
       c->constrained = c->constrained || s->kind == GLAY_TABLE_SIZE_LENGTH;
       c->min = larger(c->min, outer_min(&in->cells[i]));
@@ -364,7 +375,7 @@ static void measure_narrow(const GLAY_TableWidthInput * in, Column * out) {
     }
   }
   for (size_t i = 0; i < g->cells; i++) {
-    if (g->areas[i].columns == 1) {
+    if (g->areas[i].span == 1) {
       Column * c = &out[g->areas[i].column];
       c->max = larger(c->max, outer_max(&in->cells[i], c->constrained));
     }
@@ -385,17 +396,14 @@ GLAY_Result glay__table_measure(const GLAY_Allocator * allocator, const GLAY_Tab
   }
   bool ok = collect_spans(a, &m);
   if (ok && m.span_count) {
-    m.narrow = (GLAY_Unit *)a->calloc_fn(a->ctx, n, sizeof *m.narrow);
     m.next = (Column *)a->calloc_fn(a->ctx, n, sizeof *m.next);
-    m.widths = (GLAY_Unit *)a->calloc_fn(a->ctx, m.spans[m.span_count - 1].count, sizeof *m.widths);
-    ok = m.narrow && m.next && m.widths;
+    m.grown = (Column *)a->calloc_fn(a->ctx, n, sizeof *m.grown);
+    m.widths = (GLAY_Unit *)a->calloc_fn(a->ctx, n, sizeof *m.widths);
+    ok = m.next && m.grown && m.widths;
   }
   if (ok && m.span_count) {
-    for (uint32_t c = 0; c < n; c++) {
-      m.narrow[c] = out[c].max;
-    }
     for (size_t i = 0, end; i < m.span_count; i = end) {
-      for (end = i; end < m.span_count && m.spans[end].count == m.spans[i].count; end++) {
+      for (end = i; end < m.span_count && m.spans[end].asked == m.spans[i].asked; end++) {
         contribute(&m, &m.spans[end]);
       }
       for (size_t k = i; k < end; k++) {
@@ -403,7 +411,7 @@ GLAY_Result glay__table_measure(const GLAY_Allocator * allocator, const GLAY_Tab
       }
     }
   }
-  void * const taken[] = {m.spans, m.narrow, m.next, m.widths};
+  void * const taken[] = {m.spans, m.next, m.grown, m.widths};
   for (size_t i = 0; i < sizeof taken / sizeof *taken; i++) {
     if (taken[i]) {
       a->free_fn(a->ctx, taken[i]);
@@ -432,7 +440,9 @@ void glay__table_measure_fixed(const GLAY_TableWidthInput * in, GLAY_TableColumn
     if (g->column_box[c] != GLAY_TABLE_NONE) {
       const GLAY_TableSize * s = &in->boxes[g->column_box[c]].own;
       if (s->kind != GLAY_TABLE_SIZE_AUTO) {
-        measure_box(s, &out[c]);
+        GLAY_TableSize whole = *s; /* neither browser holds it to its `max-width` */
+        whole.max_width = glay_unit_max();
+        measure_box(&whole, &out[c]);
         /* A percentage of 0 is a width specified all the same, and one of nothing. */
         out[c].constrained = !out[c].percent;
         out[c].min = out[c].max = out[c].percent ? glay_unit_zero() : out[c].max;
