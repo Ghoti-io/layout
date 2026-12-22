@@ -61,12 +61,15 @@ const char * const kSheet =
     ".gd{display:grid;grid-template-columns:auto 1fr;gap:1px} .gc{display:grid;grid-auto-flow:column dense;"
     "grid-template-rows:20px minmax(0,1fr);height:70px} .gs{display:grid;contain:size;grid-auto-rows:30px;overflow:auto}"
     ".gf{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr))} .ig{display:inline-grid}"
-    ".j{grid-column:2/span 2;grid-row:2;align-self:baseline} .k{grid-column:-1;order:1;justify-self:end}";
+    ".j{grid-column:2/span 2;grid-row:2;align-self:baseline} .k{grid-column:-1;order:1;justify-self:end}"
+    ".sc{display:grid;grid-template-columns:subgrid;grid-column:1/-1} .sb{display:grid;grid-template:subgrid/subgrid;"
+    "grid-area:1/1/span 2/span 2;gap:3px} .sr{display:grid;grid-template-rows:subgrid;grid-row:span 2}";
 
 const char * const kClasses[] = {"", "cq", "cqs", "w1", "w2", "w3", "w4", "w5", "cq w1", "cq w2", "cq w4", "cq w5",
     "cqs w3", "lc", "ov", "oh", "ct", "cl", "cs", "cv", "tf", "tr", "p3", "z", "op", "n", "rb", "vr", "ib", "fx", "fc",
     "fw", "fb", "fs", "g", "h", "i", "fx mx", "fc w2", "fx pl", "g pl", "vc", "fx cq", "fn", "fc fn",
-    "gd", "gc", "gs", "gf", "ig", "gd cq", "gd w2", "gd mx", "gd lc", "gc vr", "j", "k", "j pl"};
+    "gd", "gc", "gs", "gf", "ig", "gd cq", "gd w2", "gd mx", "gd lc", "gc vr", "j", "k", "j pl",
+    "sc", "sb", "sr", "sc pl", "sb vr", "sc ov"};
 
 const char * const kTexts[] = {"X", "XX XXXX XX", "XXXXXXXXXXXXXXXXXXXX", " ", "XX XX XX XX XX XX XX XX XX"};
 
@@ -259,12 +262,13 @@ const char * const kPlacedSheet =
     ".ib{display:inline-block} .vr{writing-mode:vertical-rl;height:60px}"
     ".gr{display:grid;position:relative;grid-template-columns:40px 1fr;grid-auto-rows:minmax(12px,auto);gap:2px}"
     ".ga{position:absolute;grid-area:1/2/2/3;inset:1px} .gt{position:absolute;grid-column:-1;justify-self:end}"
-    ".gk{position:sticky;top:0;grid-row:3;align-self:start}";
+    ".gk{position:sticky;top:0;grid-row:3;align-self:start}"
+    ".sg{display:grid;grid-template-columns:subgrid;grid-column:1/3;padding-left:2px}";
 
 const char * const kPlaced[] = {"", "rel", "abs", "ins", "pct", "fix", "stk", "z1", "zn", "op", "tf", "iso", "scr",
     "lay", "n", "an", "at", "pa", "low", "tall", "w1", "ib", "vr", "rel z1", "abs op", "stk z1", "an low", "an tall",
     "scr rel", "an rel",
-    "gr", "gr scr", "gr abs", "gr lay", "ga", "gt", "gk", "gk z1"};
+    "gr", "gr scr", "gr abs", "gr lay", "ga", "gt", "gk", "gk z1", "sg", "sg rel", "sg scr"};
 
 // What a caller keeps between layouts: where its scroll container is and the offsets layout said to remember.
 struct Kept {

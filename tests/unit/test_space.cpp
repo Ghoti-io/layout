@@ -278,6 +278,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_FLEX_BLOCK), "flex_block");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_BASELINE_SHIM), "baseline_shim");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CONTENT_INLINE), "content_inline");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_SUBGRID), "subgrid");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;

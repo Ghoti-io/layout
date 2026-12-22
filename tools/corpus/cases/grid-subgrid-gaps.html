@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-subgrid-gaps</title>
+<meta name="spec" content="css-grid-2 #subgrid-gaps; css-grid-2 #subgrid-margins; css-grid-2 #subgrid-box-alignment">
+<meta name="assert" content="a subgrid's own gutters are centered in its parent's, its edges move the items beside them, and it fills its area">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(4,50px);gap:10px"><div id="a1" class="s c" style="grid-column:1/-1"><div id="a2">X</div><div id="a3">X</div><div id="a4">X</div><div id="a5">X</div></div></div>
+<div id="b" class="g" style="grid-template-columns:repeat(4,50px);gap:10px"><div id="b1" class="s c" style="grid-column:1/-1;column-gap:30px"><div id="b2">X</div><div id="b3">X</div><div id="b4">X</div><div id="b5">X</div></div></div>
+<div id="c" class="g" style="grid-template-columns:repeat(4,50px);gap:20px"><div id="c1" class="s c" style="grid-column:2/-1;column-gap:0"><div id="c2">X</div><div id="c3">X</div><div id="c4">X</div></div></div>
+<div id="d" class="g" style="grid-template-columns:repeat(4,50px);gap:10px"><div id="d1" class="s c" style="grid-column:1/-1;column-gap:20px;margin:1px 2px 3px 4px;border:solid;border-width:2px 3px 4px 5px;padding:1px 6px 7px 8px"><div id="d2">X</div><div id="d3">X</div><div id="d4">X</div><div id="d5">X</div></div></div>
+<div id="e" class="g" style="grid-template-columns:repeat(4,50px)"><div id="e1" class="s c" style="grid-column:1/-1;column-gap:10%;padding-left:10%;margin-right:5%"><div id="e2">X</div><div id="e3">X</div><div id="e4">X</div><div id="e5">X</div></div></div>
+<div id="f" class="g" style="grid-template-columns:repeat(4,50px);column-gap:10px"><div id="f1" class="s c" style="grid-column:1/4;gap:20px;padding:0 5px"><div id="f2" class="s c" style="grid-column:1/4;column-gap:40px;padding:0 3px"><div id="f3">X</div><div id="f4">X</div><div id="f5">X</div></div></div></div>
+<div id="g" class="g" style="grid-template-columns:repeat(4,50px);column-gap:10px"><div id="g1" class="s c" style="grid-column:1/4;gap:20px;padding:0 5px"><div id="g2" class="s c" style="grid-column:1/4;padding:0 3px"><div id="g3">X</div><div id="g4">X</div><div id="g5">X</div></div></div></div>
+<div id="h" class="g" style="grid-template-columns:repeat(4,50px);justify-content:space-between"><div id="h1" class="s c" style="grid-column:1/-1;column-gap:20px"><div id="h2">X</div><div id="h3">X</div><div id="h4">X</div><div id="h5">X</div></div><div id="h6" class="s c" style="grid-column:2/4"><div id="h7">X</div><div id="h8">X</div></div></div>
+<div id="i" class="g" style="grid-template-rows:repeat(3,30px);align-content:space-evenly;height:200px;row-gap:3px"><div id="i1" class="s r" style="grid-row:1/-1;row-gap:7px;padding:2px 0 4px"><div id="i2">X</div><div id="i3">X</div><div id="i4">X</div></div></div>
+<div id="j" class="g" style="grid-template-columns:repeat(3,20px);gap:10px"><div id="j1" class="s c" style="grid-column:1/-1;column-gap:70px;padding:0 30px"><div id="j2">X</div><div id="j3">X</div><div id="j4">X</div></div></div>
+<div id="k" class="g" style="grid-template-columns:repeat(3,20px);gap:10px"><div id="k1" class="s c" style="grid-column:2/3;column-gap:70px;padding:0 30px"><div id="k2">X</div></div></div>
+<div id="l" class="g" style="grid-template-columns:repeat(4,50px);gap:9px"><div id="l1" class="s c" style="grid-column:1/-1;column-gap:0;overflow:scroll;margin:0 auto;width:20px;justify-self:end;max-width:3px"><div id="l2">X</div><div id="l3">X</div><div id="l4">X</div><div id="l5">X</div></div></div>
+<div id="m" class="g" style="grid-template-columns:repeat(4,auto);gap:10px"><div id="m1" class="s c" style="grid-column:1/-1;column-gap:30px"><div id="m2">XX</div><div id="m3">XXX</div><div id="m4">X</div><div id="m5">X</div></div></div>

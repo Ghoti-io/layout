@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-subgrid-placement</title>
+<meta name="spec" content="css-grid-2 #subgrid-line-name-inheritance; css-grid-2 #subgrid-area-inheritance; css-grid-2 #subgrid-implicit">
+<meta name="assert" content="a subgrid's items are placed by its own and its parent's line names and areas, clamped to the tracks it spans; #resolved-track-list-subgrid">
+<meta name="resolved" content="b1 grid-template-columns">
+<meta name="resolved" content="c1 grid-template-columns">
+<meta name="resolved" content="d1 grid-template-columns grid-template-rows">
+<meta name="resolved" content="e1 grid-template-columns">
+<meta name="resolved" content="f1 grid-template-columns">
+<meta name="resolved" content="j1 grid-template-columns">
+<meta name="resolved" content="j2 grid-template-columns">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(6,40px)"><div id="a1" class="s c" style="grid-area:1/2/2/6"><div id="a2">X</div><div id="a3" style="grid-area:1/4">X</div><div id="a4" style="grid-area:1/-2">X</div><div id="a5" style="grid-area:1/7">X</div><div id="a6" style="grid-area:1/2/2/9">X</div><div id="a7" style="grid-column:span 9">X</div></div></div>
+<div id="b" class="g" style="grid-template-columns:[x] 40px [a] 50px [b] 60px [c] 70px [d]"><div id="b1" class="s c" style="grid-area:1/a/2/d"><div id="b2" style="grid-column:a">X</div><div id="b3" style="grid-column:b/d">X</div><div id="b4" style="grid-column:c">X</div><div id="b5" style="grid-column:x">X</div></div></div>
+<div id="c" class="g" style="grid-template-columns:repeat(5,40px)"><div id="c1" class="s c" style="grid-column:2/6;grid-template-columns:subgrid [p] [q r] [p] [q] [z] [z2] [p]"><div id="c2" style="grid-column:p 2">X</div><div id="c3" style="grid-column:q 2">X</div><div id="c4" style="grid-column:z2">X</div><div id="c5" style="grid-column:p -1">X</div><div id="c6" style="grid-column:p/span q 2">X</div></div></div>
+<div id="d" class="g" style="grid-template:'a a b c' 20px 'd d b c' 20px 'd d e e' 20px/40px 50px 60px 70px"><div id="d1" class="s b" style="grid-area:1/2/4/4"><div id="d2" style="grid-area:a">X</div><div id="d3" style="grid-area:b">X</div><div id="d4" style="grid-area:c">X</div><div id="d5" style="grid-area:d">X</div><div id="d6" style="grid-area:e">X</div><div id="d7" style="grid-column:b-start">X</div><div id="d8" style="grid-column:c-start">X</div><div id="d9" style="grid-column:a-end">X</div></div></div>
+<div id="e" class="g" style="grid-template-columns:repeat(8,30px)"><div id="e1" class="s c" style="grid-column:span 5;grid-template-columns:subgrid [a] repeat(auto-fill,[b] [c]) [d]"><div id="e2" style="grid-column:d">X</div><div id="e3" style="grid-column:c 2">X</div><div id="e4" style="grid-column:b">X</div><div id="e5" style="grid-column:-1/a">X</div></div></div>
+<div id="f" class="g" style="grid-template-columns:repeat(3,40px);grid-auto-columns:25px"><div id="f1" class="s c" style="grid-column:2/7"><div id="f2" style="grid-column:-1/1">X</div><div id="f3" style="grid-column:5">X</div><div id="f4" style="grid-column:9">X</div></div></div>
+<div id="g" class="g" style="grid-template-columns:repeat(4,40px)"><div id="g1" class="s c" style="grid-column:2/-1;grid-auto-flow:column"><div id="g2">X</div><div id="g3">X</div><div id="g4">X</div><div id="g5">X</div><div id="g6">X</div></div></div>
+<div id="h" class="g" style="grid-template-columns:repeat(4,40px)"><div id="h1" class="s c" style="grid-column:2/-1;grid-auto-flow:dense"><div id="h2" style="grid-column:2/span 2">X</div><div id="h3">X</div><div id="h4" style="grid-column:3">X</div><div id="h5">X</div><div id="h6" style="grid-column:span 2">X</div></div></div>
+<div id="i" class="g" style="grid-template-rows:repeat(4,30px);grid-template-columns:200px"><div id="i1" class="s r" style="grid-row:2/5;grid-auto-columns:20px"><div id="i2">X</div><div id="i3">X</div><div id="i4">X</div><div id="i5">X</div><div id="i6" style="grid-row:7">X</div></div></div>
+<div id="j" class="g" style="grid-template-columns:repeat(4,[l] 30px [m])"><div id="j1" class="s c" style="grid-column:1/4"><div id="j2" class="s c" style="grid-column:2/4;grid-template-columns:subgrid [m] [k]"><div id="j3" style="grid-column:l">X</div><div id="j4" style="grid-column:m 2">X</div><div id="j5" style="grid-column:k">X</div><div id="j6" style="grid-column:l 2">X</div></div></div></div>
+<div id="k" class="g" style="grid-template-areas:'a b c d';grid-auto-columns:40px"><div id="k1" class="s c" style="grid-column:b/d;grid-template-areas:'x a a y'"><div id="k2" style="grid-column:a">X</div><div id="k3" style="grid-column:x">X</div><div id="k4" style="grid-column:c">X</div><div id="k5" style="grid-column:y">X</div></div></div>
+<div id="l" class="g" style="grid-template-areas:'a a b b';grid-auto-columns:40px"><div id="l1" class="s c" style="grid-column:2/4"><div id="l2" class="s c" style="grid-column:1/3"><div id="l3" style="grid-column:a">X</div><div id="l4" style="grid-column:b">X</div></div><div id="l5" class="s c" style="grid-column:2/3"><div id="l6" style="grid-column:a">X</div><div id="l7" style="grid-column:b">X</div></div></div></div>

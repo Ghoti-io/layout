@@ -296,6 +296,7 @@ typedef struct BlockLocal {
   GLAY_OverflowUsed ov;
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
+  GLAY_Unit margin_basis; /* what percentages in the box's own padding are of, and in its margins */
   GLAY_Unit gutter_block; /* the block-axis gutters together: in the content box's block size, not the scrollport's */
   /* The in-flow content's margin boxes' inline-end and block-end edges, in the box's coordinates: a scroll container's
      scrollable overflow reaches its end padding past them (CSS Overflow 3, 2.2). */
@@ -2425,6 +2426,7 @@ static GLAY_Result begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
      itself being measured, where an orthogonal child is laid out to find its contribution: the percentage is cyclic, and
      resolves against zero (CSS Sizing 3, 5.2.1). */
   pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : zero;
+  l->margin_basis = pbasis;
   if ((r = glay__read_padding_border(props, style, &l->flow, pbasis, &l->padding, &l->border, &l->clamped, error)) != GLAY_OK ||
       (r = read_overflow(data, step, l, error)) != GLAY_OK) {
     return r;
@@ -3547,6 +3549,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
     glay_deps_exact(&deps, GLAY_FIELD_BASELINE_SHIM, glay_unit_zero());
   }
+  if (l->grid && glay__grid_reads_subgrid(l->grid)) {
+    glay_deps_exact(&deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
+  }
   if (l->grid && glay__grid_reads_content_inline(l->grid)) {
     glay_deps_exact(&deps, GLAY_FIELD_CONTENT_INLINE, glay_unit_zero());
   }
@@ -3941,13 +3946,24 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
     }
   }
-  return glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
+  if (l->grid && glay__grid_reads_subgrid(l->grid)) {
+    glay_deps_exact(&deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
+    if (space->subgrid) {
+      glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value); /* (its margins) */
+    }
+  }
+  const GLAY_Result r = glay_measure_result_create(glay_step_allocator(step), min, max, l->clamped, &deps, space, out, error);
+  if (r == GLAY_OK && l->grid) {
+    glay__measure_result_set_asks(*out, glay__subgrid_asks_ref(glay__grid_asks(l->grid)));
+  }
+  return r;
 }
 
 static void flex_absorb(void * user, const GLAY_Dependencies * deps);
 
 /* What a grid container's box gives the grid algorithm. */
-static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_GridInput * in) {
+static GLAY_Result grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_GridInput * in,
+    GLAY_Error * error) {
   memset(in, 0, sizeof *in);
   in->props = data->props;
   in->box = glay_step_box(step);
@@ -3967,6 +3983,23 @@ static void grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   in->absorb = flex_absorb;
   in->user = l;
   in->clamped = &l->clamped;
+  if (!glay_step_space(step)->subgrid) {
+    return GLAY_OK;
+  }
+  /* A subgrid's edges, which its items' contributions to the parent's tracks have in them. (The inline-axis gutters are in
+     the border: begin().) */
+  in->edge[0] = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  in->edge[1] = glay_unit_add(l->border.inline_end, l->padding.inline_end, &l->clamped);
+  in->edge[2] = content_block_start(l);
+  in->edge[3] = glay_unit_add(
+      glay_unit_add(l->border.block_end, l->gutter.block_end, &l->clamped), l->padding.block_end, &l->clamped);
+  GLAY_Margin m[4];
+  const GLAY_Result r = glay__read_margins(data->props, style_of(in->box), &l->flow, l->margin_basis, &m[0], &m[1], &m[2],
+      &m[3], &l->clamped, error);
+  for (int k = 0; r == GLAY_OK && k < 4; k++) {
+    in->margin[k] = m[k].is_auto ? glay_unit_zero() : m[k].value;
+  }
+  return r;
 }
 
 /* CSS Containment 2, 3.2: a size-contained grid container with no contain-intrinsic size is as high as its rows would be
@@ -3979,7 +4012,9 @@ static GLAY_Result grid_contained(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (!data->grid || !l->empty_block || l->content_block.kind == GLAY_SIZE_DEFINITE) {
     return GLAY_OK;
   }
-  grid_input(data, step, l, false, &in);
+  if ((r = grid_input(data, step, l, false, &in, error)) != GLAY_OK) {
+    return r;
+  }
   in.no_items = true;
   if ((r = glay__grid_run(&empty, step, &in, &waiting, error)) == GLAY_OK) { /* (nothing to wait for) */
     l->cis_block = glay__grid_block_extent(empty);
@@ -4289,19 +4324,26 @@ static GLAY_Result measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r2;
     }
   }
-  if (data->grid && (!l->contain_inline || l->empty_inline) && !l->on_legend) {
+  /* A subgrid's items size its parent's tracks whatever contains its own size, as in browsers. */
+  const GLAY_Subgrid * parent = glay_step_space(step)->subgrid;
+  const bool asks = parent && parent->axis[0].collect;
+  if (data->grid && (!l->contain_inline || l->empty_inline || asks) && !l->on_legend) {
     /* CSS Grid 2, 5.2: the sum of its columns and gutters under each constraint. */
     GLAY_GridInput in;
     GLAY_Unit min, max;
     bool asked;
-    grid_input(data, step, l, true, &in);
-    in.no_items = l->contain_inline;
+    if ((r = grid_input(data, step, l, true, &in, error)) != GLAY_OK) {
+      return r;
+    }
+    in.no_items = l->contain_inline && !asks;
     *glay_step_state(step) = 21;
     if ((r = glay__grid_measure(&l->grid, step, &in, &min, &max, &asked, error)) != GLAY_OK || asked) {
       return r;
     }
-    l->acc.min_content = min;
-    l->acc.max_content = max;
+    if (!l->contain_inline || l->empty_inline) {
+      l->acc.min_content = min;
+      l->acc.max_content = max;
+    }
   }
   if (l->flex_trial && !l->on_legend) {
     bool asked;
@@ -4606,7 +4648,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   if (data->grid) {
     GLAY_GridInput gin;
     const char * feature, * at_step;
-    grid_input(data, step, l, false, &gin);
+    if ((r = grid_input(data, step, l, false, &gin, error)) != GLAY_OK) {
+      return r;
+    }
     gin.content_block = in.content_block;
     if ((r = glay__grid_run(&l->grid, step, &gin, asked, error)) != GLAY_OK || *asked) {
       return r;
@@ -4741,6 +4785,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     glay__fragment_builder_set_tracks(l->builder, tracks);
+    glay__fragment_builder_set_asks(l->builder, glay__subgrid_asks_ref(glay__grid_asks(l->grid)));
     /* CSS Grid 2, #overflow: the grid, whatever its items reach, is in the scrollable overflow. */
     inflow_reach(l, glay_unit_add(content_inline_start, glay__grid_end(l->grid, 0), &l->clamped),
         glay_unit_add(content_start, glay__grid_end(l->grid, 1), &l->clamped));

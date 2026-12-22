@@ -63,8 +63,17 @@ const GLAY_Fragment * glay__fragment_builder_child(const GLAY_FragmentBuilder * 
    grid, and `listed[x]` from there on are the ones the track list names, its repetitions expanded. */
 typedef struct GLAY_FragmentTracks {
   uint32_t count[2], before[2], listed[2];
+  bool subgrid[2]; /* the axis is subgridded: its tracks are the parent's */
   GLAY_Unit * size; /* in the same block of memory */
 } GLAY_FragmentTracks;
+
+/* What a subgrid's items ask of the parent's tracks (flow/subgrid.h): along its inline axis on its measure, along its block
+   axis on the fragment of the layout that was asked for them. A reference is taken over; read, they are borrowed. */
+struct GLAY_SubgridAsks;
+void glay__fragment_builder_set_asks(GLAY_FragmentBuilder * builder, struct GLAY_SubgridAsks * asks);
+struct GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment);
+void glay__measure_result_set_asks(GLAY_MeasureResult * result, struct GLAY_SubgridAsks * asks);
+struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result);
 
 /* `tracks`, of the builder's allocator, is taken over. */
 void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_FragmentTracks * tracks);

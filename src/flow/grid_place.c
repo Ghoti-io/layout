@@ -65,6 +65,7 @@ GLAY_Result glay__grid_names_add(const GLAY_Allocator * a, GLAY_GridNames * name
   names->at[names->count].name = name;
   names->at[names->count].length = (uint32_t)length;
   names->at[names->count].line = line;
+  names->at[names->count].implicit = false;
   names->count++;
   return GLAY_OK;
 }
@@ -81,12 +82,18 @@ static int name_cmp(const void * a, const void * b) {
   return c;
 }
 
+/* The same, with an author's name before an area's of the same line, which is then the one dropped. */
+static int name_order(const void * a, const void * b) {
+  const int c = name_cmp(a, b);
+  return c ? c : (int)((const GLAY_GridName *)a)->implicit - (int)((const GLAY_GridName *)b)->implicit;
+}
+
 void glay__grid_names_sort(GLAY_GridNames * names) {
   size_t kept = 0;
   if (names->count < 2) {
     return;
   }
-  qsort(names->at, names->count, sizeof *names->at, name_cmp);
+  qsort(names->at, names->count, sizeof *names->at, name_order);
   for (size_t i = 0; i < names->count; i++) {
     if (!kept || name_cmp(&names->at[kept - 1], &names->at[i]) != 0) {
       names->at[kept++] = names->at[i];
@@ -216,8 +223,9 @@ static GLAY_GridLine read_ident(const GLAY_GridLines * lines, GLAY_GridLine g, c
 }
 
 static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLine e) {
-  const int64_t low = -GLAY_GRID_LINE_LIMIT, high = (int64_t)lines->explicit_tracks + GLAY_GRID_LINE_LIMIT;
-  const int64_t most = high - low;
+  const int64_t beyond = lines->fixed ? 0 : GLAY_GRID_LINE_LIMIT;
+  const int64_t low = -beyond, high = (int64_t)lines->explicit_tracks + beyond;
+  const int64_t most = (int64_t)lines->explicit_tracks + 2 * GLAY_GRID_LINE_LIMIT;
   Range r = {false, 0, 0, 1, false};
   s = read_ident(lines, s, "-start");
   e = read_ident(lines, e, "-end");
@@ -231,6 +239,7 @@ static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLin
     const GLAY_GridLine * span = s.kind == GLAY_GRID_LINE_SPAN ? &s : e.kind == GLAY_GRID_LINE_SPAN ? &e : NULL;
     /* "If the placement contains only a span for a named line, replace it with a span of 1." */
     r.span = span && !span->name ? (span->n < most ? span->n : most) : 1;
+    r.span = lines->fixed && r.span > high ? high : r.span;
     return r;
   }
   r.definite = true;
@@ -257,7 +266,7 @@ static Range resolve(const GLAY_GridLines * lines, GLAY_GridLine s, GLAY_GridLin
     r.start = s.kind == GLAY_GRID_LINE_SPAN ? span_line(lines, r.end, s.n, s.name, s.length, false) : r.end - 1;
   }
   /* #overlarge-grids: clamp the area to the limited grid. */
-  r.clamped = r.start < low || r.end > high;
+  r.clamped = !lines->fixed && (r.start < low || r.end > high);
   if (r.start >= high) {
     r.start = high - 1;
     r.end = high;
@@ -625,6 +634,18 @@ GLAY_Result glay__grid_place(const GLAY_Allocator * a, const GLAY_GridLines line
   extent->tracks[major] = (uint32_t)g.height;
   extent->before[0] = (uint32_t)-low[0];
   extent->before[1] = (uint32_t)-low[1];
+  for (int x = 0; x < 2; x++) {
+    /* An item auto-placed past the tracks of a subgridded axis is clamped to them as any other. */
+    const int32_t end = (int32_t)lines[x].explicit_tracks;
+    if (!lines[x].fixed) {
+      continue;
+    }
+    for (size_t i = 0; i < count; i++) {
+      areas[i].start[x] = areas[i].start[x] < end ? areas[i].start[x] : end - 1;
+      areas[i].end[x] = areas[i].end[x] < end ? areas[i].end[x] : end;
+    }
+    extent->tracks[x] = (uint32_t)end;
+  }
 done:
   a->free_fn(a->ctx, g.bits);
   a->free_fn(a->ctx, ranges);

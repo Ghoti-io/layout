@@ -42,6 +42,7 @@
 
 #include "align.h"
 #include "flex.h"
+#include "subgrid.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -58,6 +59,7 @@ typedef struct GLAY_GridName {
   const char * name;
   uint32_t length;
   int32_t line;
+  bool implicit; ///< The edge of an area of `grid-template-areas` gave it.
 } GLAY_GridName;
 
 /** The named lines of one axis: after glay__grid_names_sort(), by name and then line, each pair once. */
@@ -75,6 +77,7 @@ void glay__grid_names_free(const GLAY_Allocator * a, GLAY_GridNames * names);
 /** The lines of one axis's explicit grid: `explicit_tracks` tracks, lines 0 to `explicit_tracks`, some named. */
 typedef struct GLAY_GridLines {
   uint32_t explicit_tracks;
+  bool fixed; ///< A subgridded axis has no implicit tracks: areas are clamped to these (CSS Grid 2, #subgrid-implicit).
   GLAY_GridNames names;
 } GLAY_GridLines;
 
@@ -154,8 +157,10 @@ typedef struct GLAY_GridAxis {
   uint32_t automatic_count;
   uint32_t fit_from, fit_to;     ///< The tracks of a `repeat(auto-fit, ...)`, which collapse when empty.
   char * strings;                ///< The area line names' bytes.
+  GLAY_SubgridName * areas;      ///< The areas of `grid-template-areas` along the axis, their names the computed value's.
+  size_t area_count;
   bool auto_repeat;              ///< The track list holds `repeat(auto-fill, ...)` or `repeat(auto-fit, ...)`.
-  bool subgrid;                  ///< The track list is `subgrid` (nothing else is read).
+  bool subgrid;                  ///< The track list is `subgrid` (its line names are glay__grid_line_names()'s to read).
 } GLAY_GridAxis;
 
 /** What counting an auto repetition reads of the container in one axis (CSS Grid 2, 7.2.3.2): its content box's definite
@@ -184,6 +189,12 @@ void glay__grid_axis_free(const GLAY_Allocator * a, GLAY_GridAxis * axis);
     It returns false to stop, which is ::GLAY_ERR_OOM. */
 GLAY_Result glay__grid_template_walk(const GLAY_Allocator * a, const GMARK_CSS_Value * value, uint32_t listed,
     bool (*emit)(void * user, const char * name, size_t length), void * user, GLAY_Error * error);
+
+/** The line names a `subgrid <line-name-list>` gives the first `lines` lines (CSS Grid 2, #subgrid-listing): `emit` gets
+    each name, and NULL after the last of each line that the list has. `*listed` is how many lines the list names, an
+    automatic repetition counted for none. */
+GLAY_Result glay__grid_line_names(const GLAY_Allocator * a, const GMARK_CSS_Value * value, uint32_t lines,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, uint32_t * listed, GLAY_Error * error);
 
 /** The sizing function of track `index` of the explicit grid (negative, or past it, for an implicit one). */
 const GLAY_GridSizing * glay__grid_sizing(const GLAY_GridAxis * axis, int64_t index);
@@ -252,6 +263,9 @@ typedef struct GLAY_GridInput {
   bool has_max;
   GLAY_Unit max_block;
   bool no_items; ///< Size the tracks as if there were no item (size containment).
+  /** For a subgrid: the box's border, padding and scrollbar gutters, and its margins (`auto` as zero), by its own inline
+      start and end and block start and end. */
+  GLAY_Unit edge[4], margin[4];
   bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
   void (*absorb)(void * user, const GLAY_Dependencies * deps);
@@ -280,6 +294,10 @@ bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * prop
 /** The used tracks, for the container's fragment (`a` is its builder's allocator); `*out` NULL where the grid is refused. */
 GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * state, struct GLAY_FragmentTracks ** out,
     GLAY_Error * error);
+/** Whether the box is a subgrid, or would be one in a grid (its result then depends on GLAY_ConstraintSpace::subgrid). */
+bool glay__grid_reads_subgrid(const GLAY_Grid * state);
+/** What a subgrid's items ask of the parent's tracks, where the run was asked for that; NULL otherwise. Borrowed. */
+GLAY_SubgridAsks * glay__grid_asks(const GLAY_Grid * state);
 /** Whether an item's lines were past the furthest a grid reaches, and its area was clamped. */
 bool glay__grid_clamped(const GLAY_Grid * state);
 /** Where the last track of axis `x` ends in the content box. */

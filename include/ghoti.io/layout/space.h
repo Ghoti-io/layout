@@ -328,6 +328,10 @@ typedef struct GLAY_BaselineShim {
   GLAY_Unit end;   ///< At its own block end (last baselines).
 } GLAY_BaselineShim;
 
+/** @brief What a grid tells an item that is a subgrid of the tracks it shares (CSS Grid 2, #subgrids); made by layout
+ * alone. */
+typedef struct GLAY_Subgrid GLAY_Subgrid;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -349,6 +353,7 @@ typedef struct GLAY_ConstraintSpace {
   uint8_t flex_block;                ///< A ::GLAY_FlexBlock: what the box's flex container asks of its block size (zeroed: nothing).
   GLAY_BaselineShim baseline_shim;   ///< Block padding the box's grid container adds to its own (zeroed: none).
   bool content_inline;               ///< The parent found the box's own inline size, where `auto`, from the box's content (shrink-to-fit), so it is indefinite (CSS Sizing 3).
+  GLAY_Subgrid * subgrid;            ///< The parent grid's tracks, where the box is a subgrid; or NULL. Borrowed, as `exclusions` is.
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -383,6 +388,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_FLEX_BLOCK,           ///< Compared for equality.
   GLAY_FIELD_BASELINE_SHIM,        ///< Compared for equality, every member.
   GLAY_FIELD_CONTENT_INLINE,       ///< Compared for equality.
+  GLAY_FIELD_SUBGRID,              ///< Compared for equality of contents.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

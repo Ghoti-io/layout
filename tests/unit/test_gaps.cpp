@@ -158,6 +158,20 @@ TEST(Gaps, GridContentDistribution) {
   EXPECT_EQ(c.row(1), "110+20 along 40+220 100-120>0 180-200>1 | 3:0");
 }
 
+// A subgrid's gaps are its own gutters, centered in its parent's: 10px at 65 and 145 where the parent has 20 at 60 and
+// 140, from the subgrid's content edge, 5px in; its own rows cut them.
+TEST(Gaps, Subgrid) {
+  GapPage f("<div class=g style='" + std::string(kThree) + "'><div id=g class=g style='grid-area:1/1/2/4;grid-template-columns:subgrid;"
+            "grid-template-rows:10px 10px;gap:4px 10px;padding-left:5px'><i style='grid-column:1/3'></i></div></div>");
+  const GLAY_FragmentGaps * g = f.gaps("#g");
+  ASSERT_NE(g, nullptr);
+  EXPECT_EQ(g->count[0], 2u);
+  EXPECT_EQ(g->count[1], 1u);
+  EXPECT_EQ(f.col(0), "65+10 along 0+24 10-14>0 | 1:7 2:0");
+  EXPECT_EQ(f.col(1), "145+10 along 0+24 10-14>0 | 1:2 2:0");
+  EXPECT_EQ(f.row(0), "10+4 along 5+215 65-75>0 145-155>1 | 2:2 3:0");
+}
+
 // 300 px hold four 60 px columns; `auto-fit` collapses the two in the middle, and the three gutters round them are one.
 TEST(Gaps, GridCollapsedTracks) {
   GapPage f("<div id=g class=g style='width:300px;grid-template-columns:repeat(auto-fit,60px);grid-auto-rows:40px'>"

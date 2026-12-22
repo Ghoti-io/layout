@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-subgrid-auto-span</title>
+<meta name="spec" content="css-grid-2 #subgrid-span">
+<meta name="assert" content="a subgrid with an automatic span takes as many tracks as its line names make">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(8,30px)"><div id="a1" class="s c" style="grid-template-columns:subgrid [a] [b] [c]"><div id="a2">X</div><div id="a3">X</div></div><div id="a4" class="s c"><div id="a5">X</div></div><div id="a6" class="s c" style="grid-template-columns:subgrid repeat(3,[a] [b])"><div id="a7">X</div><div id="a8" style="grid-column:-2">X</div></div><div id="a9" class="s c" style="grid-template-columns:subgrid [a] repeat(auto-fill,[b]) [c] [d]"><div id="a10" style="grid-column:-1/1">X</div></div><div id="a11" class="s c" style="grid-column:auto/6;grid-template-columns:subgrid [a] [b] [c]"><div id="a12" style="grid-column:1/-1">X</div></div></div>

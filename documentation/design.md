@@ -114,8 +114,9 @@ margin so far, the fragmentainer, the caller's environment (viewport, scroll
 state), and the nearest scroll container above the box as an orthogonal flow's
 fallback reads it (`GLAY_Scrollport`: its scrollport's inner size in each axis
 where that is fixed, else its max size floored by its min, else indefinite; §12,
-"Writing modes"). Nothing else from outside the subtree may be read. Subgrid
-will add its parent's tracks to the space (§14).
+"Writing modes"), and, for a grid item that is a subgrid, its parent's tracks
+(`GLAY_Subgrid`; §14, "Subgrid"). Nothing else from outside the subtree may be
+read.
 
 What comes back is the fragment and its **propagated outputs** (§5): the
 out-of-flow boxes whose containing block lies outside the subtree, the floats
@@ -5432,7 +5433,7 @@ fallback alignment (`#row-align`), against both browsers.
 browsers let them move through the container's content box, against the text, so
 the corpus rules those values against both.
 
-Refused by name until what answers them is built: `subgrid`;
+Refused by name until what answers them is built:
 `align-content: baseline` on vertical items that share a column of a horizontal
 grid, or the reverse; a line number given by a calculation.
 
@@ -5460,6 +5461,48 @@ a layout fails by the limit first. Where the explicit grid
 has no tracks and every item lies before its one line, the implicit grid runs
 to that line, as the specification has it (and Firefox does); Chromium keeps
 only the tracks the items cover.
+
+**Subgrid** (CSS Grid 2, `#subgrids`; `src/flow/subgrid.h`). A grid tells each item
+that is a subgrid what it needs of the shared axes in the item's constraint space:
+the line names and areas (one shared record), and the tracks, first without sizes
+and then with them, in the root grid's own terms, so that a nest of subgrids
+shares one record of the tracks. The item answers with what its own items ask of
+those tracks (`GLAY_SubgridAsks`: a span, the contributions, the edges and
+gutter differences on the way, a baseline group), on its measure for its inline
+axis and on its fragment for its block axis. The parent sizes its tracks with
+these as further items. A layout that is only asked for that stops once its rows
+are known.
+
+* A subgrid's lines are numbered from its own first line, carry its parent's names
+  beside its own, and make no implicit tracks: an item outside is clamped into it.
+  A parent's area that lies partly in the subgrid is cut to it.
+* Its own gutter is centered in the root's as that was laid out, the space
+  `justify-content` added included; `normal` keeps the root's. The items beside a
+  wider gutter are narrower, and beside a narrower one wider.
+* Its margins, borders and padding move the edges of its outer items. It fills its
+  area whatever its sizes and its self-alignment say.
+* Its items share the baseline groups of the tracks with those of the parent and
+  of its other subgrids.
+* An axis is not subgridded where the box has no parent grid, or is absolutely
+  positioned, or has layout or paint containment (`#subgrid-listing`); the axis is
+  then sized as if its track list were `none`. Under size containment the items
+  of a subgrid still size the parent's tracks, as both pinned browsers have it.
+* CSSOM reads a subgridded axis as `subgrid` and the names its own list gives each
+  line; an axis that is not subgridded resolves to its used tracks (Firefox;
+  Chromium says `none` where there is no parent grid).
+
+In two places the text is followed against both pinned browsers. With no span of
+its own a subgrid spans as many tracks as its line names make (`#subgrid-span`);
+the browsers give it one. And a subgrid's edges size the tracks as an empty item
+over all of them and as part of the items nearest each edge
+(`#subgrid-size-contribution`, `#subgrid-edge-placeholders`); the browsers give
+them to the outer tracks by themselves, which makes a grid with empty outer tracks
+wider.
+
+A nest costs a count of layouts and measures linear in its depth: a measure of a
+subgrid of columns answers both constraints in one round. The answers of all
+subgrids of an axis are held to a share of `max_grid_cells`, past which the layout
+fails by that limit.
 
 ### Gap decorations
 
@@ -5495,6 +5538,9 @@ overlap, with no one crossing gap to name. An item's gap names the line gaps
 that touch its ends in `before` and `after`. In a reversed container the gaps
 are numbered from the side its items are placed from.
 
-Not built: subgrids (refused whole, as `grid-template: subgrid`), whose gaps are
-the parent's where the tracks are; multi-column containers; gaps cut by a
+**Subgrids.** A subgrid's gaps are its own gutters, centered in its parent's, and
+its record is made as any grid's is: from its own content edges, cut by its own
+gaps of the other axis.
+
+Not built: multi-column containers; gaps cut by a
 fragmentainer's edge; grid lanes.

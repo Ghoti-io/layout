@@ -565,8 +565,24 @@ static bool put_listed(void * user, const char * name, size_t length) {
   return gmark_css_serialize_identifier(name, length, &sink) == GMARK_CSS_OK && !w->t->oom;
 }
 
+/* The names of a subgrid's own list, a bracketed set for each line. */
+static bool put_line_name(void * user, const char * name, size_t length) {
+  TrackText * w = (TrackText *)user;
+  if (name) {
+    const GMARK_Tree_Sink sink = {put_ident, w->t};
+    put(w->t, w->open ? " " : " [");
+    w->open = true;
+    return gmark_css_serialize_identifier(name, length, &sink) == GMARK_CSS_OK && !w->t->oom;
+  }
+  put(w->t, w->open ? "]" : " []");
+  w->open = false;
+  w->at++;
+  return !w->t->oom;
+}
+
 /* A grid container's tracks (CSS Grid 2, #resolved-track-list-standalone): every one in px, the implicit ones too, and
-   the names the track list gives its lines (not those of areas, nor of implicit lines). */
+   the names the track list gives its lines (not those of areas, nor of implicit lines). A subgridded axis has
+   the names its own list gives each of its lines (#resolved-track-list-subgrid). */
 static GMARK_CSS_Status tracks_value(const GLAY_CSSOMEntry * e, const GMARK_CSS_Value * list, int axis, bool * applies,
     Text * t) {
   const GLAY_FragmentTracks * f = glay__fragment_tracks(e->fragment);
@@ -575,6 +591,18 @@ static GMARK_CSS_Status tracks_value(const GLAY_CSSOMEntry * e, const GMARK_CSS_
   GLAY_Error error;
   GLAY_Result r;
   *applies = true;
+  if (f->subgrid[axis]) {
+    uint32_t listed;
+    put(t, "subgrid");
+    memset(&error, 0, sizeof error);
+    if ((r = glay__grid_line_names(t->allocator, list, w.count + 1, put_line_name, &w, &listed, &error)) != GLAY_OK) {
+      return glay__cssom_status(r);
+    }
+    while (w.at <= w.count) {
+      put_line_name(&w, NULL, 0);
+    }
+    return GMARK_CSS_OK;
+  }
   while (w.at < f->before[axis]) {
     put_track(&w);
   }

@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-subgrid-contributions</title>
+<meta name="spec" content="css-grid-2 #subgrid-item-contribution; css-grid-2 #subgrid-edge-placeholders">
+<meta name="assert" content="a subgrid's items size its parent's tracks, its margins, borders and padding counted in">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:auto auto auto;justify-content:start"><div id="a1" class="s c" style="grid-column:1/-1;border:solid;border-width:0 4px 0 9px"><div id="a2">XX</div><div id="a3">XXX</div><div id="a4">X</div></div><div id="a5">X XX</div><div id="a6">X</div></div>
+<div id="b" class="g" style="grid-template-columns:auto auto auto;justify-content:start"><div id="b1" class="s c" style="grid-column:1/-1;padding:0 10px 0 20px"><div id="b2" style="grid-column:2">XX</div></div><div id="b3">X</div><div id="b4">X</div><div id="b5">X</div></div>
+<div id="c" class="g" style="grid-template-columns:auto auto;justify-content:start"><div id="c1" class="s c" style="grid-column:1/-1;padding:0 10px 0 20px"></div></div>
+<div id="d" class="g" style="grid-template-columns:min-content max-content;justify-content:start"><div id="d1" class="s c" style="grid-column:1/-1"><div id="d2">XX XXX</div><div id="d3">XX XXX</div></div><div id="d4">XXXX</div></div>
+<div id="e" class="g" style="grid-template-columns:1fr 2fr;width:300px"><div id="e1" class="s c" style="grid-column:1/-1"><div id="e2">XXXXXXX</div><div id="e3">XX XXX</div></div></div>
+<div id="f" class="g" style="grid-template-columns:minmax(0,1fr) fit-content(100px) auto;width:300px"><div id="f1" class="s c" style="grid-column:1/-1"><div id="f2">XXXXXXX</div><div id="f3">XX XXX XXX</div><div id="f4">X</div></div></div>
+<div id="g" class="g" style="grid-template-columns:auto auto auto;justify-content:start;column-gap:10px"><div id="g1" class="s c" style="grid-column:1/-1;column-gap:30px"><div id="g2" class="s c" style="grid-column:2/4;padding:0 7px;column-gap:20px"><div id="g3">XX</div><div id="g4">XXX</div></div><div id="g5">XX</div></div></div>
+<div id="h" class="g" style="grid-template-rows:auto auto auto;grid-template-columns:100px 60px"><div id="h1" class="s r" style="grid-row:1/4;row-gap:6px;padding:3px 0 5px"><div id="h2">X X X</div><div id="h3">X</div><div id="h4">X X X X X X</div></div><div id="h5">X<br>X</div><div id="h6">X</div><div id="h7">X</div></div>
+<div id="i" class="g" style="grid-template:auto auto/auto auto;justify-content:start"><div id="i1" class="s b" style="grid-area:1/1/3/3;margin:2px 4px 6px 8px"><div id="i2">XX X</div><div id="i3">X</div><div id="i4" style="grid-column:span 2">XXX XXX</div></div></div>
+<div id="j" class="g" style="grid-template-columns:auto auto;width:200px;grid-template-rows:auto auto auto"><div id="j1" class="s b" style="grid-area:1/1/4/3"><div id="j2">XX X XXX</div><div id="j3">XXXXX XXXX XX</div><div id="j4" class="s b" style="grid-area:2/1/4/3;padding:5px"><div id="j5">XXX</div><div id="j6">XX XX</div><div id="j7" style="grid-column:1/3">XXXXX XXXXX XXXXX</div></div></div></div>
+<div id="k" class="g" style="grid-template-rows:repeat(3,auto);height:300px;grid-template-columns:100px"><div id="k1" class="s r" style="grid-row:1/4"><div id="k2" style="height:50px">X</div><div id="k3">X</div><div id="k4">X</div></div></div>
+<div id="l" class="g" style="grid-template-columns:auto auto;justify-content:start"><div id="l1" class="s c" style="grid-column:1/-1"><div id="l2" style="width:30px;margin:0 5px">X</div><div id="l3" style="min-width:70px;overflow:hidden">XXXXXXX</div></div><div id="l4">X</div></div>
+<div id="m" class="g" style="grid-template-columns:repeat(3,auto);width:min-content"><div id="m1" class="s c" style="grid-column:1/-1"><div id="m2">XX XXX</div><div id="m3">XX XXX</div><div id="m4">X</div></div></div>
+<div id="n" class="g" style="grid-template-columns:repeat(3,auto);width:max-content"><div id="n1" class="s c" style="grid-column:1/-1"><div id="n2">XX XXX</div><div id="n3">XX XXX</div><div id="n4">X</div></div></div>
+<div id="o" class="g" style="grid-template-columns:100px 1fr;width:300px"><div id="o1" class="s " style="grid-column:2;grid-template-columns:auto auto;justify-content:start"><div id="o2" class="s c" style="grid-column:1/3"><div id="o3">XX</div><div id="o4">XXX</div></div><div id="o5">X</div><div id="o6">X</div></div></div>
+<div id="p" class="g" style="grid-template-columns:auto auto;justify-content:start"><div id="p1" class="s c" style="grid-column:1/-1;contain:size;height:20px"><div id="p2">XX</div><div id="p3">X</div></div><div id="p4">X</div><div id="p5">X</div></div>
+<div id="q" class="g" style="grid-template-columns:auto auto;justify-content:start"><div id="q1" class="s c" style="grid-column:1/-1;contain:inline-size"><div id="q2">XX</div><div id="q3">X</div></div><div id="q4">X</div><div id="q5">X</div></div>

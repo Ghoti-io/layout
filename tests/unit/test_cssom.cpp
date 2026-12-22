@@ -259,6 +259,23 @@ TEST(Cssom, AGridContainersTracksAreTheUsedOnes) {
   EXPECT_EQ(d.read("#i", "grid-template-rows"), "3px [q]");
 }
 
+// CSS Grid 2, #resolved-track-list-subgrid: a subgridded axis is `subgrid` and the names its own list gives each of its
+// lines; one with no parent grid's tracks is a standalone axis, whose used value is its tracks'.
+TEST(Cssom, SubgridTracks) {
+  Doc d("<div id=g><div id=a></div><div id=b></div><div id=c><i></i></div></div><div id=n><i></i></div>",
+      "#g{display:grid;width:300px;grid-template-columns:[p] repeat(4,30px)} #g div{display:grid;grid-column:1/-1}"
+      "#a{grid-template-columns:subgrid [a] repeat(auto-fill,[b]) [c]}"
+      "#b{grid-template-columns:subgrid [] [a \\31 k];grid-template-rows:7px}"
+      "#c{contain:layout;grid-template-columns:subgrid [a]} #n{display:grid;width:90px;grid-template-columns:subgrid [a]}",
+      false, false);
+  ASSERT_NO_FATAL_FAILURE(d.lay());
+  EXPECT_EQ(d.read("#a", "grid-template-columns"), "subgrid [a] [b] [b] [b] [c]");
+  EXPECT_EQ(d.read("#b", "grid-template-columns"), "subgrid [] [a \\31 k] [] [] []");
+  EXPECT_EQ(d.read("#b", "grid-template-rows"), "7px");
+  EXPECT_EQ(d.read("#c", "grid-template-columns"), "120px");
+  EXPECT_EQ(d.read("#n", "grid-template-columns"), "90px");
+}
+
 // A track list is as long as its tracks are many.
 TEST(Cssom, ALongTrackListIsWhole) {
   Doc d("<div id=g></div>", "#g{display:grid;grid-template-columns:repeat(1000,[name] 10px)}", false, false);

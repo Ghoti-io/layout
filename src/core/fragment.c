@@ -37,6 +37,7 @@
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/geometry.h>
 
+#include "../flow/subgrid.h"
 #include "fragment_internal.h"
 
 #include <ghoti.io/math/basic.h>
@@ -292,6 +293,7 @@ struct GLAY_Fragment {
   GLAY_FragmentMotion * motion;    /* a box with an offset path's (owned unless `base`) */
   GLAY_FragmentGaps * gaps;        /* its gaps (gaps.h), NULL none; owned unless `base` */
   GLAY_FragmentTracks * tracks;    /* a grid container's (owned unless `base`) */
+  GLAY_SubgridAsks * asks;         /* a subgrid's answer to its parent (counted unless `base`) */
   GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
   bool motion_inside;              /* a child has motion parts, or one in it has */
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
@@ -335,6 +337,7 @@ struct GLAY_FragmentBuilder {
   GLAY_FragmentMotion * motion;
   GLAY_FragmentGaps * gaps;
   GLAY_FragmentTracks * tracks;
+  GLAY_SubgridAsks * asks;
   bool judge;
   Marked * marked;
   size_t marked_count, marked_capacity;
@@ -1130,6 +1133,15 @@ void glay__fragment_builder_set_tracks(GLAY_FragmentBuilder * builder, GLAY_Frag
   builder->tracks = tracks;
 }
 
+void glay__fragment_builder_set_asks(GLAY_FragmentBuilder * builder, GLAY_SubgridAsks * asks) {
+  glay__subgrid_asks_unref(builder->asks);
+  builder->asks = asks;
+}
+
+GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment) {
+  return fragment->asks;
+}
+
 const GLAY_FragmentTracks * glay__fragment_tracks(const GLAY_Fragment * fragment) {
   return fragment ? fragment->tracks : NULL;
 }
@@ -1261,6 +1273,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   }
   builder->allocator->free_fn(builder->allocator->ctx, builder->gaps);
   builder->allocator->free_fn(builder->allocator->ctx, builder->tracks);
+  glay__subgrid_asks_unref(builder->asks);
   marked_release(builder);
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
@@ -1339,6 +1352,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->release = builder->release;
   f->motion = builder->motion;           /* and its motion parts */
   f->gaps = builder->gaps;               /* and its gaps */
+  f->asks = builder->asks;
   f->tracks = builder->tracks;           /* and its grid's tracks */
   f->base = NULL;
   f->judge = builder->judge;
@@ -1781,6 +1795,7 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       f->allocator->free_fn(f->allocator->ctx, f->motion);
       f->allocator->free_fn(f->allocator->ctx, f->gaps);
       f->allocator->free_fn(f->allocator->ctx, f->tracks);
+      glay__subgrid_asks_unref(f->asks);
     }
     glay_break_token_unref(f->break_token);
     sticky_unref(f->sticky);
@@ -1911,6 +1926,7 @@ static GLAY_Result check_key(const GLAY_Dependencies * deps, const GLAY_Constrai
 static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
   k->space = *key;
   k->space.exclusions = glay_exclusions_ref(key->exclusions);
+  k->space.subgrid = glay__subgrid_ref(key->subgrid);
   if (key->environment) {
     k->environment = *key->environment;
     k->space.environment = &k->environment;
@@ -1919,6 +1935,7 @@ static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
 
 static void key_drop(Key * k) {
   glay_exclusions_unref(k->space.exclusions);
+  glay__subgrid_unref(k->space.subgrid);
 }
 
 struct GLAY_LayoutResult {
@@ -2097,6 +2114,7 @@ struct GLAY_MeasureResult {
   bool clamped;
   GLAY_Dependencies deps;
   Key key;
+  GLAY_SubgridAsks * asks; /* what a subgrid's items ask of the parent's tracks */
 };
 
 GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Unit min_content,
@@ -2129,6 +2147,15 @@ GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Un
   return GLAY_OK;
 }
 
+void glay__measure_result_set_asks(GLAY_MeasureResult * result, GLAY_SubgridAsks * asks) {
+  glay__subgrid_asks_unref(result->asks);
+  result->asks = asks;
+}
+
+GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result) {
+  return result->asks;
+}
+
 GLAY_MeasureResult * glay_measure_result_ref(GLAY_MeasureResult * result) {
   if (result) {
     gcu_atomic_size_fetch_add(&result->refs, 1);
@@ -2141,6 +2168,7 @@ void glay_measure_result_unref(GLAY_MeasureResult * result) {
     return;
   }
   key_drop(&result->key);
+  glay__subgrid_asks_unref(result->asks);
   result->allocator->free_fn(result->allocator->ctx, result);
 }
 

@@ -594,20 +594,6 @@ TEST(Grid, BaselineCyclesOfContainersSizedByTheirContent) {
 }
 
 TEST(Grid, Refusals) {
-  const struct {
-    const char * grid;
-    const char * item;
-    const char * feature;
-  } cases[] = {
-      {"grid-template-columns:subgrid;grid-auto-rows:10px", "", "grid-template: subgrid"},
-  };
-  for (const auto & c : cases) {
-    const std::string grid = *c.item ? "grid-template-columns:10px;grid-auto-rows:10px;" : "";
-    GridPage f("<div id=g class=g style='" + grid + c.grid + "'><div id=a style='" + c.item + "'></div></div>");
-    ASSERT_EQ(f.status, GLAY_OK) << c.grid << c.item;
-    ASSERT_FALSE(f.cx.refused.features.empty()) << c.grid << c.item;
-    EXPECT_EQ(f.cx.refused.features[0], std::string(c.feature) + " (6)") << c.grid << c.item;
-  }
   // An item alone in its content baseline group has its fallback alignment.
   GridPage alone("<div class=g style='grid-template-columns:50px 50px;grid-template-rows:60px'><div style='align-content:"
                  "last baseline'><div id=a style='height:20px'></div></div><div></div></div>");
@@ -942,6 +928,290 @@ TEST(Grid, Baselines) {
   EXPECT_EQ(glay_unit_to_raw(f.baselines[f.p.el("#g")].last), px(30 + 17));
   EXPECT_EQ(glay_unit_to_raw(f.baselines[f.p.el("#h")].first), px(12));
   EXPECT_EQ(glay_unit_to_raw(f.baselines[f.p.el("#h")].last), px(30));
+}
+
+const char * const kSubgrid = ".c,.r{display:grid} .c{grid-template-columns:subgrid} .r{grid-template-rows:subgrid}";
+
+// E4: a subgrid's items size its parent's tracks through one answer a level, so nesting costs in proportion to its depth.
+TEST(Subgrid, NestingIsLinearInItsDepth) {
+  const char * both = "grid-template:subgrid/subgrid;grid-area:1/1/-1/-1", * columns = "grid-template-columns:subgrid;grid-column:1/-1",
+             * rows = "grid-template-rows:subgrid;grid-row:1/-1";
+  const struct {
+    const char * style[2];
+  } shapes[] = {{{both, both}}, {{columns, columns}}, {{rows, rows}}, {{columns, both}}, {{columns, rows}}, {{both, rows}},
+      {{"writing-mode:vertical-rl;grid-template:subgrid/subgrid;grid-area:1/1/-1/-1", "writing-mode:horizontal-tb;grid-template:subgrid/subgrid;grid-area:1/1/-1/-1"}},
+      {{"padding:1px;gap:3px;align-items:baseline;grid-template:subgrid/subgrid;grid-area:1/1/-1/-1", "gap:7px;grid-template:subgrid/subgrid;grid-area:1/1/-1/-1"}}};
+  for (size_t s = 0; s < sizeof shapes / sizeof *shapes; s++) {
+    uint64_t layouts[3], measures[3];
+    for (int k = 0; k < 3; k++) {
+      std::string body = "<div>XX X</div><div>X</div><div>XX</div>";
+      for (int i = 0; i < 6 * (k + 1); i++) {
+        body = std::string("<div style='display:grid;") + shapes[s].style[i % 2] + "'>" + body + "<div>XX X</div></div>";
+      }
+      GridPage f("<div class=g style='width:auto;grid-template:auto auto/auto auto'>" + body + "</div>");
+      ASSERT_EQ(f.status, GLAY_OK);
+      EXPECT_TRUE(f.cx.refused.features.empty());
+      layouts[k] = glay_context_stats(f.cx.c).layouts;
+      measures[k] = glay_context_stats(f.cx.c).measures;
+    }
+    printf("subgrid %zu: layouts %llu %llu %llu measures %llu %llu %llu\n", s, (unsigned long long)layouts[0],
+        (unsigned long long)layouts[1], (unsigned long long)layouts[2], (unsigned long long)measures[0],
+        (unsigned long long)measures[1], (unsigned long long)measures[2]);
+    EXPECT_EQ(layouts[2] - layouts[1], layouts[1] - layouts[0]) << s;
+    EXPECT_EQ(measures[2] - measures[1], measures[1] - measures[0]) << s;
+  }
+}
+
+// CSS Grid 2, #subgrid-indexing, #subgrid-line-name-inheritance, #subgrid-area-inheritance, #subgrid-implicit: a
+// subgrid's lines are its own, with the parent's names beside its own, areas clipped to it, and no implicit tracks.
+TEST(Subgrid, LinesNamesAndAreas) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(6,40px)'><div class=c style='grid-area:1/2/2/6'>"
+             "<div id=a style='grid-area:1/4'></div><div id=b style='grid-area:1/7'></div>"
+             "<div id=c style='grid-area:1/2/2/9'></div><div id=d style='grid-area:1/1/2/-1'></div></div></div>"
+             "<div class=g style='grid-template-columns:[x] 40px [a] 50px [b] 60px [c] 70px [d]'>"
+             "<div class=c style='grid-area:1/a/2/d;grid-template-columns:subgrid [q] repeat(auto-fill,[r]) [s]'>"
+             "<div id=e style='grid-area:1/b/2/d'></div><div id=f style='grid-area:1/r 2'></div>"
+             "<div id=h style='grid-area:1/q/2/s'></div></div></div>"
+             "<div class=g style=\"grid-template:'a a b' 20px 'd d b' 20px/40px 50px 60px\"><div class='c r' style='grid-area:1/2/3/4'>"
+             "<div id=i style='grid-area:a'></div><div id=j style='grid-area:b'></div></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  const struct {
+    const char * id;
+    int x, w;
+  } want[] = {{"#a", 160, 40}, {"#b", 160, 40}, {"#c", 80, 120}, {"#d", 40, 160}, {"#e", 90, 130}, {"#f", 150, 70},
+      {"#h", 40, 180}, {"#i", 40, 50}, {"#j", 90, 60}};
+  for (const auto & w : want) {
+    EXPECT_EQ(f.at(w.id).x, px(w.x)) << w.id;
+    EXPECT_EQ(f.at(w.id).w, px(w.w)) << w.id;
+  }
+}
+
+// #subgrid-span: with no span of its own a subgrid takes the tracks its line names make, less one, and at least one. Both
+// pinned browsers take one whatever its names; the text is followed.
+TEST(Subgrid, AutomaticSpan) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(8,30px)'>"
+             "<div id=a class=c style='grid-template-columns:subgrid [a] [b] [c]'></div><div id=b class=c></div>"
+             "<div id=c class=c style='grid-template-columns:subgrid [a] repeat(auto-fill,[b]) [c] [d]'></div>"
+             "<div id=d class=c style='grid-template-columns:subgrid repeat(2,[a] [b]);grid-column:auto/9'></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").w, px(60));
+  EXPECT_EQ(f.at("#b").w, px(30));
+  EXPECT_EQ(f.at("#c").w, px(60));
+  EXPECT_EQ(f.at("#d"), (Rect{px(150), 0, px(90), 0}));
+}
+
+// #subgrid-gaps and #subgrid-margins: a subgrid's own gutter is centered in its parent's as that was laid out, its edges
+// move what is beside them, and it fills its area whatever its sizes and alignment say.
+TEST(Subgrid, GapsAndEdges) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(4,50px);gap:10px'><div id=s class=c style='grid-column:1/-1;"
+             "column-gap:30px;margin:0 1px 0 2px;border:solid;border-width:0 3px 0 4px;padding:0 5px 0 6px;width:9px;justify-self:end'>"
+             "<div id=a></div><div id=b></div><div></div><div id=d></div></div></div>"
+             "<div class=g style='width:290px;grid-template-columns:repeat(4,50px);justify-content:space-between'>"
+             "<div class=c style='grid-column:1/-1;column-gap:20px'><div id=e></div><div id=h></div></div></div>"
+             "<div class=g style='grid-template-columns:repeat(4,50px);column-gap:10px'><div class=c style='grid-column:1/4;"
+             "column-gap:20px;padding:0 5px'><div class=c style='grid-column:1/4;padding:0 3px'><div id=i></div><div id=j></div></div></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#s"), (Rect{px(2), 0, px(227), 0}));
+  EXPECT_EQ(f.at("#a"), (Rect{px(12), 0, px(28), 0}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(70), 0, px(30), 0}));
+  EXPECT_EQ(f.at("#d"), (Rect{px(190), 0, px(31), 0}));
+  EXPECT_EQ(f.at("#e").w, px(50 + 5));
+  EXPECT_EQ(f.at("#h"), (Rect{px(80 - 5), 0, px(60), 0}));
+  EXPECT_EQ(f.at("#i"), (Rect{px(8), 0, px(37), 0}));
+  EXPECT_EQ(f.at("#j"), (Rect{px(65), 0, px(40), 0}));
+}
+
+// #subgrid-item-contribution: the tracks are sized by the items of subgrids however deep, with the edges on the way.
+TEST(Subgrid, ItemsSizeTheTracks) {
+  GridPage f("<div class=g style='grid-template-columns:auto auto auto;justify-content:start;column-gap:10px'>"
+             "<div id=s class=c style='grid-column:1/-1;column-gap:30px'><div class=c style='grid-column:2/4;padding:0 7px;column-gap:20px'>"
+             "<div id=a>XX</div><div id=b>XXX</div></div><div id=c>XX</div></div></div>"
+             "<div id=h class=g style='grid-template-rows:auto auto;grid-template-columns:100px 60px'><div class=r style='grid-row:1/3;"
+             "row-gap:6px;padding:3px 0 5px'><div id=d>X X X X X X</div><div id=e>X</div></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#s").w, px(204));
+  EXPECT_EQ(f.at("#a"), (Rect{px(77), 0, px(40), px(20)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(137), 0, px(60), px(20)}));
+  EXPECT_EQ(f.at("#c").w, px(40));
+  EXPECT_EQ(f.at("#d").h, px(40));
+  EXPECT_EQ(f.at("#e").h, px(20));
+  EXPECT_EQ(f.at("#h").h, px(3 + 40 + 6 + 20 + 5));
+}
+
+// #subgrid-size-contribution and #subgrid-edge-placeholders: a subgrid is itself an empty item of its edges over all its
+// tracks, and where the outer ones are empty its edges go to the items nearest them. Both pinned browsers give the outer
+// tracks the edges by themselves; the text is followed.
+TEST(Subgrid, EdgesBesideEmptyTracks) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(4,auto);justify-content:start'><div id=s class=c "
+             "style='grid-column:1/-1;padding:0 10px 0 20px'><div style='grid-column:2/4'>XX</div><div style='grid-column:3'>XXX</div>"
+             "</div></div><div class=g style='grid-template-columns:auto auto;justify-content:start'><div id=e class=c "
+             "style='grid-column:1/-1;padding:0 10px 0 20px'></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#s").w, px(70));
+  EXPECT_EQ(f.at("#e").w, px(30));
+}
+
+// #row-align: the items of a subgrid share the baseline groups of the rows with those of the parent and of its other
+// subgrids.
+TEST(Subgrid, SharedBaselines) {
+  GridPage f("<div class=g style='grid-template-rows:auto auto;grid-template-columns:100px 100px 100px;align-items:baseline'>"
+             "<div class=r style='grid-row:1/3;align-items:baseline'><div id=a style='font-size:40px'>X</div><div>X</div></div>"
+             "<div id=b>X</div><div id=c style='padding-top:30px'>X</div></div>"
+             "<div class=g style='grid-template-rows:auto auto;grid-template-columns:100px 100px'><div class=r style='grid-row:1/3'>"
+             "<div id=d style='align-content:baseline;padding-top:10px'><div id=e>X</div></div><div></div></div>"
+             "<div style='align-content:baseline;font-size:40px'>X</div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a").y, px(14));
+  EXPECT_EQ(f.at("#b").y, px(30));
+  EXPECT_EQ(f.at("#c").y, 0);
+  EXPECT_EQ(f.at("#e").y - f.at("#d").y, px(16));
+}
+
+// A subgrid whose own axes run the other way, or across its parent's, has the same tracks from its own sides.
+TEST(Subgrid, OtherDirections) {
+  GridPage f("<div class=g style='grid-template-columns:30px 40px 50px 60px;gap:5px'><div class=c style='grid-column:1/4;"
+             "direction:rtl;padding:0 2px 0 7px'><div id=a>X</div><div>X</div><div id=c>X</div></div></div>"
+             "<div class=g style='grid-template:auto auto/auto auto;justify-content:start'><div class='c r' style='grid-area:1/1/3/3;"
+             "writing-mode:vertical-rl'><div>XX</div><div>XXX</div><div>XXXX</div><div>X</div></div><div id=t style='grid-area:1/1'></div>"
+             "<div id=u style='grid-area:2/2'></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  EXPECT_EQ(f.at("#a").w, px(48));
+  EXPECT_EQ(f.at("#c").w, px(23));
+  EXPECT_EQ(f.at("#t").w, px(20));
+  EXPECT_EQ(f.at("#t").h, px(80));
+  EXPECT_EQ(f.at("#u").h, px(60));
+}
+
+// #subgrid-listing: with no parent grid, or made an independent formatting context, an axis has no tracks of another's.
+TEST(Subgrid, WhereItCannotBe) {
+  for (const char * style : {"contain:layout", "contain:paint", "container-type:inline-size", "position:absolute"}) {
+    GridPage f(std::string("<div class=g style='position:relative;grid-template-columns:repeat(4,40px)'><div class=c style='width:120px;"
+                           "grid-column:1/4;") + style + "'><div id=a>X</div></div></div>", kSubgrid);
+    ASSERT_EQ(f.status, GLAY_OK);
+    EXPECT_TRUE(f.cx.refused.features.empty()) << style;
+    EXPECT_EQ(f.at("#a").w, px(120)) << style;
+  }
+  for (const char * style : {"contain:size", "contain:style", "overflow:hidden"}) {
+    GridPage f(std::string("<div class=g style='grid-template-columns:repeat(4,40px)'><div class=c style='grid-column:1/4;") +
+                   style + "'><div id=a>X</div></div></div>", kSubgrid);
+    ASSERT_EQ(f.status, GLAY_OK);
+    EXPECT_EQ(f.at("#a").w, px(40)) << style;
+  }
+  GridPage f("<div class='c r'><div id=a>X</div></div><div class=g><div><div class=c><div id=b>X</div></div></div></div>", kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  EXPECT_EQ(f.at("#b").w, px(300));
+}
+
+// #abspos: an absolutely positioned box names a subgrid's lines, and its padding edges for `auto`.
+TEST(Subgrid, AbsolutelyPositionedBoxes) {
+  GridPage f("<div class=g style='grid-template-columns:repeat(4,40px);gap:6px'><div class=c style='grid-column:2/5;column-gap:10px;"
+             "position:relative;padding:3px'><div id=a style='position:absolute;inset:0;grid-column:2/3'></div>"
+             "<div id=b style='position:absolute;inset:0;grid-column:1/-1'></div>"
+             "<div id=c style='position:absolute;inset:0;grid-column:2/auto'></div><div style='height:20px'></div></div></div>",
+      kSubgrid);
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#a"), (Rect{px(94), 0, px(36), px(26)}));
+  EXPECT_EQ(f.at("#b"), (Rect{px(49), 0, px(126), px(26)}));
+  EXPECT_EQ(f.at("#c"), (Rect{px(94), 0, px(84), px(26)}));
+}
+
+// A nest over many tracks stops at the cell limit, and many subgrids each cost what their items do.
+TEST(Subgrid, HostileNests) {
+  std::string body = "<div>X</div>";
+  for (int i = 0; i < 30; i++) {
+    body = "<div class='c r' style='grid-area:1/1/-1/-1'>" + body + "</div>";
+  }
+  GridPage deep("<div class=g style='grid-template-columns:repeat(60000,1px);grid-template-rows:10px'>" + body + "</div>", kSubgrid);
+  EXPECT_EQ(deep.status, GLAY_ERR_LIMIT);
+  EXPECT_EQ(deep.field, "max_grid_cells");
+  uint64_t boxes[2];
+  for (int k = 0; k < 2; k++) {
+    std::string row;
+    for (int i = 0; i < 200 * (k + 1); i++) {
+      row += "<div class=c style='grid-column:1/-1'><div>XX</div><div>X</div><div>XXX</div></div>";
+    }
+    GridPage f("<div id=g class=g style='width:auto;grid-template-columns:auto auto auto;justify-content:start'>" + row + "</div>", kSubgrid);
+    ASSERT_EQ(f.status, GLAY_OK);
+    boxes[k] = glay_context_stats(f.cx.c).layouts + glay_context_stats(f.cx.c).measures;
+  }
+  EXPECT_LE(boxes[1], 2 * boxes[0]);
+}
+
+// Memory running out anywhere in a nest of subgrids fails the layout and leaks nothing.
+TEST(Subgrid, WithoutMemory) {
+  struct Budget {
+    long count = 0, fail_at = -1, live = 0;
+    bool take() {
+      return count++ != fail_at;
+    }
+    static void * m(void * c, size_t n) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::malloc(n ? n : 1) : nullptr;
+      b->live += q != nullptr;
+      return q;
+    }
+    static void * z(void * c, size_t n, size_t size) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::calloc(n ? n : 1, size ? size : 1) : nullptr;
+      b->live += q != nullptr;
+      return q;
+    }
+    static void * r(void * c, void * old, size_t n) {
+      Budget * b = static_cast<Budget *>(c);
+      void * q = b->take() ? std::realloc(old, n ? n : 1) : nullptr;
+      b->live += !old && q;
+      return q;
+    }
+    static void f(void * c, void * q) {
+      static_cast<Budget *>(c)->live -= q != nullptr;
+      std::free(q);
+    }
+  };
+  Page p("<div class=g style=\"grid-template:'a b' auto 'c b' auto/[x] auto auto;align-items:baseline;justify-items:baseline\">"
+         "<div class='c r' style='grid-area:1/1/3/3;gap:3px;padding:1px'><div class=c style='grid-area:a/a/c/b;grid-template-columns:subgrid [y]'>"
+         "<div style='align-self:baseline;justify-self:baseline'>X</div></div><div style='align-self:baseline'>XX</div>"
+         "<div style='writing-mode:vertical-rl'>X</div></div><div>X</div></div>",
+      "body{margin:0;font:20px/1 Ahem} .g{display:grid;width:300px}" + std::string(kSubgrid));
+  long ooms = 0;
+  bool done = false;
+  for (long k = 0; k < 100000 && !done; k++) {
+    Budget budget;
+    budget.fail_at = k;
+    GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.allocator = &a;
+    GLAY_Context * c = nullptr;
+    GLAY_Result made = glay_context_create(&o, &c, nullptr);
+    if (made == GLAY_OK) {
+      GLAY_LayoutResult * out = nullptr;
+      GLAY_Environment e = viewport();
+      GLAY_Error err{};
+      made = glay_context_layout(c, &e, &out, &err);
+      done = made == GLAY_OK && budget.count <= k;
+      glay_layout_result_unref(out);
+      glay_context_destroy(c);
+    }
+    if (made != GLAY_OK) {
+      ASSERT_EQ(made, GLAY_ERR_OOM) << "allocation " << k;
+      ooms++;
+    }
+    ASSERT_EQ(budget.live, 0) << "allocation " << k;
+  }
+  EXPECT_TRUE(done);
+  EXPECT_GT(ooms, 200);
 }
 
 int main(int argc, char ** argv) {

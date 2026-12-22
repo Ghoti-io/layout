@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-subgrid-edges</title>
+<meta name="spec" content="css-grid-2 #subgrid-size-contribution and #subgrid-edge-placeholders">
+<meta name="assert" content="a subgrid sizes the tracks as an empty item of its own edges, which where its outer tracks are empty are added to the items nearest them">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 500px; }
+.g { display: grid; margin-bottom: 4px; }
+.s { display: grid; }
+.c { grid-template-columns: subgrid; }
+.r { grid-template-rows: subgrid; }
+.b { grid-template: subgrid / subgrid; }
+</style>
+<div id="a" class="g" style="grid-template-columns:repeat(4,auto);justify-content:start"><div id="a1" class="s c" style="grid-column:1/-1;padding:0 10px 0 20px"><div id="a2" style="grid-column:2/4">XX</div><div id="a3" style="grid-column:3">XXX</div></div></div>
+<div id="b" class="g" style="grid-template-columns:auto auto;justify-content:start"><div id="b1" class="s c" style="grid-column:1/-1;padding:0 10px 0 20px"></div><div id="b2">XXX</div></div>

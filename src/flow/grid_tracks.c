@@ -535,6 +535,67 @@ GLAY_Result glay__grid_template_walk(const GLAY_Allocator * a, const GMARK_CSS_V
   return r;
 }
 
+static bool emit_block(const GLAY_Allocator * a, const GMARK_CSS_Value * block,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, GLAY_Result * r, GLAY_Error * error) {
+  Flat idents = {NULL, 0, 0};
+  *r = GLAY_OK;
+  for (size_t k = 0; *r == GLAY_OK && k < block->child_count; k++) {
+    *r = flat_add(a, &idents, &block->children[k], 0, error);
+  }
+  if (*r == GLAY_OK && (!emit_names(&idents, emit, user) || !emit(user, NULL, 0))) {
+    *r = tracks_fail(error, GLAY_ERR_OOM, "Out of memory reading a subgrid's line names", NULL);
+  }
+  a->free_fn(a->ctx, idents.at);
+  return *r == GLAY_OK;
+}
+
+GLAY_Result glay__grid_line_names(const GLAY_Allocator * a, const GMARK_CSS_Value * value, uint32_t lines,
+    bool (*emit)(void * user, const char * name, size_t length), void * user, uint32_t * listed, GLAY_Error * error) {
+  Flat top = {NULL, 0, 0};
+  GLAY_Result r = flat_add(a, &top, value, 0, error);
+  uint64_t named = 0; /* by all but the automatic repetition */
+  uint32_t at = 0;
+  for (int pass = 0; r == GLAY_OK && pass < (lines ? 2 : 1); pass++) {
+    for (size_t i = 0; r == GLAY_OK && i < top.count && (!pass || at < lines); i++) {
+      if (is_block(top.at[i])) {
+        named += !pass;
+        at += pass && emit_block(a, top.at[i], emit, user, &r, error);
+        continue;
+      }
+      if (!glay__is_function(top.at[i], "repeat")) {
+        continue; /* `subgrid` itself */
+      }
+      Flat inner = {NULL, 0, 0};
+      for (size_t k = 0; r == GLAY_OK && k < top.at[i]->child_count; k++) {
+        r = flat_add(a, &inner, &top.at[i]->children[k], 0, error);
+      }
+      if (r == GLAY_OK && inner.count > 1) {
+        const GMARK_CSS_Value * n = inner.at[0];
+        const uint64_t blocks = inner.count - 1;
+        uint64_t times = 0;
+        if (n->kind == GMARK_CSS_VAL_INTEGER || n->kind == GMARK_CSS_VAL_NUMBER) {
+          times = n->number >= 1e6 ? 1000000 : n->number > 1.0 ? (uint64_t)n->number : 1;
+          named += pass ? 0 : times * blocks;
+          named = named > UINT32_MAX / 2 ? UINT32_MAX / 2 : named;
+        }
+        else if (n->kind == GMARK_CSS_VAL_KEYWORD) {
+          times = pass && lines > named ? (lines - named) / blocks : 0;
+        }
+        else {
+          r = tracks_fail(error, GLAY_ERR_UNSUPPORTED, "A repeat() count given by a calculation", "grid");
+        }
+        for (uint64_t k = 0; r == GLAY_OK && pass && k < times * blocks && at < lines; k++) {
+          at += emit_block(a, inner.at[1 + (size_t)(k % blocks)], emit, user, &r, error);
+        }
+      }
+      a->free_fn(a->ctx, inner.at);
+    }
+  }
+  *listed = (uint32_t)named;
+  a->free_fn(a->ctx, top.at);
+  return r;
+}
+
 /* ---- grid-template-areas (7.3) ---- */
 
 typedef struct Cell {
@@ -619,16 +680,18 @@ static GLAY_Result read_areas(const GLAY_Allocator * a, const GMARK_CSS_Value * 
   extent[0] = width;
   extent[1] = height;
   if (count) {
-    size_t bytes = 0;
+    size_t bytes = 0, distinct = 0;
     qsort(cells, count, sizeof *cells, cell_cmp);
     for (size_t i = 0; i < count; i++) {
       if (!i || cell_cmp(&cells[i - 1], &cells[i]) != 0) {
         bytes += 2 * (size_t)cells[i].length + sizeof "-start" + sizeof "-end";
+        distinct++;
       }
     }
     for (int x = 0; x < 2; x++) {
       /* Each axis keeps its own names. */
-      if (!(axis[x].strings = (char *)a->calloc_fn(a->ctx, bytes, 1))) {
+      if (!(axis[x].strings = (char *)a->calloc_fn(a->ctx, bytes, 1)) ||
+          !(axis[x].areas = (GLAY_SubgridName *)a->calloc_fn(a->ctx, distinct, sizeof *axis[x].areas))) {
         r = tracks_fail(error, GLAY_ERR_OOM, "Out of memory reading a grid's areas", NULL);
         goto done;
       }
@@ -645,6 +708,8 @@ static GLAY_Result read_areas(const GLAY_Allocator * a, const GMARK_CSS_Value * 
         }
       }
       for (int x = 0; x < 2; x++) {
+        axis[x].areas[axis[x].area_count++] =
+            (GLAY_SubgridName){cells[i].name, cells[i].length, (int32_t)from[x], (int32_t)to[x]};
         for (int end = 0; end < 2; end++) {
           const char * suffix = end ? "-end" : "-start";
           const size_t n = cells[i].length, m = strlen(suffix);
@@ -654,6 +719,7 @@ static GLAY_Result read_areas(const GLAY_Allocator * a, const GMARK_CSS_Value * 
                    error)) != GLAY_OK) {
             goto done;
           }
+          axis[x].lines.names.at[axis[x].lines.names.count - 1].implicit = true;
           out[x] += n + m;
         }
       }
@@ -708,5 +774,6 @@ void glay__grid_axis_free(const GLAY_Allocator * a, GLAY_GridAxis * axis) {
   a->free_fn(a->ctx, axis->track);
   a->free_fn(a->ctx, axis->automatic);
   a->free_fn(a->ctx, axis->strings);
+  a->free_fn(a->ctx, axis->areas);
   memset(axis, 0, sizeof *axis);
 }
