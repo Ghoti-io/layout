@@ -31,7 +31,6 @@
 #include "../test_helpers.h"
 
 #include <algorithm>
-#include <chrono>
 #include <string>
 #include <vector>
 
@@ -247,31 +246,20 @@ TEST(Depth, ABlockInsideNestedInlineBoxes) {
   lay_chain("#a{display:inline;position:relative;top:1px}#b{display:block}", {"#a", "#a", "#a", "#b"}, 0);
 }
 
-/* The seconds the fastest of three layouts, with their paint lists, of a chain `depth` elements deep took, on the clock
-   of the wall: each runs in a child process, which a processor clock of this one would not count. */
-static double chain_seconds(const std::string & sheet, size_t depth) {
-  Page p("<div id=a></div>", "body{font:10px/10px Ahem}" + sheet);
-  Chain chain(p, {"#a"}, depth);
-  double best = 0;
-  for (int i = 0; i < 3; i++) {
-    Context cx(p);
-    std::chrono::steady_clock::time_point before = std::chrono::steady_clock::now();
-    lay_on(cx, chain.deepest(), 0, kStack);
-    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
-    best = i ? std::min(best, took) : took;
-  }
-  return best;
-}
-
-// What an element asks of its ancestors it asks once, not once for each element below them: eight times the depth costs
-// about eight times as much (twice that is allowed), not the sixty-four that a walk up the chain at every element would.
-// The shallow end is deep enough for such a walk to be a third of the time already.
-TEST(Depth, LayoutTimeGrowsAsTheDepthDoes) {
+// What an element asks of its ancestors it asks once, not once for each element below them: eight times the depth is eight
+// times the work, not the sixty-four times that a walk up the chain at every element would come to. On the stack there
+// is, in this process: one of its own is another process, whose work this one would not see.
+TEST(Depth, WorkGrowsAsTheDepthDoes) {
   for (const char * sheet : {"#a{display:block}", "#a{display:inline}", "#a{display:inline;position:relative;left:1px}",
            "#a{display:inline;position:sticky;left:0}",
            "#a{display:flex;flex-direction:column}", "#a{display:flex}", "#a{display:grid}"}) {
-    double shallow = chain_seconds(sheet, kDepth / 12);
-    EXPECT_LT(chain_seconds(sheet, kDepth / 12 * 8), 16 * shallow) << sheet << ": " << shallow << " s at the shallow end";
+    Work took[2];
+    for (int i = 0; i < 2; i++) {
+      Page p("<div id=a></div>", std::string("body{font:10px/10px Ahem}") + sheet);
+      Chain chain(p, {"#a"}, i ? 16000 : 2000);
+      took[i] = glay_test_work(Context(p), viewport(800, 600), true);
+    }
+    glay_test_expect_linear(took[0], took[1], 8, sheet);
   }
 }
 

@@ -34,7 +34,6 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 }
 
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -213,22 +212,6 @@ const struct {
   const char * name;
   int children, slot;
 } kNested[] = {{"mfrac", 2, 0}, {"mfrac", 2, 1}, {"msqrt", 1, 0}, {"mroot", 2, 0}, {"mroot", 2, 1}, {"mpadded", 1, 0}, {"mspace", 1, 0}};
-
-double seconds(Page & p) {
-  double best = 0;
-  for (int i = 0; i < 3; i++) {
-    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts());
-    const GLAY_Environment env = viewport(800, 600);
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    const auto before = std::chrono::steady_clock::now();
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
-    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
-    glay_layout_result_unref(res);
-    best = i ? std::min(best, took) : took;
-  }
-  return best;
-}
 
 } // namespace
 
@@ -678,16 +661,16 @@ TEST(MathSchemata, ADeepOneTakesNoStack) {
   }
 }
 
-// Eight times the depth costs about eight times as much (twice that is allowed).
-TEST(MathSchemata, LayoutTimeGrowsAsTheDepthDoes) {
+// Eight times the depth is eight times the work.
+TEST(MathSchemata, WorkGrowsAsTheDepthDoes) {
   for (const auto & k : kNested) {
-    double took[2];
+    Work took[2];
     for (int i = 0; i < 2; i++) {
       MathPage p("", kStix);
       nest(p, k.name, k.children, k.slot, i ? 320 : 40);
-      took[i] = seconds(p);
+      took[i] = glay_test_work(Context(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts()), viewport(800, 600));
     }
-    EXPECT_LT(took[1], 16 * took[0]) << k.name << k.slot << ": " << took[0] << " s at the shallow end";
+    glay_test_expect_linear(took[0], took[1], 8, k.name + std::to_string(k.slot));
   }
 }
 

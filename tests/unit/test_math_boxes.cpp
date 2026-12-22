@@ -33,7 +33,6 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
 }
 
 #include <algorithm>
-#include <chrono>
 #include <cstring>
 #include <map>
 #include <random>
@@ -137,22 +136,6 @@ void nest(Page & p, const std::vector<const char *> & names, size_t depth) {
   }
   append_text(p, append(p, n, "mi"), "X");
   p.sync();
-}
-
-double seconds(Page & p) {
-  double best = 0;
-  for (int i = 0; i < 3; i++) {
-    Context cx(p);
-    const GLAY_Environment env = viewport(800, 600);
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    const auto before = std::chrono::steady_clock::now();
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
-    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
-    glay_layout_result_unref(res);
-    best = i ? std::min(best, took) : took;
-  }
-  return best;
 }
 
 } // namespace
@@ -380,18 +363,19 @@ TEST(MathBoxes, ADeepFormulaTakesNoStack) {
   }
 }
 
-// Eight times the formula costs about eight times as much (twice that is allowed), deep or long.
-TEST(MathBoxes, LayoutTimeGrowsAsTheFormulaDoes) {
+// Eight times the formula is eight times the work, deep or long. The text of each `mtext` asks the elements around it for
+// the language it is in, one after another, which is 3 parts in 11 where 1200 elements are around it.
+TEST(MathBoxes, WorkGrowsAsTheFormulaDoes) {
   for (const std::vector<const char *> & names : {std::vector<const char *>{"mrow"}, {"mtext"}, {"mtext", "math"}}) {
-    double took[2];
+    Work took[2];
     for (int i = 0; i < 2; i++) {
       Page p("", kBody, false, true);
       nest(p, names, i ? 1200 : 150);
-      took[i] = seconds(p);
+      took[i] = glay_test_work(Context(p), viewport(800, 600));
     }
-    EXPECT_LT(took[1], 16 * took[0]) << names[0] << ": " << took[0] << " s at the shallow end";
+    glay_test_expect_linear(took[0], took[1], 8, std::string(names[0]) + (names.size() > 1 ? " and math" : ""), names.size() > 1 ? 11.2 : 0);
   }
-  double took[2];
+  Work took[2];
   for (int i = 0; i < 2; i++) {
     Page p("", kBody, false, true);
     GMARK_Tree_Node * row = append(p, append(p, p.el("body"), "math"), "mrow");
@@ -399,9 +383,9 @@ TEST(MathBoxes, LayoutTimeGrowsAsTheFormulaDoes) {
       append_text(p, append(p, row, "mi"), "X");
     }
     p.sync();
-    took[i] = seconds(p);
+    took[i] = glay_test_work(Context(p), viewport(800, 600));
   }
-  EXPECT_LT(took[1], 16 * took[0]) << took[0] << " s for the short row";
+  glay_test_expect_linear(took[0], took[1], 8, "a long row");
 }
 
 int main(int argc, char ** argv) {

@@ -308,6 +308,26 @@ struct Context {
   }
 };
 
+/**
+ * What a layout took, counted and not timed, so that it is the same however busy the machine is: the layouts and
+ * measures of boxes, and in the programs `make check-work` links to a library that counts them, the basic blocks of the
+ * library that ran (0 elsewhere). A loop is counted at every turn, whatever it does there; what another library does
+ * inside one call is not.
+ */
+struct Work {
+  uint64_t layouts = 0, measures = 0, blocks = 0;
+};
+
+/** Lays the page of a context out once, and with `paint` makes its paint list. */
+Work glay_test_work(const Context & cx, const GLAY_Environment & env, bool paint = false);
+
+/**
+ * Expects that `times` the input took no more than `times` the layouts and measures, and no more than `most` times the
+ * blocks (0: `times`, and a twentieth over). What does not grow with the input makes it less. A test that gives `most`
+ * says what grows faster.
+ */
+void glay_test_expect_linear(const Work & small, const Work & large, unsigned times, const std::string & what, double most = 0);
+
 // A box's border box in the initial containing block, physical, in 1/64 px: {x, y, width, height}.
 struct Rect {
   int32_t x, y, w, h;

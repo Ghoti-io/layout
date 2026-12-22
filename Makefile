@@ -232,7 +232,7 @@ TESTFLAGS := `PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs --cfla
 
 # coverage clears this: --coverage links the gcov runtime, whose mangle_path
 # check-symbols is right to reject in a shipping library.
-TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-arch-flags check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-math-fonts check-cldr check-math-operators
+TEST_GATES ?= check-symbols check-aliasing check-stamps check-unit-ops check-percent examples check-arch-flags check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus check-layout-runner check-sections check-seeds fuzz-replay check-sanitizer-build check-fonts check-math-fonts check-cldr check-math-operators check-work
 
 VALGRIND_FLAGS := --leak-check=full --show-leak-kinds=definite,indirect,possible --track-origins=yes --error-exitcode=1
 
@@ -451,7 +451,7 @@ check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property o
 	@python3 -I tools/ledger/check-refusals.py selftest
 	@python3 -I tools/ledger/check-refusals.py check
 
-.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-math-fonts check-cldr check-math-operators ledger
+.PHONY: clean cloc docs docs-pdf examples coverage check-symbols check-stamps check-aliasing check-unit-ops check-percent check-fp-contract check-edges check-libm check-no-x87 check-gates check-ledger check-corpus corpus-cases check-layout-runner wpt-layout-score check-sections check-fonts check-math-fonts check-cldr check-math-operators check-work ledger
 .PHONY: libver-gen
 .PHONY: all install test test-quiet test-asan test-tsan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
@@ -592,9 +592,6 @@ endif
 TEST_SHARDS_testDepth := 0 1 2 3 4 5
 TEST_SHARDS_testIncremental := 0 1 2 3
 TEST_SHARDS_testOom := 0 1 2
-# The test that compares wall-clock times is left out of those runs and runs by itself when they are done.
-TIMED_TEST := Depth.LayoutTimeGrowsAsTheDepthDoes
-TIMED_TEST_PROGRAM := $(APP_DIR)/testDepth$(EXE_EXTENSION)
 
 shards_of = $(or $(TEST_SHARDS_$1),0)
 
@@ -603,7 +600,7 @@ define test-run-rule
 TEST_RUNS += run~$1~$2
 run~$1~$2: $(APP_DIR)/$1$(EXE_EXTENSION) | check-fonts
 	@out=$$$$(GTEST_TOTAL_SHARDS=$(words $(call shards_of,$1)) GTEST_SHARD_INDEX=$2 LD_LIBRARY_PATH="$$(TEST_LD_PATH)" \
-		$$< --gtest_brief=1 $(if $(filter testDepth,$1),--gtest_filter=-$(TIMED_TEST)) 2>&1); rc=$$$$?; \
+		$$< --gtest_brief=1 2>&1); rc=$$$$?; \
 	printf '\n### Running %s (part %s of %s) ###\n\n%s\n' $1 $$$$(($2 + 1)) $(words $(call shards_of,$1)) "$$$$out"; exit $$$$rc
 endef
 
@@ -612,10 +609,6 @@ $(foreach t,$(TEST_NAMES),$(foreach i,$(call shards_of,$t),$(eval $(call test-ru
 .PHONY: $(TEST_RUNS)
 
 test: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) $(TEST_GATES) $(TEST_RUNS) ## Build and run the tests (make -j runs in parallel)
-	@printf '\n### Running %s alone ###\n\n' '$(TIMED_TEST)'
-	@out=$$(LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(TIMED_TEST_PROGRAM) --gtest_brief=1 --gtest_filter=$(TIMED_TEST) 2>&1); rc=$$?; \
-	printf '%s\n' "$$out"; [ $$rc -eq 0 ] || exit $$rc; \
-	case "$$out" in *'1 test from 1 test suite ran'*) ;; *) echo "test: $(TIMED_TEST) did not run: is it renamed?" >&2; exit 1 ;; esac
 
 test-quiet: $(APP_DIR)/$(TARGET) $(TEST_EXECUTABLES) check-fonts ## Run tests, one line per suite
 	@total_tests=0; total_passed=0; total_failed=0; total_time=0; failed_suites=""; any_failed=0; \
@@ -700,6 +693,57 @@ ifeq ($(OS_NAME), Linux)
 else
 	@printf 'Valgrind is only available on Linux\n' >&2; exit 1
 endif
+
+####################################################################
+# Counted work: the library with a count of its basic blocks, in a tree of its own
+####################################################################
+
+# A pass that is quadratic in the depth of a page is to fail a test on any machine, and no test may ask a clock, which
+# answers for whatever else runs. So the programs that compare the work of a page with that of one some times its size
+# are linked once more, to a library that calls __sanitizer_cov_trace_pc (tests/test_helpers.cpp) at every basic block,
+# and the tests in WORK_FILTER run there. In the ordinary programs the same tests count layouts and measures.
+WORK_FLAGS := -fsanitize-coverage=trace-pc
+WORK_TESTS := testDepth testMath_boxes testMath_operators testMath_schemata testMath_script_boxes
+WORK_FILTER := *.WorkGrows*:MathOperators.AnOperatorIsStretchedTwiceAtMost:MathScriptBoxes.ABoxIsLaidOutTwiceAtMostAtAnyDepth
+WORK_BUILD_DIR := ./build/$(BUILD)-work
+WORK_OBJ_DIR := $(WORK_BUILD_DIR)/objects
+WORK_FLAGS_STAMP := $(WORK_OBJ_DIR)/.flags
+WORK_APP_DIR := $(WORK_BUILD_DIR)/apps
+WORK_LIBOBJECTS := $(patsubst src/%.c,$(WORK_OBJ_DIR)/%.o,$(SOURCES))
+-include $(WORK_LIBOBJECTS:.o=.d)
+WORK_ARCHIVE := $(WORK_APP_DIR)/$(STATIC_TARGET)
+WORK_SELF_LIBRARY := -Wl,--whole-archive $(WORK_ARCHIVE) -Wl,--no-whole-archive $(DEP_LIBS)
+WORK_EXECUTABLES := $(addprefix $(WORK_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(WORK_TESTS)))
+
+$(WORK_OBJ_DIR)/%.o: src/%.c $(WORK_FLAGS_STAMP) | $(LIBVER_GEN)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_CFLAGS) $(WORK_FLAGS) $(INCLUDE) -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+
+$(WORK_ARCHIVE): $(WORK_LIBOBJECTS)
+	@mkdir -p $(@D)
+	@rm -f $@
+	ar rcs $@ $^
+
+define work-executable-rule
+$(WORK_APP_DIR)/$2$(EXE_EXTENSION): $(OBJ_DIR)/tests/$(basename $(notdir $1)).o $(TEST_HELPER_OBJ) $(WORK_ARCHIVE)
+	@mkdir -p $$(@D)
+	$(CXX) $(CXXFLAGS) -o $$@ $(OBJ_DIR)/tests/$(basename $(notdir $1)).o $(TEST_HELPER_OBJ) $(LDFLAGS) $(TEST_LDFLAGS) $(WORK_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
+endef
+
+$(foreach pair,$(TEST_PAIRS),$(if $(filter $(WORK_TESTS),$(word 2,$(subst |, ,$(pair)))),\
+	$(eval $(call work-executable-rule,$(word 1,$(subst |, ,$(pair))),$(word 2,$(subst |, ,$(pair)))))))
+
+check-work: $(WORK_EXECUTABLES) check-fonts ## Fail if the work of a page grows faster than the page
+	@for t in $(WORK_EXECUTABLES); do \
+		out=$$(GLAY_TEST_WORK=1 LD_LIBRARY_PATH="$(TEST_LD_PATH)" $$t --gtest_brief=1 --gtest_filter='$(WORK_FILTER)' 2>&1); rc=$$?; \
+		printf '%s\n' "$$out"; [ $$rc -eq 0 ] || exit $$rc; \
+		case "$$out" in *'1 test from 1 test suite ran'*) ;; *) echo "check-work: $$t has not one test of work: is it renamed?" >&2; exit 1 ;; esac; \
+	done
+
+$(WORK_FLAGS_STAMP): force-flags
+	@mkdir -p $(@D)
+	@printf '%s\n' '$(CC) $(CXX) $(LIB_CFLAGS) $(WORK_FLAGS) $(CXXFLAGS) $(LDFLAGS) $(INCLUDE) $(WORK_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS) $(TEST_LDFLAGS)' > $@.new
+	@cmp -s $@.new $@ 2>/dev/null && rm -f $@.new || mv -f $@.new $@
 
 ####################################################################
 # ASan + UBSan, in their own tree

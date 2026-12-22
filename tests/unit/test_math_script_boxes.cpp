@@ -34,7 +34,6 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 
 #include <ghoti.io/layout/math.h>
 
-#include <chrono>
 #include <cstring>
 #include <map>
 #include <random>
@@ -133,31 +132,6 @@ GMARK_Tree_Node * append(Page & p, GMARK_Tree_Node * parent, const char * name, 
     EXPECT_EQ(gmark_tree_append_child(n, t), GMARK_TREE_OK);
   }
   return n;
-}
-
-// The layouts and measures of a page, and how long it took.
-struct Cost {
-  uint64_t layouts = 0, measures = 0;
-  double seconds = 0;
-};
-
-Cost cost(Page & p) {
-  Cost out;
-  for (int i = 0; i < 3; i++) {
-    Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
-    const GLAY_Environment env = viewport(800, 600);
-    GLAY_LayoutResult * res = nullptr;
-    GLAY_Error e{};
-    const auto before = std::chrono::steady_clock::now();
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
-    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
-    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
-    out.layouts = glay_context_stats(cx.c).layouts;
-    out.measures = glay_context_stats(cx.c).measures;
-    out.seconds = i ? std::min(out.seconds, took) : took;
-    glay_layout_result_unref(res);
-  }
-  return out;
 }
 
 // Every fragment: its box's id, its size, where its children stand, and the glyphs drawn in it.
@@ -557,13 +531,15 @@ TEST(MathScriptBoxes, AnEditedFormulaIsLaidOutAsFromScratch) {
   EXPECT_GT(hits, 10u);
 }
 
-// However deep scripts and limits are nested, a box is laid out at most twice, and a formula of twice the depth takes about
-// twice the time.
+// However deep scripts and limits are nested, a box is laid out at most twice, and a formula of twice the depth takes
+// twice the work, and what its texts ask of all that is around them.
 TEST(MathScriptBoxes, ABoxIsLaidOutTwiceAtMostAtAnyDepth) {
   enum { BRACES, BASES, TALL, SCRIPTS, MIXED, MULTI, SHAPES };
   const char * const brace = "\xE2\x8F\x9E";
+  // Each text asks the elements around it for its language, and the boxes for their decorations: 400 to 800 of them here.
+  const double kMost[SHAPES] = {2.32, 2.64, 2.63, 0, 2.43, 2.75};
   for (int shape = 0; shape < SHAPES; shape++) {
-    Cost took[2];
+    Work took[2];
     for (int i = 0; i < 2; i++) {
       const int n = (i ? 2 : 1) * 200;
       uint64_t boxes = 0;
@@ -598,13 +574,14 @@ TEST(MathScriptBoxes, ABoxIsLaidOutTwiceAtMostAtAnyDepth) {
         append(p, row, "mn", "X"); // what the whole is stretched to
       }
       p.sync();
-      took[i] = cost(p);
+      Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+      took[i] = glay_test_work(cx, viewport(800, 600));
+      EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
       EXPECT_GE(took[i].layouts, boxes) << shape << " of " << n; // (the population: none is left out)
       EXPECT_LE(took[i].layouts, 2 * boxes + 10) << shape << " of " << n;
       EXPECT_LE(took[i].measures, 2 * boxes + 10) << shape << " of " << n;
     }
-    EXPECT_LE(took[1].layouts, 2 * took[0].layouts + 10) << shape;
-    EXPECT_LT(took[1].seconds, 4 * took[0].seconds) << shape << ": " << took[0].seconds << " s for the half";
+    glay_test_expect_linear(took[0], took[1], 2, "shape " + std::to_string(shape), kMost[shape]);
   }
 }
 
