@@ -459,13 +459,14 @@ static GMARK_CSS_Status line_height_value(const GLAY_CSSOMSnapshot * s, const GM
   return GMARK_CSS_OK;
 }
 
-/* A sticky box's inset is its own where it is not `auto`, a percentage of its scrollport (CSS Position 3, 3.1). */
+/* A sticky box's inset is its own where it is not `auto`, a percentage of its scrollport (CSS Position 3, 3.1) less the
+   padding there, as both pinned browsers have it (sticky_port(), fragment.c). */
 static GMARK_CSS_Status sticky_inset(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOMEntry * e, int side, double * px,
     bool * applies) {
   const GLAY_CSSOMScroller * sc;
   const GLAY_FragmentScroll * scroll;
   GLAY_LogicalSize port;
-  GLAY_Unit basis, v;
+  GLAY_Unit basis, v, padding[4];
   GLAY_Error error;
   bool set = false, clamped = false, vertical = side == GMARK_CSS_SIDE_TOP || side == GMARK_CSS_SIDE_BOTTOM;
   GLAY_Result r;
@@ -476,6 +477,11 @@ static GMARK_CSS_Status sticky_inset(const GLAY_CSSOMSnapshot * s, const GLAY_CS
   scroll = glay_fragment_scroll(sc->fragment);
   port = scroll->scrollport.size;
   basis = vertical == glay_flow_inline_is_horizontal(glay_fragment_flow(sc->fragment)) ? port.block_size : port.inline_size;
+  if (glay__fragment_padding(sc->fragment, padding)) {
+    basis = glay_unit_sub(basis, glay_unit_add(padding[vertical ? GMARK_CSS_SIDE_TOP : GMARK_CSS_SIDE_LEFT],
+        padding[vertical ? GMARK_CSS_SIDE_BOTTOM : GMARK_CSS_SIDE_RIGHT], &clamped), &clamped);
+    basis = glay_unit_max_of(basis, glay_unit_zero());
+  }
   memset(&error, 0, sizeof error);
   if ((r = glay__inset(e->style, s->props.inset[side], &basis, &set, &v, &clamped, &error)) != GLAY_OK) {
     return glay__cssom_status(r);

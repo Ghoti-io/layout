@@ -4969,13 +4969,17 @@ container's fragment (the initial containing block's for the viewport) at given
 scroll offsets, how far each sticky box below it is moved. A scroll is then a
 query, with no layout. Each axis is resolved by the nearest scroll container
 with a scrollport in that axis, against that scrollport inset by the box's insets
-(the sticky view rectangle: "the scrollport" is the scroll container's padding
-box, so its padding takes nothing from it, which both pinned browsers do
-otherwise). The box is moved only inward and its margin box never leaves its
-containing block; where that is the scroll container itself, it is all that
-scrolls in it, less the padding. A sticky box inside another is resolved after
-it, and its containing block moves with the outer one only if it is inside it: a
-sticky row in a sticky row group stays in the grid, which the group does not move. A sticky inline box is one box however many lines it is on: it is
+(the sticky view rectangle). The text's scrollport is the scroll container's
+padding box; both pinned browsers take the insets, and their percentages, from
+inside its padding, and so does layout (csswg-drafts 3352 and 7891, open;
+web-platform-tests ask for it): the scrollport here is less the container's
+padding, whichever its display and writing mode, while `scroll-padding` changes
+nothing and the viewport's has none. The box is moved only inward and its margin
+box never leaves its containing block; where that is the scroll container
+itself, it is all that scrolls in it, less the padding. A sticky box inside another is
+resolved after it, and its containing block moves with the outer one only if it
+is inside it: a sticky row in a sticky row group stays in the grid, which the
+group does not move. A sticky inline box is one box however many lines it is on: it is
 constrained where all its fragments are and they move as one, carrying what it
 holds, the absolutely positioned boxes it is the containing block of among
 them. One that a block breaks is still one box: its pieces and the block move
@@ -5244,7 +5248,7 @@ so that markup serializes it as it does any other value.
 | padding | percentages resolved | the same |
 | insets of an absolutely or fixed positioned box | the specified value where it is not `auto`; for `auto` the distance from the containing block's edge to the margin box under `justify-self` and `align-self` `normal`, and the inset-modified containing block's edge under an alignment; 0 under `position-area` and `anchor-center` | a static box |
 | insets of a relatively positioned box | how far it moved: the opposite side's value negated for `auto` | |
-| insets of a sticky box | the specified value, a percentage of the scrollport | `auto` |
+| insets of a sticky box | the specified value, a percentage of the scrollport less the container's padding | `auto` |
 | `transform` | `matrix()` or `matrix3d()` of the reference box, `transform-box` applied; percentages of nothing where there is no box; on an inline box too | `none` |
 | `transform-origin`, `perspective-origin` | the offsets from the reference box's corner | anything but a block-level or atomic box |
 | `line-height` | a number times the font size, with a box or without | any other computed value |

@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>sticky-scroller-padding</title>
+<meta name="spec" content="css-position-3 #stickypos-insets">
+<meta name="assert" content="The insets of a sticky box are from the edges of its scroll container's scrollport less the container's padding, and percentages of that, in each writing mode and layout mode of the container, as both pinned browsers have it.">
+<meta name="scroll" content="s1 0 200">
+<meta name="scroll" content="s2 0 200">
+<meta name="scroll" content="s3 0 0">
+<meta name="scroll" content="s4 0 0">
+<meta name="scroll" content="s5 200 0">
+<meta name="scroll" content="s6 0 0">
+<meta name="scroll" content="s7 0 0">
+<meta name="scroll" content="s8 0 200">
+<meta name="scroll" content="s9 -200 0">
+<meta name="scroll" content="s10 -200 0">
+<meta name="scroll" content="s11 0 200">
+<meta name="scroll" content="s12 0 200">
+<meta name="scroll" content="s13 0 200">
+<meta name="scroll" content="s14 0 200">
+<meta name="scroll" content="s15 0 200">
+<meta name="scroll" content="s16 0 200">
+<meta name="scroll" content="s17 0 200">
+<meta name="scroll" content="s18 0 200">
+<meta name="resolved" content="t2 top bottom">
+<meta name="resolved" content="t4 bottom">
+<meta name="resolved" content="t7 right">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.s{overflow:hidden;width:100px;height:100px;padding:5px 7px 11px 13px;margin-bottom:4px} .w{width:400px;height:400px;flex:none} .g{height:150px;width:150px;float:none} .t{position:sticky;width:20px;height:10px;margin-left:30px}
+</style>
+<div class=s id=s1 style=""><div class=w><div class=g></div><div class=t id=t1 style="top:0"></div></div></div>
+<div class=s id=s2 style=""><div class=w><div class=g></div><div class=t id=t2 style="top:10%"></div></div></div>
+<div class=s id=s3 style=""><div class=w><div class=g></div><div class=t id=t3 style="bottom:0"></div></div></div>
+<div class=s id=s4 style=""><div class=w><div class=g></div><div class=t id=t4 style="bottom:10%"></div></div></div>
+<div class=s id=s5 style=""><div class=w><div class=g></div><div class=t id=t5 style="left:0"></div></div></div>
+<div class=s id=s6 style=""><div class=w><div class=g></div><div class=t id=t6 style="right:0"></div></div></div>
+<div class=s id=s7 style=""><div class=w><div class=g></div><div class=t id=t7 style="right:10%"></div></div></div>
+<div class=s id=s8 style="writing-mode:vertical-rl"><div class=w><div class=g></div><div class=t id=t8 style="top:0"></div></div></div>
+<div class=s id=s9 style="writing-mode:vertical-rl"><div class=w><div class=g></div><div class=t id=t9 style="right:0"></div></div></div>
+<div class=s id=s10 style="direction:rtl"><div class=w><div class=g></div><div class=t id=t10 style="right:0"></div></div></div>
+<div class=s id=s11 style="display:flex"><div class=w><div class=g></div><div class=t id=t11 style="top:0"></div></div></div>
+<div class=s id=s12 style="display:grid"><div class=w><div class=g></div><div class=t id=t12 style="top:0"></div></div></div>
+<div class=s id=s13 style="scroll-padding:13px"><div class=w><div class=g></div><div class=t id=t13 style="top:0"></div></div></div>
+<div class=s id=s14 style="border:3px solid"><div class=w><div class=g></div><div class=t id=t14 style="top:0"></div></div></div>
+<div class=s id=s15 style="padding:60px 0"><div class=w><div class=g></div><div class=t id=t15 style="top:0;bottom:0"></div></div></div>
+<div class=s id=s16 style="padding:-0px;padding-top:80px;padding-bottom:70px"><div class=w><div class=g></div><div class=t id=t16 style="top:5px"></div></div></div>
+<div class=s id=s17 style="overflow:scroll"><div class=w><div class=g></div><div class=t id=t17 style="top:0;bottom:0"></div></div></div>
+<div class=s id=s18 style="display:inline-block"><div class=w><div class=g></div><div class=t id=t18 style="top:0"></div></div></div>

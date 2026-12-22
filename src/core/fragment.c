@@ -2636,6 +2636,24 @@ static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, b
   return true;
 }
 
+/* The area of a scroll container's fragment that the insets of its sticky boxes are taken from, and are percentages of:
+   its scrollport less its padding, as both pinned browsers have it (design.md, "Positioning"). False where it does not fit. */
+static bool sticky_port(const GLAY_Fragment * f, Area * port, bool * clamped) {
+  const GLAY_Unit * p = f->padding;
+  if (!area_of(&f->flow, f->size, &f->scroll.scrollport, port)) {
+    return false;
+  }
+  if (f->has_padding) {
+    port->x = glay_unit_add(port->x, p[GMARK_CSS_SIDE_LEFT], clamped);
+    port->y = glay_unit_add(port->y, p[GMARK_CSS_SIDE_TOP], clamped);
+    port->width = glay_unit_max_of(glay_unit_zero(), glay_unit_sub(port->width,
+        glay_unit_add(p[GMARK_CSS_SIDE_LEFT], p[GMARK_CSS_SIDE_RIGHT], clamped), clamped));
+    port->height = glay_unit_max_of(glay_unit_zero(), glay_unit_sub(port->height,
+        glay_unit_add(p[GMARK_CSS_SIDE_TOP], p[GMARK_CSS_SIDE_BOTTOM], clamped), clamped));
+  }
+  return true;
+}
+
 static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * f, GLAY_Result * r, GLAY_Error * error) {
   const GLAY_Allocator * a = builder->allocator;
   size_t count = builder->marked_count, kept = 0, * at, * map, longest = 0;
@@ -2802,8 +2820,8 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
   if (f->has_scroll && f->scroll.scroll_container) {
     bool horizontal = gmark_css_flow_axis(&f->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
     uint8_t takes = 0;
-    Area port;
-    if (!area_of(&f->flow, f->size, &f->scroll.scrollport, &port)) {
+    Area port, view;
+    if (!area_of(&f->flow, f->size, &f->scroll.scrollport, &port) || !sticky_port(f, &view, &clamped)) {
       return true;
     }
     if (f->scroll.inline_axis != GLAY_OVERFLOW_CLIP) {
@@ -2851,7 +2869,7 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
         e->containing = port;
       }
       if (e->claimed && e->mark &&
-          (*r = e->mark->m.insets(e->mark->m.data, port.width, port.height, e->set, e->inset, &clamped, error)) !=
+          (*r = e->mark->m.insets(e->mark->m.data, view.width, view.height, e->set, e->inset, &clamped, error)) !=
               GLAY_OK) {
         return false;
       }
@@ -2991,7 +3009,7 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
   *count = 0;
   l = fragment->sticky;
   if (!l || !fragment->has_scroll || !fragment->scroll.scroll_container ||
-      !area_of(&fragment->flow, fragment->size, &fragment->scroll.scrollport, &at.port)) {
+      !sticky_port(fragment, &at.port, &clamped)) {
     return GLAY_OK;
   }
   if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
@@ -3108,7 +3126,7 @@ GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GL
   *ramp_count = 0;
   memset(&at, 0, sizeof at);
   if (!l || !scroller->has_scroll || !scroller->scroll.scroll_container ||
-      !area_of(&scroller->flow, scroller->size, &scroller->scroll.scrollport, &at.port)) {
+      !sticky_port(scroller, &at.port, &at.clamped)) {
     return GLAY_OK;
   }
   on = (bool *)a->calloc_fn(a->ctx, l->count, 2 * sizeof *on);

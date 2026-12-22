@@ -104,7 +104,7 @@ typedef struct GLAY_StickyMark {
   bool end_bottom;        /* and in the vertical axis the bottom (else the top) */
   const void * data;      /* what `insets` reads, owned by the mark; `release` frees it */
   void (*release)(const void * data);
-  /* The insets as used against a scrollport of that size: `set` false for an `auto` one. */
+  /* The insets as used against a scrollport of that size, less the scroll container's padding: `set` false for an `auto` one. */
   GLAY_Result (*insets)(const void * data, GLAY_Unit width, GLAY_Unit height, bool set[4], GLAY_Unit inset[4],
       bool * clamped, GLAY_Error * error);
 } GLAY_StickyMark;
