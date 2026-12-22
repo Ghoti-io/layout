@@ -431,6 +431,12 @@ static const GLAY_Size * imposed_block(const GridLocal * l, const GLAY_Constrain
   return l->orthogonal ? &space->fixed_inline : &space->fixed_block;
 }
 
+/* Whether the table is a flex or grid item, whose container says its block size (GLAY_FlexBlock). */
+static bool is_item(const GLAY_Box * box) {
+  const GLAY_Box * wrapper = glay_box_parent(box);
+  return glay__box_flex_container(glay_box_parent(wrapper)) && glay__box_out_of_flow(wrapper) == GLAY_IN_FLOW;
+}
+
 /* Whether the table's `height` lets percentages of its cells' heights be resolved: "a length or percentage", whatever that
    percentage is of. */
 static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const GLAY_ConstraintSpace * space, const GLAY_Box * box,
@@ -440,7 +446,7 @@ static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const
   if (!glay_box_anonymous(box) && (r = glay__box_read_size(box, glay__block_style_of(box),
                                        glay__axis_property(props, &l->columns.flow, false, 0), &sv, error)) == GLAY_OK) {
     l->sized = sv.kind == GLAY_SV_LENGTH || glay__size_is_stretch(sv.kind) ||
-        (sv.kind == GLAY_SV_AUTO && imposed_block(l, space)->kind == GLAY_SIZE_DEFINITE);
+        (imposed_block(l, space)->kind == GLAY_SIZE_DEFINITE && (sv.kind == GLAY_SV_AUTO || is_item(box)));
   }
   return r;
 }
@@ -584,6 +590,17 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   *out = natural;
   if (glay_box_anonymous(box)) {
     return GLAY_OK;
+  }
+  if (is_item(box) && space->flex_block != GLAY_FLEX_BLOCK_STRETCH) {
+    if (space->flex_block == GLAY_FLEX_BLOCK_CONTENT) {
+      return GLAY_OK; /* (its content's: its own sizes are left aside) */
+    }
+    if (imposed->kind == GLAY_SIZE_DEFINITE) {
+      /* Its container has held it to its limits already (CSS Flexbox 1, 9.8). */
+      *out = glay_unit_max_of(glay_unit_sub(imposed->value, edges, &l->clamped), natural);
+      l->specified = (GLAY_Size){space->flex_block == GLAY_FLEX_BLOCK_NONE ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE, *out};
+      return GLAY_OK;
+    }
   }
   bb = glay__border_box(props, style);
   for (int i = 0; i < 3; i++) {
@@ -1380,6 +1397,9 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_BLOCK, space->percent_block.value);
     glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+    if (is_item(glay_step_box(step))) {
+      glay_deps_exact(&deps, GLAY_FIELD_FLEX_BLOCK, glay_unit_zero());
+    }
     if (l->reads_available) {
       glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
       glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,

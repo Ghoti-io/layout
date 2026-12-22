@@ -82,15 +82,21 @@ bool glay__scroll_overflow(const GLAY_FlowProps * props, const GMARK_CSS_Compute
 GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_FlexInput * in, bool * waiting,
     GLAY_Error * error);
 
+/** What an item that is a table has between its wrapper's edges and its content's, beside its padding and border. */
+typedef struct GLAY_FlexTable {
+  GLAY_TableEdges edges; ///< Its borders in the collapsed model.
+  GLAY_Unit captions;    ///< How high its captions are, where that is known.
+} GLAY_FlexTable;
+
 /**
  * A row item's min-content and max-content contributions to its container's intrinsic main size (CSS Flexbox 1, 9.9.1):
  * `outer`, its contributions as a block-level box (margins included, `auto` margins and cyclic percentages as zero), capped
  * by its flex base size where it cannot grow, floored by it where it cannot shrink, and held to its min and max main size,
  * the automatic minimum among them. `sizes` are the item's own min-content and max-content sizes, border box. `in` is
- * the container's, with `inline_indefinite` set.
+ * the container's, with `inline_indefinite` set. `table`: what counts as border and padding of an item that is a table, NULL for another.
  */
 GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * item, const GLAY_Intrinsic * outer,
-    const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, GLAY_Error * error);
+    const GLAY_Intrinsic * sizes, const GLAY_FlexTable * table, GLAY_Intrinsic * out, GLAY_Error * error);
 
 /** The sum of the lines' cross sizes and the gaps between them, once the run is done (or stopped by `sizes_only`). */
 GLAY_Unit glay__flex_lines_total(const GLAY_Flex * state);

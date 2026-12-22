@@ -6491,7 +6491,13 @@ its `auto` width is what is left there, never less than its cells need
 (`glay__block_ask_child()`). A table with collapsed columns has its place found for its width
 before the collapse and is then set against the edge it is aligned to by the width it has.
 
-**Refused by name:** a table that is a flex or grid item, one in quirks mode, and the scroll buttons or marker group of
+A flex item that is a table is its wrapper, whose captions and borders count as the item's
+border and padding do (css-flexbox-1, 4), so a `height`, `min-height`, `flex-basis` or
+`aspect-ratio` is the grid's. It is never narrower than its cells need, whatever its basis
+or minimum says. Collapsed rows make it lower than its container stretched it to, where that
+is the cross axis; the main size it was flexed to stays (`cross_block()` in block.c).
+
+**Refused by name:** a table that is a grid item, one in quirks mode, and the scroll buttons or marker group of
 a root element that is a table (7.T6). The page is laid out all the same, with the table
 where it can be.
 

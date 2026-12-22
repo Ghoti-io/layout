@@ -127,7 +127,8 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
            {"<table><tbody style='visibility:collapse'><tr><td>x</table>", ""},
            {"<table style='position:absolute'><tr><td>x</table>", ""},
            {"<table style='position:fixed'><tr><td>x</table>", ""},
-           {"<div style='display:flex'><table><tr><td>x</table></div>", "layout of a table that is not a block in flow"},
+           {"<div style='display:flex'><table><tr><td>x</table></div>", ""},
+           {"<div style='display:inline-flex'><table><tr><td>x</table></div>", ""},
            {"<div style='display:grid'><table><tr><td>x</table></div>", "layout of a table that is not a block in flow"}}) {
     Page page(body, kSheet);
     Laid laid(page);

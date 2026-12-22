@@ -509,6 +509,9 @@ typedef struct GLAY_TableIntrinsic {
     an anonymous one, which has its parent's style, has no width, margin, padding or border. */
 bool glay__table_wrapper(const GLAY_Box * box);
 
+/** How much higher than its grid the wrapper is, in its own flow: its captions with their margins. */
+GLAY_Unit glay__table_captions_size(const GLAY_Fragment * wrapper, bool * clamped);
+
 /** Its margins, as glay__read_margins() reads them. */
 GLAY_Result glay__table_margins(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit basis,
     GLAY_Margin * is, GLAY_Margin * ie, GLAY_Margin * bs, GLAY_Margin * be, bool * clamped, GLAY_Error * error);

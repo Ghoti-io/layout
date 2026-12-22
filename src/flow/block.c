@@ -493,6 +493,15 @@ static bool wrapping_row(const GLAY_BlockModeData * data, const GMARK_CSS_Comput
   return wrap && !glay__is_keyword(wrap, "nowrap") && !column && !glay__legacy_box(data->props, style);
 }
 
+/* Whether the block axis of `box`, a flex or grid item, lies along its flex container's cross axis. */
+static bool cross_block(const GLAY_BlockModeData * data, const GLAY_Box * box, const BlockLocal * l) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(glay_box_parent(box));
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  bool column, reverse;
+  glay__flex_direction(data->props, style, &column, &reverse);
+  return column == (gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(&l->flow, true));
+}
+
 /* Whether the containing block of `box` is an html or body element that fills the viewport (Quirks Mode Standard §3.6, §3.7):
    its height is offered as room, which `stretch` reads, and stays `auto` to a percentage (CSS 2 §10.5). */
 static GLAY_Result in_filled(const GLAY_Box * box, bool * out, GLAY_Error * error) {
@@ -869,10 +878,12 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     memset(l->content_calc, 0, sizeof l->content_calc);
     l->min_block_content = l->max_block_content = false;
   }
-  if (l->flex_item && (!measuring || space->flex_block == GLAY_FLEX_BLOCK_NONE) && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
+  if (l->flex_item && !(data->wrapper && cross_block(data, box, l)) && (!measuring || space->flex_block == GLAY_FLEX_BLOCK_NONE) && space->flex_block != GLAY_FLEX_BLOCK_CONTENT &&
       imposed->kind == GLAY_SIZE_DEFINITE) {
     /* A block size its flex container imposes: already held to the min and max, and definite (CSS Flexbox 1, 9.8). A
-       measure has one for a row item about to be stretched, and its content's percentages resolve against it. */
+       measure has one for a row item about to be stretched, and its content's percentages resolve against it. (A table's wrapper is as
+       high as its captions and its grid, which fills what they leave, and lower where rows collapse; its main size
+       is what it was flexed to all the same: Chromium.) */
     v = glay_unit_max_of(glay_unit_sub(imposed->value, pb_block, &l->clamped), glay_unit_zero());
     definite = true;
     l->has_max = false;

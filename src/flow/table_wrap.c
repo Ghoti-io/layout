@@ -49,15 +49,26 @@
 #include "inline_internal.h"
 #include "table_internal.h"
 
-/* Whether the box's parent places it by the size of a table: a block container does. */
+/* Whether the box's parent places it by the size of a table: a block container and a flex container do. */
 static bool placed(const GLAY_Box * box) {
   const GLAY_Box * parent = glay_box_parent(box);
   const GLAY_Mode * m = parent ? glay_box_mode(parent) : NULL;
-  return m && !(m->step == glay__block_step && (((const GLAY_BlockModeData *)m->ctx)->flex || ((const GLAY_BlockModeData *)m->ctx)->grid));
+  return m && !(m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->grid);
 }
 
 static bool below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
   return glay__is_keyword(gmark_css_computed_root(glay__block_style_of(caption), props->caption_side), "bottom");
+}
+
+GLAY_Unit glay__table_captions_size(const GLAY_Fragment * wrapper, bool * clamped) {
+  for (size_t i = 0; i < glay_fragment_child_count(wrapper); i++) {
+    const GLAY_Fragment * grid = glay_fragment_child(wrapper, i);
+    const GLAY_Box * box = glay_fragment_box(grid);
+    if (box && glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
+      return glay_unit_sub(glay_fragment_size(wrapper).block_size, glay_fragment_size(grid).block_size, clamped);
+    }
+  }
+  return glay_unit_zero();
 }
 
 bool glay__table_wrap_grid(const BlockLocal * l) {
@@ -71,6 +82,9 @@ static bool fits(const BlockLocal * l, const GLAY_ConstraintSpace * space) {
   const GLAY_Size * imposed = l->orthogonal ? &space->fixed_inline : &space->fixed_block;
   if (glay_box_anonymous(l->box) || (room->kind != GLAY_SIZE_DEFINITE && imposed->kind != GLAY_SIZE_DEFINITE)) {
     return false;
+  }
+  if (l->flex_item && imposed->kind == GLAY_SIZE_DEFINITE) {
+    return true;
   }
   for (int i = 0; i < 3; i++) {
     GLAY_SizeValue size;

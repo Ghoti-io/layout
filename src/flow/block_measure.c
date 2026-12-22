@@ -201,10 +201,11 @@ static void contribute(BlockLocal * l, GLAY_Intrinsic c) {
 }
 
 /* Take a flex item's contributions in: those of a row's item are adjusted by its flexibility (CSS Flexbox 1, 9.9.1). `sizes` are
-   the item's own min-content and max-content sizes, where they were measured. */
-static GLAY_Result flex_contribute(BlockLocal * l, GLAY_Intrinsic c, const GLAY_Intrinsic * sizes, GLAY_Error * error) {
+   the item's own min-content and max-content sizes, where they were measured; `captions` how high those of a vertical table are. */
+static GLAY_Result flex_contribute(BlockLocal * l, GLAY_Intrinsic c, const GLAY_Intrinsic * sizes, GLAY_Unit captions, GLAY_Error * error) {
   if (l->flex_sum) {
-    GLAY_Result r = glay__flex_contribution(&l->flex_in, l->child, &c, sizes, &c, error);
+    const GLAY_FlexTable table = {l->child_edges, captions};
+    GLAY_Result r = glay__flex_contribution(&l->flex_in, l->child, &c, sizes, glay__table_wrapper(l->child) ? &table : NULL, &c, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -253,14 +254,14 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
       *asked = true;
       return GLAY_OK;
     }
-    return flex_contribute(l, l->child_sizes, &l->child_sizes, error);
+    return flex_contribute(l, l->child_sizes, &l->child_sizes, glay_unit_zero(), error);
   }
   if (glay__box_replaced(l->child)) {
     if ((r = glay__replaced_contribution(props, l->child, &l->flow, &l->child_percent_block, glay__block_child_joined(l), NULL, &c,
              &l->clamped, error)) != GLAY_OK) {
       return r;
     }
-    return flex_contribute(l, c, NULL, error);
+    return flex_contribute(l, c, NULL, glay_unit_zero(), error);
   }
   {
     GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
@@ -309,7 +310,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
     *asked = true;
     return GLAY_OK;
   }
-  return flex_contribute(l, c, l->child_sized ? &l->child_sizes : NULL, error);
+  return flex_contribute(l, c, l->child_sized ? &l->child_sizes : NULL, glay_unit_zero(), error);
 }
 
 /* An orthogonal child's min-content contribution `c`, its block size with its margins `margins`, compressed where its
@@ -351,9 +352,10 @@ static GLAY_Result orthogonal_contribution(const GLAY_FlowProps * props, BlockLo
     GLAY_Intrinsic own;
     own.min_content = glay_unit_max_of(glay_unit_sub(c.min_content, margins, &l->clamped), glay_unit_zero());
     own.max_content = glay_unit_max_of(glay_unit_sub(c.max_content, margins, &l->clamped), glay_unit_zero());
-    return flex_contribute(l, c, &own, error);
+    return flex_contribute(l, c, &own,
+        glay__table_wrapper(l->child) ? glay__table_captions_size(glay_layout_result_fragment(res), &l->clamped) : glay_unit_zero(), error);
   }
-  return flex_contribute(l, c, NULL, error);
+  return flex_contribute(l, c, NULL, glay_unit_zero(), error);
 }
 
 /* Find the current atomic inline's contributions (CSS Sizing 3, 5.1), asking for what they need, as measure_child() does
