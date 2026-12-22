@@ -121,6 +121,8 @@ typedef enum FlexAsk { ASK_NONE, ASK_INLINE_MEASURE, ASK_CONTENT_LAYOUT, ASK_LAY
 
 static GLAY_Baselines item_own_baselines(const GLAY_Flex * f, const FlexItem * it);
 static GLAY_Unit main_margins(const GLAY_Flex * f, const FlexItem * it, bool * clamped);
+static GLAY_Unit ratio_main(const GLAY_Flex * f, const FlexItem * it, GLAY_Unit cross, bool * clamped);
+static bool ratio_from_cross(const GLAY_Flex * f, const FlexItem * it);
 
 struct GLAY_Flex {
   FlexItem * items;
@@ -442,7 +444,9 @@ static GLAY_Result size_read(const GLAY_Flex * f, const GLAY_FlexInput * in, con
         s->measure_block = true;
         return GLAY_OK;
       }
-      bv = glay_unit_max_of(glay_unit_sub(it->blk_content, pb, clamped), glay_unit_zero());
+      /* With a preferred aspect ratio it is the used width through it, and not the content's (CSS Sizing 4, 5.1). */
+      bv = glay_unit_max_of(glay_unit_sub(ratio_from_cross(f, it) ? ratio_main(f, it, it->cross, clamped) : it->blk_content,
+                                pb, clamped), glay_unit_zero());
     }
     else {
       /* A row item's block axis: only its own layout gives its content height, and its own layout reads a calc-size() of it
@@ -531,6 +535,12 @@ static GLAY_Unit ratio_main(const GLAY_Flex * f, const FlexItem * it, GLAY_Unit 
   }
   return glay_unit_add(glay_unit_mul_div(glay_unit_max_of(glay_unit_sub(cross, it->pb_cross, clamped), glay_unit_zero()), num, den,
                            GLAY_ROUND_ZERO, clamped), it->pb_main, clamped);
+}
+
+/* Whether a column's item has its content height from its used width, through its ratio (9.2 E): that a box is no lower than its
+   content is its automatic minimum (CSS Sizing 4, 5.3), which `min-height` turns off, and no part of its flex base size. */
+static bool ratio_from_cross(const GLAY_Flex * f, const FlexItem * it) {
+  return f->column && !it->ortho && it->has_ratio && !it->replaced && it->cross_known;
 }
 
 /* An item's definite cross size and, where it has a preferred aspect ratio, its main size through it (CSS Flexbox 1, 9.2 B and
@@ -888,7 +898,7 @@ static GLAY_Unit content_held(const FlexItem * it, GLAY_Unit v, bool * clamped) 
 
 /* The flex base size, the used min and max, and the hypothetical main size (9.2; 4.5 for the automatic minimum).
    `content` is what the item's content makes of its main size, border box, where it was asked. */
-static GLAY_Result item_base(const FlexItem * measured, const ItemSizes * s, FlexItem * it, bool column, bool * clamped,
+static GLAY_Result item_base(const GLAY_Flex * f, const FlexItem * measured, const ItemSizes * s, FlexItem * it, bool column, bool * clamped,
     GLAY_Error * error) {
   GLAY_Result r;
   GLAY_Unit min_content = glay_unit_zero(), max_content = glay_unit_zero(), min = glay_unit_zero(), own_content;
@@ -909,6 +919,9 @@ static GLAY_Result item_base(const FlexItem * measured, const ItemSizes * s, Fle
   it->base = s->has_basis ? s->basis
              : it->ratio_main_valid ? glay_unit_max_of(glay_unit_sub(it->ratio_main_bb, it->pb_main, clamped), glay_unit_zero())
                                     : it->replaced ? max_content : content_held(it, max_content, clamped);
+  if (column && !s->has_basis && !s->fit && !it->ratio_main_valid && ratio_from_cross(f, it)) {
+    it->base = glay_unit_max_of(glay_unit_sub(ratio_main(f, it, it->cross, clamped), it->pb_main, clamped), glay_unit_zero());
+  }
   if (!s->has_basis && !it->ratio_main_valid && s->fit) {
     it->base = glay_unit_max_of(min_content, glay_unit_min_of(max_content, s->fit_room));
     it->base = it->replaced ? it->base : content_held(it, it->base, clamped);
@@ -2082,7 +2095,7 @@ GLAY_Result glay__flex_run(GLAY_Flex ** state, GLAY_ModeStep * step, const GLAY_
         *waiting = true;
         return GLAY_OK;
       }
-      if ((r = item_base(it, &s, it, ib, in->clamped, error)) != GLAY_OK) {
+      if ((r = item_base(f, it, &s, it, ib, in->clamped, error)) != GLAY_OK) {
         return r;
       }
       f->next++;
@@ -2560,7 +2573,7 @@ GLAY_Result glay__flex_contribution(const GLAY_FlexInput * in, const GLAY_Box * 
   measured.inl_measured = true;
   measured.blk_content = sizes->max_content;
   measured.blk_measured = true;
-  if ((r = item_base(&measured, &s, &it, it.ortho, clamped, error)) != GLAY_OK) {
+  if ((r = item_base(&f, &measured, &s, &it, it.ortho, clamped, error)) != GLAY_OK) {
     return r;
   }
   /* CSS Flexbox 1, 9.9.1: a contribution is capped by the flex base size where the item cannot grow, floored by it where

@@ -1758,3 +1758,21 @@ TEST(Flex, PreservedWhiteSpaceBelongsToItsSequence) {
     }
   }
 }
+
+// A column's item whose width is its fit-content width has its height from that width through its ratio. Content that is taller
+// is its automatic minimum, which `min-height` turns off, and never its flex base size (CSS Flexbox 1, 9.2 E and 4.5).
+TEST(Flex, AColumnItemsRatioGivesItsBaseAndItsContentItsMinimum) {
+  const struct {
+    const char * style;
+    int width, height;
+  } cases[] = {{"min-height:0", 60, 60}, {"", 130, 130}, {"min-height:0;height:min-content", 60, 60}, {"min-height:min-content", 60, 60},
+      {"min-height:0;flex-basis:max-content", 60, 60}, {"min-height:0;width:50px;height:min-content", 50, 50},
+      {"min-height:0;aspect-ratio:2/1", 60, 30}, {"min-height:0;min-width:80px", 80, 80}, {"min-height:0;max-width:40px", 40, 40}};
+  for (const auto & k : cases) {
+    std::string body = std::string("<div class=w><div id=a style='") + k.style + "'><div id=b></div></div></div>";
+    FlexPage f(body.c_str(), ".w{display:flex;flex-direction:column;width:200px}#a{aspect-ratio:1/1;align-self:start;flex-shrink:0}"
+                             "#b{width:60px;height:130px}");
+    ASSERT_NO_FATAL_FAILURE(f.lay_out());
+    EXPECT_EQ(f.at("#a"), R(0, 0, k.width, k.height)) << k.style;
+  }
+}
