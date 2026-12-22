@@ -966,6 +966,10 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       content = glay_unit_max_of(glay_unit_sub(l->fill_size, pb_block, &l->clamped), l->min_block);
       l->child_available_block.kind = GLAY_SIZE_DEFINITE;
       l->child_available_block.value = glay_unit_max_of(content, glay_unit_zero());
+      /* §3.5's walk goes on to the initial containing block; both pinned browsers, and web-platform-tests, take the html and body
+         elements' margins, borders and padding off it (whatwg/quirks issue 28): the box being filled, its size is known. */
+      l->child_percent_block.kind = GLAY_SIZE_DEFINITE;
+      l->child_percent_block.value = glay_unit_max_of(glay_unit_sub(l->fill_size, pb_block, &l->clamped), glay_unit_zero());
       if (data->flex) {
         /* A flex or grid container's lines and tracks are laid out in the size it is set to: a least size, as a
            min-height is, that no max-height takes from (step 3). Its items' percentages are of it (Chromium; Firefox

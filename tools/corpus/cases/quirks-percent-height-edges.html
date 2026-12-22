@@ -1,0 +1,12 @@
+<html id="html">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<title>quirks-percent-height-edges</title>
+<meta name="spec" content="quirks §3.5, §3.6, §3.7">
+<meta name="assert" content="A percentage height that resolves past an auto-height body and html element is of the initial containing block's height less their margins, borders and padding. (No doctype: the document is in quirks mode.)">
+<style>
+html { margin: 3px 0 5px; padding: 2px; }
+body { margin: 8px; border: 4px solid; padding: 7px 0 0; }
+</style>
+<body id="body"><div id="a" style="height: 25%"></div><div id="c"><div id="d" style="height: 50%"></div></div></body>
+</html>

@@ -1859,7 +1859,11 @@ tree without it is refused when it is made.
   nearest ancestor that is not a block container with an `auto` height, or the
   initial containing block. A space carries that walk in its block percentage
   basis: a block box whose computed height is `auto` passes its own basis on
-  instead of an indefinite one. Its `min-height` and `max-height` are not
+  instead of an indefinite one. The html and body elements, where they are
+  filled (below), pass on the filled content box instead, so their margins,
+  borders and padding come off the initial containing block's height. The text
+  does not say so; Chromium, Firefox and web-platform-tests agree on it
+  (whatwg/quirks issue 28). Its `min-height` and `max-height` are not
   walked, because the text names only `height`. Firefox resolves them so, and
   Chromium extends the quirk to them.
 - **The html element fills the initial containing block** (§3.6) when it is

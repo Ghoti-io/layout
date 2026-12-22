@@ -1489,7 +1489,7 @@ TEST(Quirks, TheBlockQuirksHoldInQuirksModeOnly) {
   Page p("<div id=a></div><div id=p></div>", "body{margin:5px 0 7px} #a{height:10px} #p{height:25%}", true);
   {
     ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
-    std::vector<int32_t> want = {px(800), px(800 - 12), px(10), px(200)};
+    std::vector<int32_t> want = {px(800), px(800 - 12), px(10), px(197)}; // (a quarter of 788)
     EXPECT_EQ(q.sizes(viewport()), want);
     EXPECT_TRUE(q.refused.features.empty());
   }
@@ -1519,6 +1519,23 @@ TEST(Quirks, TheFillIsAFloorOverTheNormalSize) {
     Page p("<div id=a></div>", k.sheet, true);
     ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
     EXPECT_EQ(q.sizes(viewport()), k.want) << k.sheet;
+  }
+}
+
+// Where the walk of §3.5 passes the html and body elements, what they are filled to is the basis: both browsers do so, and the text,
+// which says the initial containing block, has an issue on it (whatwg/quirks 28). The values are web-platform-tests' in a 200px
+// high viewport, with body margins of 8px where the sheet sets none.
+TEST(Quirks, APercentageHeightIsOfTheFilledBody) {
+  const struct {
+    const char * sheet;
+    double want;
+  } cases[] = {{"", 184}, {"body{margin:0}", 200}, {"body{margin:0;padding:10px}", 180}, {"body{margin:0;border:10px solid}", 180},
+      {"html{margin:10px}", 164}, {"html{padding:10px}", 164}, {"html{border:10px solid}", 164}, {"html{height:100%;margin:10px}", 184},
+      {"body{height:100%;margin:10px}", 200}, {"body{margin:99px 0}", 2}, {"body{margin:110px 0}", 0}, {"body{float:left}", 200}};
+  for (const auto & k : cases) {
+    Page p("<div><div id=a></div></div>", (std::string("body{margin:8px} #a{height:100%}") + k.sheet).c_str(), true);
+    ModeContext q(p.t(), GLAY_DOCUMENT_QUIRKS);
+    EXPECT_EQ(q.sizes(viewport(400, 200)).back(), px(k.want)) << k.sheet;
   }
 }
 
