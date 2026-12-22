@@ -1731,6 +1731,7 @@ typedef struct LineRef {
   /* How far `position: relative` moves each run's text (CSS Positioned Layout 3, 3.3), one per run of the line, in the
      line's flow; NULL where none is moved. */
   GLAY_LogicalOffset * run_moved;
+  GLAY_LogicalOffset * ann_moved; /* and each ruby annotation's, one per annotation of the line; NULL likewise */
   struct OverflowJudged * judged; /* a line judged again where it is placed (overflow_judge()); owned */
   bool suppressed; /* the line is visually suppressed (a line clamp's, or after a block ellipsis's) */
   bool phantom;    /* CSS 2 §9.4.2 */
@@ -1767,6 +1768,7 @@ static void lineref_release(void * p) {
   h->a->free_fn(h->a->ctx, ref->hidden);
   h->a->free_fn(h->a->ctx, ref->moved);
   h->a->free_fn(h->a->ctx, ref->run_moved);
+  h->a->free_fn(h->a->ctx, ref->ann_moved);
   h->a->free_fn(h->a->ctx, ref);
   holder_release(h);
 }
@@ -1865,13 +1867,14 @@ const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragm
   return &ref->h->layout.lines[ref->line];
 }
 
-/* How far `position: relative` moves run `j` of a line, physically (x toward the right, y down), as its flow has it. */
-static void run_displacement(const LineRef * ref, const GMARK_CSS_Flow * flow, size_t j, double * dx, double * dy) {
+/* How far `moved[j]` (LineRef::run_moved, LineRef::ann_moved) is, physically (x toward the right, y down), as the line's
+   flow has it. */
+static void displacement(const GLAY_LogicalOffset * moved, const GMARK_CSS_Flow * flow, size_t j, double * dx, double * dy) {
   double along = 0, across = 0;
-  if (ref->run_moved) {
+  if (moved) {
     /* The line's flow's offset as a physical one: toward its inline end and its block end. */
-    along = (far_start(flow) ? -1 : 1) * glay_unit_to_px(ref->run_moved[j].inline_offset);
-    across = glay_unit_to_px(ref->run_moved[j].block_offset);
+    along = (far_start(flow) ? -1 : 1) * glay_unit_to_px(moved[j].inline_offset);
+    across = glay_unit_to_px(moved[j].block_offset);
   }
   if (!vertical_flow(flow)) {
     *dx = along;
@@ -1927,7 +1930,7 @@ void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn
       continue;
     }
     run_rect(flow, l, run, &x, &y, &w, &ht);
-    run_displacement(ref, flow, j, &dx, &dy);
+    displacement(ref->run_moved, flow, j, &dx, &dy);
     fn(ctx, box, x + dx, y + dy, w, ht);
   }
 }
@@ -1983,7 +1986,7 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
     out->kind = GLAY_INLINE_SPAN_OTHER;
   }
   run_rect(flow, l, run, &out->x, &out->y, &out->width, &out->height);
-  run_displacement(ref, flow, j, &out->dx, &out->dy);
+  displacement(ref->run_moved, flow, j, &out->dx, &out->dy);
   /* Where the run's own origin is: a row's line box begins at its top, a column's at its left. */
   out->origin_x = vertical_flow(flow) ? l->box.x : 0;
   out->origin_y = vertical_flow(flow) ? 0 : l->box.y;
@@ -2006,9 +2009,25 @@ bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY
   {
     size_t index = l->annotations[i].annotation_index;
     if (index < h->ruby_of_count && h->ann_box) {
-      out->box = h->ann_box[index];
+      out->box = out->last = h->ann_box[index];
       out->container = h->ann_container[index];
     }
+    if (out->annotation->part_count) {
+      index = out->annotation->parts[out->annotation->part_count - 1].annotation_index;
+      if (index < h->ruby_of_count && h->ann_box && h->ann_box[index]) {
+        out->last = h->ann_box[index];
+      }
+    }
+  }
+  {
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(fragment);
+    out->origin_x = vertical_flow(flow) ? l->box.x : 0;
+    out->origin_y = vertical_flow(flow) ? 0 : l->box.y;
+    out->x = out->annotation->box.x - out->origin_x;
+    out->y = out->annotation->box.y - out->origin_y;
+    out->width = out->annotation->box.width;
+    out->height = out->annotation->box.height;
+    displacement(ref->ann_moved, flow, i, &out->dx, &out->dy);
   }
   return true;
 }
@@ -10703,6 +10722,33 @@ static GLAY_Result move_runs(const Build * b, const GLAY_Box * stop, LineRef * r
     }
     ref->run_moved[j] = d;
   }
+  /* A ruby annotation is moved by its own box and those it is in, which its base's box is not one of. */
+  for (size_t i = 0; i < l->annotation_count; i++) {
+    const Holder * own = h->base ? h->base : h;
+    GLAY_LogicalOffset d = {glay_unit_zero(), glay_unit_zero()};
+    size_t index = l->annotations[i].annotation_index;
+    const GLAY_Box * box = l->annotations[i].kind == GLAYINLINE_ANNOTATION_RUBY && own->ann_box && index < own->ruby_of_count
+                               ? (own->ann_box[index] ? own->ann_box[index] : own->ann_container[index])
+                               : NULL;
+    GLAY_Result r;
+    if (!box) {
+      continue;
+    }
+    if (!pass) {
+      pass = glay__box_new_pass(box);
+    }
+    if ((r = glay__relative_chain(b->env->flow, b->env, box, stop, &b->env->inset, pass, &d, b->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!glay_unit_cmp(d.inline_offset, glay_unit_zero()) && !glay_unit_cmp(d.block_offset, glay_unit_zero())) {
+      continue;
+    }
+    if (!ref->ann_moved &&
+        !(ref->ann_moved = (GLAY_LogicalOffset *)h->a->calloc_fn(h->a->ctx, l->annotation_count, sizeof *ref->ann_moved))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+    }
+    ref->ann_moved[i] = d;
+  }
   return GLAY_OK;
 }
 
@@ -11649,6 +11695,14 @@ GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, 
       return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
     }
     memcpy(ref->run_moved, old->run_moved, runs * sizeof *ref->run_moved);
+  }
+  if (old->ann_moved) {
+    size_t annotations = old->h->layout.lines[old->line].annotation_count;
+    if (!(ref->ann_moved = (GLAY_LogicalOffset *)a->calloc_fn(a->ctx, annotations ? annotations : 1, sizeof *ref->ann_moved))) {
+      lineref_release(ref);
+      return fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+    }
+    memcpy(ref->ann_moved, old->ann_moved, annotations * sizeof *ref->ann_moved);
   }
   if (old->moved_count) {
     if (!(ref->moved = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, old->moved_count, sizeof *ref->moved))) {

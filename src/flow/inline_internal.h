@@ -619,6 +619,10 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t run, GLAY_Inli
 typedef struct GLAY_InlineAnnotationView {
   const GLAYINLINE_LineAnnotation * annotation;
   const GLAY_Box * box, * container;
+  const GLAY_Box * last;     ///< the box of a merged annotation's last part; `box` for any other
+  double x, y, width, height; ///< rectangle, fragment's physical px, before it is moved
+  double dx, dy;             ///< a ruby annotation's displacement by its own boxes' `position: relative`, physical px
+  double origin_x, origin_y; ///< subtract from a glyph's coordinates for the fragment's
 } GLAY_InlineAnnotationView;
 
 bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out);

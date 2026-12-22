@@ -222,8 +222,13 @@ typedef struct GLAY_TextAnnotation {
    * for an emphasis mark the style of the text it marks. NULL when none can be told.
    */
   const void * style;
-  /** How far the run holding the track's base was moved by `position: relative`: the track is moved with its base. Offsets on the annotation's own boxes are carried by their fragments. */
+  /**
+   * How far `position: relative` moves the track, physical px: a ruby annotation by its own box and the inline boxes that is
+   * in (not by its base's); an emphasis mark as the text it marks. Added to a glyph's coordinates.
+   */
   double dx, dy;
+  double x, y;               ///< The track's top left corner in the line fragment's physical px, `dx` and `dy` included.
+  double origin_x, origin_y; ///< Subtract from a glyph's coordinates for the fragment's, as GLAY_TextRun::origin_x.
 } GLAY_TextAnnotation;
 
 /** @brief Annotation `index` of `fragment`'s line; false, `*out` zeroed, past the end. */

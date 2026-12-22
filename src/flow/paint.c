@@ -86,7 +86,7 @@ typedef struct PFrag {
   bool line;
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -98,6 +98,7 @@ typedef struct Entry {
   size_t frag;    /* PFrag */
   size_t box;     /* BoxInfo; for ENTRY_UNIT, the unit */
   size_t node;
+  size_t annotation; /* ENTRY_ANNOTATION: which of the line's */
   double x, y, width, height;
 } Entry;
 
@@ -852,7 +853,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, m->boxes[order].rank, seq, frag, box, node, x, y, width, height};
+  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, m->boxes[order].rank, seq, frag, box, node, 0, x, y, width, height};
   return true;
 }
 
@@ -923,27 +924,77 @@ typedef struct LineText {
   bool ok;
 } LineText;
 
+/* The chain text of box `self` on line `i` is drawn through: that of the nearest inline box round it that has a fragment
+   on the line (a sticky one moves its text with it). */
+static size_t text_node(const Make * m, size_t i, size_t self) {
+  for (size_t at = self; at != NONE; at = info_of(m, paint_parent(m->boxes[at].box))) {
+    if (m->boxes[at].line_stamp == i + 1) {
+      return m->boxes[at].line_node;
+    }
+    if (at == m->frags[i].box) {
+      break;
+    }
+  }
+  return m->frags[i].content;
+}
+
 static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, double width, double height) {
   LineText * t = (LineText *)ctx;
   Make * m = t->m;
   const PFrag * line = &m->frags[t->line];
-  size_t self = info_of(m, box), node = line->content;
+  size_t self = info_of(m, box), node;
   if (!t->ok || self == NONE) {
     return;
   }
-  /* Drawn through the chain of the nearest inline box round it that has a fragment on this line (a relative or sticky
-     one moves its text with it). */
-  for (size_t at = self; at != NONE; at = info_of(m, paint_parent(m->boxes[at].box))) {
-    if (m->boxes[at].line_stamp == t->line + 1) {
-      node = m->boxes[at].line_node;
-      break;
-    }
-    if (at == line->box) {
-      break;
-    }
-  }
+  node = text_node(m, t->line, self);
   t->ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, t->line, self, t->line, self, node,
       line->x + x, line->y + y, width, height);
+}
+
+/* The ruby annotations of line `i`, each text of its box's: in tree order after the text of its base and before what
+   follows the box (CSS Positioned Layout 4, "Painting order", paints a line's boxes and text in tree order; CSS Ruby 1 says no other). */
+static bool annotation_entries(Make * m, size_t i) {
+  const PFrag * line = &m->frags[i];
+  GLAY_InlineLineView lv;
+  if (!glay__inline_line_view(line->f, &lv)) {
+    return true;
+  }
+  for (size_t k = 0; k < lv.line->annotation_count; k++) {
+    GLAY_InlineAnnotationView v;
+    const GLAY_Box * box, * last;
+    size_t self, order;
+    if (!glay__inline_annotation_view(line->f, k, &v) || v.annotation->kind != GLAYINLINE_ANNOTATION_RUBY) {
+      continue;
+    }
+    box = v.box ? v.box : v.container;
+    last = v.last ? v.last : box;
+    if (!box) {
+      GLAY_InlineRunView base;
+      size_t run = v.annotation->base_end > v.annotation->base_start
+                       ? glay__inline_run_of_byte(line->f, v.annotation->base_end - 1) : SIZE_MAX;
+      if (run == SIZE_MAX || !glay__inline_run_view(line->f, run, &base)) {
+        continue;
+      }
+      box = last = base.box;
+    }
+    /* Its last descendant's place: the backgrounds of the boxes in the annotation are under its text. */
+    for (const GLAY_Box * b = last ? glay_box_first_child(last) : NULL; b; b = glay_box_first_child(last)) {
+      for (; b; b = glay_box_next_sibling(b)) {
+        last = b;
+      }
+    }
+    self = info_of(m, box);
+    order = info_of(m, last);
+    if (self == NONE || order == NONE) {
+      continue;
+    }
+    if (!entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_ANNOTATION, i, order, i, self, text_node(m, i, self),
+            line->x + v.x + v.dx, line->y + v.y + v.dy, v.width, v.height)) {
+      return false;
+    }
+    m->entries[m->entry_count - 1].annotation = k;
+  }
+  return true;
 }
 
 static bool read_entries(Make * m) {
@@ -974,7 +1025,7 @@ static bool read_entries(Make * m) {
       }
     }
     glay__inline_text_runs(m->frags[i].f, text_entry, &t);
-    if (!t.ok) {
+    if (!t.ok || !annotation_entries(m, i)) {
       return false;
     }
   }
@@ -1094,10 +1145,14 @@ static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
+                        : e->kind == ENTRY_ANNOTATION ? GLAY_PAINT_ANNOTATION
                                                      : GLAY_PAINT_CONTENT;
-  return item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,
-             rect_of(e->x, e->y, e->width, e->height)) &&
-         used_margins(m, m->frags[e->frag].used);
+  if (!item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,
+          rect_of(e->x, e->y, e->width, e->height))) {
+    return false;
+  }
+  m->list->items[m->list->count - 1].annotation = e->annotation;
+  return used_margins(m, m->frags[e->frag].used);
 }
 
 typedef struct Frame {

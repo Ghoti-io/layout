@@ -114,6 +114,7 @@ struct Painted {
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
         case GLAY_PAINT_TEXT: w = "text-" + n; break;
+        case GLAY_PAINT_ANNOTATION: w = "ann-" + n; break;
         default: continue;
       }
       out += (out.empty() ? "" : " ") + w;
@@ -158,6 +159,43 @@ TEST(Paint, AContextIsPaintedInTheSpecifiedSteps) {
                 "#under{position:relative;z-index:-1}",
                 {"up", "pos", "b", "under"}),
       "[under bg-under under] bg-b text-b (pos bg-pos pos) [up bg-up up]");
+}
+
+// CSS Positioned Layout 4, "Painting order": a line's boxes and text are painted in tree order, and a ruby annotation's box is after its
+// base's (CSS Ruby 1 says no other order), so its text is over its base and under what follows it.
+TEST(Paint, ARubyAnnotationIsPaintedAtItsBoxsPlaceInTreeOrder) {
+  const char * body = "<p id=p><ruby id=r><span id=b>AA</span><rt id=t><i id=i>x</i></rt><span id=c>BB</span><rt id=u>y</rt></ruby>"
+                      "<span id=s>C</span></p>";
+  const std::vector<std::string> ids = {"b", "t", "i", "c", "u", "s"};
+  EXPECT_EQ(paint(body, "", ids), "bg-b text-b bg-t bg-i ann-t bg-c text-c bg-u ann-u bg-s text-s");
+  // A positioned annotation is painted with its box: over the line's text, or under it.
+  EXPECT_EQ(paint(body, "#t{position:relative}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s (t bg-t bg-i ann-t t)");
+  EXPECT_EQ(paint(body, "#t{position:relative;z-index:-1}", ids),
+      "[t bg-t bg-i ann-t t] bg-b text-b bg-c text-c bg-u ann-u bg-s text-s");
+  EXPECT_EQ(paint(body, "#t{opacity:.5}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s [t bg-t bg-i ann-t t]");
+}
+
+// CSS Positioned Layout 3, 3.3: an annotation is moved by its own box and the boxes that is in, not by its base.
+TEST(Paint, ARubyAnnotationIsMovedByItsOwnBoxes) {
+  auto at = [](const std::string & sheet) {
+    Page p("<p id=p><ruby id=r><span id=b>AA</span><rt id=t>x</rt></ruby></p>", std::string(kBase) + "p{margin:0}" + sheet);
+    Context cx(p);
+    Painted painted;
+    painted.paint(cx, p, {"t"});
+    const GLAY_PaintItem * it = testing::Test::HasFatalFailure() ? nullptr : painted.first("t", GLAY_PAINT_ANNOTATION);
+    GLAY_TextAnnotation a;
+    if (!it || !glay_text_annotation(it->fragment, it->annotation, &a)) {
+      ADD_FAILURE() << "no annotation";
+      return std::vector<double>();
+    }
+    return std::vector<double>{glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), a.dx, a.dy};
+  };
+  std::vector<double> still = at(""), base = at("#b{position:relative;left:3px;top:2px}"),
+                      own = at("#r{position:relative;left:3px;top:1px}#t{position:relative;left:5px;top:7px}");
+  ASSERT_EQ(still.size(), 4u);
+  ASSERT_EQ(own.size(), 4u);
+  EXPECT_EQ(base, still);
+  EXPECT_EQ(own, (std::vector<double>{still[0] + 8, still[1] + 8, 8, 8}));
 }
 
 // Text is moved by every relative inline box it is in. The first run of the line is the innermost box's, which asks

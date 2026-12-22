@@ -3214,7 +3214,9 @@ gives it (CSS Positioned Layout 3, 3.3), taken in the line's flow and given
 physically: it is in the rectangle (which is what the paint list holds) and not in
 the glyphs, so a painter that draws glyphs adds it. `text-overflow` and clamping
 move nothing, and a sticky shift is the paint chain's. A leader's copies are moved
-with its box; an atomic inline's displacement is its own fragment's.
+with its box; an atomic inline's displacement is its own fragment's. A ruby annotation's
+(`glay_text_annotation()`) is that of its own box and the boxes it is in, not its base's; an
+emphasis mark's is its text's.
 
 The box of a text run is the text run's box, whose parent is the inline box it is in
 (or an anonymous one). The text of a box that is an inline box of its own, a
@@ -4703,7 +4705,9 @@ order is the specification's: the canvas, for the root; the context's own
 background and border; its contexts of negative `z-index`, by `z-index` then
 tree order; the backgrounds and borders of its in-flow block-level boxes, in
 tree order; its floats (none until floats are built); its lines and replaced
-content, in tree order, each line's inline boxes and text in their order;
+content, in tree order, each line's inline boxes and text in their order, a ruby
+annotation's text (`GLAY_PAINT_ANNOTATION`) at its own box's place, so over its base
+and under the text after it, or in its box's own group where that has one;
 its positioned boxes and contexts of `z-index` `auto` or zero, in tree order;
 those of positive `z-index`; its outlines. A box makes a stacking context when
 it is the root element; is `fixed` or `sticky`; is positioned with a `z-index`

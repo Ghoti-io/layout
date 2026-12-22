@@ -1805,7 +1805,8 @@ static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * r
       Chained at;
       double left, top;
       const GMARK_Tree_Node * e;
-      if ((it->kind != GLAY_PAINT_DECORATIONS && it->kind != GLAY_PAINT_CONTENT && it->kind != GLAY_PAINT_TEXT) ||
+      if ((it->kind != GLAY_PAINT_DECORATIONS && it->kind != GLAY_PAINT_CONTENT && it->kind != GLAY_PAINT_TEXT &&
+              it->kind != GLAY_PAINT_ANNOTATION) ||
           !hittable(it->box, visibility, pointer_events) || !(e = element_of(it->box)) || inert(e) ||
           !through(list, it->node, declared, &shifts, declared->hits[h].x, declared->hits[h].y, &at)) {
         continue;

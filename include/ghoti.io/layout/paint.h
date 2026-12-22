@@ -72,7 +72,14 @@ typedef enum GLAY_PaintKind {
    * everything in it (CSS Gap Decorations 1, "Gap decoration painting order"). `rect` is the container's border box,
    * and the chain its content's: they scroll and are clipped with it.
    */
-  GLAY_PAINT_GAPS
+  GLAY_PAINT_GAPS,
+  /**
+   * One ruby annotation's text on one line. `fragment` is the line's, `annotation` its index there
+   * (glay_text_annotation()), `box` the annotation's box (its container's or its base's where it has none) and `rect` its
+   * track. It is where the annotation's box is in tree order: over its base, under the line's text after it, and with the
+   * box where that is positioned or makes a stacking context.
+   */
+  GLAY_PAINT_ANNOTATION
 } GLAY_PaintKind;
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
@@ -137,7 +144,8 @@ typedef struct GLAY_PaintItem {
   GLAY_PaintPhase phase;          ///< The step it is drawn in.
   int32_t z_index;                ///< A ::GLAY_PAINT_CONTEXT_BEGIN or its end: the context's stack level.
   const GLAY_Box * box;           ///< The box drawn or grouped.
-  const GLAY_Fragment * fragment; ///< Its fragment (a text item's line); NULL for a group whose box has none.
+  const GLAY_Fragment * fragment; ///< Its fragment (a text or annotation item's line); NULL for a group whose box has none.
+  size_t annotation;              ///< A ::GLAY_PAINT_ANNOTATION: its index among the line's annotations; 0 for any other.
   size_t node;                    ///< The chain it is drawn through: an index for glay_paint_list_node().
   /**
    * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and

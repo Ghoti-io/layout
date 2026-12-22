@@ -219,13 +219,26 @@ bool glay_text_annotation(const GLAY_Fragment * fragment, size_t index, GLAY_Tex
   if (v.box || v.container) {
     out->style = style_of(v.box ? v.box : v.container, lv.first_line);
   }
-  /* An emphasis mark is drawn in the style of the text it marks. */
+  out->x = v.x;
+  out->y = v.y;
+  out->origin_x = v.origin_x;
+  out->origin_y = v.origin_y;
+  if (v.box || v.container) {
+    out->dx = v.dx;
+    out->dy = v.dy;
+    out->x += v.dx;
+    out->y += v.dy;
+    return true;
+  }
+  /* An emphasis mark is drawn in the style of the text it marks, and moves with it. */
   run = glay__inline_run_of_byte(fragment, v.annotation->base_start);
   if (run != SIZE_MAX) {
     GLAY_InlineRunView rv;
     if (glay__inline_run_view(fragment, run, &rv)) {
       out->dx = rv.dx;
       out->dy = rv.dy;
+      out->x += rv.dx;
+      out->y += rv.dy;
       if (!out->style && !v.annotation->children && v.annotation->kind == GLAYINLINE_ANNOTATION_EMPHASIS) {
         out->style = style_of(rv.box, lv.first_line);
       }
