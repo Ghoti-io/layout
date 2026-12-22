@@ -475,6 +475,29 @@ TEST(Keywords, StretchCountsAMarginThatCouldCollapseAsZero) {
   EXPECT_EQ(t.h("#b1"), 100);
 }
 
+// A stretch-fit block size is definite whatever constraint the inline axis is measured under, so a preferred aspect ratio
+// carries it to what the box contributes to one that shrinks to fit: what it is then laid out at.
+TEST(Keywords, AStretchHeightContributesThroughARatio) {
+  struct Case {
+    const char * parent, * child;
+    double size;
+  };
+  const Case cases[] = {
+      {"", "", 100},
+      {"padding-top:5px", "", 90},
+      {"display:flow-root", "", 83},
+      {"", "display:inline-block;vertical-align:top", 83},
+      {"display:flex", "", 83},
+      {"", "height:auto;min-height:stretch", 100},
+      {"height:auto", "", 20},
+  };
+  for (const Case & k : cases) {
+    Widths t("<div id=f><div id=p><div id=i>X</div></div></div>",
+        std::string("#f{float:left} #p{height:100px;") + k.parent + "} #i{margin:10px 0 7px;height:stretch;aspect-ratio:1;" + k.child + "}");
+    EXPECT_EQ(t.w("#f"), k.size) << k.parent << " / " << k.child;
+  }
+}
+
 // The root's inline size may be intrinsic too: the initial containing block measures it.
 TEST(Keywords, TheRootElement) {
   Page p("<div>XX XXX</div>", "html{width:min-content;font:20px/1 Ahem;padding:0 3px}");

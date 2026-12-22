@@ -423,18 +423,20 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
  * `min-width` and `max-width` applied. `basis` is the containing block's inline size, indefinite while that size is
  * itself being found: a percentage that would resolve against it is then cyclic (5.2.1), and a preferred or max size
  * holding one is its initial value, a min size, margin or padding holding one resolves against zero. `sizes` and `needs`
- * are as for glay__block_inline_size(), and `letter_block` as for glay__fit_inline_size(). A contribution may be negative
+ * are as for glay__block_inline_size(), `block_avail` and `joined` too (a stretch-fit block size is definite under an inline
+ * constraint, and a preferred aspect ratio carries it), and `letter_block` as for glay__fit_inline_size(). A contribution may be negative
  * (negative margins); the container floors its sum.
  */
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * letter_block,
-    const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped, GLAY_Error * error);
+    const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
+    GLAY_Error * error);
 
 /** glay__inline_contribution() for a box whose margin and padding percentages are of another size than its inline sizes':
     `edge_basis`, where an orthogonal box's containing block has its inline size and its block size is not known. */
 GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
-    const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
+    const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
     GLAY_Error * error);
 
 /** What a table gives its inline size: the intrinsic sizes of its grid, border box, the captions' minimum held in both. */
@@ -463,8 +465,8 @@ GLAY_Result glay__table_inline_size(const GLAY_FlowProps * props, const GLAY_Box
 
 /** What it contributes to the size of a box around it whose inline axis is its own (glay__inline_contribution()). */
 GLAY_Result glay__table_contribution(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
-    const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_TableIntrinsic * table, GLAY_Intrinsic * out,
-    bool * clamped, GLAY_Error * error);
+    const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail, uint8_t joined,
+    const GLAY_TableIntrinsic * table, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
 
 /**
  * An inline initial letter's border-box size in one axis of `flow` (CSS Inline 3, Sizing the Initial Letter Box): "if

@@ -147,12 +147,14 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   if (table) {
     const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic};
     needs = !l->child_sized;
-    if (!needs && (r = glay__table_contribution(props, l->child, &l->flow, &indefinite, &l->child_percent_block, &sizes, &c,
+    if (!needs && (r = glay__table_contribution(props, l->child, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block,
+                       glay__block_child_joined(l), &sizes, &c,
                        &l->clamped, error)) != GLAY_OK) {
       return r;
     }
   }
-  else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+  else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block,
+           glay__block_child_joined(l), NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -281,7 +283,7 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
     *asked = true;
     return GLAY_OK;
   }
-  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &letter,
+  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, 0, &letter,
            l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
