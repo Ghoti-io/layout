@@ -6,7 +6,6 @@ a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a positioned box in a fragmentainer	7.B4
 a size of the content's of a box that breaks	7.B4
-a table beside a float	7.T6
 a table in quirks mode	7.T6
 a table of MathML	8.12
 align-content of a box that breaks	7.B4

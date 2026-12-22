@@ -435,10 +435,7 @@ GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * 
     box = glay__context_from_box(&f->frame, box, &l->clamped);
     if (narrowed(l, ask->at, box.size.block_size, &box)) {
       f->reads = true;
-      if (!glay__table_wrapper(l->child)) {
-        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formatting context root was placed under a float", NULL);
-      }
-      return glay__block_refusal_add(l->allocator, l, l->child, "a table beside a float", "7.T6", error);
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formatting context root was placed under a float", NULL);
     }
     return GLAY_OK;
   }
@@ -522,7 +519,7 @@ static bool beside_unsettles(BlockLocal * l) {
 void glay__block_beside_begin(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockBeside * b = &f->beside;
-  if (l->on_legend || b->on || glay__rhythm_probes(l) || !glay_exclusions_count(f->space) || glay_box_anonymous(l->child) || glay__table_wrapper(l->child) ||
+  if (l->on_legend || b->on || glay__rhythm_probes(l) || !glay_exclusions_count(f->space) || (glay_box_anonymous(l->child) && !glay__table_wrapper(l->child)) ||
       glay__block_shares_context(l->child)) {
     return;
   }
@@ -674,7 +671,8 @@ static GLAY_Result beside_settles(BlockLocal * l, const GLAY_LayoutResult * res,
   if (r != GLAY_OK) {
     return r;
   }
-  if (l->child_orthogonal && !glay__block_beside_extent(l, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size)) {
+  if ((l->child_orthogonal || glay__block_child_narrower(l, glay_layout_result_fragment(res))) &&
+      !glay__block_beside_extent(l, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size)) {
     f->again = !f->stopped;
     return GLAY_OK;
   }

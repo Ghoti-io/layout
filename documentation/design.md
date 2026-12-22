@@ -1742,7 +1742,6 @@ float's place depends on the top of every one, and `clear` on every bottom.
   browsers leave these alone, since a line box moves down by a break before its
   first word, and here there is none (csswg-drafts issue 3038, open). `nowrap` on
   an inline box in a container that wraps changes nothing.
-- *Refused by name*: a table beside a float (7.T6).
 
 **Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
 floats that stand in a paragraph before the paragraph itself, since what is in a
@@ -6486,6 +6485,11 @@ a table's inner one, and an anonymous inline table, has no style of its own: wha
 reads of an atom is initial for it (`glay__inline_atom_unstyled()`). The `auto` baseline of
 an inline table is its first (`baseline-source`, css-inline-3). A root table that collapsed
 columns make narrower is placed once more by the width it has.
+
+Beside floats, a table takes the first place its used width fits in, captions counted, and
+its `auto` width is what is left there, never less than its cells need
+(`glay__block_ask_child()`). A table with collapsed columns has its place found for its width
+before the collapse and is then set against the edge it is aligned to by the width it has.
 
 **Refused by name:** a table that is a flex or grid item, one in quirks mode, and the scroll buttons or marker group of
 a root element that is a table (7.T6). The page is laid out all the same, with the table

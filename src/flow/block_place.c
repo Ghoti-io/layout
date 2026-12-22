@@ -607,20 +607,13 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   /* A rendered legend's automatic inline size is its fit-content size (HTML, 15.3.13), and a button's ("Button layout"). */
   fit = fit || l->on_legend || glay__box_html(l->child)->button;
   if (table) {
-    /* A stretch that applies fills this box, as an `auto` width of another box does. */
-    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
-    if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, percent_block, &l->child_available_block,
-             glay__block_child_joined(l), l->content_inline, l->content_inline, justify_at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped,
-             error)) != GLAY_OK) {
-      return r;
-    }
-    glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
     l->child_ms = is;
     l->child_me = ie;
     l->child_justify = justify_at;
     l->child_justify_safety = justify_safety;
   }
-  else {
+  {
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
     l->child_margin_start = bs.value;
     glay__block_beside_begin(l);
     for (;;) {
@@ -628,6 +621,29 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       GLAY_SizeValue width;
       if (l->floats.stopped) {
         return GLAY_OK;
+      }
+      if (table) {
+        /* What it fits into is the room beside the floats, its margins aside. A stretch that applies fills that, as an `auto` width
+           of another box does. */
+        const GLAY_Unit room = !l->floats.beside.on || !l->floats.beside.narrow ? l->content_inline
+            : glay_unit_add(glay_unit_max_of(glay__block_beside_room(l, &is, &ie), glay_unit_zero()), glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped);
+        if ((r = glay__table_inline_size(props, l->child, &l->flow, &cb_inline, &cb_inline, percent_block, &l->child_available_block,
+                 glay__block_child_joined(l), room, room, justify_at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped, error)) != GLAY_OK) {
+          return r;
+        }
+        glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
+        if (!l->floats.beside.on || !l->floats.beside.narrow) {
+          break;
+        }
+        f = (BlockBesideFit){is, ie, used.border_box, beside_shift(l, &is, &ie, justify_at, justify_safety, used.border_box), false, false};
+        const bool there = glay__block_beside_fits(l, &f);
+        if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+          return r;
+        }
+        if (there) {
+          break;
+        }
+        continue;
       }
       if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, percent_block, &l->child_available_block,
                glay__block_child_joined(l), fit, l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
@@ -1738,8 +1754,7 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   return GLAY_OK;
 }
 
-/* Whether the child is a table that collapsed columns have left narrower than it was placed for. */
-static bool narrower(const BlockLocal * l, const GLAY_Fragment * f) {
+bool glay__block_child_narrower(const BlockLocal * l, const GLAY_Fragment * f) {
   return glay__table_wrapper(l->child) && !l->child_orthogonal && l->child_space.fixed_inline.kind == GLAY_SIZE_DEFINITE &&
          glay_unit_cmp(glay_fragment_size_in(f, &l->flow).inline_size, l->child_space.fixed_inline.value) < 0;
 }
@@ -1759,7 +1774,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   if (r != GLAY_OK || l->rhythm.again) {
     return r;
   }
-  if (l->child_orthogonal || narrower(l, f)) {
+  if (l->child_orthogonal || glay__block_child_narrower(l, f)) {
     GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
     glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);
     (void)me;
@@ -1777,7 +1792,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
     return r;
   }
-  if (l->child_orthogonal && l->floats.beside.found && l->floats.beside.narrow) {
+  if ((l->child_orthogonal || glay__block_child_narrower(l, f)) && l->floats.beside.found && l->floats.beside.narrow) {
     /* Between floats, where its margins under them do not say. */
     const GLAY_Unit ms = l->floats.beside.offset, extent = glay_fragment_size_in(f, &l->flow).inline_size;
     l->child_used_start = glay__block_used_start_margin(l->child_ms, ms);

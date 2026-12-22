@@ -773,10 +773,13 @@ typedef struct BlockBesideFit {
     unless `floats.stopped`. */
 bool glay__block_beside_fits(BlockLocal * l, const BlockBesideFit * fit);
 
+/** Whether the child is a table that collapsed columns have left narrower than it was placed for. */
+bool glay__block_child_narrower(const BlockLocal * l, const GLAY_Fragment * f);
+
 /** Count the steps the search has taken. ::GLAY_ERR_LIMIT past `max_float_steps`. */
 GLAY_Result glay__block_beside_count(BlockLocal * l, GLAY_Error * error);
 
-/** glay__block_beside_fits() for an orthogonal root, whose extent in this box's inline axis its layout gave. */
+/** glay__block_beside_fits() for a root whose extent in this box's inline axis its layout gave: an orthogonal one, or a narrowed table. */
 bool glay__block_beside_extent(BlockLocal * l, GLAY_Unit extent);
 
 /** Whether `box` is laid out in its parent's block formatting context: a block container that starts none of its own. */

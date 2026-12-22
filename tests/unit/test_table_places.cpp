@@ -48,6 +48,9 @@ TEST(TablePlaces, FloatsAndLines) {
   compare_file("tests/data/tables/places.txt", kSheet, false, 340);
 }
 
+// Tables beside floats go below those they do not fit beside, and are as wide as what is left beside those they do.
+TEST(TablePlaces, BesideFloats) { compare_file("tests/data/tables/beside.txt", kSheet, false, 410); }
+
 // A root element that is a table is as wide as its content and is placed in the viewport as a block is: how far `o`, at the start of the
 // initial containing block, lies from the content is what the browsers answer (Chromium alone, where a root is aligned or floats).
 TEST(TablePlaces, Root) {
