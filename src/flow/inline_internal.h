@@ -202,8 +202,11 @@ size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS
  * element). The one predicate box generation's checks and the layout's walk up share.
  */
 const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
-/** The same for the last line box (CSS Inline 3, 6.1 `text-box-trim`): its last in-flow child. */
-const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/**
+ * Whether `box` is that child of its parent for the last line box (CSS Inline 3, 6.1 `text-box-trim`): its last in-flow
+ * child. Asked of the child, for every paragraph asks it, and no box knows its last child.
+ */
+bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether a style's `text-decoration-line` is not `none`: its box decorates the text it propagates to. */
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);

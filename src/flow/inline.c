@@ -534,17 +534,12 @@ const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const
   return k && same_context_block(env, k) ? k : NULL;
 }
 
-const GLAY_Box * glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  const GLAY_Box * k = glay__inflow_first(box), * last = NULL;
-  if (glay__inline_owner(env, box)) {
-    return NULL;
+bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * parent = glay_box_parent(box), * k = glay__inflow_next(box);
+  while (k && glay__inline_outside_marker(env, k)) {
+    k = glay__inflow_next(k);
   }
-  for (; k; k = glay__inflow_next(k)) {
-    if (!glay__inline_outside_marker(env, k)) {
-      last = k;
-    }
-  }
-  return last && same_context_block(env, last) ? last : NULL;
+  return !k && parent && !glay__box_out_of_flow(box) && same_context_block(env, box) && !glay__inline_owner(env, parent);
 }
 
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
@@ -2557,7 +2552,7 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, Trim * out)
           break;
         }
       }
-      if (!parent || (side == 0 ? glay__inline_first_line_child(env, parent) : glay__inline_last_line_child(env, parent)) != a) {
+      if (!parent || !(side == 0 ? glay__inline_first_line_child(env, parent) == a : glay__inline_last_line_child(env, a))) {
         break;
       }
       a = parent;
@@ -3418,7 +3413,9 @@ static unsigned block_trim(const GLAY_InlineEnv * env, const GLAY_Box * box) {
     if (glay__inflow_next(b)) {
       open &= ~(unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_END;
     }
-    for (const GLAY_Box * k = glay__inflow_first(parent); k && k != b; k = glay__inflow_next(k)) {
+    /* (No further than the first that is one: each paragraph of a block asks.) */
+    for (const GLAY_Box * k = glay__inflow_first(parent); k && k != b && (open & GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_START);
+         k = glay__inflow_next(k)) {
       if (!glay__inline_outside_marker(env, k)) {
         open &= ~(unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_INNER_START;
       }
