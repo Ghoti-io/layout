@@ -852,6 +852,19 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
            automatic(s, 1)) {
     w = h = glay_unit_zero();
   }
+  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h && automatic(s, 1 - s->inline_axis) &&
+           s->ax[s->inline_axis].sv[0].kind == GLAY_SV_LENGTH) {
+    /* Through a cyclic percentage in the inline axis a ratio alone contributes the default object size of that axis, and not
+       the ratio contained in it (Chromium; Firefox nothing; css-sizing/svg-intrinsic-size-006 of web-platform-tests). */
+    if (s->inline_axis == 0) {
+      w = s->dw;
+      h = through(s, 1, w);
+    }
+    else {
+      h = s->dh;
+      w = through(s, 0, h);
+    }
+  }
   else {
     w = intrinsic_in(s, 0, NULL);
     h = intrinsic_in(s, 1, NULL);
