@@ -281,6 +281,27 @@ TEST(Paint, ATableIsDrawnOnceAndItsPartsAreNoDecorations) {
       "[t bg-t part-p part-c part-g part-r bg-d text-d t]");
 }
 
+// A ::first-letter's box holds its text itself, and is drawn under it: its background would hide the letter.
+TEST(Paint, AFirstLetterIsPaintedOverItsOwnBackground) {
+  Page p("<p id=p>Hello</p><p id=q><b>World</b></p>", std::string(kBase) + "p::first-letter{background:yellow}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {}));
+  std::map<const GLAY_Box *, size_t> under;
+  size_t letters = 0;
+  for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+    if (it->kind == GLAY_PAINT_DECORATIONS) {
+      under[it->box] = i;
+    }
+    else if (it->kind == GLAY_PAINT_TEXT && glay_box_pseudo(it->box) != 0) {
+      letters++;
+      EXPECT_EQ(under.count(it->box), 1u) << i;
+    }
+  }
+  EXPECT_EQ(letters, 2u);
+}
+
 // CSS Positioned Layout 4, "Painting order": a line's boxes and text are painted in tree order, and a ruby annotation's box is after its
 // base's (CSS Ruby 1 says no other order), so its text is over its base and under what follows it.
 // A table's parts are painted as its own decorations are: the columns, then the rows with their cells, each before the blocks in the

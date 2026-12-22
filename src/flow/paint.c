@@ -1361,6 +1361,11 @@ static int by_entry(const void * a, const void * b) {
     BY(after)
   }
   BY(order)
+  /* A box that holds its text itself, a ::first-letter's, is drawn under it: the text's fragment is the line, which is before the
+     box's. */
+  if ((x->kind == ENTRY_TEXT) != (y->kind == ENTRY_TEXT)) {
+    return x->kind == ENTRY_TEXT ? 1 : -1;
+  }
   BY(frag)
   BY(seq)
   return 0;
