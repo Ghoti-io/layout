@@ -420,6 +420,9 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (l->reads_joined) {
     glay_deps_exact(&deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
   }
+  if (l->data->anonymous && !l->cell) {
+    glay_deps_exact(&deps, GLAY_FIELD_CELL_LENGTH, glay_unit_zero());
+  }
   if (l->fill || l->reads_available) {
     glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,
         l->orthogonal ? space->available_inline.value : space->available_block.value);

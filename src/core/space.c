@@ -138,6 +138,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "scrollport", "text_group", "flex_block", "baseline_shim", "content_inline", "subgrid",
   "fragmentainer_start", "stop_at", "cell_borders", "line_grid", "math_stretch",
   "stretch_joined",
+  "cell_length",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -193,6 +194,11 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
         return GLAY_ERR_INVALID;
       }
     }
+  }
+  if ((int)space->cell_length.kind < (int)GLAY_SIZE_INDEFINITE || (int)space->cell_length.kind > (int)GLAY_SIZE_DEFINITE ||
+      (space->cell_length.kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(space->cell_length.value, glay_unit_zero()) < 0)) {
+    fail(error, GLAY_ERR_INVALID, "A cell's length is neither definite nor indefinite, or is negative", "cell_length");
+    return GLAY_ERR_INVALID;
   }
   if (glay_unit_cmp(space->margin_strut.positive, glay_unit_zero()) < 0 ||
       glay_unit_cmp(space->margin_strut.negative, glay_unit_zero()) > 0) {
@@ -543,6 +549,12 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_STOP_AT:
         if (!glay_break_point_equal(key->stop_at, space->stop_at)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_CELL_LENGTH:
+        if (key->cell_length.kind != space->cell_length.kind || (key->cell_length.kind == GLAY_SIZE_DEFINITE &&
+                glay_unit_cmp(key->cell_length.value, space->cell_length.value) != 0)) {
           return false;
         }
         break;

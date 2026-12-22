@@ -47,11 +47,15 @@ static GLAY_MarginStrut strut_join(GLAY_MarginStrut a, const GLAY_MarginStrut * 
   return a;
 }
 
-/* The clamp the child about to be laid out counts (GLAY_LineClamp): none for one after the clamp point, or one that
+/* What the child about to be laid out is told besides its sizes: an anonymous block in a cell, the cell's length; and the clamp
+   it counts (GLAY_LineClamp): none for one after the clamp point, or one that
    establishes an independent formatting context, whose line boxes the container's count does not reach ("Independent
    formatting contexts are skipped", CSS Overflow 4: a flow root, an orthogonal or replaced box). */
-static void clamp_child_space(BlockLocal * l, GLAY_ConstraintSpace * cs) {
+static void tell_child(BlockLocal * l, GLAY_ConstraintSpace * cs) {
   const GLAY_Mode * m = glay_box_mode(l->child);
+  if (m && m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->anonymous) {
+    cs->cell_length = l->cell_length;
+  }
   memset(&cs->line_clamp, 0, sizeof cs->line_clamp);
   if (!l->clamp.active || l->clamp_found || l->child_orthogonal || glay__box_replaced(l->child) || !m ||
       m->step != glay__block_step || ((const GLAY_BlockModeData *)m->ctx)->independent) {
@@ -281,7 +285,7 @@ GLAY_ReplacedSpace glay__block_replaced_space(const BlockLocal * l) {
   sp.cb_flow = l->flow;
   sp.percent_inline.kind = GLAY_SIZE_DEFINITE;
   sp.percent_inline.value = l->content_inline;
-  sp.percent_block = l->cell && l->cell_length.kind == GLAY_SIZE_DEFINITE ? l->cell_length : l->child_percent_block;
+  sp.percent_block = l->cell_length.kind == GLAY_SIZE_DEFINITE ? l->cell_length : l->child_percent_block;
   sp.available_inline = sp.percent_inline;
   sp.available_block = l->child_available_block;
   sp.stretch_joined = glay__block_child_joined(l);
@@ -400,7 +404,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     l->child_inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     glay__child_space(&l->flow, l->content_inline, &l->child_percent_block, &l->child_available_block, l->content_inline,
         glay_step_space(step)->environment, &l->scrollport, &l->child_space);
-    clamp_child_space(l, &l->child_space);
+    tell_child(l, &l->child_space);
     l->child_space.text_group = l->group;
     ask_layout(step, l);
     return GLAY_OK;
@@ -509,7 +513,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
         body || l->data->fill != GLAY_FILL_HTML ? &l->child_available_block : &l->content_block, used.border_box, glay_step_space(step)->environment, &l->scrollport,
         &l->child_space);
   }
-  clamp_child_space(l, &l->child_space);
+  tell_child(l, &l->child_space);
   l->child_space.text_group = l->group;
   l->child_space.content_inline = fit;
   ask_layout(step, l);

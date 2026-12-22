@@ -261,6 +261,7 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
      },
         "fragmentainer_start"},
     {[](GLAY_ConstraintSpace * p) { p->cell_borders.width[3] = U(-1); }, "cell_borders"},
+    {[](GLAY_ConstraintSpace * p) { p->cell_length = {GLAY_SIZE_DEFINITE, U(-1)}; }, "cell_length"},
     {[](GLAY_ConstraintSpace * p) { p->line_grid.active = true; }, "line_grid"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch.kind = (GLAY_MathStretchKind)3; }, "math_stretch"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch.inline_size = U(1); }, "math_stretch"},
@@ -329,6 +330,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_FRAGMENTAINER_START), "fragmentainer_start");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STOP_AT), "stop_at");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CELL_BORDERS), "cell_borders");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_CELL_LENGTH), "cell_length");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_LINE_GRID), "line_grid");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_MATH_STRETCH), "math_stretch");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STRETCH_JOINED), "stretch_joined");
@@ -481,6 +483,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_STOP_AT, [](GLAY_ConstraintSpace * p, void * a) { p->stop_at = (GLAY_BreakPoint *)a; }, point},
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.collapsed = true; }, nullptr},
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.width[3] = U(1); }, nullptr},
+    {GLAY_FIELD_CELL_LENGTH, [](GLAY_ConstraintSpace * p, void *) { p->cell_length.kind = GLAY_SIZE_DEFINITE; }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.active = true; }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.offset = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.pitch = U(1); }, nullptr},

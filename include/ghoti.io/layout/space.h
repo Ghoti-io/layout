@@ -466,6 +466,7 @@ typedef struct GLAY_ConstraintSpace {
    * Sizing"). Zero for none.
    */
   uint8_t stretch_joined;
+  GLAY_Size cell_length;             ///< To an anonymous block in a table cell with a length for its `height`: that, which percentages of replaced elements are of (zeroed: none).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -508,6 +509,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_LINE_GRID,            ///< Compared for equality, every member.
   GLAY_FIELD_MATH_STRETCH,         ///< Compared for equality, every member.
   GLAY_FIELD_STRETCH_JOINED,       ///< Compared for equality.
+  GLAY_FIELD_CELL_LENGTH,          ///< Compared for equality: the kind, and the value where definite.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

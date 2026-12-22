@@ -667,6 +667,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (l->cell && (r = cell_bases(l, space, data->anonymous || l->orthogonal ? NULL : &size, bb, pb_block, error)) != GLAY_OK) {
     return r;
   }
+  if (data->anonymous && !l->cell) {
+    l->cell_length = space->cell_length;
+  }
   if (data->anonymous || data->embedded ||
       (l->flex_item && !measuring && space->flex_block == GLAY_FLEX_BLOCK_CONTENT)) {
     /* A flex item asked for its content's block size (CSS Flexbox 1, 9.2: its own sizes and its min and max are
@@ -1765,6 +1768,9 @@ static void answer_reads(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   }
   if (l->reads_joined) {
     glay_deps_exact(deps, GLAY_FIELD_STRETCH_JOINED, glay_unit_zero());
+  }
+  if (l->data->anonymous && !l->cell) {
+    glay_deps_exact(deps, GLAY_FIELD_CELL_LENGTH, glay_unit_zero());
   }
   if (l->fill || l->reads_available) {
     glay_deps_exact(deps, l->orthogonal ? GLAY_FIELD_AVAILABLE_INLINE : GLAY_FIELD_AVAILABLE_BLOCK,

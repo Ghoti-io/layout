@@ -6064,7 +6064,11 @@ tables made at random (`rows.txt`, `rows_vertical.txt`). Both browsers:
 - **A scroll container with no line box** gives a line of cells no first baseline.
 - **`overflow` of a table** is `hidden` or `clip` at the padding box, or `visible`.
 - **Replaced elements** in a cell with a length for its `height` take percentages of
-  that length in the first pass too.
+  that length in every pass, however tall the row is. The space of an anonymous block
+  in the cell carries the length to them (`GLAY_ConstraintSpace::cell_length`).
+- **Percentage offsets** of a relatively positioned part are of the part around it: its
+  width, and its `height` where that is a length, else they are `auto`. A row group's are
+  of the table's own height.
 
 Where they disagree, the text, or Chromium where it says nothing:
 
@@ -6075,6 +6079,8 @@ Where they disagree, the text, or Chromium where it says nothing:
   gives it (the text; Chromium within one group). The browsers agree on some such
   tables, by different ways;
 - `position: relative` moves a cell, a row and a row group, and no column;
+- a cell's block offset as a percentage is of its row's `height` (Chromium; Firefox takes
+  the row group's);
 - a column in which no cell begins is where the first cell of the table is, with no
   width (Chromium).
 

@@ -81,6 +81,7 @@ typedef struct GridLocal {
   GLAY_Unit * extents;                /* of each cell, the height of its rows */
   GLAY_LayoutResult ** held;          /* each cell's layout, a reference */
   GLAY_Unit block;                    /* the content box's block size */
+  GLAY_Size specified;                /* that of its `height`, not over its `max-height`; indefinite for one that is `auto` */
   bool sized;                         /* the table's `height` is a length or a percentage, of something definite or not */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
@@ -585,6 +586,7 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   if (is[2]) {
     *out = glay_unit_min_of(*out, v[2]);
   }
+  l->specified = (GLAY_Size){is[0] ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE, *out};
   if (is[1]) {
     *out = glay_unit_max_of(*out, v[1]);
   }
@@ -671,6 +673,7 @@ typedef struct Part {
   GLAY_FragmentBuilder * builder;
   GLAY_OofList oof;
   GLAY_LogicalRect at;
+  GLAY_InsetBasis basis; /* of the offsets of what is in it: its width, and its `height` where that is a length (both browsers) */
 } Part;
 
 static void part_free(const GLAY_Allocator * a, Part * p) {
@@ -694,14 +697,16 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
   const GLAY_Box * box = glay_fragment_box(f);
   GLAY_LogicalOffset offset = {glay_unit_sub(at.offset.inline_offset, in->at.offset.inline_offset, &l->clamped),
       glay_unit_sub(at.offset.block_offset, in->at.offset.block_offset, &l->clamped)};
-  const GLAY_InsetBasis basis = {&l->columns.flow, l->content, {GLAY_SIZE_INDEFINITE, glay_unit_zero()}};
+  GLAY_Unit inset[4];
+  unsigned sides = 0;
   GLAY_Result r;
   if (!glay_box_anonymous(box)) {
     if (glay__is_keyword(property_of(box, props->position), "sticky") &&
         (r = refuse(l, box, "a sticky part of a table", "7.T5", error)) != GLAY_OK) {
       return r;
     }
-    if ((r = glay__relative_offset(props, glay__block_style_of(box), &basis, &offset, &l->clamped, error)) != GLAY_OK) {
+    if ((r = glay__relative_offset(props, glay__block_style_of(box), &in->basis, &offset, &l->clamped, error)) != GLAY_OK ||
+        (r = glay__used_relative_insets(props, glay__block_style_of(box), &in->basis, &sides, inset, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -709,7 +714,18 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
            error)) != GLAY_OK) {
     return r;
   }
-  return glay_fragment_builder_add_child(in->builder, f, offset, error);
+  const size_t index = glay__fragment_builder_child_count(in->builder);
+  if ((r = glay_fragment_builder_add_child(in->builder, f, offset, error)) == GLAY_OK && sides) {
+    glay__fragment_builder_set_child_insets(in->builder, index, sides, inset);
+  }
+  return r;
+}
+
+/* What the offsets of what is in part `p` are percentages of, by the part's own `height`. */
+static void offsets_of(const GridLocal * l, Part * p, GLAY_Unit width, const GLAY_TableHeight * height) {
+  const bool length = height->kind == GLAY_TABLE_SIZE_LENGTH;
+  p->basis = (GLAY_InsetBasis){&l->columns.flow, width, {length ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE,
+      length ? height->length : glay_unit_zero()}};
 }
 
 /* The transform and the perspective of a part, whose reference boxes are all its border box: it has no padding or borders. */
@@ -822,6 +838,7 @@ static GLAY_Result make_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   GLAY_Result r;
   whole(l->columns.tracks, grid->columns, l->columns.spacing, content_start(l), &from, &width);
   r = part_begin(l, box, lies(from, l->tracks[y].start, width, l->tracks[y].size), &p, error);
+  offsets_of(l, &p, width, &l->row_heights[y]);
   for (uint32_t i = grid->first_cell[y]; r == GLAY_OK && i < grid->first_cell[y + 1]; i++) {
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(l->held[i]);
     l->clamped = l->clamped || glay_fragment_clamped(glay_layout_result_fragment(l->held[i]));
@@ -867,6 +884,7 @@ static GLAY_Result make_group(const GLAY_FlowProps * props, GLAY_ModeStep * step
       start = glay_unit_add(start, slots->rows ? glay_unit_add(all, row_spacing(l), &l->clamped) : glay_unit_zero(), &l->clamped);
     }
     r = part_begin(l, box, lies(from, start, width, height), &p, error);
+    offsets_of(l, &p, width, &l->groups[g].specified);
   }
   for (uint32_t i = 0; r == GLAY_OK && i < count; i++) {
     r = make_row(props, step, l, (*y)++, box ? &p : grid, error);
@@ -1062,6 +1080,7 @@ static GLAY_Result answer_layout(const GLAY_FlowProps * props, GLAY_ModeStep * s
   Part grid = {0};
   uint32_t y = 0;
   GLAY_Result r;
+  grid.basis = (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
   size.inline_size = glay_unit_add(l->content, l->edges, &l->clamped);
   size.block_size = glay_unit_add(glay_unit_add(l->start, l->block, &l->clamped),
       glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
