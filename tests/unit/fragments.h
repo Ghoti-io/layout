@@ -158,6 +158,7 @@ struct Rooms {
   const GLAY_Allocator * allocator = nullptr;
   int32_t wide = 100 * 64;
   std::function<int32_t(size_t)> width = nullptr;
+  int32_t bar = 0; // the thickness of a scrollbar
   int32_t axis = -1; // GLAY_ConstraintSpace::character_axis, where it is not negative
 };
 
@@ -170,7 +171,8 @@ inline GLAY_ConstraintSpace space_of(int32_t wide) {
 }
 
 inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
-  static const GLAY_Environment env = viewport();
+  GLAY_Environment env = viewport();
+  env.scrollbar_thickness = glay_unit_from_raw(in.bar, nullptr);
   const GLAY_Allocator * const allocator = in.allocator ? in.allocator : recycled();
   Broken out;
   GLAY_Limits asked{}, limits{};

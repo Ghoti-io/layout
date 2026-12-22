@@ -194,9 +194,11 @@ typedef struct BlockBreakData {
   uint32_t clamp_lines, clamp_skip;
   int32_t laid;        /* how much of its content box is laid out: how far down its `shape-inside` the next fragment starts */
   int32_t hold;        /* the block size that shape was made for where it is the content's (BlockWrap::hold) */
+  uint32_t bars;       /* GLAY_BREAK_BARS, and which scrollbars a scroll container shows */
 } BlockBreakData;
 
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
+enum { GLAY_BREAK_BARS = 1, GLAY_BREAK_BAR_INLINE = 2, GLAY_BREAK_BAR_BLOCK = 4 };
 
 /** And what one that holds lines does. */
 typedef struct LinesBreakData {
@@ -252,6 +254,7 @@ typedef struct BlockBreak {
   bool has_shortage;
   GLAY_Unit shortage, tallest;  /* the outputs of those names */
   GLAY_Unit starts[2];          /* its block-start border and padding, also where it goes on and has none */
+  bool scouts;                  /* this pass, in no fragmentainer, is to find which of its `auto` scrollbars show */
   bool ends_later;              /* its end edges are in a later fragment, and none here */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
@@ -411,6 +414,7 @@ typedef struct BlockLocal {
      the border and the padding. `content_inline` and `content_block` are the scrollport's content box, inside them. */
   GLAY_OverflowUsed ov;
   bool inline_bar, block_bar;
+  bool bars_known; /* they are found: in fragmentainers, by a pass in none */
   GLAY_Edges gutter;
   GLAY_Unit margin_basis; /* what percentages in the box's own padding are of, and in its margins */
   GLAY_Unit gutter_block; /* the block-axis gutters together: in the content box's block size, not the scrollport's */
@@ -964,6 +968,8 @@ void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * spac
 GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
 /** Read the token the box goes on from: its start edges are behind it, and of its sizes the rest is left. */
 GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Whether the box goes on after a break, and then what its token holds: also before glay__block_break_begin(). */
+bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was);
 /** Read where the fragmentainer ends, the box's start known as far as it is (glay__block_floats_begin()). */
 void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l);
 void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);

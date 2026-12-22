@@ -844,12 +844,55 @@ TEST(FragmentBreak, ABreakForcedAfterASliceIsMadeOnce) {
   }
 }
 
-TEST(FragmentBreak, TheScrollbarsOfABoxThatBreaksAreRefusedByName) {
-  Flow f("<div id=a style=\"overflow:scroll;height:700px\"></div>");
-  Rooms in;
+// The scrollbars of a scroll container that breaks, as it does on a page: the one at its block end is an end edge, and stands in the last
+// fragment. Chromium's values, on pages of 400x600, but for the last, whose box it makes 15px lower than what follows it is put; Firefox
+// prints no scrollbar.
+TEST(FragmentBreak, ScrollbarsOfABoxThatBreaks) {
+  const Probe rows[] = {
+      {"a height of its own",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll;height:700px\"><div id=b style=\"height:20px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+200 | b 0:100+20 | e 1:200+50"},
+      {"its content's",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll\"><div id=b style=\"height:700px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+215 | b 0:100+500 1:0+200 | e 1:215+50"},
+      {"the bar has room",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll\"><div id=b style=\"height:485px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 | b 0:100+485 | e 1:0+50"},
+      {"and has none",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll\"><div id=b style=\"height:495px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 1:0+510 | b 1:0+495 | e 1:510+50"},
+      {"of its border box",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll;height:700px;box-sizing:border-box\"><div id=b style=\"height:20px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+200 | b 0:100+20 | e 1:200+50"},
+      {"at the side alone",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:hidden scroll\"><div id=b style=\"height:700px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+200 | b 0:100+500 1:0+200 | e 1:200+50"},
+      {"none",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll;scrollbar-width:none\"><div id=b style=\"height:700px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+200 | b 0:100+500 1:0+200 | e 1:200+50"},
+      {"in a border",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:scroll;border:10px solid\"><div id=b style=\"height:700px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+235 | b 0:110+490 1:0+210 | e 1:235+50"},
+      {"auto, wider than it",
+          "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:auto\"><div id=b style=\"height:700px;width:900px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "a 0:0+100 | p 0:100+500 1:0+215 | b 0:100+500 1:0+200 | e 1:215+50"},
+  };
+  Rooms in = high_of(600 * 64);
   in.kind = GLAY_FRAGMENTATION_PAGE;
-  in.high = [](size_t) { return 600 * 64; };
-  EXPECT_EQ(lay(f, in).refused, std::vector<std::string>{"the scrollbars of a box that breaks 7.B4"});
+  in.bar = 15 * 64;
+  for (const Probe & k : rows) {
+    Flow f(k.body);
+    const Broken b = lay(f, in);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    EXPECT_EQ(shown(f, b, k.want), k.want) << k.name;
+    EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+  }
+  // An `auto` one that what is in the second fragment calls for takes its room in the first too.
+  Flow f("<div id=p style=\"overflow:auto;height:700px\"><div id=a style=\"height:20px\"></div><div id=b style=\"height:900px\"></div></div>");
+  const Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  const GLAY_Fragment * p = glay_fragment_child(glay_layout_result_fragment(b.pieces[0]), 0);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(glay_fragment_child(p, 0)).inline_size), 85);
 }
 
 // `box-decoration-break: clone`. Chromium's values, but Firefox's, which are the text's, where the two differ: the edges of a `border-box`

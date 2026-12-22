@@ -211,15 +211,8 @@ static GLAY_Result build(const GLAY_ConstraintSpace * space, BlockLocal * l, GLA
 }
 
 void glay__block_wrap_resume(GLAY_ModeStep * step, BlockLocal * l) {
-  const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
   BlockBreakData was;
-  const void * data;
-  size_t size;
-  if (!t || glay_break_token_before(t) || !(data = glay_break_token_data(t, &size)) || size < sizeof was) {
-    return;
-  }
-  memcpy(&was, data, sizeof was);
-  if (was.hold > 0) {
+  if (glay__block_break_was(step, &was) && was.hold > 0) {
     l->wrap.held = true;
     l->wrap.hold = glay_unit_from_raw(was.hold, NULL);
   }

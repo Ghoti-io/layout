@@ -389,6 +389,7 @@ static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep 
   const GLAY_Box * box = glay_step_box(step);
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
   const GLAY_ConstraintSpace * space = glay_step_space(step);
+  BlockBreakData was;
   GLAY_Result r;
   if (data->anonymous || (data->viewport && data->viewport->source && glay_box_pseudo(box) == GLAY_PSEUDO_NONE &&
                              glay_box_node(box) == data->viewport->source)) {
@@ -407,6 +408,11 @@ static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep 
     l->reads_environment = true; /* the scrollbars' thickness */
     l->inline_bar = l->inline_bar || glay__overflow_inline(&l->ov, &l->flow) == GLAY_OVERFLOW_SCROLL;
     l->block_bar = l->block_bar || glay__overflow_block(&l->ov, &l->flow) == GLAY_OVERFLOW_SCROLL;
+    if (glay__block_break_was(step, &was) && was.bars) {
+      l->bars_known = true;
+      l->inline_bar = l->inline_bar || (was.bars & GLAY_BREAK_BAR_INLINE);
+      l->block_bar = l->block_bar || (was.bars & GLAY_BREAK_BAR_BLOCK);
+    }
   }
   glay__overflow_gutters(&l->ov, &l->flow, l->inline_bar, l->block_bar, &l->gutter);
   return GLAY_OK;
@@ -1180,14 +1186,14 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
     }
     ie = glay_unit_add(sc.scrollport.offset.inline_offset, sc.scrollport.size.inline_size, &l->clamped);
     be = glay_unit_add(sc.scrollport.offset.block_offset, sc.scrollport.size.block_size, &l->clamped);
-    if (shows && io == GLAY_OVERFLOW_AUTO && !l->inline_bar &&
+    if (shows && io == GLAY_OVERFLOW_AUTO && !l->inline_bar && !l->bars_known &&
         (glay_unit_cmp(glay_unit_add(ov.offset.inline_offset, ov.size.inline_size, &l->clamped), ie) > 0 ||
          glay_unit_cmp(reach[0], zero) > 0)) {
       l->inline_bar = true;
       *again = true;
     }
     /* Content alignment that made overflow before the scrollport reachable (align_content()) overflows it too. */
-    if (shows && bo == GLAY_OVERFLOW_AUTO && !l->block_bar &&
+    if (shows && bo == GLAY_OVERFLOW_AUTO && !l->block_bar && !l->bars_known &&
         (glay_unit_cmp(glay_unit_add(ov.offset.block_offset, ov.size.block_size, &l->clamped), be) > 0 ||
          glay_unit_cmp(l->align_reach, zero) > 0 || glay_unit_cmp(reach[1], zero) > 0)) {
       l->block_bar = true;
@@ -1196,7 +1202,8 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
     if (*again) {
       return GLAY_OK;
     }
-    sc.inline_scrollbar = shows && l->inline_bar;
+    /* (Of a box that breaks, in the fragment that has its edge.) */
+    sc.inline_scrollbar = shows && l->inline_bar && !(l->brk.on && (l->brk.from || l->brk.token) && is_zero(l->gutter_block));
     sc.block_scrollbar = shows && l->block_bar;
     sc.block_start_reach = l->from_end[1] ? reach[1] : l->align_reach;
     sc.inline_start_reach = reach[0];
@@ -1787,7 +1794,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     }
   }
   if (l->brk.on) {
-    content = glay__block_break_content(l, content);
+    content = glay_unit_add(glay__block_break_content(l, glay_unit_sub(content, l->gutter_block, &l->clamped)), l->gutter_block, &l->clamped);
   }
   if ((r = used_block(l, content, &block_size, error)) != GLAY_OK) {
     return r;
@@ -2050,6 +2057,10 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       (r = overflow_finish(l, size, again, error)) != GLAY_OK || *again || (r = glay__block_wrap_end(l, error)) != GLAY_OK ||
       (r = glay__block_excl_end(step, l, error)) != GLAY_OK || l->excl.again) {
     return r;
+  }
+  if (l->brk.scouts) {
+    *again = l->bars_known = true; /* and now in the fragmentainer */
+    return GLAY_OK;
   }
   /* The outside marker is placed after: it is outside the box, and what a scroll container scrolls is its content. */
   if (l->marker_res && (r = glay__block_place_marker(data, step, l, error)) != GLAY_OK) {
@@ -2813,6 +2824,7 @@ stopped:
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space. */
       bool inline_bar = l->inline_bar, block_bar = l->block_bar;
+      const bool bars_known = l->bars_known;
       bool group_found = l->group_found || l->group_again;
       GLAY_Unit group_space = l->group_again ? l->line_room : l->group.space;
       ClampSearch search = l->search;
@@ -2842,6 +2854,7 @@ stopped:
       l->allocator = a;
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
+      l->bars_known = bars_known;
       l->search = search;
       l->floats.trim_from = trim_from;
       l->group_found = group_found;

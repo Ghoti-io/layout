@@ -334,6 +334,23 @@ static GLAY_Unit rest_of(GLAY_Unit now, int32_t done, int32_t of) {
   return glay_unit_max_of(glay_unit_sub(now, part, NULL), glay_unit_zero());
 }
 
+bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was) {
+  const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
+  size_t size = 0;
+  const void * data = t && !glay_break_token_before(t) ? glay_break_token_data(t, &size) : NULL;
+  if (!data || (size != sizeof *was && size != sizeof(LinesBreakData))) {
+    return false;
+  }
+  memcpy(was, data, sizeof *was);
+  return true;
+}
+
+/* Its end edges, a scrollbar there among them (Chromium; Firefox prints none). */
+static GLAY_Unit end_edges(BlockLocal * l) {
+  const GLAY_Unit bar = l->content_block.kind == GLAY_SIZE_DEFINITE ? glay_unit_min_of(l->gutter.block_end, l->bar_block) : l->gutter.block_end;
+  return glay_unit_add(glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), bar, &l->clamped);
+}
+
 /* The box's min-height as it is held: a fieldset of an automatic height has it aside (BlockLocal::fs_min). */
 static GLAY_Unit * least_of(BlockLocal * l) {
   return l->fieldset && l->height_auto ? &l->fs_min : &l->min_block;
@@ -346,6 +363,13 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   const void * data;
   size_t size;
   b->on = glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
+  if (b->on && !l->bars_known && l->ov.scroll && glay_unit_cmp(l->ov.thickness, glay_unit_zero()) > 0 &&
+      (glay__overflow_inline(&l->ov, &l->flow) == GLAY_OVERFLOW_AUTO || glay__overflow_block(&l->ov, &l->flow) == GLAY_OVERFLOW_AUTO)) {
+    /* A scrollbar takes its room in every fragment, or in the last, for what may overflow in another: they are found first, for
+       the box whole. */
+    b->on = false;
+    b->scouts = true;
+  }
   b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
@@ -367,6 +391,12 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   if (!t || glay_break_token_before(t)) {
     return GLAY_OK;
   }
+  l->gutter.block_start = glay_unit_zero(); /* (a scrollbar's; its content's start is in the first fragment) */
+  if (glay_break_token_ended(t)) {
+    l->gutter.block_end = glay_unit_zero();
+  }
+  l->gutter_block = glay_unit_add(l->gutter.block_start, l->gutter.block_end, &l->clamped);
+  l->bar_block = glay_unit_min_of(l->bar_block, l->gutter_block);
   l->legend = NULL; /* it is in the first fragment, but for its slices, which are children there */
   data = glay_break_token_data(t, &size);
   if (size != sizeof b->was && size != sizeof(LinesBreakData)) {
@@ -548,7 +578,7 @@ static GLAY_Size held(const GLAY_ConstraintSpace * space, BlockLocal * l) {
   }
   if (glay_unit_cmp(size, glay_unit_max()) < 0) {
     size = glay_unit_add(glay_unit_add(size, glay__block_content_block_start(l), &l->clamped),
-        glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
+        end_edges(l), &l->clamped);
     left = glay_unit_sub(glay_unit_add(l->brk.end, l->brk.cloned.end, &l->clamped), glay_unit_add(start, size, &l->clamped), &l->clamped);
     if (out.kind != GLAY_SIZE_DEFINITE || glay_unit_cmp(left, out.value) > 0) {
       out.kind = GLAY_SIZE_DEFINITE;
@@ -1093,7 +1123,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   BlockBreak * b = &l->brk;
   /* (Edges that are repeated are not in this: they have their room beside the content's.) */
   const GLAY_Unit zero = glay_unit_zero(), all = glay_unit_sub(*block_size, b->cloned.end, &l->clamped), left = room(l), start = glay__block_content_block_start(l);
-  const GLAY_Unit ends = glay_unit_sub(glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), b->cloned.end, &l->clamped);
+  const GLAY_Unit ends = glay_unit_sub(end_edges(l), b->cloned.end, &l->clamped);
   const GLAY_Unit rest = glay_unit_sub(all, ends, &l->clamped); /* what is left of it but its end edges */
   const GLAY_Unit reached = glay_unit_add(start, glay_unit_max_of(l->pos, zero), &l->clamped);
   const GLAY_Unit limit = glay_unit_max_of(left, b->sliced ? start : reached);
@@ -1166,10 +1196,6 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (kind_of(l, l->box, &why) == LATER && (r = glay__block_refusal_add(l->allocator, l, l->box, why.feature, why.step, error)) != GLAY_OK) {
     return r;
   }
-  if ((l->inline_bar || l->block_bar) &&
-      (r = glay__block_refusal_add(l->allocator, l, l->box, "the scrollbars of a box that breaks", "7.B4", error)) != GLAY_OK) {
-    return r;
-  }
   /* (Without a calculation such a size is what the content takes here, which is `auto`: both browsers.) */
   if ((l->content_calc[0].calc || l->content_calc[1].calc || l->content_calc[2].calc) &&
       (r = glay__block_refusal_add(l->allocator, l, l->box, "a size of the content's of a box that breaks", "7.B4", error)) != GLAY_OK) {
@@ -1187,7 +1213,12 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     }
   }
   data.past_first = l->past_first;
+  if (!edges) {
+    l->gutter.block_end = glay_unit_zero(); /* it is in a later fragment */
+    l->gutter_block = l->gutter.block_start;
+  }
   data.laid = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), glay_unit_max_of(laid, zero), &l->clamped));
+  data.bars = l->ov.scroll ? (uint32_t)(GLAY_BREAK_BARS | (l->inline_bar ? GLAY_BREAK_BAR_INLINE : 0) | (l->block_bar ? GLAY_BREAK_BAR_BLOCK : 0)) : 0;
   data.hold = l->wrap.held ? glay_unit_to_raw(l->wrap.hold) : 0;
   if (l->clamp_root) {
     data.clamp = l->clamp_found ? GLAY_BREAK_CLAMPED : GLAY_BREAK_CLAMPING;
@@ -1260,7 +1291,7 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     const GLAY_Unit high = l->size.block_size;
     out->break_appeal = b->took;
     out->tallest_unbreakable = glay_unit_max_of(glay_unit_max_of(b->tallest, glay_unit_zero()), b->inside ? high
-        : glay_unit_max_of(glay__block_content_block_start(l), glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped)));
+        : glay_unit_max_of(glay__block_content_block_start(l), end_edges(l)));
     if (b->token ? b->back : b->passed && can_grow(l)) {
       GLAY_Result r = glay_break_point_create(l->allocator, l->box, b->inner ? GLAY_BREAK_INSIDE_CHILD
           : b->after_lines ? GLAY_BREAK_AFTER_LINES : GLAY_BREAK_BEFORE_CHILD,
