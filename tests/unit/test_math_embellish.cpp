@@ -894,10 +894,10 @@ TEST(MathOperatorProperties, AreOfTheCoreOperatorsFont) {
   EXPECT_EQ(properties(t.find("mo")->parent), "infix 8 8");
 }
 
-TEST(MathOperatorProperties, TheDictionarysSpaceIsRoundedToTheNearestLength) {
+TEST(MathOperatorProperties, TheDictionarysSpaceIsCutDownAsALengthIs) {
   Tree t("mrow(mi mo\"+\" mi)");
   t.find("mo")->em = 16; /* 4/18 of 1024 is 227.6 */
-  EXPECT_EQ(glay_unit_to_raw(properties_of(t.find("mo")).lspace), 228);
+  EXPECT_EQ(glay_unit_to_raw(properties_of(t.find("mo")).lspace), 227);
 }
 
 TEST(MathOperatorProperties, ContentThatIsNotOnlyTextHasTheDefaults) {

@@ -248,10 +248,11 @@ static bool boolean(
   return fallback;
 }
 
-/* `lspace` or `rspace`: `parts` is the dictionary's. */
+/* `lspace` or `rspace`: `parts` is the dictionary's, which is a length in em, so that it is cut down to a whole unit as the length
+   of an attribute is: `lspace="0.16666666666666666em"` and none where the dictionary has that are one thing. */
 static GLAY_Result space(const GLAY_MathOperatorSource * source, const void * core, GLAY_MathOperatorAttribute attribute,
     GLAY_Unit em, int parts, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
-  GLAY_Unit dictionary = glay_unit_mul_div(em, parts, GLAY_MATH_SPACE_PER_EM, GLAY_ROUND_NEAREST, clamped);
+  GLAY_Unit dictionary = glay_unit_mul_div(em, parts, GLAY_MATH_SPACE_PER_EM, GLAY_ROUND_ZERO, clamped);
   GLAY_Unit value = dictionary;
   bool given = false;
   GLAY_Result r = source->length(source->user, core, attribute, dictionary, &given, &value, clamped, error);
