@@ -5748,3 +5748,7 @@ glyph is kept as the parts it is made of and how often they repeat, not as a
 position for each glyph; `glay_math_glyphs()` walks the positions, turned with
 the writing mode. No part of a fraction or a radical is a border or a box, because
 author CSS could then move or hide it.
+
+They are painted after the text and the backgrounds of the box and of what is in
+it (MathML Core, "Stacking contexts"), as items of the paint list of the kind
+`GLAY_PAINT_MODE`, each with its index in the fragment's list.

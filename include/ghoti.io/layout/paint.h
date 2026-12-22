@@ -100,11 +100,17 @@ typedef enum GLAY_PaintKind {
    * A page's `marks` and the edge of its `bleed` (CSS Paged Media 3, 7.2 and 7.3). `box` and `fragment` are the page
    * box's, and `rect` is the sheet, which the marks lie in outside the page box and its bleed area.
    */
-  GLAY_PAINT_PAGE_MARKS
+  GLAY_PAINT_PAGE_MARKS,
+  /**
+   * Something the layout mode of `fragment` draws of its own, in the color of `box`: a graphical item of a math box
+   * (glay_fragment_math()), `index` its place there and `rect` what it covers. It comes after the text and backgrounds of
+   * the box and of all in it that no inner stacking context holds (MathML Core, "Stacking contexts").
+   */
+  GLAY_PAINT_MODE
 } GLAY_PaintKind;
 
 /** @brief The last value of ::GLAY_PaintKind. */
-#define GLAY_PAINT_LAST GLAY_PAINT_PAGE_MARKS
+#define GLAY_PAINT_LAST GLAY_PAINT_MODE
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
 typedef enum GLAY_PaintPhase {
@@ -170,6 +176,7 @@ typedef struct GLAY_PaintItem {
   const GLAY_Box * box;           ///< The box drawn or grouped.
   const GLAY_Fragment * fragment; ///< Its fragment (a text or annotation item's line); NULL for a group whose box has none.
   size_t annotation;              ///< A ::GLAY_PAINT_ANNOTATION: its index among the line's annotations; 0 for any other.
+  size_t index;                   ///< A ::GLAY_PAINT_MODE: its index among the items of its fragment; 0 for any other.
   size_t node;                    ///< The chain it is drawn through: an index for glay_paint_list_node().
   /**
    * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and

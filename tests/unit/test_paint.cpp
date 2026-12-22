@@ -21,6 +21,11 @@
 // The paint order (design.md, "Paint order"). The corpus compares what is on top at a point against both pinned
 // browsers (the `paint-*` cases); these hold what a hit cannot see: the list itself, its groups and its chains.
 
+extern "C" {
+#include "../../src/core/fragment_internal.h"
+#include "../../src/flow/math_items.h"
+}
+
 #include "../test_helpers.h"
 
 #include <cstdlib>
@@ -115,6 +120,7 @@ struct Painted {
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
         case GLAY_PAINT_TEXT: w = "text-" + n; break;
         case GLAY_PAINT_ANNOTATION: w = "ann-" + n; break;
+        case GLAY_PAINT_MODE: w = "mode" + std::to_string(it->index) + "-" + n; break;
         default: continue;
       }
       out += (out.empty() ? "" : " ") + w;
@@ -149,7 +155,97 @@ std::string paint(const std::string & body, const std::string & sheet, const std
   return testing::Test::HasFatalFailure() ? "" : d.words();
 }
 
+// A copy of `f` and of the fragments between it and `target`'s, which gets `count` bars for its mode's items: 3 by 4 px, the
+// first at 1 px along its inline axis and 2 along its block axis and each later one 10 further along the inline axis.
+GLAY_Fragment * with_items(const GLAY_Fragment * f, const void * target, size_t count) {
+  const GLAY_Box * box = glay_fragment_box(f);
+  const bool here = box && glay_box_node(box) == target;
+  GLAY_FragmentBuilder * b = nullptr;
+  GLAY_Fragment * out = nullptr;
+  if (!box || !glay_fragment_child_count(f)) {
+    return glay_fragment_ref(const_cast<GLAY_Fragment *>(f));
+  }
+  EXPECT_EQ(glay_fragment_builder_create(nullptr, box, glay_fragment_flow(f), &b, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_fragment_builder_set_size(b, glay_fragment_size(f), nullptr), GLAY_OK);
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * child = glay_fragment_child(f, i);
+    GLAY_Fragment * copy = here ? glay_fragment_ref(const_cast<GLAY_Fragment *>(child)) : with_items(child, target, count);
+    EXPECT_EQ(glay_fragment_builder_add_child(b, copy, glay_fragment_child_offset(f, i), nullptr), GLAY_OK);
+  }
+  if (here) {
+    std::vector<GLAY_MathItem> items(count);
+    GLAY_FragmentMath * math = nullptr;
+    bool clamped = false;
+    for (size_t i = 0; i < count; i++) {
+      items[i].kind = GLAY_MATH_ITEM_BAR;
+      items[i].rect = {{glay_unit_from_raw(64 + 640 * static_cast<int64_t>(i), nullptr), glay_unit_from_raw(128, nullptr)},
+          {glay_unit_from_raw(192, nullptr), glay_unit_from_raw(256, nullptr)}};
+    }
+    EXPECT_EQ(glay__math_items_make(glay_allocator_default(), items.data(), count, &math, &clamped, nullptr), GLAY_OK);
+    glay__fragment_builder_set_math(b, math);
+  }
+  EXPECT_EQ(glay_fragment_builder_finish(b, &out, nullptr), GLAY_OK);
+  return out;
+}
+
+// The order of `body` with two items of its mode's on the box of `#m`, each checked for its fragment and rectangle.
+std::string paint_items(const std::string & body, const std::string & sheet, const std::vector<std::string> & ids,
+    const std::vector<std::vector<double>> & rects) {
+  Page p(body.c_str(), std::string(kBase) + sheet);
+  Context cx(p);
+  Painted d;
+  GLAY_LayoutResult * laid = nullptr;
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_ConstraintSpace space;
+  glay_space_init(&space);
+  GLAY_Dependencies deps{};
+  EXPECT_EQ(glay_context_layout(cx.c, &env, &laid, nullptr), GLAY_OK);
+  GLAY_Fragment * root = with_items(glay_layout_result_fragment(laid), p.el("#m"), 2);
+  EXPECT_EQ(glay_layout_result_create(nullptr, root, nullptr, &deps, &space, &d.result, nullptr), GLAY_OK);
+  glay_layout_result_unref(laid);
+  EXPECT_EQ(glay_context_paint_list(cx.c, d.result, &d.list, nullptr), GLAY_OK);
+  for (const std::string & id : ids) {
+    d.names[p.el(("#" + id).c_str())] = id;
+  }
+  size_t seen = 0;
+  for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+    if (it->kind != GLAY_PAINT_MODE) {
+      EXPECT_EQ(it->index, 0u);
+      continue;
+    }
+    EXPECT_EQ(it->index, seen);
+    EXPECT_EQ(it->annotation, 0u);
+    const GLAY_FragmentMath * math = glay_fragment_math(it->fragment);
+    EXPECT_TRUE(math && math->count == 2);
+    std::vector<double> rect;
+    for (GLAY_Unit u : {it->rect.x, it->rect.y, it->rect.width, it->rect.height}) {
+      rect.push_back(static_cast<double>(glay_unit_to_raw(u)) / 64);
+    }
+    EXPECT_EQ(rect, seen < rects.size() ? rects[seen] : std::vector<double>());
+    seen++;
+  }
+  EXPECT_EQ(seen, 2u);
+  return d.words();
+}
+
 } // namespace
+
+// MathML Core, "Stacking contexts": what a math element draws comes after the text and the backgrounds of its box and of
+// what is in it, before what follows it in the order, and under its context's positioned boxes.
+TEST(Paint, TheItemsOfAModeComeAfterItsText) {
+  const std::vector<std::string> ids = {"o", "m", "in", "t", "after", "pos"};
+  const std::string body = "<div id=o><div id=m><div id=pos></div><div id=in>X</div><div id=t>Y</div></div><div id=after>Z</div></div>";
+  const std::string sheet = "#pos{position:relative;height:10px}#m{margin-left:30px;width:100px}";
+  EXPECT_EQ(paint_items(body, sheet, ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}),
+      "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
+  EXPECT_EQ(paint_items(body, sheet + "#m{position:relative}", ids, {{31, 2, 3, 4}, {41, 2, 3, 4}}),
+      "bg-o bg-after text-after (m bg-m bg-in bg-t text-in text-t mode0-m mode1-m m) (pos bg-pos pos)");
+  // Their rectangles are physical: from the right edge of a vertical-rl box, 100 wide and 50 high at 30.
+  EXPECT_EQ(paint_items(body, sheet + "#m{writing-mode:vertical-rl;height:50px}", ids,
+                {{124, 1, 4, 3}, {124, 11, 4, 3}}),
+      "bg-o bg-m bg-in bg-t bg-after text-in text-t mode0-m mode1-m text-after (pos bg-pos pos)");
+}
 
 // css-position-4, "Painting order": a context's own decorations, its negative contexts, the in-flow blocks'
 // decorations, lines, positioned boxes and z-index 0, then positive contexts.

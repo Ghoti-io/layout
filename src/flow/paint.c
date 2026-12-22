@@ -84,21 +84,23 @@ typedef struct PFrag {
   double x, y;         /* px, from the root fragment's top left, as laid out */
   double width, height;
   bool line;
+  size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_GAPS, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
   uint8_t phase;  /* GLAY_PaintPhase: ROOT, BLOCKS or CONTENT */
   uint8_t kind;   /* EntryKind */
   size_t carrier; /* the fragment that orders it: a line, or the fragment itself */
+  bool after;     /* it comes after everything else its carrier orders */
   size_t order;   /* its box's tree order */
   size_t seq;     /* and then the order it was made in */
   size_t frag;    /* PFrag */
   size_t box;     /* BoxInfo; for ENTRY_UNIT, the unit */
   size_t node;
-  size_t annotation; /* ENTRY_ANNOTATION: which of the line's */
+  size_t annotation; /* ENTRY_ANNOTATION: which of the line's; ENTRY_MODE: which of the fragment's items */
   double x, y, width, height;
 } Entry;
 
@@ -129,6 +131,7 @@ typedef struct Make {
   Ptrs box_map;    /* GLAY_Box -> BoxInfo */
   PFrag * frags;
   size_t frag_count, frag_cap;
+  bool drawn;      /* a fragment has items its mode draws */
   Ptrs sticky;     /* the fragments sticky positioning shifts */
   Entry * entries;
   size_t entry_count, entry_cap;
@@ -813,6 +816,7 @@ static bool read_fragments(Make * m) {
     f->width = glay_unit_to_raw(horizontal ? size.inline_size : size.block_size) / 64.0;
     f->height = glay_unit_to_raw(horizontal ? size.block_size : size.inline_size) / 64.0;
     f->line = !box && at.parent != NONE;
+    m->drawn = m->drawn || glay_fragment_math(at.f);
     f->box = box ? info_of(m, box) : NONE;
     if (!chain(m, i, at.fixed || at.parent == NONE ? 0
                      : at.unscrolled                ? m->frags[at.parent].node
@@ -853,7 +857,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, m->boxes[order].rank, seq, frag, box, node, 0, x, y, width, height};
+  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, false, m->boxes[order].rank, seq, frag, box, node, 0, x, y, width, height};
   return true;
 }
 
@@ -862,6 +866,34 @@ static bool gap_entry(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carri
   const PFrag * f = &m->frags[i];
   return !glay_fragment_gaps(f->f) ||
          entry(m, unit, phase, ENTRY_GAPS, carrier, order, i, f->box, f->content, f->x, f->y, f->width, f->height);
+}
+
+/* The items the mode of fragment `i` draws of its own, after all that is in the fragment: the last fragment below it orders
+   them. */
+static bool mode_entries(Make * m, size_t i) {
+  const PFrag * f = &m->frags[i];
+  const GLAY_FragmentMath * math = glay_fragment_math(f->f);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(f->f);
+  GLAY_Unit width = unit_of(f->width), height = unit_of(f->height);
+  if (!math) {
+    return true;
+  }
+  for (size_t k = 0; k < math->count; k++) {
+    GLAY_PhysicalRect r;
+    if (glay_logical_to_physical(flow, width, height, &math->items[k].rect, &r, NULL) != GLAY_OK) {
+      m->result = GLAY_ERR_INTERNAL;
+      glay__error_set(m->error, GLAY_ERR_INTERNAL, "A graphical item does not map to physical", NULL);
+      return false;
+    }
+    if (!entry(m, m->boxes[f->box].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_MODE, f->last, f->box, i, f->box, f->content,
+            f->x + glay_unit_to_raw(r.x) / 64.0, f->y + glay_unit_to_raw(r.y) / 64.0, glay_unit_to_raw(r.width) / 64.0,
+            glay_unit_to_raw(r.height) / 64.0)) {
+      return false;
+    }
+    m->entries[m->entry_count - 1].after = true;
+    m->entries[m->entry_count - 1].annotation = k;
+  }
+  return true;
 }
 
 /* An entry of fragment `i`, a box's. */
@@ -998,16 +1030,24 @@ static bool annotation_entries(Make * m, size_t i) {
 }
 
 static bool read_entries(Make * m) {
+  /* The fragments are in tree order, so one pass from the end finds the last below each. */
+  for (size_t i = m->drawn ? m->frag_count : 0; i-- > 0;) {
+    PFrag * f = &m->frags[i];
+    f->last = f->last > i ? f->last : i;
+    if (f->parent != NONE && m->frags[f->parent].last < f->last) {
+      m->frags[f->parent].last = f->last;
+    }
+  }
   /* Each box's fragments; then each line's text, which is drawn through the chains its inline boxes have on it. */
   for (size_t i = 1; i < m->frag_count; i++) {
-    if (m->frags[i].box != NONE && !box_entries(m, i)) {
+    if (m->frags[i].box != NONE && (!box_entries(m, i) || !mode_entries(m, i))) {
       return false;
     }
   }
   if (m->frags[0].box != NONE && m->root_box == m->frags[0].box) {
     /* An embedded layout's root fragment is the root element's. */
     if (!own_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, ENTRY_DECORATIONS, 0, m->root_box, 0) ||
-        !gap_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, 0)) {
+        !gap_entry(m, m->root_box, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, 0) || !mode_entries(m, 0)) {
       return false;
     }
   }
@@ -1042,6 +1082,7 @@ static int by_entry(const void * a, const void * b) {
   BY(phase)
   if (x->phase == GLAY_PAINT_PHASE_CONTENT) {
     BY(carrier)
+    BY(after)
   }
   if (x->phase != GLAY_PAINT_PHASE_ROOT) {
     BY(order)
@@ -1146,12 +1187,14 @@ static bool put_entry(Make * m, const Entry * e) {
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                         : e->kind == ENTRY_ANNOTATION ? GLAY_PAINT_ANNOTATION
+                        : e->kind == ENTRY_MODE       ? GLAY_PAINT_MODE
                                                      : GLAY_PAINT_CONTENT;
   if (!item(m, kind, (GLAY_PaintPhase)e->phase, 0, e->box, m->frags[e->frag].f, e->node,
           rect_of(e->x, e->y, e->width, e->height))) {
     return false;
   }
-  m->list->items[m->list->count - 1].annotation = e->annotation;
+  m->list->items[m->list->count - 1].annotation = e->kind == ENTRY_ANNOTATION ? e->annotation : 0;
+  m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
   return used_margins(m, m->frags[e->frag].used);
 }
 
