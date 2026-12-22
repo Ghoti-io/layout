@@ -4562,12 +4562,14 @@ typedef struct LineSums {
   const GLAY_FloatSize * floats;
   size_t count, next; /* `next`: how many of them lines have had */
   size_t anchor;      /* where in Build::oofs the next one is looked for */
+  double lead[2];     /* what floats before the paragraph take beside its first line; then zero */
 } LineSums;
 
 /* The most room the floats of `p` that the text meets before byte `end` take side by side, after those of the lines before: all
    that are left for SIZE_MAX. A float with `clear` goes below those it clears, which leave it their room. */
 static double line_floats(LineSums * s, const Para * p, size_t end) {
-  double side[2] = {0, 0}, most = 0;
+  double side[2] = {s->lead[0], s->lead[1]}, most = side[0] + side[1];
+  s->lead[0] = s->lead[1] = 0;
   for (; s->next < s->count && s->anchor < p->b.oof_count; s->anchor++) {
     const OofAnchor * an = &p->b.oofs[s->anchor];
     if (!glay__box_floats(an->box)) {
@@ -4591,7 +4593,7 @@ static double line_floats(LineSums * s, const Para * p, size_t end) {
 
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_FloatSize * floats, size_t float_count,
-    const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
+    const GLAY_Unit lead[2], const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error) {
   Para p, q;
   FirstLine fl;
   bool twin = false;
@@ -4600,6 +4602,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
   GLAYINLINE_Layout lay;
   double px[2] = {0, 0};
   GLAY_Unit zero = glay_unit_zero();
+  const bool beside = float_count || glay_unit_cmp(lead[0], zero) != 0 || glay_unit_cmp(lead[1], zero) != 0;
   GLAY_Size letter_basis[2];
   ParaLetter pl;
   GLAY_Result r;
@@ -4630,7 +4633,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
     const Letter * L = twin ? &q.b.letter : &p.b.letter;
     /* The widest stretch after the first line's (the letter's own), which an initial letter's lines hold beside it. */
     double rest = 0;
-    if (!twin && p.po.text_indent == 0 && !(k == 0 && L->on) && !(k == 1 && float_count)) {
+    if (!twin && p.po.text_indent == 0 && !(k == 0 && L->on) && !(k == 1 && beside)) {
       /* layout-inline's own: the widest unbreakable stretch, and the widest line between forced breaks, inline box
          edges and objects counted where they fall. */
       if ((k == 0 ? glayinline_paragraph_min_content(p.h->paragraph, &px[0])
@@ -4648,7 +4651,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       Laid laid;
       const GLAYINLINE_Line * prev = NULL;
       bool first = true;
-      LineSums sums = {floats, k == 1 ? float_count : 0, 0, 0};
+      LineSums sums = {floats, k == 1 ? float_count : 0, 0, 0, {k == 1 ? glay_unit_to_px(lead[0]) : 0, k == 1 ? glay_unit_to_px(lead[1]) : 0}};
       memset(&room, 0, sizeof room);
       memset(&laid, 0, sizeof laid);
       room.width = k == 0 ? 0.0 : GLAYINLINE_UNBOUNDED;

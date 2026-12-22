@@ -1722,8 +1722,9 @@ static void solve(GLAY_Unit cb, GLAY_Unit pb, const GLAY_Unit * width, GLAY_Marg
   *used_me = glay_unit_sub(glay_unit_sub(glay_unit_sub(cb, *used_ms, clamped), pb, clamped), *content, clamped);
 }
 
-GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail, uint8_t joined,
+/* glay__block_inline_size(), and with `room` glay__beside_inline_size(). */
+static GLAY_Result block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Unit * room, const GLAY_Size * block_basis, const GLAY_Size * block_avail, uint8_t joined,
     bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
     GLAY_Error * error) {
   GLAY_Edges padding, border;
@@ -1733,6 +1734,7 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   GLAY_Size basis;
   GLAY_Unit content, used_ms, used_me, w, lo, hi;
   GLAY_Size block_room;
+  const GLAY_Unit fill = room ? *room : cb;
   Transfer t;
   Axis x;
   GLAY_Result r;
@@ -1747,6 +1749,10 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
     return r;
   }
   block_room = glay__stretch_room(block_avail, cb_flow, false, bs.value, be.value, joined, clamped);
+  if (room) {
+    memset(&ms, 0, sizeof ms);
+    memset(&me, 0, sizeof me);
+  }
   if (fit_auto && sv[0].kind == GLAY_SV_AUTO) {
     sv[0].kind = GLAY_SV_FIT_CONTENT;
   }
@@ -1754,7 +1760,8 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
   basis.value = cb;
   memset(&x, 0, sizeof x);
   x.basis = &basis;
-  x.available = basis;
+  x.available.kind = GLAY_SIZE_DEFINITE;
+  x.available.value = fill;
   x.pb = inline_pb(&padding, &border, clamped);
   x.margins = glay_unit_add(ms.value, me.value, clamped); /* an `auto` margin's value is 0 */
   x.border_box = glay__border_box(props, style);
@@ -1791,21 +1798,21 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
       return r;
     }
     w = glay_unit_sub(w, x.pb, clamped);
-    solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(fill, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
   }
   else if (lim[0].has) {
     w = glay_unit_sub(lim[0].value, x.pb, clamped);
-    solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(fill, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
   }
   else {
-    solve(cb, x.pb, NULL, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(fill, x.pb, NULL, ms, me, &content, &used_ms, &used_me, clamped);
     if (lim[0].calc) {
       /* calc-size(auto, ...): the width `auto` gives, put through the calculation, is then the tentative width. */
       if ((r = calc_auto(&x, &lim[0], glay_unit_add(content, x.pb, clamped), &w, error)) != GLAY_OK) {
         return r;
       }
       w = glay_unit_sub(w, x.pb, clamped);
-      solve(cb, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
+      solve(fill, x.pb, &w, ms, me, &content, &used_ms, &used_me, clamped);
     }
   }
   /* §10.4: "If the tentative used width is greater than 'max-width', the rules above are applied again,
@@ -1814,16 +1821,37 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
      the value of 'min-width' as the computed value for 'width'." The limits are border boxes here, never below the
      padding and border, so their content boxes are never negative. */
   if (lim[2].has && glay_unit_cmp(content, (hi = glay_unit_sub(lim[2].value, x.pb, clamped))) > 0) {
-    solve(cb, x.pb, &hi, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(fill, x.pb, &hi, ms, me, &content, &used_ms, &used_me, clamped);
   }
   lo = lim[1].has ? glay_unit_sub(lim[1].value, x.pb, clamped) : glay_unit_zero();
   if (glay_unit_cmp(content, lo) < 0) {
-    solve(cb, x.pb, &lo, ms, me, &content, &used_ms, &used_me, clamped);
+    solve(fill, x.pb, &lo, ms, me, &content, &used_ms, &used_me, clamped);
   }
   out->border_box = glay_unit_add(content, x.pb, clamped);
   out->margin_start = used_ms;
   out->margin_end = used_me;
   return GLAY_OK;
+}
+
+GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, const GLAY_Size * block_basis, const GLAY_Size * block_avail, uint8_t joined,
+    bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
+    GLAY_Error * error) {
+  return block_inline_size(props, style, cb_flow, cb, NULL, block_basis, block_avail, joined, fit_auto, sizes, through, out, needs, clamped,
+      error);
+}
+
+GLAY_Result glay__beside_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb, GLAY_Unit room, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    uint8_t joined, bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_InlineUsed used;
+  GLAY_Result r = block_inline_size(props, style, cb_flow, cb, &room, block_basis, block_avail, joined, fit_auto, sizes, NULL, &used,
+      needs, clamped, error);
+  if (r == GLAY_OK && !(needs && *needs)) {
+    *border_box = used.border_box;
+  }
+  return r;
 }
 
 void glay__child_space(const GMARK_CSS_Flow * flow, GLAY_Unit cb_inline, const GLAY_Size * cb_percent_block,

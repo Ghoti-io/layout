@@ -5728,6 +5728,9 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
     GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_Error found;
   glay__error_set(&found, GLAY_OK, NULL, NULL);
+  if (c) {
+    c->inl.root_steps = 0;
+  }
   GLAY_Result r = layout_context(c, block, env, out, &found);
   if (r != GLAY_OK && error) {
     *error = found;

@@ -81,15 +81,34 @@ typedef struct BlockAsk {
   bool cleared;            /* it has clearance: its margins do not join those before it */
   GLAY_Unit top;           /* where it starts, once its answer is read */
   GLAY_Unit at;            /* that as a block offset in this box */
+  bool resettled;          /* it settled where it starts a second time, without the margin of a root it holds */
 } BlockAsk;
 
 /** What a box knows of the floats round it and in it (block_float.c). */
+/**
+ * The place of a formatting context root among floats (CSS 2 §9.5), sought from `y` down. Inline offsets are from the
+ * content box's inline start, in this box's flow.
+ */
+typedef struct BlockBeside {
+  bool on;              /* the child is one, and its place is being sought */
+  bool pushed;          /* it does not go where its margins put it */
+  bool narrow;          /* a float reaches into the content box beside it */
+  bool closed;          /* no box fits there, not one of no width either */
+  GLAY_Unit y, high;    /* the start tried, in the context, and the block size it is known to have there */
+  GLAY_Unit from, to;   /* the room between the floats and the content box's edges */
+  GLAY_Unit lo, hi;     /* that without the content box's edges */
+  GLAY_Unit offset;     /* where its border box starts */
+  uint64_t rounds;      /* layouts of it asked for */
+  bool found;           /* the child whose answer is being read was placed so, at `offset` where the place is `narrow` */
+} BlockBeside;
+
 typedef struct BlockFloats {
   GLAY_ExclusionSpace * space; /* every float so far; a reference */
   GLAY_ContextFrame frame;     /* the box in its block formatting context */
   GLAY_FloatState state;       /* its space's, and the margins that begin at its `margin_base` */
   GLAY_MarginStrut given;
   bool settled;                /* the box's block start is known, and is `top`; else margins to come may move it */
+  bool told;                   /* its space said so */
   GLAY_Unit top;
   bool stopped;                /* the box settled its start and goes no further: its parent asks again, with it settled */
   GLAY_MarginStrut stopped_strut; /* the margins of its content that joined its own until then */
@@ -109,6 +128,13 @@ typedef struct BlockFloats {
   const GLAY_Box * trim_from;
   bool trimming, trim_again;
   BlockAsk ask;
+  BlockBeside beside;
+  const GLAY_Limits * limits;
+  size_t steps;                /* nodes of the space looked at for roots, not yet counted (glay__block_beside_count()) */
+  GLAY_ExclusionFit sought;    /* the last search for a place: none is between its `top` and `sought_to` for a root at least as
+                                  large, in no more room, however many floats have come since */
+  GLAY_Unit sought_to;
+  bool has_sought;
   bool again;                  /* the child is to be laid out again, with its start settled */
   /* A paragraph's floats, each laid out (its result held) before the paragraph is; `at` is the one being asked for. */
   GLAY_InlineFloat * text;
@@ -247,6 +273,7 @@ typedef struct BlockLocal {
   bool sums_floats;
   bool text_floats; /* the box's paragraph is past its atomic inlines, at its floats: `float_sizes`, of which there are `float_count` */
   struct GLAY_FloatSize * float_sizes;
+  GLAY_ExclusionSpace * lead; /* the floats just before the text asked to be measured, as the text reads them (block_measure.c, lead_make()) */
   size_t float_count, float_cap;
   GLAY_Unit float_least; /* the largest of their min-content contributions */
   /* A row, and what puts scripts under or over a base, lays its stretchy operators out after what they stretch to (glay__math_next()): which part of that it is at, what
@@ -646,6 +673,32 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, const GLAY_InlineFloats
 
 /** And what it did with them; `size` is its lines' height, zero for none. The box may be `floats.stopped` after it. */
 GLAY_Result glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floats, bool has_lines, GLAY_Unit size, GLAY_Error * error);
+
+/** Begin to seek the current child's place, its block margins read, if it is a formatting context root and there are floats:
+    `floats.beside.on`, or `floats.stopped` where this box goes no further. */
+void glay__block_beside_begin(BlockLocal * l);
+
+/** The margins `ms` and `me` of the root beside floats, and the room they leave it to fill. */
+GLAY_Unit glay__block_beside_room(BlockLocal * l, const GLAY_Margin * ms, const GLAY_Margin * me);
+
+/** What a root is as wide as and where it is put in the room: `width` its border box, `shift` its offset from the start of the
+    room its margins leave. */
+typedef struct BlockBesideFit {
+  GLAY_Margin ms, me;
+  GLAY_Unit width, shift;
+  bool automatic; /* it fills the room: one that negative margins take away does not hold it */
+  bool fixed;     /* its size does not depend on the room */
+} BlockBesideFit;
+
+/** Whether the root fits where it is tried, its offset then in `floats.beside.offset`. If not, another start is to be tried,
+    unless `floats.stopped`. */
+bool glay__block_beside_fits(BlockLocal * l, const BlockBesideFit * fit);
+
+/** Count the steps the search has taken. ::GLAY_ERR_LIMIT past `max_float_steps`. */
+GLAY_Result glay__block_beside_count(BlockLocal * l, GLAY_Error * error);
+
+/** glay__block_beside_fits() for an orthogonal root, whose extent in this box's inline axis its layout gave. */
+bool glay__block_beside_extent(BlockLocal * l, GLAY_Unit extent);
 
 /** Whether `box` is laid out in its parent's block formatting context: a block container that starts none of its own. */
 bool glay__block_shares_context(const GLAY_Box * box);

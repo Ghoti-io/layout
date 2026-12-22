@@ -1,0 +1,161 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>float-intrinsic-mixed</title>
+<meta name="spec" content="css2 9.2.1.1; css2 10.3.5; css-sizing-3 5.1">
+<meta name="assert" content="A float just before text lies beside the text's first line in the max-content size, also where the text shares its block container with blocks and so is in an anonymous block box of its own.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.m { margin: 5px; }
+.x { inline-size: max-content; margin-block-end: 3px; display: flow-root; }
+.n { inline-size: min-content; }
+.l { float: left; inline-size: 30px; block-size: 10px; }
+.r { float: right; inline-size: 20px; block-size: 10px; }
+.b { inline-size: 50px; block-size: 10px; }
+</style>
+<div id=n1 class="m" style="writing-mode:horizontal-tb;direction:ltr">
+<div id=n2 class="x"><div id=n3 class="l"></div>XX<div id=n4 class="b"></div></div>
+<div id=n5 class="x n"><div id=n6 class="l"></div>XX<div id=n7 class="b"></div></div>
+<div id=n8 class="x"><div id=n9 class="l"></div><div id=n10 class="r"></div>XX<div id=n11 class="b"></div></div>
+<div id=n12 class="x n"><div id=n13 class="l"></div><div id=n14 class="r"></div>XX<div id=n15 class="b"></div></div>
+<div id=n16 class="x">XX<div id=n17 class="l"></div><div id=n18 class="b"></div></div>
+<div id=n19 class="x n">XX<div id=n20 class="l"></div><div id=n21 class="b"></div></div>
+<div id=n22 class="x"><div id=n23 class="l"></div>XX<br>XXXX<div id=n24 class="b"></div></div>
+<div id=n25 class="x n"><div id=n26 class="l"></div>XX<br>XXXX<div id=n27 class="b"></div></div>
+<div id=n28 class="x"><div id=n29 class="l"></div>XXX<br>XX<div id=n30 class="b"></div></div>
+<div id=n31 class="x n"><div id=n32 class="l"></div>XXX<br>XX<div id=n33 class="b"></div></div>
+<div id=n34 class="x"><div id=n35 class="b"></div><div id=n36 class="l"></div>XX</div>
+<div id=n37 class="x n"><div id=n38 class="b"></div><div id=n39 class="l"></div>XX</div>
+<div id=n40 class="x"><div id=n41 class="b"></div><div id=n42 class="l"></div>XX<div id=n43 class="b"></div></div>
+<div id=n44 class="x n"><div id=n45 class="b"></div><div id=n46 class="l"></div>XX<div id=n47 class="b"></div></div>
+<div id=n48 class="x"><div id=n49 class="l"></div><div id=n50 class="l"></div>XX<div id=n51 class="b"></div></div>
+<div id=n52 class="x n"><div id=n53 class="l"></div><div id=n54 class="l"></div>XX<div id=n55 class="b"></div></div>
+<div id=n56 class="x"><div id=n57 class="l"></div>X<div id=n58 class="l"></div>X<div id=n59 class="b"></div></div>
+<div id=n60 class="x n"><div id=n61 class="l"></div>X<div id=n62 class="l"></div>X<div id=n63 class="b"></div></div>
+<div id=n64 class="x"><div id=n65 class="l"></div><div id=n66 class="r" style="clear:left"></div>XX<div id=n67 class="b"></div></div>
+<div id=n68 class="x n"><div id=n69 class="l"></div><div id=n70 class="r" style="clear:left"></div>XX<div id=n71 class="b"></div></div>
+<div id=n72 class="x"><div id=n73 class="l"></div><div id=n74 class="b"></div>XX</div>
+<div id=n75 class="x n"><div id=n76 class="l"></div><div id=n77 class="b"></div>XX</div>
+<div id=n78 class="x"><div id=n79 class="l"></div><span id=n80>XX</span><div id=n81 class="b"></div></div>
+<div id=n82 class="x n"><div id=n83 class="l"></div><span id=n84>XX</span><div id=n85 class="b"></div></div>
+<div id=n86 class="x"><div id=n87 class="l"></div>XX<div id=n88 class="b" style="display:flow-root"></div></div>
+<div id=n89 class="x n"><div id=n90 class="l"></div>XX<div id=n91 class="b" style="display:flow-root"></div></div>
+<div id=n92 class="x"><div id=n93 class="b"></div><div id=n94 class="l"></div>XX<div id=n95 class="b" style="display:flow-root"></div><div id=n96 class="l"></div>XXX</div>
+<div id=n97 class="x n"><div id=n98 class="b"></div><div id=n99 class="l"></div>XX<div id=n100 class="b" style="display:flow-root"></div><div id=n101 class="l"></div>XXX</div></div>
+<div id=n102 class="m" style="writing-mode:horizontal-tb;direction:rtl">
+<div id=n103 class="x"><div id=n104 class="l"></div>XX<div id=n105 class="b"></div></div>
+<div id=n106 class="x n"><div id=n107 class="l"></div>XX<div id=n108 class="b"></div></div>
+<div id=n109 class="x"><div id=n110 class="l"></div><div id=n111 class="r"></div>XX<div id=n112 class="b"></div></div>
+<div id=n113 class="x n"><div id=n114 class="l"></div><div id=n115 class="r"></div>XX<div id=n116 class="b"></div></div>
+<div id=n117 class="x">XX<div id=n118 class="l"></div><div id=n119 class="b"></div></div>
+<div id=n120 class="x n">XX<div id=n121 class="l"></div><div id=n122 class="b"></div></div>
+<div id=n123 class="x"><div id=n124 class="l"></div>XX<br>XXXX<div id=n125 class="b"></div></div>
+<div id=n126 class="x n"><div id=n127 class="l"></div>XX<br>XXXX<div id=n128 class="b"></div></div>
+<div id=n129 class="x"><div id=n130 class="l"></div>XXX<br>XX<div id=n131 class="b"></div></div>
+<div id=n132 class="x n"><div id=n133 class="l"></div>XXX<br>XX<div id=n134 class="b"></div></div>
+<div id=n135 class="x"><div id=n136 class="b"></div><div id=n137 class="l"></div>XX</div>
+<div id=n138 class="x n"><div id=n139 class="b"></div><div id=n140 class="l"></div>XX</div>
+<div id=n141 class="x"><div id=n142 class="b"></div><div id=n143 class="l"></div>XX<div id=n144 class="b"></div></div>
+<div id=n145 class="x n"><div id=n146 class="b"></div><div id=n147 class="l"></div>XX<div id=n148 class="b"></div></div>
+<div id=n149 class="x"><div id=n150 class="l"></div><div id=n151 class="l"></div>XX<div id=n152 class="b"></div></div>
+<div id=n153 class="x n"><div id=n154 class="l"></div><div id=n155 class="l"></div>XX<div id=n156 class="b"></div></div>
+<div id=n157 class="x"><div id=n158 class="l"></div>X<div id=n159 class="l"></div>X<div id=n160 class="b"></div></div>
+<div id=n161 class="x n"><div id=n162 class="l"></div>X<div id=n163 class="l"></div>X<div id=n164 class="b"></div></div>
+<div id=n165 class="x"><div id=n166 class="l"></div><div id=n167 class="r" style="clear:left"></div>XX<div id=n168 class="b"></div></div>
+<div id=n169 class="x n"><div id=n170 class="l"></div><div id=n171 class="r" style="clear:left"></div>XX<div id=n172 class="b"></div></div>
+<div id=n173 class="x"><div id=n174 class="l"></div><div id=n175 class="b"></div>XX</div>
+<div id=n176 class="x n"><div id=n177 class="l"></div><div id=n178 class="b"></div>XX</div>
+<div id=n179 class="x"><div id=n180 class="l"></div><span id=n181>XX</span><div id=n182 class="b"></div></div>
+<div id=n183 class="x n"><div id=n184 class="l"></div><span id=n185>XX</span><div id=n186 class="b"></div></div>
+<div id=n187 class="x"><div id=n188 class="l"></div>XX<div id=n189 class="b" style="display:flow-root"></div></div>
+<div id=n190 class="x n"><div id=n191 class="l"></div>XX<div id=n192 class="b" style="display:flow-root"></div></div>
+<div id=n193 class="x"><div id=n194 class="b"></div><div id=n195 class="l"></div>XX<div id=n196 class="b" style="display:flow-root"></div><div id=n197 class="l"></div>XXX</div>
+<div id=n198 class="x n"><div id=n199 class="b"></div><div id=n200 class="l"></div>XX<div id=n201 class="b" style="display:flow-root"></div><div id=n202 class="l"></div>XXX</div></div>
+<div id=n203 class="m" style="writing-mode:vertical-rl;direction:ltr">
+<div id=n204 class="x"><div id=n205 class="l"></div>XX<div id=n206 class="b"></div></div>
+<div id=n207 class="x n"><div id=n208 class="l"></div>XX<div id=n209 class="b"></div></div>
+<div id=n210 class="x"><div id=n211 class="l"></div><div id=n212 class="r"></div>XX<div id=n213 class="b"></div></div>
+<div id=n214 class="x n"><div id=n215 class="l"></div><div id=n216 class="r"></div>XX<div id=n217 class="b"></div></div>
+<div id=n218 class="x">XX<div id=n219 class="l"></div><div id=n220 class="b"></div></div>
+<div id=n221 class="x n">XX<div id=n222 class="l"></div><div id=n223 class="b"></div></div>
+<div id=n224 class="x"><div id=n225 class="l"></div>XX<br>XXXX<div id=n226 class="b"></div></div>
+<div id=n227 class="x n"><div id=n228 class="l"></div>XX<br>XXXX<div id=n229 class="b"></div></div>
+<div id=n230 class="x"><div id=n231 class="l"></div>XXX<br>XX<div id=n232 class="b"></div></div>
+<div id=n233 class="x n"><div id=n234 class="l"></div>XXX<br>XX<div id=n235 class="b"></div></div>
+<div id=n236 class="x"><div id=n237 class="b"></div><div id=n238 class="l"></div>XX</div>
+<div id=n239 class="x n"><div id=n240 class="b"></div><div id=n241 class="l"></div>XX</div>
+<div id=n242 class="x"><div id=n243 class="b"></div><div id=n244 class="l"></div>XX<div id=n245 class="b"></div></div>
+<div id=n246 class="x n"><div id=n247 class="b"></div><div id=n248 class="l"></div>XX<div id=n249 class="b"></div></div>
+<div id=n250 class="x"><div id=n251 class="l"></div><div id=n252 class="l"></div>XX<div id=n253 class="b"></div></div>
+<div id=n254 class="x n"><div id=n255 class="l"></div><div id=n256 class="l"></div>XX<div id=n257 class="b"></div></div>
+<div id=n258 class="x"><div id=n259 class="l"></div>X<div id=n260 class="l"></div>X<div id=n261 class="b"></div></div>
+<div id=n262 class="x n"><div id=n263 class="l"></div>X<div id=n264 class="l"></div>X<div id=n265 class="b"></div></div>
+<div id=n266 class="x"><div id=n267 class="l"></div><div id=n268 class="r" style="clear:left"></div>XX<div id=n269 class="b"></div></div>
+<div id=n270 class="x n"><div id=n271 class="l"></div><div id=n272 class="r" style="clear:left"></div>XX<div id=n273 class="b"></div></div>
+<div id=n274 class="x"><div id=n275 class="l"></div><div id=n276 class="b"></div>XX</div>
+<div id=n277 class="x n"><div id=n278 class="l"></div><div id=n279 class="b"></div>XX</div>
+<div id=n280 class="x"><div id=n281 class="l"></div><span id=n282>XX</span><div id=n283 class="b"></div></div>
+<div id=n284 class="x n"><div id=n285 class="l"></div><span id=n286>XX</span><div id=n287 class="b"></div></div>
+<div id=n288 class="x"><div id=n289 class="l"></div>XX<div id=n290 class="b" style="display:flow-root"></div></div>
+<div id=n291 class="x n"><div id=n292 class="l"></div>XX<div id=n293 class="b" style="display:flow-root"></div></div>
+<div id=n294 class="x"><div id=n295 class="b"></div><div id=n296 class="l"></div>XX<div id=n297 class="b" style="display:flow-root"></div><div id=n298 class="l"></div>XXX</div>
+<div id=n299 class="x n"><div id=n300 class="b"></div><div id=n301 class="l"></div>XX<div id=n302 class="b" style="display:flow-root"></div><div id=n303 class="l"></div>XXX</div></div>
+<div id=n304 class="m" style="writing-mode:vertical-lr;direction:rtl">
+<div id=n305 class="x"><div id=n306 class="l"></div>XX<div id=n307 class="b"></div></div>
+<div id=n308 class="x n"><div id=n309 class="l"></div>XX<div id=n310 class="b"></div></div>
+<div id=n311 class="x"><div id=n312 class="l"></div><div id=n313 class="r"></div>XX<div id=n314 class="b"></div></div>
+<div id=n315 class="x n"><div id=n316 class="l"></div><div id=n317 class="r"></div>XX<div id=n318 class="b"></div></div>
+<div id=n319 class="x">XX<div id=n320 class="l"></div><div id=n321 class="b"></div></div>
+<div id=n322 class="x n">XX<div id=n323 class="l"></div><div id=n324 class="b"></div></div>
+<div id=n325 class="x"><div id=n326 class="l"></div>XX<br>XXXX<div id=n327 class="b"></div></div>
+<div id=n328 class="x n"><div id=n329 class="l"></div>XX<br>XXXX<div id=n330 class="b"></div></div>
+<div id=n331 class="x"><div id=n332 class="l"></div>XXX<br>XX<div id=n333 class="b"></div></div>
+<div id=n334 class="x n"><div id=n335 class="l"></div>XXX<br>XX<div id=n336 class="b"></div></div>
+<div id=n337 class="x"><div id=n338 class="b"></div><div id=n339 class="l"></div>XX</div>
+<div id=n340 class="x n"><div id=n341 class="b"></div><div id=n342 class="l"></div>XX</div>
+<div id=n343 class="x"><div id=n344 class="b"></div><div id=n345 class="l"></div>XX<div id=n346 class="b"></div></div>
+<div id=n347 class="x n"><div id=n348 class="b"></div><div id=n349 class="l"></div>XX<div id=n350 class="b"></div></div>
+<div id=n351 class="x"><div id=n352 class="l"></div><div id=n353 class="l"></div>XX<div id=n354 class="b"></div></div>
+<div id=n355 class="x n"><div id=n356 class="l"></div><div id=n357 class="l"></div>XX<div id=n358 class="b"></div></div>
+<div id=n359 class="x"><div id=n360 class="l"></div>X<div id=n361 class="l"></div>X<div id=n362 class="b"></div></div>
+<div id=n363 class="x n"><div id=n364 class="l"></div>X<div id=n365 class="l"></div>X<div id=n366 class="b"></div></div>
+<div id=n367 class="x"><div id=n368 class="l"></div><div id=n369 class="r" style="clear:left"></div>XX<div id=n370 class="b"></div></div>
+<div id=n371 class="x n"><div id=n372 class="l"></div><div id=n373 class="r" style="clear:left"></div>XX<div id=n374 class="b"></div></div>
+<div id=n375 class="x"><div id=n376 class="l"></div><div id=n377 class="b"></div>XX</div>
+<div id=n378 class="x n"><div id=n379 class="l"></div><div id=n380 class="b"></div>XX</div>
+<div id=n381 class="x"><div id=n382 class="l"></div><span id=n383>XX</span><div id=n384 class="b"></div></div>
+<div id=n385 class="x n"><div id=n386 class="l"></div><span id=n387>XX</span><div id=n388 class="b"></div></div>
+<div id=n389 class="x"><div id=n390 class="l"></div>XX<div id=n391 class="b" style="display:flow-root"></div></div>
+<div id=n392 class="x n"><div id=n393 class="l"></div>XX<div id=n394 class="b" style="display:flow-root"></div></div>
+<div id=n395 class="x"><div id=n396 class="b"></div><div id=n397 class="l"></div>XX<div id=n398 class="b" style="display:flow-root"></div><div id=n399 class="l"></div>XXX</div>
+<div id=n400 class="x n"><div id=n401 class="b"></div><div id=n402 class="l"></div>XX<div id=n403 class="b" style="display:flow-root"></div><div id=n404 class="l"></div>XXX</div></div>
+<div id=n405 class="m" style="writing-mode:sideways-lr;direction:ltr">
+<div id=n406 class="x"><div id=n407 class="l"></div>XX<div id=n408 class="b"></div></div>
+<div id=n409 class="x n"><div id=n410 class="l"></div>XX<div id=n411 class="b"></div></div>
+<div id=n412 class="x"><div id=n413 class="l"></div><div id=n414 class="r"></div>XX<div id=n415 class="b"></div></div>
+<div id=n416 class="x n"><div id=n417 class="l"></div><div id=n418 class="r"></div>XX<div id=n419 class="b"></div></div>
+<div id=n420 class="x">XX<div id=n421 class="l"></div><div id=n422 class="b"></div></div>
+<div id=n423 class="x n">XX<div id=n424 class="l"></div><div id=n425 class="b"></div></div>
+<div id=n426 class="x"><div id=n427 class="l"></div>XX<br>XXXX<div id=n428 class="b"></div></div>
+<div id=n429 class="x n"><div id=n430 class="l"></div>XX<br>XXXX<div id=n431 class="b"></div></div>
+<div id=n432 class="x"><div id=n433 class="l"></div>XXX<br>XX<div id=n434 class="b"></div></div>
+<div id=n435 class="x n"><div id=n436 class="l"></div>XXX<br>XX<div id=n437 class="b"></div></div>
+<div id=n438 class="x"><div id=n439 class="b"></div><div id=n440 class="l"></div>XX</div>
+<div id=n441 class="x n"><div id=n442 class="b"></div><div id=n443 class="l"></div>XX</div>
+<div id=n444 class="x"><div id=n445 class="b"></div><div id=n446 class="l"></div>XX<div id=n447 class="b"></div></div>
+<div id=n448 class="x n"><div id=n449 class="b"></div><div id=n450 class="l"></div>XX<div id=n451 class="b"></div></div>
+<div id=n452 class="x"><div id=n453 class="l"></div><div id=n454 class="l"></div>XX<div id=n455 class="b"></div></div>
+<div id=n456 class="x n"><div id=n457 class="l"></div><div id=n458 class="l"></div>XX<div id=n459 class="b"></div></div>
+<div id=n460 class="x"><div id=n461 class="l"></div>X<div id=n462 class="l"></div>X<div id=n463 class="b"></div></div>
+<div id=n464 class="x n"><div id=n465 class="l"></div>X<div id=n466 class="l"></div>X<div id=n467 class="b"></div></div>
+<div id=n468 class="x"><div id=n469 class="l"></div><div id=n470 class="r" style="clear:left"></div>XX<div id=n471 class="b"></div></div>
+<div id=n472 class="x n"><div id=n473 class="l"></div><div id=n474 class="r" style="clear:left"></div>XX<div id=n475 class="b"></div></div>
+<div id=n476 class="x"><div id=n477 class="l"></div><div id=n478 class="b"></div>XX</div>
+<div id=n479 class="x n"><div id=n480 class="l"></div><div id=n481 class="b"></div>XX</div>
+<div id=n482 class="x"><div id=n483 class="l"></div><span id=n484>XX</span><div id=n485 class="b"></div></div>
+<div id=n486 class="x n"><div id=n487 class="l"></div><span id=n488>XX</span><div id=n489 class="b"></div></div>
+<div id=n490 class="x"><div id=n491 class="l"></div>XX<div id=n492 class="b" style="display:flow-root"></div></div>
+<div id=n493 class="x n"><div id=n494 class="l"></div>XX<div id=n495 class="b" style="display:flow-root"></div></div>
+<div id=n496 class="x"><div id=n497 class="b"></div><div id=n498 class="l"></div>XX<div id=n499 class="b" style="display:flow-root"></div><div id=n500 class="l"></div>XXX</div>
+<div id=n501 class="x n"><div id=n502 class="b"></div><div id=n503 class="l"></div>XX<div id=n504 class="b" style="display:flow-root"></div><div id=n505 class="l"></div>XXX</div></div>

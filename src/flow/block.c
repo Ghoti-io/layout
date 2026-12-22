@@ -171,6 +171,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->kids);
     a->free_fn(a->ctx, l->flex_sizes);
     a->free_fn(a->ctx, l->float_sizes);
+    glay_exclusions_unref(l->lead);
     a->free_fn(a->ctx, l->columns.at);
     a->free_fn(a->ctx, l->atoms);
     glay_layout_result_unref(l->marker_res);

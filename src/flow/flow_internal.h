@@ -419,6 +419,15 @@ GLAY_Result glay__block_inline_size(const GLAY_FlowProps * props, const GMARK_CS
     uint8_t joined, bool fit_auto, const GLAY_Intrinsic * sizes, const GLAY_Size * through, GLAY_InlineUsed * out, bool * needs, bool * clamped,
     GLAY_Error * error);
 
+/**
+ * glay__block_inline_size() for a box beside floats, which has `room` to fill between them and its margins: an automatic size,
+ * `stretch` and `fit-content` are of that, and percentages of `cb_inline` still (CSS Sizing 3, "Stretch-fit Sizing").
+ */
+GLAY_Result glay__beside_inline_size(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * cb_flow, GLAY_Unit cb_inline, GLAY_Unit room, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
+    uint8_t joined, bool fit_auto, const GLAY_Intrinsic * sizes, GLAY_Unit * border_box, bool * needs, bool * clamped,
+    GLAY_Error * error);
+
 /** The inline margins of a block-level box whose extent in the containing block's inline axis is already known
     (`extent`, its margin box less its margins): CSS 2 §10.3.3 with that as the width and no padding or border apart. */
 void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit * used_ms,

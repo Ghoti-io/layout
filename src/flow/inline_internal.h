@@ -139,6 +139,7 @@ typedef struct GLAY_InlineEnv {
   bool sa_failed;
   uint64_t sa_made;
   uint64_t float_steps; /* GLAY_ContextStats::float_steps */
+  uint64_t root_steps;  /* of them, those the roots beside floats took in this layout (GLAY_Limits::max_float_steps) */
   /* What asking for a face in a presentation failed with while a paragraph was made (presentation_face()). */
   GLAY_Result presentation_failed;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
@@ -526,11 +527,12 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
  * `atoms` are its atomic inlines, measured (their contributions), each one unbreakable item. `percent_block` is as for
  * glay__inline_layout(); inline-axis percentages are cyclic here (CSS Sizing 3, 5.2.1). `floats` are the `float_count` floats in
  * it, in glay__inline_next_float() order: between two forced breaks they lie beside the text and one another in the
- * max-content size, and the min-content one leaves them to the caller.
+ * max-content size, and the min-content one leaves them to the caller. `lead` is what floats just before it take on the two
+ * sides (inline start, inline end) of its first line.
  */
 GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_FloatSize * floats, size_t float_count,
-    const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
+    const GLAY_Unit lead[2], const GLAY_Allocator * a, GLAY_Intrinsic * out, bool * clamped, GLAY_Error * error);
 
 /** What a block container judges its lines' `text-overflow` again with (glay__inline_judge_overflow()): the perspective it
  * gives its children (NULL: none) and its element's box, whose children alone it reaches (CSS Transforms 2, 6). */

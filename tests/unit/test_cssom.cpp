@@ -184,6 +184,29 @@ TEST(Cssom, AMarginThatIsNotAutoAnswersItsOwnValueWhereverTheBoxIsPut) {
   EXPECT_EQ(d.read("#w", "margin-right"), "-60px");
 }
 
+TEST(Cssom, AnAutoMarginBesideAFloatReachesTheContainingBlocksEdge) {
+  // csswg-drafts issue 9174: what lies between the box and the edge, the float included; other margins are as specified.
+  const std::string left = "<i style='float:left;width:20px;height:40px'></i>", right = "<i style='float:right;width:30px;height:40px'></i>";
+  struct {
+    const char * margins;
+    const char * start;
+    const char * end;
+  } rows[] = {{"0 auto", "35px", "45px"}, {"0 0 0 auto", "50px", "0px"}, {"0 auto 0 0", "0px", "60px"}, {"0 10px 0 auto", "50px", "10px"},
+      {"0 5px 0 30px", "30px", "5px"}};
+  for (const auto & row : rows) {
+    for (const char * box : {"<p id=a style='display:flow-root;height:10px'></p>", "<img id=a style='display:block;height:10px'>",
+             "<p id=a style='display:flow-root;writing-mode:vertical-rl;height:10px;justify-self:end'></p>"}) {
+      for (const char * dir : {"ltr", "rtl"}) {
+        Doc d("<div dir=" + std::string(dir) + " style='width:100px'>" + left + right + box + "</div>",
+            "body{margin:0} #a{width:20px;margin:" + std::string(row.margins) + "}");
+        d.lay();
+        EXPECT_EQ(d.read("#a", "margin-left"), row.start) << row.margins << box << dir;
+        EXPECT_EQ(d.read("#a", "margin-right"), row.end) << row.margins << box << dir;
+      }
+    }
+  }
+}
+
 TEST(Cssom, TheRootsMarginsAnswerTheirOwnValuesToo) {
   Doc d("x", "html{width:100px;margin:0 10px} body{margin:0}");
   d.lay();

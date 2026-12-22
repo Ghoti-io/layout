@@ -75,6 +75,44 @@ static GLAY_Unit beside_floats(GLAY_Unit sum, GLAY_Unit margin, bool * clamped) 
   return glay_unit_cmp(margin, glay_unit_zero()) > 0 ? glay_unit_max_of(sum, margin) : glay_unit_add(sum, margin, clamped);
 }
 
+/* The floats just before the anonymous block about to be measured lie beside the first line of its text, as those in the text
+   do (they are the block container's children only because no text comes before them). The text is told what they take on each
+   side by a space of its own: the rectangles from zero to what is taken, at the position zero. */
+static GLAY_Result lead_make(BlockLocal * l, GLAY_Error * error) {
+  glay_exclusions_unref(l->lead);
+  l->lead = NULL;
+  for (int k = 0; k < 2; k++) {
+    GLAY_Exclusion x;
+    GLAY_ExclusionSpace * next = NULL;
+    if (glay_unit_cmp(l->float_sum[k], glay_unit_zero()) <= 0) {
+      continue;
+    }
+    memset(&x, 0, sizeof x);
+    x.side = k == 0 ? GLAY_EXCLUSION_INLINE_START : GLAY_EXCLUSION_INLINE_END;
+    x.rect.offset.inline_offset = k == 0 ? glay_unit_zero() : glay_unit_sub(glay_unit_zero(), l->float_sum[k], &l->clamped);
+    x.rect.size.inline_size = l->float_sum[k];
+    x.rect.size.block_size = glay_unit_from_px_int(1, NULL);
+    GLAY_Result r = glay__exclusions_add(l->allocator, l->lead, &x, &next, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay_exclusions_unref(l->lead);
+    l->lead = next;
+  }
+  return GLAY_OK;
+}
+
+/* What lead_make() told this box's text, by side. */
+static void lead_read(const GLAY_ConstraintSpace * space, GLAY_Unit out[2], bool * clamped) {
+  GLAY_ExclusionRoom room;
+  out[0] = out[1] = glay_unit_zero();
+  if (space->exclusions) {
+    glay__exclusions_room(space->exclusions, glay_unit_zero(), glay_unit_zero(), &room, NULL);
+    out[0] = glay_unit_max_of(room.start, out[0]);
+    out[1] = glay_unit_max_of(glay_unit_sub(glay_unit_zero(), room.end, clamped), out[1]);
+  }
+}
+
 /* Take the contributions `c` of a child of a block container that holds floats into the box's max-content size. CSS leaves the
    sizes of floats open (CSS Sizing 3, 5.1; CSS 2, 10.3.5: "the preferred width by formatting the content without breaking
    lines other than where explicit line breaks occur"). Floats that follow one another lie side by side with no limit on the
@@ -207,6 +245,9 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   if (glay_box_anonymous(l->child) && !table) {
     /* An anonymous block box contributes its own sizes: it has no margins, border or padding, and an `auto` width. */
     if (!l->child_sized) {
+      if (l->sums_floats && (r = lead_make(l, error)) != GLAY_OK) {
+        return r;
+      }
       glay__block_ask_measure(step, l, &indefinite);
       *asked = true;
       return GLAY_OK;
@@ -508,6 +549,9 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
      orthogonal flow fell back on the initial containing block. */
   glay_deps_init(&deps);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  if (l->ifc && glay_box_anonymous(l->box)) {
+    glay_deps_exact(&deps, GLAY_FIELD_EXCLUSIONS, glay_unit_zero()); /* (lead_read()) */
+  }
   if (!data->anonymous && glay__inline_padding_needs_basis(data->props, glay__block_style_of(glay_step_box(step)), &l->flow)) {
     glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
   }
@@ -962,8 +1006,12 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
       return r;
     }
     data->inl->columns = l->reads_columns ? &l->columns : NULL;
+    GLAY_Unit lead[2] = {glay_unit_zero(), glay_unit_zero()};
+    if (glay_box_anonymous(l->box)) {
+      lead_read(glay_step_space(step), lead, &l->clamped);
+    }
     r = glay__inline_measure(data->inl, glay_step_box(step), &l->flow, &l->child_percent_block, l->atoms, l->atom_count, l->float_sizes,
-        l->float_count, a, &l->acc, &l->clamped, error);
+        l->float_count, lead, a, &l->acc, &l->clamped, error);
     data->inl->columns = NULL;
     l->acc.min_content = glay_unit_max_of(l->acc.min_content, l->float_least);
     l->text_floats = l->sums_floats = false; /* (a legend measured after it is no float) */

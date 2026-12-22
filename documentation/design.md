@@ -288,7 +288,8 @@ tracks and cells, table cells and spans, floats, columns, fragmentainers, pages,
 the boxes a page moves out of its flow, and restarts of any algorithm that
 restarts. A table has a limit on work as well (`max_table_steps`): a cell that
 spans rows costs its row count for each different range, so a few thousand cells
-can ask for billions of steps. One limit is not an error, because the CSS text makes
+can ask for billions of steps. So has the search for a place beside floats
+(`max_float_steps`), which boxes with negative margins can start over. One limit is not an error, because the CSS text makes
 it a choice: `max_position_options` bounds the entries of
 `position-try-fallbacks` tried for a box, and the rest are not tried ("applying
 position fallback" asks for at least five). `max_position_layouts` likewise: each
@@ -507,7 +508,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | --- | --- |
 | 7.F1 | the exclusion space and where a float goes |
 | 7.F2, 7.F3 | block-level floats, `clear` and clearance; floats in text, `clear` on `br` |
-| 7.F4, 7.F5 | what goes beside a float, floats in intrinsic sizes; floated first letters, floats in ruby and in a clamped box |
+| 7.F5, 7.T6 | floated first letters, floats in ruby and in a clamped box; tables beside floats |
 | 7.F6, 7.F7 | a shape's outline; `shape-outside` on lines, image shapes |
 | 7.T1 | table boxes: the `display` values, the anonymous boxes, spans |
 | 7.T2, 7.T3, 7.T4 | column widths; row heights and baselines; collapsed borders |
@@ -1681,8 +1682,48 @@ float's place depends on the top of every one, and `clear` on every bottom.
   both do, but for two details: Firefox adds a root's margin to the floats, and
   Chromium sums otherwise in text where floats of both sides are there and one
   side is cleared, unlike in a block.
-- *Refused by name*: a formatting context root beside a float (7.F4); a float in
-  a line clamp, and one in or beside a paragraph with an initial letter (7.F5).
+  A float just before text is beside its first line also where the text shares
+  the container with blocks, and so is in an anonymous block box that does not hold
+  the float: the container tells the text what the floats before it take.
+- *A formatting context root beside floats* (§9.5): "may" be narrowed, and "should"
+  go below where there is not "sufficient space", which the text does not define.
+  What is built is what Chromium and Firefox both do. A replaced element, a flex
+  container and a grid are placed the same way.
+  - *The room* is what the floats leave of the content box over the whole height of
+    the root. The root's border box has to fit in it. Its margins do not: they lie
+    under the floats, and the root starts at the float's edge or its own margin's,
+    whichever is further in.
+  - *A departure*: a root wider than the block it is in, with no float reaching into
+    that block, stays where it is and lies over a float beside the block, as a float
+    does (above). "Must not overlap" puts it below, and so do four tentative
+    web-platform-tests (`floats-wrap-bfc-with-margin-006` to `-009`), which Chromium
+    and Firefox both fail.
+  - *Its `auto` margins* resolve to what lies between the box and the containing
+    block's edge, the floats there included; other margins to their own value
+    (csswg-drafts issue 9174; Firefox leaves the floats out).
+  - *Its width*, where that is automatic, `stretch` or `fit-content`, is of the room
+    less what the margins take of it. A percentage is of the containing block.
+    A root of no width fits where there is no room, but not where negative
+    margins would take more than there is.
+  - *Its height* is known only when it is laid out. If it reaches a float that
+    leaves it less, it is laid out again in the smaller room, or goes on to the next
+    position where the room changes. `max_restarts` bounds those layouts.
+  - *Its margins* collapse with those before it, and with its parent's, where it
+    fits at the position that gives. If it does not fit there, its start margin
+    joins nothing: the block it starts begins without it, the floats in that block
+    are placed so, and the root is sought from there. The block has then been told
+    a start that it takes back, once (`resettle()`).
+  - *The search* asks the exclusion space for the next position a box of that width
+    fits at. A root that a negative margin moves up would pass the same floats again,
+    so the block container remembers the last stretch it found nothing in. What that
+    does not help with is bounded by `max_float_steps`.
+  - *Where the browsers differ*: Chromium alone applies `justify-self` to such a box, and
+    sizes `fit-content` and a stretched replaced element in the room; that is built. No text
+    says how a margin that lies under a float counts for `justify-self`, and it counts as
+    in Chromium. An orthogonal root is sized first and then placed like the others, where
+    Firefox always puts it below.
+- *Refused by name*: a table beside a float (7.T6); a float in a line clamp, and one
+  in or beside a paragraph with an initial letter (7.F5).
 
 **Floats in text** (`inline_float.c`; CSS 2 §9.5). The block container lays out the
 floats that stand in a paragraph before the paragraph itself, since what is in a

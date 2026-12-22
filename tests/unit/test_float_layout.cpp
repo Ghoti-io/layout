@@ -213,26 +213,25 @@ TEST(FloatLayout, AFloatInACachedBoxIsSeenAfterIt) {
 // A box laid out with no float beside it is laid out again once one grows to stand beside the text or the formatting context
 // in it, wherever its margins have moved that to, and is kept where the float misses it.
 TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
-  const std::string bfc = "<div style='display:flow-root;height:5px'></div>";
+  const std::string bfc = "<div id=r style='display:flow-root;height:5px'></div>";
   struct Case {
     std::string body;
-    const char * refused; // once #x is 30px high
+    bool beside; // the root is, once #x is 30px high
   };
-  const char * const root = "a formatting context beside a float (7.F4)";
   const Case cases[] = {
-      {"<div class=b></div><div id=x></div><div>" + bfc + "</div>", root},
-      {"<div class=b></div><div id=x></div><div><div><div>" + bfc + "</div></div></div>", root},
-      {"<div class=b></div><div id=x></div><div><span id=t>X</span></div>", nullptr}, // text goes round it
-      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span></div>", nullptr}, // nor would it stand under it
-      {"<div class=b></div><div id=x></div><div style='padding-top:1px'><span id=t style='position:absolute'>X</span></div>", nullptr},
-      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span><div style='margin-top:3px'>Y</div></div>", nullptr},
-      {"<div class=b></div><div id=x></div><div style='padding-top:29px'>" + bfc + "</div>", root},
-      {"<div class=b></div><div id=x></div><div style='padding-top:30px'>" + bfc + "</div>", nullptr},
+      {"<div class=b></div><div id=x></div><div>" + bfc + "</div>", true},
+      {"<div class=b></div><div id=x></div><div><div><div>" + bfc + "</div></div></div>", true},
+      {"<div class=b></div><div id=x></div><div><span id=t>X</span></div>", false}, // text goes round it
+      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span></div>", false}, // nor would it stand under it
+      {"<div class=b></div><div id=x></div><div style='padding-top:1px'><span id=t style='position:absolute'>X</span></div>", false},
+      {"<div class=b></div><div id=x></div><div><span id=t style='position:absolute'>X</span><div style='margin-top:3px'>Y</div></div>", false},
+      {"<div class=b></div><div id=x></div><div style='padding-top:29px'>" + bfc + "</div>", true},
+      {"<div class=b></div><div id=x></div><div style='padding-top:30px'>" + bfc + "</div>", false},
       // It would start at 0, and the margin inside takes it down to 48, beside the float at 50.
-      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:48px'>" + bfc + "</div></div>", root},
-      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:45px'>" + bfc + "</div></div>", nullptr},
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:48px'>" + bfc + "</div></div>", true},
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:-50px'><div style='margin-top:45px'>" + bfc + "</div></div>", false},
       // And one inside takes it up from 85, where the float has ended, to 75.
-      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:35px'><div style='margin-top:-10px'>" + bfc + "</div></div>", root},
+      {"<div style='height:50px'></div><div id=x></div><div style='margin-top:35px'><div style='margin-top:-10px'>" + bfc + "</div></div>", true},
   };
   for (const Case & k : cases) {
     SCOPED_TRACE(k.body);
@@ -248,11 +247,12 @@ TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
     const uint64_t hits = glay_context_stats(cx.c).cache_hits;
     const std::map<const void *, Rect> now = LayOut(cx);
     EXPECT_GT(glay_context_stats(cx.c).cache_hits, hits); // (something was kept, so the box could have been)
-    std::vector<std::string> want;
-    if (k.refused) {
-      want.push_back(k.refused);
+    EXPECT_TRUE(cx.refused.features.empty());
+    if (GMARK_Tree_Node * root = p.el("#r")) {
+      ASSERT_TRUE(now.count(root));
+      EXPECT_EQ(now.at(root).x, k.beside ? 40 * 64 : 0);
+      EXPECT_EQ(now.at(root).w, k.beside ? 160 * 64 : 200 * 64);
     }
-    EXPECT_EQ(cx.refused.features, want);
     if (GMARK_Tree_Node * text = p.el("#t")) {
       ASSERT_TRUE(now.count(text));
       EXPECT_EQ(now.at(text).x, 40 * 64);
@@ -267,25 +267,148 @@ TEST(FloatLayout, AFloatThatComesToStandBesideAKeptBoxIsSeenInIt) {
   }
 }
 
+// A formatting context root goes beside the floats where there is room for it, else below them (CSS 2 9.5). The places are what
+// Chromium and Firefox both give, but where a case says that they differ.
+TEST(FloatLayout, ARootGoesBesideFloatsOrBelowThem) {
+  struct Case {
+    std::string floats, root;
+    double x, y, w; // the root's
+  };
+  const std::string l = "<div class=l></div>", r = "<div class=r></div>";
+  const std::string wide = "<div class=l style='width:200px'></div>", stair = l + "<div class=l style='clear:left;width:120px'></div>";
+  const Case cases[] = {
+      {l, "", 40, 0, 160},
+      {r, "", 0, 0, 160},
+      {l + r, "", 40, 0, 120},
+      {l, "width:160px", 40, 0, 160},
+      {l, "width:161px", 0, 30, 161},
+      {l, "width:90%", 0, 30, 180}, // (a percentage is of the containing block)
+      {l, "min-width:161px", 0, 30, 200},
+      {l, "max-width:50px", 40, 0, 50},
+      {l, "clear:left", 0, 30, 200},
+      {r, "clear:left", 0, 0, 160},
+      {wide, "", 200, 0, 0}, // no room is room enough for a box of no width
+      {wide, "margin-right:-10px", 0, 30, 210}, // but not where its margins would take more than there is
+      {wide, "width:1px", 0, 30, 1},
+      // The margins lie under the floats.
+      {l, "margin-left:20px", 40, 0, 160},
+      {l, "margin-left:60px", 60, 0, 140},
+      {l, "margin-left:-20px", 40, 0, 160},
+      {l, "margin-right:20px", 40, 0, 140},
+      {l, "margin-right:-20px", 40, 0, 160},
+      {l, "margin:0 auto;width:60px", 90, 0, 60},
+      {l, "margin-left:auto;width:60px", 140, 0, 60},
+      // (Firefox does not align it.)
+      {l, "justify-self:center;width:60px", 90, 0, 60},
+      {l, "justify-self:center;width:60px;margin:0 20px", 70, 0, 60},
+      // Its height reaches the wider float: it is narrower for all of it, or goes below.
+      {stair, "height:30px", 40, 0, 160},
+      {stair, "height:31px", 120, 0, 80},
+      {stair, "height:31px;width:81px", 0, 60, 81},
+      {stair, "height:30px;width:100px", 40, 0, 100},
+      // Below the floats its margin does not count from them, and joins nothing.
+      {l, "margin-top:10px", 40, 10, 160},
+      {l, "margin-top:10px;width:180px", 0, 30, 180}, // (its margin does not move the block it starts either, nor the float)
+      {l, "margin-top:35px", 40, 35, 160}, // (the float moves with it)
+      {"<div class=b></div>" + l, "margin-top:10px;width:180px", 0, 40, 180},
+      {"<div class=b></div>" + l, "margin-top:35px;width:180px", 0, 45, 180},
+  };
+  for (const Case & k : cases) {
+    SCOPED_TRACE(k.floats + " " + k.root);
+    for (const char * kind : {"flow-root", "flex", "grid"}) {
+      SCOPED_TRACE(kind);
+      Page p(k.floats + "<div id=r></div>", std::string(kSheet) + "#r{display:" + kind + ";height:5px;" + k.root + "}");
+      Context cx(p, false);
+      const std::map<const void *, Rect> at = LayOut(cx);
+      EXPECT_TRUE(cx.refused.features.empty());
+      ASSERT_TRUE(at.count(p.el("#r")));
+      const Rect & g = at.at(p.el("#r"));
+      EXPECT_EQ(g.x, k.x * 64);
+      EXPECT_EQ(g.y, k.y * 64);
+      EXPECT_EQ(g.w, k.w * 64);
+    }
+  }
+}
+
+// Finding the place takes no layout more where the first is right, and one for each time the root turns out to reach a float
+// that leaves it less.
+TEST(FloatLayout, ARootBesideFloatsIsLaidOutOncePerRoom) {
+  const std::string root = "<div style='display:flow-root'><div style='height:%s'></div></div>";
+  auto with = [&](const std::string & floats, const std::string & height) {
+    std::string b = root;
+    b.replace(b.find("%s"), 2, height);
+    return Layouts("<div class=b></div>" + floats + b);
+  };
+  const uint64_t none = with("", "5px"), one = with("<div class=l></div>", "5px");
+  EXPECT_EQ(one, none + 1); // (the float itself)
+  std::string stair;
+  for (int i = 0; i < 6; i++) {
+    stair += "<div class=l style='clear:left;height:10px;width:" + std::to_string(40 + 10 * i) + "px'></div>";
+  }
+  EXPECT_EQ(with(stair, "5px"), none + 6);
+  EXPECT_LE(with(stair, "55px"), none + 6 + 2 * 2); // (its child is laid out again with it)
+}
+
+struct Counted {
+  uint64_t steps;
+  GLAY_Result result;
+  std::string field;
+};
+
+// `n` pairs of rows of floats, no row with room for a root 100px wide though each has part of what it needs, and `n` roots that
+// a negative margin takes back to the top of them all: `narrower` than one another, or all of a width.
+Counted SeekPast(int n, bool narrower, uint64_t limit = 0) {
+  std::string body = "<div class=b></div>", style = kSheet;
+  style += ".w{float:left;clear:both;width:190px;height:10px}.p{float:left;clear:both;width:60px;height:10px}"
+           ".q{float:right;width:60px;height:10px}.s{display:flow-root;height:1px;margin-top:-" + std::to_string(20 * n + 1) + "px}";
+  body += Repeat("<div class=w></div><div class=p></div><div class=q></div>", n);
+  for (int i = 0; i < n; i++) {
+    body += "<div class=s style='width:" + std::to_string(narrower ? 180.0 - 80.0 * i / n : 100.0) + "px" + (i ? "" : ";margin-top:0") + "'></div>";
+  }
+  Page p(body, style);
+  GLAY_Limits limits{};
+  limits.max_float_steps = limit;
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.font_metrics = p.metrics;
+  o.tree = p.t();
+  o.registry = registry();
+  o.strict = true;
+  o.limits = &limits;
+  GLAY_Context * c = nullptr;
+  EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  GLAY_Environment env = viewport(200, 600);
+  const GLAY_Result r = glay_context_layout(c, &env, &res, &e);
+  glay_layout_result_unref(res);
+  const Counted out = {glay_context_stats(c).float_steps, r, e.field ? e.field : ""};
+  glay_context_destroy(c);
+  return out;
+}
+
+TEST(FloatLayout, TheSearchForAPlaceDoesNotStartOver) {
+  const Counted a = SeekPast(80, false), b = SeekPast(320, false);
+  ASSERT_EQ(a.result, GLAY_OK);
+  ASSERT_EQ(b.result, GLAY_OK);
+  RecordProperty("steps_80", static_cast<int>(a.steps));
+  RecordProperty("steps_320", static_cast<int>(b.steps));
+  EXPECT_GT(a.steps, 80u);
+  EXPECT_LT(b.steps, 6 * a.steps); // four times the floats and the roots: sixteen times, did each root pass every float
+  // What no memory of the last search helps with has a limit.
+  const Counted c = SeekPast(80, true), d = SeekPast(80, true, c.steps / 2);
+  EXPECT_EQ(c.result, GLAY_OK);
+  EXPECT_EQ(d.result, GLAY_ERR_LIMIT);
+  EXPECT_EQ(d.field, "max_float_steps");
+}
+
 // What no slice has built yet is refused by the slice that owns it, and only where it is met.
 TEST(FloatLayout, RefusalsNameTheirSlice) {
   struct Case {
     const char * body;
     std::vector<std::string> refused;
   };
-  const char * const bfc = "a formatting context beside a float (7.F4)";
   const Case cases[] = {
-      {"<div class=l></div><div style='display:flow-root;height:5px'></div>", {bfc}},
-      {"<div class=l></div><div style='display:flex;height:5px'></div>", {bfc}},
-      {"<div class=l></div><div style='overflow:hidden;height:5px;margin-top:29px'></div>", {bfc}},
-      {"<div class=l></div><div style='display:flow-root;height:5px;margin-top:30px'></div>", {bfc}}, // (the float moves too)
-      {"<div class=b></div><div class=l></div><div style='display:flow-root;height:5px;margin-top:30px'></div>", {}},
-      {"<div class=l></div><div style='display:flow-root;height:5px;clear:left'></div>", {}},
-      {"<div class=l></div><div style='margin-left:40px'><div style='display:flow-root;height:5px'></div></div>", {}},
-      // The float is in an empty box before the margin that moves both.
-      {"<div><div><div class=l></div></div><div style='display:flow-root;height:5px;margin-top:90px'></div></div>", {bfc}},
-      {"<div style='width:100px'><div class=r></div><div style='margin-right:40px'><div style='display:flow-root;width:100px;height:5px'></div></div></div>",
-          {bfc}}, // (it is wider than the room beside the float, and than its containing block)
       {"<div class=l></div><div>X</div>", {}},
       {"<div>X<i class=l></i>X</div>", {}},
       {"<div style='line-clamp:2'>X<i class=l></i>X</div>", {"a float in a line clamp (7.F5)"}},

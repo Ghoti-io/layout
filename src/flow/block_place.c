@@ -129,6 +129,9 @@ void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Si
   glay__measure_space(&l->flow, cb_inline, &l->child_percent_block, &l->child_available_block, glay_step_space(step)->environment, &l->scrollport,
       &l->child_space);
   l->child_space.stretch_joined = glay__block_child_joined(l);
+  if (glay_box_anonymous(l->child)) {
+    l->child_space.exclusions = l->lead;
+  }
   if (l->flex_measure && !l->flex_sum) {
     /* A column's items' inline sizes are cross sizes: their main-axis (block) sizes do not reach them through a ratio (flex.c). */
     l->child_space.flex_block = GLAY_FLEX_BLOCK_CONTENT;
@@ -186,7 +189,7 @@ GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY
    are both other than `auto` and over-constrained, the end one forced larger by CSS 2 §10.3.3, is moved to the line-left,
    the center or the line-right of its containing block instead. Line-left is inline-start in a left-to-right containing
    block (CSS Writing Modes 4, 6.2). `*margin_start` is the used inline-start margin, changed when the rule applies. */
-static void html_align(const BlockLocal * l, const GLAY_Box * child, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit border_box,
+static void html_align(const BlockLocal * l, const GLAY_Box * child, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit border_box,
     GLAY_Unit * margin_start, bool * clamped) {
   GLAY_HtmlAlign al = glay__box_html(child)->aligned;
   GLAY_Unit leftover;
@@ -194,7 +197,7 @@ static void html_align(const BlockLocal * l, const GLAY_Box * child, GLAY_Margin
   if (al == GLAY_HTML_ALIGN_NONE || ms.is_auto || me.is_auto) {
     return;
   }
-  leftover = glay_unit_sub(glay_unit_sub(glay_unit_sub(l->content_inline, ms.value, clamped), me.value, clamped), border_box,
+  leftover = glay_unit_sub(glay_unit_sub(glay_unit_sub(cb, ms.value, clamped), me.value, clamped), border_box,
       clamped);
   if (glay_unit_cmp(leftover, glay_unit_zero()) <= 0) {
     return;
@@ -301,6 +304,34 @@ static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
   }
 }
 
+/* Where the root `width` wide goes between the floats and the margins it has: as in a containing block with that room, by its
+   auto margins, `justify-self` or HTML's alignment. */
+static GLAY_Unit beside_shift(BlockLocal * l, const GLAY_Margin * ms, const GLAY_Margin * me, GLAY_AlignPosition at,
+    GLAY_AlignSafety safety, GLAY_Unit width) {
+  const GLAY_Unit room = glay__block_beside_room(l, ms, me);
+  GLAY_Margin s = {ms->is_auto, glay_unit_zero()}, e = {me->is_auto, glay_unit_zero()};
+  GLAY_Unit start, end;
+  if (at != GLAY_ALIGN_NORMAL && !ms->is_auto && !me->is_auto) {
+    /* CSS leaves open how a margin that a float lies over counts here. Chromium, the one browser that aligns the box, shares
+       out what the floats, both margins whole and the box leave, from the first place the box may start at. */
+    const BlockBeside * b = &l->floats.beside;
+    const GLAY_Unit margins = glay_unit_add(ms->value, me->value, &l->clamped);
+    return glay__block_justify(at, safety, glay_unit_sub(glay_unit_sub(b->to, b->from, &l->clamped), margins, &l->clamped), s, e, width, &l->clamped);
+  }
+  glay__solve_inline_margins(room, width, s, e, &start, &end, &l->clamped);
+  html_align(l, l->child, room, s, e, width, &start, &l->clamped);
+  return start;
+}
+
+bool glay__block_beside_extent(BlockLocal * l, GLAY_Unit extent) {
+  if (!l->floats.beside.narrow) {
+    return true;
+  }
+  const BlockBesideFit f = {l->child_ms, l->child_me, extent,
+      beside_shift(l, &l->child_ms, &l->child_me, l->child_justify, l->child_justify_safety, extent), false, false};
+  return glay__block_beside_fits(l, &f);
+}
+
 /* A block-level replaced child (CSS 2 §10.3.4): its size as an inline replaced element's (glay__replaced_size()), then its
    inline margins by the rules of a non-replaced block-level box; whatever its own writing mode, it is sized in this box's
    axes, so it is never placed as an orthogonal flow is. */
@@ -321,26 +352,69 @@ static GLAY_Result ask_replaced(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   /* A stretch that applies sizes the box to fill (glay__block_child_justify()), and the box is then where the start puts it. */
   sp.stretch_inline = at != GLAY_ALIGN_NORMAL && !fit;
-  if ((r = glay__replaced_size(props, l->child, &sp, &used, &l->clamped, error)) != GLAY_OK) {
-    return r;
+  l->child_margin_start = bs.value;
+  glay__block_beside_begin(l);
+  for (;;) {
+    if (l->floats.stopped) {
+      return GLAY_OK;
+    }
+    if (l->floats.beside.on && l->floats.beside.narrow) {
+      /* What it stretches to is the room between the floats, its margins aside. */
+      sp.available_inline.value = glay_unit_add(glay_unit_max_of(glay__block_beside_room(l, &is, &ie), glay_unit_zero()),
+          glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped);
+    }
+    else {
+      sp.available_inline = sp.percent_inline;
+    }
+    if ((r = glay__replaced_size(props, l->child, &sp, &used, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!l->floats.beside.on) {
+      break;
+    }
+    BlockBesideFit f = {is, ie, used.inline_size, beside_shift(l, &is, &ie, at, safety, used.inline_size), false, false};
+    if (l->floats.beside.narrow && glay_unit_cmp(glay_unit_add(is.value, ie.value, &l->clamped), glay_unit_zero()) < 0) {
+      /* Whether it fills the room matters only where negative margins can take that away: it does if more room makes it wider. */
+      GLAY_ReplacedSpace wider = sp;
+      GLAY_LogicalSize more;
+      wider.available_inline.value = glay_unit_add(sp.available_inline.value, l->content_inline, &l->clamped);
+      wider.available_inline.value = glay_unit_max_of(wider.available_inline.value, l->content_inline);
+      if ((r = glay__replaced_size(props, l->child, &wider, &more, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      f.automatic = glay_unit_cmp(more.inline_size, used.inline_size) > 0;
+    }
+    const bool there = glay__block_beside_fits(l, &f);
+    if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+      return r;
+    }
+    if (there) {
+      break;
+    }
   }
   glay__solve_inline_margins(l->content_inline, used.inline_size, is, ie, &ms, &me, &l->clamped);
   if (at != GLAY_ALIGN_NORMAL) {
     ms = glay__block_justify(at, safety, l->content_inline, is, ie, used.inline_size, &l->clamped);
   }
   else {
-    html_align(l, l->child, is, ie, used.inline_size, &ms, &l->clamped);
+    html_align(l, l->child, l->content_inline, is, ie, used.inline_size, &ms, &l->clamped);
   }
   l->child_orthogonal = false;
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
   l->child_margin_inline_end = ie.value;
+  if (l->floats.beside.on && l->floats.beside.narrow) {
+    ms = l->floats.beside.offset;
+    at = GLAY_ALIGN_NORMAL; /* (an `auto` margin's used value is all that is beside the box, a float too: csswg-drafts issue 9174) */
+  }
   l->child_used_start = glay__block_used_start_margin(is, ms);
   l->child_used_end = glay__block_end_margin(at, l->content_inline, is, ie, used.inline_size, ms, &l->clamped);
   l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
       &l->clamped);
   glay__child_space(&l->flow, l->content_inline, &sp.percent_block, &l->child_available_block, used.inline_size,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
+  /* (What its own `stretch` fills, beside floats the room there.) */
+  l->child_space.available_inline.value = glay_unit_max_of(sp.available_inline.value, glay_unit_zero());
   if (sp.stretch_inline) {
     /* Its own layout cannot know it was stretched: it is given the block size too. */
     l->child_space.fixed_block.kind = GLAY_SIZE_DEFINITE;
@@ -445,6 +519,10 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       l->child_margin_start = bs.value;
       l->child_margin_end = be.value;
       l->child_margin_inline_end = l->child_me.value;
+      glay__block_beside_begin(l);
+      if (l->floats.stopped) {
+        return GLAY_OK;
+      }
       glay__child_space(&l->flow, l->content_inline, percent_block, &l->child_available_block, own_inline,
           glay_step_space(step)->environment, &l->scrollport, &l->child_space);
       /* The space is in this box's flow: the child's own inline size is its block-axis size here. A stretch that
@@ -453,7 +531,15 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
       l->child_space.content_inline = true;
       l->child_space.fixed_block = l->child_space.fixed_inline;
       l->child_space.fixed_inline.kind = stretch ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
-      l->child_space.fixed_inline.value = stretch ? l->content_inline : glay_unit_zero();
+      l->child_space.fixed_inline.value = !stretch ? glay_unit_zero()
+          : l->floats.beside.on && l->floats.beside.narrow ? glay_unit_max_of(glay__block_beside_room(l, &l->child_ms, &l->child_me), glay_unit_zero())
+                                                           : l->content_inline;
+      if (l->floats.beside.on && l->floats.beside.narrow) {
+        /* (What its own `stretch` fills there: the room, its margins aside.) */
+        l->child_space.available_inline.value = glay_unit_max_of(glay_unit_zero(),
+            glay_unit_add(glay_unit_max_of(glay__block_beside_room(l, &l->child_ms, &l->child_me), glay_unit_zero()),
+                glay_unit_add(l->child_ms.value, l->child_me.value, &l->clamped), &l->clamped));
+      }
       ask_layout(step, l);
       return GLAY_OK;
     }
@@ -496,10 +582,42 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     l->child_justify = justify_at;
     l->child_justify_safety = justify_safety;
   }
-  else if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, percent_block, &l->child_available_block,
-           glay__block_child_joined(l), fit,
-           l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
-    return r;
+  else {
+    l->child_margin_start = bs.value;
+    glay__block_beside_begin(l);
+    for (;;) {
+      BlockBesideFit f;
+      GLAY_SizeValue width;
+      if (l->floats.stopped) {
+        return GLAY_OK;
+      }
+      if ((r = glay__block_inline_size(props, cs, &l->flow, l->content_inline, percent_block, &l->child_available_block,
+               glay__block_child_joined(l), fit, l->child_sized ? &l->child_sizes : NULL, NULL, &used, &needs, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (needs || !l->floats.beside.on || !l->floats.beside.narrow) {
+        break;
+      }
+      if ((r = glay__beside_inline_size(props, cs, &l->flow, l->content_inline, glay_unit_max_of(glay__block_beside_room(l, &is, &ie), glay_unit_zero()),
+               percent_block, &l->child_available_block, glay__block_child_joined(l), fit,
+               l->child_sized ? &l->child_sizes : NULL, &used.border_box, &needs, &l->clamped, error)) != GLAY_OK ||
+          (r = glay__box_read_size(l->child, cs, glay__axis_property(props, &l->flow, true, 0), &width, error)) != GLAY_OK) {
+        return r;
+      }
+      f.ms = is;
+      f.me = ie;
+      f.width = used.border_box;
+      f.shift = beside_shift(l, &is, &ie, justify_at, justify_safety, used.border_box);
+      f.automatic = (width.kind == GLAY_SV_AUTO && !fit) || width.kind == GLAY_SV_STRETCH;
+      f.fixed = width.kind == GLAY_SV_LENGTH;
+      const bool there = needs || glay__block_beside_fits(l, &f);
+      if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+        return r;
+      }
+      if (there) {
+        break;
+      }
+    }
   }
   if (needs) {
     /* An intrinsic size keyword: the child's min-content and max-content sizes first (CSS Sizing 3, intrinsic sizes). */
@@ -514,7 +632,11 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     used.margin_start = glay__block_justify(justify_at, justify_safety, l->content_inline, is, ie, used.border_box, &l->clamped);
   }
   else if (!l->data->wrapper) {
-    html_align(l, l->child, is, ie, used.border_box, &used.margin_start, &l->clamped);
+    html_align(l, l->child, l->content_inline, is, ie, used.border_box, &used.margin_start, &l->clamped);
+  }
+  if (l->floats.beside.on && l->floats.beside.narrow) {
+    used.margin_start = l->floats.beside.offset;
+    justify_at = GLAY_ALIGN_NORMAL; /* (as in ask_replaced()) */
   }
   l->child_used_start = glay__block_used_start_margin(is, used.margin_start);
   l->child_used_end = glay__block_end_margin(justify_at, l->content_inline, is, ie, used.border_box, used.margin_start, &l->clamped);
@@ -1574,7 +1696,7 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
       ms = glay__block_justify(l->child_justify, l->child_justify_safety, l->content_inline, l->child_ms, l->child_me, extent, &l->clamped);
     }
     else if (!l->child_orthogonal && !l->data->wrapper) {
-      html_align(l, l->child, l->child_ms, l->child_me, extent, &ms, &l->clamped);
+      html_align(l, l->child, l->content_inline, l->child_ms, l->child_me, extent, &ms, &l->clamped);
     }
     l->child_used_start = glay__block_used_start_margin(l->child_ms, ms);
     l->child_used_end = glay__block_end_margin(l->child_justify, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
@@ -1583,6 +1705,14 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   }
   if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
     return r;
+  }
+  if (l->child_orthogonal && l->floats.beside.found && l->floats.beside.narrow) {
+    /* Between floats, where its margins under them do not say. */
+    const GLAY_Unit ms = l->floats.beside.offset, extent = glay_fragment_size_in(f, &l->flow).inline_size;
+    l->child_used_start = glay__block_used_start_margin(l->child_ms, ms);
+    l->child_used_end = glay__block_end_margin(GLAY_ALIGN_NORMAL, l->content_inline, l->child_ms, l->child_me, extent, ms, &l->clamped);
+    l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
+        &l->clamped);
   }
   before = l->strut; /* (none, where the child has clearance) */
   glay__block_absorb(l, glay_layout_result_deps(res));

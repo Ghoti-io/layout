@@ -83,6 +83,7 @@ void glay__block_floats_begin(GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   BlockFloats * f = &l->floats;
   GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
+  f->limits = glay_step_limits(step);
   if (l->independent) {
     f->settled = true;
   }
@@ -93,7 +94,7 @@ void glay__block_floats_begin(GLAY_ModeStep * step, BlockLocal * l) {
     f->adjoining = l->leading ? f->state.adjoining : 0;
     at.inline_offset = space->bfc_offset.inline_offset;
     if (space->bfc_settled) {
-      f->settled = true;
+      f->settled = f->told = true;
       f->top = at.block_offset = space->bfc_offset.block_offset;
     }
   }
@@ -227,7 +228,7 @@ void glay__block_child_floats(BlockLocal * l) {
   if (l->on_legend) {
     return;
   }
-  if (!f->again) {
+  if (!f->again && !f->beside.on) {
     tail_next(l, l->child);
   }
   trimmed = glay__block_child_trimmed(l);
@@ -237,6 +238,12 @@ void glay__block_child_floats(BlockLocal * l) {
   box.size.block_size = glay_unit_zero();
   space->bfc_offset.inline_offset = glay__context_from_box(&f->frame, box, &l->clamped).offset.inline_offset;
   space->exclusions = f->space;
+  if (f->beside.on) {
+    /* A formatting context root: it reads none of what follows. */
+    space->bfc_settled = true;
+    space->bfc_offset.block_offset = f->beside.y;
+    return;
+  }
   if (!f->again) {
     memset(ask, 0, sizeof *ask);
     ask->strut = l->strut;
@@ -308,17 +315,60 @@ static bool reads_floats(const GLAY_Dependencies * deps) {
   return glay_deps_has(deps, GLAY_FIELD_EXCLUSIONS) && !(deps->loose & (1u << GLAY_FIELD_EXCLUSIONS));
 }
 
+/* The child was told that it starts where the margin of a formatting context root in it puts it, and the root does not fit
+   there: neither starts there, and the child's start is without that margin. This box's too, where the child starts it. */
+static GLAY_Result resettle(BlockLocal * l, const GLAY_LayoutOutputs * o, bool trimmed, GLAY_Error * error) {
+  BlockFloats * f = &l->floats;
+  BlockAsk * ask = &f->ask;
+  GLAY_MarginStrut all = ask->strut;
+  bool held;
+  if (ask->resettled) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box told where it starts settled that again", NULL);
+  }
+  ask->resettled = true;
+  if (l->leading) {
+    f->stopped_strut = l->strut;
+    if (!trimmed) {
+      glay_margin_strut_append(&f->stopped_strut, l->child_margin_start);
+      strut_add(&f->stopped_strut, &o->start_margin_strut);
+    }
+    f->stopped = true;
+    return GLAY_OK;
+  }
+  strut_add(&all, &o->start_margin_strut);
+  if (!ask->cleared || ask->own_clear) {
+    ask->top = resolve(l, ask->base, &all, ask->has_clear, ask->clear_to, &held);
+  }
+  f->again = true;
+  return GLAY_OK;
+}
+
+/* The answer to a root whose place is sought: `*done` where that is found, else it is to be laid out again. */
+static GLAY_Result beside_settles(BlockLocal * l, const GLAY_LayoutResult * res, bool * done, GLAY_Error * error);
+
 GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   const GLAY_Dependencies * deps = glay_layout_result_deps(res);
   BlockFloats * f = &l->floats;
   BlockAsk * ask = &f->ask;
-  bool trimmed = glay__block_child_trimmed(l), open;
-  *place = false;
+  bool trimmed = glay__block_child_trimmed(l), open, beside = false;
+  *place = f->beside.found = false;
+  if (f->beside.on) {
+    bool done;
+    GLAY_Result r = beside_settles(l, res, &done, error);
+    if (r != GLAY_OK || !done) {
+      return r;
+    }
+    beside = true;
+    if (f->beside.pushed) {
+      *place = true;
+      return GLAY_OK;
+    }
+  }
   if (f->again) {
     f->again = false;
     if (o->settled_only) {
-      return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box told where it starts settled that again", NULL);
+      return resettle(l, o, trimmed, error);
     }
   }
   else {
@@ -361,6 +411,9 @@ GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * 
   if (l->leading) {
     ask->at = glay_unit_zero(); /* (this box starts where the child does) */
   }
+  if (beside) {
+    return GLAY_OK;
+  }
   if (!glay__block_shares_context(l->child)) {
     GLAY_LogicalRect box;
     box.size = glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow);
@@ -370,9 +423,10 @@ GLAY_Result glay__block_child_settles(BlockLocal * l, const GLAY_LayoutResult * 
     box = glay__context_from_box(&f->frame, box, &l->clamped);
     if (narrowed(l, ask->at, box.size.block_size, &box)) {
       f->reads = true;
-      return glay__box_table(l->child)->part == GLAY_TABLE_BOX_WRAPPER
-          ? glay__block_refusal_add(l->allocator, l, l->child, "a table beside a float", "7.T6", error)
-          : glay__block_refusal_add(l->allocator, l, l->child, "a formatting context beside a float", "7.F4", error);
+      if (!glay__table_wrapper(l->child)) {
+        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formatting context root was placed under a float", NULL);
+      }
+      return glay__block_refusal_add(l->allocator, l, l->child, "a table beside a float", "7.T6", error);
     }
     return GLAY_OK;
   }
@@ -397,6 +451,238 @@ void glay__block_estimate(BlockLocal * l, GLAY_Unit at) {
   }
   f->has_estimate = true;
   f->estimate = at;
+}
+
+/* ---- a formatting context root beside floats (CSS 2 §9.5) ---- */
+
+/* The room at the start tried, over the block size known. */
+static void beside_room(BlockLocal * l) {
+  BlockFloats * f = &l->floats;
+  BlockBeside * b = &f->beside;
+  GLAY_LogicalRect content = content_in_context(l);
+  GLAY_Unit start = content.offset.inline_offset, end = glay_unit_add(start, content.size.inline_size, &l->clamped);
+  GLAY_Unit width = content.size.inline_size;
+  GLAY_ExclusionRoom room, at;
+  glay__exclusions_room(f->space, b->y, b->high, &room, &f->steps);
+  at = room;
+  if (glay_unit_cmp(b->high, glay_unit_zero()) > 0) {
+    glay__exclusions_room(f->space, b->y, glay_unit_zero(), &at, &f->steps);
+  }
+  b->narrow = glay_unit_cmp(room.start, start) > 0 || glay_unit_cmp(room.end, end) < 0;
+  /* Floats of the two sides that pass one another leave nothing, and one that is wider than the content box leaves nothing at
+     its own top. */
+  b->closed = glay_unit_cmp(glay_unit_min_of(at.end, end), glay_unit_max_of(at.start, start)) < 0 ||
+      (glay_unit_cmp(room.start, glay_unit_min()) != 0 && glay_unit_cmp(room.end, glay_unit_max()) != 0 &&
+          glay_unit_cmp(room.end, room.start) < 0);
+  b->lo = glay_unit_cmp(room.start, glay_unit_min()) == 0 ? room.start : glay_unit_sub(room.start, start, &l->clamped);
+  b->hi = glay_unit_cmp(room.end, glay_unit_max()) == 0 ? room.end : glay_unit_sub(room.end, start, &l->clamped);
+  if (f->frame.mirrored) {
+    GLAY_Unit lo = b->lo;
+    b->lo = glay_unit_cmp(b->hi, glay_unit_max()) == 0 ? glay_unit_min() : glay_unit_sub(width, b->hi, &l->clamped);
+    b->hi = glay_unit_cmp(lo, glay_unit_min()) == 0 ? glay_unit_max() : glay_unit_sub(width, lo, &l->clamped);
+  }
+  b->from = glay_unit_max_of(b->lo, glay_unit_zero());
+  b->to = glay_unit_max_of(glay_unit_min_of(b->hi, width), b->from);
+}
+
+/* Where this box starts with the margin of the root it leads with, or without it. */
+static GLAY_Unit start_with(BlockLocal * l, bool margin) {
+  BlockFloats * f = &l->floats;
+  GLAY_MarginStrut all = f->given;
+  strut_add(&all, &l->strut);
+  if (margin && !glay__block_child_trimmed(l)) {
+    glay_margin_strut_append(&all, l->child_margin_start);
+  }
+  return resolve(l, f->state.margin_base, &all, f->state.has_clear, f->state.clear_to, NULL);
+}
+
+/* Whether this box was told the start it has with the root's margin, and has another without: it stops, to be told that. */
+static bool beside_unsettles(BlockLocal * l) {
+  BlockFloats * f = &l->floats;
+  if (!f->told || glay_unit_cmp(start_with(l, true), f->top) != 0 || glay_unit_cmp(start_with(l, false), f->top) == 0) {
+    return false;
+  }
+  f->stopped = true;
+  f->stopped_strut = l->strut;
+  return true;
+}
+
+void glay__block_beside_begin(BlockLocal * l) {
+  BlockFloats * f = &l->floats;
+  BlockBeside * b = &f->beside;
+  if (l->on_legend || b->on || !glay_exclusions_count(f->space) || glay_box_anonymous(l->child) || glay__table_wrapper(l->child) ||
+      glay__block_shares_context(l->child)) {
+    return;
+  }
+  l->child_inline_offset = glay_unit_zero();
+  memset(&l->child_space, 0, sizeof l->child_space);
+  glay__block_child_floats(l);
+  if (f->stopped) {
+    return;
+  }
+  if (l->leading && !f->settled && (f->state.settle_only || f->has_estimate)) {
+    /* The floats this box has placed move with the root's margin: the place is sought among them where they end up. */
+    GLAY_MarginStrut inside = l->strut;
+    if (!glay__block_child_trimmed(l)) {
+      glay_margin_strut_append(&inside, l->child_margin_start);
+    }
+    if (!glay__block_settle(l, &inside)) {
+      return;
+    }
+  }
+  memset(b, 0, sizeof *b);
+  b->on = true;
+  b->y = f->ask.top;
+  if (l->leading && f->told && !f->ask.cleared && glay_unit_cmp(start_with(l, true), f->top) != 0) {
+    /* This box was told the start without the root's margin, the root having had no place at the one with it. That margin
+       joins none of this box's, also where the root has its place at once now. */
+    b->pushed = true;
+    (void)separate(l); /* (settled: it stops nowhere) */
+    b->y = f->top;
+  }
+  beside_room(l);
+}
+
+GLAY_Unit glay__block_beside_room(BlockLocal * l, const GLAY_Margin * ms, const GLAY_Margin * me) {
+  const BlockBeside * b = &l->floats.beside;
+  GLAY_Unit from = glay_unit_max_of(b->from, ms->value);
+  GLAY_Unit to = glay_unit_min_of(b->to, glay_unit_sub(l->content_inline, me->value, &l->clamped));
+  return glay_unit_sub(to, from, &l->clamped);
+}
+
+GLAY_Result glay__block_beside_count(BlockLocal * l, GLAY_Error * error) {
+  BlockFloats * f = &l->floats;
+  GLAY_InlineEnv * env = l->data->inl;
+  if (env) {
+    env->float_steps += f->steps;
+    env->root_steps += f->steps;
+    f->steps = 0;
+    if (env->root_steps > f->limits->max_float_steps) {
+      return glay__block_fail(error, GLAY_ERR_LIMIT, "The boxes beside floats took too many steps to place", "max_float_steps");
+    }
+  }
+  return GLAY_OK;
+}
+
+/* glay__exclusions_fit(), past what the last search has shown to hold no place. */
+static GLAY_Unit beside_seek(BlockFloats * f, GLAY_ExclusionFit * next) {
+  const GLAY_ExclusionFit * s = &f->sought;
+  GLAY_Unit from = next->top, to;
+  const bool known = f->has_sought && s->side == next->side && glay_unit_cmp(next->size.inline_size, s->size.inline_size) >= 0 &&
+      glay_unit_cmp(next->size.block_size, s->size.block_size) >= 0 && glay_unit_cmp(next->inline_start, s->inline_start) >= 0 &&
+      glay_unit_cmp(next->inline_end, s->inline_end) <= 0 && glay_unit_cmp(from, s->top) >= 0 && glay_unit_cmp(from, f->sought_to) < 0;
+  if (known) {
+    next->top = f->sought_to;
+  }
+  to = glay__exclusions_fit(f->space, next, &f->steps);
+  if (!known || glay_unit_cmp(to, f->sought_to) > 0) {
+    if (known) {
+      from = glay_unit_cmp(next->size.inline_size, s->size.inline_size) == 0 && glay_unit_cmp(next->size.block_size, s->size.block_size) == 0 &&
+              glay_unit_cmp(next->inline_start, s->inline_start) == 0 && glay_unit_cmp(next->inline_end, s->inline_end) == 0 ? s->top : from;
+    }
+    f->sought = *next;
+    f->sought.top = from;
+    f->sought_to = to;
+    f->has_sought = true;
+  }
+  return to;
+}
+
+bool glay__block_beside_fits(BlockLocal * l, const BlockBesideFit * fit) {
+  BlockFloats * f = &l->floats;
+  BlockBeside * b = &f->beside;
+  GLAY_Unit room = glay_unit_sub(b->to, b->from, &l->clamped), zero = glay_unit_zero(), need = fit->width;
+  GLAY_Unit margins = glay_unit_add(fit->ms.value, fit->me.value, &l->clamped);
+  GLAY_ExclusionRoom at;
+  GLAY_ExclusionFit next;
+  GLAY_LogicalRect content;
+  if (!b->narrow) {
+    return true;
+  }
+  b->offset = glay_unit_add(glay_unit_max_of(b->from, fit->ms.value), fit->shift, &l->clamped);
+  if (!b->closed && glay_unit_cmp(fit->width, room) <= 0 &&
+      (!fit->automatic || glay_unit_cmp(glay_unit_add(room, margins, &l->clamped), zero) >= 0) && glay_unit_cmp(b->offset, b->lo) >= 0 &&
+      glay_unit_cmp(glay_unit_add(b->offset, fit->width, &l->clamped), glay_unit_max_of(b->hi, b->from)) <= 0) {
+    return true;
+  }
+  if (!b->pushed) {
+    b->pushed = true;
+    if (l->leading) {
+      /* The root's margin does not join this box's, which starts without it, and the root is sought from there. */
+      if (beside_unsettles(l) || !separate(l)) {
+        return false;
+      }
+      b->y = f->top;
+      b->high = zero;
+      beside_room(l);
+      return false;
+    }
+  }
+  if (fit->automatic) {
+    need = glay_unit_max_of(need, glay_unit_sub(zero, margins, &l->clamped));
+  }
+  content = content_in_context(l);
+  glay__exclusions_room(f->space, b->y, b->high, &at, &f->steps);
+  next.side = f->frame.mirrored ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
+  next.top = glay_unit_add(glay_unit_max_of(at.same_to, b->y), glay_unit_from_raw(1, NULL), &l->clamped);
+  next.inline_start = content.offset.inline_offset;
+  next.inline_end = glay_unit_add(next.inline_start, content.size.inline_size, &l->clamped);
+  /* (One wider than the content box fits where no float reaches into that.) */
+  next.size.inline_size = glay_unit_min_of(need, content.size.inline_size);
+  if (!fit->fixed) {
+    b->high = zero;
+  }
+  next.size.block_size = b->high;
+  b->y = beside_seek(f, &next);
+  beside_room(l);
+  return false;
+}
+
+static GLAY_Result beside_settles(BlockLocal * l, const GLAY_LayoutResult * res, bool * done, GLAY_Error * error) {
+  BlockFloats * f = &l->floats;
+  BlockBeside * b = &f->beside;
+  GLAY_Unit high = glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size;
+  *done = false;
+  f->again = false;
+  if (glay_unit_cmp(high, b->high) > 0) {
+    const BlockBeside was = *b;
+    b->high = high;
+    beside_room(l);
+    if (b->narrow != was.narrow || b->closed != was.closed ||
+        (b->narrow && (glay_unit_cmp(b->lo, was.lo) != 0 || glay_unit_cmp(b->hi, was.hi) != 0))) {
+      /* It is so high that it reaches a float which leaves it less. */
+      if (++b->rounds > f->limits->max_restarts) {
+        return glay__block_fail(error, GLAY_ERR_LIMIT, "A box beside floats was laid out again more often than the restart limit", "max_restarts");
+      }
+      f->again = true;
+      return GLAY_OK;
+    }
+  }
+  GLAY_Result r = glay__block_beside_count(l, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (l->child_orthogonal && !glay__block_beside_extent(l, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size)) {
+    f->again = !f->stopped;
+    return GLAY_OK;
+  }
+  *done = b->found = true;
+  b->on = false;
+  if (b->narrow || b->pushed) {
+    f->reads = true;
+  }
+  if (b->pushed) {
+    BlockAsk * ask = &f->ask;
+    (void)separate(l); /* (this box's start is settled: it stops nowhere) */
+    ask->cleared = ask->settled = true;
+    ask->top = b->y;
+    ask->at = glay_unit_sub(ask->top, own_start(l, &l->strut), &l->clamped);
+  }
+  else {
+    band_add(l, glay_unit_sub(b->y, own_start(l, &l->strut), &l->clamped),
+        glay_unit_add(glay_unit_sub(b->y, own_start(l, &l->strut), &l->clamped), b->high, &l->clamped));
+  }
+  return GLAY_OK;
 }
 
 /* ---- the floats themselves ---- */
