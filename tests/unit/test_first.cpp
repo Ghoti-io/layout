@@ -1400,13 +1400,12 @@ TEST(InitialLetter, UnderPlaintextItIsAtTheFirstLinesStart) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
-  EXPECT_EQ(l.letters[p.el("#a")][0], R(160.625, 0, 45, 36)); // (its outline does not go below the baseline)
-  // The letter is kerned by its start side bearing (CSS Inline 3, Inline Kerning), א's on the right being 5.625px at its
-  // size, so it stands that far past the line's start, and the room beside it is as much wider: ב (20px) at its start,
-  // then a space and גד.
-  EXPECT_EQ(l.at(p.el("#s")), R(80.625, 0, 40, 20));
-  // The second line, beside the letter too, is set from the right short of it: 40px back from 160.625.
-  EXPECT_EQ(l.at(p.el("#u")), R(120.625, 20, 40, 20));
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(166.25, 0, 33.75, 36)); // (its outline, which does not go below the baseline)
+  // The letter's box is as wide as its outline, א's side bearings being 5.625px at its size (45px of advance), and at the line's
+  // start; ב (20px) is at its end, then a space and גד.
+  EXPECT_EQ(l.at(p.el("#s")), R(86.25, 0, 40, 20));
+  // The second line, beside the letter too, is set from the right short of it: 40px back from 166.25.
+  EXPECT_EQ(l.at(p.el("#u")), R(126.25, 20, 40, 20));
   ASSERT_EQ(l.letters[p.el("#b")].size(), 1u);
   EXPECT_EQ(l.letters[p.el("#b")][0], R(0, 60, 45, 45));
   EXPECT_EQ(l.at(p.el("#t")), R(85, 60, 40, 20));
@@ -1792,7 +1791,8 @@ TEST(InitialLetter, WrapOnTheCharacterGrid) {
   } cases[] = {
       {"", R(0, 0, 45, 45), R(60, 0, 120, 20)},
       {"#s{justify-self:end}", R(15, 0, 45, 45), R(60, 0, 120, 20)},
-      {"#s{justify-self:center}#a{letter-spacing:10px}", R(2.5, 0, 55, 45), R(0, 45, 180, 20)},
+      // (Its box is its outline's, without the letter spacing after it.)
+      {"#s{justify-self:center}#a{letter-spacing:10px}", R(7.5, 0, 45, 45), R(0, 45, 180, 20)},
       {"#s{display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20)},
       {"#s{display:inline-block;letter-spacing:0}#a{letter-spacing:2px}", R(0, 0, 20, 36), R(22, 0, 132, 20)},
       // Right to left the end edge is the left one.

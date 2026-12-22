@@ -399,12 +399,16 @@ static GLAY_Result letter_points(const GLAYINLINE_TextStyle * body, GLAYINLINE_I
   return GLAY_OK;
 }
 
+/* Whether a space or a no-break space is at byte `at` of `text`. */
+static bool space_at(const char * text, size_t length, size_t at) {
+  return at < length &&
+         (text[at] == ' ' || (at + 1 < length && (unsigned char)text[at] == 0xC2 && (unsigned char)text[at + 1] == 0xA0));
+}
+
 /* Whether the first typographic character unit after span `span` of `b` (an initial letter's) belongs to Unicode
    General Category Zs: a space or a no-break space (`initial-letter-wrap: first`). */
 static bool letter_followed_by_space(const Build * b, size_t span) {
-  size_t after = b->info[span].end;
-  return after < b->length && (b->text[after] == ' ' || (after + 1 < b->length && (unsigned char)b->text[after] == 0xC2 &&
-                                                            (unsigned char)b->text[after + 1] == 0xA0));
+  return space_at(b->text, b->length, b->info[span].end);
 }
 
 /* An inline initial letter's layout as its exclusion reads it: its line on the first line of the normal text alone
@@ -581,39 +585,60 @@ double glay__inline_align_offset(GLAYINLINE_Align align, GLAYINLINE_AlignLast la
   }
 }
 
-/* How far an inline initial letter's margin box is kerned on its inline-start side for line `l` of its content (CSS
-   Inline 3, Inline Kerning): "If the initial letter is a non-atomic inline with an automatic inline size and zero
-   padding and borders, its margin box is kerned (negatively inset) by the distance from the start edge of its content
-   box to the point in the content that would have been placed at the start edge of the line box if it were not an
-   initial letter (i.e. the distance between its glyph bounding box and its start side bearing). This inset is
-   effectively an additional inline-start margin on the box." So the glyphs' outlines start where the box's content
-   would: `l`'s ink box against where its glyphs' advances begin, on the side the block's first line starts at
-   (Letter::kern_far). Negative where the outlines reach past the pen, which moves the
-   box in. 0 where the conditions do not hold, or the line has no outline or begins with an atomic inline, which has no
-   side bearing. */
-static double letter_kern(const Build * b, const Elem * e, const GLAYINLINE_Line * l) {
-  const Letter * L = &b->letter;
-  const bool column = glay__inline_vertical_flow(b->flow), far = L->kern_far;
-  const GLAYINLINE_LineRun * start = NULL;
-  double pen = 0, ink;
-  if (!L->auto_inline || e->bps != 0 || e->bpe != 0 || e->block_before != 0 || e->block_after != 0 ||
-      !(l->ink.width > 0 && l->ink.height > 0)) {
+/* What of run `run`, the outermost at one end (`high`: the far one) of a line of an initial letter held by `h`, is outside the
+   letter's outlines there, `gap` being from them to the end of its advance: all of it, but for a space or a no-break space
+   kept there, which is content and not a bearing, and only has its letter spacing after it. 0 for an atomic inline. */
+static double run_bearing(const Holder * h, const GLAYINLINE_LineRun * run, bool high, double gap) {
+  size_t at;
+  if (run->object) {
     return 0;
+  }
+  at = run->glyphs[high ? run->glyph_count - 1 : 0].cluster;
+  if (space_at(h->text, h->text_length, at)) {
+    return high == !(run->level & 1) ? h->spans[run->span].style.letter_spacing : 0;
+  }
+  return gap;
+}
+
+/* The side bearings of line `l` of an initial letter's content, held by `h`: what its glyphs' advances take beside their
+   outlines, on the side of the smaller coordinate along the line (`*low`) and on the other (`*high`), negative where the
+   outlines reach past the advance. "Its content box is sized to fit ... The glyph outlines of all the glyphs it contains ... as
+   well as the margin boxes of any atomic inlines it contains" (CSS Inline 3, Sizing the Initial Letter Box, in each dimension
+   that is automatic), so an automatic content box is its line less these, and its outlines begin where it does: at the start of
+   the line, where a letter has no edges there. (Inline Kerning asks that of a box as wide as the advances.) 0 on both where
+   nothing has an outline. */
+static void letter_bearings(const Build * b, const Holder * h, const GLAYINLINE_Line * l, double * low, double * high) {
+  const bool column = glay__inline_vertical_flow(b->flow);
+  const GLAYINLINE_LineRun * first = NULL, * last = NULL;
+  const double ink = column ? l->ink.y : l->ink.x, size = column ? l->ink.height : l->ink.width;
+  *low = *high = 0;
+  if (!(l->ink.width > 0 && l->ink.height > 0)) {
+    return;
   }
   for (size_t i = 0; i < l->run_count; i++) {
-    /* Where the run's advance begins and ends, its edge with the smaller coordinate first, whichever way it reads. */
     const GLAYINLINE_LineRun * run = &l->runs[i];
-    double at = run->pos + (far ? run->advance : 0);
-    if (run->glyph_count && (!start || (far ? at > pen : at < pen))) {
-      pen = at;
-      start = run;
+    if (!run->glyph_count || run->hanging) {
+      continue; /* (what hangs is not in the line's extent) */
     }
+    first = !first || run->pos < first->pos ? run : first;
+    last = !last || run->pos + run->advance > last->pos + last->advance ? run : last;
   }
-  if (!start || start->object) {
-    return 0;
+  if (first) {
+    *low = run_bearing(h, first, false, ink - first->pos);
+    *high = run_bearing(h, last, true, last->pos + last->advance - (ink + size));
   }
-  ink = column ? l->ink.y + (far ? l->ink.height : 0) : l->ink.x + (far ? l->ink.width : 0);
-  return far ? pen - ink : ink - pen;
+}
+
+/* The letter spacing after the last character of line `l` of an initial letter held by `h`, which is between it and the text
+   after the letter: it is no part of the letter's box, and follows it but where the letter is sunken (Inline Flow Layout: "any
+   'letter-spacing' ... that would normally be introduced by the juxtaposition of the contents of a sunken initial and the
+   subsequent contents of the line is suppressed"). */
+static double letter_spacing_after(const Holder * h, const GLAYINLINE_Line * l) {
+  const GLAYINLINE_LineRun * last = NULL;
+  for (size_t i = 0; i < l->run_count; i++) {
+    last = l->runs[i].glyph_count && (!last || l->runs[i].start > last->start) ? &l->runs[i] : last;
+  }
+  return last && !last->object ? h->spans[last->span].style.letter_spacing : 0;
 }
 
 /* Line `k` of a multi-line initial letter `L` before its last (letter_lines()), the letter's Elem being `e` in its block
@@ -636,8 +661,10 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
   bool far = glay__inline_box_far_start(e), start_on = k == 0 || e->cloned, end_on = e->cloned;
   double ml = far ? (end_on ? e->me : 0) : (start_on ? e->ms : 0), mr = far ? (start_on ? e->ms : 0) : (end_on ? e->me : 0);
   double bl = far ? (end_on ? e->bpe : 0) : (start_on ? e->bps : 0), br = far ? (start_on ? e->bps : 0) : (end_on ? e->bpe : 0);
-  double lo = l->offset, hi = l->offset + l->extent, text, kern;
+  double lo = l->offset, hi = l->offset + l->extent, low = 0, high = 0, text;
   GLAY_Unit auto_inline, pb_inline, m_inline, used;
+  GLAYINLINE_Align align;
+  GLAYINLINE_AlignLast last;
   GLAY_Result r;
   if (L->auto_inline) {
     /* Its pieces on the line, outside the edges drawn there (its own box is its paragraph's first). */
@@ -653,6 +680,9 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
     }
     lo += ml + bl;
     hi -= mr + br;
+    letter_bearings(b, L->mark_cut && k + 1 == L->mark_on ? L->mark_cut : w->h, l, &low, &high);
+    lo += low;
+    hi -= high;
   }
   text = hi > lo ? hi - lo : 0;
   if (!glay_unit_from_measure(bl + text + br, &auto_inline, clamped) || !glay_unit_from_measure(bl + br, &pb_inline, clamped) ||
@@ -664,20 +694,17 @@ static GLAY_Result letter_line_box(const Build * b, const Elem * e, size_t k, do
     return r;
   }
   *width = glay_unit_to_px(used);
-  kern = start_on ? letter_kern(b, e, l) : 0;
   if (margins) {
-    margins[0] = ml - (L->kern_far ? 0 : kern);
-    margins[1] = mr - (L->kern_far ? kern : 0);
+    margins[0] = ml;
+    margins[1] = mr;
   }
+  glay__inline_read_align(b->env, (const GMARK_CSS_Computed_Style *)glay_box_style(b->root_box), &align, &last);
   if (L->auto_inline) {
-    /* (The line was broken with the margin unkerned: the box and its content move by the kern together.) */
-    *left = lo - bl + (L->kern_far ? kern : -kern);
+    /* (The line was broken and aligned with its bearings, which the box has not: it is aligned in the room they leave.) */
+    *left = lo - low - bl + glay__inline_align_offset(align, last, L->start_far, low + high);
     *dx = bl - lo;
   }
   else {
-    GLAYINLINE_Align align;
-    GLAYINLINE_AlignLast last;
-    glay__inline_read_align(b->env, (const GMARK_CSS_Computed_Style *)glay_box_style(b->root_box), &align, &last);
     *left = L->line_left + glay__inline_align_offset(align, last, glay__inline_far_start(b->flow), L->line_room - (ml + *width + mr)) + ml;
     *dx = bl - l->offset;
   }
@@ -733,9 +760,6 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   room = room > 0 ? room : 0;
   L->line_left = (glay__inline_far_start(b->flow) ? 0 : ind) + outer_left;
   L->line_room = room;
-  if (h->layout.line_count) {
-    one_line -= letter_kern(b, e, &h->layout.lines[0]);
-  }
   if (!forced && (!L->auto_inline || one_line <= room + 1e-9)) {
     return GLAY_OK;
   }
@@ -847,7 +871,7 @@ static bool line_rtl(const Build * b, const GMARK_CSS_Computed_Style * cs) {
 /* The side its line starts at. */
 static void letter_start(const Build * b, Letter * L, const GMARK_CSS_Computed_Style * cs) {
   L->shape_right = line_rtl(b, cs);
-  L->kern_far = glay__inline_far_start(b->flow) != (L->shape_right != (gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL));
+  L->start_far = glay__inline_far_start(b->flow) != (L->shape_right != (gmark_css_flow_used_direction(b->flow) == GMARK_CSS_DIRECTION_RTL));
 }
 
 /* What `shape-outside` and `shape-margin` make of the letter's outline, under a wrap that reads it (CSS Inline 3, 7.7: "If the
@@ -884,8 +908,7 @@ static GLAY_Result letter_shape(const Build * b, Letter * L, const GMARK_CSS_Com
   }
   x.side = L->shape_right ? GLAY_EXCLUSION_INLINE_END : GLAY_EXCLUSION_INLINE_START;
   x.rect.size.inline_size = outer;
-  if (!glay_unit_from_measure(L->shape_right ? L->kern : -L->kern, &x.rect.offset.inline_offset, clamped) ||
-      !glay_unit_from_measure(L->top, &x.rect.offset.block_offset, clamped) || !glay_unit_from_measure(L->bottom, &bottom, clamped)) {
+  if (!glay_unit_from_measure(L->top, &x.rect.offset.block_offset, clamped) || !glay_unit_from_measure(L->bottom, &bottom, clamped)) {
     r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter as not a number", "layout-inline");
   }
   else {
@@ -1073,8 +1096,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   }
   /* Its box (Sizing the Initial Letter Box): "if the initial letter's preferred width/preferred height is definite, use
      that value (clamped as required by the min size and max size properties, and handling 'box-sizing' as required) for
-     that dimension of the box. Otherwise it is considered to have an automatic size": its glyphs' advance, and what
-     holds its alignment points and its glyphs' outlines (under `border-box`, the span from its over to its under alignment point). Its content
+     that dimension of the box. Otherwise it is considered to have an automatic size": what holds its glyphs'
+     outlines (letter_bearings()), and its alignment points in the block axis (under `border-box`, the span from its over to its under alignment point). Its content
      is at its content box's start in both axes, so the glyphs stay where the alignment put them; under `border-box` its
      line-under border edge is its under alignment point (7.3) and stays there, and the content moves with the box's
      top. Its font size is the alignment's either way ("no layout is required in this calculation"). */
@@ -1084,7 +1107,10 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     /* Its own line's edges: its start ones where they are drawn there, its end ones always (letter_lines()). */
     double bps = e->bps, ms = e->ms;
     for (int pass = 0; pass < 2; pass++) {
-      if (!glay_unit_from_measure(bps + L->text_width + e->bpe, &auto_inline, clamped) ||
+      if (h->layout.line_count > L->last_line) {
+        letter_bearings(b, h, &h->layout.lines[L->last_line], &L->bearing_low, &L->bearing_high);
+      }
+      if (!glay_unit_from_measure(bps + L->text_width - L->bearing_low - L->bearing_high + e->bpe, &auto_inline, clamped) ||
           !glay_unit_from_measure(e->block_before + above + below + e->block_after, &auto_block, clamped) ||
           !glay_unit_from_measure(bps + e->bpe, &pb_inline, clamped) ||
           !glay_unit_from_measure(e->block_before + e->block_after, &pb_block, clamped) ||
@@ -1097,6 +1123,9 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
         return r;
       }
       L->box_width = glay_unit_to_px(used_inline);
+      if (!L->auto_inline) {
+        L->bearing_low = L->bearing_high = 0; /* (its content begins at the content edge of a box of its own size) */
+      }
       if (pass == 1) {
         break;
       }
@@ -1131,7 +1160,6 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     else {
       L->box_top = ib.baseline - above - e->block_before;
     }
-    L->kern = L->start_on && h->layout.line_count > L->last_line ? letter_kern(b, e, &h->layout.lines[L->last_line]) : 0;
     L->start_edges = bps + ms;
   }
   L->top = L->box_top - glay_unit_to_px(bs.value);
@@ -1139,9 +1167,13 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   memset(&L->wrap, 0, sizeof L->wrap);
   L->wrap.wrap = wrap;
   L->wrap.letter_baseline = ib.baseline;
-  /* The exclusion is the margin box's: the glyphs' advance and what the box's own inline size adds to it after them. */
-  L->wrap.margin_start = L->start_edges - L->kern; /* (the exclusion is measured from the line's start) */
-  L->wrap.margin_end = (L->box_width - (L->start_on ? e->bps : 0) - L->text_width) + e->me;
+  /* The exclusion is the margin box's, measured from the line's start: the glyphs' advance, and what the box adds to it before
+     and after them, which their bearings are taken from. */
+  L->wrap.margin_start = L->start_edges - (L->start_far ? L->bearing_high : L->bearing_low);
+  L->wrap.margin_end = (L->start_on ? e->ms : 0) + L->box_width + e->me - L->wrap.margin_start - L->text_width;
+  if (L->auto_inline && in.sink <= 1 && h->layout.line_count > L->last_line) {
+    L->wrap.margin_end += letter_spacing_after(h, &h->layout.lines[L->last_line]);
+  }
   L->wrap.adjust = wrap == GLAYINLINE_INITIAL_LETTER_WRAP_LENGTH ? letter_wrap_adjust(env, e->style, L->box_width, clamped) : 0;
   /* `first`, and a length, which "behaves the same as first except that the adjustment to the first line is given
      explicitly": whether the first typographic character unit after the letter is a space separator, where both
@@ -1309,7 +1341,7 @@ static GLAY_Result letter_content(const Build * b, Para * lp, Holder * h, size_t
 /* How far past its object's edge its margin box begins, where the line starts at the far side of the axis: the object is only as
    wide as the first line keeps clear of the letter, which is at the line's start (under `grid`, letter_justify()). */
 static double letter_past(const Letter * L) {
-  return L->kern_far && L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_GRID
+  return L->start_far && L->wrap.wrap != GLAYINLINE_INITIAL_LETTER_WRAP_GRID
              ? L->advance - (L->wrap.margin_start + L->text_width + L->wrap.margin_end)
              : 0;
 }
@@ -1336,9 +1368,8 @@ GLAY_Result glay__inline_letter_on_line(Build * b, const GLAYINLINE_LineRun * ru
   if (last) {
     /* Its start margin on the side its own direction names (CSS 2 §8.6), as it was read (glay__inline_enter()), where its start
        edges are on this line (letter_lines()). */
-    left = run->pos + (glay__inline_box_far_start(e) ? e->me : (L->start_on ? e->ms : 0)) - (L->kern_far ? 0 : L->kern) +
-           letter_past(L);
-    dx = glay__inline_box_far_start(e) ? e->bpe : (L->start_on ? e->bps : 0);
+    left = run->pos + (glay__inline_box_far_start(e) ? e->me : (L->start_on ? e->ms : 0)) + letter_past(L);
+    dx = (glay__inline_box_far_start(e) ? e->bpe : (L->start_on ? e->bps : 0)) - L->bearing_low;
   }
   else {
     double m[2] = {0, 0};

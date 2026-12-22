@@ -2007,19 +2007,20 @@ const GLAY_Fragment * first_letter_below(const GLAY_Fragment * f, int32_t ox, in
   return nullptr;
 }
 
-// CSS Inline 3, Inline Kerning: a non-atomic initial letter with an automatic inline size and zero padding and borders is
-// kerned by its start side bearing, so that its glyph's outline starts where its content box would have: the box stands
-// that far before the line's start, and after it where the bearing is negative. On the right in a right-to-left line. A
-// letter with padding is not kerned. The bearings are read from the pinned face's own outlines.
+// CSS Inline 3, Sizing the Initial Letter Box: an automatic content box is sized to fit "the glyph outlines of all the glyphs
+// it contains", so it has no side bearings: its glyph's outline starts where it does, which is at the line's start, on the
+// right in a right-to-left line, and inside its padding, and its pen that much before it. The bearings are read from the
+// pinned face's own outlines.
 TEST(InitialLetterKern, TheGlyphsOutlineStartsAtTheLinesStart) {
   struct Case {
     const char * sheet;
-    bool rtl, kerned;
+    bool rtl;
+    double left, right; // its padding
   } cases[] = {
-      {"", false, true},
-      {"#a::first-letter{padding-left:1px}", false, false},
-      {"#a{direction:rtl}", true, true},
-      {"#a{direction:rtl} #a::first-letter{padding-right:1px}", true, false},
+      {"", false, 0, 0},
+      {"#a::first-letter{padding-left:3px}", false, 3, 0},
+      {"#a{direction:rtl}", true, 0, 0},
+      {"#a{direction:rtl} #a::first-letter{padding-right:3px;padding-left:1px}", true, 1, 3},
   };
   for (const char * letter : {"H", "O", "J", "A", "E"}) {
     for (const Case & k : cases) {
@@ -2047,32 +2048,59 @@ TEST(InitialLetterKern, TheGlyphsOutlineStartsAtTheLinesStart) {
       ASSERT_EQ(gfnt_face_glyph_advance(run.face, run.glyphs[0].glyph, run.variation, &advance, nullptr), GFNT_OK);
       uint16_t units = 0;
       ASSERT_EQ(gfnt_face_units_per_em(run.face, &units, nullptr), GFNT_OK);
-      // The start side bearing, px: the outline's distance from the pen on the side the line begins.
-      const double bearing = (k.rtl ? advance - box.x_max / 64.0 : box.x_min / 64.0) * run.size / units;
-      const double expected = k.kerned ? -bearing : 0;
-      const double got = k.rtl ? (double)(at.x + at.w - px(300)) / 64 * -1 : (double)at.x / 64;
-      EXPECT_NEAR(got, expected, 1.5 / 64) << letter << k.sheet << " bearing " << bearing << " size " << run.size;
-      if (k.kerned && (std::string(letter) == "H" || std::string(letter) == "E")) {
-        EXPECT_GT(bearing, 0.5) << letter << ": a letter with no bearing could not show the kern";
+      // The side bearings, px: the outline's distances from the pen and from the end of the advance.
+      const double left = box.x_min / 64.0 * run.size / units, right = (advance - box.x_max / 64.0) * run.size / units;
+      EXPECT_NEAR((k.rtl ? px(300) - at.x - at.w : at.x) / 64.0, 0, 1.5 / 64) << letter << k.sheet;
+      EXPECT_NEAR(at.w / 64.0, k.left + (box.x_max - box.x_min) / 64.0 * run.size / units + k.right, 2.0 / 64) << letter << k.sheet;
+      double x = 0, y = 0;
+      ASSERT_TRUE(glay_text_letter_origin(f, &x, &y));
+      EXPECT_NEAR(x + run.pos, k.left - left, 1.5 / 64) << letter << k.sheet;
+      if (std::string(letter) == "H" || std::string(letter) == "E") {
+        EXPECT_GT(left, 0.5) << letter << ": a letter with no bearing could not show it";
+        EXPECT_GT(right, 0.5) << letter;
       }
     }
   }
 }
 
-// A letter too long for its line is kerned where its start edge is: on the first of its lines, and under
-// `box-decoration-break: clone`, which draws that edge on every line, on each.
-TEST(InitialLetterKern, ALetterOfSeveralLinesIsKernedWhereItsStartEdgeIs) {
-  for (bool clone : {false, true}) {
-    Page p("<div id=a><span id=s>HH HH</span> x y z</div>",
-        std::string("body{margin:0;font:20px/40px Lato} #a{width:150px} #s{initial-letter:2}") +
-            (clone ? " #s{box-decoration-break:clone}" : ""));
+// The letter spacing after it is outside its box: before the text beside a raised letter, and suppressed after a sunken one
+// (Inline Flow Layout), whose content between its own letters keeps it.
+TEST(InitialLetterKern, TheSpacingAfterItIsNotInItsBox) {
+  double at[2][2], wide[2][2];
+  for (int raised = 0; raised < 2; raised++) {
+    for (int spaced = 0; spaced < 2; spaced++) {
+      Page p("<div id=a><span id=s>HH</span><span id=t>amb</span></div>",
+          std::string("body{margin:0;font:20px/40px Lato} #a{width:500px} #s{initial-letter:2") + (raised ? " 1" : "") +
+              (spaced ? ";letter-spacing:10px}" : "}"));
+      TextContext cx(p);
+      Laid laid;
+      lay(cx, laid);
+      wide[raised][spaced] = laid.at(p.el("#s")).w / 64.0;
+      at[raised][spaced] = laid.at(p.el("#t")).x / 64.0;
+    }
+    EXPECT_NEAR(wide[raised][1] - wide[raised][0], 10, 0.05);
+    EXPECT_NEAR(at[raised][0], wide[raised][0], 0.05);
+  }
+  EXPECT_NEAR(at[0][1] - at[0][0], 10, 0.05);
+  EXPECT_NEAR(at[1][1] - at[1][0], 20, 0.05);
+}
+
+// Each line of a letter too long for one is a box of its own outlines, from the line's start; or from where the line's
+// alignment puts it, without the bearings the line was broken with.
+TEST(InitialLetterKern, EachLineOfALetterOfSeveralIsItsOutlines) {
+  for (const char * sheet : {"", "#s{box-decoration-break:clone}", "#a{text-align:right}", "#a{text-align:center}"}) {
+    Page p("<div id=a><span id=s>HH HH</span></div>",
+        std::string("body{margin:0;font:20px/40px Lato} #a{width:150px} #s{initial-letter:2}") + sheet);
     TextContext cx(p);
     Laid laid;
     lay(cx, laid);
     const std::vector<Rect> & pieces = laid.rects[p.el("#s")];
-    ASSERT_EQ(pieces.size(), 2u) << clone;
-    // H's bearing at the letter's 75.71px (the test above reads it from the face): 6.70px.
-    EXPECT_NEAR(pieces[0].x, -px(6.7), 1) << clone;
-    EXPECT_NEAR(pieces[1].x, clone ? -px(6.7) : 0, 1) << clone;
+    ASSERT_EQ(pieces.size(), 2u) << sheet;
+    // (Two H's advances at the letter's 75.71px, less a bearing of 6.70px on each side.)
+    const double wide = pieces[1].w / 64.0, free = 150 - wide, at = strstr(sheet, "right") ? free : strstr(sheet, "center") ? free / 2 : 0;
+    EXPECT_GT(wide, 80) << sheet;
+    EXPECT_NEAR(pieces[0].w / 64.0, wide, 0.05) << sheet;
+    EXPECT_NEAR(pieces[0].x / 64.0, at, 0.05) << sheet;
+    EXPECT_NEAR(pieces[1].x / 64.0, at, 0.05) << sheet;
   }
 }

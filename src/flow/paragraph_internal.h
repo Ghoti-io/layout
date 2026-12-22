@@ -416,8 +416,9 @@ typedef struct Letter {
   double line_left, line_room;
   double need;
   double start_edges; /* its inline-start margin, border and padding where they are on its last line, else 0 */
-  double kern;        /* its kern there (letter_kern()), an inset of its margin box on the line's start side */
-  bool kern_far;      /* that side is the far one of the axis layout-inline's positions grow along */
+  double bearing_low, bearing_high; /* what its glyphs' advances take beside their outlines on that line, at each end of it
+                         (letter_bearings()): not in its box; 0 where its inline size is its own */
+  bool start_far;     /* that line starts at the far end of the axis layout-inline's positions grow along */
   size_t last_line;   /* the line of `h`'s layout that is its line on the first line of the normal text (0 but where
                          that line is empty, letter_lines()) */
   /* The line boxes of its lines before the last (glay__inline_letter_only_make()): the block container's paragraph laid out from its

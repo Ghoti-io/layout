@@ -3252,13 +3252,14 @@ reaches is narrowed by its exclusion beside that band (through the line box
 callback). A raised letter, whose margin box starts above the first line box,
 moves every line down by the difference. Its fragment is its border box with its baseline
 where it was put, carrying its own laid-out line
-(`glay__inline_fragment_letter()`). An inline initial letter with an automatic inline
-size and zero padding and borders is kerned (CSS Inline 3, Inline Kerning): its
-margin box is inset on the line's start side by the distance between its
-glyphs' outlines and where their advances begin, so that the outlines start
-where its content box would. The bearing is layout-inline's ink box against its
-runs' positions, the inset is negative where the outlines reach past the pen,
-and each line of a letter of several has its own where its start edge is drawn.
+(`glay__inline_fragment_letter()`). An automatic inline size is that of its
+glyphs' outlines and not of their advances ("in that dimension ... sized to fit
+... the glyph outlines"), so its box has no side bearings (`letter_bearings()`:
+layout-inline's ink box against its runs' positions, negative where the outlines
+reach past the pen), on each line of a letter of several, and its outlines start
+where its content box does: at the line's start where it has no edges, which is
+what Inline Kerning asks, and inside its padding where it has some, as in
+Chromium.
 An `initial-letter-wrap` length moves the first line's start by it; its
 percentages are "relative to logical width of (last fragment of) initial
 letter" (§7.5), the letter's border box, which is known once its paragraph is
@@ -3268,7 +3269,7 @@ Its box: "if the initial letter's preferred width/preferred height is
 definite, use that value (clamped as required by the min size and max size
 properties, and handling 'box-sizing' as required) for that dimension of the
 box" (Sizing the Initial Letter Box; `glay__letter_size()`); otherwise its
-automatic size: its glyphs' advance, and in the block axis from its over to its
+automatic size: its glyphs' outlines, and in the block axis also from its over to its
 under alignment point and as far past them as its glyphs' outlines reach ("sized
 to fit both: The specified sink ... The glyph outlines of all the glyphs it
 contains"), which is less than its content area wherever a face's ascent is
@@ -3333,9 +3334,10 @@ follows it is collapsed away (7.8.1), whatever box it is in, and stays after a
 raised one: Chromium drops both. The letter's box has `white-space-trim:
 discard-after` in layout-inline for it. The space still counts for
 `initial-letter-wrap: first`, which asks for the character after the letter.
-Not built: the letter's own trailing `letter-spacing` is to be suppressed there
-too (7.8.1), as Chromium does; layout leaves it between a sunken letter and the
-text beside it.
+The letter's own trailing `letter-spacing` is suppressed there too (7.8.1), as
+Chromium does: it is outside the letter's outlines, which its box is as wide as,
+and only a raised letter's exclusion adds it back. A letter of a definite inline
+size is its box whatever its text, and has none.
 
 *Initial letters, later blocks and floats* (CSS Inline 3, 7.8.2 and 7.9). A
 block whose lines are fewer than its letter's ends with its lines, and the
