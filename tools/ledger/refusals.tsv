@@ -1,7 +1,5 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
-a cell that spans rows in a table that breaks	7.B7
-a cell that stays whole and is taller than its page	7.B7
 a box whose place in a wrapping context does not settle	7.Z9
 a float in a fragmentainer	7.B4b
 a float in a shape-inside	7.Z9
@@ -12,7 +10,6 @@ a positioned box in a fragmentainer	7.B4b
 a positioned box in a table that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
 a rendered legend in a wrapping context	7.Z9
-a table's repeated header or footer	7.B7
 a table, a formula or another writing mode in a wrapping context	7.Z9
 an exclusion in a fragmentainer	7.B4
 an exclusion that is a rendered legend or on a path	7.Z9
@@ -24,8 +21,6 @@ block-step-size in a fragmentainer	7.Z9
 block-step-size on a rendered legend	7.Z9
 box-decoration-break: clone on fragments	7.B7
 clear of page floats	7.Z4
-collapsed borders in a table that breaks	7.B7
-content that overflows a cell across a break	7.B7
 continue: discard	7.R1
 float: a page float	7.Z4
 float: footnote	7.Z5

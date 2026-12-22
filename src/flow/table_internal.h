@@ -168,10 +168,20 @@ GLAY_CellBorders glay__table_cell_borders(const GLAY_TableColumns * columns, siz
 /** In the collapsed model, put the table's halves of its edges in the place of its style's borders, and no padding. */
 void glay__table_take_edges(const GLAY_TableColumns * columns, GLAY_Edges * padding, GLAY_Edges * border);
 
-/** The record of a table in the collapsed model for the fragment of its grid (glay__fragment_builder_set_table(), which
-    takes it), once its columns are placed and its rows are `rows`, in the grid's border box; NULL in the separated model. */
+/** Rows that lie one at the other in a fragment of a table: those from `from` to `to`, the first of them at `rows[0]`; where there are
+    none, line `from` is at `start`. */
+typedef struct GLAY_TableBand {
+  uint32_t from, to;
+  const GLAY_TableTrack * rows;
+  GLAY_Unit start;
+  bool begun, goes_on;          /**< Of its first row some is in an earlier fragment; of its last, some is for a later one: no line is there. */
+  bool cut_before, cut_after;   /**< The table is broken there: only the half of the line that is on this side is drawn. */
+} GLAY_TableBand;
+
+/** The record of a table in the collapsed model for a fragment of its grid (glay__fragment_builder_set_table(), which takes it),
+    once its columns are placed and its rows are in `bands`, in the grid's border box; NULL in the separated model. */
 GLAY_Result glay__table_record(const GLAY_Allocator * allocator, const GLAY_TableColumns * columns, const GLAY_Box * grid,
-    const GLAY_TableTrack * rows, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error);
+    const GLAY_TableBand * bands, size_t band_count, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error);
 
 /** The wrapper's step (table_wrap.c). */
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);

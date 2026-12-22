@@ -379,6 +379,331 @@ TEST(TableBreak, RowsOfManyKinds) {
   }
 }
 
+// A cell that spans rows, `rN`, of cells `cN`, or a box that overflows its cell.
+std::string spanning(const std::string & content, int first, int second, int third = 20, const std::string & style = "") {
+  return "<tr id=r1><td id=s rowspan=2 style='" + style + "'>" + content + "</td><td id=c1>" + mono(first) + "</td></tr><tr id=r2><td id=c2>" + mono(second) +
+      "</td></tr><tr id=r3><td></td><td id=c3>" + mono(third) + "</td></tr>";
+}
+
+// Cells that span rows. As in Chromium, but where the break is between two rows a cell that spans over it ends with the first
+// (css-break-4, 5.3, as csswg-drafts 12801 resolved), where there it goes on to the column's end; and spacing is not repeated.
+TEST(TableBreak, CellsThatSpanRows) {
+  const std::string rigid = "contain:size;width:20px;";
+  const Case rows[] = {
+      {"break in the second row", mono(50) + table(spanning(mono(10), 30, 30)) + kEnd,
+          "tab 0:50+50 1:0+30 | r1 0:50+30 1:0+0 | s 0:50+50 1:0+10 | c1 0:50+30 | r2 0:80+20 1:0+10 | c2 0:80+20 1:0+10 | r3 1:10+20 | c3 1:10+20 | e 1:30+10"},
+      {"8 lines", mono(50) + table(spanning(lines(8), 30, 30)) + kEnd,
+          "tab 0:50+50 1:0+50 | r1 0:50+40 1:0+0 | s 0:50+50 1:0+30 | c1 0:50+40 | r2 0:90+10 1:0+30 | c2 0:90+10 1:0+30 | r3 1:30+20 | c3 1:30+20 | e 1:50+10"},
+      {"12 lines, longer than its rows", mono(50) + table(spanning(lines(12), 30, 30)) + kEnd,
+          "tab 0:50+50 1:0+90 | r1 0:50+50 1:0+10 | s 0:50+50 1:0+70 | c1 0:50+50 1:0+10 | r2 1:10+60 | c2 1:10+60 | r3 1:70+20 | c3 1:70+20 | e 1:90+10"},
+      {"a monolith of 60", mono(50) + table(spanning(mono(60, "m", rigid), 30, 30)) + kEnd,
+          "tab 1:0+80 | r1 1:0+30 | s 1:0+60 | m 1:0+60 | c1 1:0+30 | r2 1:30+30 | c2 1:30+30 | r3 1:60+20 | c3 1:60+20 | e 1:80+10"},
+      {"spacing 10", mono(40) + table(spanning(lines(8), 30, 30), "border-spacing:10px") + kEnd,
+          "tab 0:40+60 1:0+70 | r1 0:50+35 1:0+0 | s 0:50+50 1:0+30 | r2 0:95+5 1:0+30 | r3 1:40+20 | e 1:70+10"},
+      {"in the middle", mono(50) + table(spanning(mono(10, "m", rigid), 30, 30, 20, "vertical-align:middle")) + kEnd,
+          "tab 0:50+50 1:0+30 | r1 0:50+30 1:0+0 | s 0:50+50 1:0+10 | m 0:50+10 | c1 0:50+30 | r2 0:80+20 1:0+10 | r3 1:10+20 | e 1:30+10"},
+      {"of a height of 90", mono(50) + table(spanning(mono(10), 30, 30, 20, "height:90px")) + kEnd,
+          "tab 0:50+50 1:0+60 | r1 0:50+45 1:0+0 | s 0:50+50 1:0+40 | c1 0:50+45 | r2 0:95+5 1:0+40 | r3 1:40+20 | e 1:60+10"},
+      {"that avoids breaks", mono(50) + table(spanning(lines(6), 30, 30, 20, "break-inside:avoid")) + kEnd,
+          "tab 1:0+80 | r1 1:0+30 | s 1:0+60 | c1 1:0+30 | r2 1:30+30 | r3 1:60+20 | e 1:80+10"},
+      {"over a forced break before its third row",
+          mono(20) + table("<tr id=r1><td id=s rowspan=3>" + lines(3) + "</td><td id=c1>" + mono(30) + "</td></tr>" + row(2, 30) + row(3, 30, "break-before:column")) + kEnd,
+          "tab 0:20+80 1:0+30 | r1 0:20+30 1:0+0 | s 0:20+60 1:0+30 | r2 0:50+30 | r3 1:0+30 | e 1:30+10"},
+      {"lines over a break between two rows, longer than what is left of its rows",
+          mono(50) + table("<tr id=r1><td id=s rowspan=2>" + lines(6) + "</td><td id=c1>" + mono(30, "", rigid) + "</td></tr><tr id=r2><td id=c2>" + mono(30, "", rigid) +
+              "</td></tr><tr id=r3><td></td><td id=c3>" + mono(20) + "</td></tr>") + kEnd,
+          "tab 0:50+50 1:0+50 | r1 0:50+30 1:0+0 | s 0:50+30 1:0+30 | r2 1:0+30 | r3 1:30+20 | e 1:50+10"},
+      {"its last row grows for it",
+          table("<tr id=r1><td id=s rowspan=2><div id=p style='height:30px;contain:size'></div><div id=q style='height:50px;contain:size'></div></td><td id=c1>" + mono(50) +
+              "</td></tr><tr id=r2 style='break-before:column'><td id=c2>" + mono(30) + "</td></tr>") + kEnd,
+          "tab 0:0+100 1:0+50 | r1 0:0+50 1:0+0 | s 0:0+50 1:0+50 | p 0:0+30 | q 1:0+50 | r2 1:0+50 | c2 1:0+50 | e 1:50+10"},
+      {"over a whole fragmentainer of rows",
+          mono(50) + table("<tr id=r1><td id=s rowspan=5>X</td><td>" + mono(50) + "</td></tr>" + row(2, 50) + row(3, 50) + row(4, 50) + row(5, 50)) + kEnd,
+          "tab 0:50+50 1:0+100 2:0+100 | r1 0:50+50 1:0+0 2:0+0 | s 0:50+50 1:0+100 2:0+100 | r2 1:0+50 | r3 1:50+50 | r4 2:0+50 | r5 2:50+50 | e 3:0+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// What overflows a cell goes on beside the rows after it.
+TEST(TableBreak, ContentThatOverflowsItsCell) {
+  const std::string over = "<tr id=r1><td id=c1><div id=p style='height:20px'><div id=q style='height:90px'></div></div></td></tr>";
+  const Case rows[] = {
+      {"past two rows", mono(50) + table(over + row(3, 20) + row(4, 20)) + kEnd,
+          "tab 0:50+50 1:0+20 | r1 0:50+20 1:0+0 | c1 0:50+20 1:0+0 | p 0:50+20 1:0+0 | q 0:50+50 1:0+40 | r3 0:70+20 | r4 1:0+20 | e 1:20+10"},
+      {"in a row of 60",
+          mono(50) + table("<tr id=r1 style='height:60px'><td id=c1><div id=p style='height:20px'><div id=q style='height:90px'></div></div></td></tr>" + row(3, 20)) + kEnd,
+          "tab 0:50+50 1:0+30 | r1 0:50+50 1:0+10 | c1 0:50+50 1:0+10 | p 0:50+20 1:0+0 | q 0:50+50 1:0+40 | r3 1:10+20 | e 1:30+10"},
+      {"past the end of the table", mono(50) + table(over + row(3, 20)) + kEnd,
+          "tab 0:50+40 1:0+0 | r1 0:50+20 1:0+0 | c1 0:50+20 1:0+0 | q 0:50+50 1:0+40 | r3 0:70+20 | e 0:90+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+std::string head(int high, const std::string & style = "break-inside:avoid") {
+  return "<thead id=hg style='" + style + "'><tr id=hr><td id=h>" + mono(high) + "</td></tr></thead>";
+}
+
+std::string foot(int high, const std::string & style = "break-inside:avoid") {
+  return "<tfoot id=fg style='" + style + "'><tr id=fr><td id=f>" + mono(high) + "</td></tr></tfoot>";
+}
+
+// Repeated headers and footers: the first of each, of a quarter of the fragmentainer at most, where breaks in it are avoided. As in
+// Chromium but in two: a break forced after the header is taken (it ignores that), and a collapsed row takes no room.
+TEST(TableBreak, RepeatedHeadersAndFooters) {
+  const std::string over = "<tr id=r1><td id=c1><div id=p style='height:20px'><div id=q style='height:150px'></div></div></td></tr>";
+  const Case rows[] = {
+      {"head 20", mono(20) + table(head(20) + three(30) + row(4, 30)) + kEnd,
+          "tab 0:20+80 1:0+80 | h 0:20+20 1:0+20 | r1 0:40+30 | r2 0:70+30 | r3 1:20+30 | r4 1:50+30 | e 1:80+10"},
+      {"head 20, no avoid", mono(20) + table(head(20, "break-inside:auto") + three(30) + row(4, 30)) + kEnd,
+          "tab 0:20+80 1:0+60 | h 0:20+20 | r1 0:40+30 | r2 0:70+30 | r3 1:0+30 | r4 1:30+30 | e 1:60+10"},
+      {"head and foot 20", mono(20) + table(head(20) + foot(20) + three(20) + row(4, 20)) + kEnd,
+          "tab 0:20+80 1:0+80 | h 0:20+20 1:0+20 | f 0:80+20 1:60+20 | r1 0:40+20 | r2 0:60+20 | r3 1:20+20 | r4 1:40+20 | e 1:80+10"},
+      {"head 30", mono(20) + table(head(30) + three(30) + row(4, 30)) + kEnd,
+          "tab 0:20+80 1:0+90 | h 0:20+30 | r1 0:50+30 | r2 1:0+30 | r3 1:30+30 | r4 1:60+30 | e 1:90+10"},
+      {"foot, spacing 10, 12 lines", mono(20) + table(foot(20) + line_row(1, 12), "border-spacing:10px") + kEnd,
+          "tab 0:20+80 1:0+100 2:0+60 | f 0:70+20 1:70+20 2:30+20 | r1 0:30+40 1:0+70 2:0+20 | e 2:60+10"},
+      {"head and foot, spacing 10, 12 lines", table(head(20) + foot(20) + line_row(1, 12), "border-spacing:10px") + kEnd,
+          "tab 0:0+100 1:0+100 2:0+100 3:0+90 | h 0:10+20 1:0+20 2:0+20 3:0+20 | f 0:70+20 1:70+20 2:70+20 3:60+20 | r1 0:40+30 1:30+40 2:30+40 3:30+20 | e 3:90+10"},
+      {"foot after a forced break", mono(20) + table(foot(20, "break-inside:avoid;break-before:column") + row(1, 20) + row(2, 20)) + kEnd,
+          "tab 0:20+80 1:0+20 | f 1:0+20 | r1 0:20+20 | r2 0:40+20 | e 1:20+10"},
+      {"last row forces a break before the foot", mono(20) + table(foot(20) + row(1, 20) + row(2, 20, "break-after:column")) + kEnd,
+          "tab 0:20+80 1:0+20 | f 1:0+20 | r1 0:20+20 | r2 0:40+20 | e 1:20+10"},
+      {"head forces a break after it", mono(20) + table(head(20, "break-inside:avoid;break-after:column") + row(1, 20) + row(2, 20)) + kEnd,
+          "tab 0:20+80 1:0+60 | h 0:20+20 1:0+20 | r1 1:20+20 | r2 1:40+20 | e 1:60+10"},
+      {"head and foot, span over the break", mono(20) + table(head(20) + foot(20) + "<tr id=r1><td id=s rowspan=3>X<br>X<br>X</td><td>" + mono(20) + "</td></tr>" + row(2, 20) + row(3, 20) + row(4, 20)) + kEnd,
+          "tab 0:20+80 1:0+80 | h 0:20+20 1:0+20 | f 0:80+20 1:60+20 | r1 0:40+20 1:20+0 | s 0:40+40 1:20+20 | r2 0:60+20 | r3 1:20+20 | r4 1:40+20 | e 1:80+10"},
+      {"head and foot, border 20: no room for the end one", table(head(20) + foot(20) + row(1, 20) + row(2, 10), "border:20px solid") + kEnd,
+          "tab 0:0+100 1:0+60 | h 0:20+20 1:0+20 | f 1:20+20 | r1 0:40+20 | r2 0:60+10 | e 1:60+10"},
+      {"head and foot, border 20, one row", mono(10) + table(head(20) + foot(20) + row(1, 20), "border:20px solid") + kEnd,
+          "tab 0:10+90 1:0+60 | h 0:30+20 1:0+20 | f 1:20+20 | r1 0:50+20 | e 1:60+10"},
+      {"head, overflow past the end", mono(20) + table(head(20) + over + row(2, 20)) + kEnd,
+          "tab 0:20+60 1:0+0 | h 0:20+20 | r1 0:40+20 1:0+0 | p 0:40+20 1:0+0 | q 0:40+60 1:0+90 | r2 0:60+20 | e 0:80+10"},
+      {"head and foot, overflow past the end", mono(20) + table(head(20) + foot(20) + over + row(2, 20)) + kEnd,
+          "tab 0:20+80 1:0+0 2:0+0 | h 0:20+20 | f 0:80+20 | r1 0:40+20 1:0+0 2:0+0 | p 0:40+20 1:0+0 2:0+0 | q 0:40+40 1:0+100 2:0+10 | r2 0:60+20 | e 1:0+10"},
+      {"head of 25, a quarter", mono(20) + table(head(25) + three(30) + row(4, 30)) + kEnd,
+          "tab 0:20+80 1:0+100 2:0+55 | h 0:20+25 1:0+25 2:0+25 | r1 0:45+30 | r2 1:25+30 | r3 1:55+30 | r4 2:25+30 | e 2:55+10"},
+      {"head of 25, spacing 10", mono(20) + table(head(25) + three(20) + row(4, 20), "border-spacing:10px") + kEnd,
+          "tab 0:20+80 1:0+100 2:0+65 | h 0:30+25 1:0+25 2:0+25 | r1 0:65+20 | r2 1:35+20 | r3 1:65+20 | r4 2:35+20 | e 2:65+10"},
+      {"head 30, foot 20", mono(20) + table(head(30) + foot(20) + three(20) + row(4, 20)) + kEnd,
+          "tab 0:20+80 1:0+80 | h 0:20+30 | f 0:70+20 1:60+20 | r1 0:50+20 | r2 1:0+20 | r3 1:20+20 | r4 1:40+20 | e 1:80+10"},
+      {"foot 30, head 20", mono(20) + table(head(20) + foot(30) + three(20) + row(4, 20)) + kEnd,
+          "tab 0:20+80 1:0+70 | h 0:20+20 1:0+20 | f 1:40+30 | r1 0:40+20 | r2 0:60+20 | r3 0:80+20 | r4 1:20+20 | e 1:70+10"},
+      {"head and foot, no room for the row", mono(50) + table(head(20) + foot(20) + row(1, 20) + row(2, 20)) + kEnd,
+          "tab 1:0+80 | h 1:0+20 | f 1:60+20 | r1 1:20+20 | r2 1:40+20 | e 1:80+10"},
+      {"foot, no room for the row", mono(70) + table(foot(20) + row(1, 20) + row(2, 20)) + kEnd,
+          "tab 1:0+60 | f 1:40+20 | r1 1:0+20 | r2 1:20+20 | e 1:60+10"},
+      {"head and foot, monolith of 80", mono(30) + table(head(20) + foot(20) + "<tr id=r1><td id=c1>" + mono(80, "q", kSized) + "</td></tr>" + row(2, 20)) + kEnd,
+          "tab 1:0+100 2:0+60 | h 1:0+20 2:0+20 | f 1:80+20 2:40+20 | r1 1:20+80 | q 1:20+80 | r2 2:20+20 | e 2:60+10"},
+      {"head and foot, monolith of 80, nothing before", table(head(20) + foot(20) + "<tr id=r1><td id=c1>" + mono(80, "q", kSized) + "</td></tr>" + row(2, 20)) + kEnd,
+          "tab 0:0+100 1:0+60 | h 0:0+20 1:0+20 | f 0:80+20 1:40+20 | r1 0:20+80 | q 0:20+80 | r2 1:20+20 | e 1:60+10"},
+      {"head alone, no room", mono(90) + table(head(20)) + kEnd,
+          "tab 1:0+20 | h 1:0+20 | e 1:20+10"},
+      {"head and foot alone, room for one", mono(70) + table(head(20) + foot(20)) + kEnd,
+          "tab 1:0+40 | h 1:0+20 | f 1:20+20 | e 1:40+10"},
+      {"head of two rows, a span in it", mono(20) + table(std::string("<thead id=h style='break-inside:avoid'><tr><td id=s rowspan=2>X</td><td>" + mono(5) + "</td></tr><tr><td>" + mono(15) + "</td></tr></thead>" + three(30))) + kEnd,
+          "tab 0:20+80 1:0+50 | h 0:20+20 1:0+20 | s 0:20+20 1:0+20 | r1 0:40+30 | r2 0:70+30 | r3 1:20+30 | e 1:50+10"},
+      {"head with a collapsed row", mono(20) + table(std::string("<thead id=h style='break-inside:avoid'><tr style='visibility:collapse'><td>" + mono(20) + "</td></tr><tr id=r9><td>" + mono(20) + "</td></tr></thead>" + three(30))) + kEnd,
+          "tab 0:20+80 1:0+50 | h 0:20+20 1:0+20 | r9 0:20+20 1:0+20 | r1 0:40+30 | r2 0:70+30 | r3 1:20+30 | e 1:50+10"},
+      {"head avoids by its row alone", mono(20) + table(std::string("<thead id=h><tr style='break-inside:avoid'><td>" + mono(20) + "</td></tr></thead>" + three(30))) + kEnd,
+          "tab 0:20+80 1:0+30 | h 0:20+20 | r1 0:40+30 | r2 0:70+30 | r3 1:0+30 | e 1:30+10"},
+      {"head, next box avoids a break before it", mono(20) + table(head(20) + foot(20) + row(1, 20) + row(2, 20)) + "<div id=e style='height:10px;break-before:avoid'></div>",
+          "tab 0:20+80 1:0+40 | h 0:20+20 1:0+20 | f 1:20+20 | r1 0:40+20 | r2 0:60+20 | e 1:40+10"},
+      {"head, row 1 before a forced break in a cell", mono(20) + table(head(20) + foot(20) + "<tr id=r1><td id=c1>" + mono(10) + "<div id=q style='height:10px;break-before:column'></div></td></tr>" + row(2, 20)) + kEnd,
+          "tab 0:20+80 1:0+70 | h 0:20+20 1:0+20 | f 0:80+20 1:50+20 | r1 0:40+40 1:20+10 | q 1:20+10 | r2 1:30+20 | e 1:70+10"},
+      {"head with 12 lines and an ended cell beside", table(head(20) + "<tr id=r1><td id=c1>" + lines(12) + "</td><td id=c2>" + lines(2) + "</td></tr>") + kEnd,
+          "tab 0:0+100 1:0+60 | h 0:0+20 1:0+20 | r1 0:20+80 1:20+40 | c2 0:20+80 1:20+40 | e 1:60+10"},
+      {"foot, last row breaks", mono(20) + table(foot(20) + row(1, 20) + line_row(2, 9)) + kEnd,
+          "tab 0:20+80 1:0+70 | f 0:80+20 1:50+20 | r1 0:20+20 | r2 0:40+40 1:0+50 | e 1:70+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// What is repeated is no part of its box's size, and says so; the footer's first is its box's own.
+TEST(TableBreak, WhatIsRepeatedSaysSo) {
+  Flow f(table("<colgroup><col id=k></colgroup>" + head(20) + foot(20) + line_row(1, 14)), kTables);
+  const Broken b = lay(f);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  ASSERT_EQ(b.pieces.size(), 3u);
+  std::map<const void *, std::string> parts;
+  std::string columns;
+  for (GLAY_LayoutResult * piece : b.pieces) {
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(piece)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * g = todo.back();
+      todo.pop_back();
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back(glay_fragment_child(g, k));
+      }
+      if (glay_fragment_box(g)) {
+        parts[glay_box_node(glay_fragment_box(g))] += "FCR"[glay_fragment_part(g)];
+        if (glay_box_node(glay_fragment_box(g)) == f.p.el("#k")) {
+          columns += px(glay_unit_to_raw(glay_fragment_size(g).block_size)) + " "; // a column runs along what is repeated too
+        }
+      }
+    }
+  }
+  for (const char * id : {"#hg", "#hr", "#fg", "#fr"}) {
+    EXPECT_EQ(parts[f.p.el(id)], "FRR") << id;
+  }
+  EXPECT_EQ(parts[f.p.el("#r1")], "FCC");
+  EXPECT_EQ(columns, "100 100 60 ");
+}
+
+// A cell of one width of border, `cN`, around a monolith; N is what is drawn of it in edges_at().
+std::string edged(int n, int border, int high) {
+  const std::string i = std::to_string(n);
+  return "<td id=c" + i + " style='border:" + std::to_string(border) + "px solid'>" + mono(high, "", "contain:size;width:30px") + "</td>";
+}
+
+std::string edged_row(int n, int border, int high, const std::string & style = "") {
+  return "<tr id=r" + std::to_string(n) + " style='" + style + "'>" + edged(n, border, high) + "</tr>";
+}
+
+// The collapsed borders seen going down at `x`, by fragmentainer, as a letter for whose they are, the start and the length: the number of
+// cell `cN`, `T` for the table's.
+std::string edges_at(const Flow & f, const Broken & b, int x) {
+  std::map<const void *, char> names;
+  for (char n = '1'; n <= '9'; n++) {
+    names[f.p.el((std::string("#c") + n).c_str())] = n;
+  }
+  std::string out;
+  for (size_t i = 0; i < b.pieces.size(); i++) {
+    std::string seen(300, '.'); // from 100 above the fragmentainer
+    std::vector<std::pair<const GLAY_Fragment *, int32_t>> todo{{glay_layout_result_fragment(b.pieces[i]), 0}};
+    while (!todo.empty()) {
+      const auto [g, y] = todo.back();
+      todo.pop_back();
+      const GLAY_FragmentTable * t = glay_fragment_table(g);
+      for (size_t k = 0; t && k < t->border_count; k++) {
+        const GLAY_TableBorderPiece & p = t->borders[k];
+        const int from = glay_unit_to_raw(p.rect.offset.inline_offset) / 64, start = (y + glay_unit_to_raw(p.rect.offset.block_offset)) / 64;
+        auto it = names.find(glay_box_node(p.box));
+        for (int at = 0; x >= from && x < from + glay_unit_to_raw(p.rect.size.inline_size) / 64 && at < glay_unit_to_raw(p.rect.size.block_size) / 64; at++) {
+          seen[static_cast<size_t>(100 + start + at)] = it == names.end() || !it->first ? 'T' : it->second;
+        }
+      }
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back({glay_fragment_child(g, k), y + glay_unit_to_raw(glay_fragment_child_offset(g, k).block_offset)});
+      }
+    }
+    std::string runs;
+    for (size_t at = 0; at < seen.size();) {
+      const size_t end = std::min(seen.find_first_not_of(seen[at], at), seen.size());
+      if (seen[at] != '.') {
+        runs += " " + std::string(1, seen[at]) + std::to_string(static_cast<int>(at) - 100) + "+" + std::to_string(end - at);
+      }
+      at = end;
+    }
+    out += (out.empty() ? "" : " |") + runs;
+  }
+  return out;
+}
+
+const std::string kCollapse = "border-collapse:collapse";
+
+// Where the rows of the collapsed model are; as in Chromium.
+TEST(TableBreak, CollapsedBorders) {
+  const std::string style = kCollapse + ";border:20px solid";
+  const Case rows[] = {
+      {"border 10 on cells", mono(40) + table(edged_row(1, 10, 20) + edged_row(2, 10, 20) + edged_row(3, 10, 20), kCollapse) + kEnd,
+          "tab 0:40+60 1:0+65 | r1 0:45+30 | c1 0:45+30 | r2 1:0+30 | c2 1:0+30 | r3 1:30+30 | c3 1:30+30 | e 1:65+10"},
+      {"12 lines in a cell",
+          mono(40) + table("<tr id=r1><td id=c1 style='border:10px solid'>" + lines(12) + "</td></tr><tr id=r2><td id=c2 style='border:10px solid'>" + lines(2) + "</td></tr>",
+              kCollapse) + kEnd,
+          "tab 0:40+60 1:0+100 2:0+35 | r1 0:45+55 1:0+75 | c1 0:45+55 1:0+75 | r2 2:0+30 | c2 2:0+30 | e 2:35+10"},
+      {"table border 20", mono(40) + table(three(20), style) + kEnd,
+          "tab 0:40+60 1:0+40 | r1 0:50+30 | m1 0:60+20 | r2 0:80+20 | m2 0:80+20 | r3 1:0+30 | m3 1:0+20 | e 1:40+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// What is drawn at a break: of a line between two rows each side has its half, and in a row there is none. Read from Chromium's pixels.
+TEST(TableBreak, CollapsedBordersAtABreak) {
+  const std::string heads = "<thead style='break-inside:avoid'><tr>" + edged(9, 10, 10) + "</tr></thead>", feet = "<tfoot style='break-inside:avoid'><tr>" +
+      edged(9, 10, 10) + "</tr></tfoot>", four = edged_row(1, 4, 16) + edged_row(2, 4, 16) + edged_row(3, 4, 16) + edged_row(4, 4, 16);
+  const struct {
+    const char * name;
+    std::string body;
+    int x;
+    const char * want;
+  } rows[] = {
+      {"three rows, down the side", mono(40) + table(edged_row(1, 10, 20) + edged_row(2, 10, 20) + edged_row(3, 10, 20), kCollapse), 2, " 140+35 | 10+5 25+30 335+30"},
+      {"three rows", mono(40) + table(edged_row(1, 10, 20) + edged_row(2, 10, 20) + edged_row(3, 10, 20), kCollapse), 20, " 140+10 170+5 | 10+5 225+10 355+10"},
+      {"the second wider", mono(30) + table(edged_row(1, 10, 20) + edged_row(2, 20, 20) + edged_row(3, 10, 20), kCollapse), 20, " 130+10 260+10 | 20+10 230+20 370+10"},
+      {"the first wider", mono(30) + table(edged_row(1, 20, 20) + edged_row(2, 10, 40), kCollapse), 20, " 130+20 170+10 | 10+10 250+10"},
+      {"in a row, down the side", mono(40) + table("<tr><td id=c1 style='border:10px solid'>" + lines(12) + "</td></tr>" + edged_row(2, 10, 20), kCollapse), 2,
+          " 140+60 | 10+75 | 10+5 25+30"},
+      {"in a row", mono(40) + table("<tr><td id=c1 style='border:10px solid'><div style='width:30px'>" + lines(12) + "</div></td></tr>" + edged_row(2, 10, 20), kCollapse),
+          33, " 140+10 | 170+5 | 10+5 225+10"},
+      {"the table's, down the side", mono(40) + table(three(20), kCollapse + ";border:20px solid"), 5, " T40+60 | T0+40"},
+      {"the table's", mono(40) + table(three(20), kCollapse + ";border:20px solid"), 30, " T40+20 | T20+20"},
+      {"a repeated header", mono(40) + table(heads + four, kCollapse), 20, " 940+10 960+10 186+2 | 90+10 920+3 123+4 927+3 243+4 363+4 483+4"},
+      {"a repeated footer", mono(40) + table(feet + four, kCollapse), 20, " 140+4 957+10 977+10 | 10+2 218+4 338+4 958+10 978+10"},
+      {"a span over the break, at its side",
+          mono(40) + table("<tr><td rowspan=2 id=c1 style='border:10px solid'></td>" + edged(2, 10, 20) + "</tr>" + edged_row(3, 10, 30) + "<tr><td id=c4 style='border:10px solid'></td>" +
+              edged(5, 10, 20) + "</tr>", kCollapse), 2, " 140+35 | 10+45 445+30"},
+  };
+  for (const auto & k : rows) {
+    Flow f(k.body, kTables);
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    ASSERT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+    EXPECT_EQ(edges_at(f, b, k.x), k.want) << k.name;
+  }
+}
+
+// On pages of two widths a table is as wide as each asks for, and what was found for the two is kept.
+TEST(TableBreak, OtherWidthsLater) {
+  Rooms in = high_of(100 * 64);
+  in.width = [](size_t i) { return i % 2 ? 60 * 64 : 100 * 64; };
+  auto wides = [&](const std::string & style, const std::string & want) {
+    Flow f(table(times("<tr><td><div style='height:30px'></div></td></tr>", 12), style), kTables);
+    const Broken b = lay(f, in);
+    EXPECT_EQ(b.result, GLAY_OK) << b.field;
+    std::string out;
+    for (GLAY_LayoutResult * piece : b.pieces) {
+      std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(piece)};
+      while (!todo.empty()) {
+        const GLAY_Fragment * g = todo.back();
+        todo.pop_back();
+        if (glay_fragment_box(g) && glay_box_node(glay_fragment_box(g)) == f.p.el("#tab")) {
+          out += px(glay_unit_to_raw(glay_fragment_size(g).inline_size)) + " ";
+          continue;
+        }
+        for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+          todo.push_back(glay_fragment_child(g, k));
+        }
+      }
+    }
+    EXPECT_EQ(out, want) << style;
+  };
+  wides("width:50%", "50 30 50 30 ");
+  wides("width:40px", "40 40 40 40 ");
+  // Text that is taller in the narrower: 20 words of 40px are two on a line, or one.
+  Flow f(table("<tr id=r1><td id=c1>" + times("XXXX ", 20) + "</td></tr>", "width:100%"), kTables);
+  EXPECT_EQ(places(f, lay(f, in), "c1"), "c1 0:0+100");
+  Flow g(table("<tr id=r1><td id=c1>" + times("XXXX ", 40) + "</td></tr>", "width:100%"), kTables);
+  EXPECT_EQ(places(g, lay(g, in), "c1"), "c1 0:0+100 1:0+100 2:0+50");
+  auto work = [&](int n, bool alternate) {
+    Rooms r = in;
+    r.width = alternate ? in.width : [](size_t) { return 100 * 64; };
+    Flow h(table(times("<tr><td><div style='height:20px'></div></td></tr>", static_cast<size_t>(n)), "width:50%"), kTables);
+    Counter c;
+    r.allocator = &c.a;
+    EXPECT_EQ(lay(h, r).result, GLAY_OK);
+    return c.count;
+  };
+  EXPECT_LT(work(400, true) - work(200, true), (work(200, true) - work(100, true)) * 23 / 10);
+}
+
 // The fragments of a table, a group, a row and a cell say which of their box's they are, and add up to its size.
 TEST(TableBreak, ThePartsAddUp) {
   Flow f(mono(50) + table(group(1, line_row(1, 2) + line_row(2, 22) + line_row(3, 2))), kTables);
@@ -438,6 +763,12 @@ TEST(TableBreak, WorkIsLinear) {
   EXPECT_EQ(few, 40u);
   EXPECT_EQ(many, 80u);
   EXPECT_LT(c - b, (b - a) * 21 / 10);
+  // A cell that spans all of them has a fragment in each.
+  auto spans = [&](int n) {
+    return table("<tr><td rowspan=" + std::to_string(n + 1) + ">X</td><td></td></tr>" + times("<tr><td><div style='height:20px'></div></td></tr>", static_cast<size_t>(n)));
+  };
+  const size_t f = cost(spans(100), 100 * 64), g = cost(spans(200), 100 * 64), h = cost(spans(400), 100 * 64);
+  EXPECT_LT(h - g, (g - f) * 21 / 10);
   // One row in as many fragmentainers.
   const size_t d = cost(table("<tr style='height:5000px'><td>X</td></tr>"), 100 * 64), e = cost(table("<tr style='height:10000px'><td>X</td></tr>"), 100 * 64);
   EXPECT_LT(e, d * 21 / 10);
@@ -449,26 +780,45 @@ TEST(TableBreak, FailedAllocationsLeaveTheTokenUsable) {
       "</td></tr></table>";
   const char * want = "tab 0:50+50 1:0+50 | r1 0:50+30 | r2 0:80+20 1:0+50 | c2 0:80+20 1:0+50 | c3 0:80+20 1:0+50";
   fail_each(body, [&](const Flow & f, const Broken & b) { return places(f, b, want); }, want);
+  // With a cell that spans over the break, which one of them moves back.
+  const std::string spans = "<div style='height:50px'></div><table id=tab style='border-spacing:0'><tr id=r1><td id=s rowspan=2 style='padding:0'>"
+      "<div style='height:70px'></div></td><td style='padding:0'><div style='height:30px'></div></td></tr><tr id=r2><td style='padding:0'>"
+      "<div style='height:30px;contain:size'></div></td></tr></table>";
+  const char * spanned = "tab 0:50+50 1:0+35 | r1 0:50+35 1:0+0 | s 0:50+35 1:0+35 | r2 1:0+35";
+  fail_each(spans, [&](const Flow & f, const Broken & b) { return places(f, b, spanned); }, spanned);
+  // And with what is repeated.
+  const std::string both = "<table id=tab style='border-spacing:0'><thead style='break-inside:avoid'><tr id=h><td style='padding:0;height:20px'></td></tr></thead>"
+      "<tfoot style='break-inside:avoid'><tr id=f><td style='padding:0;height:20px'></td></tr></tfoot><tr id=r1><td style='padding:0'><div style='height:70px'></div></td></tr></table>";
+  const char * repeated = "tab 0:0+100 1:0+50 | h 0:0+20 1:0+20 | f 0:80+20 1:30+20 | r1 0:20+60 1:20+10";
+  fail_each(both, [&](const Flow & f, const Broken & b) { return places(f, b, repeated); }, repeated);
 }
 
 // What is not built is named, and the table is then laid out whole.
-TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
-  const struct {
-    std::string body;
-    const char * refused;
-  } rows[] = {
-      {table("<tr><td rowspan=2>" + mono(80) + "</td><td>" + mono(60) + "</td></tr>" + row(2, 80)), "a cell that spans rows in a table that breaks 7.B7"},
-      {table(three(40), "border-collapse:collapse"), "collapsed borders in a table that breaks 7.B7"},
-      {table("<thead style='break-inside:avoid'>" + row(1, 20) + "</thead>" + row(2, 60) + row(3, 60)), "a table's repeated header or footer 7.B7"},
-      {table("<tr><td><div style='height:20px'>" + mono(130) + "</div></td></tr>" + row(2, 30)), "content that overflows a cell across a break 7.B7"},
+// A cell that no break divides, taller than a page, is seen on as many as it needs (design.md, section 16, "Slices").
+TEST(TableBreak, CellsTallerThanAPageAreSliced) {
+  const std::string cell = "<td id=c1 style='writing-mode:vertical-rl'><div style='width:10px;height:130px'></div></td>";
+  Rooms pages = high_of(100 * 64);
+  pages.kind = GLAY_FRAGMENTATION_PAGE;
+  const Case rows[] = {
+      {"alone in its row", table("<tr id=r1>" + cell + "</tr>" + row(2, 60)), "tab 0:0+100 1:0+90 | r1 0:0+100 1:0+30 | c1 0:0+130 1:-100+130 | r2 1:30+60"},
+      {"between a repeated header and footer", table(head(20) + foot(20) + "<tr id=r1>" + cell + "</tr>" + row(2, 60)),
+          "tab 0:0+100 1:0+100 2:0+100 | h 0:0+20 2:0+20 | f 2:80+20 | r1 0:20+80 1:0+50 | c1 0:20+130 1:-80+130 | r2 2:20+60"},
   };
-  for (const auto & k : rows) {
+  for (const Case & k : rows) {
     Flow f(k.body, kTables);
-    const Broken b = lay(f);
-    ASSERT_EQ(b.result, GLAY_OK) << k.refused << ": " << b.field;
-    ASSERT_EQ(b.refused.size(), 1u) << k.refused;
-    EXPECT_EQ(b.refused[0], k.refused);
+    const Broken b = lay(f, pages);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    ASSERT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+    EXPECT_EQ(places(f, b, k.want), k.want) << k.name;
   }
+}
+
+TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
+  Flow f(table("<tr style='position:relative'><td><div style='position:absolute'>X</div>" + mono(60) + "</td></tr>" + row(2, 60)), kTables);
+  const Broken b = lay(f);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  ASSERT_FALSE(b.refused.empty());
+  EXPECT_EQ(b.refused[0], "a positioned box in a table that breaks 7.B4b");
 }
 
 } // namespace

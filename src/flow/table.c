@@ -72,11 +72,30 @@ typedef struct Part {
 } Part;
 
 /* What a table's break token holds of its own (compared by its bytes): the row it goes on with, and of that row's height, in raw
-   units, how much is laid out, of what; `begun` is 0 where none of the row is. */
+   units, how much is laid out, of what; `begun` is 0 where none of the row is. After it are `open` of the next. The token's
+   children are the tokens of those, and then of the cells that begin in the row, where it has begun. */
 typedef struct TableBreakData {
   uint32_t row, begun;
   int32_t done, of;
+  uint32_t open;
+  uint32_t foot; /* whether the repeated footer has been in a fragment */
 } TableBreakData;
+
+/* A cell of an earlier row that goes on: it spans into the rows that are left, or its content overflows it. `done` is how much
+   of the row it begins in is laid out, in raw units. */
+typedef struct TableOpenCell {
+  uint32_t cell;
+  int32_t done;
+} TableOpenCell;
+
+/* What of a table that breaks is being asked. */
+typedef enum BreakStage {
+  STAGE_ROWS = 0, /* nothing: the next row is to be placed */
+  STAGE_OVER,     /* the cells whose rows are all in earlier fragments, and whose content is not */
+  STAGE_ROW,      /* the cells that end in the row being placed */
+  STAGE_STRETCH,  /* those of them that are lower than it turned out, once more */
+  STAGE_SPANS     /* the rows here are placed: the cells that go on past the last of them */
+} BreakStage;
 
 /* A table in a fragmentainer that has no room for all of it. */
 typedef struct GridBreak {
@@ -87,9 +106,25 @@ typedef struct GridBreak {
   uint8_t start;                  /* the space's `fragmentainer_start` */
   uint32_t first, end, cap;       /* the rows that are here, and how many `tracks` can hold */
   size_t cells_cap;
+  GLAY_Unit body;                 /* where the rows go on: after the header that is repeated here */
+  uint32_t least;                 /* no break but a forced one is before this row or an earlier one: with nothing under it the header does not begin */
+  uint32_t head, foot;            /* the rows of the repeated header are those before `head`, the footer's those from `foot` on */
+  bool head_here, foot_here;      /* and they are in this fragment besides its own rows */
+  GLAY_Unit above, below;         /* what of the fragmentainer they take from the rows between them */
+  GLAY_TableTrack * again;        /* where their rows are: the header's, then the footer's */
+  size_t next_group;              /* the group that the rows go on with after the header */
   GLAY_Unit lift;                 /* a row's place here is its place in the whole table less this */
-  bool asking, second;            /* a row's cells are being asked: again, for those that are to be taller */
-  GLAY_Unit top, rest, tall;      /* of that row: where it is, what is left of its height, and how tall it is here */
+  size_t held_count;              /* how many of `held` are set, or NULL */
+  uint32_t * open;                /* the cells of earlier rows that go on here, in grid order; the token's first children */
+  int32_t * open_done;            /* TableOpenCell::done of each */
+  GLAY_LayoutResult ** open_held; /* and its result here */
+  size_t open_count, open_at;     /* how many, and the one whose row is made next */
+  uint32_t * live, * list, * out; /* cells that span past the row being placed; those being asked; those that go on in later rows */
+  size_t live_count, live_cap, list_count, list_cap, out_count;
+  uint8_t stage;                  /* a BreakStage */
+  uint32_t grown;                 /* the rows before this one may have another height than in the whole table */
+  bool ended;                     /* it is the table's overflow alone that goes on here */
+  GLAY_Unit top, rest, tall;      /* of the row being placed: where it is, what is left of its height, and how tall it is here */
   bool goes_on;                   /* it goes on in the next fragmentainer */
   GLAY_BreakWish wish;            /* of the forced break taken; zeroed where it is for want of room */
   bool push, stopped;             /* the table does not begin here; rows are left for later */
@@ -103,10 +138,12 @@ typedef struct GridBreak {
 } GridBreak;
 
 typedef struct GridRecord GridRecord;
+typedef struct GridKept GridKept;
 
 typedef struct GridLocal {
   const GLAY_Allocator * allocator;
   GridRecord * record;                /* not NULL: it owns what the members up to `specified` point to */
+  GridKept * kept;                    /* what the table's token takes on: that record, and one of another width */
   GridBreak brk;
   uint32_t row_base;                  /* the row that `tracks` begins with, and the cell `held` does, both 0 but in a fragment of many */
   size_t cell_base;
@@ -156,12 +193,51 @@ struct GridRecord {
   GridLocal whole;
 };
 
+/* The records of a table for two widths, those of left and right pages, so that no more is laid out where they alternate. Immutable but for
+   the count. */
+struct GridKept {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  GridRecord * records[2]; /* the one found last first; the second may be NULL */
+};
+
+/* Whether row `y` is one of the header or footer that is repeated here. */
+static bool is_again(const GridLocal * l, uint32_t y) {
+  return (l->brk.head_here && y < l->brk.head) || (l->brk.foot_here && y >= l->brk.foot);
+}
+
 static const GLAY_TableTrack * track(const GridLocal * l, uint32_t y) {
+  if (is_again(l, y)) {
+    return &l->brk.again[y < l->brk.head ? y : l->brk.head + y - l->brk.foot];
+  }
   return &l->tracks[y - l->row_base];
 }
 
+/* Where in GridBreak::open `cell`, of an earlier row, is. */
+static size_t open_index(const GridLocal * l, size_t cell) {
+  size_t from = 0, to = l->brk.open_count;
+  while (from < to) {
+    const size_t at = from + (to - from) / 2;
+    if (l->brk.open[at] < cell) {
+      from = at + 1;
+    }
+    else {
+      to = at;
+    }
+  }
+  return from;
+}
+
+static GLAY_LayoutResult ** held_at(GridLocal * l, size_t cell) {
+  return cell < l->cell_base ? &l->brk.open_held[open_index(l, cell)] : &l->held[cell - l->cell_base];
+}
+
+/* What of the cell is in this fragment; NULL: nothing. */
 static const GLAY_LayoutResult * held(const GridLocal * l, size_t cell) {
-  return l->held[cell - l->cell_base];
+  if (is_again(l, l->columns.grid.areas[cell].row)) {
+    return l->record->whole.held[cell];
+  }
+  return cell < l->cell_base ? l->brk.open_held[open_index(l, cell)] : l->held[cell - l->cell_base];
 }
 
 static void part_free(const GLAY_Allocator * a, Part * p) {
@@ -196,16 +272,31 @@ static void solved_free(const GLAY_Allocator * a, GridLocal * l) {
   }
 }
 
-static void record_ref(void * record) {
-  gcu_atomic_size_fetch_add(&((GridRecord *)record)->refs, 1);
+static GridRecord * record_ref(GridRecord * r) {
+  gcu_atomic_size_fetch_add(&r->refs, 1);
+  return r;
 }
 
-static void record_unref(void * record) {
-  GridRecord * r = (GridRecord *)record;
+static void record_unref(GridRecord * r) {
   if (gcu_atomic_size_fetch_sub(&r->refs, 1) == 1) {
     const GLAY_Allocator * a = r->whole.allocator;
     solved_free(a, &r->whole);
     a->free_fn(a->ctx, r);
+  }
+}
+
+static void kept_ref(void * kept) {
+  gcu_atomic_size_fetch_add(&((GridKept *)kept)->refs, 1);
+}
+
+static void kept_unref(void * kept) {
+  GridKept * k = (GridKept *)kept;
+  if (gcu_atomic_size_fetch_sub(&k->refs, 1) == 1) {
+    const GLAY_Allocator * a = k->allocator;
+    for (int i = 0; i < 2 && k->records[i]; i++) {
+      record_unref(k->records[i]);
+    }
+    a->free_fn(a->ctx, k);
   }
 }
 
@@ -220,18 +311,23 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   glay_break_point_unref(l->brk.better);
   if (l->record) {
     if (l->brk.on) {
-      const size_t n = l->held ? l->columns.grid.first_cell[l->brk.end + (l->brk.asking ? 1 : 0)] - l->cell_base : 0;
-      for (size_t i = 0; i < n; i++) {
+      for (size_t i = 0; i < l->brk.held_count; i++) {
         glay_layout_result_unref(l->held[i]);
       }
-      if (l->held) {
-        a->free_fn(a->ctx, l->held);
+      for (size_t i = 0; l->brk.open_held && i < l->brk.open_count; i++) {
+        glay_layout_result_unref(l->brk.open_held[i]);
       }
-      if (l->tracks) {
-        a->free_fn(a->ctx, l->tracks);
+      void * const taken[] = {l->held, l->tracks, l->brk.open, l->brk.open_done, l->brk.open_held, l->brk.again, l->brk.live, l->brk.list, l->brk.out};
+      for (size_t i = 0; i < sizeof taken / sizeof *taken; i++) {
+        if (taken[i]) {
+          a->free_fn(a->ctx, taken[i]);
+        }
       }
     }
     record_unref(l->record);
+    if (l->kept) {
+      kept_unref(l->kept);
+    }
   }
   else {
     solved_free(a, l);
@@ -867,7 +963,17 @@ static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell) {
   const GLAY_TableArea * at = &l->columns.grid.areas[cell];
   GLAY_LogicalRect r;
   glay__table_extent(l->columns.tracks, at->column, at->columns, l->columns.spacing, &r.offset.inline_offset, &r.size.inline_size);
-  glay__table_extent(track(l, at->row), 0, at->rows, row_spacing(l), &r.offset.block_offset, &r.size.block_size);
+  if (l->brk.on) {
+    /* From its row's start, or where the rows here start, to the end of its last row here. */
+    const bool again = is_again(l, at->row);
+    const uint32_t end = again || at->row + at->rows < l->brk.end ? at->row + at->rows : l->brk.end;
+    r.offset.block_offset = !again && at->row < l->brk.first ? l->brk.body : track(l, at->row)->start;
+    r.size.block_size = (again || end > l->brk.first) && !l->record->whole.tracks[at->row].collapsed
+        ? glay_unit_max_of(glay_unit_sub(glay_unit_add(track(l, end - 1)->start, track(l, end - 1)->size, NULL), r.offset.block_offset, NULL), glay_unit_zero())
+        : glay_unit_zero();
+    return r;
+  }
+  glay__table_extent(l->tracks, at->row, at->rows, row_spacing(l), &r.offset.block_offset, &r.size.block_size);
   if (track(l, at->row)->collapsed) {
     r.size.block_size = glay_unit_zero(); /* with its row, whatever others it spans (both browsers) */
   }
@@ -897,7 +1003,7 @@ static bool vanished(const GridLocal * l, size_t cell) {
   while (x < at->column + at->columns && l->columns.tracks[x].collapsed) {
     x++;
   }
-  return track(l, at->row)->collapsed || (at->columns && x == at->column + at->columns);
+  return (l->brk.on ? l->record->whole.tracks : l->tracks)[at->row].collapsed || (at->columns && x == at->column + at->columns);
 }
 
 /* Take the rows and columns that are `visibility: collapse`, or in a group that is, out of the table. The others are sized
@@ -1273,13 +1379,42 @@ static uint32_t last_row(const GridLocal * l) {
 /* And how many of them are row group `g`'s. */
 static uint32_t rows_here(const GridLocal * l, size_t g) {
   const uint32_t from = l->group_first[g], to = from + l->groups[g].rows;
+  if (from < to && is_again(l, from)) {
+    return to - from;
+  }
   const uint32_t first = from > first_row(l) ? from : first_row(l), end = to < last_row(l) ? to : last_row(l);
   return end > first ? end - first : 0;
 }
 
-/* Whether the last group here has rows left for the next fragmentainer, or none of the groups from `g` on is here. */
+/* Whether none of the groups from `g` on is here, since the fragment ended. */
 static bool groups_end(const GridLocal * l, size_t g) {
-  return l->brk.on && l->brk.stopped && l->group_first[g] >= l->brk.end;
+  return l->brk.on && l->brk.stopped && l->group_first[g] >= l->brk.end && !is_again(l, l->group_first[g]);
+}
+
+/* Whether a cell that begins in rows `from` to `to` goes on in the next fragmentainer after them. */
+static bool goes_out(const GridLocal * l, uint32_t from, uint32_t to) {
+  const uint32_t * first = l->columns.grid.first_cell;
+  size_t low = 0, high = l->brk.out_count;
+  while (low < high) {
+    const size_t at = low + (high - low) / 2;
+    if (l->brk.out[at] < first[from]) {
+      low = at + 1;
+    }
+    else {
+      high = at;
+    }
+  }
+  return low < l->brk.out_count && l->brk.out[low] < first[to];
+}
+
+/* Whether row `y` is the footer's, which was in an earlier fragment. */
+static bool foot_before(const GridLocal * l, uint32_t y) {
+  return l->brk.was.foot && y >= l->group_first[l->columns.boxes.group_count - 1];
+}
+
+/* Say of a repeated header's or footer's fragment, or of a row's in it, that it is one. (The footer's first is the box's own.) */
+static GLAY_Result again_mark(const GridLocal * l, Part * p, uint32_t y, GLAY_Error * error) {
+  return !(is_again(l, y) && y < l->brk.head) && !foot_before(l, y) ? GLAY_OK : glay_fragment_builder_set_part(p->builder, GLAY_FRAGMENT_REPEATED, glay_unit_zero(), error);
 }
 
 /* Say of a row's or a row group's fragment that `before` of the box is in earlier ones, and whether it goes on. */
@@ -1302,6 +1437,28 @@ static GLAY_Result part_mark(GridLocal * l, Part * p, const GLAY_Box * box, GLAY
   return r;
 }
 
+static bool row_begun(const GridLocal * l, uint32_t y) {
+  return l->brk.from && y == l->brk.first && l->brk.was.begun;
+}
+
+/* The token the cell goes on from here; NULL: it begins here. */
+static const GLAY_BreakToken * cell_from(const GridLocal * l, size_t cell) {
+  if (cell < l->cell_base) {
+    return glay_break_token_child(l->brk.from, open_index(l, cell));
+  }
+  if (!row_begun(l, l->columns.grid.areas[cell].row)) {
+    return NULL;
+  }
+  const size_t i = l->brk.open_count + cell - l->cell_base;
+  return i < glay_break_token_child_count(l->brk.from) ? glay_break_token_child(l->brk.from, i) : NULL;
+}
+
+/* How much of a cell that is placed whole again was in earlier fragments. */
+static GLAY_Unit cell_sliced(const GridLocal * l, size_t cell) {
+  const GLAY_BreakToken * t = l->brk.from && !is_again(l, l->columns.grid.areas[cell].row) ? cell_from(l, cell) : NULL;
+  return t ? glay_break_token_consumed_block_size(t) : glay_unit_zero();
+}
+
 /* Row `y` with its cells, as far as the positioned boxes it contains. */
 static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32_t y, GLAY_Error * error) {
   const GLAY_TableGrid * grid = &l->columns.grid;
@@ -1309,13 +1466,25 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
   GLAY_Baselines baselines;
   GLAY_Unit from, width;
   row_extent(l, &from, &width);
-  GLAY_Result r = part_begin(l, l->columns.boxes.rows[y], lies(from, track(l, y)->start, width, track(l, y)->size), p, error);
+  /* (A row that is all in earlier fragments has one more here, of no height, for the cells that go on out of it: Chromium.) */
+  const bool past = y < first_row(l) && !is_again(l, y);
+  const uint32_t * list = past ? &l->brk.open[l->brk.open_at] : NULL;
+  uint32_t count = past ? 0 : grid->first_cell[y + 1] - grid->first_cell[y];
+  while (past && l->brk.open_at + count < l->brk.open_count && list[count] < grid->first_cell[y + 1]) {
+    count++;
+  }
+  GLAY_Result r = part_begin(l, l->columns.boxes.rows[y], past ? lies(from, l->brk.body, width, glay_unit_zero())
+      : lies(from, track(l, y)->start, width, track(l, y)->size), p, error);
   offsets_of(l, p, width, &l->row_heights[y]);
-  for (uint32_t i = grid->first_cell[y]; r == GLAY_OK && i < grid->first_cell[y + 1]; i++) {
+  for (uint32_t k = 0; r == GLAY_OK && k < count; k++) {
+    const uint32_t i = past ? list[k] : grid->first_cell[y] + k;
     if (!held(l, i)) {
       continue; /* a cell that no break divides, which is all in an earlier fragment of its row */
     }
-    const GLAY_LogicalRect at = cell_rect(l, i);
+    GLAY_LogicalRect at = cell_rect(l, i);
+    if (l->brk.on && held(l, i) == l->record->whole.held[i]) {
+      at.offset.block_offset = glay_unit_sub(at.offset.block_offset, cell_sliced(l, i), &l->clamped);
+    }
     if ((r = take_result(l, held(l, i), error)) == GLAY_OK) {
       r = put(props, l, p, held(l, i), at, error);
       if (r == GLAY_OK && vanished(l, i)) {
@@ -1323,16 +1492,24 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
       }
     }
   }
-  if (r == GLAY_OK && (r = record_cells(props, l, p, l->columns.boxes.rows[y], NULL, grid->first_cell[y], grid->first_cell[y + 1] - grid->first_cell[y], error)) ==
-                          GLAY_OK) {
+  if (r == GLAY_OK && (r = record_cells(props, l, p, l->columns.boxes.rows[y], list, grid->first_cell[y], count, error)) == GLAY_OK && past) {
+    r = part_mark(l, p, l->columns.boxes.rows[y], glay_unit_from_raw(l->brk.open_done[l->brk.open_at], NULL), true, goes_out(l, y, y + 1), error);
+  }
+  else if (r == GLAY_OK) {
     memset(&baselines, 0, sizeof baselines);
     baselines.has_first = baselines.has_last = true;
     baselines.first = baselines.last = row_baseline(l, y);
     glay_fragment_builder_set_baselines(p->builder, baselines);
-    if (l->brk.on) {
+    if (l->brk.on && is_again(l, y)) {
+      r = again_mark(l, p, y, error);
+    }
+    else if (l->brk.on) {
       const bool begun = y == l->brk.first && l->brk.was.begun;
       r = part_mark(l, p, l->columns.boxes.rows[y], begun ? glay_unit_from_raw(l->brk.was.done, NULL) : glay_unit_zero(), begun,
-          y + 1 == l->brk.end && l->brk.goes_on, error);
+          (y + 1 == l->brk.end && l->brk.goes_on) || goes_out(l, y, y + 1), error);
+      if (r == GLAY_OK && !begun) {
+        r = again_mark(l, p, y, error); /* the footer where the table ends */
+      }
     }
   }
   return r;
@@ -1348,26 +1525,40 @@ static GLAY_Result group_begin(const GLAY_FlowProps * props, GridLocal * l, size
   if (count) {
     glay__table_extent(track(l, first), 0, count, row_spacing(l), &start, &height);
   }
+  else if (l->brk.on && l->group_first[g] < l->brk.first) {
+    start = l->brk.body; /* only cells that go on are here */
+  }
   else if (first < last_row(l)) {
     start = track(l, first)->start; /* where a row of its own would be */
   }
   else {
     GLAY_Unit all;
     const uint32_t here = last_row(l) - first_row(l);
-    whole(l->tracks, here, row_spacing(l), l->start, &start, &all);
+    whole(l->tracks, here, row_spacing(l), l->brk.on ? l->brk.body : l->start, &start, &all);
     start = glay_unit_add(start, here ? glay_unit_add(all, row_spacing(l), &l->clamped) : glay_unit_zero(), &l->clamped);
   }
   const GLAY_Result r = part_begin(l, l->columns.boxes.groups[g], lies(from, start, width, height), p, error);
   offsets_of(l, p, width, &l->groups[g].specified);
-  if (r == GLAY_OK && l->brk.on) {
+  if (r == GLAY_OK && count && is_again(l, first)) {
+    const GLAY_Result marked = again_mark(l, p, first, error);
+    if (marked != GLAY_OK) {
+      return marked;
+    }
+  }
+  else if (r == GLAY_OK && l->brk.on) {
     const GridBreak * b = &l->brk;
     const uint32_t from = l->group_first[g], to = from + l->groups[g].rows;
-    const bool begun = b->from && count && (from < b->first || (from == b->first && b->was.begun));
-    const bool goes_on = b->stopped && count && (to > b->end || (to == b->end && b->goes_on));
+    const GLAY_TableTrack * rows = l->record->whole.tracks;
+    const bool begun = b->from && from < to && (from < b->first || (from == b->first && b->was.begun));
+    const bool goes_on = from < to && ((b->stopped && (to > b->end || (to == b->end && b->goes_on))) || goes_out(l, from, to));
     /* How much of it is in earlier fragments, by the places of its rows in the whole table. */
-    const GLAY_Unit before = begun ? glay_unit_max_of(glay_unit_sub(glay_unit_add(l->record->whole.tracks[b->first].start,
-        glay_unit_from_raw(b->was.done, NULL), &l->clamped), l->record->whole.tracks[from].start, &l->clamped), glay_unit_zero()) : glay_unit_zero();
-    const GLAY_Result marked = part_mark(l, p, l->columns.boxes.groups[g], before, begun, goes_on, error);
+    const GLAY_Unit upto = !begun ? glay_unit_zero() : to <= b->first ? glay_unit_add(rows[to - 1].start, rows[to - 1].size, &l->clamped)
+        : glay_unit_add(rows[b->first].start, glay_unit_from_raw(b->was.done, NULL), &l->clamped);
+    const GLAY_Unit before = begun ? glay_unit_max_of(glay_unit_sub(upto, rows[from].start, &l->clamped), glay_unit_zero()) : glay_unit_zero();
+    GLAY_Result marked = part_mark(l, p, l->columns.boxes.groups[g], before, begun, goes_on, error);
+    if (marked == GLAY_OK && count && !begun) {
+      marked = again_mark(l, p, first, error);
+    }
     if (marked != GLAY_OK) {
       return marked;
     }
@@ -1381,14 +1572,41 @@ static GLAY_Result make_rows(const GLAY_BlockModeData * data, GLAY_ModeStep * st
   const GLAY_TableBoxes * b = &l->columns.boxes;
   const GLAY_FlowProps * props = data->props;
   GLAY_Result r = GLAY_OK;
-  while (r == GLAY_OK && l->group_at < b->group_count && !groups_end(l, l->group_at)) {
+  while (r == GLAY_OK && l->group_at < b->group_count) {
+    if (groups_end(l, l->group_at)) {
+      if (!l->brk.foot_here) {
+        break;
+      }
+      l->group_at = b->group_count - 1;
+    }
     const GLAY_Box * box = b->groups[l->group_at];
+    const uint32_t group_to = l->group_first[l->group_at] + l->groups[l->group_at].rows;
+    if (l->brk.on && !l->in_group && l->groups[l->group_at].rows && group_to <= l->brk.first && !is_again(l, group_to - 1) &&
+        (l->brk.open_at >= l->brk.open_count || l->brk.open[l->brk.open_at] >= l->columns.grid.first_cell[group_to])) {
+      l->group_at++; /* all of it is in earlier fragments */
+      continue;
+    }
     if (!l->in_group) {
+      if (l->groups[l->group_at].rows && is_again(l, group_to - 1)) {
+        l->row_at = l->group_first[l->group_at];
+      }
       l->group_end = l->row_at + rows_here(l, l->group_at);
       if (box && (r = group_begin(props, l, l->group_at, l->row_at, error)) != GLAY_OK) {
         return r;
       }
       l->in_group = true;
+    }
+    while (l->brk.open_at < l->brk.open_count && l->brk.open[l->brk.open_at] < l->columns.grid.first_cell[group_to]) {
+      const uint32_t y = l->columns.grid.areas[l->brk.open[l->brk.open_at]].row;
+      if ((!l->row.builder && (r = row_begin(props, l, y, error)) != GLAY_OK) ||
+          (r = contain(data, step, l, &l->row, b->rows[y], waiting, error)) != GLAY_OK || *waiting ||
+          (r = part_end(props, step, l, &l->row, b->rows[y], box ? &l->group : &l->whole, error)) != GLAY_OK) {
+        return r;
+      }
+      part_free(l->allocator, &l->row);
+      while (l->brk.open_at < l->brk.open_count && l->brk.open[l->brk.open_at] < l->columns.grid.first_cell[y + 1]) {
+        l->brk.open_at++;
+      }
     }
     while (l->row_at < l->group_end) {
       if ((!l->row.builder && (r = row_begin(props, l, l->row_at, error)) != GLAY_OK) ||
@@ -1407,7 +1625,13 @@ static GLAY_Result make_rows(const GLAY_BlockModeData * data, GLAY_ModeStep * st
       part_free(l->allocator, &l->group);
     }
     l->in_group = false;
-    l->group_at++;
+    if (l->brk.head_here && !l->group_at) {
+      l->group_at = l->brk.next_group;
+      l->row_at = l->brk.first;
+    }
+    else {
+      l->group_at++;
+    }
   }
   return r;
 }
@@ -1419,6 +1643,93 @@ typedef struct ColumnParts {
   uint32_t * begins; /* of each column, where its cells begin in `cells` */
   uint32_t * cells;
 } ColumnParts;
+
+/* Where the rows of this fragment lie, together with what is repeated in it. */
+static void rows_extent(const GridLocal * l, GLAY_Unit * start, GLAY_Unit * size, bool * clamped) {
+  const GridBreak * b = &l->brk;
+  const uint32_t own = last_row(l) - first_row(l);
+  const struct {
+    const GLAY_TableTrack * tracks;
+    uint32_t count;
+  } parts[] = {{b->again, b->head_here ? b->head : 0}, {b->foot_here ? &b->again[b->head] : NULL, b->foot_here ? l->columns.grid.rows - b->foot : 0}};
+  whole(l->tracks, own, row_spacing(l), l->start, start, size);
+  for (int i = 0; i < 2; i++) {
+    GLAY_Unit from, more;
+    if (!parts[i].count) {
+      continue;
+    }
+    glay__table_extent(parts[i].tracks, 0, parts[i].count, row_spacing(l), &from, &more);
+    if (glay_unit_cmp(more, glay_unit_zero()) > 0) {
+      const GLAY_Unit end = glay_unit_max_of(glay_unit_add(*start, *size, clamped), glay_unit_add(from, more, clamped));
+      *start = glay_unit_cmp(*size, glay_unit_zero()) > 0 ? glay_unit_min_of(*start, from) : from;
+      *size = glay_unit_sub(end, *start, clamped);
+    }
+  }
+}
+
+/* The rows of this fragment for the borders of the collapsed model: the repeated header's, its own, and the repeated footer's. */
+static size_t bands_here(const GridLocal * l, GLAY_TableBand out[3]) {
+  const GridBreak * b = &l->brk;
+  const uint32_t rows = l->columns.grid.rows;
+  size_t n = 0;
+  memset(out, 0, 3 * sizeof *out);
+  if (!b->on) {
+    out[0].to = rows;
+    out[0].rows = l->tracks;
+    out[0].start = l->start;
+    return 1;
+  }
+  if (b->push || b->ended) {
+    return 0;
+  }
+  if (b->head_here) {
+    out[n].to = b->head;
+    out[n++].rows = b->again;
+  }
+  GLAY_TableBand * own = &out[n++];
+  own->from = b->first;
+  own->to = b->end;
+  own->rows = l->tracks;
+  own->start = b->body;
+  own->begun = b->from && b->was.begun;
+  own->goes_on = b->goes_on;
+  own->cut_before = !b->head_here && (b->first > 0 || own->begun);
+  own->cut_after = b->stopped && !b->foot_here;
+  if (b->foot_here) {
+    out[n].from = b->foot;
+    out[n].to = rows;
+    out[n++].rows = &b->again[b->head];
+  }
+  return n;
+}
+
+/* The cells that are here, by a count: those that go on, the header's, those of the rows, and the footer's. */
+static size_t cells_here(const GridLocal * l) {
+  const uint32_t * f = l->columns.grid.first_cell;
+  if (!l->columns.grid.rows) {
+    return l->columns.grid.cells;
+  }
+  return (l->brk.on ? l->brk.open_count : 0) + (l->brk.head_here ? f[l->brk.head] : 0) + f[last_row(l)] - f[first_row(l)] +
+      (l->brk.foot_here ? l->columns.grid.cells - f[l->brk.foot] : 0);
+}
+
+static size_t cell_here(const GridLocal * l, size_t k) {
+  const uint32_t * f = l->columns.grid.first_cell;
+  const size_t open = l->brk.on ? l->brk.open_count : 0, head = l->brk.head_here ? f[l->brk.head] : 0;
+  if (!l->columns.grid.rows) {
+    return k;
+  }
+  if (k < open) {
+    return l->brk.open[k];
+  }
+  k -= open;
+  if (k < head) {
+    return k;
+  }
+  k -= head;
+  const size_t own = f[last_row(l)] - f[first_row(l)];
+  return k < own ? f[first_row(l)] + k : f[l->brk.foot] + (k - own);
+}
 
 /* Where the column boxes from `box` on, `boxes` of them, lie: a point where the first cell is, for one whose columns no cell
    is in (Chromium; Firefox puts it after the last column). */
@@ -1434,7 +1745,7 @@ static GLAY_LogicalRect column_rect(GridLocal * l, const ColumnParts * c, size_t
   }
   if (*count) {
     glay__table_extent(l->columns.tracks, *first, *count, l->columns.spacing, &r.offset.inline_offset, &r.size.inline_size);
-    whole(l->tracks, last_row(l) - first_row(l), row_spacing(l), l->start, &r.offset.block_offset, &r.size.block_size);
+    rows_extent(l, &r.offset.block_offset, &r.size.block_size, &l->clamped);
   }
   return r;
 }
@@ -1458,7 +1769,7 @@ static GLAY_Result make_columns(const GLAY_FlowProps * props, GLAY_ModeStep * st
   const GLAY_TableBoxes * b = &l->columns.boxes;
   const GLAY_Allocator * a = l->allocator;
   ColumnParts c = {0};
-  const size_t cells_from = g->rows ? g->first_cell[first_row(l)] : 0, cells_to = g->rows ? g->first_cell[last_row(l)] : g->cells;
+  const size_t here = cells_here(l);
   GLAY_Result r = GLAY_OK;
   if (!b->column_count) {
     return GLAY_OK;
@@ -1466,7 +1777,7 @@ static GLAY_Result make_columns(const GLAY_FlowProps * props, GLAY_ModeStep * st
   if (!(c.first = (uint32_t *)take(a, b->column_count, sizeof *c.first)) ||
       !(c.count = (uint32_t *)take(a, b->column_count, sizeof *c.count)) ||
       !(c.begins = (uint32_t *)take(a, (size_t)g->columns + 2, sizeof *c.begins)) ||
-      !(c.cells = (uint32_t *)take(a, cells_to - cells_from + 1, sizeof *c.cells))) {
+      !(c.cells = (uint32_t *)take(a, here + 1, sizeof *c.cells))) {
     r = fail(error, GLAY_ERR_OOM, "Out of memory for the columns of a table");
   }
   else {
@@ -1476,13 +1787,15 @@ static GLAY_Result make_columns(const GLAY_FlowProps * props, GLAY_ModeStep * st
         c.count[g->column_box[x]]++;
       }
     }
-    for (size_t i = cells_from; i < cells_to; i++) {
+    for (size_t k = 0; k < here; k++) {
+      const size_t i = cell_here(l, k);
       c.begins[g->areas[i].column + 2]++;
     }
     for (uint32_t x = 2; x < g->columns + 2; x++) {
       c.begins[x] += c.begins[x - 1];
     }
-    for (size_t i = cells_from; i < cells_to; i++) {
+    for (size_t k = 0; k < here; k++) {
+      const size_t i = cell_here(l, k);
       c.cells[c.begins[g->areas[i].column + 1]++] = (uint32_t)i;
     }
   }
@@ -1611,37 +1924,13 @@ static GLAY_BreakWish wish_before(const GLAY_FlowProps * props, GLAY_ModeStep * 
   return all;
 }
 
-/* How good a break before row `y` is, which is not the first. */
-static GLAY_BreakAppeal appeal_before(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y) {
+/* How good a break before row `y` is, which is not the first. `spanned`: a cell that avoids breaks in it spans over it. */
+static GLAY_BreakAppeal appeal_before(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y, bool spanned) {
   const GLAY_TableBoxes * b = &l->columns.boxes;
   const uint32_t g = b->group_of_row[y];
-  return (g == b->group_of_row[y - 1] && avoids(props, step, b->groups[g])) ||
+  return spanned || (g == b->group_of_row[y - 1] && avoids(props, step, b->groups[g])) ||
           (wish_before(props, step, l, y).avoid & GLAY_FRAGMENTATION_BIT(glay_step_space(step)->fragmentainer.kind)) ?
       GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT;
-}
-
-typedef struct Unbuilt {
-  const char * feature, * step;
-} Unbuilt;
-
-/* What of this table's breaks is not built; its feature is NULL where all is. */
-static Unbuilt unbuilt(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l) {
-  const GLAY_TableBoxes * b = &l->columns.boxes;
-  if (l->columns.collapsed) {
-    return (Unbuilt){"collapsed borders in a table that breaks", "7.B7"};
-  }
-  for (size_t i = 0; i < b->cell_count; i++) {
-    if (l->columns.grid.areas[i].rows > 1) {
-      return (Unbuilt){"a cell that spans rows in a table that breaks", "7.B7"};
-    }
-  }
-  for (size_t i = 0; i < b->group_count; i++) {
-    const GLAY_Box * g = b->groups[i];
-    if (g && avoids(props, step, g) && (glay__box_table(g)->part == GLAY_TABLE_BOX_HEADER_GROUP || glay__box_table(g)->part == GLAY_TABLE_BOX_FOOTER_GROUP)) {
-      return (Unbuilt){"a table's repeated header or footer", "7.B7"};
-    }
-  }
-  return (Unbuilt){NULL, NULL};
 }
 
 /* The grid's edges after its rows, padding and border, and the gap before them: spacing, and what a height of the table left over.
@@ -1658,8 +1947,9 @@ static GLAY_Unit end_gap(GridLocal * l) {
       glay_unit_zero());
 }
 
-/* What was found of the whole table becomes the record that its fragments share. */
-static GLAY_Result record_make(GridLocal * l, GLAY_Error * error) {
+/* What was found of the whole table becomes the record that its fragments share, beside that of the width before, `from`'s (NULL: none). */
+static GLAY_Result record_make(GridLocal * l, const GLAY_BreakToken * from, GLAY_Error * error) {
+  const GridKept * was = from ? (const GridKept *)glay_break_token_record(from) : NULL;
   GridRecord * r = (GridRecord *)take(l->allocator, 1, sizeof *r);
   if (!r) {
     return fail(error, GLAY_ERR_OOM, "Out of memory breaking a table");
@@ -1672,18 +1962,94 @@ static GLAY_Result record_make(GridLocal * l, GLAY_Error * error) {
   l->record = r;
   l->tracks = NULL;
   l->held = NULL;
+  if (!(l->kept = (GridKept *)take(l->allocator, 1, sizeof *l->kept))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory breaking a table");
+  }
+  gcu_atomic_size_init(&l->kept->refs, 1);
+  l->kept->allocator = l->allocator;
+  l->kept->records[0] = record_ref(r);
+  l->kept->records[1] = was ? record_ref(was->records[0]) : NULL;
   return GLAY_OK;
 }
 
-/* Go on with a table whose rows were found before. */
-static void record_take(GridLocal * l, const GridRecord * from) {
+/* Go on with a table whose rows were found before in this width; false: they were not. */
+static bool record_take(GLAY_ModeStep * step, GridLocal * l) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GridKept * kept = (const GridKept *)glay_break_token_record(glay_step_break_token(step));
   const GLAY_Allocator * a = l->allocator;
-  record_ref(glay__mutable(from));
-  *l = from->whole;
-  l->allocator = a;
-  l->record = (GridRecord *)glay__mutable(from);
-  l->tracks = NULL;
-  l->held = NULL;
+  for (int i = 0; kept && i < 2 && kept->records[i]; i++) {
+    const GridLocal * was = &kept->records[i]->whole;
+    const GLAY_Size * given = was->orthogonal ? &space->fixed_block : &space->fixed_inline;
+    if (given->kind == GLAY_SIZE_DEFINITE &&
+        !glay_unit_cmp(glay_unit_max_of(glay_unit_sub(given->value, was->edges, NULL), glay_unit_zero()), was->content)) {
+      *l = *was;
+      l->allocator = a;
+      l->record = record_ref(kept->records[i]);
+      l->kept = (GridKept *)glay__mutable(kept);
+      kept_ref(l->kept);
+      l->tracks = NULL;
+      l->held = NULL;
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Make room for `n` numbers in a list of cells. */
+static GLAY_Result list_room(GridLocal * l, uint32_t ** list, size_t * cap, size_t n, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  if (n > *cap) {
+    uint32_t * grown = (uint32_t *)a->realloc_fn(a->ctx, *list, n * 2 * sizeof **list);
+    if (!grown) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory for the cells of a table that breaks");
+    }
+    *list = grown;
+    *cap = n * 2;
+  }
+  return GLAY_OK;
+}
+
+static uint32_t end_of(const GridLocal * l, size_t cell) {
+  return l->columns.grid.areas[cell].row + l->columns.grid.areas[cell].rows;
+}
+
+/* Read the cells of earlier rows that go on here from the token. */
+static GLAY_Result open_take(GridLocal * l, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  GridBreak * b = &l->brk;
+  const size_t n = b->was.open;
+  size_t size;
+  if (!n) {
+    return GLAY_OK;
+  }
+  const char * data = (const char *)glay_break_token_data(b->from, &size) + sizeof b->was;
+  if (!(b->open = (uint32_t *)take(a, n, sizeof *b->open)) || !(b->open_done = (int32_t *)take(a, n, sizeof *b->open_done)) ||
+      !(b->open_held = (GLAY_LayoutResult **)take(a, n, sizeof(GLAY_LayoutResult *)))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory for the cells of a table that breaks");
+  }
+  b->open_count = n;
+  for (size_t i = 0; i < n; i++) {
+    TableOpenCell open;
+    memcpy(&open, data + i * sizeof open, sizeof open);
+    if (open.cell >= l->columns.grid.cells || l->columns.boxes.cells[open.cell] != glay_break_token_box(glay_break_token_child(b->from, i))) {
+      return fail(error, GLAY_ERR_INTERNAL, "A table's break token names a cell that is not its own");
+    }
+    b->open[i] = open.cell;
+    b->open_done[i] = open.done;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const bool spans = end_of(l, b->open[i]) > b->was.row;
+    uint32_t ** list = spans ? &b->live : &b->list;
+    size_t * count = spans ? &b->live_count : &b->list_count;
+    const GLAY_Result r = list_room(l, list, spans ? &b->live_cap : &b->list_cap, *count + 1, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    (*list)[(*count)++] = b->open[i];
+  }
+  b->stage = b->list_count ? STAGE_OVER : STAGE_ROWS;
+  l->cell = 0;
+  return GLAY_OK;
 }
 
 /* Make room for row `y` and its cells in this fragment. */
@@ -1709,21 +2075,22 @@ static GLAY_Result reserve(GridLocal * l, uint32_t y, GLAY_Error * error) {
     l->held = grown;
     b->cells_cap = cap;
   }
+  for (; b->held_count < cells; b->held_count++) {
+    l->held[b->held_count] = NULL;
+  }
   return GLAY_OK;
 }
 
-/* Row `y` is here, at `top` and `size` tall; its cells are in `held` already, or as in the whole table (`same`). */
-static void row_here(GridLocal * l, uint32_t y, GLAY_Unit top, GLAY_Unit size, bool same) {
-  const GridLocal * w = &l->record->whole;
-  const GLAY_TableGrid * g = &l->columns.grid;
-  GLAY_TableTrack * t = &l->tracks[y - l->row_base];
-  *t = w->tracks[y];
-  t->start = top;
-  t->size = size;
-  for (size_t i = g->first_cell[y]; same && i < g->first_cell[y + 1]; i++) {
-    l->held[i - l->cell_base] = glay_layout_result_ref(w->held[i]);
-  }
-  l->brk.end = y + 1;
+/* How tall the cell is that no break divides. */
+static GLAY_Unit whole_tall(const GridLocal * l, size_t cell) {
+  return glay_fragment_size_in(glay_layout_result_fragment(l->record->whole.held[cell]), &l->columns.flow).block_size;
+}
+
+static void hold(GridLocal * l, size_t cell, const GLAY_LayoutResult * res) {
+  GLAY_LayoutResult ** at = held_at(l, cell);
+  GLAY_LayoutResult * now = res ? glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res)) : NULL;
+  glay_layout_result_unref(*at);
+  *at = now;
 }
 
 /* The rows from row `y` on are for the next fragmentainer. */
@@ -1732,9 +2099,14 @@ static void stop_rows(GridLocal * l, GLAY_BreakAppeal appeal) {
   l->brk.took = appeal;
 }
 
-/* Whether something in the fragmentainer comes before the row being placed, so that the row may be moved. */
-static bool preceded(const GridLocal * l) {
-  return l->brk.end > l->brk.first || (!l->brk.from && l->brk.start == GLAY_FRAGMENTAINER_NOT_START);
+/* How far down the rows may reach: for those before a repeated footer, where that begins at the latest. */
+static GLAY_Unit limit(const GridLocal * l, uint32_t y) {
+  return y < l->brk.foot ? glay_unit_sub(l->brk.left, l->brk.below, NULL) : l->brk.left;
+}
+
+/* Whether something in the fragmentainer comes before row `y`, so that it may be moved. */
+static bool preceded(const GridLocal * l, uint32_t y) {
+  return y > l->brk.least || (!l->brk.from && l->brk.start == GLAY_FRAGMENTAINER_NOT_START);
 }
 
 /* What is left of row `y`'s height, of which part may be in earlier fragments: css-break-4, 5.1, "progress". */
@@ -1749,8 +2121,10 @@ static GLAY_Unit rest_of(const GridLocal * l, uint32_t y, bool begun) {
   return glay_unit_max_of(glay_unit_sub(now, done, NULL), glay_unit_zero());
 }
 
-static bool row_begun(const GridLocal * l, uint32_t y) {
-  return l->brk.from && y == l->brk.first && l->brk.was.begun;
+/* Where the cell starts, whose row is placed or is the one being placed. */
+static GLAY_Unit cell_top(const GridLocal * l, size_t cell) {
+  const uint32_t y = l->columns.grid.areas[cell].row;
+  return y < l->brk.first ? l->brk.body : y < l->brk.end ? track(l, y)->start : l->brk.top;
 }
 
 /* Whether a cell is laid out whole wherever its row breaks. */
@@ -1758,77 +2132,166 @@ static bool cell_whole(const GLAY_FlowProps * props, GLAY_ModeStep * step, const
   return glay__break_never(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE, l->columns.boxes.cells[cell]);
 }
 
-/* Ask the cell `l->cell` of the row that breaks for what of it is here. */
-static GLAY_Result ask_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+/* Whether what no break divides is sliced, so that all of it is seen: on pages (design.md, section 16, "Slices"). */
+static bool slices(GLAY_ModeStep * step) {
+  return glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
+}
+
+/* Where the cells that are being asked are to reach. */
+static GLAY_Unit bottom_of(const GridLocal * l) {
+  const GridBreak * b = &l->brk;
+  if (b->stage == STAGE_OVER) {
+    return l->brk.body;
+  }
+  if (b->stage != STAGE_SPANS) {
+    return glay_unit_add(b->top, b->tall, NULL);
+  }
+  const GLAY_TableTrack * last = track(l, b->end - 1);
+  return glay_unit_add(last->start, last->size, NULL);
+}
+
+/* Ask `cell` for what of it is here. */
+static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
-  const GLAY_TableArea * at = &l->columns.grid.areas[l->cell];
-  const GLAY_Box * box = l->columns.boxes.cells[l->cell];
+  const GLAY_TableArea * at = &l->columns.grid.areas[cell];
+  const GLAY_Box * box = l->columns.boxes.cells[cell];
   GridBreak * b = &l->brk;
   GLAY_ConstraintSpace * sp = &l->child_space;
-  const GLAY_BreakToken * t = NULL;
-  const GLAY_Size all = {resolves(l, l->cell) ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE, resolves(l, l->cell) ? l->extents[l->cell] : glay_unit_zero()};
+  const GLAY_BreakToken * t = cell_from(l, cell);
+  const GLAY_Size all = {resolves(l, cell) ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE, resolves(l, cell) ? l->extents[cell] : glay_unit_zero()};
+  const GLAY_Unit top = cell_top(l, cell), bottom = bottom_of(l);
   GLAY_Unit start, width;
   glay__table_extent(l->columns.tracks, at->column, at->columns, l->columns.spacing, &start, &width);
   glay__child_space(&l->columns.flow, row_width(l), &all, &indefinite, width, space->environment, &l->scrollport, sp);
   sp->fixed_block.kind = GLAY_SIZE_DEFINITE;
-  sp->fixed_block.value = b->tall;
+  sp->fixed_block.value = glay_unit_max_of(glay_unit_sub(bottom, top, &l->clamped), glay_unit_zero());
   sp->flex_block = GLAY_FLEX_BLOCK_LEAST;
-  sp->cell_borders = glay__table_cell_borders(&l->columns, l->cell);
-  sp->character_axis = glay__table_character_axis(&l->columns, l->cell);
-  sp->fragmentainer = space->fragmentainer;
-  sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, b->top, &l->clamped);
-  sp->fragmentainer.spanners = false;
-  sp->fragmentainer_start = preceded(l) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+  sp->cell_borders = glay__table_cell_borders(&l->columns, cell);
+  sp->character_axis = glay__table_character_axis(&l->columns, cell);
   *glay_step_state(step) = CELL_BROKEN;
-  if (row_begun(l, at->row)) {
-    const size_t i = l->cell - l->cell_base;
-    t = i < glay_break_token_child_count(b->from) ? glay_break_token_child(b->from, i) : NULL;
-    if (!t || glay_break_token_box(t) != box) {
-      return fail(error, GLAY_ERR_INTERNAL, "A table's break token has no token for a cell of its row");
-    }
+  if (whole) {
+    glay_step_layout(step, box, sp);
+    return;
+  }
+  sp->fragmentainer = space->fragmentainer;
+  sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
+  sp->fragmentainer.spanners = false;
+  if (at->row >= b->head && at->row < b->foot) {
+    /* The rows have what is between the repeated header and footer. */
+    sp->fragmentainer.block_offset = glay_unit_sub(sp->fragmentainer.block_offset, b->above, &l->clamped);
+    sp->fragmentainer.block_size = glay_unit_sub(glay_unit_sub(sp->fragmentainer.block_size, b->above, &l->clamped), b->below, &l->clamped);
+  }
+  if (b->stage == STAGE_SPANS && !b->goes_on) {
+    /* The break is between two rows: for a cell that spans over it the fragmentainer ends there too (css-break-4, 5.3). */
+    sp->fragmentainer.block_size = glay_unit_add(sp->fragmentainer.block_offset, glay_unit_sub(bottom, top, &l->clamped), &l->clamped);
+  }
+  sp->fragmentainer_start = !t && preceded(l, at->row) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+  if (t) {
     glay_step_resume(step, box, sp, t);
-    return GLAY_OK;
+    return;
   }
   glay_step_layout(step, box, sp);
-  return GLAY_OK;
 }
 
 static GLAY_Unit tall_of(GridLocal * l, size_t cell) {
   return glay_fragment_size_in(glay_layout_result_fragment(held(l, cell)), &l->columns.flow).block_size;
 }
 
-/* The cells of the row that is being asked have all answered: how tall it is here, and whether it goes on. `*again`: some of
-   them are to be asked once more, since the row is taller than they are. */
-static GLAY_Result row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, uint32_t y, bool * again, GLAY_Error * error) {
-  const GLAY_TableGrid * g = &l->columns.grid;
+/* A cell that was asked has answered. */
+static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+  const GLAY_LayoutResult * res = glay_step_child_layout(step);
+  GridBreak * b = &l->brk;
+  if (!res) {
+    return fail(error, GLAY_ERR_INTERNAL, "A cell answered with no layout");
+  }
+  absorb(l, glay_layout_result_deps(res));
+  hold(l, b->list[l->cell++], res);
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
+  if (o->has_shortage && (!b->has_shortage || glay_unit_cmp(o->shortage, b->shortage) < 0)) {
+    b->has_shortage = true;
+    b->shortage = o->shortage;
+  }
+  return GLAY_OK;
+}
+
+/* Ask the next of the listed cells that has to be; false: all of them are here. */
+static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
+  GridBreak * b = &l->brk;
+  for (; l->cell < b->list_count; l->cell++) {
+    const size_t cell = b->list[l->cell];
+    const bool lower = b->stage != STAGE_STRETCH || (held(l, cell) &&
+        glay_unit_cmp(tall_of(l, cell), glay_unit_sub(bottom_of(l), cell_top(l, cell), &l->clamped)) < 0);
+    if (!cell_whole(props, step, l, cell)) {
+      if (lower) {
+        ask_broken(step, l, cell, false);
+        return true;
+      }
+      continue;
+    }
+    /* It is all in the first fragment of its rows, and may overflow that; there is none of it in the others, but on pages, where it is
+       placed again for what was not seen of it. */
+    if (b->stage != STAGE_STRETCH && (!cell_from(l, cell) || (slices(step) && glay_unit_cmp(cell_sliced(l, cell), whole_tall(l, cell)) < 0))) {
+      hold(l, cell, l->record->whole.held[cell]);
+      b->tallest = glay_unit_max_of(b->tallest, tall_of(l, cell));
+    }
+    else if (b->stage == STAGE_STRETCH && lower && !b->goes_on && !cell_from(l, cell)) {
+      ask_broken(step, l, cell, true);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The first row that one of the listed cells begins in which can place nothing in the room there is; UINT32_MAX: none does. */
+static void moved_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, uint32_t * out) {
+  GridBreak * b = &l->brk;
+  *out = UINT32_MAX;
+  for (size_t k = 0; k < b->list_count; k++) {
+    const size_t cell = b->list[k];
+    const uint32_t y = l->columns.grid.areas[cell].row;
+    if (!held(l, cell) || cell_from(l, cell)) {
+      continue;
+    }
+    const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(held(l, cell)));
+    bool moves = t && glay_break_token_before(t);
+    if (cell_whole(props, step, l, cell) && glay_unit_cmp(glay_unit_add(cell_top(l, cell), tall_of(l, cell), &l->clamped), limit(l, y)) > 0) {
+      moves = preceded(l, y);
+      if (!moves && slices(step)) {
+        b->foot = l->columns.grid.rows; /* it is sliced here, over all the room there is */
+        b->below = glay_unit_zero();
+      }
+    }
+    else if (cell_whole(props, step, l, cell) && b->stage == STAGE_SPANS) {
+      moves = preceded(l, y); /* it has room, but the rows it needs are not here */
+    }
+    if (moves && y < *out) {
+      *out = y;
+    }
+  }
+}
+
+/* The cells that end in the row being placed, and those that span on, have answered: how tall it is here, and whether it goes
+   on. True: some are to be asked once more, since it is taller than they are. */
+static bool row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, uint32_t y) {
   const GLAY_TableBoxes * boxes = &l->columns.boxes;
   GridBreak * b = &l->brk;
-  const GLAY_Unit room = glay_unit_max_of(glay_unit_sub(b->left, b->top, &l->clamped), glay_unit_zero());
+  const GLAY_Unit room = glay_unit_max_of(glay_unit_sub(limit(l, y), b->top, &l->clamped), glay_unit_zero());
   GLAY_BreakAppeal appeal = GLAY_BREAK_APPEAL_PERFECT;
   bool avoid = avoids(props, step, boxes->rows[y]) || avoids(props, step, boxes->groups[boxes->group_of_row[y]]);
   GLAY_Unit most = glay_unit_zero();
   b->goes_on = false;
-  for (size_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
-    if (cell_whole(props, step, l, i)) {
+  for (size_t k = 0; k < b->list_count; k++) {
+    const size_t cell = b->list[k];
+    if (!held(l, cell) || cell_whole(props, step, l, cell)) {
       continue;
     }
-    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(held(l, i));
-    const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(held(l, i)));
-    most = glay_unit_max_of(most, tall_of(l, i));
-    avoid = avoid || avoids(props, step, boxes->cells[i]);
-    b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
-    if (o->has_shortage && (!b->has_shortage || glay_unit_cmp(o->shortage, b->shortage) < 0)) {
-      b->has_shortage = true;
-      b->shortage = o->shortage;
-    }
-    if (t && glay_break_token_ended(t)) {
-      GLAY_Result r = b->second ? GLAY_OK : refuse(l, boxes->cells[i], "content that overflows a cell across a break", "7.B7", error);
-      if (r != GLAY_OK) {
-        return r;
-      }
-    }
-    else if (t) {
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(held(l, cell));
+    const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(held(l, cell)));
+    most = glay_unit_max_of(most, glay_unit_sub(glay_unit_add(cell_top(l, cell), tall_of(l, cell), &l->clamped), b->top, &l->clamped));
+    avoid = avoid || avoids(props, step, boxes->cells[cell]);
+    if (t && !glay_break_token_ended(t)) {
       b->goes_on = true;
       if (glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED) {
         b->wish = glay_break_token_wish(t);
@@ -1838,46 +2301,20 @@ static GLAY_Result row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   /* What no break divides may overflow the fragmentainer in a cell, and be all of the row's height or more: it is done then. */
   b->goes_on = b->goes_on || glay_unit_cmp(b->rest, glay_unit_max_of(room, most)) > 0;
-  const GLAY_Unit tall = b->goes_on ? room : glay_unit_max_of(most, b->rest);
-  *again = false;
-  for (size_t i = g->first_cell[y]; !b->second && i < g->first_cell[y + 1]; i++) {
-    *again = *again || (!cell_whole(props, step, l, i) && glay_unit_cmp(tall_of(l, i), tall) < 0);
+  b->tall = b->goes_on ? room : glay_unit_max_of(most, b->rest);
+  if (b->stage == STAGE_ROW) {
+    b->stage = STAGE_STRETCH;
+    l->cell = 0;
+    return true;
   }
-  b->tall = tall;
-  if (b->goes_on && avoid && appeal > GLAY_BREAK_APPEAL_AVOIDED) {
-    appeal = GLAY_BREAK_APPEAL_AVOIDED;
+  for (size_t k = 0; k < b->live_count; k++) {
+    avoid = avoid || avoids(props, step, boxes->cells[b->live[k]]);
   }
-  if (!*again) {
-    b->asking = false;
-    if (b->goes_on) {
-      stop_rows(l, appeal);
-    }
+  b->stage = STAGE_ROWS;
+  if (b->goes_on) {
+    stop_rows(l, avoid && appeal > GLAY_BREAK_APPEAL_AVOIDED ? GLAY_BREAK_APPEAL_AVOIDED : appeal);
   }
-  return GLAY_OK;
-}
-
-/* Give up the answers of row `y`, which is not here. */
-static void row_drop(GridLocal * l, uint32_t y) {
-  const GLAY_TableGrid * g = &l->columns.grid;
-  for (size_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
-    glay_layout_result_unref(l->held[i - l->cell_base]);
-    l->held[i - l->cell_base] = NULL;
-  }
-  l->brk.asking = false;
-}
-
-/* A cell of the row that breaks has answered. */
-static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
-  const GLAY_LayoutResult * res = glay_step_child_layout(step);
-  const size_t i = l->cell - l->cell_base;
-  if (!res) {
-    return fail(error, GLAY_ERR_INTERNAL, "A cell answered with no layout");
-  }
-  absorb(l, glay_layout_result_deps(res));
-  glay_layout_result_unref(l->held[i]);
-  l->held[i] = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
-  l->cell++;
-  return GLAY_OK;
+  return false;
 }
 
 /* In a table without rows, what is left of its height. (After its last row a table has only its end edges left.) */
@@ -1888,163 +2325,413 @@ static GLAY_Unit rowless(GridLocal * l) {
   return l->columns.grid.rows ? glay_unit_zero() : glay_unit_max_of(glay_unit_sub(all, done, &l->clamped), glay_unit_zero());
 }
 
-/* Whether a break may be forced in a cell of the row. */
-static bool row_forces(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, uint32_t y) {
-  return l->forces && glay__break_forces(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE,
-      l->columns.boxes.rows[y]);
+/* How far down the content of `cell`, laid out whole to `res`, reaches from its start, where it overflows it. */
+static GLAY_Unit reach_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, const GLAY_LayoutResult * res, size_t cell) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  if (glay_fragment_scroll(f) || cell_whole(props, step, l, cell)) {
+    return glay_unit_zero();
+  }
+  const GLAY_LogicalRect o = glay_fragment_overflow(f);
+  return glay_unit_add(o.offset.block_offset, o.size.block_size, &l->clamped);
 }
 
-/* How far down the content of the row's cells reaches from the row's start, where it overflows them. */
-static GLAY_Unit reach_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_LayoutResult * const * held, uint32_t y) {
-  const GLAY_TableGrid * g = &l->columns.grid;
-  GLAY_Unit most = glay_unit_zero();
-  for (size_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
-    const GLAY_Fragment * f = glay_layout_result_fragment(held[i]);
-    if (!glay_fragment_scroll(f) && !cell_whole(props, step, l, i)) {
-      const GLAY_LogicalRect o = glay_fragment_overflow(f);
-      most = glay_unit_max_of(most, glay_unit_add(o.offset.block_offset, o.size.block_size, &l->clamped));
+/* Whether a cell that ends in the row being placed is as in the whole table: it began here, its rows are as tall as there, and
+   neither a forced break in it nor its overflow is to break. */
+static bool cell_same(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell) {
+  const uint32_t y = l->columns.grid.areas[cell].row;
+  return y >= l->brk.first && !cell_from(l, cell) && (l->columns.grid.areas[cell].rows == 1 || y >= l->brk.grown) &&
+      glay_unit_cmp(glay_unit_add(cell_top(l, cell), reach_of(props, step, l, l->record->whole.held[cell], cell), &l->clamped), limit(l, y)) <= 0 &&
+      !(l->forces && glay__break_forces(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE,
+          l->columns.boxes.cells[cell]));
+}
+
+/* Whether a cell that avoids breaks in it spans over the next row's start. */
+static bool spans_avoid(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l) {
+  for (size_t k = 0; k < l->brk.live_count; k++) {
+    if (avoids(props, step, l->columns.boxes.cells[l->brk.live[k]])) {
+      return true;
     }
   }
-  return most;
+  return false;
+}
+
+/* List the cells that end in row `y`, and take them off those that span on; the row's own that span join these. */
+static GLAY_Result row_cells(GridLocal * l, uint32_t y, GLAY_Error * error) {
+  const GLAY_TableGrid * g = &l->columns.grid;
+  GridBreak * b = &l->brk;
+  const size_t own = g->first_cell[y + 1] - g->first_cell[y];
+  size_t kept = 0;
+  GLAY_Result r;
+  b->list_count = 0;
+  l->cell = 0;
+  if ((r = list_room(l, &b->list, &b->list_cap, b->live_count + own, error)) != GLAY_OK ||
+      (r = list_room(l, &b->live, &b->live_cap, b->live_count + own, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t k = 0; k < b->live_count; k++) {
+    if (end_of(l, b->live[k]) == y + 1) {
+      b->list[b->list_count++] = b->live[k];
+    }
+    else {
+      b->live[kept++] = b->live[k];
+    }
+  }
+  b->live_count = kept;
+  for (uint32_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
+    if (g->areas[i].rows > 1) {
+      b->live[b->live_count++] = i;
+    }
+    else {
+      b->list[b->list_count++] = i;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Row `y` is not here after all, nor any after it: a cell that begins in it can place nothing. */
+static GLAY_Result go_back(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, uint32_t y, GLAY_Error * error) {
+  const GLAY_TableGrid * g = &l->columns.grid;
+  GridBreak * b = &l->brk;
+  b->stage = STAGE_ROWS;
+  b->stopped = b->goes_on = b->passed = false;
+  b->best = b->took = GLAY_BREAK_APPEAL_LAST_RESORT;
+  memset(&b->wish, 0, sizeof b->wish);
+  for (size_t i = g->first_cell[y] - l->cell_base; i < b->held_count; i++) {
+    glay_layout_result_unref(l->held[i]);
+    l->held[i] = NULL;
+  }
+  b->end = y <= b->least ? b->first : y;
+  b->live_count = 0;
+  if (!preceded(l, y)) {
+    return fail(error, GLAY_ERR_INTERNAL, "A cell did not begin in an empty fragmentainer");
+  }
+  if (y <= b->least) {
+    b->push = true;
+    return GLAY_OK;
+  }
+  const size_t before = g->first_cell[y] - l->cell_base;
+  const GLAY_Result r = list_room(l, &b->live, &b->live_cap, b->open_count + before, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  for (size_t k = 0; k < b->open_count + before; k++) {
+    const size_t cell = k < b->open_count ? b->open[k] : l->cell_base + k - b->open_count;
+    if (end_of(l, cell) > y) {
+      hold(l, cell, NULL);
+      b->live[b->live_count++] = (uint32_t)cell;
+    }
+  }
+  /* The best break passed is one before it. */
+  uint32_t spanned = 0;
+  size_t k = 0;
+  for (uint32_t x = b->first + 1; x <= y; x++) {
+    for (; k < b->open_count + (g->first_cell[x] - l->cell_base); k++) {
+      const size_t cell = k < b->open_count ? b->open[k] : l->cell_base + k - b->open_count;
+      if (end_of(l, cell) > spanned && g->areas[cell].rows > 1 && avoids(props, step, l->columns.boxes.cells[cell])) {
+        spanned = end_of(l, cell);
+      }
+    }
+    const GLAY_BreakAppeal appeal = appeal_before(props, step, l, x, spanned > x);
+    if (x == y) {
+      stop_rows(l, appeal);
+    }
+    else if (x > b->least && (!b->passed || appeal >= b->best)) {
+      b->passed = true;
+      b->best = appeal;
+      b->best_row = x;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Decide on the next row: it stops the fragment, or it is placed as in the whole table, or its cells are to be asked. */
+static GLAY_Result next_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+  const GLAY_BreakPoint * stop = glay_step_space(step)->stop_at;
+  const GLAY_TableGrid * g = &l->columns.grid;
+  GridBreak * b = &l->brk;
+  const uint32_t y = b->end;
+  const GLAY_TableTrack * t = &l->record->whole.tracks[y];
+  const bool begun = row_begun(l, y);
+  const GLAY_BreakAppeal before = y > b->least ? appeal_before(props, step, l, y, spans_avoid(props, step, l)) : GLAY_BREAK_APPEAL_LAST_RESORT;
+  GLAY_BreakWish wish = l->forces && y > b->first ? wish_before(props, step, l, y) : (GLAY_BreakWish){0, 0, 0};
+  const GLAY_Unit left = limit(l, y);
+  GLAY_Result r;
+  b->rest = rest_of(l, y, begun);
+  b->top = begun ? b->body : glay_unit_sub(t->start, b->lift, &l->clamped);
+  if (wish.force && glay__break_wish_here(&glay_step_space(step)->fragmentainer, &wish)) {
+    b->wish = wish;
+    stop_rows(l, GLAY_BREAK_APPEAL_PERFECT);
+    return GLAY_OK;
+  }
+  if (stop && y > b->least && glay_break_point_place(stop) == GLAY_BREAK_BEFORE_ROW && glay_break_point_index(stop) == y) {
+    stop_rows(l, before);
+    return GLAY_OK;
+  }
+  const GLAY_Unit end = glay_unit_add(b->top, b->rest, &l->clamped);
+  const GLAY_Unit needed = y + 1 == g->rows ? glay_unit_add(end, end_edges(l), &l->clamped) : end;
+  const bool fits = glay_unit_cmp(end, left) <= 0;
+  if (preceded(l, y) && (glay_unit_cmp(b->top, left) >= 0 || (fits && glay_unit_cmp(needed, left) > 0))) {
+    /* No room for any of it, or none for the table's end edges, before which no break is. */
+    if (y <= b->least) {
+      b->push = true;
+      b->end = b->first;
+      return GLAY_OK;
+    }
+    b->has_shortage = true;
+    b->shortage = glay_unit_sub(needed, left, &l->clamped);
+    stop_rows(l, before);
+    return GLAY_OK;
+  }
+  if (y > b->least && (!b->passed || before >= b->best)) {
+    b->passed = true;
+    b->best = before;
+    b->best_row = y;
+  }
+  if (!t->collapsed && glay_unit_cmp(b->top, left) >= 0 && glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
+    stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* the table's start edges fill the fragmentainer */
+    return GLAY_OK;
+  }
+  if ((r = reserve(l, y, error)) != GLAY_OK || (r = row_cells(l, y, error)) != GLAY_OK) {
+    return r;
+  }
+  bool same = !begun && (fits || t->collapsed);
+  for (size_t k = 0; same && k < b->list_count; k++) {
+    same = cell_same(props, step, l, b->list[k]) || (t->collapsed && !cell_from(l, b->list[k]) && g->areas[b->list[k]].row == y);
+  }
+  b->tall = same ? b->rest : glay_unit_min_of(b->rest, glay_unit_max_of(glay_unit_sub(left, b->top, &l->clamped), glay_unit_zero()));
+  if (!same) {
+    b->stage = STAGE_ROW;
+    return GLAY_OK;
+  }
+  for (size_t k = 0; k < b->list_count; k++) {
+    hold(l, b->list[k], l->record->whole.held[b->list[k]]);
+  }
+  if (avoids(props, step, l->columns.boxes.rows[y])) {
+    b->tallest = glay_unit_max_of(b->tallest, b->rest);
+  }
+  return GLAY_OK;
+}
+
+/* The row being placed is here, `tall` high. */
+static void row_here(GridLocal * l) {
+  GridBreak * b = &l->brk;
+  const uint32_t y = b->end;
+  const GLAY_TableTrack * was = &l->record->whole.tracks[y];
+  GLAY_TableTrack * t = &l->tracks[y - l->row_base];
+  *t = *was;
+  t->start = b->top;
+  t->size = b->tall;
+  if (glay_unit_cmp(b->tall, was->size) != 0) {
+    b->grown = y + 1;
+  }
+  b->lift = glay_unit_sub(glay_unit_add(was->start, was->size, &l->clamped), glay_unit_add(b->top, b->tall, &l->clamped), &l->clamped);
+  b->end = y + 1;
+}
+
+/* Which cells go on after the rows of this fragment, for the token. */
+static GLAY_Result find_out(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+  const GLAY_TableGrid * g = &l->columns.grid;
+  GridBreak * b = &l->brk;
+  /* (What is repeated is not among them.) */
+  const uint32_t next = b->goes_on ? b->end - 1 : b->end; /* the row the next fragment begins with */
+  const size_t own = g->rows && next > b->first ? g->first_cell[next] - l->cell_base : 0;
+  for (int fill = 0; fill < 2; fill++) {
+    size_t n = 0;
+    for (size_t k = 0; k < b->open_count + own; k++) {
+      const size_t cell = k < b->open_count ? b->open[k] : l->cell_base + k - b->open_count;
+      const GLAY_LayoutResult * res = held(l, cell);
+      if (res && (glay_fragment_break_token(glay_layout_result_fragment(res)) || (end_of(l, cell) > next && (slices(step) || !cell_whole(props, step, l, cell))))) {
+        if (fill) {
+          b->out[n] = (uint32_t)cell;
+        }
+        n++;
+      }
+    }
+    if (!n) {
+      return GLAY_OK;
+    }
+    if (!fill && !(b->out = (uint32_t *)take(l->allocator, n, sizeof *b->out))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory for the cells of a table that breaks");
+    }
+    b->out_count = fill ? n : 0;
+  }
+  return GLAY_OK;
+}
+
+/* Of rows `from` to `to` of the whole table, how tall they are together. */
+static GLAY_Unit height_of(const GridLocal * l, uint32_t from, uint32_t to) {
+  const GLAY_TableTrack * t = (l->record ? l->record->whole.tracks : l->tracks);
+  return from < to ? glay_unit_sub(glay_unit_add(t[to - 1].start, t[to - 1].size, NULL), t[from].start, NULL) : glay_unit_zero();
+}
+
+/* Whether the first or the last group of the table is a header or a footer that may be repeated: css-tables-3, "Repeating headers across
+   pages", but for its size. */
+static bool may_repeat(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, bool head) {
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  if (!b->group_count) {
+    return false;
+  }
+  const size_t g = head ? 0 : b->group_count - 1;
+  return b->groups[g] && l->groups[g].rows && avoids(props, step, b->groups[g]) &&
+      glay__box_table(b->groups[g])->part == (head ? GLAY_TABLE_BOX_HEADER_GROUP : GLAY_TABLE_BOX_FOOTER_GROUP);
+}
+
+/* In the collapsed model the table's halves of its first and last borders are repeated with the header and the footer (Chromium). */
+static GLAY_Unit edge_again(const GridLocal * l, bool head) {
+  const GLAY_Edges * e = &l->record->whole.border;
+  return !l->columns.collapsed ? glay_unit_zero() : head ? e->block_start : e->block_end;
+}
+
+/* Whether a cell that no break divides goes on here from an earlier page. */
+static bool slice_here(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l) {
+  const GridBreak * b = &l->brk;
+  const uint32_t * f = l->columns.grid.first_cell;
+  if (!slices(step) || !b->from) {
+    return false;
+  }
+  const size_t own = b->was.begun ? f[b->first + 1] - f[b->first] : 0;
+  for (size_t k = 0; k < b->open_count + own; k++) {
+    const size_t cell = k < b->open_count ? b->open[k] : f[b->first] + k - b->open_count;
+    if (cell_whole(props, step, l, cell) && glay_unit_cmp(cell_sliced(l, cell), whole_tall(l, cell)) < 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Which of the two are repeated in fragmentainers of this size: those of at most a quarter of it, if rows have room between them. */
+static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
+  GridBreak * b = &l->brk;
+  const uint32_t rows = l->columns.grid.rows;
+  const GLAY_Unit all = glay_step_space(step)->fragmentainer.block_size;
+  b->head = 0;
+  b->foot = rows;
+  b->above = b->below = glay_unit_zero();
+  if (!slice_here(props, step, l) && may_repeat(props, step, l, true)) {
+    const GLAY_Unit tall = height_of(l, 0, l->groups[0].rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, true), &l->clamped);
+    /* (Where a cell of it goes on itself, it is not over yet. And what is sliced has the whole page.) */
+    if ((int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) && glay_unit_cmp(takes, all) < 0 &&
+        !(b->from && (b->was.row < l->groups[0].rows || (b->open_count && b->open[0] < l->columns.grid.first_cell[l->groups[0].rows])))) {
+      b->head = l->groups[0].rows;
+      b->above = takes;
+    }
+  }
+  if (!slice_here(props, step, l) && may_repeat(props, step, l, false)) {
+    const uint32_t foot = l->group_first[l->columns.boxes.group_count - 1];
+    const GLAY_Unit tall = height_of(l, foot, rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, false), &l->clamped);
+    if (foot > b->head && foot > b->first && (int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) &&
+        glay_unit_cmp(glay_unit_add(b->above, takes, &l->clamped), all) < 0) {
+      b->foot = foot;
+      b->below = takes;
+    }
+  }
+}
+
+/* Say where the rows of the repeated header or footer are, the first of them at `start`. */
+static GLAY_Result repeat(GridLocal * l, bool head, GLAY_Unit start, GLAY_Error * error) {
+  GridBreak * b = &l->brk;
+  const uint32_t from = head ? 0 : b->foot, to = head ? b->head : l->columns.grid.rows;
+  const GLAY_TableTrack * was = l->record->whole.tracks;
+  if (!b->again && !(b->again = (GLAY_TableTrack *)take(l->allocator, (size_t)b->head + (l->columns.grid.rows - b->foot), sizeof *b->again))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory for a table's repeated rows");
+  }
+  for (uint32_t y = from; y < to; y++) {
+    GLAY_TableTrack * t = &b->again[head ? y : b->head + y - b->foot];
+    *t = was[y];
+    t->start = glay_unit_add(start, glay_unit_sub(was[y].start, was[from].start, &l->clamped), &l->clamped);
+  }
+  *(head ? &b->head_here : &b->foot_here) = true;
+  return GLAY_OK;
+}
+
+/* Put the repeated footer after the rows that are here, where others are left: right after them, and in the fragmentainer (Chromium). A break
+   right before the footer leaves it to the next one, and it does not go on alone. */
+static GLAY_Result put_foot(GridLocal * l, GLAY_Error * error) {
+  GridBreak * b = &l->brk;
+  if (b->push || !b->stopped || b->foot == l->columns.grid.rows || b->end == b->first || b->end < b->head || b->end > b->foot ||
+      (b->end == b->foot && !b->goes_on)) {
+    return GLAY_OK;
+  }
+  const GLAY_TableTrack * last = track(l, b->end - 1);
+  const GLAY_Unit after = glay_unit_add(glay_unit_add(last->start, last->size, &l->clamped), b->goes_on ? glay_unit_zero() : row_spacing(l), &l->clamped);
+  return repeat(l, false, glay_unit_min_of(after,
+      glay_unit_sub(glay_unit_sub(b->left, height_of(l, b->foot, l->columns.grid.rows), &l->clamped), edge_again(l, false), &l->clamped)), error);
 }
 
 /* Place the rows that are in this fragment, from where `l` is. `*asked`: a cell is being laid out. */
 static GLAY_Result break_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, bool * asked, GLAY_Error * error) {
-  const GLAY_BreakPoint * stop = glay_step_space(step)->stop_at;
-  const GridLocal * w = &l->record->whole;
-  const GLAY_TableGrid * g = &l->columns.grid;
+  const uint32_t rows = l->columns.grid.rows;
   GridBreak * b = &l->brk;
-  const GLAY_Unit tail = end_edges(l);
-  GLAY_Result r;
-  if (b->first == g->rows && glay_unit_cmp(b->left, glay_unit_zero()) <= 0 && preceded(l)) {
+  const GLAY_Unit tail = end_edges(l), zero = glay_unit_zero();
+  uint32_t back;
+  GLAY_Result r = GLAY_OK;
+  if (b->first == rows && glay_unit_cmp(b->left, zero) <= 0 && preceded(l, rows)) {
     b->push = true;
   }
-  else if (b->first == g->rows && glay_unit_cmp(rowless(l), glay_unit_zero()) > 0 && glay_unit_cmp(b->left, glay_unit_zero()) > 0 &&
+  else if (b->first == rows && !b->ended && glay_unit_cmp(rowless(l), zero) > 0 && glay_unit_cmp(b->left, zero) > 0 &&
       glay_unit_cmp(glay_unit_add(rowless(l), tail, &l->clamped), b->left) > 0) {
     stop_rows(l, GLAY_BREAK_APPEAL_PERFECT);
   }
-  while (!b->stopped && !b->push && b->end < g->rows) {
-    const uint32_t y = b->end;
-    const GLAY_TableTrack * t = &w->tracks[y];
-    if (!b->asking) {
-      const bool begun = row_begun(l, y);
-      const bool told = stop && glay_break_point_place(stop) == GLAY_BREAK_BEFORE_ROW && glay_break_point_index(stop) == y;
-      const GLAY_BreakAppeal before = y > b->first ? appeal_before(props, step, l, y) : GLAY_BREAK_APPEAL_LAST_RESORT;
-      b->rest = rest_of(l, y, begun);
-      b->top = begun ? glay_unit_zero() : glay_unit_sub(t->start, b->lift, &l->clamped);
-      GLAY_BreakWish wish = l->forces && y > b->first ? wish_before(props, step, l, y) : (GLAY_BreakWish){0, 0, 0};
-      if (wish.force && glay__break_wish_here(&glay_step_space(step)->fragmentainer, &wish)) {
-        b->wish = wish;
-        stop_rows(l, GLAY_BREAK_APPEAL_PERFECT);
-        break;
+  for (;;) {
+    if (b->stage != STAGE_ROWS) {
+      if (ask_listed(props, step, l)) {
+        *asked = true;
+        return GLAY_OK;
       }
-      if (told && y > b->first) {
-        stop_rows(l, before);
-        break;
-      }
-      const GLAY_Unit end = glay_unit_add(b->top, b->rest, &l->clamped);
-      const GLAY_Unit needed = y + 1 == g->rows ? glay_unit_add(end, tail, &l->clamped) : end;
-      const bool fits = glay_unit_cmp(end, b->left) <= 0;
-      if (y > b->first && (glay_unit_cmp(b->top, b->left) >= 0 || (fits && glay_unit_cmp(needed, b->left) > 0))) {
-        /* No room for any of it, or none for the table's end edges, before which no break is. */
-        b->has_shortage = true;
-        b->shortage = glay_unit_sub(needed, b->left, &l->clamped);
-        stop_rows(l, before);
-        break;
-      }
-      if (y == b->first && preceded(l) && (glay_unit_cmp(b->top, b->left) >= 0 || (fits && glay_unit_cmp(needed, b->left) > 0))) {
-        b->push = true;
-        break;
-      }
-      if (y > b->first && (!b->passed || before >= b->best)) {
-        b->passed = true;
-        b->best = before;
-        b->best_row = y;
-      }
-      if ((r = reserve(l, y, error)) != GLAY_OK) {
-        return r;
-      }
-      if (!begun && (t->collapsed || (fits && !row_forces(props, step, l, y) && glay_unit_cmp(glay_unit_add(b->top, reach_of(props, step, l, w->held, y), &l->clamped), b->left) <= 0))) {
-        b->tallest = glay_unit_max_of(b->tallest, avoids(props, step, l->columns.boxes.rows[y]) ? b->rest : glay_unit_zero());
-        row_here(l, y, b->top, b->rest, true);
+      if (b->stage == STAGE_OVER) {
+        b->stage = STAGE_ROWS;
         continue;
       }
-      if (glay_unit_cmp(b->top, b->left) >= 0 && glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
-        stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* the table's start edges fill the fragmentainer */
-        break;
-      }
-      for (size_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
-        l->held[i - l->cell_base] = NULL;
-      }
-      b->asking = true;
-      b->second = false;
-      b->tall = glay_unit_min_of(b->rest, glay_unit_max_of(glay_unit_sub(b->left, b->top, &l->clamped), glay_unit_zero()));
-      l->cell = g->first_cell[y];
-    }
-    while (l->cell < g->first_cell[y + 1]) {
-      const size_t i = l->cell - l->cell_base;
-      if (cell_whole(props, step, l, l->cell)) {
-        /* It is all in the row's first fragment, and overflows that; there is none of it in the others. */
-        if (!b->second && !row_begun(l, y)) {
-          l->held[i] = glay_layout_result_ref(w->held[l->cell]);
-          b->tallest = glay_unit_max_of(b->tallest, tall_of(l, l->cell));
-        }
-      }
-      else if (!b->second || glay_unit_cmp(tall_of(l, l->cell), b->tall) < 0) {
-        break;
-      }
-      l->cell++;
-    }
-    if (l->cell < g->first_cell[y + 1]) {
-      *asked = true;
-      return ask_broken(step, l, error);
-    }
-    bool moves = false, again = false;
-    for (size_t i = g->first_cell[y]; i < g->first_cell[y + 1]; i++) {
-      if (cell_whole(props, step, l, i)) {
-        if (!b->second && !row_begun(l, y) && glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE && !preceded(l) &&
-            (r = refuse(l, l->columns.boxes.cells[i], "a cell that stays whole and is taller than its page", "7.B7", error)) != GLAY_OK) {
+      if (b->stage != STAGE_STRETCH) {
+        moved_row(props, step, l, &back);
+        if (back != UINT32_MAX && (r = go_back(props, step, l, back, error)) != GLAY_OK) {
           return r;
         }
-        moves = moves || (!row_begun(l, y) && preceded(l)); /* (it is as tall as the row, which has no room) */
+        if (back != UINT32_MAX) {
+          continue;
+        }
+      }
+      if (b->stage == STAGE_SPANS) {
+        break;
+      }
+      if (row_answered(props, step, l, b->end)) {
         continue;
       }
-      const GLAY_BreakToken * token = glay_fragment_break_token(glay_layout_result_fragment(held(l, i)));
-      moves = moves || (token && glay_break_token_before(token));
+      row_here(l);
     }
-    if (moves) {
-      /* Nothing of one of its cells has room: the row begins in the next fragmentainer. */
-      row_drop(l, y);
-      if (y > b->first) {
-        stop_rows(l, appeal_before(props, step, l, y));
+    if (!b->stopped && !b->push && b->end < rows) {
+      if ((r = next_row(props, step, l, error)) != GLAY_OK) {
+        return r;
       }
-      else if (preceded(l)) {
-        b->push = true;
+      if (b->stage == STAGE_ROWS && !b->stopped && !b->push) {
+        row_here(l);
       }
-      else {
-        return fail(error, GLAY_ERR_INTERNAL, "A cell did not begin in an empty fragmentainer");
-      }
-      break;
-    }
-    if ((r = row_answered(props, step, l, y, &again, error)) != GLAY_OK) {
-      return r;
-    }
-    if (again) {
-      b->second = true;
-      l->cell = g->first_cell[y];
       continue;
     }
-    row_here(l, y, b->top, b->tall, false);
-    b->lift = glay_unit_sub(glay_unit_add(t->start, t->size, &l->clamped), glay_unit_add(b->top, b->tall, &l->clamped), &l->clamped);
-  }
-  if (!b->stopped && !b->push && b->end > b->first) {
-    const GLAY_TableTrack * last = track(l, b->end - 1);
-    if (glay_unit_cmp(tail, glay_unit_zero()) > 0 &&
-        glay_unit_cmp(glay_unit_add(glay_unit_add(last->start, last->size, &l->clamped), tail, &l->clamped), b->left) > 0) {
-      stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* all its rows are here, and its end edges go on alone */
+    if (!b->stopped && !b->push && b->end > b->first) {
+      const GLAY_TableTrack * last = track(l, rows - 1);
+      if (glay_unit_cmp(tail, zero) > 0 &&
+          glay_unit_cmp(glay_unit_add(glay_unit_add(last->start, last->size, &l->clamped), tail, &l->clamped), b->left) > 0) {
+        stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* all its rows are here, and its end edges go on alone */
+      }
     }
+    if (b->push || !b->live_count || b->end == b->first) {
+      break;
+    }
+    /* The cells that span on past the rows that are here. */
+    if ((r = list_room(l, &b->list, &b->list_cap, b->live_count, error)) != GLAY_OK) {
+      return r;
+    }
+    memcpy(b->list, b->live, b->live_count * sizeof *b->list);
+    b->list_count = b->live_count;
+    b->stage = STAGE_SPANS;
+    l->cell = 0;
   }
-  return GLAY_OK;
+  b->stage = STAGE_ROWS;
+  if (b->push || (r = find_out(props, step, l, error)) != GLAY_OK) {
+    return r;
+  }
+  return put_foot(l, error);
 }
 
 /* The whole table is known, or was when the first of its fragments was laid out: whether it breaks here, and where it goes on. */
@@ -2064,18 +2751,27 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
   if (!from) {
     const GLAY_Unit all = glay_unit_add(glay_unit_add(l->start, l->block, &l->clamped),
         glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
-    const Unbuilt why = unbuilt(props, step, l);
     b->reach = all;
-    for (uint32_t y = 0; y < l->columns.grid.rows; y++) {
-      if (!l->tracks[y].collapsed) {
-        b->reach = glay_unit_max_of(b->reach, glay_unit_add(l->tracks[y].start, reach_of(props, step, l, l->held, y), &l->clamped));
+    for (size_t i = 0; i < l->columns.grid.cells; i++) {
+      const GLAY_TableTrack * t = &l->tracks[l->columns.grid.areas[i].row];
+      if (!t->collapsed) {
+        b->reach = glay_unit_max_of(b->reach, glay_unit_add(t->start, reach_of(props, step, l, l->held[i], i), &l->clamped));
       }
     }
     l->forces = glay__break_forces(props, &l->columns.flow, space->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE, glay_step_box(step));
     if (!l->forces && glay_unit_cmp(b->reach, b->left) <= 0 && !space->stop_at) {
-      for (uint32_t y = l->columns.grid.rows; !why.feature && y-- > 1 && b->best != GLAY_BREAK_APPEAL_PERFECT;) {
-        const GLAY_BreakAppeal appeal = appeal_before(props, step, l, y);
-        if (!b->passed || appeal > b->best) {
+      const uint32_t least = may_repeat(props, step, l, true) ? l->groups[0].rows : 0; /* (whatever its size) */
+      uint32_t spanned = 0; /* the row after the last that a cell which avoids breaks spans */
+      size_t i = 0;
+      for (uint32_t y = 1; y < l->columns.grid.rows; y++) {
+        for (; i < l->columns.grid.first_cell[y]; i++) {
+          const GLAY_TableArea * at = &l->columns.grid.areas[i];
+          if (at->rows > 1 && at->row + at->rows > spanned && avoids(props, step, l->columns.boxes.cells[i])) {
+            spanned = at->row + at->rows;
+          }
+        }
+        const GLAY_BreakAppeal appeal = appeal_before(props, step, l, y, spanned > y);
+        if (y > least && (!b->passed || appeal >= b->best)) {
           b->passed = true;
           b->best = appeal;
           b->best_row = y;
@@ -2083,29 +2779,53 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
       }
       return GLAY_OK;
     }
-    if (why.feature) {
-      return refuse(l, glay_step_box(step), why.feature, why.step, error);
-    }
   }
   else {
-    const TableBreakData * was = (const TableBreakData *)glay_break_token_data(from, &size);
-    if (size != sizeof b->was || was->row > l->columns.grid.rows) {
+    const char * data = (const char *)glay_break_token_data(from, &size);
+    if (!data || size < sizeof b->was) {
       return fail(error, GLAY_ERR_INTERNAL, "A table was resumed from another box's break token");
     }
-    b->was = *was;
+    memcpy(&b->was, data, sizeof b->was);
+    if (b->was.row > l->columns.grid.rows || size != sizeof b->was + b->was.open * sizeof(TableOpenCell) ||
+        glay_break_token_child_count(from) < b->was.open) {
+      return fail(error, GLAY_ERR_INTERNAL, "A table was resumed from another box's break token");
+    }
+    b->ended = glay_break_token_ended(from);
   }
-  if (!l->record && (r = record_make(l, error)) != GLAY_OK) {
+  if (!l->record && (r = record_make(l, from, error)) != GLAY_OK) {
     return r;
   }
   b->on = true;
+  if ((r = open_take(l, error)) != GLAY_OK) {
+    return r;
+  }
   b->first = b->end = l->row_base = l->row_at = b->was.row;
   const bool rows = b->first < l->columns.grid.rows;
   l->cell_base = l->columns.grid.rows ? l->columns.grid.first_cell[b->first] : 0;
-  l->group_at = rows ? l->columns.boxes.group_of_row[b->first] : from ? l->columns.boxes.group_count : 0;
+  l->group_at = b->open_count ? l->columns.boxes.group_of_row[l->columns.grid.areas[b->open[0]].row]
+      : rows ? l->columns.boxes.group_of_row[b->first] : from ? l->columns.boxes.group_count : 0;
+  while (from && !b->ended && !b->was.begun && l->group_at && !l->groups[l->group_at - 1].rows && l->group_first[l->group_at - 1] == b->first) {
+    l->group_at--; /* one without rows, right after the break */
+  }
+  find_repeated(props, step, l);
+  b->least = from ? b->first : b->head;
+  b->body = l->start;
   if (from) {
     /* Neither the edges before the rows nor the spacing before the first of these are here again. */
-    b->lift = rows ? l->record->whole.tracks[b->first].start : glay_unit_zero();
-    l->start = l->border.block_start = l->padding.block_start = glay_unit_zero();
+    l->start = l->border.block_start = l->padding.block_start = b->body = glay_unit_zero();
+    if (rows && !b->ended && b->head) {
+      l->start = l->border.block_start = edge_again(l, true);
+      if ((r = repeat(l, true, l->start, error)) != GLAY_OK) {
+        return r;
+      }
+      b->body = b->above;
+      b->next_group = l->group_at;
+      l->group_at = 0;
+    }
+    b->lift = rows ? glay_unit_sub(l->record->whole.tracks[b->first].start, b->body, &l->clamped) : glay_unit_zero();
+  }
+  if (b->ended) {
+    l->border.block_end = l->padding.block_end = glay_unit_zero();
   }
   return GLAY_OK;
 }
@@ -2114,11 +2834,16 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
 static void break_size(GridLocal * l) {
   GridBreak * b = &l->brk;
   const GLAY_TableTrack * last = b->end > b->first ? track(l, b->end - 1) : NULL;
-  const GLAY_Unit reached = last ? glay_unit_add(last->start, last->size, &l->clamped) : l->start;
+  const GLAY_Unit reached = last ? glay_unit_add(last->start, last->size, &l->clamped) : b->body;
   if (b->stopped) {
     /* "its content box extends to fill any remaining fragmentainer extent" (css-break-4, 5.3) */
-    l->border.block_end = l->padding.block_end = glay_unit_zero();
-    l->block = glay_unit_sub(glay_unit_max_of(b->left, reached), l->start, &l->clamped);
+    l->border.block_end = b->foot_here ? edge_again(l, false) : glay_unit_zero();
+    l->padding.block_end = glay_unit_zero();
+    l->block = glay_unit_sub(glay_unit_sub(glay_unit_max_of(b->left, reached), l->start, &l->clamped), l->border.block_end, &l->clamped);
+    return;
+  }
+  if (b->ended) {
+    l->block = glay_unit_zero();
     return;
   }
   const GLAY_Unit after = last ? glay_unit_add(reached, end_edges(l), &l->clamped) : glay_unit_zero();
@@ -2127,33 +2852,26 @@ static void break_size(GridLocal * l) {
   l->block = glay_unit_sub(end, l->start, &l->clamped);
 }
 
-/* The tokens of the cells of the row that goes on, one for each. */
-static GLAY_Result cell_tokens(GridLocal * l, uint32_t y, GLAY_BreakToken ** out, GLAY_Error * error) {
-  const GLAY_TableGrid * g = &l->columns.grid;
-  const GridBreak * b = &l->brk;
-  const size_t first = g->first_cell[y], n = g->first_cell[y + 1] - first;
-  GLAY_Result r = GLAY_OK;
-  for (size_t i = 0; r == GLAY_OK && i < n; i++) {
-    const GLAY_LayoutResult * res = held(l, first + i);
-    const GLAY_BreakToken * t = res ? glay_fragment_break_token(glay_layout_result_fragment(res)) : NULL;
-    if (t) {
-      out[i] = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(t));
-      continue;
-    }
-    /* Its content is all laid out, and only what its row has left of its height is still to come. */
-    const GLAY_BreakToken * was = row_begun(l, y) ? glay_break_token_child(b->from, i) : NULL;
-    BlockBreakData data;
-    GLAY_BreakTokenInit init;
-    memset(&data, 0, sizeof data);
-    memset(&init, 0, sizeof init);
-    init.box = l->columns.boxes.cells[first + i];
-    init.consumed_block_size = glay_unit_add(was ? glay_break_token_consumed_block_size(was) : glay_unit_zero(), b->tall, &l->clamped);
-    init.data = &data;
-    init.data_size = sizeof data;
-    init.finished = true;
-    r = glay_break_token_create(l->allocator, &init, &out[i], error);
+/* The token of a cell that goes on. Where its content is all laid out, that is what its rows have left of their height. */
+static GLAY_Result cell_token(GridLocal * l, size_t cell, GLAY_BreakToken ** out, GLAY_Error * error) {
+  const GLAY_LayoutResult * res = held(l, cell);
+  const GLAY_BreakToken * t = res ? glay_fragment_break_token(glay_layout_result_fragment(res)) : NULL, * was = cell_from(l, cell);
+  BlockBreakData data;
+  GLAY_BreakTokenInit init;
+  if (t) {
+    *out = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(t));
+    return GLAY_OK;
   }
-  return r;
+  memset(&data, 0, sizeof data);
+  memset(&init, 0, sizeof init);
+  init.box = l->columns.boxes.cells[cell];
+  /* (Of one that is placed whole, what its rows had room for.) */
+  init.consumed_block_size = glay_unit_add(was ? glay_break_token_consumed_block_size(was) : glay_unit_zero(),
+      !res ? glay_unit_zero() : res == l->record->whole.held[cell] ? cell_rect(l, cell).size.block_size : tall_of(l, cell), &l->clamped);
+  init.data = &data;
+  init.data_size = sizeof data;
+  init.finished = true;
+  return glay_break_token_create(l->allocator, &init, out, error);
 }
 
 /* Say of the grid's fragment which of them it is, and where the table goes on. */
@@ -2165,10 +2883,11 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
   GLAY_BreakToken * t = NULL;
   GLAY_BreakTokenInit init;
   TableBreakData data;
+  char * bytes = NULL;
   size_t n = 0;
   GLAY_Result r = GLAY_OK;
   if (!b->on || (b->from && (r = glay_fragment_builder_set_part(l->whole.builder, GLAY_FRAGMENT_CONTINUED, before, error)) != GLAY_OK) ||
-      !(b->stopped || b->push)) {
+      !(b->stopped || b->push || b->out_count)) {
     return r;
   }
   memset(&init, 0, sizeof init);
@@ -2178,6 +2897,7 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
   init.cause = b->wish.force ? GLAY_BREAK_CAUSE_FORCED : GLAY_BREAK_CAUSE_ROOM;
   init.wish = b->wish;
   if (!b->push) {
+    init.ended = !b->stopped; /* only what overflows its cells is left */
     data.row = b->end;
     if (b->goes_on) {
       const GLAY_Unit all = l->record->whole.tracks[--data.row].size;
@@ -2186,29 +2906,50 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
       data.of = glay_unit_to_raw(all);
       data.done = glay_unit_to_raw(glay_unit_sub(all, left, &l->clamped));
       n = l->columns.grid.first_cell[data.row + 1] - l->columns.grid.first_cell[data.row];
-      if (!(cells = (GLAY_BreakToken **)take(a, n, sizeof(GLAY_BreakToken *)))) {
-        return fail(error, GLAY_ERR_OOM, "Out of memory for the break tokens of a table's row");
-      }
-      r = cell_tokens(l, data.row, cells, error);
     }
-    init.data = &data;
-    init.data_size = sizeof data;
+    data.open = (uint32_t)b->out_count;
+    data.foot = b->was.foot || b->foot_here;
+    n += b->out_count;
+    init.data_size = sizeof data + b->out_count * sizeof(TableOpenCell);
+    cells = n ? (GLAY_BreakToken **)take(a, n, sizeof(GLAY_BreakToken *)) : NULL;
+    bytes = (char *)a->calloc_fn(a->ctx, 1, init.data_size);
+    if (!bytes || (n && !cells)) {
+      r = fail(error, GLAY_ERR_OOM, "Out of memory for a table's break token");
+    }
+    for (size_t i = 0; r == GLAY_OK && i < n; i++) {
+      const size_t cell = i < b->out_count ? b->out[i] : l->columns.grid.first_cell[data.row] + i - b->out_count;
+      if (i < b->out_count) {
+        const uint32_t y = l->columns.grid.areas[cell].row;
+        TableOpenCell open = {(uint32_t)cell, 0};
+        open.done = y < b->first ? b->open_done[open_index(l, cell)]
+            : glay_unit_to_raw(glay_unit_add(row_begun(l, y) ? glay_unit_from_raw(b->was.done, NULL) : glay_unit_zero(), track(l, y)->size, &l->clamped));
+        memcpy(bytes + sizeof data + i * sizeof open, &open, sizeof open);
+      }
+      r = cell_token(l, cell, &cells[i], error);
+    }
+    if (r == GLAY_OK) {
+      memcpy(bytes, &data, sizeof data);
+    }
+    init.data = bytes;
     init.consumed_block_size = glay_unit_add(before, size, &l->clamped);
     init.children = cells;
     init.child_count = n;
-    init.record = l->record;
-    init.record_ref = record_ref;
-    init.record_unref = record_unref;
+    init.record = l->kept;
+    init.record_ref = kept_ref;
+    init.record_unref = kept_unref;
   }
   if (r == GLAY_OK && (r = glay_break_token_create(a, &init, &t, error)) == GLAY_OK) {
     glay_fragment_builder_set_break_token(l->whole.builder, t);
     glay_break_token_unref(t);
   }
-  for (size_t i = 0; i < n; i++) {
+  for (size_t i = 0; cells && i < n; i++) {
     glay_break_token_unref(cells[i]);
   }
-  if (cells) {
-    a->free_fn(a->ctx, cells);
+  void * const taken[] = {cells, bytes};
+  for (size_t i = 0; i < 2; i++) {
+    if (taken[i]) {
+      a->free_fn(a->ctx, taken[i]);
+    }
   }
   return r;
 }
@@ -2227,7 +2968,8 @@ static GLAY_Result break_answer(GLAY_ModeStep * step, GridLocal * l, GLAY_Layout
   out->has_shortage = b->has_shortage;
   out->shortage = b->shortage;
   out->tallest_unbreakable = b->tallest;
-  if (!b->push && b->passed && (!b->stopped || b->best > b->took)) {
+  /* (With a token, one offered is where to go back to. That of a table whose overflow alone goes on asks for nothing better.) */
+  if (!b->push && b->passed && (b->stopped ? b->best > b->took : !b->out_count)) {
     const GLAY_Result r = glay_break_point_create(l->allocator, glay_step_box(step), GLAY_BREAK_BEFORE_ROW, b->best_row, b->best, NULL, &b->better, error);
     if (r != GLAY_OK) {
       return r;
@@ -2278,8 +3020,12 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     /* A part that sticks stays in the grid's content box, whatever row or row group it is in (both browsers). */
     glay__fragment_builder_set_sticky_containing(grid->builder);
   }
-  if ((r = make_rows(data, step, l, waiting, error)) != GLAY_OK || *waiting ||
-      (r = glay__table_record(a, &l->columns, glay_step_box(step), l->tracks, &record, &l->clamped, error)) != GLAY_OK) {
+  if ((r = make_rows(data, step, l, waiting, error)) != GLAY_OK || *waiting) {
+    return r;
+  }
+  GLAY_TableBand bands[3];
+  const size_t band_count = bands_here(l, bands);
+  if ((r = glay__table_record(a, &l->columns, glay_step_box(step), bands, band_count, &record, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   glay__fragment_builder_set_table(grid->builder, record);
@@ -2288,7 +3034,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     return r;
   }
   if (last_row(l) > first_row(l)) {
-    const uint32_t top = first_row(l), low = last_row(l) - 1;
+    const uint32_t top = l->brk.head_here ? 0 : first_row(l), low = l->brk.foot_here ? l->columns.grid.rows - 1 : last_row(l) - 1;
     baselines.has_first = baselines.has_last = true;
     baselines.first = glay_unit_add(track(l, top)->start, row_baseline(l, top), &l->clamped);
     baselines.last = glay_unit_add(track(l, low)->start, row_baseline(l, low), &l->clamped);
@@ -2365,19 +3111,12 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     l->allocator = a;
     l->quirks = data->quirks;
     *local = l;
-    if (glay_step_op(step) == GLAY_OP_RESUME) {
-      const GridRecord * record = (const GridRecord *)glay_break_token_record(glay_step_break_token(step));
-      const GLAY_ConstraintSpace * space = glay_step_space(step);
-      const GLAY_Size * given = record && record->whole.orthogonal ? &space->fixed_block : &space->fixed_inline;
-      if (record && given->kind == GLAY_SIZE_DEFINITE &&
-          !glay_unit_cmp(glay_unit_max_of(glay_unit_sub(given->value, record->whole.edges, NULL), glay_unit_zero()), record->whole.content)) {
-        record_take(l, record);
-        if ((r = break_begin(props, step, l, error)) != GLAY_OK) {
-          return r;
-        }
-        l->pass = CELL_BROKEN;
-        break;
+    if (glay_step_op(step) == GLAY_OP_RESUME && record_take(step, l)) {
+      if ((r = break_begin(props, step, l, error)) != GLAY_OK) {
+        return r;
       }
+      l->pass = CELL_BROKEN;
+      break;
     }
     r = grid_begin(props, step, l, error);
     break;

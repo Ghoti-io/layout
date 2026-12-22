@@ -309,6 +309,7 @@ typedef struct Record {
    from a crossing before what goes across. Chromium's, seen where borders that are not opaque tie for a crossing and where they are
    too wide for their tracks. */
 typedef struct Turn {
+  size_t band;
   uint32_t row, column;
   bool across;
   size_t piece;
@@ -316,6 +317,9 @@ typedef struct Turn {
 
 static int by_turn(const void * a, const void * b) {
   const Turn * x = (const Turn *)a, * y = (const Turn *)b;
+  if (x->band != y->band) {
+    return x->band < y->band ? -1 : 1;
+  }
   if (x->row != y->row) {
     return x->row < y->row ? -1 : 1;
   }
@@ -325,19 +329,186 @@ static int by_turn(const void * a, const void * b) {
   return x->across != y->across ? (x->across ? 1 : -1) : x->piece < y->piece ? -1 : x->piece > y->piece;
 }
 
-GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns * c, const GLAY_Box * grid,
-    const GLAY_TableTrack * rows, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error) {
+/* Where a stretch of a line lies, before what a crossing adds or takes at its two ends. */
+typedef struct Stretch {
+  GLAY_Unit first, last;     /* where the lines are that it goes from and to, or the band's edge where one is not in the band */
+  bool from_here, to_here;   /* whether they are */
+} Stretch;
+
+/* What is made of a record so far. */
+typedef struct Making {
+  const GLAY_TableColumns * c;
+  const GLAY_Box * grid;
+  uint32_t * groups;
+  GLAY_TableBorderPiece * made;
+  Turn * turns;
+  size_t n, line;            /* how many pieces, and before those of the line it is at */
+  bool * clamped;
+} Making;
+
+/* The ends of a band. */
+static void band_ends(const GLAY_TableBand * b, GLAY_Unit * start, GLAY_Unit * end) {
+  *start = b->from < b->to ? b->rows[0].start : b->start;
+  *end = b->from < b->to ? line_at(b->rows, b->to - b->from, b->to - b->from) : b->start;
+}
+
+/* Where line `n` of the rows is in the band it is in. */
+static GLAY_Unit row_line(const GLAY_TableBand * b, uint32_t n) {
+  return b->from < b->to ? line_at(b->rows, b->to - b->from, n - b->from) : b->start;
+}
+
+/* Make the piece of edge `i` in a band, if it has one there. */
+static void make_piece(Making * m, const GLAY_TableBand * band, size_t at_band, size_t i) {
+  const GLAY_TableColumns * c = m->c;
   const GLAY_TableCollapsed * b = &c->borders;
+  const GLAY_TableEdge * e = &b->edges[i];
+  const bool on_row = i < b->row_edges;
+  bool * clamped = m->clamped;
+  Stretch s = {glay_unit_zero(), glay_unit_zero(), true, true};
+  GLAY_Unit start, end, at;
+  band_ends(band, &start, &end);
+  if (on_row) {
+    s.first = line_at(c->tracks, c->grid.columns, e->from);
+    s.last = line_at(c->tracks, c->grid.columns, e->to);
+    at = row_line(band, e->line);
+  }
+  else {
+    s.from_here = e->from >= band->from && (e->from > band->from || !band->begun);
+    s.to_here = e->to <= band->to && (e->to < band->to || !band->goes_on);
+    s.first = s.from_here ? row_line(band, e->from) : start;
+    s.last = s.to_here && e->to >= band->from ? row_line(band, e->to) : end;
+    at = line_at(c->tracks, c->grid.columns, e->line);
+  }
+  at = glay_unit_sub(at, glay__table_half_before(e->width), clamped);
+  GLAY_Unit from = s.from_here ? glay_unit_add(s.first, e->from_offset, clamped) : s.first;
+  GLAY_Unit to = s.to_here ? glay_unit_add(s.last, e->to_offset, clamped) : s.last;
+  GLAY_Unit width = e->width;
+  /* A crossing it paints is as long before its line as after it, also where the column between its lines has no width since
+     it is merged into the one before: a corner would be left open otherwise, and Chromium does so there alone. */
+  if (on_row && !glay_unit_cmp(s.first, s.last) && glay_unit_cmp(e->to_offset, glay_unit_zero()) > 0) {
+    from = glay_unit_min_of(from, glay_unit_sub(s.last, e->to_offset, clamped));
+  }
+  /* Where the table is broken at a line, each side has its half of what is drawn there (Chromium). */
+  GLAY_Unit * low = on_row ? &at : &from, cut_end = on_row ? glay_unit_add(at, width, clamped) : to;
+  if (band->cut_before) {
+    *low = glay_unit_max_of(*low, start);
+  }
+  if (band->cut_after) {
+    cut_end = glay_unit_min_of(cut_end, end);
+  }
+  if (on_row) {
+    width = glay_unit_sub(cut_end, at, clamped);
+    if (glay_unit_cmp(width, glay_unit_zero()) <= 0) {
+      return;
+    }
+  }
+  else {
+    to = cut_end;
+  }
+  /* The one before it on the line gives way to a crossing that reaches back, and it to one that reached on. */
+  for (; m->n > m->line; m->n--) {
+    GLAY_TableBorderPiece * p = &m->made[m->n - 1];
+    const GLAY_Unit begins = on_row ? p->rect.offset.inline_offset : p->rect.offset.block_offset;
+    GLAY_Unit * size = on_row ? &p->rect.size.inline_size : &p->rect.size.block_size;
+    if (glay_unit_cmp(e->from_offset, glay_unit_zero()) >= 0 && glay_unit_cmp(e->to_offset, glay_unit_zero()) <= 0) {
+      from = glay_unit_max_of(from, glay_unit_add(begins, *size, clamped));
+    }
+    *size = glay_unit_min_of(*size, glay_unit_sub(from, begins, clamped));
+    if (glay_unit_cmp(*size, glay_unit_zero()) > 0) {
+      break;
+    }
+  }
+  if (glay_unit_cmp(to, from) <= 0) {
+    return; /* between crossings that leave nothing */
+  }
+  const GLAY_Unit length = glay_unit_sub(to, from, clamped);
+  const uint32_t row = on_row ? e->line : e->from;
+  m->turns[m->n] = (Turn){at_band, row > band->from ? row : band->from, on_row ? e->from : e->line, on_row, m->n};
+  GLAY_TableBorderPiece * p = &m->made[m->n++];
+  p->rect.offset.inline_offset = on_row ? from : at;
+  p->rect.offset.block_offset = on_row ? at : from;
+  p->rect.size.inline_size = on_row ? length : width;
+  p->rect.size.block_size = on_row ? width : length;
+  p->box = owner(c, m->grid, m->groups, e);
+  p->side = physical(&c->flow, e->side);
+  /* (They are counted from where it is drawn, which may be further from the crossing than it was cut.) */
+  if (s.from_here && glay_unit_cmp(e->from_lap, glay_unit_zero()) > 0) {
+    p->start_lap = glay_unit_sub(from, glay_unit_sub(glay_unit_add(s.first, e->from_offset, clamped), e->from_lap, clamped), clamped);
+  }
+  if (s.to_here && glay_unit_cmp(e->to_lap, glay_unit_zero()) > 0) {
+    p->end_lap = e->to_lap;
+  }
+}
+
+/* The first of the edges from `low` to `high`, all of one axis in the order of their lines, whose line is `line` or after it. */
+static size_t line_from(const GLAY_TableCollapsed * b, size_t low, size_t high, uint32_t line) {
+  while (low < high) {
+    const size_t at = low + (high - low) / 2;
+    if (b->edges[at].line < line) {
+      low = at + 1;
+    }
+    else {
+      high = at;
+    }
+  }
+  return low;
+}
+
+/* Make the pieces of a band; with `m->made` NULL, count at most how many. */
+static size_t make_band(Making * m, const GLAY_TableBand * band, size_t at_band) {
+  const GLAY_TableCollapsed * b = &m->c->borders;
+  const uint32_t top = band->from + (band->begun ? 1 : 0), low = band->to + (band->goes_on ? 0 : 1); /* the lines from `top` on, before `low` */
+  size_t count = 0;
+  const size_t from = line_from(b, 0, b->row_edges, top), to = low > top ? line_from(b, from, b->row_edges, low) : from;
+  for (size_t i = from; i < to; i++, count++) {
+    if (m->made) {
+      m->line = i == from || b->edges[i - 1].line != b->edges[i].line ? m->n : m->line;
+      make_piece(m, band, at_band, i);
+    }
+  }
+  for (size_t i = b->row_edges; i < b->edge_count;) {
+    const uint32_t line = b->edges[i].line;
+    const size_t next = line_from(b, i, b->edge_count, line + 1);
+    /* Of this line's, which do not overlap, the first that comes down to the band. */
+    size_t high = next;
+    while (i < high) {
+      const size_t at = i + (high - i) / 2;
+      if (b->edges[at].to < band->from || (b->edges[at].to == band->from && band->begun)) {
+        i = at + 1;
+      }
+      else {
+        high = at;
+      }
+    }
+    m->line = m->n;
+    for (; i < next && (b->edges[i].from < band->to || (b->edges[i].from == band->to && !band->goes_on)); i++, count++) {
+      if (m->made) {
+        make_piece(m, band, at_band, i);
+      }
+    }
+    i = next;
+  }
+  return count;
+}
+
+GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns * c, const GLAY_Box * grid,
+    const GLAY_TableBand * bands, size_t band_count, GLAY_FragmentTable ** out, bool * clamped, GLAY_Error * error) {
+  const GLAY_TableCollapsed * b = &c->borders;
+  Making m = {c, grid, NULL, NULL, NULL, 0, 0, clamped};
+  size_t most = 0;
   *out = NULL;
   if (!c->collapsed) {
     return GLAY_OK;
   }
-  Record * t = (Record *)a->calloc_fn(a->ctx, 1, sizeof *t + b->edge_count * sizeof *t->pieces);
-  uint32_t * groups = (uint32_t *)a->calloc_fn(a->ctx, c->boxes.column_count + 1, sizeof *groups);
-  GLAY_TableBorderPiece * made = (GLAY_TableBorderPiece *)a->calloc_fn(a->ctx, b->edge_count + 1, sizeof *made);
-  Turn * turns = (Turn *)a->calloc_fn(a->ctx, b->edge_count + 1, sizeof *turns);
-  if (!t || !groups || !made || !turns) {
-    void * const taken[] = {t, groups, made, turns};
+  for (size_t i = 0; i < band_count; i++) {
+    most += make_band(&m, &bands[i], i);
+  }
+  Record * t = (Record *)a->calloc_fn(a->ctx, 1, sizeof *t + most * sizeof *t->pieces);
+  m.groups = (uint32_t *)a->calloc_fn(a->ctx, c->boxes.column_count + 1, sizeof *m.groups);
+  m.made = (GLAY_TableBorderPiece *)a->calloc_fn(a->ctx, most + 1, sizeof *m.made);
+  m.turns = (Turn *)a->calloc_fn(a->ctx, most + 1, sizeof *m.turns);
+  if (!t || !m.groups || !m.made || !m.turns) {
+    void * const taken[] = {t, m.groups, m.made, m.turns};
     for (size_t i = 0; i < sizeof taken / sizeof *taken; i++) {
       if (taken[i]) {
         a->free_fn(a->ctx, taken[i]);
@@ -345,73 +516,28 @@ GLAY_Result glay__table_record(const GLAY_Allocator * a, const GLAY_TableColumns
     }
     return oom(error);
   }
-  size_t n = 0, line = 0; /* how many pieces, and before those of the line it is at */
-  first_columns(c, groups);
-  for (size_t i = 0; i < b->edge_count; i++) {
-    const GLAY_TableEdge * e = &b->edges[i];
-    const bool on_row = i < b->row_edges;
-    const GLAY_TableTrack * along = on_row ? c->tracks : rows, * across = on_row ? rows : c->tracks;
-    const uint32_t along_count = on_row ? c->grid.columns : c->grid.rows, across_count = on_row ? c->grid.rows : c->grid.columns;
-    const GLAY_Unit first = line_at(along, along_count, e->from), last = line_at(along, along_count, e->to);
-    const GLAY_Unit at = glay_unit_sub(line_at(across, across_count, e->line), glay__table_half_before(e->width), clamped);
-    GLAY_Unit from = glay_unit_add(first, e->from_offset, clamped);
-    const GLAY_Unit to = glay_unit_add(last, e->to_offset, clamped);
-    /* A crossing it paints is as long before its line as after it, also where the column between its lines has no width since
-       it is merged into the one before: a corner would be left open otherwise, and Chromium does so there alone. */
-    if (on_row && !glay_unit_cmp(first, last) && glay_unit_cmp(e->to_offset, glay_unit_zero()) > 0) {
-      from = glay_unit_min_of(from, glay_unit_sub(last, e->to_offset, clamped));
-    }
-    /* The one before it on the line gives way to a crossing that reaches back, and it to one that reached on. */
-    if (!i || i == b->row_edges || e[-1].line != e->line) {
-      line = n;
-    }
-    for (; n > line; n--) {
-      GLAY_TableBorderPiece * p = &made[n - 1];
-      const GLAY_Unit start = on_row ? p->rect.offset.inline_offset : p->rect.offset.block_offset;
-      GLAY_Unit * size = on_row ? &p->rect.size.inline_size : &p->rect.size.block_size;
-      if (glay_unit_cmp(e->from_offset, glay_unit_zero()) >= 0 && glay_unit_cmp(e->to_offset, glay_unit_zero()) <= 0) {
-        from = glay_unit_max_of(from, glay_unit_add(start, *size, clamped));
-      }
-      *size = glay_unit_min_of(*size, glay_unit_sub(from, start, clamped));
-      if (glay_unit_cmp(*size, glay_unit_zero()) > 0) {
-        break;
-      }
-    }
-    if (glay_unit_cmp(to, from) <= 0) {
-      continue; /* between crossings that leave nothing */
-    }
-    const GLAY_Unit length = glay_unit_sub(to, from, clamped);
-    turns[n] = (Turn){on_row ? e->line : e->from, on_row ? e->from : e->line, on_row, n};
-    GLAY_TableBorderPiece * p = &made[n++];
-    p->rect.offset.inline_offset = on_row ? from : at;
-    p->rect.offset.block_offset = on_row ? at : from;
-    p->rect.size.inline_size = on_row ? length : e->width;
-    p->rect.size.block_size = on_row ? e->width : length;
-    p->box = owner(c, grid, groups, e);
-    p->side = physical(&c->flow, e->side);
-    /* (They are counted from where it is drawn, which may be further from the crossing than it was cut.) */
-    if (glay_unit_cmp(e->from_lap, glay_unit_zero()) > 0) {
-      p->start_lap = glay_unit_sub(from, glay_unit_sub(glay_unit_add(first, e->from_offset, clamped), e->from_lap, clamped), clamped);
-    }
-    if (glay_unit_cmp(e->to_lap, glay_unit_zero()) > 0) {
-      p->end_lap = e->to_lap;
-    }
+  first_columns(c, m.groups);
+  for (size_t i = 0; i < band_count; i++) {
+    make_band(&m, &bands[i], i);
   }
-  if (n) {
-    qsort(turns, n, sizeof *turns, by_turn);
+  if (m.n) {
+    qsort(m.turns, m.n, sizeof *m.turns, by_turn);
   }
-  for (size_t i = 0; i < n; i++) {
-    t->pieces[i] = made[turns[i].piece];
+  for (size_t i = 0; i < m.n; i++) {
+    t->pieces[i] = m.made[m.turns[i].piece];
   }
-  a->free_fn(a->ctx, groups);
-  a->free_fn(a->ctx, made);
-  a->free_fn(a->ctx, turns);
+  a->free_fn(a->ctx, m.groups);
+  a->free_fn(a->ctx, m.made);
+  a->free_fn(a->ctx, m.turns);
   t->table.collapsed = t->table.has_border = true;
   for (int s = 0; s < 4; s++) {
-    t->table.border[physical(&c->flow, (GLAY_TableSide)s)] = b->table.width[s];
+    /* (Its halves at the edges in the block axis are where they are drawn.) */
+    const bool none = s == GLAY_TABLE_BLOCK_START ? !band_count || bands[0].begun || bands[0].cut_before
+        : s == GLAY_TABLE_BLOCK_END && (!band_count || bands[band_count - 1].goes_on || bands[band_count - 1].cut_after);
+    t->table.border[physical(&c->flow, (GLAY_TableSide)s)] = none ? glay_unit_zero() : b->table.width[s];
   }
-  t->table.borders = n ? t->pieces : NULL;
-  t->table.border_count = n;
+  t->table.borders = m.n ? t->pieces : NULL;
+  t->table.border_count = m.n;
   *out = &t->table;
   return GLAY_OK;
 }

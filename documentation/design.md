@@ -7031,8 +7031,18 @@ Percentages in it are of the cell's height in all its fragments.
 begins in the next fragmentainer, if anything precedes it. So does one with a cell that no
 break divides: one that cuts or scrolls its overflow in a column, or has another writing
 mode. With nothing before it, such a cell overflows the row's first fragment and is in no
-other. The points a table offers for going back are those before its rows. One in a cell is
+other; on a page it is sliced, and has the whole page, without what is repeated. The points a table offers for going back are those before its rows. One in a cell is
 not offered, since it would have to name a place in every cell of the row.
+
+*Cells that go on beside the rows.* A cell that spans rows is asked with the row it ends in,
+which grows if the cell needs more than its rows have. If the break comes before that, the
+cell goes on in the next fragmentainer beside the rows that are left. Where the break is
+between two rows, the fragmentainer ends for the cell with the first of them (css-break-4,
+5.3), and where it is in a row, with the room. If the cell can place nothing in its rows
+there, the break moves back to before the row it begins in. One that avoids breaks makes
+those between its rows avoided. Content that overflows its cell goes on too, and the rows
+after it do not wait for it. The token lists these cells. In the fragments after, the row
+they begin in, all of which is behind, has one more fragment, of no height, to hold them.
 
 *Edges.* `border-spacing` before a break stays, and is not repeated after it. After the last
 row it ends where the fragmentainer does. The table's end border and padding are not
@@ -7043,8 +7053,26 @@ their groups where one ends, and from every cell's first or last blocks, which p
 on to the row. Those at the ends of a table are its parent's to read, in the order of
 display. A row in which a break is forced is asked to break though it has room.
 
-*Refused by name:* cells that span rows, repeated headers and footers, collapsed borders,
-positioned boxes, and content that overflows its cell across a break.
+*Repeated headers and footers.* The first header and the first footer are repeated, on
+screen and in columns too, where `break-inside` avoids a break in them of the
+fragmentation's kind, they are at most a quarter of the fragmentainer, and rows have room
+between them. The rows' fragmentainer is what is between the two. They are not laid out
+again: what the first pass found is placed again, marked as repeated. No break is offered
+after a header, since it would leave it alone. The footer comes right after the last row
+that is here. A break right before the footer leaves it to the next fragmentainer.
+
+*Collapsed borders.* Of the line between two rows that a break parts, each fragment has the
+half on its side. In a row that breaks there is no line. With a repeated header or footer
+the table's own half beyond it is repeated too, all as in Chromium.
+
+*Another width.* A fragmentainer of another width has the columns and rows found anew, and
+what is done of a row counts as a part of its height there (css-break-4, 5.1). What was found
+for two widths is kept, so left and right pages do not lay the table out again in turn.
+
+*Cells aligned by a character* keep the axis of their column, which is that of all the
+fragments. Lines that are laid again to end at a break are moved to it again.
+
+*Refused by name:* positioned boxes, and `box-decoration-break: clone`.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that
