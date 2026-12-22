@@ -4890,7 +4890,7 @@ static GLAY_Result collect_run(Build * b, const GLAY_Box * k, const GLAY_Box * l
       return r;
     }
     if (glay__inline_outside_marker(env, k)) {
-      /* Placed by its list item, outside it (block.c); its line box contribution is the object above. */
+      /* Placed by its list item, outside it (block_place.c); its line box contribution is the object above. */
     }
     else if (glay__inline_break(env, k)) {
       /* A forced line break, in the style of the box it is in, as that box's own text would be (in a
@@ -8137,7 +8137,7 @@ static GLAY_Result initial_make(Para * p, const GMARK_CSS_Computed_Style * cs, c
 
 /* An atomic initial letter (CSS Inline 3, Initial Letter Layout: "the sizing of the box ... and layout of the contents
    within the box follows the usual rules: it is primarily the positioning of the box which is special"), its span
-   b->letter.span: its block container laid it out (block.c), its automatic block size the letter's
+   b->letter.span: its block container laid it out (block_place.c), its automatic block size the letter's
    (glay__inline_letter_block()). Its alignment points are "its over and under content-box edges", or under `border-box`
    its border edges (7.3), and it is "positioned to satisfy its under alignment, and then shifted by (sink - 1) x
    'line-height' of containing block" (Block-axis Positioning): its under point on the body's under point for its

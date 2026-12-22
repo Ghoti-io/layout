@@ -24,7 +24,7 @@
  *
  * Overflow (design.md §12, "Overflow"): the used values of `overflow-x` and `overflow-y`, a scroll container's scrollbar
  * gutters, the overflow clip edge, and what a fragment's children add to its scrollable overflow (CSS Overflow 3, 2.2).
- * The block mode and the viewport put them together (block.c).
+ * The block mode and the viewport put them together (block.c, viewport.c).
  */
 
 #include "../core/error_internal.h"

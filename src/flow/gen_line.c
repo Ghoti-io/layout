@@ -431,7 +431,7 @@ static GLAY_Result twin_box(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * tp,
    content inherits from its style there (the portion "that does not occur on the first line always inherits from the
    non-pseudo parent"). Which line it is on is known only once its paragraph is laid out, so it gets a twin
    (glay__box_line_twin()): its subtree again, each box in its style on that line, made from the twin of the box it is
-   in (twin_style()), which the first line's paragraph lays out in its place (inline.c, block.c); the box itself is
+   in (twin_style()), which the first line's paragraph lays out in its place (inline.c, block_place.c); the box itself is
    kept for the other lines. Its own style there is made as an inline box's on the line is (first_line_styles()). An
    atomic inline whose style there is its own in every property the line changes (its own declarations win) needs
    none. The twin's boxes are checked as box generation checks the others' (glay__gen_check_boxes()). */

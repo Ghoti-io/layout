@@ -1,0 +1,459 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The block formatting context as its files share it (design.md §12). block.c lays a block container out and sizes it;
+ * block_place.c asks for its children, places them and lays its inline formatting context out; block_measure.c finds its
+ * min-content and max-content sizes; viewport.c is the initial containing block.
+ */
+
+#ifndef GHOTI_IO_GLAY_BLOCK_INTERNAL_H
+#define GHOTI_IO_GLAY_BLOCK_INTERNAL_H
+
+#include "../core/error_internal.h"
+#include <ghoti.io/layout/macros.h>
+
+#include <ghoti.io/layout/deps.h>
+
+#include "../core/fragment_internal.h"
+#include "flex.h"
+#include "grid.h"
+#include "flow_internal.h"
+#include "inline_internal.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/** What a box had placed when its clamp point was found (BlockLocal::snap): finish() lays the box out from it. */
+typedef struct ClampSnap {
+  GLAY_Unit pos;
+  GLAY_MarginStrut strut, leading_strut;
+  bool leading, placed;
+  GLAY_Baselines baselines;
+  GLAY_BaselineSource baseline_source;
+  bool has_inflow;
+  GLAY_Unit inflow_inline_end, inflow_block_end;
+  size_t trail_empty, last_inflow;
+  GLAY_Unit trail_reach, trail_margin;
+} ClampSnap;
+
+/** A line-clamp container's search for its automatic clamp point (CSS Overflow 4, `max-lines: auto`; clamp_decide()).
+    Phase 0 is its first pass: its line-based clamp point, or with none a count of its opportunities. Then it is laid out
+    with the clamp point at opportunity `next`, `lo` being the last known to fit and `hi` the first known not to (or the
+    count, which does not), by halves, or one by one where its content has a negative margin; then once more at `lo`. */
+typedef struct ClampSearch {
+  int phase;     /* 0: the first pass; 1: searching; 2: the last pass */
+  bool linear;
+  uint32_t lo, hi, next;
+} ClampSearch;
+
+typedef struct BlockLocal {
+  const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
+  /* A fieldset (HTML, 15.3.13): its rendered legend, NULL for none; whether the legend is the
+     child being laid out or measured; the border width its style gives its block-start side, which `border.block_start`
+     holds until the legend is placed; how much more room the legend takes there (the spill); the min-height of an
+     automatic block size, which the box takes and its anonymous content box does not, and what it grew the box by. */
+  const GLAY_Box * legend;
+  bool fieldset, on_legend, legend_done;
+  GLAY_Unit fs_border, fs_spill, fs_min, fs_growth;
+  GLAY_Unit fs_legend_offset; /* the legend fragment's block offset, which align-content leaves where it is */
+  GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
+  GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
+  bool flex_item;                   /* a flex container's child */
+  GLAY_Unit ortho_room;             /* the room an orthogonal flex item's inline size fits into, once one was found */
+  bool ortho_room_scanned;
+  GLAY_FragmentBuilder * builder;
+  GLAY_ConstraintSpace child_space; /* alive until the child's answer comes back */
+  const GLAY_Box * child;
+  uint64_t split_pass;             /* keys glay__relative_chain() up the inline boxes its children were split out of */
+  const GLAY_BlockModeData * data; /* the mode's */
+  const GLAY_Box * box;
+  /* The containing block its children's and its lines' relative insets resolve their block-axis percentages against:
+     this box's content box, and for an anonymous block box, which percentages pass over, its containing block's. */
+  GLAY_Size inset_block;
+  bool child_sized;        /* the child has been measured: `child_sizes` are its min-content and max-content sizes */
+  GLAY_Intrinsic child_sizes;
+  GLAY_Intrinsic acc;      /* measuring: the largest min-content and max-content contributions so far */
+  bool flex_sum;           /* measuring a flex container whose main axis is its inline axis: contributions are summed (9.9) */
+  bool flex_wrap;          /* and it wraps: its min-content is its largest min-content contribution */
+  bool flex_trial;         /* and it is a column that wraps: its max-content is the sum of its lines' cross sizes, found by running the algorithm (9.9.2) */
+  bool flex_measure;       /* measuring a flex container: its items' contributions are adjusted by their flexibility (9.9.1) */
+  GLAY_FlexInput flex_in;  /* what the adjustment reads of the container */
+  GLAY_Size flex_indef;    /* an indefinite size, for the percentages of the items */
+  size_t flex_items;       /* the items summed so far */
+  GLAY_Unit flex_gap;      /* the gap between them */
+  uint64_t flex_min_lines; /* a balancing row with a `flex-line-count` above 1: that count, and */
+  int64_t * flex_sizes;    /* the max-content contributions of its items, which its max-content size balances into lines */
+  bool reads_environment;  /* an orthogonal child's available space fell back on the initial containing block, here or
+                              in a descendant whose space this box passed its environment to */
+  bool child_orthogonal;   /* the child's inline axis is this box's block axis (CSS Writing Modes 4, 7.3) */
+  GLAY_Margin child_ms, child_me; /* an orthogonal child's inline margins, solved once its extent is known */
+  GLAY_AlignPosition child_justify; /* and its justify-self (its automatic size there is its block size, content-sized) */
+  GLAY_AlignSafety child_justify_safety;
+  GLAY_Unit child_inline_offset;
+  GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
+  GLAY_Unit child_margin_end;
+  GLAY_Unit child_used_start, child_used_end; /* the used values its inline margins answer there, `auto` ones solved */
+  size_t last_inflow; /* the fragment child that is the last in-flow element box placed; SIZE_MAX for none */
+  GMARK_CSS_Flow flow;    /* the box's own (used) flow */
+  bool orthogonal;        /* its inline axis is its containing block's block axis */
+  GLAY_Unit inline_size;  /* border box */
+  GLAY_Unit content_inline;
+  GLAY_Edges padding, border;
+  GLAY_Size content_block; /* the content-box block size when definite */
+  GLAY_Size child_percent_block;   /* what a child's block-axis percentages resolve against */
+  GLAY_Size child_available_block; /* the block size this box's content box offers a child (the fill quirks read it) */
+  bool fill;                       /* a fill quirk applies to this box (Quirks Mode Standard §3.6, §3.7) */
+  GLAY_Unit fill_size;             /* its filled border-box block size */
+  bool reads_available;            /* the space's available block size decided something (a basis, the fill) */
+  bool height_auto;        /* `height` behaves as auto (§10.5: auto, or a percentage of an indefinite size; an intrinsic keyword) */
+  bool min_block_content;  /* `min-height` is an intrinsic keyword: the content's block size */
+  bool max_block_content;  /* `max-height` is an intrinsic keyword: the content's block size */
+  /* A calc-size() whose basis is the content's block size (CSS Sizing 4, 7): of the height, the min-height and the
+     max-height (`calc` NULL: none), its percentages of `calc_basis` (of zero unless `has_calc_basis`), its `size` a
+     border box when `calc_bb`. */
+  GLAY_SizeValue content_calc[3];
+  bool has_calc_basis;
+  GLAY_Unit calc_basis;
+  bool calc_bb;
+  bool height_zero;        /* `height` is a length that is zero */
+  bool ratio_basis;        /* the box has a preferred aspect ratio, which gives its inline size the content block size */
+  GLAY_Unit ratio_size;    /* `ratio_size`: its automatic block size, as a content keyword reads it */
+  bool ratio_block;        /* the block size is ratio-dependent (CSS Sizing 4, 5.2), `content_block` its definite size */
+  bool ratio_floor;        /* its automatic minimum is its content's block size, capped by its max (CSS Sizing 4, 5.3) */
+  GLAY_Unit min_block, max_block;
+  bool has_max;
+  bool independent;
+  bool top_adjoins;    /* the block-start margin can collapse with the content's */
+  bool leading;        /* nothing that stops the collapsing has been placed, and the top adjoins */
+  bool placed;         /* a child that does not collapse through has been placed */
+  GLAY_MarginStrut strut;   /* the margins adjoining the next child */
+  bool trim_start, trim_end; /* margin-trim */
+  /* The first of the in-flow children after the last that does not collapse through (SIZE_MAX: none); the in-flow
+     content's block-end reach before it (zero, the box's block start, when there was none: inside its padding box, which
+     a scrollable overflow holds anyway), and the largest block-end margin of those children. */
+  size_t trail_empty;
+  GLAY_Unit trail_reach, trail_margin;
+  GLAY_MarginStrut leading_strut;
+  GLAY_Unit pos;       /* the content block offset after the last placed child's border box */
+  GLAY_Baselines baselines; /* the first and last baselines found so far, as block offsets in this box */
+  GLAY_BaselineSource baseline_source; /* what generated their sets (fragment_internal.h) */
+  /* An inline formatting context's atomic inlines (CSS 2 §9.2.2), in paragraph order, each laid out (its result held)
+     or measured before the paragraph is; `atom` is the one being asked for. */
+  GLAY_InlineAtom * atoms;
+  GLAY_LayoutResult ** held;
+  size_t atom_count, atom;
+  /* A paragraph with percentages or stretches in an inter-character annotation (glay__inline_reads_columns()): its atomic
+     inlines are first laid out with them cyclic, the columns' heights found, and those that read a column laid out
+     again with them resolved (`columns_found`). */
+  GLAY_InlineColumns columns;
+  bool reads_columns, columns_found, columns_laying; /* (a measure's: past the contributions) */
+  bool ifc; /* the box lays out an inline formatting context */
+  /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
+     principal box once the first line box's baseline is known. */
+  const GLAY_Box * marker;
+  GLAY_LayoutResult * marker_res;
+  /* Overflow (CSS Overflow 3): the used values, the scrollbars shown (`scroll`, or `auto` once its content was found
+     to overflow its scrollport, which lays the box out again), and the gutters they and `scrollbar-gutter` take between
+     the border and the padding. `content_inline` and `content_block` are the scrollport's content box, inside them. */
+  GLAY_OverflowUsed ov;
+  bool inline_bar, block_bar;
+  GLAY_Edges gutter;
+  GLAY_Unit margin_basis; /* what percentages in the box's own padding are of, and in its margins */
+  GLAY_Unit gutter_block; /* the block-axis gutters together: in the content box's block size, not the scrollport's */
+  /* The in-flow content's margin boxes' inline-end and block-end edges, in the box's coordinates: a scroll container's
+     scrollable overflow reaches its end padding past them (CSS Overflow 3, 2.2). */
+  bool has_inflow;
+  GLAY_Unit inflow_inline_end, inflow_block_end;
+  GLAY_Unit child_margin_inline_end; /* the child's inline-end margin as specified (auto as zero), in this box's flow */
+  /* The nearest scroll container above this box's children (CSS Writing Modes 4, 7.3.1), in this box's flow, as their
+     spaces carry it: this box's own scrollport when it is a scroll container, else the one its space gave. */
+  GLAY_Scrollport scrollport;
+  bool reads_scrollport;    /* an orthogonal flow's fallback read the scrollport the space gave, here or below */
+  /* Containment (CSS Containment 2, 3): size containment in each axis sizes the box as if it had no content but one of
+     its `contain-intrinsic-*` size (CSS Sizing 4, 5.2), in the box's content box; layout containment gives it no
+     baseline. Its paint containment is in `ov`, and its independence in `independent`. */
+  bool contain_inline, contain_block, contain_layout, contain_paint;
+  GLAY_Unit cis_inline, cis_block;
+  bool has_item_reach;
+  GLAY_Unit item_reach[2]; /* where the margin areas of a grid's items end, whose `inflow_*` is its tracks' end (glay__block_inflow_rect()) */
+  bool empty_inline, empty_block; /* and has no contain-intrinsic size there: a grid container's is that of its tracks */
+  /* Measuring: whether an `auto` scrollbar that scrolls the block axis shows at the box's max-content and min-content
+     sizes, whose gutters (`bar_gutter`, in the inline axis) they then hold (measure_scrollbar()); `trial` is how far that
+     has got (0 not started, 1 laid out at the max-content size, 2 at the min-content size, 3 done). */
+  uint8_t trial;
+  bool bar_at_max, bar_at_min;
+  GLAY_Unit bar_gutter;
+  bool clamped;
+  /* CSS Text 4, `text-group-align`: the group alignment the box's line boxes and in-flow children have, its own
+     (`group_own`) or its space's, none in a box that begins a formatting context of its own; and the least room left on
+     those line boxes. A box with its own is laid out once to find that room, and again (`group_again`) with it. */
+  GLAY_TextGroup group;
+  bool group_own, group_found, group_again;
+  bool has_line_room;
+  GLAY_Unit line_room;
+  /* Line clamping (CSS Overflow 4; design.md §12, "Line clamping"): the clamp counted through the box's content, its
+     space's or, as a line-clamp container, its own pass's (`active` false: none counts here), and what it found. Once the
+     clamp point is found, what the box had placed is kept (`snap`), and the children after it are laid out, placed and
+     suppressed; finish() lays the box out as if they were not there. */
+  GLAY_LineClamp clamp;
+  bool clamp_root;          /* the box is a line-clamp container */
+  uint32_t clamp_passed;    /* the opportunities met before the clamp point */
+  bool clamp_negative;      /* a later opportunity can leave it smaller: an in-flow block-level box in it has a negative
+                               block-axis margin, or it is cut to a max-height, which drops its last child's margin */
+  bool clamp_found;         /* the clamp point is in the box */
+  bool clamp_any;           /* an in-flow child has been placed: an opportunity lies before the next */
+  size_t clamp_from;        /* the first of the builder's children that follows the clamp point */
+  GLAY_Unit clamp_shrink;   /* what a block overflow ellipsis took off the content before the clamp point */
+  ClampSnap snap;
+  ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
+  bool clamp_again;         /* the search lays the box out again */
+  /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
+  GLAY_LayoutRefusal * refusals;
+  size_t refusal_count, refusal_cap;
+  /* `align-content` (CSS Box Alignment 3, 5.1): where the content goes in the content box, and, in a block-axis scroll
+     container, how far before its scrollport the scrolling area then reaches (5.3). */
+  GLAY_AlignPosition align;
+  GLAY_AlignSafety align_safety;
+  GLAY_Unit align_reach;
+  /* A flex container's axes laid out in reverse, inline then block, and where its items' margin boxes start in each:
+     what a reversed scroll container reaches back to (overflow_finish()). */
+  bool from_end[2];
+  GLAY_Unit items_start[2];
+  /* The out-of-flow boxes met in the box and passed up to it, and, once its size is known (`finishing`), the ones it is
+     the containing block of being laid out, with what finish() had computed. */
+  GLAY_OofList oof;
+  GLAY_OofSolve solve;
+  bool finishing;
+  GLAY_LayoutOutputs outputs;
+  GLAY_LogicalSize size;
+} BlockLocal;
+
+/** The height given an atomic inline of an inter-character annotation, in px: more than any content's. */
+#define COLUMN_EXTENT (1 << 22)
+
+/* ---- block.c ---- */
+
+static inline GLAY_Result glay__block_fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
+  glay__error_set(error, result, message, field);
+  return result;
+}
+
+const GMARK_CSS_Computed_Style * glay__block_style_of(const GLAY_Box * box);
+
+/** Where the content box starts in the block axis: inside the border, a block-start scrollbar gutter (the vertical
+    scrollbar of a box in vertical-rl or sideways-rl, by default, glay__overflow_gutters()) and the padding. */
+GLAY_Unit glay__block_content_block_start(BlockLocal * l);
+
+void glay__block_free(const GLAY_Allocator * a, BlockLocal * l);
+
+/** Keep a refusal, once for each box and feature. */
+GLAY_Result glay__block_refusal_keep(const GLAY_Allocator * a, GLAY_LayoutRefusal ** items, size_t * count, size_t * capacity,
+    const GLAY_Box * box, const char * feature, const char * step, GLAY_Error * error);
+
+GLAY_Result glay__block_refusal_add(const GLAY_Allocator * a, BlockLocal * l, const GLAY_Box * box, const char * feature, const char * step,
+    GLAY_Error * error);
+
+/** Keep what a child's layout refused. */
+GLAY_Result glay__block_refusals_take(const GLAY_Allocator * a, BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** Keep what the box has placed: the clamp point was found. */
+void glay__block_clamp_snap(BlockLocal * l);
+
+/** The first box from `b` on that this mode lays out in flow: a list item's outside ::marker is not in flow (CSS Lists 3,
+    3.5), and is laid out and placed by the list item itself (marker_ask(), glay__block_place_marker()). An inside one is an inline
+    box, never a block container's child here. Nor is an absolutely or fixed positioned box (absolute.c). */
+const GLAY_Box * glay__block_in_flow(const GLAY_Box * b);
+
+/** What an answer read beyond what this box derived its child's space from: the environment, which the space passes on
+    as it is. */
+void glay__block_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
+
+/** What layout and a measure both read of the box: its flow, padding and border, and its block axis. A measure (`measuring`)
+    has no used inline size yet, and makes no fragment. */
+GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring,
+    GLAY_Error * error);
+
+/** A physical rectangle in px, as a GLAY_MotionFrame keeps one. */
+void glay__block_frame_box(const GLAY_PhysicalRect * r, double out[4]);
+
+void glay__block_flex_absorb(void * user, const GLAY_Dependencies * deps);
+
+/* ---- block_place.c ---- */
+
+/** The width an atomic inline of an inter-character annotation that is horizontal fits into: the annotation, its
+    containing block, is as wide as its content, so its automatic size is an orthogonal flow's fallback (CSS Writing
+    Modes 4, 7.3.1), the nearest scrollport's width or the initial containing block's. */
+GLAY_Result glay__block_column_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error);
+
+/** The space an orthogonal child's automatic inline size fits into (CSS Writing Modes 4, 7.3.1 and 7.3.2): this box's
+    content block size if that is definite (the available inline space; 7.3.3: the special sizing "triggers ... when
+    their available inline space is infinite", and both pinned browsers fit a child into a definite size larger than the
+    initial containing block), else the smallest of its max-height floored by its min-height if that is fixed, the
+    nearest ancestor scrollport's inner size if that is fixed (else its max floored by its min), and the initial
+    containing block's size in that axis. This box's content block size is its scrollport's inner size when it is a
+    scroll container (its gutters are out of it); then this box is the nearest scrollport, whose candidate is the first,
+    and the space's is not read. Further down the space carries the nearest one (::GLAY_Scrollport); above every scroll
+    container it is the viewport's, which is the initial containing block: CSS 2 §10.1 gives it "the dimensions of the
+    viewport", and §11.1.1 takes "any space taken up by the scrollbars" out of the containing block of the box that has
+    them, which for the root's overflow is the viewport (CSS Overflow 3, 3.3); CSS Values 4 reduces the viewport units
+    "in accordance with the initial containing block" when the root forces its scrollbars. So the viewport passes its
+    scrollport, the viewport less the gutters of the scrollbars it shows (viewport_icb()), to the root. Both pinned
+    browsers take the whole viewport here even where the root forces its scrollbars, against the text and against
+    their own initial containing block (the corpus's wm-orthogonal-viewport-scroll, ruled against both). The
+    environment's viewport size is the last candidate, for a box laid out with no viewport above it. Where the
+    containing block's block size is indefinite this is also what the child's inline-axis percentages resolve against
+    (glay__block_orthogonal_child_size()). */
+GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error);
+
+/** Ask for the child to be measured, in this box's flow, against `cb_inline` (its containing block's inline size, as this
+    box knows it). */
+void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline);
+
+/** The border-box inline size, in its own flow, of an orthogonal child: `*asked` when it had to be measured first. Its
+    inline-axis percentages (its inline size, min and max) are of this box's content block size, and where that is
+    indefinite of the fallback (CSS Writing Modes 4, 7.3.1: "a percentage of the containing block's inline size cannot be
+    defined ... In these cases, an additional constraint is used as a fallback"; both pinned browsers resolve them so).
+    The child reads none of them itself: its inline size arrives fixed. `letter`, an atomic initial letter's span
+    (glay__inline_letter_block(); NULL or indefinite: none), lies in this box's block axis, which is the child's inline
+    axis: an automatic inline size is that span (CSS Inline 3, Sizing the Initial Letter Box). */
+GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l,
+    const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, const GLAY_Size * letter, bool column,
+    GLAY_Unit * own_inline, bool * asked, GLAY_Error * error);
+
+/** CSS Box Alignment 3, 6.1, block-level boxes: the used inline-start margin of a box whose `justify-self` is not normal,
+    its margin box (`extent` and its margins, `auto` as zero) aligned in the containing block's content box (`cb`). "auto
+    margins ... take precedence over justify-self": they absorb positive free space as CSS 2 §10.3.3 shares it. The
+    over-constrained rule of §10.3.3 is ignored, so the used margins are as specified. With no overflow position the
+    alignment is unsafe: 4.4.3's "smart" default is not built, and "UAs that have not implemented the smart default
+    behavior must behave as safe for align-content on block containers and unsafe otherwise". */
+GLAY_Unit glay__block_justify(GLAY_AlignPosition position, GLAY_AlignSafety safety, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me,
+    GLAY_Unit extent, bool * clamped);
+
+/** What a child's inline margins answer as used values (cssom.c): an `auto` one is what layout solved it to, and any
+    other is its own value, percentages resolved, wherever alignment or an over-constrained equation put the box. That is
+    what both pinned browsers answer; CSS 2 §10.3.3 would recalculate the end margin of an over-constrained equation
+    (documentation/design.md, section 13). Neither function moves anything. */
+GLAY_Unit glay__block_used_start_margin(GLAY_Margin ms, GLAY_Unit solved);
+
+/** The end one, for a child of border-box size `extent` placed with the start margin `start`: an `auto` one is, in normal
+    block layout, what is left of the containing block (negative where the box is wider than it), and under another
+    `justify-self` its share of the positive free space (glay__block_justify()). */
+GLAY_Unit glay__block_end_margin(GLAY_AlignPosition position, GLAY_Unit cb, GLAY_Margin ms, GLAY_Margin me, GLAY_Unit extent,
+    GLAY_Unit start, bool * clamped);
+
+/** A child's used justify-self, from its parent's justify-items for `auto` (`parent` NULL for the root: normal): a position other than normal aligns it
+    (glay__block_justify()). `stretch` fills the containing block where it applies ("When the box's computed width/height is auto and
+    neither of its margins ... are auto"), as the automatic size does, and is then start-aligned, which is where the
+    filled box is; otherwise it "falls back to flow-start". `*fit` is set where the automatic inline size is fit-content:
+    for every value but normal and a stretch that applies. */
+GLAY_Result glay__block_child_justify(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * parent,
+    const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Computed_Style * cs, const GMARK_CSS_Flow * cf, GLAY_Margin is, GLAY_Margin ie,
+    GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * fit, GLAY_Error * error);
+
+/** Solve the next child's inline axis and block margins, and ask for it: its layout, or first its measure, when its
+    inline size reads its min-content or max-content size. */
+GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Find the atomic inlines of the box's inline formatting context, in the order its paragraph holds them, each followed by
+    its twin for the first formatted line when it has one (glay__box_line_twin()), which is laid out as it is. */
+GLAY_Result glay__block_atoms_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Ask for the current atomic inline's layout, or first its measure when its inline size reads its intrinsic sizes. Its
+    automatic inline size is shrink-to-fit (CSS 2 §10.3.9), into this box's content box; percentages are of that (CSS 2
+    §10.3.9, §10.5: its containing block is this box's content box). An orthogonal one (CSS Writing Modes 4, 7.3) is
+    sized in its own writing mode against this box's block size, as an orthogonal block child is. */
+GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** The current atomic inline's layout came back: hold it, with its margins in this box's flow (`auto` is 0, §10.3.9 and
+    §10.6.6). */
+GLAY_Result glay__block_atom_laid_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** The next in-flow box from `b` on, noting the out-of-flow ones passed over: each one's static position is where the
+    flow is now (CSS 2 §10.3.7 and §10.6.4). One that was inline-level would have been on a line of its own, which
+    `text-align` and the first line's `text-indent` place it on. */
+GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const GLAY_Box ** next, GLAY_Error * error);
+
+/** The out-of-flow boxes the child just placed propagated. */
+GLAY_Result glay__block_oof_from_child(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/** The rectangle from `from` to the content's end edges with the padding past them, and to the margin areas of a grid's items
+    without it: `place-content: end`, which the padding makes room for, aligns the grid's tracks (CSS Overflow 3,
+    #scrollable-overflow-calculation). */
+GLAY_LogicalRect glay__block_inflow_rect(BlockLocal * l, GLAY_LogicalOffset from);
+
+/** Ready the out-of-flow boxes the box is the containing block of, its size `l->size` known: its padding box, inside the
+    scrollbar gutters (CSS Positioned Layout 3, 2.1; CSS Overflow 3). The others go on up with its answer. */
+GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Where the content of the box starts: its inline formatting context, or its first in-flow child. */
+GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Place the outside marker against the principal box (CSS Lists 3, `list-style-position: outside`): on its inline-start
+    side, by the directionality `marker-side` names (the list item's, or its parent's under `match-parent`), its edge
+    against the principal box's border edge, and its baseline on the list item's first baseline, which is its first line
+    box's, the list item's own or a descendant's (CSS Align 3, 9.1). A list item with no line box at all has the marker
+    at the top of its content box. The spec leaves the placement to the UA; both pinned browsers place it so (the
+    corpus's marker cases; design.md §12, list markers). */
+GLAY_Result glay__block_place_marker(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Grow the in-flow content's end edges (BlockLocal) to `inline_end` and `block_end`. */
+void glay__block_inflow_reach(BlockLocal * l, GLAY_Unit inline_end, GLAY_Unit block_end);
+
+/** The next atomic inline to lay out for the inter-character columns, from `l->atom`: before the heights are found
+    (`all`), every one in a column, which in a measure has none laid out yet; after, those that read theirs. */
+void glay__block_atom_column_next(const GLAY_BlockModeData * data, BlockLocal * l, bool all);
+
+/** The heights of the paragraph's inter-character columns (glay__inline_column_heights()), for a content box `width` wide;
+    then the atomic inlines that read them are laid out again. */
+GLAY_Result glay__block_columns_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit width, int pass,
+    GLAY_Error * error);
+
+/** Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
+    collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
+GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Record on child `index`, the box of l->child just placed, what was used to place it: its margins, one `margin-trim`
+    discarded as zero (and the other too where the box collapses through, which makes them one margin), and its insets
+    where it is relatively positioned. An anonymous box is no element's. */
+GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, bool through, GLAY_Error * error);
+
+/** Place the child whose answer this is (§8.3.1). */
+GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error);
+
+/* ---- block_measure.c ---- */
+
+/** What a grid container's box gives the grid algorithm. */
+GLAY_Result glay__block_grid_input(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_GridInput * in,
+    GLAY_Error * error);
+
+/** CSS Containment 2, 3.2: a size-contained grid container with no contain-intrinsic size is as high as its rows would be
+    with no items in them. */
+GLAY_Result glay__block_grid_contained(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** The measure operation (design.md §5): the box's min-content and max-content sizes in its own inline axis, border box,
+    for a containing block whose flow is the space's (CSS Sizing 3, intrinsic sizes). An inline formatting context asks
+    layout-inline; a block container takes the largest of its children's contributions. */
+GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
+
+#endif /* GHOTI_IO_GLAY_BLOCK_INTERNAL_H */

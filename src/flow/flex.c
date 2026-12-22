@@ -1904,7 +1904,7 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
       glay_step_space(step)->environment, in->scrollport, &f->space);
   if (it->ortho) {
     /* The space is in the container's flow: an orthogonal item's own inline size is its block-axis one, and the block size
-       it is given lies in the container's inline axis (block.c, begin()). */
+       it is given lies in the container's inline axis (block.c, glay__block_begin()). */
     f->space.fixed_block = f->space.fixed_inline;
     f->space.fixed_inline.kind = block ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
     f->space.fixed_inline.value = block ? *block : glay_unit_zero();

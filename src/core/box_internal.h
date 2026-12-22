@@ -263,7 +263,7 @@ bool glay__box_leader(const GLAY_Box * box);
 /* What the HTML Standard's rendering rules ask of a box (styled.h, GLAY_HtmlRendering), as box generation resolved them. */
 typedef struct GLAY_BoxHtml {
   GLAY_HtmlAlign aligned;  /* the "align descendants" of the nearest ancestor that has one, when the box has no applicable
-                              align of its own: what an over-constrained box is aligned by (block.c) */
+                              align of its own: what an over-constrained box is aligned by (block_place.c) */
   bool middle_on_baseline; /* its margin box's vertical middle is its baseline */
   bool vertical_marquee;   /* its automatic block size is 200px */
 } GLAY_BoxHtml;
