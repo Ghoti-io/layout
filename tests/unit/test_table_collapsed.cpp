@@ -408,12 +408,70 @@ TEST(TableCollapsed, TheBordersAreInThePaintList) {
         seen++;
         EXPECT_TRUE(table);
         EXPECT_GT(background, 0u);
+        EXPECT_EQ(it->phase, GLAY_PAINT_PHASE_BLOCKS);
         EXPECT_GT(glay_fragment_table(it->fragment)->border_count, 0u);
       }
     }
     EXPECT_EQ(seen, want) << style;
     glay_paint_list_destroy(list);
   }
+}
+
+namespace {
+
+// The record of the part or the cell that is the element `id`.
+const GLAY_FragmentTable * record_of(const GLAY_Fragment * f, const void * node) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (b && glay_box_node(b) == node && !glay_box_anonymous(b) && glay_fragment_table(f)) {
+    return glay_fragment_table(f);
+  }
+  const GLAY_FragmentTable * t = nullptr;
+  for (size_t i = 0; !t && i < glay_fragment_child_count(f); i++) {
+    t = record_of(glay_fragment_child(f, i), node);
+  }
+  return t;
+}
+
+}  // namespace
+
+// What a painter reads of the cells of a part: whose they are, where, their halves of the borders and which are empty.
+TEST(TableCollapsed, APartSaysWhatItNeedsOfItsCells) {
+  const char * const kTable =
+      "<table><col id=k><tbody id=g><tr id=r><td id=a><i style='width:10px;height:10px'></i><td id=b> <!-- --> <tr id=s><td id=c>&nbsp;<td id=d>"
+      "<b style='position:absolute'>x</b></table>";
+  auto say = [&](const std::string & css, const char * part) {
+    Page page(kTable, (std::string(kSheet) + css).c_str());
+    Laid laid(page);
+    EXPECT_EQ(laid.result, GLAY_OK) << laid.said;
+    const GLAY_FragmentTable * t = record_of(glay_layout_result_fragment(laid.res), page.el(part));
+    std::ostringstream out;
+    if (!t) {
+      return std::string("none");
+    }
+    out << (t->column ? "column" : "row");
+    for (size_t i = 0; i < t->cell_count; i++) {
+      for (const char * name : {"#a", "#b", "#c", "#d"}) {
+        if (glay_box_node(t->cell_parts[i].box) == page.el(name)) {
+          out << " " << name + 1;
+        }
+      }
+      out << " " << glay_unit_to_px(t->cells[i].offset.inline_offset) << "," << glay_unit_to_px(t->cells[i].offset.block_offset);
+      for (const GLAY_Unit & w : t->cell_parts[i].border) {
+        out << "/" << glay_unit_to_px(w);
+      }
+      out << (t->cell_parts[i].empty ? " empty" : "");
+    }
+    return out.str();
+  };
+  const std::string separate = "table{border-collapse:separate}td{width:10px;height:10px}";
+  EXPECT_EQ(say(separate, "#g"), "row a 0,0/0/0/0/0 b 16,0/0/0/0/0 empty c 0,10/0/0/0/0 d 16,10/0/0/0/0 empty");
+  EXPECT_EQ(say(separate, "#k"), "column a 0,0/0/0/0/0 c 0,10/0/0/0/0");
+  EXPECT_EQ(say("td{width:10px;height:10px;border:4px solid}#b{border-top:10px solid}", "#r"), "row a 0,0/2/2/2/2 b 20,0/5/2/2/2");
+  // Relative positioning moves a cell with its row and its row group, as seen from a part that is not moved with them.
+  const std::string moved = separate + "#a{position:relative;left:1px}#r{position:relative;top:2px}#g{position:relative;top:4px;left:8px}";
+  EXPECT_EQ(say(moved, "#r"), "row a 1,0/0/0/0/0 b 16,0/0/0/0/0 empty");
+  EXPECT_EQ(say(moved, "#g"), "row a 1,2/0/0/0/0 b 16,2/0/0/0/0 empty c 0,10/0/0/0/0 d 16,10/0/0/0/0 empty");
+  EXPECT_EQ(say(moved, "#k"), "column a 9,6/0/0/0/0 c 8,14/0/0/0/0");
 }
 
 namespace {

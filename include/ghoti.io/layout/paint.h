@@ -81,8 +81,8 @@ typedef enum GLAY_PaintKind {
    */
   GLAY_PAINT_ANNOTATION,
   /**
-   * The borders of a table in the collapsed model (glay_fragment_table()), over the backgrounds of all its parts and under
-   * what the cells hold. `fragment` is the grid's and `rect` its border box.
+   * The borders of a table in the collapsed model (glay_fragment_table()), over the backgrounds of all its parts and over
+   * the blocks in its cells, under their floats and text. `fragment` is the grid's and `rect` its border box.
    */
   GLAY_PAINT_TABLE_BORDERS,
   /**

@@ -119,6 +119,7 @@ struct Painted {
         case GLAY_PAINT_CONTAINER_END: w = n + ")"; break;
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
         case GLAY_PAINT_TABLE_PART: w = "part-" + n; break;
+        case GLAY_PAINT_TABLE_BORDERS: w = "borders-" + n; break;
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
         case GLAY_PAINT_TEXT: w = "text-" + n; break;
         case GLAY_PAINT_ANNOTATION: w = "ann-" + n; break;
@@ -282,6 +283,37 @@ TEST(Paint, ATableIsDrawnOnceAndItsPartsAreNoDecorations) {
 
 // CSS Positioned Layout 4, "Painting order": a line's boxes and text are painted in tree order, and a ruby annotation's box is after its
 // base's (CSS Ruby 1 says no other order), so its text is over its base and under what follows it.
+// A table's parts are painted as its own decorations are: the columns, then the rows with their cells, each before the blocks in the
+// cells; and its collapsed borders after all of those (csswg-drafts 11570).
+TEST(Paint, ATablesPartsComeFirstAndItsCollapsedBordersLast) {
+  const char * const kTable =
+      "<table id=t><tbody id=g><tr id=r><td id=a><div id=x>x</div><td id=b><div id=y>y</div><tr id=s><td id=c></tbody>"
+      "<colgroup id=h><col id=k><col id=l></table><div id=z>z</div>";
+  const std::vector<std::string> ids = {"t", "g", "r", "s", "a", "b", "c", "x", "y", "z", "h", "k", "l", "n", "m"};
+  auto words = [&](const std::string & css, const std::string & html) {
+    Page page(html.c_str(), (std::string(kBase) + css).c_str());
+    Context cx(page, false);
+    Painted p;
+    p.paint(cx, page, ids);
+    return p.words();
+  };
+  EXPECT_EQ(words("table{border-collapse:collapse;border:1px solid}", kTable),
+      "bg-t part-h part-k part-l part-g part-r bg-a bg-b part-s bg-c bg-x bg-y borders-t bg-z text-x text-y text-z");
+  // What is under them all the same: a positioned cell, painted later, and the negative one, after the parts of the table that holds it.
+  EXPECT_EQ(words("table{border-collapse:collapse;border:1px solid;position:relative;z-index:0}#a{position:relative}#y{position:relative;z-index:-1}",
+                kTable),
+      "bg-z text-z [t bg-t part-h part-k part-l part-g part-r bg-b part-s bg-c [y bg-y text-y y] borders-t (a bg-a bg-x text-x a) t]");
+  // A table in a table: the inner one's borders come before the outer one's.
+  EXPECT_EQ(words("table{border-collapse:collapse;border:1px solid}",
+                "<table id=t><tr id=r><td id=a><table id=m><tr id=s><td id=b></table><div id=x></div><td id=c></table>"),
+      "bg-t part-r bg-a bg-c bg-m part-s bg-b borders-m bg-x borders-t");
+  // Nothing makes a stacking context of a column or a column group.
+  const std::string plain = words("", kTable);
+  for (const char * css : {"opacity:.5", "position:relative;z-index:1", "transform:translate(1px)", "filter:invert(1)", "isolation:isolate"}) {
+    EXPECT_EQ(words(std::string("#h,#k{") + css + "}", kTable), plain) << css;
+  }
+}
+
 TEST(Paint, ARubyAnnotationIsPaintedAtItsBoxsPlaceInTreeOrder) {
   const char * body = "<p id=p><ruby id=r><span id=b>AA</span><rt id=t><i id=i>x</i></rt><span id=c>BB</span><rt id=u>y</rt></ruby>"
                       "<span id=s>C</span></p>";

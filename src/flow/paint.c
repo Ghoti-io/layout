@@ -70,6 +70,8 @@ typedef struct BoxInfo {
   size_t first_child, children; /* a context's child units, once sorted */
   size_t line_stamp, line_node; /* 1 + the last line it had a fragment on, and that fragment's chain */
   size_t rank;      /* its place in paint tree order: its number, but for a flex item, the order-modified one */
+  size_t place;     /* its place among the backgrounds and borders of blocks: its rank, but for what is in a table */
+  size_t end;       /* a table wrapper's: the place after everything in it */
   size_t ord_first; /* a flex container's first item in that order (NONE: tree order) */
   size_t ord_next;  /* an item's successor in that order, NONE for the last */
   bool ordered;     /* it is a flex item with an `ord_next` */
@@ -134,6 +136,7 @@ typedef struct Make {
   PFrag * frags;
   size_t frag_count, frag_cap;
   bool drawn;      /* a fragment has items its mode draws */
+  bool tables;     /* a box is a table */
   Ptrs sticky;     /* the fragments sticky positioning shifts */
   Entry * entries;
   size_t entry_count, entry_cap;
@@ -336,6 +339,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   memset(b, 0, sizeof *b);
   b->box = box;
   b->rank = index;
+  m->tables = m->tables || glay__box_table(box)->part == GLAY_TABLE_BOX_GRID;
   b->ord_first = b->ord_next = NONE;
   b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
   b->replaced = glay__box_replaced(box) != NULL;
@@ -348,8 +352,10 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   /* "For each of its descendants that is a non-positioned float, in tree order: paint a stacking container" (CSS Positioned Layout 4,
      "Painting order"): a float is painted as one, between the block-level boxes and the lines of what is round it. */
   b->floats = !root_element && glay__box_floats(box);
-  /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's.) */
-  if (b->styled && glay__box_table(box)->part != GLAY_TABLE_BOX_GRID) {
+  /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's. A column is a box that nothing is in but
+     a background, shown in cells that are not its own: neither its `opacity` nor its `position` is of any effect, in both browsers.) */
+  const GLAY_TableBoxPart part = glay__box_table(box)->part;
+  if (b->styled && part != GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_COLUMN_GROUP) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
     while (element != NONE && !m->boxes[element].styled) {
@@ -475,19 +481,55 @@ static bool link_items(Make * m, size_t c, bool * any) {
   return true;
 }
 
-/* Number the boxes in paint tree order: their numbers, except below a flex container with a reordered item. */
+/* Give the box a place, unless it has one: 0 is none, and the first is 1. */
+static void place_box(Make * m, const GLAY_Box * box, size_t * places) {
+  const size_t i = ptrs_get(&m->box_map, box);
+  if (i != NONE && !m->boxes[i].place) {
+    m->boxes[i].place = ++*places;
+  }
+}
+
+/* Place the columns under `parent`, or its rows and cells: a part and then those in it, down to the cells. */
+static void place_parts(Make * m, const GLAY_Box * parent, bool columns, size_t * places) {
+  const GLAY_Box * at = glay_box_first_child(parent);
+  while (at) {
+    const GLAY_TableBoxPart part = glay__box_table(at)->part;
+    const bool column = part == GLAY_TABLE_BOX_COLUMN_GROUP || part == GLAY_TABLE_BOX_COLUMN;
+    const bool taken = part >= GLAY_TABLE_BOX_ROW_GROUP && part <= GLAY_TABLE_BOX_COLUMN && column == columns;
+    if (taken) {
+      place_box(m, at, places);
+    }
+    if (taken && part != GLAY_TABLE_BOX_CELL && glay_box_first_child(at)) {
+      at = glay_box_first_child(at);
+      continue;
+    }
+    while (at != parent && !glay_box_next_sibling(at)) {
+      at = glay_box_parent(at);
+    }
+    at = at == parent ? NULL : glay_box_next_sibling(at);
+  }
+}
+
+/* Number the boxes in paint tree order: their numbers, except below a flex container with a reordered item. And give them their
+   places: a table's parts come one after the other, its columns first, before the blocks in its cells (CSS Positioned Layout 4,
+   "paint a block's decorations"). */
 static bool rank_boxes(Make * m) {
   bool any = false;
-  size_t counter = 0, cur = 0;
+  size_t counter = 0, places = 0, cur = 0;
   for (size_t i = 0; i < m->box_count; i++) {
     if (glay__box_flex_container(m->boxes[i].box) && !link_items(m, i, &any)) {
       return false;
     }
   }
-  if (!any || !m->box_count) {
+  if (!any) {
     for (size_t i = 0; i < m->box_count; i++) {
       m->boxes[i].ord_first = m->boxes[i].ord_next = NONE;
       m->boxes[i].ordered = false;
+    }
+  }
+  if (!m->box_count || (!any && !m->tables)) {
+    for (size_t i = 0; i < m->box_count; i++) {
+      m->boxes[i].place = i;
     }
     return true;
   }
@@ -495,6 +537,11 @@ static bool rank_boxes(Make * m) {
     const GLAY_Box * box = m->boxes[cur].box;
     size_t next = NONE;
     m->boxes[cur].rank = counter++;
+    place_box(m, box, &places);
+    if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
+      place_parts(m, box, true, &places);
+      place_parts(m, box, false, &places);
+    }
     if (m->boxes[cur].ord_first != NONE) {
       next = m->boxes[cur].ord_first;
     }
@@ -503,6 +550,9 @@ static bool rank_boxes(Make * m) {
     }
     while (next == NONE) {
       size_t up;
+      if (glay__box_table(m->boxes[cur].box)->part == GLAY_TABLE_BOX_WRAPPER) {
+        m->boxes[cur].end = ++places;
+      }
       if (cur == 0) {
         return true;
       }
@@ -865,7 +915,8 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, false, m->boxes[order].rank, seq, frag, box, node, 0, x, y, width, height};
+  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, false,
+      phase == GLAY_PAINT_PHASE_CONTENT ? m->boxes[order].rank : m->boxes[order].place, seq, frag, box, node, 0, x, y, width, height};
   return true;
 }
 
@@ -923,13 +974,32 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
       !gap_entry(m, unit, phase, carrier, order, i)) {
     return false;
   }
-  /* (the collapsed borders of a table: here until they are drawn, though they go over the backgrounds of its parts) */
+  /* The collapsed borders of a table go over the backgrounds of its parts, and over the blocks in it (csswg-drafts 11570: all
+     browsers but for Firefox where the table is a stacking context). */
   const GLAY_FragmentTable * t = glay_fragment_table(m->frags[i].f);
-  if (t && t->border_count && !own_entry(m, unit, phase, ENTRY_TABLE, carrier, order, i)) {
-    return false;
+  if (t && t->border_count) {
+    const size_t wrapper = info_of(m, glay_box_parent(b->box));
+    if (!own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_TABLE, i, order, i)) {
+      return false;
+    }
+    if (wrapper != NONE) {
+      m->entries[m->entry_count - 1].order = m->boxes[wrapper].end;
+    }
   }
   return !g || glay_unit_cmp(g->border_width, glay_unit_zero()) <= 0 || (g->column_count < 2 && g->row_count < 2) ||
          own_entry(m, unit, phase, ENTRY_FRAMES, carrier, order, i);
+}
+
+/* Whether `box` is a part of the table whose wrapper is `unit`: painted with the unit's own background, under all that has a
+   negative `z-index` in it (CSS Positioned Layout 4, "paint a stacking context", step 4: a table's decorations are its parts'). */
+static bool part_of(const Make * m, const GLAY_Box * box, size_t unit) {
+  if (glay__box_table(m->boxes[unit].box)->part != GLAY_TABLE_BOX_WRAPPER) {
+    return false;
+  }
+  while (box && glay__box_table(box)->part >= GLAY_TABLE_BOX_GRID && glay__box_table(box)->part <= GLAY_TABLE_BOX_COLUMN) {
+    box = glay_box_parent(box);
+  }
+  return box == m->boxes[unit].box;
 }
 
 /* The entries of box fragment `i`. */
@@ -967,7 +1037,7 @@ static bool box_entries(Make * m, size_t i) {
     }
     return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
   }
-  if (!under_entries(m, unit, GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
+  if (!under_entries(m, unit, part_of(m, b->box, unit) ? GLAY_PAINT_PHASE_ROOT : GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
     return false;
   }
   return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
@@ -1108,9 +1178,7 @@ static int by_entry(const void * a, const void * b) {
     BY(carrier)
     BY(after)
   }
-  if (x->phase != GLAY_PAINT_PHASE_ROOT) {
-    BY(order)
-  }
+  BY(order)
   BY(frag)
   BY(seq)
   return 0;

@@ -901,6 +901,11 @@ static void offsets_of(const GridLocal * l, Part * p, GLAY_Unit width, const GLA
       length ? height->length : glay_unit_zero()}};
 }
 
+/* What those of the grid's own children are percentages of. */
+static GLAY_InsetBasis grid_offsets(const GridLocal * l) {
+  return (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
+}
+
 /* The transform and the perspective of a part, whose reference boxes are all its border box: it has no padding or borders. */
 GLAY_Result glay__table_set_transforms(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Flow * flow,
     GLAY_LogicalSize size, GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error) {
@@ -928,27 +933,73 @@ GLAY_Result glay__table_set_transforms(const GLAY_FlowProps * props, const GLAY_
   return moves ? glay__fragment_builder_set_motion(builder, &motion, error) : glay_fragment_builder_set_transform(builder, &m, error);
 }
 
-/* The record of a part: the cells `list` (NULL: all from `first` on), `count` of them. */
-static GLAY_Result record_cells(GridLocal * l, Part * p, const uint32_t * list, size_t first, size_t count, GLAY_Error * error) {
+/* Move `at` by the relative position of `box`, a part or a cell, whose offsets are percentages of `basis`. */
+static GLAY_Result shift(const GLAY_FlowProps * props, GridLocal * l, const GLAY_Box * box, const GLAY_InsetBasis * basis,
+    GLAY_LogicalOffset * at, GLAY_Error * error) {
+  return !box || glay_box_anonymous(box) ? GLAY_OK
+                                         : glay__relative_offset(props, glay__block_style_of(box), basis, at, &l->clamped, error);
+}
+
+/* Where a cell is shown within the part `p`: moved with the row and the row group it is in, where those are in `p` and not `p`. */
+static GLAY_Result shown(const GLAY_FlowProps * props, GridLocal * l, const Part * p, const GLAY_Box * part, size_t cell,
+    GLAY_LogicalRect * out, GLAY_Error * error) {
+  const uint32_t y = l->columns.grid.areas[cell].row;
+  const uint32_t group = l->columns.boxes.group_of_row[y];
+  const GLAY_Box * const row = l->columns.boxes.rows[y], * const rows = l->columns.boxes.groups[group];
+  Part in = {0};
+  GLAY_Unit from, width;
+  GLAY_Result r;
+  *out = cell_rect(l, cell);
+  out->offset.inline_offset = glay_unit_sub(out->offset.inline_offset, p->at.offset.inline_offset, &l->clamped);
+  out->offset.block_offset = glay_unit_sub(out->offset.block_offset, p->at.offset.block_offset, &l->clamped);
+  row_extent(l, &from, &width);
+  offsets_of(l, &in, width, &l->row_heights[y]);
+  r = shift(props, l, l->columns.boxes.cells[cell], &in.basis, &out->offset, error);
+  if (r != GLAY_OK || part == row) {
+    return r;
+  }
+  if (rows) {
+    offsets_of(l, &in, width, &l->groups[group].specified);
+  }
+  else {
+    in.basis = grid_offsets(l);
+  }
+  r = shift(props, l, row, &in.basis, &out->offset, error);
+  if (r == GLAY_OK && rows && part != rows) {
+    in.basis = grid_offsets(l);
+    r = shift(props, l, rows, &in.basis, &out->offset, error);
+  }
+  return r;
+}
+
+/* The record of a part, `box`: the cells `list` (NULL: all from `first` on), `count` of them. */
+static GLAY_Result record_cells(const GLAY_FlowProps * props, GridLocal * l, Part * p, const GLAY_Box * box, const uint32_t * list, size_t first,
+    size_t count, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   char * block;
-  if (!count) {
-    return GLAY_OK;
-  }
-  if (!(block = (char *)a->calloc_fn(a->ctx, 1, sizeof(GLAY_FragmentTable) + count * sizeof(GLAY_LogicalRect)))) {
+  if (!(block = (char *)a->calloc_fn(a->ctx, 1, sizeof(GLAY_FragmentTable) + count * (sizeof(GLAY_TablePartCell) + sizeof(GLAY_LogicalRect))))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for the parts of a table");
   }
   GLAY_FragmentTable * t = (GLAY_FragmentTable *)(void *)block;
-  GLAY_LogicalRect * rects = (GLAY_LogicalRect *)(void *)(block + sizeof *t);
-  for (size_t i = 0; i < count; i++) {
-    rects[i] = cell_rect(l, list ? list[i] : first + i);
-    rects[i].offset.inline_offset = glay_unit_sub(rects[i].offset.inline_offset, p->at.offset.inline_offset, &l->clamped);
-    rects[i].offset.block_offset = glay_unit_sub(rects[i].offset.block_offset, p->at.offset.block_offset, &l->clamped);
+  GLAY_TablePartCell * parts = (GLAY_TablePartCell *)(void *)(block + sizeof *t);
+  GLAY_LogicalRect * rects = (GLAY_LogicalRect *)(void *)(block + sizeof *t + count * sizeof *parts);
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    const size_t cell = list ? list[i] : first + i;
+    const GLAY_FragmentTable * own = glay_fragment_table(glay_layout_result_fragment(l->held[cell]));
+    r = shown(props, l, p, box, cell, &rects[i], error);
+    parts[i].box = l->columns.boxes.cells[cell];
+    if (own) {
+      parts[i].empty = own->empty_cell;
+      memcpy(parts[i].border, own->border, sizeof parts[i].border);
+    }
   }
   t->cells = rects;
+  t->cell_parts = parts;
+  t->column = glay__box_table(box)->part == GLAY_TABLE_BOX_COLUMN || glay__box_table(box)->part == GLAY_TABLE_BOX_COLUMN_GROUP;
   t->cell_count = count;
   glay__fragment_builder_set_table(p->builder, t);
-  return GLAY_OK;
+  return r;
 }
 
 /* Finish a part and put it in `in`. */
@@ -1016,7 +1067,7 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
       }
     }
   }
-  if (r == GLAY_OK && (r = record_cells(l, p, NULL, grid->first_cell[y], grid->first_cell[y + 1] - grid->first_cell[y], error)) ==
+  if (r == GLAY_OK && (r = record_cells(props, l, p, l->columns.boxes.rows[y], NULL, grid->first_cell[y], grid->first_cell[y + 1] - grid->first_cell[y], error)) ==
                           GLAY_OK) {
     memset(&baselines, 0, sizeof baselines);
     baselines.has_first = baselines.has_last = true;
@@ -1027,7 +1078,7 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
 }
 
 /* Row group `g`, which has a box and whose first row is `first`, without its rows. */
-static GLAY_Result group_begin(GridLocal * l, size_t g, uint32_t first, GLAY_Error * error) {
+static GLAY_Result group_begin(const GLAY_FlowProps * props, GridLocal * l, size_t g, uint32_t first, GLAY_Error * error) {
   const GLAY_TableGrid * slots = &l->columns.grid;
   const uint32_t count = l->groups[g].rows;
   Part * p = &l->group;
@@ -1046,7 +1097,7 @@ static GLAY_Result group_begin(GridLocal * l, size_t g, uint32_t first, GLAY_Err
   }
   const GLAY_Result r = part_begin(l, l->columns.boxes.groups[g], lies(from, start, width, height), p, error);
   offsets_of(l, p, width, &l->groups[g].specified);
-  return r != GLAY_OK ? r : record_cells(l, p, NULL, count ? slots->first_cell[first] : 0,
+  return r != GLAY_OK ? r : record_cells(props, l, p, l->columns.boxes.groups[g], NULL, count ? slots->first_cell[first] : 0,
                                 count ? slots->first_cell[first + count] - slots->first_cell[first] : 0, error);
 }
 
@@ -1059,7 +1110,7 @@ static GLAY_Result make_rows(const GLAY_BlockModeData * data, GLAY_ModeStep * st
     const GLAY_Box * box = b->groups[l->group_at];
     if (!l->in_group) {
       l->group_end = l->row_at + l->groups[l->group_at].rows;
-      if (box && (r = group_begin(l, l->group_at, l->row_at, error)) != GLAY_OK) {
+      if (box && (r = group_begin(props, l, l->group_at, l->row_at, error)) != GLAY_OK) {
         return r;
       }
       l->in_group = true;
@@ -1119,7 +1170,7 @@ static GLAY_Result make_column(const GLAY_FlowProps * props, GLAY_ModeStep * ste
   uint32_t first, count;
   Part p = {0};
   GLAY_Result r = part_begin(l, box, column_rect(l, c, at, 1, &first, &count), &p, error);
-  if (r == GLAY_OK && (!count || (r = record_cells(l, &p, c->cells + c->begins[first], 0, c->begins[first + count] - c->begins[first],
+  if (r == GLAY_OK && (!count || (r = record_cells(props, l, &p, box, c->cells + c->begins[first], 0, c->begins[first + count] - c->begins[first],
                                       error)) == GLAY_OK)) {
     r = part_end(props, step, l, &p, box, in, error);
   }
@@ -1175,7 +1226,7 @@ static GLAY_Result make_columns(const GLAY_FlowProps * props, GLAY_ModeStep * st
     for (size_t k = i; r == GLAY_OK && k < i + n; k++) {
       r = make_column(props, step, l, &c, k, &p, error);
     }
-    if (r == GLAY_OK && (!count || (r = record_cells(l, &p, c.cells + c.begins[first], 0, c.begins[first + count] - c.begins[first],
+    if (r == GLAY_OK && (!count || (r = record_cells(props, l, &p, group, c.cells + c.begins[first], 0, c.begins[first + count] - c.begins[first],
                                         error)) == GLAY_OK)) {
       r = part_end(props, step, l, &p, group, grid, error);
     }
@@ -1277,7 +1328,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
   memset(&outputs, 0, sizeof outputs);
   memset(&baselines, 0, sizeof baselines);
   if (!grid->builder) {
-    grid->basis = (GLAY_InsetBasis){&l->columns.flow, l->content, l->specified};
+    grid->basis = grid_offsets(l);
     if ((r = part_begin(l, glay_step_box(step), lies(glay_unit_zero(), glay_unit_zero(), size.inline_size, size.block_size), grid,
              error)) != GLAY_OK ||
         (r = make_columns(props, step, l, grid, error)) != GLAY_OK) {

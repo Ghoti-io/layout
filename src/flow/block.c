@@ -1913,14 +1913,19 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       glay__fragment_builder_set_padding(l->builder, padding);
     }
     const GLAY_CellBorders * borders = &glay_step_space(step)->cell_borders;
-    if (borders->collapsed) {
+    const bool empty = !borders->collapsed && glay__box_table(glay_step_box(step))->part == GLAY_TABLE_BOX_CELL &&
+        glay__table_cell_empty(glay_step_box(step));
+    if (borders->collapsed || empty) {
       GLAY_FragmentTable * record = (GLAY_FragmentTable *)a->calloc_fn(a->ctx, 1, sizeof *record);
       if (!record) {
         glay__error_set(error, GLAY_ERR_OOM, "Out of memory for the borders of a table's cell", NULL);
         return GLAY_ERR_OOM;
       }
-      record->has_border = true;
-      memcpy(record->border, borders->width, sizeof record->border);
+      record->empty_cell = empty;
+      record->has_border = borders->collapsed;
+      if (borders->collapsed) {
+        memcpy(record->border, borders->width, sizeof record->border);
+      }
       glay__fragment_builder_set_table(l->builder, record);
     }
     glay__fragment_builder_set_sticky_containing(l->builder);

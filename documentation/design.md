@@ -5993,16 +5993,28 @@ of them, and are recorded for the painter (`table.h`, `glay_fragment_table()`):
 
 - a row, a row group, a column and a column group each hold the rectangles of the
   cells that originate in them, because their backgrounds show through those cells
-  and nowhere else;
+  and nowhere else. A rectangle is where relative positioning has moved the cell
+  (and the row and the row group it is in, within the part), so the background of a
+  row goes with a cell that moves (Chromium, and the text). A transform does not
+  take it along, in either browser. Beside each rectangle is its cell, whether it
+  is empty, and its halves of the collapsed borders;
 - the grid holds the pieces of its collapsed borders, each naming the box and the
   side it won with. The painter takes the color and the style there. A border for
   each cell instead would draw a shared edge twice and could not join corners.
 
 The paint list has an item for the collapsed borders
-(`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and under what
-the cells hold. A row, a column or a group of either has a `GLAY_PAINT_TABLE_PART`
+(`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and over the
+blocks in the table's cells, floats and text being above both. The text does not
+say where they go among the blocks. All browsers have them there (csswg-drafts
+11570), but for Firefox where the table is a stacking context. A row, a column or a group of either has a `GLAY_PAINT_TABLE_PART`
 item and no `GLAY_PAINT_DECORATIONS`, so that a painter cannot draw its
-background as a box's or give it a border. The table's own background and borders
+background as a box's or give it a border. All parts of a table come before the
+blocks in its cells: the columns first, then the rows with the cells of each after
+it. CSS 2 (17.5.1) has six layers instead, in which the rows are under every cell;
+it differs where a cell reaches into a row after its own, and both browsers draw
+the row over the cell there. A column has nothing in it, so no property makes a
+stacking context of one: `opacity`, `position`, `transform` and the like have no
+effect on its background (both browsers). The table's own background and borders
 are the grid's item; what its style makes of it as a whole (a stacking context, a
 transform, an opacity) is the wrapper's.
 
