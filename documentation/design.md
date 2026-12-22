@@ -773,6 +773,14 @@ work is: it installs an archive of itself compiled in the same way, which its
 `.pc` file names in the variable `work_library`. Markup and font are not
 counted, only how often they are called.
 
+Two walks over ruby grow faster than what they are over, and each is held to one
+element of the page, so that a page of many has work that grows as the page does.
+Placing the rubies nested in the text of one ruby annotation compares each with the
+others there: the square of how many annotations are nested in that one `rt`.
+Setting the levels of one `ruby` whose annotations merge (`ruby-merge`) reads
+all of the ruby's annotations for each of them: the square of how many that one `ruby`
+has. A ruby that does not merge has no such walk.
+
 `record.py` measures every case in pinned Chromium and Firefox, in a container
 image with no network, with `geometry_driver.mjs`, in a 1280 by 800 viewport.
 Each browser's values are kept as integers of its own unit, 1/64 px for Chromium
