@@ -496,12 +496,13 @@ static GLAY_Result read_ray(const GLAY_OutlineFrame * at, const GMARK_CSS_Value 
     ray->length = glay__outline_most(corner);
   }
   else if (glay__outline_is_word(size, "sides")) {
-    /* The distance to where the ray leaves the box; zero from its edge or outside it. */
+    /* The distance to where the ray leaves the box; zero from outside it. From its edge the text says zero too, but both pinned browsers
+       go on to where the ray leaves (design.md, "Motion paths"). */
     double dx, dy, best = 0;
     double x0 = at->rb.x, y0 = at->rb.y, x1 = at->rb.x + at->rb.w, y1 = at->rb.y + at->rb.h;
     glay__outline_turn(ray->bearing, &dx, &dy);
     dy = -dy;
-    if (ray->ox > x0 && ray->ox < x1 && ray->oy > y0 && ray->oy < y1) {
+    if (ray->ox >= x0 && ray->ox <= x1 && ray->oy >= y0 && ray->oy <= y1) {
       best = GLAY_OUTLINE_COORD_MAX;
       if (dx > 0) {
         best = glay__outline_lesser(best, (x1 - ray->ox) / dx);

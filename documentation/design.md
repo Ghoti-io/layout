@@ -4445,8 +4445,8 @@ the reference box the path is drawn in).
 *The path.* `ray()` runs from its `at` position, the offset starting position,
 or else the reference box's centre, on its bearing (`0deg` up, clockwise); its
 length is its size keyword's distance to the reference box's sides or corners,
-`sides` the distance to where it leaves the box (zero from the edge or outside
-it), and `contain` shortens it by half the larger side of the box's border box,
+`sides` the distance to where it leaves the box (zero from outside it, and from
+its edge as "The browsers" below says), and `contain` shortens it by half the larger side of the box's border box,
 floored at zero. A basic shape is its equivalent path (Motion Path 1, 3):
 `circle()` and `ellipse()` four quarter arcs clockwise from the rightmost
 point; `inset()`, `rect()` and `xywh()` the outline of the rectangle, rounded by
@@ -4525,7 +4525,12 @@ place rather than in the reference box, whatever `offset-position` and the
 reference box, and fxtf-drafts issue 504 resolved to give `path()` an `at
 <position>`. A `shape()` starts in the reference box in both. For a `url()` that
 names a shape Chromium takes the box's own place too, and Firefox the reference
-box, as the text has it. Firefox leaves a box placed on a basic shape other than
+box, as the text has it. A `ray()` with `sides` that starts on the
+box's edge has no length in the text ("on the containing block's boundary ...
+the distance is zero"); both browsers, and web-platform-tests, measure to where
+it leaves the box, and so does layout. Along an edge Chromium has the length on
+some sides and in some directions and zero on others (up the left side, not
+down it), and Firefox and layout have it on all. Firefox leaves a box placed on a basic shape other than
 `path()` out of its scroll container's scrollable overflow, and does not
 multiply `path()` numbers by zoom; Chromium takes the direction before a
 segment boundary rather than after it, starts a rounded `polygon()` at the

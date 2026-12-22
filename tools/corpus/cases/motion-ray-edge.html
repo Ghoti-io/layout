@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>motion-ray-edge</title>
+<meta name="spec" content="motion-1 #ray-function">
+<meta name="assert" content="ray(sides) from a point on the edge or outside of the box, along it, into it and away from it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+.c > div:first-child { offset-path: ray(90deg sides at 50% 50%); }
+.c { width: 200px; height: 100px; margin-left: 60px; } .c div { width: 20px; height: 10px; offset-rotate: 0deg; offset-anchor: 0 0; }
+</style>
+<div class=c><div></div><div id=p0 style="offset-path:ray(90deg sides at 0 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p1 style="offset-path:ray(180deg sides at 0 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p2 style="offset-path:ray(90deg sides at 0 100%);offset-distance:100%"></div></div><div class=c><div></div><div id=p5 style="offset-path:ray(180deg sides at 100% 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p6 style="offset-path:ray(-90deg sides at 100% 100%);offset-distance:100%"></div></div><div class=c><div></div><div id=p7 style="offset-path:ray(0deg sides at 100% 100%);offset-distance:100%"></div></div><div class=c><div></div><div id=p8 style="offset-path:ray(90deg sides at 0 50%);offset-distance:100%"></div></div><div class=c><div></div><div id=p9 style="offset-path:ray(0deg sides at 0 50%);offset-distance:100%"></div></div><div class=c><div></div><div id=p10 style="offset-path:ray(180deg sides at 0 50%);offset-distance:100%"></div></div><div class=c><div></div><div id=p11 style="offset-path:ray(180deg sides at 50% 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p12 style="offset-path:ray(0deg sides at 50% 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p13 style="offset-path:ray(90deg sides at 50% 0);offset-distance:100%"></div></div><div class=c><div></div><div id=p14 style="offset-path:ray(90deg sides at -10px 50%);offset-distance:100%"></div></div><div class=c><div></div><div id=p15 style="offset-path:ray(180deg sides at 50% -10px);offset-distance:100%"></div></div><div class=c><div></div><div id=k0 style="offset-path:ray(90deg closest-side at 0 50%);offset-distance:100%"></div></div><div class=c><div></div><div id=k1 style="offset-path:ray(90deg closest-corner at 0 0);offset-distance:100%"></div></div><div class=c><div></div><div id=k2 style="offset-path:ray(90deg sides contain at 0 50%);offset-distance:100%"></div></div>

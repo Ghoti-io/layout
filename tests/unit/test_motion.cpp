@@ -372,8 +372,11 @@ TEST(Motion, Rays) {
   EXPECT_EQ(one("ray(90deg closest-side)", "-10px"), (P{90, 50}));
   EXPECT_EQ(one("ray(450deg closest-side)", "100%"), (P{150, 50})); // a bearing a whole turn on is the same, exactly
   EXPECT_EQ(one("ray(-90deg closest-side)", "100%"), (P{50, 50}));
-  // A start on the edge, or outside: sides is zero long.
-  EXPECT_EQ(one("ray(90deg sides at 0 50%)", "100%"), (P{0, 50}));
+  // From the edge a ray goes on to where it leaves the box, along an edge too; from outside, sides is zero long.
+  EXPECT_EQ(one("ray(90deg sides at 0 50%)", "100%"), (P{200, 50}));
+  EXPECT_EQ(one("ray(-90deg sides at 0 50%)", "100%"), (P{0, 50}));
+  EXPECT_EQ(one("ray(90deg sides at 0 0)", "100%"), (P{200, 0}));
+  EXPECT_EQ(one("ray(90deg sides at -10px 50%)", "100%"), (P{-10, 50}));
   // offset-position: a position in the reference box; auto, the box's own top-left (here the containing block's).
   EXPECT_EQ(one("ray(90deg closest-side)", "50px", "offset-position:20px 30px"), (P{70, 30}));
   EXPECT_EQ(one("ray(90deg closest-side)", "50px", "offset-position:auto"), (P{50, 0}));
