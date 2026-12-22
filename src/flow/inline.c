@@ -2516,11 +2516,15 @@ GLAY_Result glay__inline_text_props(GLAY_InlineEnv * env, const GMARK_CSS_Comput
     GLAY_TextStore * store, GLAY_Error * error) {
   GLAY_TextAlternates al;
   bool lost; /* refused by alternates_check(); the span is then set without the values */
+  const GLAY_FontEntry * f = NULL;
   GLAY_Result r = alternates_of(env, s, store, &al, &lost, error);
-  if (r != GLAY_OK) {
+  if (r != GLAY_OK || (r = glay__inline_fonts_for(env, s, &f, error)) != GLAY_OK) {
     return r;
   }
-  return glay__text_span(&env->t, s, oget(env, s, env->p.font_variant_numeric), &al, lang, ts, store, error);
+  if (!f) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "Text whose font matches no face was generated", "font-family");
+  }
+  return glay__text_span(&env->t, s, oget(env, s, env->p.font_variant_numeric), &al, lang, &f->match, ts, store, error);
 }
 
 /* Whether span `si` is the text of a text node of the tree that holds a single character: `text-transform: math-auto`

@@ -112,11 +112,13 @@ bool glay__math_arranged(const GLAY_Box * box) {
 GLAY_Result glay__math_font_of(GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, GLAY_TextStore * store, GLAY_MathFont * font,
     bool * clamped, GLAY_Error * error) {
   GLAYINLINE_TextStyle ts;
+  const GLAY_FontEntry * f = NULL;
   const GFNT_Variation * variation = NULL;
   double size = 0;
   GLAY_Result r;
   if ((r = glay__inline_text_style(inl, style, &ts, clamped, error)) != GLAY_OK ||
-      (r = glay__text_first_font(&inl->t, style, &ts, store, &variation, &size, error)) != GLAY_OK) {
+      (r = glay__inline_fonts_for(inl, style, &f, error)) != GLAY_OK ||
+      (r = glay__text_first_font(&inl->t, style, &ts, &f->match, store, &variation, &size, error)) != GLAY_OK) {
     return r;
   }
   r = glay__math_font_init(font, ts.faces[gfnt_first_available_face(ts.faces, ts.face_count)], variation, size, store->a, error);

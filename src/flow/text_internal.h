@@ -132,11 +132,12 @@ GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphen
 
 /**
  * The first face of `ts` as text in `style` is set in it: its location, by `font-variation-settings` and the optical size, NULL
- * for the face's default, and its size, by `font-size-adjust`. `ts` is glay__inline_text_style()'s of the style. A location
+ * for the face's default, and its size, by `font-size-adjust`. `ts` is glay__inline_text_style()'s of the style, and `match` the
+ * answer its faces are of. A location
  * other than the caller's is in `store`.
  */
 GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * ts,
-    GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error);
+    const GLAY_FontMatch * match, GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error);
 
 /** Whether text in `style` is hyphenated automatically (`hyphens: auto`). */
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
@@ -177,7 +178,7 @@ typedef struct GLAY_TextAlternates {
 } GLAY_TextAlternates;
 
 /**
- * Fill the text properties of a span style `ts` (whose faces, size and spacing are set) from `style`, set in `lang`:
+ * Fill the text properties of a span style `ts` (whose faces, `match`'s, and size and spacing are set) from `style`, set in `lang`:
  * features (`numeric` is the `font-variant-numeric` value the span is set with, the ::first-line's where it sets one;
  * `alternates` those its `font-variant-alternates` names through `@font-feature-values` (NULL: none),
  * the language system, the content language, the case tailoring, each face's location, the capitals, position and
@@ -185,8 +186,8 @@ typedef struct GLAY_TextAlternates {
  * allocated from `store`. ::GLAY_ERR_OOM; ::GLAY_ERR_INTERNAL for a face whose axes the font library cannot read.
  */
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * numeric,
-    const GLAY_TextAlternates * alternates, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
-    GLAY_Error * error);
+    const GLAY_TextAlternates * alternates, GLAY_Lang lang, const GLAY_FontMatch * match, GLAYINLINE_TextStyle * ts,
+    GLAY_TextStore * store, GLAY_Error * error);
 
 /** `line-padding` of `style`, px (CSS Text 4, #line-padding). */
 double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);

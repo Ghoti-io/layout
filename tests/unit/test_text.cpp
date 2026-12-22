@@ -237,7 +237,8 @@ struct SpanOf {
     EXPECT_EQ(t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, &e), GLAY_OK);
     EXPECT_EQ(glay__text_props_init(&props, registry(), &e), GLAY_OK);
     GLAY_Lang lang{};
-    EXPECT_EQ(glay__text_span(&props, style, nullptr, nullptr, lang, &ts, &store, &e), GLAY_OK);
+    const GLAY_FontMatch match{};
+    EXPECT_EQ(glay__text_span(&props, style, nullptr, nullptr, lang, &match, &ts, &store, &e), GLAY_OK);
   }
   SpanOf(const SpanOf &) = delete;
   SpanOf & operator=(const SpanOf &) = delete;
@@ -1886,6 +1887,70 @@ TEST(FaceFeatures, TheRulesComeBeforeTheStyles) {
   EXPECT_EQ(w[3], v[1]);
 }
 
+// Where a match sets a face on its axes. An `opsz` of the rule stands before automatic optical sizing, as both browsers have it, and
+// under the style's own settings; the axes a style does not set are the match's, normalized with those it does.
+TEST(FaceAxes, TheRulesOpticalSizeStandsBeforeAutomaticSizing) {
+  static const GFNT_Face * const face = pinned("RobotoExtremo-VF.subset.ttf");
+  static std::vector<GFNT_F16Dot16> place;
+  static std::vector<GFNT_F2Dot14> norm;
+  static GFNT_Variation at;
+  static bool fixed;
+  size_t axes = 0;
+  ASSERT_EQ(gfnt_face_axis_count(face, &axes, nullptr), GFNT_OK);
+  auto set = [&](std::vector<std::pair<GFNT_Tag, int>> values) {
+    place.assign(axes, 0);
+    norm.assign(axes, 0);
+    fixed = false;
+    for (size_t i = 0; i < axes; i++) {
+      GFNT_Axis axis;
+      ASSERT_EQ(gfnt_face_axis_at(face, i, &axis, nullptr), GFNT_OK);
+      place[i] = axis.def;
+      for (const auto & v : values) {
+        if (axis.tag == v.first) {
+          place[i] = v.second * 65536;
+          fixed = fixed || v.first == GFNT_TAG('o', 'p', 's', 'z');
+        }
+      }
+    }
+    ASSERT_EQ(gfnt_face_normalize(face, place.data(), axes, norm.data(), axes, nullptr), GFNT_OK);
+    at = GFNT_Variation{};
+    at.coords = norm.data();
+    at.count = axes;
+  };
+  static GLAY_Fonts described;
+  described = *named_fonts();
+  described.match = [](void *, const GFNT_FontQuery *, GLAY_FontMatch * out, GLAY_Error *) -> GLAY_Result {
+    static const GFNT_Variation * variations[1];
+    static const GFNT_F16Dot16 * places[1];
+    variations[0] = &at;
+    places[0] = place.data();
+    out->faces = &face;
+    out->variations = variations;
+    out->count = 1;
+    out->axes = places;
+    out->optical_size_set = &fixed;
+    return GLAY_OK;
+  };
+  auto width = [&](const char * style) {
+    Page p(std::string("<div class=m id=a style=\"") + style + "\">Reee</div>", ".m{width:max-content;font:20px X}");
+    return widths(p, {"#a"}, &described)[0];
+  };
+  const GFNT_Tag opsz = GFNT_TAG('o', 'p', 's', 'z'), wght = GFNT_TAG('w', 'g', 'h', 't');
+  ASSERT_NO_FATAL_FAILURE(set({}));
+  const int32_t at20 = width(""), at144 = width("font-variation-settings:'opsz' 144"), at8 = width("font-variation-settings:'opsz' 8");
+  const int32_t heavy = width("font-variation-settings:'wght' 900");
+  ASSERT_NE(at20, at144);
+  ASSERT_NE(at8, at144);
+  ASSERT_NE(at20, heavy);
+  ASSERT_NO_FATAL_FAILURE(set({{opsz, 144}}));
+  EXPECT_EQ(width(""), at144);
+  EXPECT_EQ(width("font-variation-settings:'opsz' 8"), at8);
+  ASSERT_NO_FATAL_FAILURE(set({{wght, 900}}));
+  EXPECT_EQ(width(""), heavy);
+  norm.assign(axes, 0); // the place says where the other axes are, and the normalized form is not mixed with it
+  EXPECT_EQ(width(""), heavy);
+}
+
 // A generic family takes no values ("These values never apply to generic font families"), even a rule written for a
 // family of its name; the quoted family "cursive" is a family name, and takes the rule's.
 TEST(Alternates, AGenericFamilyTakesNone) {
@@ -1995,7 +2060,8 @@ TEST(Alternates, NoFeatureIsDropped) {
   ts.size = 20;
   GLAY_Lang lang{};
   GLAY_TextAlternates al = {alternates, n, nullptr, nullptr};
-  ASSERT_EQ(glay__text_span(&props, style, nullptr, &al, lang, &ts, &store, &e),
+  const GLAY_FontMatch match{};
+  ASSERT_EQ(glay__text_span(&props, style, nullptr, &al, lang, &match, &ts, &store, &e),
       GLAY_OK);
   // liga clig dlig hlig calt kern; jp04 fwid ruby; hist; 100 alternates; 80 settings.
   EXPECT_EQ(ts.feature_count, 6u + 3u + 1u + 100u + 80u);

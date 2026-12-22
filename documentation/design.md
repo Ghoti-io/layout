@@ -2326,7 +2326,10 @@ registry lacks reads as its initial value:
   `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
   a nonzero `letter-spacing` turns the optional ligatures off), the variation
   coordinates (`font-optical-sizing: auto` sets `opsz` to the size in px, then
-  `font-variation-settings`, each normalized against the face's axes),
+  `font-variation-settings`, over the place the match gives the face on its axes,
+  normalized as one where `GLAY_FontMatch::axes` says it. An `opsz` that the
+  face's `@font-face` rule sets, `optical_size_set`, is left by automatic sizing:
+  the specification orders the sizing after the rule, and both browsers do not),
   `font-variant-caps` and `-position` with `font-synthesis-*`,
   `font-size-adjust`, `font-language-override` or else the language system the
   content language maps to, `text-transform` with the language's case mapping

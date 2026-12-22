@@ -821,8 +821,10 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
 
 /* The location of face `face` (at `given`, the caller's, or NULL for its default) with the axes `settings` names set
    (user coordinates; `optical` the size `opsz` takes unless the settings name it, or < 0 for none): `*out` the given
-   location when nothing applies to the face's axes, else a new one from `store`. */
-static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, const GMARK_CSS_Value * settings, double optical,
+   location when nothing applies to the face's axes, else a new one from `store`. `place` is `given` in user coordinates, or NULL where
+   the caller did not say. */
+static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, const GFNT_F16Dot16 * place,
+    const GMARK_CSS_Value * settings, double optical,
     GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
   size_t axes = 0, applied = 0;
   GFNT_F16Dot16 * user;
@@ -850,7 +852,7 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
     if (gfnt_face_axis_at(face, i, &axis, NULL) != GFNT_OK) {
       return fail(error, GLAY_ERR_INTERNAL, "The font library could not read a face's axis of variation", "font-variation-settings");
     }
-    user[i] = axis.def;
+    user[i] = place ? place[i] : axis.def;
     /* CSS Fonts 4, #font-optical-sizing-def: `font-optical-sizing: auto` sets `opsz` to the used font size in CSS px; then
        `font-variation-settings` sets the axes it names, a later setting of one axis replacing an earlier. */
     if (axis.tag == GFNT_TAG('o', 'p', 's', 'z') && optical >= 0) {
@@ -883,10 +885,10 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
   if (gfnt_face_normalize(face, user, axes, norm, axes, NULL) != GFNT_OK) {
     return fail(error, GLAY_ERR_INTERNAL, "The font library could not normalize a face's location", "font-variation-settings");
   }
-  /* An axis the settings leave keeps the caller's coordinate (each axis is normalized on its own, so the others are
-     unchanged by those that are set). */
+  /* Without the place, an axis the settings leave keeps the caller's coordinate: right where each axis is normalized on its own, which
+     is so but for `avar` version 2. */
   for (size_t i = 0; i < axes; i++) {
-    if (!set[i]) {
+    if (!set[i] && !place) {
       norm[i] = given && given->coords && i < given->count ? given->coords[i] : 0;
     }
   }
@@ -916,20 +918,22 @@ static void size_adjust_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_St
   }
 }
 
-/* The location of face `i` of `ts` in the style. */
-static GLAY_Result located(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts, size_t i,
-    GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
-  return locate(ts->faces[i], ts->face_variations ? ts->face_variations[i] : ts->variation, root(s, t->font_variation_settings),
-      is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1, store, out, error);
+/* The location of face `i` of `ts`, whose faces are `match`'s, in the style. An `opsz` the face's rule sets stands before automatic optical
+   sizing: CSS Fonts 4, "Feature and variation precedence", has the sizing after the rule's settings, and both browsers do not. */
+static GLAY_Result located(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts,
+    const GLAY_FontMatch * match, size_t i, GLAY_TextStore * store, const GFNT_Variation ** out, GLAY_Error * error) {
+  const bool own = match->faces == ts->faces, fixed = own && match->optical_size_set && match->optical_size_set[i];
+  return locate(ts->faces[i], ts->face_variations ? ts->face_variations[i] : ts->variation, own && match->axes ? match->axes[i] : NULL,
+      root(s, t->font_variation_settings), !fixed && is(root(s, t->font_optical_sizing), "auto") ? ts->size : -1, store, out, error);
 }
 
 GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GLAYINLINE_TextStyle * ts,
-    GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error) {
+    const GLAY_FontMatch * match, GLAY_TextStore * store, const GFNT_Variation ** variation, double * size, GLAY_Error * error) {
   GLAYINLINE_TextStyle first = *ts;
   GLAYINLINE_Error e;
   GLAYINLINE_Result got;
   const size_t at = gfnt_first_available_face(ts->faces, ts->face_count);
-  GLAY_Result r = located(t, s, ts, at, store, variation, error);
+  GLAY_Result r = located(t, s, ts, match, at, store, variation, error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -1061,8 +1065,8 @@ static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Compu
 }
 
 GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GMARK_CSS_Value * numeric,
-    const GLAY_TextAlternates * alternates, GLAY_Lang lang, GLAYINLINE_TextStyle * ts, GLAY_TextStore * store,
-    GLAY_Error * error) {
+    const GLAY_TextAlternates * alternates, GLAY_Lang lang, const GLAY_FontMatch * match, GLAYINLINE_TextStyle * ts,
+    GLAY_TextStore * store, GLAY_Error * error) {
   const GMARK_CSS_Value * v;
   GLAYINLINE_ContentLanguage content;
   GFNT_Tag ot;
@@ -1110,7 +1114,7 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
     }
     for (size_t i = 0; i < ts->face_count; i++) {
       const GFNT_Variation * given = ts->face_variations ? ts->face_variations[i] : ts->variation;
-      if ((r = located(t, s, ts, i, store, &each[i], error)) != GLAY_OK) {
+      if ((r = located(t, s, ts, match, i, store, &each[i], error)) != GLAY_OK) {
         return r;
       }
       any = any || each[i] != given;

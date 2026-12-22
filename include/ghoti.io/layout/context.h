@@ -159,6 +159,18 @@ typedef struct GLAY_FontMatch {
    */
   const GFNT_ShapeFeature * const * features;
   const size_t * feature_counts;             ///< See @p features.
+  /**
+   * For each face, where it is set on its axes in user coordinates, one 16.16 value for each axis in `fvar` order (the weight, width and
+   * slant the match gives it, what its rule's `font-variation-settings` name, and the default elsewhere): the place `variations[i]` is
+   * the normalized form of. NULL, or a NULL entry: not said, and layout then normalizes the axes a style sets apart from the others, which
+   * is wrong in a face with `avar` version 2 alone, where one axis moves another. Owned by the table; cleared before it is asked.
+   */
+  const GFNT_F16Dot16 * const * axes;
+  /**
+   * For each face, whether its rule's `font-variation-settings` name `opsz`. `font-optical-sizing: auto` then leaves the axis where the rule
+   * put it (design.md §12). NULL: none does. Owned by the table; cleared before it is asked.
+   */
+  const bool * optical_size_set;
 } GLAY_FontMatch;
 
 /**
