@@ -445,21 +445,32 @@ static void metrics_of(BlockLocal * l, size_t i) {
   const GLAY_Fragment * f = at->fragment;
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(l->held[i]);
   const GLAY_LogicalSize size = glay_fragment_size_in(f, &l->flow);
-  const GLAY_Baselines b = glay_fragment_baselines(f);
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+  GLAY_Baselines b = glay_fragment_baselines(f);
+  GLAY_MathMetrics own = o->math;
   GLAY_MathBox * m = &l->kids[i].metrics;
   memset(m, 0, sizeof *m);
   m->inline_size = glay_unit_add(glay_unit_add(at->margin_inline_start, size.inline_size, &l->clamped), at->margin_inline_end, &l->clamped);
+  if (sc && sc->scroll_container && b.has_first) {
+    /* "If the position of a scroll container's first/last baseline is outside its border edge, that baseline's position is
+       clamped to the border edge" (CSS Box Alignment 3, 9.1). Its ink ends at its edges too: what is past them is scrolled to. */
+    const GLAY_Unit first = glay_unit_min_of(glay_unit_max_of(b.first, glay_unit_zero()), size.block_size);
+    const GLAY_Unit down = glay_unit_sub(first, b.first, &l->clamped);
+    b.first = first;
+    own.ink_ascent = glay_unit_min_of(glay_unit_add(own.ink_ascent, down, &l->clamped), first);
+    own.ink_descent = glay_unit_min_of(glay_unit_sub(own.ink_descent, down, &l->clamped), glay_unit_sub(size.block_size, first, &l->clamped));
+  }
   if (b.has_first && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
     m->ascent = glay_unit_add(at->margin_block_start, b.first, &l->clamped);
     m->descent = glay_unit_add(glay_unit_sub(size.block_size, b.first, &l->clamped), at->margin_block_end, &l->clamped);
     /* A margin counts as ink, as a border does, to its outer edge. "The baselines of the margin box are the same as the one of
        the border box", so the text has it out; both pinned browsers have a bar and a radical sign clear of it. */
-    m->ink_ascent = o->math.has_ink && glay_unit_to_raw(at->margin_block_start) == 0 ? o->math.ink_ascent : m->ascent;
-    m->ink_descent = o->math.has_ink && glay_unit_to_raw(at->margin_block_end) == 0 ? o->math.ink_descent : m->descent;
+    m->ink_ascent = own.has_ink && glay_unit_to_raw(at->margin_block_start) == 0 ? own.ink_ascent : m->ascent;
+    m->ink_descent = own.has_ink && glay_unit_to_raw(at->margin_block_end) == 0 ? own.ink_descent : m->descent;
     /* It is not what an operator is stretched over (both again). */
-    l->kids[i].over = o->math.has_ink ? o->math.ink_ascent : b.first;
-    l->kids[i].under = o->math.has_ink ? o->math.ink_descent : glay_unit_sub(size.block_size, b.first, &l->clamped);
-    m->italic_correction = italic_past(o->math.italic_correction, at->margin_inline_end, &l->clamped);
+    l->kids[i].over = own.has_ink ? own.ink_ascent : b.first;
+    l->kids[i].under = own.has_ink ? own.ink_descent : glay_unit_sub(size.block_size, b.first, &l->clamped);
+    m->italic_correction = italic_past(own.italic_correction, at->margin_inline_end, &l->clamped);
   }
   else {
     /* A box with no alphabetic baseline of its own stands on the parent's: one is synthesized from the line-under edge of

@@ -6236,6 +6236,9 @@ MathML elements": no box in a formula moves by them there, nor does a `math` in 
 container. In a flex or a grid container, and where its insets are set, a `math` is aligned:
 the text has them without effect there too, and both browsers align it.
 
+**A scroll container** in a formula has its baseline in its border box, as CSS Box Alignment
+(9.1) has it, and no ink outside that. Firefox applies `overflow` to no box of a formula.
+
 **Intrinsic sizes and the italic correction.** No size and no place in a row counts an
 italic correction, though the text adds one: neither browser does.
 
