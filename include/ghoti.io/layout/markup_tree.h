@@ -60,6 +60,9 @@
  * - **The spans of a table's parts** (`cell_spans`) are read from the attributes of HTML's `td`, `th`, `col` and
  *   `colgroup` and MathML's `mtd`. The alpha of an image in `shape-outside` is the caller's (`image_alpha` in the
  *   options), as its measures are.
+ * - **MathML's attributes** (`math_attribute`, `math_length`) are the tree's, in no namespace. A length is computed by
+ *   markup, from the grammar and the units of CSS, with the document's environment. markup answers a container-relative unit only in the
+ *   styles its document computes, so one in an attribute is ::GLAY_ERR_UNSUPPORTED.
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
  *   gmark_css_html_alignment(), a `marquee`'s `direction` and the attributes of frames. Whether an `img` represents text depends on whether its
  *   image is available, which only the caller knows: the options' `html_rendering`, when set, is called after the

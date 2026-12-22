@@ -575,7 +575,7 @@ it a function of `font-variant-alternates` is refused (`-`). Its version is an
 input as the counter styles' is: a layout whose text read the rules asks it
 again, and a new one generates the boxes again.
 
-Five more optional callbacks answer what no element's computed style holds.
+More optional callbacks answer what no element's computed style holds.
 `cell_spans` gives the rows and columns a table's cell, column or column group
 spans, from HTML's attributes or MathML's; without it each spans one.
 `image_alpha` draws an image at a stated size, for a shape made from it;
@@ -583,8 +583,12 @@ without it such a shape is refused (`-`). `page_style` cascades the `@page`
 rules for a page, one of its margin boxes or its footnote area, and
 `page_descriptor` gives the descriptors of those rules, which are no
 properties. `link_target` finds the element a link leads to, for
-`target-counter()` and its like. The adapter over markup answers the first
-itself and the second through its options; it has no `page_style`,
+`target-counter()` and its like. MathML's attributes have a pair:
+`math_attribute` gives one as written, and `math_length` one that is a
+`<length-percentage>`, computed as a declaration of the element would be, since
+only the caller has the font and the containers its units are of. Without them a
+formula has no attributes. The adapter over markup answers the spans and the
+pair itself and the image through its options; it has no `page_style`,
 `page_descriptor` or `link_target` yet.
 
 The tree is the **flat tree**, of elements and text only. A shadow host's

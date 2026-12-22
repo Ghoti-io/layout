@@ -114,6 +114,33 @@ TEST(ContainerSize, CqUnitsAreTheSameFactAsTheQuery) {
   EXPECT_EQ(boxes[p.el("#v")].h, px(8));
 }
 
+// The document computes cq units only in its own styles, so an attribute's is refused: never the viewport's in place of the
+// container's.
+TEST(ContainerSize, AContainerLengthInAMathMLAttributeIsRefused) {
+  Page p("<div id=c><div id=k a=10cqw b='calc(1px + 1cqmin)' d=10vw></div></div>",
+      "#c{container-type:size;width:300px;height:40px}");
+  Context cx(p);
+  layout(cx, viewport());
+  const GLAY_StyledTree * t = p.t();
+  GMARK_CSS_Computed_Style * style = nullptr;
+  uint64_t version = 0;
+  ASSERT_EQ(t->style(t->user, p.el("#k"), GLAY_PSEUDO_NONE, &style, &version, nullptr), GLAY_OK);
+  for (const char * name : {"a", "b"}) {
+    GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+    GLAY_Unit out = glay_unit_zero();
+    GLAY_Error e{};
+    EXPECT_EQ(t->math_length(t->user, p.el("#k"), name, style, nullptr, &kind, &out, nullptr, &e), GLAY_ERR_UNSUPPORTED);
+    EXPECT_EQ(kind, GLAY_LENGTH_NOT_LENGTH);
+    EXPECT_STREQ(e.field, "container-relative length in a MathML attribute");
+  }
+  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+  GLAY_Unit out = glay_unit_zero();
+  EXPECT_EQ(t->math_length(t->user, p.el("#k"), "d", style, nullptr, &kind, &out, nullptr, nullptr), GLAY_OK);
+  EXPECT_EQ(kind, GLAY_LENGTH_RESOLVED);
+  EXPECT_EQ(glay_unit_to_raw(out), px(128));
+  gmark_css_computed_free(style);
+}
+
 TEST(ContainerSize, ACqUnitInASizeFeatureReadsTheContainersOwnContainer) {
   // In #q's condition 50cqw is half of #c's content box (400px); #r has no container around it, so 25cqw is a quarter
   // of the small viewport (1280px).

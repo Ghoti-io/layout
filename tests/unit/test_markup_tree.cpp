@@ -9,6 +9,10 @@
 // The styled tree of a Markup document (markup_tree.h, design.md §10): the tree as markup holds it, styles from the CSSOM
 // document's cache with their versions, text, replaced content, and every refusal by name.
 
+extern "C" {
+#include "../../src/math/embellish_internal.h"
+}
+
 #include <gtest/gtest.h>
 
 #include <ghoti.io/layout/layout.h>
@@ -377,6 +381,132 @@ TEST(MarkupTree, SpansAreReadFromTheAttributesOfTableParts) {
   GLAY_Error e{};
   EXPECT_EQ(t->cell_spans(t->user, gmark_tree_document_root(p.markup), &c, &r, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "node");
+}
+
+// MathML Core, "Types for MathML Attributes in the HTML Namespace": a <length-percentage> as CSS Values 4 has it, "em" and
+// the like being of the element's own font.
+TEST(MarkupTree, MathMLAttributesAreReadAsWrittenAndAsLengths) {
+  Page p("<style>html{font-size:8px}*{--x:1px}</style><div style='font-size:10px'><math style='font-size:20px'>"
+         "<mo id=o form='  Prefix ' minsize='' em=2em ex=1ex rem=1rem px=' -3.5px ' calc='calc(1em + 50%)' percent=150% zero=0"
+         " number=2 word=thin wide=inherit var='var(--x,1px)' junk='1px 2px' in=1in angle=1deg>(</mo>"
+         "<mo id=z style='zoom:2' px=3px em=1em>)</mo></math></div>");
+  const GLAY_StyledTree * t = p.t();
+  auto written = [&](const char * id, const char * name) {
+    const char * v = nullptr;
+    size_t n = 7;
+    EXPECT_EQ(t->math_attribute(t->user, p.el(id), name, &v, &n, nullptr), GLAY_OK);
+    EXPECT_TRUE(v || n == 0);
+    return v ? "'" + std::string(v, n) + "'" : "none";
+  };
+  EXPECT_EQ(written("#o", "form"), "'  Prefix '");
+  EXPECT_EQ(written("#o", "minsize"), "''");
+  EXPECT_EQ(written("#o", "maxsize"), "none");
+  EXPECT_EQ(written("#z", "form"), "none");
+  auto length = [&](const char * id, const char * name, double basis) -> std::string {
+    GMARK_CSS_Computed_Style * style = nullptr;
+    uint64_t version = 0;
+    EXPECT_EQ(t->style(t->user, p.el(id), GLAY_PSEUDO_NONE, &style, &version, nullptr), GLAY_OK);
+    GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+    GLAY_Unit out = glay_unit_zero(), of = glay_unit_from_raw(static_cast<int64_t>(basis * 64), nullptr);
+    bool clamped = false;
+    GLAY_Error e{};
+    EXPECT_EQ(t->math_length(t->user, p.el(id), name, style, basis < 0 ? nullptr : &of, &kind, &out, &clamped, &e), GLAY_OK)
+        << name << ": " << (e.message ? e.message : "");
+    EXPECT_FALSE(clamped);
+    gmark_css_computed_free(style);
+    if (kind != GLAY_LENGTH_RESOLVED) {
+      return kind == GLAY_LENGTH_NOT_LENGTH ? "no" : "percent";
+    }
+    char text[40];
+    std::snprintf(text, sizeof text, "%g", static_cast<double>(glay_unit_to_raw(out)) / 64);
+    return text;
+  };
+  EXPECT_EQ(length("#o", "em", -1), "40");
+  EXPECT_EQ(length("#o", "ex", -1), "10") << "half an em, where the environment has no font metrics";
+  EXPECT_EQ(length("#o", "rem", -1), "8");
+  EXPECT_EQ(length("#o", "px", -1), "-3.5");
+  EXPECT_EQ(length("#o", "in", -1), "96");
+  EXPECT_EQ(length("#o", "zero", -1), "0");
+  EXPECT_EQ(length("#o", "calc", 100), "70");
+  EXPECT_EQ(length("#o", "calc", -1), "percent");
+  EXPECT_EQ(length("#o", "percent", 100), "150");
+  EXPECT_EQ(length("#o", "percent", -1), "percent");
+  for (const char * name : {"number", "word", "wide", "var", "junk", "angle", "minsize", "maxsize"}) {
+    EXPECT_EQ(length("#o", name, 100), "no") << name;
+  }
+  EXPECT_EQ(length("#z", "px", -1), "6") << "with the element's zoom, as its other lengths";
+  EXPECT_EQ(length("#z", "em", -1), "40");
+  const GLAY_Node document = gmark_tree_document_root(p.markup);
+  const char * v = nullptr;
+  size_t n = 0;
+  GLAY_Error e{};
+  EXPECT_EQ(t->math_attribute(t->user, document, "form", &v, &n, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "node");
+  GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+  GLAY_Unit out = glay_unit_zero();
+  EXPECT_EQ(t->math_length(t->user, document, "px", nullptr, nullptr, &kind, &out, nullptr, &e), GLAY_ERR_INVALID);
+}
+
+// The two callbacks give an operator's algorithms (embellish_internal.h) all they read of its attributes.
+TEST(MarkupTree, AnOperatorsPropertiesComeFromItsAttributes) {
+  Page p("<math style='font-size:20px'><mo id=o form=prefix stretchy=false lspace=1em rspace=50% minsize='calc(200% + 1px)'"
+         " maxsize=3em>+</mo><mo id=q lspace=thick maxsize=inherit>+</mo></math>");
+  struct Core {
+    const GLAY_StyledTree * t;
+    GLAY_Node node;
+    GMARK_CSS_Computed_Style * style;
+  };
+  static const char * const names[] = {
+      "form", "stretchy", "symmetric", "largeop", "movablelimits", "lspace", "rspace", "minsize", "maxsize"};
+  GLAY_MathOperatorSource source{};
+  source.text = [](void *, const void *, const char ** text, size_t * length, GLAY_Error *) {
+    *text = "+";
+    *length = 1;
+    return GLAY_OK;
+  };
+  source.attribute = [](void *, const void * core, GLAY_MathOperatorAttribute a, size_t * length) {
+    const Core * c = static_cast<const Core *>(core);
+    const char * v = nullptr;
+    EXPECT_EQ(c->t->math_attribute(c->t->user, c->node, names[a], &v, length, nullptr), GLAY_OK);
+    return v;
+  };
+  source.length = [](void *, const void * core, GLAY_MathOperatorAttribute a, GLAY_Unit basis, bool * given, GLAY_Unit * out,
+                      bool * clamped, GLAY_Error * error) {
+    const Core * c = static_cast<const Core *>(core);
+    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+    GLAY_Result r = c->t->math_length(c->t->user, c->node, names[a], c->style, &basis, &kind, out, clamped, error);
+    *given = kind == GLAY_LENGTH_RESOLVED;
+    return r;
+  };
+  source.em = [](void *, const void *) { return glay_unit_from_raw(20 * 64, nullptr); };
+  auto read = [&](const char * id, GLAY_MathOperatorProperties & o, GLAY_MathOperatorSizes & z) {
+    const GLAY_StyledTree * t = p.t();
+    Core core{t, p.el(id), nullptr};
+    uint64_t version = 0;
+    bool clamped = false;
+    EXPECT_EQ(t->style(t->user, core.node, GLAY_PSEUDO_NONE, &core.style, &version, nullptr), GLAY_OK);
+    GLAY_MathEmbellishment record{};
+    record.core = &core;
+    record.placed = GLAY_MATH_FORM_INFIX;
+    EXPECT_EQ(glay__math_operator_properties(&source, &record, &o, &clamped, nullptr), GLAY_OK);
+    EXPECT_EQ(glay__math_operator_sizes(&source, &record, glay_unit_from_raw(10 * 64, nullptr), &z, &clamped, nullptr), GLAY_OK);
+    gmark_css_computed_free(core.style);
+  };
+  GLAY_MathOperatorProperties o{}, q{};
+  GLAY_MathOperatorSizes z{}, y{};
+  read("#o", o, z);
+  read("#q", q, y);
+  EXPECT_EQ(o.form, GLAY_MATH_FORM_PREFIX);
+  EXPECT_FALSE(o.stretchy);
+  EXPECT_EQ(glay_unit_to_raw(o.lspace), 20 * 64);
+  EXPECT_EQ(glay_unit_to_raw(o.rspace), 0) << "half of the dictionary's 0 for a prefix plus";
+  EXPECT_EQ(glay_unit_to_raw(z.minsize), 21 * 64);
+  EXPECT_TRUE(z.bounded);
+  EXPECT_EQ(glay_unit_to_raw(z.maxsize), 60 * 64);
+  EXPECT_EQ(q.form, GLAY_MATH_FORM_INFIX);
+  EXPECT_NEAR(static_cast<double>(glay_unit_to_raw(q.lspace)) / 64, 20 * 4.0 / 18, 1.0 / 64) << "the dictionary's";
+  EXPECT_EQ(glay_unit_to_raw(y.minsize), 10 * 64);
+  EXPECT_FALSE(y.bounded);
 }
 
 // "Frames and framesets": the attributes of a frameset, and the borders and colors frames take from those around them.

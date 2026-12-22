@@ -679,6 +679,86 @@ static GLAY_Result cb_anonymous_style(void * user, const GMARK_CSS_Computed_Styl
   return GLAY_OK;
 }
 
+// The value of a MathML element's attribute in no namespace, NULL when it has none.
+static const char * math_value(const GMARK_Tree_Node * n, const char * name, size_t * length) {
+  GMARK_Tree_Attribute at;
+  if (!gmark_tree_element_get_attribute(n, NULL, name, &at)) {
+    return NULL;
+  }
+  *length = at.value ? at.value_length : 0;
+  return at.value ? at.value : "";
+}
+
+static GLAY_Result cb_math_attribute(void * user, GLAY_Node element, const char * name, const char ** value, size_t * length,
+    GLAY_Error * error) {
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  (void)user;
+  if (!name || !value || !length || gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "An attribute is asked of an element, by its name and with its outputs", "node");
+  }
+  *length = 0;
+  *value = math_value(n, name, length);
+  return GLAY_OK;
+}
+
+// The value is declared for `offset-distance` in the style of a child of `style`, which has the same font: the property's
+// grammar is `<length-percentage>` and no more, and nothing else reads it there.
+static GLAY_Result cb_math_length(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style,
+    const GLAY_Unit * basis, GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  static const char property[] = "offset-distance";
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (!name || !style || !kind || !out || gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A length is asked of an element's attribute, by its name, with a style and its outputs", "node");
+  }
+  *kind = GLAY_LENGTH_NOT_LENGTH;
+  size_t length = 0;
+  const char * text = math_value(n, name, &length);
+  if (!text) {
+    return GLAY_OK;
+  }
+  GMARK_CSS_Container_Interface ci;
+  memset(&ci, 0, sizeof ci);
+  ci.size = sizeof ci;
+  GMARK_CSS_Status st = gmark_cssom_document_container_interface(a->document, &ci);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  const GMARK_CSS_Registry * registry = gmark_css_compute_context_registry(ci.compute_context);
+  GMARK_CSS_Property_Value value;
+  st = gmark_css_parse_property_text(registry, property, sizeof property - 1, text, length, NULL, &value);
+  if (st != GMARK_CSS_OK) {
+    // A value past the limits of a match is not known to be valid, as in a style sheet.
+    return st == GMARK_CSS_E_OOM ? markup_failed(a, st, error) : GLAY_OK;
+  }
+  if (value.outcome != GMARK_CSS_PROP_RESULT_VALID) {
+    gmark_css_property_value_free(&value);
+    return GLAY_OK;
+  }
+  GMARK_CSS_Declaration_Block * block = NULL;
+  GMARK_CSS_Computed_Style * s = NULL;
+  if ((st = gmark_css_block_new(registry, NULL, &block)) == GMARK_CSS_OK &&
+      (st = gmark_css_block_add(block, &value, false, NULL)) == GMARK_CSS_OK) {
+    st = gmark_css_compute_style(ci.compute_context, block, style, (GMARK_CSS_Element_Handle)n, false, &s, NULL);
+  }
+  gmark_css_block_free(block);
+  gmark_css_property_value_free(&value);
+  if (st == GMARK_CSS_E_UNSUPPORTED) {
+    // The document answers container-relative units only for the styles it computes itself.
+    a->last_status = st;
+    return fail(error, GLAY_ERR_UNSUPPORTED, "markup has no call that computes a container-relative length for an attribute",
+        "container-relative length in a MathML attribute");
+  }
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  const GMARK_CSS_Value * v = gmark_css_computed_root(s, gmark_css_registry_find_property(registry, property, sizeof property - 1));
+  GLAY_Result r = v ? glay_length_resolve(v, basis, gmark_css_computed_effective_zoom(s), out, kind, clamped, error)
+                    : fail(error, GLAY_ERR_INTERNAL, "markup gave a computed style no offset-distance", name);
+  gmark_css_computed_free(s);
+  return r;
+}
+
 static GLAY_Result cb_text(void * user, GLAY_Node text, const char ** utf8, size_t * length, uint64_t * version,
     GLAY_Error * error) {
   (void)user;
@@ -1380,6 +1460,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.highlight_style = cb_highlight_style;
   a->table.anonymous_style = cb_anonymous_style;
   a->table.cell_spans = cb_cell_spans;
+  a->table.math_attribute = cb_math_attribute;
+  a->table.math_length = cb_math_length;
   a->table.image_alpha = a->image_alpha ? cb_image_alpha : NULL;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;

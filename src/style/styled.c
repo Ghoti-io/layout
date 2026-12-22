@@ -43,6 +43,7 @@ static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "feature_values", "media_assumed", "url_shape", "element_name", "top_layer",
     "implicit_anchor", "tree_scope_parent", "position_option_style", "position_option", "highlight_style",
     "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target",
+    "math_attribute", "math_length",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -94,6 +95,8 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_PAGE_STYLE: return offsetof(GLAY_StyledTree, page_style) + sizeof(((GLAY_StyledTree *)0)->page_style);
   case GLAY_STYLED_CB_PAGE_DESCRIPTOR: return offsetof(GLAY_StyledTree, page_descriptor) + sizeof(((GLAY_StyledTree *)0)->page_descriptor);
   case GLAY_STYLED_CB_LINK_TARGET: return offsetof(GLAY_StyledTree, link_target) + sizeof(((GLAY_StyledTree *)0)->link_target);
+  case GLAY_STYLED_CB_MATH_ATTRIBUTE: return offsetof(GLAY_StyledTree, math_attribute) + sizeof(((GLAY_StyledTree *)0)->math_attribute);
+  case GLAY_STYLED_CB_MATH_LENGTH: return offsetof(GLAY_StyledTree, math_length) + sizeof(((GLAY_StyledTree *)0)->math_length);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -134,6 +137,8 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_PAGE_STYLE: return tree->page_style != NULL;
   case GLAY_STYLED_CB_PAGE_DESCRIPTOR: return tree->page_descriptor != NULL;
   case GLAY_STYLED_CB_LINK_TARGET: return tree->link_target != NULL;
+  case GLAY_STYLED_CB_MATH_ATTRIBUTE: return tree->math_attribute != NULL;
+  case GLAY_STYLED_CB_MATH_LENGTH: return tree->math_length != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -175,7 +180,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
         cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION ||
         cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE || cb == GLAY_STYLED_CB_ANONYMOUS_STYLE ||
         cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA || cb == GLAY_STYLED_CB_PAGE_STYLE ||
-        cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET) {
+        cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET ||
+        cb == GLAY_STYLED_CB_MATH_ATTRIBUTE || cb == GLAY_STYLED_CB_MATH_LENGTH) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
                 // only a counter style other than decimal; without lang no text has a known language; without image
                 // an image in generated content is refused; without html_rendering no element has those rules;
@@ -190,11 +196,16 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
                 // without anonymous_style an image in a flex or grid pseudo-element is refused; without cell_spans a
                 // cell spans one row and column; without image_alpha an image is refused as a shape; without page_style
                 // a layout in pages is; without page_descriptor a page has the caller's size; without link_target a
-                // target-counter() is refused
+                // target-counter() is refused; without the two for MathML a formula has no attributes
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);
     }
+  }
+  if (glay_styled_tree_has(tree, GLAY_STYLED_CB_MATH_ATTRIBUTE) != glay_styled_tree_has(tree, GLAY_STYLED_CB_MATH_LENGTH)) {
+    // One without the other would lay a formula out with some of its attributes.
+    return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree has one of the two callbacks for MathML's attributes and not the other",
+        glay_styled_tree_has(tree, GLAY_STYLED_CB_MATH_LENGTH) ? "math_attribute" : "math_length");
   }
   return GLAY_OK;
 }

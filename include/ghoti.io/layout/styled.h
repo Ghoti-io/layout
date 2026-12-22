@@ -54,6 +54,7 @@
 #include <ghoti.io/layout/box.h>
 #include <ghoti.io/layout/core.h>
 #include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/length.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/unit.h>
 #include <ghoti.io/markup/css/css_atrule_set.h>
@@ -272,6 +273,8 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_PAGE_STYLE,
   GLAY_STYLED_CB_PAGE_DESCRIPTOR,
   GLAY_STYLED_CB_LINK_TARGET,
+  GLAY_STYLED_CB_MATH_ATTRIBUTE,
+  GLAY_STYLED_CB_MATH_LENGTH,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -599,6 +602,29 @@ typedef struct GLAY_StyledTree {
    * functions are refused naming the caller (`-`).
    */
   GLAY_Result (*link_target)(void * user, GLAY_Node element, const GMARK_CSS_Value * url, GLAY_Node * out, GLAY_Error * error);
+  /**
+   * The value as written of the attribute `name` (NUL-terminated, in no namespace) of a MathML `element`: `form` of an
+   * `mo`, `accent` of an `mover`. `*value` is NULL (as on entry) where the element has no such attribute; its `*length`
+   * bytes need no terminator and stay valid until the caller reports a change of the element or the layout call returns,
+   * whichever is first. Layout reads the value by the attribute's own rules. A change of an attribute is reported as a
+   * ::GLAY_CHANGE_CHILDREN of the element. Which element it is, `element_name` says. Without the callback a formula is laid
+   * out as one with no attributes.
+   */
+  GLAY_Result (*math_attribute)(void * user, GLAY_Node element, const char * name, const char ** value, size_t * length,
+      GLAY_Error * error);
+  /**
+   * The value of the attribute `name` of a MathML `element` as a `<length-percentage>` (MathML Core, "Types for MathML
+   * Attributes in the HTML Namespace"; CSS Values), computed as a declaration of the element would be: a font-relative
+   * length is of the font of `style`, the element's computed style as layout has it, and a container-relative one of the
+   * element's containers. `*kind` is ::GLAY_LENGTH_NOT_LENGTH (as on entry) where the attribute is absent or its value is
+   * not valid, a CSS-wide keyword and `var()` among those, and ::GLAY_LENGTH_NEEDS_BASIS for a percentage with `basis` NULL.
+   * Else `*out` is the length, percentages being of `basis`, with `clamped` as for glay_length_resolve().
+   * ::GLAY_ERR_UNSUPPORTED is a valid value the caller cannot compute: layout then refuses the element, by `error->field`
+   * (step `-`), and lays the rest out. Any other failure fails the layout. Changes are
+   * reported as for `math_attribute`. The two callbacks go together: a table with one of them has both.
+   */
+  GLAY_Result (*math_length)(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style,
+      const GLAY_Unit * basis, GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -615,8 +641,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * (all but `replaced`, `html_name`, `counter_style`, `lang`, `image`, `html_rendering`, `style_with_parents`,
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
- * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor` and `link_target`)
- * is present.
+ * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor`, `link_target`,
+ * `math_attribute` and `math_length`) is present, the last two both or neither.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.
