@@ -205,16 +205,23 @@ void glay__fragment_builder_set_preserve_3d(GLAY_FragmentBuilder * builder, bool
    not generated from a line box (a replaced element's, a scroll container's block-end margin edge), every baseline of
    which is that one. The styles live as long as the boxes, as the fragment's box does.
 
-   An inline-block's last baseline is not that of a table in it (CSS 2, 10.8.1, "the baseline of its last line box", which
-   leaves tables out, as both pinned browsers do), where a flex item's is. So a last baseline that is a table's says so,
-   and how far before it the last one is that is not, by which offset a shift of both does not matter. */
+   What an inline-block of `baseline-source: auto` is aligned by is the last set but in two cases, which a flex item's or
+   `last` alignment's baseline does not have. The last baseline of a table is none (CSS 2, 10.8.1, "the baseline of its last
+   line box", which leaves tables out, as both pinned browsers do), and the one before it is taken. A flex or grid container
+   gives its first and not its last, as both pinned browsers have it (design.md, "Atomic inlines"). `auto_set` says so, and
+   `auto_rise` how far before the last baseline that one is, by which offset a shift of both does not matter. */
+typedef enum GLAY_BaselineAuto {
+  GLAY_BASELINE_AUTO_LAST = 0, /* the last set */
+  GLAY_BASELINE_AUTO_APART,    /* `auto_rise` before it, generated from `auto_last` */
+  GLAY_BASELINE_AUTO_NONE      /* none: the last is a table's and there is no other */
+} GLAY_BaselineAuto;
+
 typedef struct GLAY_BaselineSource {
   const GMARK_CSS_Computed_Style * first;
   const GMARK_CSS_Computed_Style * last;
-  bool table;                            /* the last is a table's: */
-  bool has_line;                         /* there is one that is not, */
-  GLAY_Unit back;                        /* this far before the last, */
-  const GMARK_CSS_Computed_Style * line; /* and generated from this */
+  GLAY_BaselineAuto auto_set;
+  GLAY_Unit auto_rise;
+  const GMARK_CSS_Computed_Style * auto_last;
 } GLAY_BaselineSource;
 
 void glay__fragment_builder_set_baseline_source(GLAY_FragmentBuilder * builder, GLAY_BaselineSource source);

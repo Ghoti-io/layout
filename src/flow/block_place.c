@@ -1783,7 +1783,7 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
           ? glay_unit_min_of(glay_unit_max_of(cb.last, glay_unit_zero()), size)
           : glay_unit_add(size, l->child_margin_end, &l->clamped);
       cb.has_last = true;
-      cs.table = false;
+      cs.auto_set = GLAY_BASELINE_AUTO_LAST;
     }
     if (cb.has_first && !l->baselines.has_first) {
       l->baselines.has_first = true;
@@ -1795,16 +1795,20 @@ GLAY_Result glay__block_place(BlockLocal * l, const GLAY_LayoutResult * res, GLA
       GLAY_BaselineSource to = cs;
       to.first = l->baseline_source.first;
       if (glay__table_wrapper(l->child)) {
-        to.table = true;
-        to.has_line = false;
+        to.auto_set = GLAY_BASELINE_AUTO_NONE;
       }
-      if (to.table && !to.has_line && l->baselines.has_last && (!l->baseline_source.table || l->baseline_source.has_line)) {
+      else if (glay__box_flex_container(glay_fragment_box(f)) && cb.has_first) {
+        to.auto_set = GLAY_BASELINE_AUTO_APART;
+        to.auto_rise = glay_unit_sub(cb.last, cb.first, &l->clamped);
+        to.auto_last = cs.first;
+      }
+      if (to.auto_set == GLAY_BASELINE_AUTO_NONE && l->baselines.has_last && l->baseline_source.auto_set != GLAY_BASELINE_AUTO_NONE) {
         /* The last that is no table's is before this child. */
-        const GLAY_Unit line = l->baseline_source.table
-            ? glay_unit_sub(l->baselines.last, l->baseline_source.back, &l->clamped) : l->baselines.last;
-        to.has_line = true;
-        to.back = glay_unit_sub(last, line, &l->clamped);
-        to.line = l->baseline_source.table ? l->baseline_source.line : l->baseline_source.last;
+        const bool apart = l->baseline_source.auto_set == GLAY_BASELINE_AUTO_APART;
+        const GLAY_Unit line = apart ? glay_unit_sub(l->baselines.last, l->baseline_source.auto_rise, &l->clamped) : l->baselines.last;
+        to.auto_set = GLAY_BASELINE_AUTO_APART;
+        to.auto_rise = glay_unit_sub(last, line, &l->clamped);
+        to.auto_last = apart ? l->baseline_source.auto_last : l->baseline_source.last;
       }
       l->baselines.has_last = true;
       l->baselines.last = last;

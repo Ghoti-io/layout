@@ -2903,7 +2903,10 @@ another font is refused, below).
 
 Its baseline (§10.8.1; CSS Align 3, 9.1) is its last baseline under
 `baseline-source: auto` and `last`, its first under `first`: its content's,
-its first or last line box's or in-flow block child's that has one. Under
+its first or last line box's or in-flow block child's that has one. Under `auto`
+a flex or grid container that gives it its last gives its first instead, however
+deep in it, as both pinned browsers have it (csswg-drafts 7638, open); `last`,
+and `last baseline` alignment of a box that holds one, take its last row or line. Under
 `auto` a scroll container's (here, `overflow: hidden` in either axis) is its
 bottom margin edge, and a scroll container's baseline outside its border box is
 taken at that edge. One with no baseline, an orthogonal one among them (CSS

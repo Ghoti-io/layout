@@ -139,15 +139,17 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
       baseline = glay_unit_to_px(bl.first);
       source = bs.first;
     }
-    else if (glay__is_keyword(src, "last") || !scroll) {
+    else if (glay__is_keyword(src, "last")) {
       has = bl.has_last;
       baseline = glay_unit_to_px(bl.last);
       source = bs.last;
-      if (has && bs.table && !glay__is_keyword(src, "last")) {
-        has = bs.has_line;
-        baseline -= glay_unit_to_px(bs.back);
-        source = bs.line;
-      }
+    }
+    else if (!scroll) {
+      /* A flex or grid container in it gives its first baseline here, and a table none (GLAY_BaselineSource). */
+      bool apart = bs.auto_set == GLAY_BASELINE_AUTO_APART;
+      has = bl.has_last && bs.auto_set != GLAY_BASELINE_AUTO_NONE;
+      baseline = glay_unit_to_px(bl.last) - (apart ? glay_unit_to_px(bs.auto_rise) : 0);
+      source = apart ? bs.auto_last : bs.last;
     }
     else {
       /* The scroll container's legacy last baseline set: every baseline at its block-end margin edge. */

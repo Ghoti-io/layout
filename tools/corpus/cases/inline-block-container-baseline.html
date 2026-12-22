@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-block-container-baseline</title>
+<meta name="spec" content="css-align-3 #baseline-export; css-inline-3 #baseline-source">
+<meta name="assert" content="An inline-block whose last baseline is that of a flex or grid container in it is aligned by the first baseline of that container, however deep it is nested and at a line after it, as both pinned browsers have it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.l{height:65px} p{margin:0} .m{display:inline-block;width:5px;height:5px} .e{height:7px}
+</style>
+<div class=l><i class=m id=k1></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k2></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k3></i><div style="display:inline-block"><div style="display:grid"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k4></i><div style="display:inline-block"><div><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k5></i><div style="display:inline-block"><div><div style="display:grid"><p>X</p><p class=e></p></div></div></div></div>
+<div class=l><i class=m id=k6></i><div style="display:inline-block"><div><div style="display:grid"><p class=e></p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k7></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k8></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p class=e></p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k9></i><div style="display:inline-block"><div style="display:grid"><p class=e></p><p>X</p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k10></i><div style="display:inline-block"><p>Y</p><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k11></i><div style="display:inline-block"><p>Y</p><div style="display:grid"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k12></i><div style="display:inline-block"><p>Y</p><div style="display:grid"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k13></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k14></i><div style="display:inline-block"><div style="display:grid"><p>X</p><p class=e></p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k15></i><div style="display:inline-block"><div style="display:grid"><p class=e></p><p>X</p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k16></i><div style="display:inline-block;overflow:hidden"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k17></i><div style="display:inline-block;overflow:hidden"><div style="display:grid"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k18></i><div style="display:inline-block;overflow:hidden"><div style="display:grid"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k19></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k20></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:grid"><p>X</p><p class=e></p></div></div></div></div>
+<div class=l><i class=m id=k21></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:grid"><p class=e></p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k22></i><div style="display:inline-flex"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k23></i><div style="display:inline-flex"><div style="display:grid"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k24></i><div style="display:inline-flex"><div style="display:grid"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k25></i><div style="display:inline-grid"><div style="display:grid"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k26></i><div style="display:inline-grid"><div style="display:grid"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k27></i><div style="display:inline-grid"><div style="display:grid"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k28></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k29></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k30></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k31></i><div style="display:inline-block"><div><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k32></i><div style="display:inline-block"><div><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div></div>
+<div class=l><i class=m id=k33></i><div style="display:inline-block"><div><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k34></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k35></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k36></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k37></i><div style="display:inline-block"><p>Y</p><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k38></i><div style="display:inline-block"><p>Y</p><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k39></i><div style="display:inline-block"><p>Y</p><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k40></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k41></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k42></i><div style="display:inline-block"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div><p>Y</p></div></div>
+<div class=l><i class=m id=k43></i><div style="display:inline-block;overflow:hidden"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k44></i><div style="display:inline-block;overflow:hidden"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k45></i><div style="display:inline-block;overflow:hidden"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k46></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k47></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div></div>
+<div class=l><i class=m id=k48></i><div style="display:inline-block"><div style="display:flow-root"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k49></i><div style="display:inline-flex"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k50></i><div style="display:inline-flex"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k51></i><div style="display:inline-flex"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k52></i><div style="display:inline-grid"><div style="display:flex;flex-direction:column"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k53></i><div style="display:inline-grid"><div style="display:flex;flex-direction:column"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k54></i><div style="display:inline-grid"><div style="display:flex;flex-direction:column"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k55></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p>X</p><p>X</p></div></div></div>
+<div class=l><i class=m id=k56></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p class=e></p></div></div></div>
+<div class=l><i class=m id=k57></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p class=e></p><p>X</p></div></div></div>
+<div class=l><i class=m id=k58></i><div style="display:inline-block"><div><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p>X</p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k59></i><div style="display:inline-block"><div><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p class=e></p></div></div></div></div>
+<div class=l><i class=m id=k60></i><div style="display:inline-block"><div><div style="display:flex;flex-wrap:wrap;width:15px"><p class=e></p><p>X</p></div></div></div></div>
+<div class=l><i class=m id=k61></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p>X</p><p>X</p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k62></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p>X</p><p class=e></p></div><div style="height:5px"></div></div></div>
+<div class=l><i class=m id=k63></i><div style="display:inline-block"><div style="display:flex;flex-wrap:wrap;width:15px"><p class=e></p><p>X</p></div><div style="height:5px"></div></div></div>
