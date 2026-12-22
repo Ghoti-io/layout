@@ -2529,11 +2529,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
     }
-    glay__block_absorb(l, glay_measure_result_deps(res));
-    l->child_sizes.min_content = glay_measure_result_min_content(res);
-    l->child_sizes.max_content = glay_measure_result_max_content(res);
-    l->child_sized = true;
-    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__block_take_sizes(l, res);
   }
   else if (*state == 5) {
     if ((r = glay__block_atom_laid_out(data, step, l, error)) != GLAY_OK) {
@@ -2546,14 +2542,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box's child answered a measure with no sizes", NULL);
     }
-    glay__block_absorb(l, glay_measure_result_deps(res));
-    l->child_sizes.min_content = glay_measure_result_min_content(res);
-    l->child_sizes.max_content = glay_measure_result_max_content(res);
-    l->child_automatic = glay__measure_result_table_automatic(res);
-    l->child_captions = glay__measure_result_table_captions(res);
-    l->child_edges = glay__measure_result_table_edges(res);
-    l->child_sized = true;
-    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__block_take_sizes(l, res);
     if (*state == BLOCK_FLOAT_MEASURED) {
       return glay__block_float_ask(data, step, l, l->child, error);
     }

@@ -373,7 +373,8 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
   if (!cs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline has no style", NULL);
   }
-  if (glay_box_anonymous(k) && !glay__box_replaced(k)) {
+  const bool table = glay__table_wrapper(k);
+  if (glay_box_anonymous(k) && !glay__box_replaced(k) && !table) {
     /* An anonymous mrow: it has no box properties of its own. */
     if (!l->child_sized) {
       l->child = k;
@@ -421,8 +422,16 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
     *asked = true;
     return GLAY_OK;
   }
-  if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, 0, &letter,
-           l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
+  if (table) {
+    const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
+    needs = !l->child_sized;
+    if (!needs && (r = glay__table_contribution(props, k, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, 0, &sizes,
+                       &l->atoms[l->atom].contribution, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, 0, &letter,
+                l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
@@ -882,11 +891,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
     }
-    glay__block_absorb(l, glay_measure_result_deps(res));
-    l->child_sizes.min_content = glay_measure_result_min_content(res);
-    l->child_sizes.max_content = glay_measure_result_max_content(res);
-    l->child_sized = true;
-    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__block_take_sizes(l, res);
   }
   else if (*state == 7) {
     /* An orthogonal atomic inline's layout: its border box's extent in this box's inline axis, and its margins there
@@ -918,11 +923,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered a measure with no sizes", NULL);
     }
-    glay__block_absorb(l, glay_measure_result_deps(res));
-    l->child_sizes.min_content = glay_measure_result_min_content(res);
-    l->child_sizes.max_content = glay_measure_result_max_content(res);
-    l->child_sized = true;
-    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__block_take_sizes(l, res);
   }
   else if (*state == 5) {
     if ((r = glay__block_atom_laid_out(data, step, l, error)) != GLAY_OK) {
@@ -935,14 +936,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box's child answered a measure with no sizes", NULL);
     }
-    glay__block_absorb(l, glay_measure_result_deps(res));
-    l->child_sizes.min_content = glay_measure_result_min_content(res);
-    l->child_sizes.max_content = glay_measure_result_max_content(res);
-    l->child_automatic = glay__measure_result_table_automatic(res);
-    l->child_captions = glay__measure_result_table_captions(res);
-    l->child_edges = glay__measure_result_table_edges(res);
-    l->child_sized = true;
-    l->clamped = l->clamped || glay_measure_result_clamped(res);
+    glay__block_take_sizes(l, res);
     if (glay__table_wrap_grid(l) && (r = glay__table_wrap_keep(l, glay_measure_result_deps(res), error)) != GLAY_OK) {
       return r;
     }

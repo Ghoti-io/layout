@@ -665,7 +665,7 @@ TEST(TableBoxes, SkippedContents) {
 TEST(TableBoxes, TheRootElement) {
   Page page("x<div id=B></div>", "html{display:table}body{display:table-row}");
   Boxes b(page);
-  EXPECT_TRUE(b.table()) << b.said;
+  EXPECT_EQ(b.result, GLAY_OK) << b.said;
   EXPECT_EQ(kids(b.root(), b.view), "t[r[d[b['x']BB]]]");
   EXPECT_NE(b.of(page.el("html")), nullptr);
 }
@@ -885,7 +885,8 @@ TEST(TableBoxes, EveryAllocationMayFail) {
       GLAY_LayoutResult * res = nullptr;
       const GLAY_Environment env = viewport();
       r = glay_context_layout(c, &env, &res, nullptr);
-      if (r == GLAY_ERR_UNSUPPORTED) { // of the inline table, after the boxes are made
+      glay_layout_result_unref(res);
+      if (r == GLAY_OK) {
         GLAY_ContextView v;
         glay__context_view(c, &v);
         const GLAY_Box * in = find(glay_box_tree_root(v.boxes), page.el("#r"));

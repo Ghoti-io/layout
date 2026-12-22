@@ -712,6 +712,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A float has no style", NULL);
   }
   l->child = box; /* what a measure asks for */
+  const bool table = glay__table_wrapper(box);
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   cb_inline.kind = GLAY_SIZE_DEFINITE;
@@ -732,7 +733,8 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
     }
   }
   else {
-    if ((r = glay__float_inline_size(props, box, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block,
+    if ((r = table ? glay__block_fit_table(props, l, &cb_inline, &l->content_block, &inline_size, &needs, error)
+                   : glay__float_inline_size(props, box, cs, &l->flow, l->content_inline, &l->child_percent_block, &l->content_block,
              l->child_sized ? &l->child_sizes : NULL, &inline_size, &needs, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -748,6 +750,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
   glay__child_space(&l->flow, l->content_inline, &percent_block, &l->content_block, inline_size,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
+  l->child_space.table_captions = table ? l->child_captions : glay_unit_zero();
   if (orthogonal) {
     /* The space is in this box's flow: the float's own inline size is its block-axis size here. */
     l->child_space.fixed_block = l->child_space.fixed_inline;

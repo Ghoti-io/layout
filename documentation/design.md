@@ -6478,8 +6478,16 @@ table is as much smaller. (`tests/data/tables/tracks.txt`.)
 - **The boxes of columns** are as high as the rows, a collapsed one too (the text; in
   Chromium it has no height, and in Firefox its former width).
 
-**Refused by name:** a table that is not a block in
-flow or absolutely positioned, one in quirks mode, and the scroll buttons or marker group of
+**Where a table stands** changes only who asks for the wrapper: a float, an inline table
+and a root element that is a table are sized by the same functions as a block in flow
+(`glay__block_fit_table()`), from a measure of the wrapper that says what the grid and the
+captions need. `auto` is fit-content in each of them. A replaced element whose display is
+a table's inner one, and an anonymous inline table, has no style of its own: what a line
+reads of an atom is initial for it (`glay__inline_atom_unstyled()`). The `auto` baseline of
+an inline table is its first (`baseline-source`, css-inline-3). A root table that collapsed
+columns make narrower is placed once more by the width it has.
+
+**Refused by name:** a table that is a flex or grid item, one in quirks mode, and the scroll buttons or marker group of
 a root element that is a table (7.T6). The page is laid out all the same, with the table
 where it can be.
 

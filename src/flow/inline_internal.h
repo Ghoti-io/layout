@@ -258,6 +258,10 @@ bool glay__inline_atomic(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether `mode` is that of a frameset on a line (GLAY_InlineEnv::atomic_frameset_mode). */
 bool glay__inline_frameset(const GLAY_InlineEnv * env, const GLAY_Mode * mode);
+
+/** Whether an atomic inline has the style of the box it stands for and none of its own, so that properties of the box itself have their
+    initial values: an anonymous replaced element or table. */
+bool glay__inline_atom_unstyled(const GLAY_Box * atom);
 /** The next atomic inline of the inline formatting context of `owner` after `after` (NULL: the first), in tree order,
     the order its paragraph holds them in: inside its inline boxes, not inside another atomic inline. NULL: none. */
 const GLAY_Box * glay__inline_next_atom(const GLAY_InlineEnv * env, const GLAY_Box * owner, const GLAY_Box * after);

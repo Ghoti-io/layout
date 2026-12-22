@@ -133,9 +133,10 @@ static void viewport_icb(ViewportLocal * l, const GLAY_Environment * env) {
 }
 
 /* Ask for the root: its layout in the initial containing block, or first its measure when an intrinsic keyword in its
-   inline size reads it (`have` its sizes once measured). */
+   inline size reads it, or a table's size does (`have` its sizes once measured). `shown`: only find the place of a table that
+   collapsed columns made as wide as that. */
 static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box * root,
-    const GLAY_Intrinsic * have, GLAY_Error * error) {
+    const GLAY_MeasureResult * have, const GLAY_Unit * shown, GLAY_Error * error) {
   const GLAY_FlowProps * props = vd->props;
   const GMARK_CSS_Computed_Style * rs = glay__block_style_of(root);
   uint32_t * state = glay_step_state(step);
@@ -146,7 +147,17 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   GLAY_AlignSafety safety;
   bool needs = false, fit, floats;
   GLAY_ExclusionSide side = GLAY_EXCLUSION_INLINE_START;
+  const bool table = glay__table_wrapper(root);
+  GLAY_TableIntrinsic sizes;
+  GLAY_Unit captions = glay_unit_zero();
   GLAY_Result r;
+  if (have) {
+    sizes.sizes.min_content = glay_measure_result_min_content(have);
+    sizes.sizes.max_content = glay_measure_result_max_content(have);
+    sizes.automatic = glay__measure_result_table_automatic(have);
+    sizes.edges = glay__measure_result_table_edges(have);
+    captions = glay__measure_result_table_captions(have);
+  }
   if (!rs) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box has no style", NULL);
   }
@@ -181,13 +192,26 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
     at = GLAY_ALIGN_NORMAL;
     fit = true;
   }
-  if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, 0, fit, have, NULL, &used, &needs,
-           &l->clamped, error)) != GLAY_OK) {
+  inl.kind = GLAY_SIZE_DEFINITE;
+  inl.value = l->icb.inline_size;
+  if (table) {
+    needs = !have && !shown;
+    if (!needs) {
+      if (shown) {
+        used.border_box = *shown;
+      }
+      else if ((r = glay__table_inline_size(props, root, &l->flow, &inl, &inl, &block, &block, 0, inl.value, inl.value,
+               at != GLAY_ALIGN_NORMAL && !fit, &sizes, &used.border_box, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__solve_inline_margins(l->icb.inline_size, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
+    }
+  }
+  else if ((r = glay__block_inline_size(props, rs, &l->flow, l->icb.inline_size, &block, &block, 0, fit, have ? &sizes.sizes : NULL, NULL,
+                &used, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (needs) {
-    inl.kind = GLAY_SIZE_DEFINITE;
-    inl.value = l->icb.inline_size;
     glay__measure_space(&l->flow, &inl, &block, &block, glay_step_space(step)->environment, &l->scrollport, &l->child_space);
     *state = 2;
     glay_step_measure(step, root, &l->child_space);
@@ -230,8 +254,12 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   glay__physical_edges(&l->flow, glay__block_used_start_margin(is, used.margin_start),
       glay__block_end_margin(at, l->icb.inline_size, is, ie, used.border_box, used.margin_start, &l->clamped), bs.value, be.value,
       l->root_margin);
+  if (shown) {
+    return GLAY_OK;
+  }
   glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,
       &l->scrollport, &l->child_space);
+  l->child_space.table_captions = captions;
   *state = 1;
   glay_step_layout(step, root, &l->child_space);
   return GLAY_OK;
@@ -433,7 +461,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         }
       }
       else {
-        return viewport_ask(vd, step, l, root, NULL, error);
+        return viewport_ask(vd, step, l, root, NULL, NULL, error);
       }
     }
   }
@@ -442,21 +470,23 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
        needs no carrying: the viewport's answer reads the whole environment and the flow, which the root's spaces are
        made from. */
     const GLAY_MeasureResult * res = glay_step_child_measure(step);
-    GLAY_Intrinsic sizes;
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box answered a measure with no sizes", NULL);
     }
     viewport_absorb(l, glay_measure_result_deps(res));
-    sizes.min_content = glay_measure_result_min_content(res);
-    sizes.max_content = glay_measure_result_max_content(res);
     l->clamped = l->clamped || glay_measure_result_clamped(res);
-    return viewport_ask(vd, step, l, root, &sizes, error);
+    return viewport_ask(vd, step, l, root, res, NULL, error);
   }
   if (*state == 1 && !l->solving) {
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     GLAY_Fragment * rf = NULL;
     if (!res) {
       return glay__block_fail(error, GLAY_ERR_INTERNAL, "The root box answered with no layout", NULL);
+    }
+    const GLAY_Unit size = glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).inline_size;
+    if (glay__table_wrapper(root) && !l->embedded && glay_unit_cmp(size, l->child_space.fixed_inline.value) < 0 &&
+        (r = viewport_ask(vd, step, l, root, NULL, &size, error)) != GLAY_OK) {
+      return r;
     }
     if (!l->embedded) {
       /* Its outer block size may be rounded, by margins it is given here. */
@@ -568,7 +598,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       }
       viewport_icb(l, env);
       if (!l->positioned_root) {
-        return viewport_ask(vd, step, l, root, NULL, error);
+        return viewport_ask(vd, step, l, root, NULL, NULL, error);
       }
       /* The positioned root again, as the first box of the narrower block. */
       if ((r = viewport_positioned_root(vd, l, root, env, error)) != GLAY_OK) {

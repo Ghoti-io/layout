@@ -552,6 +552,13 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
 uint8_t glay__block_child_joined(const BlockLocal * l);
 void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Size * cb_inline);
 
+/** Take the measure `res` of the child: its sizes (`l->child_sizes`, and what a table adds to them). */
+void glay__block_take_sizes(BlockLocal * l, const GLAY_MeasureResult * res);
+
+/** The inline size of the child, a table in this box's flow fitted into `cb_inline`, a definite one: `*needs` where it is to be measured first. */
+GLAY_Result glay__block_fit_table(const GLAY_FlowProps * props, BlockLocal * l, const GLAY_Size * cb_inline,
+    const GLAY_Size * block_available, GLAY_Unit * border_box, bool * needs, GLAY_Error * error);
+
 /** The border-box inline size, in its own flow, of an orthogonal child: `*asked` when it had to be measured first. Its
     inline-axis percentages (its inline size, min and max) are of this box's content block size, and where that is
     indefinite of the fallback (CSS Writing Modes 4, 7.3.1: "a percentage of the containing block's inline size cannot be

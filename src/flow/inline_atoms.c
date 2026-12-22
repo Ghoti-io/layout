@@ -101,6 +101,11 @@ static AtomMargins atom_margins(const Build * b, const GLAY_InlineAtom * at) {
   return m;
 }
 
+bool glay__inline_atom_unstyled(const GLAY_Box * atom) {
+  const GLAY_BoxReplaced * replaced = glay__box_replaced(atom);
+  return (replaced && replaced->anonymous) || (glay_box_anonymous(atom) && glay__table_wrapper(atom));
+}
+
 static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out) {
   const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(at->box);
   const GMARK_CSS_Flow * own = glay_fragment_flow(at->fragment);
@@ -129,11 +134,11 @@ static void atom_box(const Build * b, const GLAY_InlineAtom * at, AtomBox * out)
      the alphabetic baseline is its line-under edge, the bottom of its margin box (CSS Inline 3, 4.1). */
   baseline = 0;
   if (gmark_css_flow_axis(own, true) == gmark_css_flow_axis(b->flow, true)) {
-    const GMARK_CSS_Value * src = glay__inline_get(s, env->p.baseline_source);
+    const GMARK_CSS_Value * src = glay__inline_atom_unstyled(at->box) ? NULL : glay__inline_get(s, env->p.baseline_source);
     /* `auto` takes the first baseline set of an `inline-flex` or `inline-grid` (CSS Flexbox 1, 8.5; CSS Grid 2,
-       #grid-baselines; CSS Inline 3, `baseline-source`). */
+       #grid-baselines; CSS Inline 3, `baseline-source`) and of an `inline-table` (CSS 2, 10.8.1: its first row's). */
     bool flex = glay_box_mode(at->box) == &env->atomic_flex_mode || glay_box_mode(at->box) == &env->atomic_grid_mode ||
-                glay_box_mode(at->box) == &env->atomic_math_mode;
+                glay_box_mode(at->box) == &env->atomic_math_mode || glay__table_wrapper(at->box);
     if (glay__is_keyword(src, "first") || (flex && !glay__is_keyword(src, "last"))) {
       has = bl.has_first;
       baseline = glay_unit_to_px(bl.first);
@@ -353,7 +358,7 @@ GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, cons
   ob->break_after = true;
   ob->break_transparent = false;
   /* (An anonymous replaced element's style is its pseudo-element's, whose own box's `wrap-before` and `wrap-after` are.) */
-  if (!glay__box_replaced(at->box) || !glay__box_replaced(at->box)->anonymous) {
+  if (!glay__inline_atom_unstyled(at->box)) {
     ob->wrap_before = glay__inline_wrap_break(s, b->env->t.wrap_before);
     ob->wrap_after = glay__inline_wrap_break(s, b->env->t.wrap_after);
   }
@@ -363,9 +368,9 @@ GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, cons
   ob->baseline_shift_value = ts->baseline_shift_value;
   /* Its own vertical-align, a percentage of its own line height (CSS Inline 3, 4.2). */
   own.style = s;
-  if (glay__box_replaced(at->box) && glay__box_replaced(at->box)->anonymous) {
-    /* An anonymous replaced element (an image among generated content, a marker image): its vertical-align is the initial
-       value, baseline, whatever the pseudo-element's style it shares says. */
+  if (glay__inline_atom_unstyled(at->box)) {
+    /* An anonymous replaced element (an image among generated content, a marker image) or table: its vertical-align is the initial
+       value, baseline, whatever the style it shares says. */
     memset(&own.shift, 0, sizeof own.shift);
     own.shift.align = GLAYINLINE_ALIGNMENT_BASELINE;
     own.shift.kind = GLAYINLINE_BASELINE_SHIFT_NONE;

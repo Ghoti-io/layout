@@ -49,12 +49,11 @@
 #include "inline_internal.h"
 #include "table_internal.h"
 
-/* Whether the box's parent places it by the size of a table: a block container does, of its in-flow block-level children. */
-static bool placed(const GLAY_BlockModeData * data, const GLAY_Box * box) {
+/* Whether the box's parent places it by the size of a table: a block container does. */
+static bool placed(const GLAY_Box * box) {
   const GLAY_Box * parent = glay_box_parent(box);
   const GLAY_Mode * m = parent ? glay_box_mode(parent) : NULL;
-  return m && m->step == glay__block_step && !((const GLAY_BlockModeData *)m->ctx)->flex &&
-      !((const GLAY_BlockModeData *)m->ctx)->grid && !glay__box_floats(box) && !glay__inline_atomic(data->inl, box);
+  return m && !(m->step == glay__block_step && (((const GLAY_BlockModeData *)m->ctx)->flex || ((const GLAY_BlockModeData *)m->ctx)->grid));
 }
 
 static bool below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
@@ -186,7 +185,7 @@ static GLAY_Result refuse(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   BlockLocal * l = (BlockLocal *)*glay_step_local(step);
   const GLAY_Box * box = glay_step_box(step);
   GLAY_Result r = GLAY_OK;
-  if (!glay__box_abspos(box) && !placed(data, box)) {
+  if (!glay__box_abspos(box) && !placed(box)) {
     r = glay__block_refusal_add(a, l, box, "layout of a table that is not a block in flow", "7.T6", error);
   }
   return r == GLAY_OK && data->quirks ? glay__block_refusal_add(a, l, box, "a table in quirks mode", "7.T6", error) : r;

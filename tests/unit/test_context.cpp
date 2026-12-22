@@ -1330,7 +1330,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:-webkit-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-flex}", nullptr}, // markup computes it to flex
-      {"<div id=a></div>", "#a{display:inline-table}", "layout of a table that is not a block in flow"},
+      {"<div id=a></div>", "#a{display:inline-table}", nullptr},
       {"<span id=a>X</span>", "#a{display:math}", nullptr}, // off MathML markup computes it to inline (CSS Display 3, 2.6)
       {"<div id=a>X</div>", "#a{display:block math}", nullptr}, // and this to block
       {"<div id=a></div>", "#a{display:list-item}", nullptr},
@@ -1376,7 +1376,6 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
       {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:layout(x)", "display: layout() (custom layout is not implemented) (out)"},
       {"display:inline layout(x)", "display: layout() (custom layout is not implemented) (out)"},
-      {"display:inline-table", "layout of a table that is not a block in flow (7.T6)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a{") + k.declaration + "}", false, true);

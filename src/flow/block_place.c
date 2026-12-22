@@ -139,6 +139,26 @@ void glay__block_ask_measure(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Si
   glay_step_measure(step, l->child, &l->child_space);
 }
 
+void glay__block_take_sizes(BlockLocal * l, const GLAY_MeasureResult * res) {
+  glay__block_absorb(l, glay_measure_result_deps(res));
+  l->child_sizes.min_content = glay_measure_result_min_content(res);
+  l->child_sizes.max_content = glay_measure_result_max_content(res);
+  l->child_automatic = glay__measure_result_table_automatic(res);
+  l->child_captions = glay__measure_result_table_captions(res);
+  l->child_edges = glay__measure_result_table_edges(res);
+  l->child_sized = true;
+  l->clamped = l->clamped || glay_measure_result_clamped(res);
+}
+
+GLAY_Result glay__block_fit_table(const GLAY_FlowProps * props, BlockLocal * l, const GLAY_Size * cb_inline,
+    const GLAY_Size * block_available, GLAY_Unit * border_box, bool * needs, GLAY_Error * error) {
+  const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
+  *needs = !l->child_sized;
+  return *needs ? GLAY_OK
+                : glay__table_inline_size(props, l->child, &l->flow, cb_inline, cb_inline, &l->child_percent_block, block_available, 0,
+                      cb_inline->value, cb_inline->value, false, &sizes, border_box, &l->clamped, error);
+}
+
 GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l,
     const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, const GLAY_Size * letter, bool column,
     GLAY_Unit * own_inline, bool * asked, GLAY_Error * error) {
@@ -745,6 +765,8 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
   GMARK_CSS_Flow cf = gmark_css_computed_flow(cs), column = l->flow;
   GLAY_Size height = column_basis(data, l, k), none;
   GLAY_Unit bb = glay_unit_zero(), available, fallback;
+  const bool table = glay__table_wrapper(k);
+  const GLAY_TableIntrinsic sizes = {l->child_sizes, l->child_automatic, l->child_edges};
   bool needs = false, orthogonal;
   GLAY_Result r;
   column.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
@@ -783,13 +805,19 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
          height as its initial value, less its margins. */
       GLAY_Intrinsic c;
       GLAY_Margin is, ie, bs, be;
-      if ((r = glay__inline_contribution(props, cs, &column, &none, &none, &none, 0, letter, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
-               &l->clamped, error)) != GLAY_OK) {
+      if (table) {
+        needs = !l->child_sized;
+        if (!needs && (r = glay__table_contribution(props, k, &column, &none, &none, &none, 0, &sizes, &c, &l->clamped, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+      else if ((r = glay__inline_contribution(props, cs, &column, &none, &none, &none, 0, letter, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
+                    &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       /* (Where the contribution reads the child's intrinsic sizes and they are not measured yet, `c` is not written.) */
       if (!needs) {
-        if ((r = glay__read_margins(props, cs, &column, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
+        if ((r = glay__table_margins(props, k, &column, glay_unit_zero(), &is, &ie, &bs, &be, &l->clamped, error)) != GLAY_OK) {
           return r;
         }
         bb = glay_unit_max_of(glay_unit_sub(c.max_content, glay_unit_add(is.value, ie.value, &l->clamped), &l->clamped),
@@ -802,9 +830,16 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
         width.value = fallback;
         available = fallback;
       }
-      if ((r = glay__fit_inline_size(props, NULL, cs, &cf, &height, orthogonal ? &width : &height, orthogonal ? &height : &none,
-               orthogonal ? &height : &none, 0, letter, NULL, available, l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs,
-               &l->clamped, error)) != GLAY_OK) {
+      const GLAY_Size * const basis = orthogonal ? &width : &height, * const across = orthogonal ? &height : &none;
+      if (table) {
+        needs = !l->child_sized;
+        if (!needs && (r = glay__table_inline_size(props, k, &cf, &height, basis, across, across, 0, available, available, false, &sizes, &bb,
+                           &l->clamped, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+      else if ((r = glay__fit_inline_size(props, NULL, cs, &cf, &height, basis, across, across, 0, letter, NULL, available,
+                    l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -818,6 +853,7 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   glay__child_space(&column, glay_unit_zero(), &none, &none, bb, environment, &l->scrollport, &l->child_space);
   l->child_space.percent_inline = l->child_space.available_inline = height;
+  l->child_space.table_captions = table ? l->child_captions : glay_unit_zero();
   if (orthogonal) {
     l->child_space.fixed_block = l->child_space.fixed_inline;
     l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
@@ -847,6 +883,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
   cf = gmark_css_computed_flow(cs);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   l->child = k; /* what a measure asks for */
+  const bool table = glay__table_wrapper(k);
   if (l->reads_columns && atom_in_column(data, l, k) && glay__inline_reads_column(data->inl, k)) {
     return atom_ask_column(data, step, l, &letter, error);
   }
@@ -878,9 +915,10 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
     }
     needs = asked;
   }
-  else if ((r = glay__fit_inline_size(props, NULL, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->child_available_block,
-                0, &letter, NULL, cb_inline.value,
-                l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
+  else if ((r = table ? glay__block_fit_table(props, l, &cb_inline, &l->child_available_block, &bb, &needs, error)
+                      : glay__fit_inline_size(props, NULL, cs, &l->flow, &cb_inline, &cb_inline, &l->child_percent_block, &l->child_available_block,
+                            0, &letter, NULL, cb_inline.value,
+                            l->child_sized ? &l->child_sizes : NULL, false, &bb, &needs, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   else if (needs) {
@@ -894,6 +932,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
   glay__child_space(&l->flow, l->content_inline, &percent_block, &l->child_available_block, bb,
       glay_step_space(step)->environment, &l->scrollport, &l->child_space);
   l->child_space.content_inline = true;
+  l->child_space.table_captions = table ? l->child_captions : glay_unit_zero();
   if (orthogonal) {
     /* The space is in this box's flow: the atomic inline's own inline size is its block-axis size here. */
     l->child_space.fixed_block = l->child_space.fixed_inline;
@@ -914,9 +953,9 @@ GLAY_Result glay__block_atom_laid_out(const GLAY_BlockModeData * data, GLAY_Mode
   if (!res) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered with no layout", NULL);
   }
-  if ((glay__box_replaced(at->box) && glay__box_replaced(at->box)->anonymous) || (glay__box_math(at->box) && glay_box_anonymous(at->box))) {
-    /* The margins of an anonymous replaced element, or row of a formula, are their initial value, 0, whatever the style it
-       shares says. */
+  if (glay__inline_atom_unstyled(at->box) || (glay__box_math(at->box) && glay_box_anonymous(at->box))) {
+    /* The margins of an anonymous replaced element, table, or row of a formula, are their initial value, 0, whatever the style
+       it shares says. */
     memset(&is, 0, sizeof is);
     ie = bs = be = is;
   }
