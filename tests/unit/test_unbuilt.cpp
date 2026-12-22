@@ -79,9 +79,6 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_MathArrangement m{};
   const std::pair<GLAY_MathArrange, const char *> arranged[] = {
       {glay__math_arrange_operator, "layout of a math operator: Slice 8.8 builds this"},
-      {glay__math_arrange_space, "layout of a space of a formula: Slice 8.9 builds this"},
-      {glay__math_arrange_fraction, "layout of a fraction: Slice 8.9 builds this"},
-      {glay__math_arrange_radical, "layout of a radical: Slice 8.9 builds this"},
       {glay__math_arrange_scripts, "layout of scripts: Slice 8.10 builds this"},
       {glay__math_arrange_table, "layout of a table of a formula: Slice 8.12 builds this"},
   };
@@ -131,11 +128,6 @@ TEST(Unbuilt, EveryTableDisplayHasItsPart) {
 TEST(Unbuilt, EveryMathMLElementNamesItsSlice) {
   const std::vector<std::pair<std::string, std::string>> cases = {
       {"mo", "MathML mo (8.8)"},
-      {"mspace", "MathML mspace (8.9)"},
-      {"mpadded", "MathML mpadded (8.9)"},
-      {"mfrac", "MathML mfrac (8.9)"},
-      {"msqrt", "MathML msqrt (8.9)"},
-      {"mroot", "MathML mroot (8.9)"},
       {"msub", "MathML msub (8.10)"},
       {"msup", "MathML msup (8.10)"},
       {"msubsup", "MathML msubsup (8.10)"},

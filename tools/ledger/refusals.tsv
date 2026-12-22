@@ -2,14 +2,9 @@
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 -	7.T3
 ::first-letter: float	7.F5
-MathML mfrac	8.9
 MathML mmultiscripts	8.10
 MathML mo	8.8
 MathML mover	8.10
-MathML mpadded	8.9
-MathML mroot	8.9
-MathML mspace	8.9
-MathML msqrt	8.9
 MathML msub	8.10
 MathML msubsup	8.10
 MathML msup	8.10
@@ -40,18 +35,18 @@ display: table-row-group	7.T3
 float on a box inside a ruby box	7.F5
 float: a page float	7.Z4
 float: footnote	7.Z5
+font-optical-sizing in a formula	8.11
+font-size-adjust in a formula	8.11
+font-variation-settings in a formula	8.11
 fragmentation of a block box	7.B1
 fragmentation of a replaced element	7.B3
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
-layout of a fraction	8.9
 layout of a math operator	8.8
 layout of a multi-column container	7.M1
 layout of a page	7.P1
 layout of a part of a table	7.T3
-layout of a radical	8.9
-layout of a space of a formula	8.9
 layout of a table of a formula	8.12
 layout of a table that is not a block in flow	7.T6
 layout of an absolutely positioned table	7.T5

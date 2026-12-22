@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-space</title>
+<meta name="spec" content="mathml-core #space-mspace">
+<meta name="assert" content="An mspace is as wide as its width and as tall as its height and depth, the height above the baseline; a percentage counts as absent.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; }
+math { display: block math; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">É</mtext><mspace id="e4" ></mspace><mtext id="e5">p</mtext></math></div>
+<div id="e6"><math id="e7"><mtext id="e8">É</mtext><mspace id="e9" width="30px"></mspace><mtext id="e10">p</mtext></math></div>
+<div id="e11"><math id="e12"><mtext id="e13">É</mtext><mspace id="e14" height="30px"></mspace><mtext id="e15">p</mtext></math></div>
+<div id="e16"><math id="e17"><mtext id="e18">É</mtext><mspace id="e19" depth="30px"></mspace><mtext id="e20">p</mtext></math></div>
+<div id="e21"><math id="e22"><mtext id="e23">É</mtext><mspace id="e24" width="30px" height="20px" depth="10px"></mspace><mtext id="e25">p</mtext></math></div>
+<div id="e26"><math id="e27"><mtext id="e28">É</mtext><mspace id="e29" width="-30px" height="-20px" depth="30px"></mspace><mtext id="e30">p</mtext></math></div>
+<div id="e31"><math id="e32"><mtext id="e33">É</mtext><mspace id="e34" width="30px" height="30px" depth="-20px"></mspace><mtext id="e35">p</mtext></math></div>
+<div id="e36"><math id="e37"><mtext id="e38">É</mtext><mspace id="e39" width="50%" height="50%" depth="50%"></mspace><mtext id="e40">p</mtext></math></div>
+<div id="e41"><math id="e42"><mtext id="e43">É</mtext><mspace id="e44" width="1em" height="1ex" depth="1.5em"></mspace><mtext id="e45">p</mtext></math></div>
+<div id="e46"><math id="e47"><mtext id="e48">É</mtext><mspace id="e49" width="30px" height="calc(10px + 50%)" depth="10px"></mspace><mtext id="e50">p</mtext></math></div>
+<div id="e51"><math id="e52"><mtext id="e53">É</mtext><mspace id="e54" width="30" height="30" depth="30"></mspace><mtext id="e55">p</mtext></math></div>
+<div id="e56"><math id="e57"><mtext id="e58">É</mtext><mspace id="e59" width="30px" height="20px" style="height:50px"></mspace><mtext id="e60">p</mtext></math></div>
+<div id="e61"><math id="e62"><mtext id="e63">É</mtext><mspace id="e64" width="30px" height="20px" style="height:5px"></mspace><mtext id="e65">p</mtext></math></div>
+<div id="e66"><math id="e67"><mtext id="e68">É</mtext><mspace id="e69" width="30px" height="20px" depth="10px" style="width:5px;height:auto"></mspace><mtext id="e70">p</mtext></math></div>
+<div id="e71"><math id="e72"><mtext id="e73">É</mtext><mspace id="e74" width="30px" height="20px" depth="10px" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px"></mspace><mtext id="e75">p</mtext></math></div>
+<div id="e76"><math id="e77"><mtext id="e78">É</mtext><mspace id="e79" width="30px" height="20px" depth="10px" style="box-sizing:border-box;padding:5px"></mspace><mtext id="e80">p</mtext></math></div>
+<div id="e81"><math id="e82"><mtext id="e83">É</mtext><mspace id="e84" width="30px" height="20px" depth="10px" style="min-height:50px"></mspace><mtext id="e85">p</mtext></math></div>
+<div id="e86"><math id="e87" dir="rtl"><mspace id="e88" width="30px" height="20px" depth="10px"></mspace></math></div>
+<div id="e89"><math id="e90" display="block"><mspace id="e91" width="30px" height="20px" depth="10px"></mspace></math></div>

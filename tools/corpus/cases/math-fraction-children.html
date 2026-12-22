@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-fraction-children</title>
+<meta name="spec" content="mathml-core #fractions-mfrac">
+<meta name="assert" content="A fraction with more or fewer than two children in flow is a row; one out of flow is not counted.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+</style>
+<div id="e1"><math id="e2"><mfrac id="e3"></mfrac></math></div>
+<div id="e4"><math id="e5"><mfrac id="e6"><mtext id="e7">XX</mtext></mfrac></math></div>
+<div id="e8"><math id="e9"><mfrac id="e10"><mtext id="e11">XX</mtext><mtext id="e12">p</mtext><mtext id="e13">É</mtext></mfrac></math></div>
+<div id="e14"><math id="e15"><mfrac id="e16"><mtext id="e17">XX</mtext><mtext id="e18">p</mtext><mtext id="e19" style="position:absolute">X</mtext></mfrac></math></div>
+<div id="e20"><math id="e21"><mfrac id="e22"><mtext id="e23" style="position:absolute">X</mtext><mtext id="e24">XX</mtext></mfrac></math></div>
+<div id="e25"><math id="e26"><mfrac id="e27"><mtext id="e28">XX</mtext><mtext id="e29" style="display:none">X</mtext><mtext id="e30">p</mtext></mfrac></math></div>
+<div id="e31"><math id="e32"><mfrac id="e33"><mtext id="e34">XX</mtext><mtext id="e35">p</mtext><mrow id="e36"></mrow></mfrac></math></div>
+<div id="e37"><math id="e38"><mfrac id="e39">text<mtext id="e40">XX</mtext><mtext id="e41">p</mtext></mfrac></math></div>
+<div id="e42"><math id="e43"><mfrac id="e44"><mrow id="e45"></mrow><mrow id="e46"></mrow></mfrac></math></div>
+<div id="e47"><math id="e48"><mfrac id="e49"><mtext id="e50">XX</mtext><mrow id="e51"></mrow></mfrac></math></div>
+<div id="e52"><math id="e53"><mfrac id="e54"><mrow id="e55"></mrow><mtext id="e56">XX</mtext></mfrac></math></div>

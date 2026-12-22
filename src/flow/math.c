@@ -34,7 +34,10 @@
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "block_internal.h"
+#include "inline_internal.h"
 #include "math_internal.h"
+#include "math_items.h"
+#include "paragraph_internal.h"
 
 void glay__math_modes_init(GLAY_MathModes * modes, const GLAY_BlockModeData * base) {
   modes->block_data = *base;
@@ -53,7 +56,7 @@ void glay__math_modes_init(GLAY_MathModes * modes, const GLAY_BlockModeData * ba
 }
 
 /* MathML Core, "Layout of <mrow>". With no operator built, no child is embellished. */
-static GLAY_Result arrange_row(GLAY_MathArrangement * m, GLAY_Error * error) {
+GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error) {
   GLAY_MathRow row;
   (void)error;
   glay__math_row_init(&row, true);
@@ -69,7 +72,7 @@ static GLAY_Result arrange_row(GLAY_MathArrangement * m, GLAY_Error * error) {
 
 static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   switch (element) {
-  case GLAY_MATH_ELEMENT_ROW: return arrange_row;
+  case GLAY_MATH_ELEMENT_ROW: return glay__math_arrange_row;
   case GLAY_MATH_ELEMENT_TOKEN: return NULL;
   case GLAY_MATH_ELEMENT_OPERATOR: return glay__math_arrange_operator;
   case GLAY_MATH_ELEMENT_SPACE:
@@ -92,6 +95,61 @@ static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
 bool glay__math_arranged(const GLAY_Box * box) {
   const GLAY_BoxMath * math = glay__box_math(box);
   return math && arrange_of(math->element) != NULL;
+}
+
+/* ---- what the arrange functions share ---- */
+
+GLAY_Result glay__math_read_font(GLAY_MathArrangement * m, GLAY_MathFont * font, GLAY_MathConstants * constants, GLAY_Error * error) {
+  const GLAY_FontEntry * fe = NULL;
+  double size = 0;
+  GLAY_Result r = glay__inline_fonts_for(m->inl, m->style, &fe, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (!fe) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A math box whose font matches no face was generated", "font-family");
+  }
+  glay__inline_read_size(m->inl, m->style, &size, m->clamped);
+  if ((r = glay__math_font_init(font, fe->match.faces[0],
+           fe->match.variations ? fe->match.variations[0] : NULL, size, m->allocator, error)) == GLAY_OK &&
+      constants) {
+    r = glay__math_constants_read(font, constants, m->clamped, error);
+  }
+  return r;
+}
+
+GLAY_Result glay__math_read_length(GLAY_MathArrangement * m, const char * name, const GLAY_Unit * basis, GLAY_MathLength * out,
+    GLAY_Error * error) {
+  const GLAY_StyledTree * tree = m->inl->tree;
+  GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  if (!glay_styled_tree_has(tree, GLAY_STYLED_CB_MATH_LENGTH)) {
+    return GLAY_OK;
+  }
+  if ((r = tree->math_length(tree->user, glay_box_node(m->box), name, m->style, basis, &kind, &out->value, m->clamped, error)) == GLAY_OK) {
+    out->given = kind == GLAY_LENGTH_RESOLVED;
+  }
+  return r;
+}
+
+GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inline_offset, GLAY_Unit rise, GLAY_Unit inline_size,
+    GLAY_Unit block_size) {
+  GLAY_LogicalRect r;
+  r.offset.inline_offset = glay_unit_add(m->origin.inline_offset, inline_offset, m->clamped);
+  r.offset.block_offset = glay_unit_add(m->origin.block_offset, glay_unit_sub(m->content.ascent, rise, m->clamped), m->clamped);
+  r.size.inline_size = inline_size;
+  r.size.block_size = block_size;
+  return r;
+}
+
+GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * items, size_t count, GLAY_Error * error) {
+  GLAY_FragmentMath * math = NULL;
+  GLAY_Result r = count ? glay__math_items_make(m->allocator, items, count, &math, m->clamped, error) : GLAY_OK;
+  if (r == GLAY_OK && math) {
+    glay__fragment_builder_set_math(m->builder, math);
+  }
+  return r;
 }
 
 /* ---- the children ---- */
@@ -180,6 +238,12 @@ static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY
   m.kids = l->kids;
   m.count = l->atom_count;
   m.clamped = &l->clamped;
+  if (pass == GLAY_MATH_PASS_LAYOUT) {
+    m.available = l->content_inline;
+    m.origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+    m.origin.block_offset = glay__block_content_block_start(l);
+    m.builder = l->builder;
+  }
   if ((r = arrange_of(glay__box_math(l->box)->element)(&m, error)) == GLAY_OK) {
     *out = m.content;
   }
@@ -244,8 +308,10 @@ static void metrics_of(BlockLocal * l, size_t i) {
   if (b.has_first && glay_fragment_flow(f)->writing_mode == l->flow.writing_mode) {
     m->ascent = glay_unit_add(at->margin_block_start, b.first, &l->clamped);
     m->descent = glay_unit_add(glay_unit_sub(size.block_size, b.first, &l->clamped), at->margin_block_end, &l->clamped);
-    m->ink_ascent = o->math.has_ink ? o->math.ink_ascent : m->ascent;
-    m->ink_descent = o->math.has_ink ? o->math.ink_descent : m->descent;
+    /* A margin counts as ink, as a border does, to its outer edge. "The baselines of the margin box are the same as the one of
+       the border box", so the text has it out; both pinned browsers have a bar and a radical sign clear of it. */
+    m->ink_ascent = o->math.has_ink && glay_unit_to_raw(at->margin_block_start) == 0 ? o->math.ink_ascent : m->ascent;
+    m->ink_descent = o->math.has_ink && glay_unit_to_raw(at->margin_block_end) == 0 ? o->math.ink_descent : m->descent;
     m->italic_correction = italic_past(o->math.italic_correction, at->margin_inline_end, &l->clamped);
   }
   else {

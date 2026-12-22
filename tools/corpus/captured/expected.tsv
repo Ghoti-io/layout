@@ -1,27 +1,27 @@
 # How layout stands to each captured document (capture.py score): name, state, why.
 css-styling-animated-display-mtd	refused	a table of MathML (8.12)
-css-styling-attribute-mapping-001	refused	MathML mfrac (8.9); MathML mmultiscripts (8.10); MathML mo (8.8); MathML mover (8.10); MathML mpadded (8.9); MathML mroot (8.9); MathML mspace (8.9); MathML msqrt (8.9); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); a table of MathML (8.12); MathML munder (8.10); MathML munderover (8.10)
+css-styling-attribute-mapping-001	refused	MathML mmultiscripts (8.10); MathML mo (8.8); MathML mover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); a table of MathML (8.12); MathML munder (8.10); MathML munderover (8.10)
 css-styling-default-font-family	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-default-properties-on-semantics-and-maction	neither	Chromium rounds the ink of a token out to whole pixels; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 css-styling-default-properties-on-the-math-root	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-display-2	equal	-
 css-styling-display-contents	refused	MathML mmultiscripts (8.10); a table of MathML (8.12)
-css-styling-displaystyle-1	refused	MathML mo (8.8); a table of MathML (8.12); MathML mfrac (8.9); MathML mroot (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-css-styling-displaystyle-2	refused	a table of MathML (8.12); MathML mfrac (8.9); MathML mroot (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+css-styling-displaystyle-1	refused	MathML mo (8.8); a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+css-styling-displaystyle-2	refused	a table of MathML (8.12); MathML mo (8.8); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
 css-styling-displaystyle-3	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
 css-styling-floats-not-floating-001	equal	-
-css-styling-lengths-2	refused	MathML mspace (8.9); MathML mpadded (8.9)
+css-styling-lengths-2	neither	Chromium loses 1/64 px of some of the widths; Firefox wraps the formula's own line; and layout scrolls to a box of no size 4,449 px down, to which neither browser does (css-overflow-3 has the border box of every box in the scrollable overflow)
 css-styling-mathvariant-auto-selection	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-min-max-width-001	refused	MathML mo (8.8)
-css-styling-multi-column-layout	refused	column-width (7.M1); MathML mfrac (8.9)
+css-styling-multi-column-layout	refused	column-width (7.M1)
 css-styling-out-of-flow-absolutely-positioned-002	equal	-
 css-styling-out-of-flow-all-mathml-containers	equal	-
-css-styling-padding-border-margin-border-001	refused	MathML mspace (8.9)
-css-styling-padding-border-margin-margin-001	refused	MathML mspace (8.9)
-css-styling-padding-border-margin-margin-003	refused	MathML mspace (8.9); MathML mfrac (8.9); MathML mmultiscripts (8.10); MathML mover (8.10); MathML mpadded (8.9); MathML mroot (8.9); MathML msqrt (8.9); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); MathML munder (8.10); MathML munderover (8.10)
-css-styling-padding-border-margin-padding-001	refused	MathML mspace (8.9)
-css-styling-padding-border-margin-padding-border-block-math-001	refused	MathML mspace (8.9)
-css-styling-padding-border-margin-padding-border-mpadded-baseline	refused	MathML mspace (8.9); MathML mpadded (8.9)
+css-styling-padding-border-margin-border-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+css-styling-padding-border-margin-margin-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+css-styling-padding-border-margin-margin-003	refused	MathML mmultiscripts (8.10); MathML mover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML msup (8.10); MathML munder (8.10); MathML munderover (8.10)
+css-styling-padding-border-margin-padding-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+css-styling-padding-border-margin-padding-border-block-math-001	neither	Chromium takes the padding of a formula that is a block into account twice where it centers the content; Firefox adds to the height of a formula in it
+css-styling-padding-border-margin-padding-border-mpadded-baseline	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-parsing-math-depth-computed	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-parsing-math-depth-invalid	equal	-
 css-styling-parsing-math-depth-valid	equal	-
@@ -31,20 +31,20 @@ css-styling-parsing-math-shift-valid	equal	-
 css-styling-parsing-math-style-computed	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-parsing-math-style-invalid	equal	-
 css-styling-parsing-math-style-valid	equal	-
-css-styling-scriptlevel-001	refused	MathML mfrac (8.9); MathML mroot (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
+css-styling-scriptlevel-001	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
 css-styling-size-containment-001-tentative	equal	-
-css-styling-width-height-004	refused	MathML mfrac (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-css-styling-width-height-005	refused	MathML mpadded (8.9); MathML msqrt (8.9); MathML mroot (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-css-styling-width-height-006	refused	MathML mspace (8.9); MathML mpadded (8.9); MathML msqrt (8.9); MathML mroot (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-css-styling-writing-mode-writing-mode-001	refused	MathML mspace (8.9)
+css-styling-width-height-004	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+css-styling-width-height-005	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+css-styling-width-height-006	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+css-styling-writing-mode-writing-mode-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 css-styling-writing-mode-writing-mode-002	equal	-
 direction-direction	refused	MathML msup (8.10); MathML mo (8.8)
-fractions-default-mfrac-padding-style	refused	MathML mfrac (8.9)
-fractions-frac-1	refused	MathML mspace (8.9); MathML mfrac (8.9)
-fractions-frac-linethickness-002	refused	MathML mfrac (8.9)
-fractions-frac-parameters-1	refused	MathML mspace (8.9); MathML mfrac (8.9)
-fractions-frac-parameters-2	refused	MathML mspace (8.9); MathML mfrac (8.9)
-fractions-frac-parameters-3	refused	MathML mspace (8.9); MathML mfrac (8.9)
+fractions-default-mfrac-padding-style	neither	Chromium gives the ink of a token or a glyph in whole pixels; Firefox gives a token its font's line and not its ink, and a width rounded up
+fractions-frac-1	neither	Chromium cuts the fallback constants down to 1/64 px, each of the gap, the rule and the gap (0.2 px here), which layout rounds to the nearest; Firefox adds room to the sides of a fraction beyond its padding
+fractions-frac-linethickness-002	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content, and rounds a thickness its own way
+fractions-frac-parameters-1	chromium	Firefox adds room to the sides of a fraction beyond its padding; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+fractions-frac-parameters-2	chromium	Firefox adds room to the sides of a fraction beyond its padding, and half a pixel above some formulas
+fractions-frac-parameters-3	chromium	Firefox adds room to the sides of a fraction beyond its padding; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
 html5-tree-a-hreflang-getter	chromium	Firefox sets the text that stands directly in a row, which the text of MathML Core does not lay out (w3c/mathml-core issue 57); Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 html5-tree-a-hreflang-setter	chromium	Firefox sets the text that stands directly in a row, which the text of MathML Core does not lay out (w3c/mathml-core issue 57); Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 html5-tree-a-ping	neither	Chromium rounds the ink of a token out to whole pixels; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
@@ -64,92 +64,92 @@ html5-tree-autofocus-003	neither	a form control has no size here: the page's cal
 html5-tree-autofocus-004	neither	a form control has no size here: the page's caller measures it; Chromium rounds the ink of a token out to whole pixels; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
 html5-tree-class-2	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
 html5-tree-clipboard-event-handlers	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
-html5-tree-content-editable	refused	MathML mfrac (8.9)
+html5-tree-content-editable	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it sets more space around the rule of a fraction in this font
 html5-tree-css-inline-style-interface	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
-html5-tree-display-1	refused	MathML mspace (8.9)
-html5-tree-dynamic-childlist-001	refused	MathML mfrac (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mroot (8.9); MathML msqrt (8.9); MathML mpadded (8.9); MathML mspace (8.9); MathML mmultiscripts (8.10)
+html5-tree-display-1	neither	a br is a line break here and has no box, where both browsers give it an empty one; Firefox gives a line of its font another height
+html5-tree-dynamic-childlist-001	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
 html5-tree-html-or-svg-or-mathml-element-interfaces	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Firefox gives a token its font's line and not its ink, and rounds the ascent and descent of the line up
-html5-tree-integration-point-4	refused	MathML mfrac (8.9)
-html5-tree-integration-point-5	refused	MathML mfrac (8.9)
+html5-tree-integration-point-4	refused	an inline svg, whose content is laid out by who draws it (-)
+html5-tree-integration-point-5	refused	an inline svg, whose content is laid out by who draws it (-)
 html5-tree-math-global-event-handlers	equal	-
 html5-tree-style-src-attr-meta	equal	-
 html5-tree-style-src-elem-meta	equal	-
 html5-tree-tabindex-003	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
 html5-tree-tabindex-focus-001	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
 html5-tree-unique-identifier-2	chromium	Firefox makes an empty formula as high as its font's line, and collapses a space after one at the start of a line; MathML Core gives an empty row no height
-mpadded-legacy-orthogonal-pseudo-units	refused	MathML mpadded (8.9)
-mpadded-mpadded-001	refused	MathML mpadded (8.9)
-mpadded-mpadded-002	refused	MathML mpadded (8.9)
-mpadded-mpadded-003	refused	MathML mpadded (8.9)
-mpadded-mpadded-percentage-002	refused	MathML mpadded (8.9)
-mpadded-mpadded-rendering-from-in-flow	refused	MathML mpadded (8.9)
-mrow-inferred-mrow-baseline	refused	MathML mspace (8.9); MathML msqrt (8.9); MathML mpadded (8.9); a table of MathML (8.12)
-mrow-inferred-mrow-stretchy	refused	MathML mo (8.8); MathML mspace (8.9); MathML msqrt (8.9); MathML mpadded (8.9); a table of MathML (8.12)
-mrow-legacy-mrow-like-elements-001	refused	MathML mspace (8.9)
-mrow-legacy-mstyle-attributes	refused	MathML mspace (8.9); MathML mfrac (8.9); MathML mo (8.8); MathML munder (8.10); MathML mover (8.10); MathML mpadded (8.9); MathML munderover (8.10)
+mpadded-legacy-orthogonal-pseudo-units	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it still takes `200%height` and its like, which MathML Core does not have
+mpadded-mpadded-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+mpadded-mpadded-002	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it takes a percentage of the content's size
+mpadded-mpadded-003	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+mpadded-mpadded-percentage-002	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it takes a percentage of the content's size
+mpadded-mpadded-rendering-from-in-flow	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it counts an absolutely positioned child in the row
+mrow-inferred-mrow-baseline	refused	a table of MathML (8.12)
+mrow-inferred-mrow-stretchy	refused	MathML mo (8.8); a table of MathML (8.12)
+mrow-legacy-mrow-like-elements-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+mrow-legacy-mstyle-attributes	refused	MathML mo (8.8); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
 mrow-merror-001	neither	Chromium makes the text 1/64 px wider than its eight advances of 25 px; Firefox leaves the border of a row out of the ink of the row that holds it
 mrow-mphantom-001	firefox	Chromium makes the text 1/64 px wider than its eight advances of 25 px
-mrow-mrow-fallback-001	refused	MathML mfrac (8.9); MathML mspace (8.9); MathML mroot (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-mrow-mrow-fallback-002	refused	MathML mfrac (8.9); MathML mspace (8.9); MathML mroot (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-mrow-mrow-preferred-width	refused	MathML mspace (8.9); MathML mo (8.8); MathML mfrac (8.9)
-mrow-no-spacing	refused	MathML mfrac (8.9); a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mroot (8.9)
-mrow-spacing	refused	MathML mo (8.8); MathML msqrt (8.9); MathML mpadded (8.9); a table of MathML (8.12)
+mrow-mrow-fallback-001	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+mrow-mrow-fallback-002	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+mrow-mrow-preferred-width	refused	MathML mo (8.8); MathML msub (8.10)
+mrow-no-spacing	refused	MathML mo (8.8); a table of MathML (8.12); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+mrow-spacing	refused	MathML mo (8.8); a table of MathML (8.12)
 mrow-spacing-002	refused	MathML mo (8.8)
-mrow-stretch-along-block-axis-001	refused	MathML mspace (8.9); MathML mo (8.8); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-operators-character-level-mirroring	refused	MathML mo (8.8); MathML mspace (8.9)
+mrow-stretch-along-block-axis-001	refused	MathML mo (8.8); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+operators-character-level-mirroring	refused	MathML mo (8.8)
 operators-display-operator-min-height-default-font	refused	MathML mo (8.8)
 operators-display-operator-min-height-no-workaround	refused	MathML mo (8.8)
-operators-embellished-operator-003	refused	MathML mo (8.8); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10); MathML mfrac (8.9)
-operators-embellished-operator-004	refused	MathML mo (8.8); MathML mspace (8.9)
+operators-embellished-operator-003	refused	MathML mo (8.8); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
+operators-embellished-operator-004	refused	MathML mo (8.8)
 operators-largeop-hit-testing	refused	a table of MathML (8.12)
-operators-mo-axis-height-1	refused	MathML mspace (8.9); MathML mpadded (8.9); MathML mo (8.8)
-operators-mo-font-relative-lengths-001	refused	MathML mspace (8.9); MathML mo (8.8)
+operators-mo-axis-height-1	refused	MathML mo (8.8)
+operators-mo-font-relative-lengths-001	refused	MathML mo (8.8)
 operators-mo-lspace-rspace-5	refused	MathML mo (8.8); a table of MathML (8.12)
 operators-mo-lspace-rspace-with-positive-scriptlevel	refused	MathML mo (8.8)
-operators-mo-minsize-maxsize-001	refused	MathML mspace (8.9); MathML mo (8.8); MathML mpadded (8.9)
+operators-mo-minsize-maxsize-001	refused	MathML mo (8.8)
 operators-mo-no-vertical-adjustment-for-basic-binary-operators	refused	MathML mo (8.8)
-operators-mo-stretch-properties-001	refused	MathML mo (8.8); MathML mspace (8.9)
-operators-mo-stretch-properties-dynamic-001	refused	MathML mspace (8.9); MathML mo (8.8)
+operators-mo-stretch-properties-001	refused	MathML mo (8.8)
+operators-mo-stretch-properties-dynamic-001	refused	MathML mo (8.8)
 operators-operator-dictionary-multi-char	equal	-
-operators-size-and-position-of-stretchy-fences-with-default-font-001	refused	MathML mo (8.8); MathML mfrac (8.9)
+operators-size-and-position-of-stretchy-fences-with-default-font-001	refused	MathML mo (8.8); MathML msup (8.10)
 operators-stretchy-largeop-with-default-font-1	refused	MathML mo (8.8)
 operators-stretchy-largeop-with-default-font-2	refused	MathML mo (8.8)
-operators-stretchy-largeop-with-default-font-3	refused	MathML mspace (8.9); MathML mo (8.8)
-operators-symmetric-largeop	refused	MathML mo (8.8); MathML mspace (8.9)
-radicals-glyph-level-mirroring	refused	MathML msqrt (8.9)
-radicals-root-parameters-1	refused	MathML mspace (8.9); MathML mroot (8.9); MathML msqrt (8.9)
-radicals-root-parameters-2	refused	MathML mroot (8.9)
-scripts-cramped-001	refused	MathML msup (8.10); MathML msqrt (8.9); MathML mroot (8.9); MathML mfrac (8.9); MathML msub (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML mmultiscripts (8.10)
+operators-stretchy-largeop-with-default-font-3	refused	MathML mo (8.8)
+operators-symmetric-largeop	refused	MathML mo (8.8)
+radicals-glyph-level-mirroring	neither	Chromium gives the ink of a token or a glyph in whole pixels; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+radicals-root-parameters-1	neither	Chromium loses 1/64 px of the width of each radical sign; Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size, where Firefox has it as here; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+radicals-root-parameters-2	neither	Chromium loses 1/64 px of the width of each radical sign; Chromium puts a tall index lower than RadicalDegreeBottomRaisePercent of the radical's block size, where Firefox has it as here; Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+scripts-cramped-001	refused	MathML msup (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML munder (8.10); MathML mover (8.10); MathML mmultiscripts (8.10)
 scripts-empty-underover	refused	MathML munderover (8.10); MathML munder (8.10); MathML mover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
 scripts-scripts-rendering-from-in-flow	refused	MathML mmultiscripts (8.10); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10)
-scripts-subsup-1	refused	MathML mspace (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10)
-scripts-subsup-2	refused	MathML mspace (8.9); MathML mmultiscripts (8.10)
-scripts-subsup-3	refused	MathML mspace (8.9); MathML mmultiscripts (8.10)
-scripts-subsup-4	refused	MathML mspace (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-subsup-5	refused	MathML mspace (8.9); MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+scripts-subsup-1	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10)
+scripts-subsup-2	refused	MathML mmultiscripts (8.10)
+scripts-subsup-3	refused	MathML mmultiscripts (8.10)
+scripts-subsup-4	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
+scripts-subsup-5	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
 scripts-subsup-6	refused	MathML mmultiscripts (8.10)
 scripts-subsup-6-rtl	refused	MathML mmultiscripts (8.10)
-scripts-subsup-parameters-1	refused	MathML msub (8.10); MathML mspace (8.9); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10); MathML msqrt (8.9)
+scripts-subsup-parameters-1	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
 scripts-subsup-parameters-2	refused	MathML msub (8.10); MathML msup (8.10); MathML msubsup (8.10); MathML mmultiscripts (8.10)
-scripts-underover-1	refused	MathML mspace (8.9); MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
-scripts-underover-parameters-1	refused	MathML mspace (8.9); MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-2	refused	MathML mspace (8.9); MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-4-tentative	refused	MathML mspace (8.9); MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-and-embellished-operator-1	refused	MathML mspace (8.9); MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-scripts-underover-parameters-and-embellished-operator-2	refused	MathML mspace (8.9); MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
-spaces-mspace-width-height-001	refused	MathML mspace (8.9)
-spaces-space-1	refused	MathML mspace (8.9)
-spaces-space-like-001	refused	MathML mo (8.8); MathML mspace (8.9); MathML mpadded (8.9)
+scripts-underover-1	refused	MathML munder (8.10); MathML mover (8.10); MathML munderover (8.10)
+scripts-underover-parameters-1	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+scripts-underover-parameters-2	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+scripts-underover-parameters-4-tentative	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+scripts-underover-parameters-and-embellished-operator-1	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+scripts-underover-parameters-and-embellished-operator-2	refused	MathML munder (8.10); MathML munderover (8.10); MathML mover (8.10)
+spaces-mspace-width-height-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+spaces-space-1	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content
+spaces-space-like-001	refused	MathML mo (8.8)
 spaces-space-like-002	refused	MathML mo (8.8)
-spaces-space-like-003	refused	MathML mroot (8.9); MathML mo (8.8); MathML mfrac (8.9); MathML mmultiscripts (8.10); MathML mover (8.10); MathML munder (8.10); MathML munderover (8.10); MathML msup (8.10); MathML msub (8.10); MathML msubsup (8.10); MathML msqrt (8.9); a table of MathML (8.12)
-spaces-space-like-004	refused	MathML mspace (8.9); MathML mpadded (8.9); MathML mo (8.8)
+spaces-space-like-003	refused	MathML mo (8.8); MathML mmultiscripts (8.10); MathML mover (8.10); MathML munder (8.10); MathML munderover (8.10); MathML msup (8.10); MathML msub (8.10); MathML msubsup (8.10); a table of MathML (8.12)
+spaces-space-like-004	refused	MathML mo (8.8)
 tables-dynamic-table-001	refused	a table of MathML (8.12)
 tables-table-001	refused	a table of MathML (8.12)
 tables-table-002	refused	a table of MathML (8.12)
 tables-table-003	refused	a table of MathML (8.12)
-tables-table-axis-height	refused	MathML mspace (8.9); a table of MathML (8.12)
-tables-table-cell-mrow-layout	refused	a table of MathML (8.12); MathML mspace (8.9)
-tables-table-default-styles-001	refused	MathML mspace (8.9); a table of MathML (8.12)
+tables-table-axis-height	refused	a table of MathML (8.12)
+tables-table-cell-mrow-layout	refused	a table of MathML (8.12)
+tables-table-default-styles-001	refused	a table of MathML (8.12)
 text-and-math-basic-mathematical-alphanumeric-symbols-with-default-font	chromium	Firefox rounds the ascent and descent of a line of its font up, each
 tokens-mtext-non-text-child-ink-overflow	equal	-
 tokens-tokens-rendering-from-in-flow	refused	MathML mo (8.8)

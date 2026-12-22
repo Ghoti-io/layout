@@ -249,6 +249,100 @@ TEST(ContainerSize, AResizeIsAnsweredAtTheNextLayout) {
   EXPECT_EQ(boxes[p.el("#k")].h, px(20));
 }
 
+namespace {
+// The adapter's table with a container length in an attribute: `linethickness` is a tenth of #c's content width, and #f is
+// reported as a reader of #c.
+struct LengthSpy {
+  const GLAY_StyledTree * real = nullptr;
+  const GLAY_ContainerSource * source = nullptr;
+  GLAY_Node container = nullptr, reader = nullptr;
+  GMARK_CSS_Computed_Style * style = nullptr; // the reader's first, given ever after
+  uint64_t version = 0;
+  int asked = 0;
+};
+LengthSpy * g_length_spy = nullptr;
+GLAY_Result length_containers(void * user, const GLAY_ContainerSource * s, uint32_t f, bool * restyled, GLAY_Error * e) {
+  g_length_spy->source = s;
+  return g_length_spy->real->containers(user, s, f, restyled, e);
+}
+GLAY_Result length_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * e) {
+  if (element != g_length_spy->reader || pseudo != GLAY_PSEUDO_NONE) {
+    return g_length_spy->real->style(user, element, pseudo, out, version, e);
+  }
+  g_length_spy->asked++;
+  if (!g_length_spy->style) {
+    const GLAY_Result r = g_length_spy->real->style(user, element, pseudo, &g_length_spy->style, &g_length_spy->version, e);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  *out = gmark_css_computed_retain(g_length_spy->style);
+  *version = g_length_spy->version;
+  return GLAY_OK;
+}
+GLAY_Result length_reads(void * user, GLAY_Node container, GMARK_CSS_Container_Pseudo pseudo, uint32_t kinds, GLAY_ContainerReadFn visit,
+    void * visit_user, GLAY_Error * e) {
+  if ((!container || container == g_length_spy->container) && (kinds & GMARK_CSS_CONTAINER_READ_UNIT)) {
+    GLAY_ContainerRead line{};
+    line.size = sizeof line;
+    line.element = g_length_spy->reader;
+    line.container = g_length_spy->container;
+    line.kinds = GMARK_CSS_CONTAINER_READ_UNIT;
+    if (!visit(visit_user, &line)) {
+      return GLAY_OK;
+    }
+  }
+  return g_length_spy->real->container_reads(user, container, pseudo, kinds, visit, visit_user, e);
+}
+GLAY_Result length_math(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style, const GLAY_Unit * basis,
+    GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * e) {
+  GMARK_CSS_Container_Metrics m{};
+  if (element != g_length_spy->reader || std::strcmp(name, "linethickness") != 0) {
+    return g_length_spy->real->math_length(user, element, name, style, basis, kind, out, clamped, e);
+  }
+  *kind = GLAY_LENGTH_RESOLVED;
+  *out = glay_unit_zero();
+  if (g_length_spy->source->content_box(g_length_spy->source->user, g_length_spy->container, GMARK_CSS_CONTAINER_NO_PSEUDO, &m)) {
+    *out = U(m.width / 10);
+  }
+  return GLAY_OK;
+}
+} // namespace
+
+// An attribute's length reads the container and the element's style does not: the style is made the same object at the same version
+// after the resize, and the box is laid out with the new length all the same.
+TEST(ContainerSize, ALengthOfAnAttributeFollowsItsContainer) {
+  Page p("<div id=c><math display=block><mfrac id=f><mspace width=10px height=0px /><mspace width=10px height=0px /></mfrac></math></div>",
+      "#c{container-type:inline-size;width:400px}", false, true);
+  LengthSpy spy;
+  spy.real = p.t();
+  spy.container = p.el("#c");
+  spy.reader = p.el("#f");
+  g_length_spy = &spy;
+  GLAY_StyledTree t = *p.t();
+  t.style = length_style;
+  t.containers = length_containers;
+  t.container_reads = length_reads;
+  t.math_length = length_math;
+  p.tree = &t;
+  Context cx(p);
+  int32_t height[3];
+  const char * const widths[3] = {"width:400px", "width:1000px", "width:400px"};
+  for (size_t i = 0; i < 3; i++) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#c"), nullptr, nullptr, "style", widths[i], std::strlen(widths[i])), GMARK_TREE_OK);
+    p.sync();
+    const GLAY_Change change{p.el("#c"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    height[i] = layout(cx, viewport())[p.el("#f")].h;
+  }
+  EXPECT_GT(spy.asked, 1);
+  // The numerator stands on the bar and the denominator hangs from it, each past its gap: 40px, then 100px.
+  EXPECT_EQ(height[1] - height[0], px(60));
+  EXPECT_EQ(height[2], height[0]);
+  gmark_css_computed_free(spy.style);
+  g_length_spy = nullptr;
+}
+
 TEST(ContainerSize, TheLayoutsAgainAreBoundedByMaxRestarts) {
   Page p("<div id=a><div id=b><div id=k></div></div></div>",
       "#a{container-type:inline-size;width:400px} #b{container-type:inline-size;width:100px} #k{height:5px}"

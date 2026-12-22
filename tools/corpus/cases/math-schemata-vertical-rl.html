@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-schemata-vertical-rl</title>
+<meta name="spec" content="mathml-core #user-agent-stylesheet">
+<meta name="assert" content="A formula in a column is laid out along the horizontal.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: RadicalBoxes; src: url(/fonts/radical-boxes.otf); }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+math { display: block math; }
+msqrt, mroot { font: 10px RadicalBoxes; }
+div { inline-size: 1000px; }
+body { writing-mode: vertical-rl; }
+</style>
+<div id="e1"><math id="e2"><mfrac id="e3"><mtext id="e4">XX</mtext><mtext id="e5">p</mtext></mfrac></math></div>
+<div id="e6"><math id="e7" display="block"><mfrac id="e8"><mtext id="e9">XX</mtext><mtext id="e10">p</mtext></mfrac></math></div>
+<div id="e11"><math id="e12"><msqrt id="e13"><mtext id="e14">É</mtext><mtext id="e15">p</mtext></msqrt></math></div>
+<div id="e16"><math id="e17"><mroot id="e18"><mtext id="e19">É</mtext><mtext id="e20">XX</mtext></mroot></math></div>
+<div id="e21"><math id="e22"><mpadded id="e23" width="100px" height="60px" lspace="10px" voffset="20px"><mtext id="e24">XX</mtext></mpadded><mspace id="e25" width="30px" height="20px" depth="10px"></mspace></math></div>

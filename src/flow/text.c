@@ -883,6 +883,31 @@ static GLAY_Result locate(const GFNT_Face * face, const GFNT_Variation * given, 
   return GLAY_OK;
 }
 
+GLAY_FontUnmeasured glay__text_font_unmeasured(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_Face * face) {
+  const GMARK_CSS_Value * adjust = root(s, t->font_size_adjust), * settings = root(s, t->font_variation_settings);
+  static const GLAY_FontUnmeasured none = {NULL, NULL}, size = {"font-size-adjust in a formula", "8.11"},
+                                   set = {"font-variation-settings in a formula", "8.11"}, optical = {"font-optical-sizing in a formula", "8.11"};
+  size_t axes = 0;
+  if (adjust && !is(adjust, "none")) {
+    return size;
+  }
+  if (!gfnt_face_is_variable(face) || gfnt_face_axis_count(face, &axes, NULL) != GFNT_OK) {
+    return none;
+  }
+  if (settings && settings->kind == GMARK_CSS_VAL_LIST) {
+    return set;
+  }
+  if (is(root(s, t->font_optical_sizing), "auto")) {
+    for (size_t i = 0; i < axes; i++) {
+      GFNT_Axis axis;
+      if (gfnt_face_axis_at(face, i, &axis, NULL) == GFNT_OK && axis.tag == GFNT_TAG('o', 'p', 's', 'z')) {
+        return optical;
+      }
+    }
+  }
+  return none;
+}
+
 static GLAYINLINE_TextSpacingValues spacing_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
   GLAYINLINE_TextSpacingValues out;
   glay__text_spacing(t, s, &out);

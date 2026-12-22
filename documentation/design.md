@@ -532,7 +532,6 @@ Step 8 is owned in the same way:
 | Slice | Builds |
 | --- | --- |
 | 8.8 | `mo`: its spacing, large operators, stretching along the block axis |
-| 8.9 | `mfrac`, `msqrt`, `mroot`, `mspace`, `mpadded` |
 | 8.10 | scripts, under and over, stretching along the inline axis |
 | 8.11 | the properties of CSS on boxes of a formula, formulas as items, changes |
 | 8.12 | `mtable` |
@@ -6109,8 +6108,8 @@ box, or in a sticky inline box; and `offset-path` on one or on a frame.
 
 The arithmetic is in `src/math/`, functions over numbers that see no box. The
 modes that call it are in `src/flow/math*.c`, one file for each kind of element,
-and box generation is in `gen_math.c`. Rows and tokens are built; any other element
-is refused by name with the slice that builds it. A box of a formula keeps what it is there
+and box generation is in `gen_math.c`. Rows, tokens, fractions, radicals, spaces and
+padding are built; any other element is refused by name with the slice that builds it. A box of a formula keeps what it is there
 (`box_math.h`): its element, and whether it is an embellished operator and of
 which core. Attributes and their lengths come from the styled tree (§10).
 
@@ -6139,6 +6138,33 @@ layout is "the same as `mtext`") are block containers whose text does not wrap.
 A line break that `white-space` preserves still breaks. When a token holds only text,
 its ascent and descent are those of the ink of its glyphs, not rounded; otherwise it
 is as high as its lines. An empty token has no height.
+
+**Fractions** (`mfrac`) put their two children above each other, around a bar that is as
+wide as the content box. The two and the bar are centered in it, over both edges where
+they are the wider. `linethickness` is a length, or a percentage of the font's own
+thickness; a negative one is zero, and zero is a stack without a bar.
+
+**Radicals** (`msqrt`, `mroot`). The radical sign is a stretched glyph and its bar a
+second item, which meet at the sign's top right (at its top left right-to-left, where the
+sign is the font's `rtlm` form). A font whose sign cannot grow draws it as it is, and a
+font without the sign draws the bar alone; right-to-left a font without a mirrored form
+draws the unmirrored sign. The text leaves all three to the user agent. The min-content
+and max-content sizes count the widest form of the sign, as the text says, so the content
+box may be wider than its content.
+
+**Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
+for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the
+layout and change no inline size. A percentage counts as absent.
+
+`msqrt` and `mpadded` hold their children in an anonymous row, which has no margins.
+`mfrac` and `mroot` are a row when they have not exactly two in-flow children.
+
+**A length of an attribute** is a CSS length without a function: `calc()` and its like
+make the attribute invalid, as both browsers and the web platform tests have it. The font
+of a fraction or a radical is the first available one at its default instance: where the
+style asks for another (`font-size-adjust`, `font-variation-settings`, the optical size of
+a face that has that axis) the element is refused (8.11), because its text would be set
+in one font and its bar placed by another.
 
 **In a line** a `math` is an atomic inline on its own baseline.
 

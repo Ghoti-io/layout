@@ -725,8 +725,9 @@ GLAY_Result glay__block_atom_laid_out(const GLAY_BlockModeData * data, GLAY_Mode
   if (!res) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "An atomic inline answered with no layout", NULL);
   }
-  if (glay__box_replaced(at->box) && glay__box_replaced(at->box)->anonymous) {
-    /* An anonymous replaced element's margins are their initial value, 0, whatever the style it shares says. */
+  if ((glay__box_replaced(at->box) && glay__box_replaced(at->box)->anonymous) || (glay__box_math(at->box) && glay_box_anonymous(at->box))) {
+    /* The margins of an anonymous replaced element, or row of a formula, are their initial value, 0, whatever the style it
+       shares says. */
     memset(&is, 0, sizeof is);
     ie = bs = be = is;
   }

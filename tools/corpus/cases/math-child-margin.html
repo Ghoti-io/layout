@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-child-margin</title>
+<meta name="spec" content="mathml-core #box-model; mathml-core #square-root; mathml-core #fraction-with-nonzero-line-thickness">
+<meta name="assert" content="A bar and a radical sign clear the margin and the border of a child, and its ink where it has padding.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: RadicalBoxes; src: url(/fonts/radical-boxes.otf); }
+math { font: 10px RadicalBoxes; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; height: 200px; }
+math { display: block math; }
+</style>
+<div id="e1"><math id="e2"><msqrt id="e3"><mtext id="e4" style="margin:30px 0 40px">X</mtext></msqrt></math></div>
+<div id="e5"><math id="e6"><mroot id="e7"><mtext id="e8" style="margin:30px 0 40px">X</mtext><mtext id="e9">X</mtext></mroot></math></div>
+<div id="e10"><math id="e11"><mfrac id="e12"><mtext id="e13" style="margin:30px 0 40px">X</mtext><mtext id="e14">X</mtext></mfrac></math></div>
+<div id="e15"><math id="e16"><mfrac id="e17"><mtext id="e18">X</mtext><mtext id="e19" style="margin:30px 0 40px">X</mtext></mfrac></math></div>
+<div id="e20"><math id="e21"><mfrac id="e22" linethickness="0"><mtext id="e23">X</mtext><mtext id="e24" style="margin:30px 0 40px">X</mtext></mfrac></math></div>
+<div id="e25"><math id="e26"><msqrt id="e27"><mtext id="e28" style="margin:-5px 0 -3px">X</mtext></msqrt></math></div>
+<div id="e29"><math id="e30"><mroot id="e31"><mtext id="e32" style="margin:-5px 0 -3px">X</mtext><mtext id="e33">X</mtext></mroot></math></div>
+<div id="e34"><math id="e35"><mfrac id="e36"><mtext id="e37" style="margin:-5px 0 -3px">X</mtext><mtext id="e38">X</mtext></mfrac></math></div>
+<div id="e39"><math id="e40"><mfrac id="e41"><mtext id="e42">X</mtext><mtext id="e43" style="margin:-5px 0 -3px">X</mtext></mfrac></math></div>
+<div id="e44"><math id="e45"><mfrac id="e46" linethickness="0"><mtext id="e47">X</mtext><mtext id="e48" style="margin:-5px 0 -3px">X</mtext></mfrac></math></div>
+<div id="e49"><math id="e50"><msqrt id="e51"><mtext id="e52" style="border:solid;border-width:30px 0 40px">X</mtext></msqrt></math></div>
+<div id="e53"><math id="e54"><mroot id="e55"><mtext id="e56" style="border:solid;border-width:30px 0 40px">X</mtext><mtext id="e57">X</mtext></mroot></math></div>
+<div id="e58"><math id="e59"><mfrac id="e60"><mtext id="e61" style="border:solid;border-width:30px 0 40px">X</mtext><mtext id="e62">X</mtext></mfrac></math></div>
+<div id="e63"><math id="e64"><mfrac id="e65"><mtext id="e66">X</mtext><mtext id="e67" style="border:solid;border-width:30px 0 40px">X</mtext></mfrac></math></div>
+<div id="e68"><math id="e69"><mfrac id="e70" linethickness="0"><mtext id="e71">X</mtext><mtext id="e72" style="border:solid;border-width:30px 0 40px">X</mtext></mfrac></math></div>
+<div id="e73"><math id="e74"><msqrt id="e75"><mtext id="e76" style="padding:30px 0 40px">X</mtext></msqrt></math></div>
+<div id="e77"><math id="e78"><mroot id="e79"><mtext id="e80" style="padding:30px 0 40px">X</mtext><mtext id="e81">X</mtext></mroot></math></div>
+<div id="e82"><math id="e83"><mfrac id="e84"><mtext id="e85" style="padding:30px 0 40px">X</mtext><mtext id="e86">X</mtext></mfrac></math></div>
+<div id="e87"><math id="e88"><mfrac id="e89"><mtext id="e90">X</mtext><mtext id="e91" style="padding:30px 0 40px">X</mtext></mfrac></math></div>
+<div id="e92"><math id="e93"><mfrac id="e94" linethickness="0"><mtext id="e95">X</mtext><mtext id="e96" style="padding:30px 0 40px">X</mtext></mfrac></math></div>

@@ -1,0 +1,487 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Fractions, radicals, spaces and padding in a formula: what is drawn, what a schema does with the wrong children, a font
+// that cannot give what is asked, lengths at the ends of the range, that an edit (an attribute's too) lays out as from
+// scratch, and that a deep one takes no stack and time as its size. Where the boxes stand is the corpus's
+// (tools/corpus/cases/math-*); the arithmetic has its own suites.
+
+#include "../small_stack.h"
+#include "../test_helpers.h"
+
+#include <ghoti.io/layout/math.h>
+
+extern "C" { // the flow headers are only ever read as C elsewhere
+#include "../../src/flow/flow_internal.h"
+#include "../../src/flow/math_internal.h"
+}
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "../math_fonts.h"
+
+namespace {
+
+// A family with a dot in its name is that file of third_party/fonts; every other is Ahem.
+GLAY_Result match(void *, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error *) {
+  static std::map<std::string, const GFNT_Face *> kept;
+  const std::string family = query->family_count ? query->families[0] : "";
+  const GFNT_Face *& face = kept[family.find('.') == std::string::npos ? "" : family];
+  if (!face) {
+    face = family.find('.') == std::string::npos ? glay_test_ahem() : math_fonts::pinned("../" + family);
+  }
+  out->faces = &face;
+  out->variations = nullptr;
+  out->count = face ? 1 : 0;
+  return GLAY_OK;
+}
+
+const GLAY_Fonts * fonts() {
+  static GLAY_Fonts t{};
+  t.size = sizeof t;
+  t.match = &match;
+  return &t;
+}
+
+// 1000px is a font unit to a pixel in STIX: the axis at 258, a rule 68 thick.
+const char * const kStix = "body{font:20px/1 Ahem}math{font:1000px 'STIXTwoMath-Regular.otf'}";
+// The radical sign is boxes, 10px.
+const char * const kBoxes = "body{font:20px/1 Ahem}math{font:10px 'radical-boxes.otf'}";
+
+// A page with the hints of MathML's own attributes (`width`, `height`, `mathsize`, `displaystyle`), as a browser has them.
+struct MathPage : Page {
+  MathPage(const std::string & body, const std::string & sheet) : Page(body, sheet, false, true, fonts()) {
+    EXPECT_EQ(gmark_cssom_document_register_mathml_presentational_hints(doc, nullptr), GMARK_CSS_OK);
+    sync();
+  }
+};
+
+struct Laid {
+  MathPage page;
+  Context context;
+  GLAY_LayoutResult * result = nullptr;
+  explicit Laid(const std::string & body, const std::string & sheet = kStix)
+      : page(body, sheet), context(page, false, GLAY_DOCUMENT_NO_QUIRKS, fonts()) {
+    const GLAY_Environment env = viewport(4000, 600);
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(context.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
+  }
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  const GLAY_Fragment * at(const char * selector) const {
+    const GMARK_Tree_Node * node = page.el(selector);
+    std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(result));
+    while (!todo.empty()) {
+      const GLAY_Fragment * f = todo.back();
+      todo.pop_back();
+      const GLAY_Box * b = glay_fragment_box(f);
+      if (b && !glay_box_anonymous(b) && glay_box_node(b) == node) {
+        return f;
+      }
+      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+        todo.push_back(glay_fragment_child(f, i));
+      }
+    }
+    return nullptr;
+  }
+  std::vector<GLAY_MathItem> items(const char * selector) const {
+    const GLAY_Fragment * f = at(selector);
+    EXPECT_NE(f, nullptr) << selector;
+    const GLAY_FragmentMath * m = f ? glay_fragment_math(f) : nullptr;
+    return m ? std::vector<GLAY_MathItem>(m->items, m->items + m->count) : std::vector<GLAY_MathItem>();
+  }
+};
+
+double Px(GLAY_Unit u) {
+  return static_cast<double>(glay_unit_to_raw(u)) / 64;
+}
+
+std::vector<double> rect(const GLAY_MathItem & i) {
+  return {Px(i.rect.offset.inline_offset), Px(i.rect.offset.block_offset), Px(i.rect.size.inline_size), Px(i.rect.size.block_size)};
+}
+
+std::vector<double> size(const GLAY_Fragment * f) {
+  return {Px(glay_fragment_size(f).inline_size), Px(glay_fragment_size(f).block_size)};
+}
+
+std::string space(double width, double height, double depth = 0) {
+  return "<mspace width='" + std::to_string(width) + "px' height='" + std::to_string(height) + "px' depth='" + std::to_string(depth) + "px'></mspace>";
+}
+
+const std::string k100 = space(100, 1000), k300 = space(300, 1000);
+
+// Every fragment: its box's place among the elements, its size, where it stands and what it draws.
+std::vector<int64_t> flatten(const Page & p, GLAY_Context * c, int names_count) {
+  std::vector<int64_t> out;
+  std::map<const void *, int> names;
+  for (int i = 0; i < names_count; i++) {
+    names[p.el(("#e" + std::to_string(i)).c_str())] = i;
+  }
+  const GLAY_Environment env = viewport(800, 600);
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
+  if (!res) {
+    return out;
+  }
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  const auto add = [&](GLAY_Unit u) { out.push_back(glay_unit_to_raw(u)); };
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    const GLAY_Box * b = glay_fragment_box(f);
+    const auto at = names.find(b ? glay_box_node(b) : nullptr);
+    out.push_back(at == names.end() ? -1 : at->second);
+    add(glay_fragment_size(f).inline_size);
+    add(glay_fragment_size(f).block_size);
+    const GLAY_FragmentMath * m = glay_fragment_math(f);
+    for (size_t i = 0; m && i < m->count; i++) {
+      const GLAY_MathItem & it = m->items[i];
+      out.push_back(it.kind);
+      for (GLAY_Unit u : {it.rect.offset.inline_offset, it.rect.offset.block_offset, it.rect.size.inline_size, it.rect.size.block_size, it.ascent}) {
+        add(u);
+      }
+      GLAY_MathGlyphs g;
+      GLAY_MathPlacedGlyph one;
+      for (bool any = glay_math_glyphs(f, i, &g); any && glay_math_glyphs_next(&g, &one);) {
+        out.push_back(one.glyph);
+        out.push_back(static_cast<int64_t>(one.x * 64));
+        out.push_back(static_cast<int64_t>(one.y * 64));
+      }
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      add(glay_fragment_child_offset(f, i).inline_offset);
+      add(glay_fragment_child_offset(f, i).block_offset);
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  glay_layout_result_unref(res);
+  return out;
+}
+
+GMARK_Tree_Node * append(Page & p, GMARK_Tree_Node * parent, const char * name) {
+  GMARK_Tree_Node * n = nullptr;
+  EXPECT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_MATHML, nullptr, name, &n), GMARK_TREE_OK);
+  EXPECT_EQ(gmark_tree_append_child(parent, n), GMARK_TREE_OK);
+  return n;
+}
+
+// `depth` of `name`, each in the last: in its child `slot` of `children`, the others being empty tokens.
+void nest(Page & p, const char * name, int children, int slot, size_t depth) {
+  GMARK_Tree_Node * n = append(p, p.el("body"), "math");
+  for (size_t i = 0; i < depth; i++) {
+    GMARK_Tree_Node * e = append(p, n, name), * next = e;
+    // The next one goes in first, in its place.
+    n = e;
+    for (int k = 0; k < children; k++) {
+      GMARK_Tree_Node * child = append(p, e, k == slot ? "mrow" : "mi");
+      next = k == slot ? child : next;
+    }
+    n = next;
+  }
+  append(p, n, "mi");
+  p.sync();
+}
+
+const struct {
+  const char * name;
+  int children, slot;
+} kNested[] = {{"mfrac", 2, 0}, {"mfrac", 2, 1}, {"msqrt", 1, 0}, {"mroot", 2, 0}, {"mroot", 2, 1}, {"mpadded", 1, 0}, {"mspace", 1, 0}};
+
+double seconds(Page & p) {
+  double best = 0;
+  for (int i = 0; i < 3; i++) {
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+    const GLAY_Environment env = viewport(800, 600);
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    const auto before = std::chrono::steady_clock::now();
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, &e), GLAY_OK) << (e.message ? e.message : "") << (e.field ? e.field : "");
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - before).count();
+    glay_layout_result_unref(res);
+    best = i ? std::min(best, took) : took;
+  }
+  return best;
+}
+
+} // namespace
+
+TEST(MathSchemata, AFractionDrawsItsBar) {
+  Laid l("<math><mfrac id=a>" + k100 + k300 + "</mfrac></math><math><mfrac id=b style='width:500px;padding:7px 0 0 11px'>" + k100 + k300 +
+      "</mfrac></math><math><mfrac id=c linethickness=0>" + k100 + k300 + "</mfrac></math><math><mfrac id=d linethickness=50%>" + k100 +
+      k300 + "</mfrac></math><math><mfrac id=e linethickness=-5px>" + k100 + k300 + "</mfrac></math><math><mfrac id=f linethickness='calc(5px)'>" +
+      k100 + k300 + "</mfrac></math>");
+  EXPECT_TRUE(l.context.refused.features.empty());
+  const std::vector<GLAY_MathItem> a = l.items("#a"), b = l.items("#b"), d = l.items("#d"), f = l.items("#f");
+  ASSERT_EQ(a.size(), 1u);
+  EXPECT_EQ(a[0].kind, GLAY_MATH_ITEM_BAR);
+  EXPECT_EQ(rect(a[0])[0], 1) << "the padding browsers' sheets give a fraction";
+  EXPECT_EQ(rect(a[0])[2], 300);
+  EXPECT_EQ(rect(a[0])[3], 68);
+  EXPECT_EQ(size(l.at("#a"))[0], 302);
+  EXPECT_GE(rect(a[0])[1], 1000) << "under the numerator";
+  // As wide as the content box it is given, inside the padding.
+  ASSERT_EQ(b.size(), 1u);
+  EXPECT_EQ(rect(b[0]), (std::vector<double>{11, rect(a[0])[1] + 7, 500, 68}));
+  EXPECT_TRUE(l.items("#c").empty());
+  EXPECT_TRUE(l.items("#e").empty()) << "a negative thickness is none";
+  ASSERT_EQ(d.size(), 1u);
+  EXPECT_EQ(rect(d[0])[3], 34) << "of the font's own";
+  ASSERT_EQ(f.size(), 1u);
+  EXPECT_EQ(rect(f[0])[3], 68) << "a math function is no length of an attribute";
+}
+
+TEST(MathSchemata, ARadicalDrawsItsSignAndItsBar) {
+  Laid l("<math><msqrt id=a><mspace width=30px height=5px></mspace></msqrt><mroot id=b><mspace width=30px height=5px></mspace><mspace width=3px height=2px></mspace></mroot>"
+         "</math><math dir=rtl><msqrt id=c><mspace width=30px height=5px></mspace></msqrt></math>",
+      kBoxes);
+  EXPECT_TRUE(l.context.refused.features.empty());
+  for (const char * id : {"#a", "#b", "#c"}) {
+    const std::vector<GLAY_MathItem> i = l.items(id);
+    ASSERT_EQ(i.size(), 2u) << id;
+    EXPECT_EQ(i[0].kind, GLAY_MATH_ITEM_GLYPHS);
+    EXPECT_EQ(i[1].kind, GLAY_MATH_ITEM_BAR);
+    EXPECT_EQ(i[0].size_px, 10);
+    EXPECT_NE(i[0].face, nullptr);
+    const std::vector<double> sign = rect(i[0]), bar = rect(i[1]);
+    EXPECT_GT(sign[2], 0);
+    EXPECT_EQ(bar[0], sign[0] + sign[2]) << "the bar goes on from the sign";
+    EXPECT_EQ(bar[1], sign[1]) << "at its top";
+    EXPECT_EQ(bar[2], 30);
+    EXPECT_EQ(bar[3], 10) << "RadicalRuleThickness is an em";
+    EXPECT_GE(sign[3], 5 + 10) << "and the sign as high as both";
+    GLAY_MathGlyphs g;
+    ASSERT_TRUE(glay_math_glyphs(l.at(id), 0, &g));
+    EXPECT_GE(g.count, 1u);
+  }
+}
+
+// Without a construction for the sign the radical is drawn with the sign as the font has it; without the sign, with a bar only.
+TEST(MathSchemata, AFontWithoutARadicalConstruction) {
+  Laid l("<math style=\"font:10px 'Lato-Medium.ttf'\"><msqrt id=a><mspace width=30px height=50px></mspace></msqrt></math>"
+         "<math style='font:10px Ahem'><msqrt id=b><mspace width=30px height=50px></mspace></msqrt></math>");
+  EXPECT_TRUE(l.context.refused.features.empty());
+  const std::vector<GLAY_MathItem> a = l.items("#a");
+  ASSERT_EQ(a.size(), 2u);
+  EXPECT_EQ(a[0].kind, GLAY_MATH_ITEM_GLYPHS);
+  EXPECT_LT(rect(a[0])[3], 50) << "not stretched";
+  GLAY_MathGlyphs g;
+  ASSERT_TRUE(glay_math_glyphs(l.at("#a"), 0, &g));
+  EXPECT_EQ(g.count, 1u);
+  // Ahem has a glyph for it or not; what is drawn first is the bar when it has none.
+  const std::vector<GLAY_MathItem> b = l.items("#b");
+  ASSERT_FALSE(b.empty());
+  EXPECT_EQ(b.back().kind, GLAY_MATH_ITEM_BAR);
+}
+
+// With the wrong number of children a fraction or a root is a row of them; a square root takes any number, in a row.
+TEST(MathSchemata, TheWrongNumberOfChildrenMakesARow) {
+  const std::string s = space(10, 20, 5);
+  for (const char * name : {"mfrac", "mroot"}) {
+    for (int count : {0, 1, 3}) {
+      std::string kids;
+      for (int i = 0; i < count; i++) {
+        kids += s;
+      }
+      Laid l("<math><" + std::string(name) + " id=a>" + kids + "</" + name + "></math>", std::string(kStix) + "mfrac{padding:0}");
+      EXPECT_TRUE(l.items("#a").empty()) << name << count;
+      EXPECT_EQ(size(l.at("#a")), (std::vector<double>{10.0 * count, count ? 25.0 : 0})) << name << count;
+    }
+  }
+  // An absolutely positioned child is none of the count, nor is one of `display: none`.
+  Laid l("<math><mfrac id=a>" + k100 + "<mi style='position:absolute'>X</mi><mi style='display:none'>X</mi>" + k300 + "</mfrac></math>");
+  EXPECT_EQ(l.items("#a").size(), 1u);
+  Laid none("<math><msqrt id=a></msqrt><msqrt id=b>" + k100 + k300 + "</msqrt></math>");
+  EXPECT_EQ(none.items("#a").size(), 1u) << "the sign, and no bar over nothing";
+  ASSERT_EQ(none.items("#b").size(), 2u);
+  EXPECT_EQ(rect(none.items("#b")[1])[2], 400);
+}
+
+// Margins of `mpadded` and `msqrt` are theirs once, not also the row's that holds their children.
+TEST(MathSchemata, TheAnonymousRowHasNoMargins) {
+  for (const char * name : {"mpadded", "msqrt"}) {
+    Laid with("<math><" + std::string(name) + " id=a style='margin:3px 5px 7px 11px'>" + k100 + "</" + name + "></math>");
+    Laid without("<math><" + std::string(name) + " id=a>" + k100 + "</" + name + "></math>");
+    EXPECT_EQ(size(with.at("#a")), size(without.at("#a"))) << name;
+    ASSERT_EQ(glay_fragment_child_count(with.at("#a")), 1u);
+    const GLAY_LogicalOffset a = glay_fragment_child_offset(with.at("#a"), 0), b = glay_fragment_child_offset(without.at("#a"), 0);
+    EXPECT_EQ(Px(a.inline_offset), Px(b.inline_offset)) << name;
+    EXPECT_EQ(Px(a.block_offset), Px(b.block_offset)) << name;
+  }
+}
+
+// A bar and a radical sign clear a child's margin, and do not clear its padding.
+TEST(MathSchemata, AMarginCountsAsInk) {
+  const struct {
+    const char * style;
+    double root, fraction; // the heights
+  } cases[] = {{"", 30, 41.5}, {"margin:30px 0 40px", 100, 111.5}, {"margin:-5px 0 -3px", 30, 33.5}, {"padding:30px 0 40px", 90, 90}, {"border:solid;border-width:30px 0 40px", 100, 111.5}};
+  for (const auto & c : cases) {
+    const std::string token = "<mtext style='font:20px Ahem;" + std::string(c.style) + "'>X</mtext>", x = "<mtext style='font:20px Ahem'>X</mtext>";
+    Laid l("<math><msqrt id=a>" + token + "</msqrt></math><math><msqrt id=b><mrow>" + token + "</mrow></msqrt></math><math><mfrac id=c>" + token + x +
+            "</mfrac></math>",
+        kBoxes);
+    EXPECT_EQ(size(l.at("#a"))[1], c.root) << c.style;
+    EXPECT_EQ(size(l.at("#b"))[1], c.root) << c.style;
+    EXPECT_EQ(size(l.at("#c"))[1], c.fraction) << c.style;
+  }
+}
+
+TEST(MathSchemata, SpacesAndPaddingAtTheEndsOfTheRange) {
+  const struct {
+    const char * attributes;
+    double width, height;
+  } spaces[] = {{"width=10px height=20px depth=5px", 10, 25}, {"width=-10px height=20px", 0, 20}, {"width=10px height=-20px depth=30px", 10, 10},
+      {"width=10px height=20px depth=-30px", 10, 0}, {"width=10% height=20%", 0, 0}, {"height=20px depth=-5px", 0, 15}};
+  for (const auto & c : spaces) {
+    Laid l("<math><mspace id=a " + std::string(c.attributes) + "></mspace></math>");
+    EXPECT_EQ(size(l.at("#a")), (std::vector<double>{c.width, c.height})) << c.attributes;
+  }
+  const struct {
+    const char * attributes;
+    double width, height, x, y;
+  } padded[] = {{"", 100, 1000, 0, 0}, {"height=1200px depth=30px", 100, 1230, 0, 200}, {"height=-5px depth=-5px", 100, 0, 0, -1000},
+      {"width=40px lspace=15px voffset=-20px", 40, 1000, 15, 20}, {"lspace=-15px", 100, 1000, 0, 0}, {"height=50%", 100, 1000, 0, 0}};
+  for (const auto & c : padded) {
+    Laid l("<math><mpadded id=a " + std::string(c.attributes) + ">" + k100 + "</mpadded></math>");
+    EXPECT_EQ(size(l.at("#a")), (std::vector<double>{c.width, c.height})) << c.attributes;
+    const GLAY_LogicalOffset o = glay_fragment_child_offset(l.at("#a"), 0);
+    EXPECT_EQ(Px(o.inline_offset), c.x) << c.attributes;
+    EXPECT_EQ(Px(o.block_offset), c.y) << c.attributes;
+  }
+  // Past the range of a length every size is still one, and nothing is below nothing.
+  for (const char * huge : {"1e30px", "-1e30px", "99999999px", "-99999999px"}) {
+    const std::string h = huge, all = " width=" + h + " height=" + h + " depth=" + h + " lspace=" + h + " voffset=" + h + " linethickness=" + h;
+    const std::string inner = "<mspace" + all + "></mspace>";
+    for (const char * name : {"mspace", "mpadded", "mfrac", "msqrt", "mroot"}) {
+      Laid l("<math display=block><" + std::string(name) + " id=a" + all + ">" + (std::strcmp(name, "mspace") == 0 ? "" : inner + inner) + "</" + name + "></math>");
+      ASSERT_NE(l.at("#a"), nullptr);
+      EXPECT_GE(size(l.at("#a"))[0], 0) << name << h;
+      EXPECT_GE(size(l.at("#a"))[1], 0) << name << h;
+      for (const GLAY_MathItem & i : l.items("#a")) {
+        EXPECT_GE(rect(i)[2], 0) << name << h;
+        EXPECT_GE(rect(i)[3], 0) << name << h;
+      }
+    }
+  }
+}
+
+// What an element cannot be laid out by right is refused with its name, before it has a box.
+TEST(MathSchemata, WhatIsNotReadRightIsRefused) {
+  const struct {
+    const char * body, * want;
+  } cases[] = {
+      {"<mfrac linethickness=1cqw><mi>X</mi><mi>X</mi></mfrac>", "container-relative length in a MathML attribute (-)"},
+      {"<mpadded lspace=1cqh><mi>X</mi></mpadded>", "container-relative length in a MathML attribute (-)"},
+      {"<mfrac style='font-size-adjust:0.5'><mspace/><mspace/></mfrac>", "font-size-adjust in a formula (8.11)"},
+      {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-variation-settings:'wght' 900\"></msqrt>", "font-variation-settings in a formula (8.11)"},
+      {"<msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf'\"></msqrt>", "font-optical-sizing in a formula (8.11)"},
+  };
+  for (const auto & c : cases) {
+    Laid l("<math>" + std::string(c.body) + "</math>");
+    EXPECT_EQ(l.context.refused.features, std::vector<std::string>{c.want}) << c.body;
+  }
+  Laid fine("<math><msqrt style=\"font-family:'RobotoExtremo-VF.subset.ttf';font-optical-sizing:none\"></msqrt>"
+            "<msqrt style=\"font-variation-settings:'wght' 900\"></msqrt></math>");
+  EXPECT_TRUE(fine.context.refused.features.empty()) << "a face without axes has no variation";
+}
+
+// One edit after another, of attributes too, against a context made from the page as it is.
+TEST(MathSchemata, AnEditIsLaidOutAsFromScratch) {
+  const char * const body = "<div id=e0>XX <math id=e1><mfrac id=e2><mi id=e3>X</mi><msqrt id=e4><mi id=e5>X</mi><mspace id=e6 width=5px></mspace></msqrt></mfrac>"
+                            "<mroot id=e7><mpadded id=e8><mi id=e9>X</mi></mpadded><mn id=e10>X</mn></mroot></math> XX</div>"
+                            "<math id=e11 display=block><mfrac id=e12><mspace id=e13 height=4px></mspace><mpadded id=e14><mi id=e15>X</mi></mpadded></mfrac></math>";
+  const char * const sheet = "body{font:20px/1 Ahem}math{font:20px 'radical-boxes.otf'}mi,mn{font-family:Ahem}";
+  const char * const styles[] = {"", "display:none", "display:contents", "display:block", "font-size:10px", "font-size:33px", "width:70px", "width:5px",
+      "height:9px", "padding:3px 5px", "border:2px solid", "margin:-3px 4px 5px 6px", "direction:rtl", "position:absolute", "position:relative;left:3px",
+      "writing-mode:vertical-rl", "overflow:hidden", "contain:size", "math-style:normal", "math-style:compact", "math-depth:3;font-size:math"};
+  const char * const names[] = {"linethickness", "width", "height", "depth", "lspace", "voffset", "displaystyle", "mathsize", "dir"};
+  const char * const values[] = {"0", "3px", "17px", "-6px", "2em", "50%", "junk", "true", "false", "rtl", ""};
+  std::mt19937 rng(20261222);
+  size_t compared = 0, attributes = 0, moved = 0;
+  for (int seq = 0; seq < 12; seq++) {
+    MathPage live(body, sheet), shadow(body, sheet);
+    Context cx(live, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+    std::vector<int64_t> last = flatten(live, cx.c, 16);
+    for (int step = 0; step < 16; step++) {
+      const std::string sel = "#e" + std::to_string(rng() % 16);
+      const bool attribute = rng() % 3 != 0;
+      const char * const name = attribute ? names[rng() % (sizeof names / sizeof names[0])] : "style";
+      const char * const value = attribute ? values[rng() % (sizeof values / sizeof values[0])] : styles[rng() % (sizeof styles / sizeof styles[0])];
+      for (Page * p : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel.c_str()), nullptr, nullptr, name, value, std::strlen(value)), GMARK_TREE_OK);
+        p->sync();
+      }
+      const GLAY_Change change{live.el(sel.c_str()), attribute ? GLAY_CHANGE_CHILDREN : GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      const std::vector<int64_t> got = flatten(live, cx.c, 16);
+      Context fresh(shadow, false, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+      ASSERT_EQ(got, flatten(shadow, fresh.c, 16)) << "sequence " << seq << " step " << step << ": " << sel << " " << name << "=" << value;
+      compared++;
+      attributes += attribute;
+      moved += attribute && got != last;
+      last = got;
+    }
+  }
+  EXPECT_EQ(compared, 192u);
+  EXPECT_GT(attributes, 100u);
+  EXPECT_GT(moved, 6u) << "attributes that changed the layout";
+}
+
+TEST(MathSchemata, ADeepOneTakesNoStack) {
+  for (const auto & k : kNested) {
+    MathPage p("", kStix);
+    nest(p, k.name, k.children, k.slot, 400);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts());
+    EXPECT_TRUE(RunOnSmallStack(64 * 1024, [&] {
+      const GLAY_Environment env = viewport(800, 600);
+      GLAY_LayoutResult * res = nullptr;
+      const GLAY_Result r = glay_context_layout(cx.c, &env, &res, nullptr);
+      glay_layout_result_unref(res);
+      return r == GLAY_OK;
+    })) << k.name << k.slot;
+  }
+}
+
+// Eight times the depth costs about eight times as much (twice that is allowed).
+TEST(MathSchemata, LayoutTimeGrowsAsTheDepthDoes) {
+  for (const auto & k : kNested) {
+    double took[2];
+    for (int i = 0; i < 2; i++) {
+      MathPage p("", kStix);
+      nest(p, k.name, k.children, k.slot, i ? 320 : 40);
+      took[i] = seconds(p);
+    }
+    EXPECT_LT(took[1], 16 * took[0]) << k.name << k.slot << ": " << took[0] << " s at the shallow end";
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

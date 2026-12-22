@@ -1972,7 +1972,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   out->fieldset = fieldset;
   out->legend = legend;
   if (display.math || (display.table != GLAY_TABLE_ROLE_NONE && pseudo == GLAY_PSEUDO_NONE && glay__gen_math_name(c, n))) {
-    if ((r = glay__gen_math(c, n, pseudo, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
+    if ((r = glay__gen_math(c, n, pseudo, style, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
       goto done;
     }
   }

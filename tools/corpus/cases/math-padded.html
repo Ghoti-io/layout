@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-padded</title>
+<meta name="spec" content="mathml-core #adjust-space-around-content-mpadded">
+<meta name="assert" content="An mpadded is a row of its children, moved in a box of the size its attributes ask for.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; }
+math { display: block math; }
+</style>
+<div id="e1"><math id="e2"><mtext id="e3">É</mtext><mpadded id="e4" ><mtext id="e5">XX</mtext><mtext id="e6">p</mtext></mpadded><mtext id="e7">p</mtext></math></div>
+<div id="e8"><math id="e9"><mtext id="e10">É</mtext><mpadded id="e11" width="100px"><mtext id="e12">XX</mtext><mtext id="e13">p</mtext></mpadded><mtext id="e14">p</mtext></math></div>
+<div id="e15"><math id="e16"><mtext id="e17">É</mtext><mpadded id="e18" width="10px"><mtext id="e19">XX</mtext><mtext id="e20">p</mtext></mpadded><mtext id="e21">p</mtext></math></div>
+<div id="e22"><math id="e23"><mtext id="e24">É</mtext><mpadded id="e25" height="50px"><mtext id="e26">XX</mtext><mtext id="e27">p</mtext></mpadded><mtext id="e28">p</mtext></math></div>
+<div id="e29"><math id="e30"><mtext id="e31">É</mtext><mpadded id="e32" height="5px"><mtext id="e33">XX</mtext><mtext id="e34">p</mtext></mpadded><mtext id="e35">p</mtext></math></div>
+<div id="e36"><math id="e37"><mtext id="e38">É</mtext><mpadded id="e39" depth="50px"><mtext id="e40">XX</mtext><mtext id="e41">p</mtext></mpadded><mtext id="e42">p</mtext></math></div>
+<div id="e43"><math id="e44"><mtext id="e45">É</mtext><mpadded id="e46" depth="0"><mtext id="e47">XX</mtext><mtext id="e48">p</mtext></mpadded><mtext id="e49">p</mtext></math></div>
+<div id="e50"><math id="e51"><mtext id="e52">É</mtext><mpadded id="e53" lspace="30px"><mtext id="e54">XX</mtext><mtext id="e55">p</mtext></mpadded><mtext id="e56">p</mtext></math></div>
+<div id="e57"><math id="e58"><mtext id="e59">É</mtext><mpadded id="e60" lspace="-30px"><mtext id="e61">XX</mtext><mtext id="e62">p</mtext></mpadded><mtext id="e63">p</mtext></math></div>
+<div id="e64"><math id="e65"><mtext id="e66">É</mtext><mpadded id="e67" voffset="30px"><mtext id="e68">XX</mtext><mtext id="e69">p</mtext></mpadded><mtext id="e70">p</mtext></math></div>
+<div id="e71"><math id="e72"><mtext id="e73">É</mtext><mpadded id="e74" voffset="-30px"><mtext id="e75">XX</mtext><mtext id="e76">p</mtext></mpadded><mtext id="e77">p</mtext></math></div>
+<div id="e78"><math id="e79"><mtext id="e80">É</mtext><mpadded id="e81" width="-10px" height="-10px" depth="-10px"><mtext id="e82">XX</mtext><mtext id="e83">p</mtext></mpadded><mtext id="e84">p</mtext></math></div>
+<div id="e85"><math id="e86"><mtext id="e87">É</mtext><mpadded id="e88" width="100px" height="60px" depth="40px" lspace="10px" voffset="20px"><mtext id="e89">XX</mtext><mtext id="e90">p</mtext></mpadded><mtext id="e91">p</mtext></math></div>
+<div id="e92"><math id="e93"><mtext id="e94">É</mtext><mpadded id="e95" width="50%" height="50%" depth="50%" lspace="50%" voffset="50%"><mtext id="e96">XX</mtext><mtext id="e97">p</mtext></mpadded><mtext id="e98">p</mtext></math></div>
+<div id="e99"><math id="e100"><mtext id="e101">É</mtext><mpadded id="e102" width="2em" height="2ex" depth="1em" lspace="1ex" voffset="0.5em"><mtext id="e103">XX</mtext><mtext id="e104">p</mtext></mpadded><mtext id="e105">p</mtext></math></div>
+<div id="e106"><math id="e107"><mtext id="e108">É</mtext><mpadded id="e109" width="calc(10px + 50%)" height="calc(10px + 50%)" lspace="calc(10px + 50%)"><mtext id="e110">XX</mtext><mtext id="e111">p</mtext></mpadded><mtext id="e112">p</mtext></math></div>
+<div id="e113"><math id="e114"><mtext id="e115">É</mtext><mpadded id="e116" width="+10px" height="+10px" depth="+20px"><mtext id="e117">XX</mtext><mtext id="e118">p</mtext></mpadded><mtext id="e119">p</mtext></math></div>
+<div id="e120"><math id="e121"><mtext id="e122">É</mtext><mpadded id="e123" width="100px" lspace="10px" style="width:50px;height:100px"><mtext id="e124">XX</mtext><mtext id="e125">p</mtext></mpadded><mtext id="e126">p</mtext></math></div>
+<div id="e127"><math id="e128"><mtext id="e129">É</mtext><mpadded id="e130" height="60px" depth="40px" lspace="10px" style="padding:1px 2px 3px 4px;border:5px solid;margin:7px 8px 9px 10px"><mtext id="e131">XX</mtext><mtext id="e132">p</mtext></mpadded><mtext id="e133">p</mtext></math></div>
+<div id="e134"><math id="e135"><mtext id="e136">É</mtext><mpadded id="e137" width="2width" height="1height"><mtext id="e138">XX</mtext><mtext id="e139">p</mtext></mpadded><mtext id="e140">p</mtext></math></div>
+<div id="e141"><math id="e142"><mpadded id="e143"></mpadded><mtext id="e144">XX</mtext></math></div>
+<div id="e145"><math id="e146"><mpadded id="e147" width="10px" height="20px"></mpadded><mtext id="e148">XX</mtext></math></div>
+<div id="e149"><math id="e150"><mpadded id="e151" width="100px" lspace="10px" dir="rtl"><mtext id="e152">XX</mtext></mpadded><mtext id="e153">p</mtext></math></div>
+<div id="e154"><math id="e155" display="block"><mpadded id="e156" width="100px" lspace="10px"><mtext id="e157">XX</mtext></mpadded></math></div>

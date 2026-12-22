@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-fraction</title>
+<meta name="spec" content="mathml-core #fraction-with-nonzero-line-thickness; mathml-core #fraction-with-zero-line-thickness">
+<meta name="assert" content="A fraction sets its two children centered above each other at the distances its font gives, around a bar as thick as linethickness says; without one it is a stack.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; }
+math { display: block math; }
+</style>
+<div id="e1"><math id="e2"><mfrac id="e3"><mtext id="e4">XX</mtext><mtext id="e5">p</mtext></mfrac></math></div>
+<div id="e6"><math id="e7" display="block"><mfrac id="e8"><mtext id="e9">XX</mtext><mtext id="e10">p</mtext></mfrac></math></div>
+<div id="e11"><math id="e12"><mtext id="e13">É</mtext><mfrac id="e14"><mtext id="e15">p</mtext><mtext id="e16">É</mtext></mfrac><mtext id="e17">É</mtext></math></div>
+<div id="e18"><math id="e19"><mfrac id="e20"><mtext id="e21">X</mtext><mtext id="e22">XXX</mtext></mfrac></math></div>
+<div id="e23"><math id="e24"><mfrac id="e25" linethickness="0"><mtext id="e26">XX</mtext><mtext id="e27">p</mtext></mfrac></math></div>
+<div id="e28"><math id="e29"><mfrac id="e30" linethickness="5px"><mtext id="e31">XX</mtext><mtext id="e32">p</mtext></mfrac></math></div>
+<div id="e33"><math id="e34"><mfrac id="e35" linethickness="-3px"><mtext id="e36">XX</mtext><mtext id="e37">p</mtext></mfrac></math></div>
+<div id="e38"><math id="e39"><mfrac id="e40" linethickness="50%"><mtext id="e41">XX</mtext><mtext id="e42">p</mtext></mfrac></math></div>
+<div id="e43"><math id="e44"><mfrac id="e45" linethickness="200%"><mtext id="e46">XX</mtext><mtext id="e47">p</mtext></mfrac></math></div>
+<div id="e48"><math id="e49"><mfrac id="e50" linethickness="thick"><mtext id="e51">XX</mtext><mtext id="e52">p</mtext></mfrac></math></div>
+<div id="e53"><math id="e54"><mfrac id="e55" linethickness="1em"><mtext id="e56">XX</mtext><mtext id="e57">p</mtext></mfrac></math></div>
+<div id="e58"><math id="e59"><mfrac id="e60" linethickness="calc(1px + 50%)"><mtext id="e61">XX</mtext><mtext id="e62">p</mtext></mfrac></math></div>
+<div id="e63"><math id="e64"><mfrac id="e65" linethickness="7"><mtext id="e66">XX</mtext><mtext id="e67">p</mtext></mfrac></math></div>
+<div id="e68"><math id="e69"><mfrac id="e70" linethickness="0%"><mtext id="e71">XX</mtext><mtext id="e72">p</mtext></mfrac></math></div>
+<div id="e73"><math id="e74"><mfrac id="e75" linethickness="0.1ex"><mtext id="e76">XX</mtext><mtext id="e77">p</mtext></mfrac></math></div>
+<div id="e78"><math id="e79"><mfrac id="e80" linethickness=" 3px "><mtext id="e81">XX</mtext><mtext id="e82">p</mtext></mfrac></math></div>
+<div id="e83"><math id="e84"><mfrac id="e85" linethickness="-0"><mtext id="e86">XX</mtext><mtext id="e87">p</mtext></mfrac></math></div>
+<div id="e88"><math id="e89"><mfrac id="e90" linethickness="1000px"><mtext id="e91">XX</mtext><mtext id="e92">p</mtext></mfrac></math></div>
+<div id="e93"><math id="e94" display="block"><mfrac id="e95" linethickness="0"><mtext id="e96">XX</mtext><mtext id="e97">p</mtext></mfrac></math></div>
+<div id="e98"><math id="e99" display="block"><mfrac id="e100" linethickness="0"><mtext id="e101">É</mtext><mtext id="e102">É</mtext></mfrac></math></div>

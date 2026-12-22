@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-root-size</title>
+<meta name="spec" content="mathml-core #square-root; mathml-core #root-with-index">
+<meta name="assert" content="The content of a radical is at the start of its content box, in both directions.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: RadicalBoxes; src: url(/fonts/radical-boxes.otf); }
+math { font: 10px RadicalBoxes; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; height: 200px; }
+</style>
+<div id="e1"><math id="e2"><msqrt id="e3" style="width:200px"><mtext id="e4">É</mtext><mtext id="e5">p</mtext></msqrt></math></div>
+<div id="e6"><math id="e7"><msqrt id="e8" style="width:20px"><mtext id="e9">É</mtext><mtext id="e10">p</mtext></msqrt></math></div>
+<div id="e11"><math id="e12"><msqrt id="e13" style="height:200px"><mtext id="e14">É</mtext><mtext id="e15">p</mtext></msqrt></math></div>
+<div id="e16"><math id="e17"><msqrt id="e18" style="height:10px"><mtext id="e19">É</mtext><mtext id="e20">p</mtext></msqrt></math></div>
+<div id="e21"><math id="e22"><msqrt id="e23" style="padding:3px 5px 7px 11px;border:2px solid;margin:5px 6px 7px 8px"><mtext id="e24">É</mtext><mtext id="e25">p</mtext></msqrt></math></div>
+<div id="e26"><math id="e27"><mroot id="e28" style="width:200px"><mtext id="e29">É</mtext><mtext id="e30">XX</mtext></mroot></math></div>
+<div id="e31"><math id="e32"><mroot id="e33" style="width:20px"><mtext id="e34">É</mtext><mtext id="e35">XX</mtext></mroot></math></div>
+<div id="e36"><math id="e37"><mroot id="e38" style="height:200px"><mtext id="e39">É</mtext><mtext id="e40">XX</mtext></mroot></math></div>
+<div id="e41"><math id="e42"><mroot id="e43" style="height:10px"><mtext id="e44">É</mtext><mtext id="e45">XX</mtext></mroot></math></div>
+<div id="e46"><math id="e47"><mroot id="e48" style="padding:3px 5px 7px 11px;border:2px solid;margin:5px 6px 7px 8px"><mtext id="e49">É</mtext><mtext id="e50">XX</mtext></mroot></math></div>
+<div id="e51"><math id="e52" display="block"><msqrt id="e53"><mtext id="e54">É</mtext><mtext id="e55">p</mtext></msqrt></math></div>
+<div id="e56"><math id="e57"><msqrt id="e58"><mtext id="e59" style="margin:3px 5px 7px 9px">X</mtext><mtext id="e60">p</mtext></msqrt></math></div>
+<div id="e61"><math id="e62"><mroot id="e63"><mtext id="e64" style="margin:3px 5px 7px 9px">X</mtext><mtext id="e65" style="margin:3px 5px 7px 9px">p</mtext></mroot></math></div>

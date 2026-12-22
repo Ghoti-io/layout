@@ -595,7 +595,8 @@ const char * glay__gen_math_name(const GLAY_Context * c, GLAY_Node n);
 /** The same as glay__gen_table() of an element with a math `display`, and of a MathML element that is a table or its part:
     `display` becomes that of a block container, block-level or atomic, and `out` says what it is; or it is refused, and
     `display` stays ::GLAY_DISPLAY_REFUSED. */
-GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
+GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_DisplayRead * display, Made * out, GLAY_Error * error);
 
 /** Box `b` is `made`'s, a box of a formula: that is written in it. `*in`: the box its children go into, an anonymous row
     where the element's children are in one. */

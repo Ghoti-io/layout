@@ -32,8 +32,11 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "../core/box_math.h"
+#include "../math/font_internal.h"
 #include "../math/row_internal.h"
 #include "flow_internal.h"
+
+#include <ghoti.io/layout/math.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -84,6 +87,12 @@ typedef struct GLAY_MathArrangement {
   GLAY_MathKid * kids;
   size_t count;
   GLAY_MathBox content; ///< What the function sets: the math content box. In a measure only what a kid's has.
+  /** @name In the layout only: what is drawn, and what is as wide as the content box, needs them.
+   *  @{ */
+  GLAY_Unit available;            ///< The content box's inline size, which `content` is at the start of, whatever its own.
+  GLAY_LogicalOffset origin;      ///< Where the content box starts in the border box.
+  GLAY_FragmentBuilder * builder; ///< The box's fragment, for glay__math_draw().
+  /** @} */
   bool * clamped;
 } GLAY_MathArrangement;
 
@@ -96,6 +105,7 @@ typedef GLAY_Result (*GLAY_MathArrange)(GLAY_MathArrangement * m, GLAY_Error * e
 
 /** @name The arrange functions, by element (math.c has the table)
  *  @{ */
+GLAY_Result glay__math_arrange_row(GLAY_MathArrangement * m, GLAY_Error * error); ///< Also a schema's with the wrong number of children.
 GLAY_Result glay__math_arrange_operator(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_space(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_fraction(GLAY_MathArrangement * m, GLAY_Error * error);
@@ -103,6 +113,24 @@ GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * er
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_table(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
+
+/**
+ * What the font of the box gives a formula: `font`, and with `constants` (NULL: not asked) its layout constants. The font is
+ * the first of `font-family`; that there is one box generation has seen to.
+ */
+GLAY_Result glay__math_read_font(GLAY_MathArrangement * m, GLAY_MathFont * font, GLAY_MathConstants * constants, GLAY_Error * error);
+
+/** The attribute `name` of the box's element as a length; not given where it is absent, invalid or a percentage and `basis`
+    is NULL. */
+GLAY_Result glay__math_read_length(GLAY_MathArrangement * m, const char * name, const GLAY_Unit * basis, GLAY_MathLength * out,
+    GLAY_Error * error);
+
+/** The rectangle of something at `inline_offset` whose line-over edge is `rise` above the baseline, in the border box:
+    `m->content` is set. */
+GLAY_LogicalRect glay__math_rect(const GLAY_MathArrangement * m, GLAY_Unit inline_offset, GLAY_Unit rise, GLAY_Unit inline_size,
+    GLAY_Unit block_size);
+/** Give the box's fragment `count` graphical items (none: nothing), a copy, in the order they are drawn. Once a layout. */
+GLAY_Result glay__math_draw(GLAY_MathArrangement * m, const GLAY_MathItem * items, size_t count, GLAY_Error * error);
 
 /** Whether the content of `box` is laid out by an arrange function. Not a token's, which is text or a block container's. */
 bool glay__math_arranged(const GLAY_Box * box);

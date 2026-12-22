@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-fraction-nested</title>
+<meta name="spec" content="mathml-core #fractions-mfrac">
+<meta name="assert" content="The children of a fraction are in compact style, one script level deeper where it was compact already.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: STIXTwoMath; src: url(/fonts/STIXTwoMath-Regular.otf); }
+math { font: 62.5px STIXTwoMath; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; }
+math { display: block math; }
+</style>
+<div id="e1"><math id="e2"><mfrac id="e3"><mfrac id="e4"><mtext id="e5">XX</mtext><mtext id="e6">p</mtext></mfrac><mfrac id="e7"><mtext id="e8">XX</mtext><mtext id="e9">p</mtext></mfrac></mfrac></math></div>
+<div id="e10"><math id="e11" display="block"><mfrac id="e12"><mfrac id="e13"><mtext id="e14">XX</mtext><mtext id="e15">p</mtext></mfrac><mfrac id="e16"><mtext id="e17">XX</mtext><mtext id="e18">p</mtext></mfrac></mfrac></math></div>
+<div id="e19"><math id="e20" display="block"><mfrac id="e21"><mrow id="e22"><mfrac id="e23"><mtext id="e24">XX</mtext><mtext id="e25">p</mtext></mfrac><mtext id="e26">XX</mtext></mrow><mfrac id="e27" linethickness="0"><mtext id="e28">XX</mtext><mfrac id="e29"><mtext id="e30">XX</mtext><mtext id="e31">p</mtext></mfrac></mfrac></mfrac></math></div>

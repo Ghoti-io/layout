@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>math-root-rtl</title>
+<meta name="spec" content="mathml-core #radical-symbol">
+<meta name="assert" content="A radical in right-to-left has its sign at the right.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+@font-face { font-family: RadicalBoxes; src: url(/fonts/radical-boxes.otf); }
+math { font: 10px RadicalBoxes; }
+mtext { font: 20px Ahem; }
+div { width: 1000px; height: 200px; }
+</style>
+<div id="e1"><math id="e2" dir="rtl"><msqrt id="e3"><mtext id="e4">É</mtext><mtext id="e5">p</mtext></msqrt></math></div>
+<div id="e6"><math id="e7" dir="rtl"><mroot id="e8"><mtext id="e9">É</mtext><mtext id="e10">XX</mtext></mroot></math></div>
+<div id="e11"><math id="e12" dir="rtl" display="block"><msqrt id="e13"><mtext id="e14">É</mtext><mtext id="e15">p</mtext></msqrt></math></div>
+<div id="e16"><math id="e17" dir="rtl" display="block"><mroot id="e18"><mtext id="e19">É</mtext><mtext id="e20">XX</mtext></mroot></math></div>
+<div id="e21"><math id="e22"><msqrt id="e23" dir="rtl" style="width:200px"><mtext id="e24">É</mtext><mtext id="e25">p</mtext></msqrt></math></div>

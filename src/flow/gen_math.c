@@ -29,6 +29,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "gen_internal.h"
+#include "paragraph_internal.h"
 
 #include <ghoti.io/markup/tree/tree_document.h>
 
@@ -49,8 +50,52 @@ GenMath glay__gen_math_of(const GLAY_Box * b) {
   return kind_of(glay__box_math(b));
 }
 
-GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_DisplayRead * display, Made * out,
+/* What an element reads besides its style: a length no style sheet can say of it, and its font. False: refused. */
+static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_MathElement element, bool * ok,
     GLAY_Error * error) {
+  static const char * const fraction[] = {"linethickness", NULL};
+  static const char * const space[] = {"height", NULL};
+  static const char * const padded[] = {"height", "depth", "lspace", "voffset", NULL};
+  const char * const * names = element == GLAY_MATH_ELEMENT_FRACTION ? fraction : element == GLAY_MATH_ELEMENT_SPACE ? space
+      : element == GLAY_MATH_ELEMENT_PADDED                          ? padded
+                                                                     : NULL;
+  *ok = false;
+  for (; names && *names && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MATH_LENGTH); names++) {
+    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+    GLAY_Error e;
+    GLAY_Unit u;
+    bool clamped = false;
+    GLAY_Result r;
+    memset(&e, 0, sizeof e);
+    r = c->tree->math_length(c->tree->user, n, *names, style, NULL, &kind, &u, &clamped, &e);
+    if (r == GLAY_ERR_UNSUPPORTED) {
+      return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, e.field ? e.field : *names, "-", error);
+    }
+    if (r != GLAY_OK) {
+      if (error) {
+        *error = e;
+      }
+      return r;
+    }
+  }
+  if (element == GLAY_MATH_ELEMENT_FRACTION || element == GLAY_MATH_ELEMENT_SQRT || element == GLAY_MATH_ELEMENT_ROOT) {
+    const GLAY_FontEntry * fe = NULL;
+    GLAY_Result r = glay__inline_fonts_for(&c->inl, style, &fe, error);
+    if (r != GLAY_OK || !fe) {
+      return r != GLAY_OK ? r : glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, c->inl.has_fonts ? "font-family: no face matches"
+                                                                                       : "a formula (no fonts given)", "-", error);
+    }
+    const GLAY_FontUnmeasured other = glay__text_font_unmeasured(&c->inl.t, style, fe->match.faces[0]);
+    if (other.feature) {
+      return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, other.feature, other.step, error);
+    }
+  }
+  *ok = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    GLAY_DisplayRead * display, Made * out, GLAY_Error * error) {
   /* An element another slice than the row's lays out. */
   static const struct {
     GLAY_MathElement element;
@@ -58,11 +103,6 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GL
     const char * step;
   } later[] = {
       {GLAY_MATH_ELEMENT_OPERATOR, "MathML mo", "8.8"},
-      {GLAY_MATH_ELEMENT_SPACE, "MathML mspace", "8.9"},
-      {GLAY_MATH_ELEMENT_PADDED, "MathML mpadded", "8.9"},
-      {GLAY_MATH_ELEMENT_FRACTION, "MathML mfrac", "8.9"},
-      {GLAY_MATH_ELEMENT_SQRT, "MathML msqrt", "8.9"},
-      {GLAY_MATH_ELEMENT_ROOT, "MathML mroot", "8.9"},
       {GLAY_MATH_ELEMENT_SUB, "MathML msub", "8.10"},
       {GLAY_MATH_ELEMENT_SUP, "MathML msup", "8.10"},
       {GLAY_MATH_ELEMENT_SUBSUP, "MathML msubsup", "8.10"},
@@ -92,6 +132,13 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GL
   for (size_t i = 0; i < sizeof later / sizeof later[0]; i++) {
     if (later[i].element == out->math_box.element) {
       return glay__gen_refuse(c, n, pseudo, later[i].feature, later[i].step, error);
+    }
+  }
+  {
+    bool ok;
+    GLAY_Result r = readable(c, n, style, out->math_box.element, &ok, error);
+    if (r != GLAY_OK || !ok) {
+      return r;
     }
   }
   out->math_box.kind = glay__math_box_kind(name, strlen(name));

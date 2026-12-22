@@ -219,6 +219,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
     (void)glay__hyphenation_init(&env->hyph, NULL, 0, a, NULL);
   }
   env->max_text_bytes = limits->max_text_bytes;
+  env->max_math_glyphs = (uint32_t)limits->max_math_glyphs; /* at most 2^24 */
   env->inline_mode.name = "inline box";
   env->inline_mode.step = never_step;
   env->inline_mode.release = never_release;
