@@ -1793,6 +1793,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     read_subgrid(g, in, &g->items[i]);
     /* (what a subgrid's items ask of the columns may depend on the rows it shares) */
     g->turns = g->turns || (g->items[i].ortho && !g->items[i].replaced) || g->items[i].sub[1];
+    g->turns = g->turns || (in->content_block->kind == GLAY_SIZE_DEFINITE && g->items[i].has_ratio);
     if (glay_box_anonymous(b)) {
       continue; /* "always auto-placed" */
     }
@@ -1806,6 +1807,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       }
     }
   }
+  /* In a container of definite height a percentage of the rows makes, through a ratio, a width of a height they give. */
+  g->turns = g->turns || (in->content_block->kind == GLAY_SIZE_DEFINITE && glay__box_block_dependent(glay_step_box(step)));
   g->turns = g->turns && !g->sub[1]; /* (its parent asks again with those known) */
   if (!g->refused) {
     const GLAY_GridLines both[2] = {axis[0].lines, axis[1].lines};
@@ -2950,6 +2953,7 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
   const GLAY_FlowProps * p = in->props;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Size area = indefinite;
   GLAY_Intrinsic c = *sizes;
   GLAY_Unit margins = glay_unit_zero(), pb = glay_unit_zero();
   GLAY_Result r;
@@ -2961,11 +2965,21 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
       item_area(g, in, g->next, 1, &from, &block.value);
       block.kind = GLAY_SIZE_DEFINITE;
     }
-    if ((r = width_through(g, in, it, glay_unit_zero(), &block, &through, error)) != GLAY_OK || g->refused) {
+    area = block;
+    /* (`normal` too, though its layout then sizes it as a block: both pinned browsers, grid-fit-definite-height) */
+    const bool stretch = it->stretch[1];
+    it->stretch[1] = stretch || it->self[1].kind == GLAY_AK_NORMAL;
+    r = width_through(g, in, it, glay_unit_zero(), &block, &through, error);
+    it->stretch[1] = stretch;
+    if (r != GLAY_OK || g->refused) {
       return r;
     }
     if (through.kind == GLAY_SIZE_DEFINITE) {
-      c.min_content = c.max_content = through.value;
+      c.max_content = through.value;
+      /* (not the least width of a scroll container that is not stretched: grid-aspect-ratio-minimum g7) */
+      if (it->self[1].kind != GLAY_AK_NORMAL || !glay__scroll_overflow(p, style, &in->flow, true)) {
+        c.min_content = through.value;
+      }
     }
     else if ((r = width_limits(in, it, glay_unit_zero(), &block, &c.min_content, error)) != GLAY_OK ||
              (r = width_limits(in, it, glay_unit_zero(), &block, &c.max_content, error)) != GLAY_OK) {
@@ -2977,7 +2991,7 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
     GLAY_Edges padding, border;
     bool needs = false;
     const GLAY_Intrinsic measured = c;
-    if ((r = glay__inline_contribution(p, style, &in->flow, &indefinite, &indefinite, &indefinite, &measured, &c, &needs,
+    if ((r = glay__inline_contribution(p, style, &in->flow, &indefinite, &area, &indefinite, &measured, &c, &needs,
              in->clamped, error)) != GLAY_OK ||
         (r = glay__read_margins(p, style, &in->flow, glay_unit_zero(), &is, &ie, &bs, &be, in->clamped, error)) !=
             GLAY_OK ||
@@ -3255,14 +3269,20 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
           take_asks(it, 0, asks, &same);
           g->changed = g->changed || (g->phase == GRID_RECHECK && !same);
         }
-        else if (g->phase == GRID_COLUMNS || glay_unit_to_raw(sizes.min_content) != glay_unit_to_raw(it->min_content) ||
+        else if (g->phase == GRID_COLUMNS || it->has_ratio ||
+            glay_unit_to_raw(sizes.min_content) != glay_unit_to_raw(it->min_content) ||
             glay_unit_to_raw(sizes.max_content) != glay_unit_to_raw(it->max_content)) {
-          g->changed = g->changed || g->phase == GRID_RECHECK;
+          /* (a ratio's width follows the rows though the content measures the same) */
+          const int64_t least = it->ask[0].min_content, most = it->ask[0].max_content, floor = it->ask[0].minimum;
+          const bool moved = glay_unit_to_raw(sizes.min_content) != glay_unit_to_raw(it->min_content) ||
+                             glay_unit_to_raw(sizes.max_content) != glay_unit_to_raw(it->max_content);
           it->min_content = sizes.min_content;
           it->max_content = sizes.max_content;
           if ((r = column_contribution(g, in, &sizes, g->phase == GRID_RECHECK, error)) != GLAY_OK) {
             return r;
           }
+          g->changed = g->changed || (g->phase == GRID_RECHECK && (moved || it->ask[0].min_content != least ||
+                                                                      it->ask[0].max_content != most || it->ask[0].minimum != floor));
         }
       }
       g->next++;

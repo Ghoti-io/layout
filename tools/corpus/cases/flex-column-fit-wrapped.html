@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>flex-column-fit-wrapped</title>
+<meta name="spec" content="css-flexbox-1 §algo-cross-item; css-flexbox-1 §intrinsic-cross-sizes">
+<meta name="assert" content="A wrapping column container that is itself an item of a column is as wide as the lines it makes at its used height.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+.p { display: inline-block; overflow: hidden; width: 310px; height: 80px; } .w { display: flex; flex-direction: column; align-items: flex-start; float: none; width: 600px; } .o { display: flex; flex-flow: column wrap; align-items: flex-start; min-height: 0; } .i { width: 100px; height: 50px; }
+</style>
+<body id="body">
+<div class=p><div class=w style="height:300px"><div class=o id=o0 style="gap:1%"><div class=i id=i0a></div><div class=i id=i0b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o1 style="gap:1px"><div class=i id=i1a></div><div class=i id=i1b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o2 style="gap:0"><div class=i id=i2a></div><div class=i id=i2b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o3 style="row-gap:1%"><div class=i id=i3a></div><div class=i id=i3b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o4 style="height:80px"><div class=i id=i4a></div><div class=i id=i4b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o5 style="flex:1;gap:5px"><div class=i id=i5a></div><div class=i id=i5b></div><div class=i id=i5c></div><div class=i id=i5d></div><div class=i id=i5e></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o6 style="height:60%;gap:1%"><div class=i id=i6a></div><div class=i id=i6b></div></div></div></div>
+<div class=p><div class=w style="height:300px"><div class=o id=o7 style="height:30%"><div class=i id=i7a></div><div class=i id=i7b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o8 style="gap:1%"><div class=i id=i8a></div><div class=i id=i8b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o9 style="gap:1px"><div class=i id=i9a></div><div class=i id=i9b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o10 style="gap:0"><div class=i id=i10a></div><div class=i id=i10b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o11 style="row-gap:1%"><div class=i id=i11a></div><div class=i id=i11b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o12 style="height:80px"><div class=i id=i12a></div><div class=i id=i12b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o13 style="flex:1;gap:5px"><div class=i id=i13a></div><div class=i id=i13b></div><div class=i id=i13c></div><div class=i id=i13d></div><div class=i id=i13e></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o14 style="height:60%;gap:1%"><div class=i id=i14a></div><div class=i id=i14b></div></div></div></div>
+<div class=p><div class=w style="height:300px;flex-wrap:wrap"><div class=o id=o15 style="height:30%"><div class=i id=i15a></div><div class=i id=i15b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o16 style="gap:1%"><div class=i id=i16a></div><div class=i id=i16b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o17 style="gap:1px"><div class=i id=i17a></div><div class=i id=i17b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o18 style="gap:0"><div class=i id=i18a></div><div class=i id=i18b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o19 style="row-gap:1%"><div class=i id=i19a></div><div class=i id=i19b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o20 style="height:80px"><div class=i id=i20a></div><div class=i id=i20b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o21 style="flex:1;gap:5px"><div class=i id=i21a></div><div class=i id=i21b></div><div class=i id=i21c></div><div class=i id=i21d></div><div class=i id=i21e></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o22 style="height:60%;gap:1%"><div class=i id=i22a></div><div class=i id=i22b></div></div></div></div>
+<div class=p><div class=w style="height:120px"><div class=o id=o23 style="height:30%"><div class=i id=i23a></div><div class=i id=i23b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o24 style="gap:1%"><div class=i id=i24a></div><div class=i id=i24b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o25 style="gap:1px"><div class=i id=i25a></div><div class=i id=i25b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o26 style="gap:0"><div class=i id=i26a></div><div class=i id=i26b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o27 style="row-gap:1%"><div class=i id=i27a></div><div class=i id=i27b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o28 style="height:80px"><div class=i id=i28a></div><div class=i id=i28b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o29 style="flex:1;gap:5px"><div class=i id=i29a></div><div class=i id=i29b></div><div class=i id=i29c></div><div class=i id=i29d></div><div class=i id=i29e></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o30 style="height:60%;gap:1%"><div class=i id=i30a></div><div class=i id=i30b></div></div></div></div>
+<div class=p><div class=w style="height:300px;align-items:center"><div class=o id=o31 style="height:30%"><div class=i id=i31a></div><div class=i id=i31b></div></div></div></div>

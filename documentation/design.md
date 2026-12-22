@@ -5215,7 +5215,10 @@ cross size (their own, or the stretched one of a single line of definite size), 
 their automatic minimum is the content-based one of CSS Flexbox 1, 4.5: the smaller of
 the content size suggestion and the transferred size suggestion for a replaced
 item, the larger for the rest, capped by a definite main size and max. An
-automatic cross size follows the used main size through the ratio (9.4 step 7).
+automatic cross size follows the used main size through the ratio (9.4 step 7). A column
+item's fit-content width is measured again at its used main size where that is definite and its content reads it through
+a percentage (`flex-column-fit-used-main`). A grid container of definite height measures itself with its rows sized,
+where a percentage or a ratio of an item makes a width of a height the rows give (`grid-fit-definite-height`).
 
 The static position of an absolutely positioned box takes its `auto` `justify-self`
 and `align-self` from its parent's `justify-items` and `align-items`: a flex

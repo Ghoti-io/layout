@@ -69,6 +69,7 @@ typedef struct FlexItem {
   bool blk_measured;
   bool cross_known;           /* a column item's used cross (inline) size, border box, in `cross` */
   bool cross_fit;             /* and is its fit-content size, which its line's cross size may change (9.4, step 11) */
+  bool cross_again;           /* and it was measured again at this round's used main size */
   bool cross_line;            /* its preferred, min or max cross size is `stretch` or `fit-content`: its line's cross size may change it too */
   GLAY_LayoutResult * result;
   GLAY_Unit cross;            /* the border-box cross size */
@@ -1787,7 +1788,9 @@ static GLAY_Result flex_start(GLAY_Flex ** state, GLAY_ModeStep * step, const GL
     /* A percentage gap in the block axis resolves against the box's own block size when that is definite to its content, which is
        the percentage basis (a size its flex container imposes without making it definite is not a basis, CSS Flexbox 1, 9.8). */
     const GLAY_Unit * block_basis = in->percent_block->kind == GLAY_SIZE_DEFINITE ? &in->percent_block->value : NULL;
-    if (style && ((r = glay__flex_gap(style, in->props->column_gap, &in->content_inline, &inl, in->clamped, error)) != GLAY_OK ||
+    /* In the trial run for the container's own max-content cross size one of that size is cyclic, and zero (both pinned browsers). */
+    const GLAY_Unit inline_basis = in->sizes_only ? glay_unit_zero() : in->content_inline;
+    if (style && ((r = glay__flex_gap(style, in->props->column_gap, &inline_basis, &inl, in->clamped, error)) != GLAY_OK ||
                      (r = glay__flex_gap(style, in->props->row_gap, block_basis, &blk, in->clamped, error)) != GLAY_OK)) {
       return r;
     }
@@ -2115,6 +2118,9 @@ again:
       resolve(f, &f->lines[l], f->inner, in->clamped);
       place_main(f, &f->lines[l], in->clamped);
     }
+    for (size_t i = 0; i < f->count; i++) {
+      f->items[i].cross_again = false;
+    }
     f->phase = FLEX_LAYOUT;
     f->next = 0;
   }
@@ -2122,6 +2128,37 @@ again:
     while (f->next < f->count) {
       FlexItem * it = &f->items[f->next];
       bool reuse = false, ib = iblk(f, it);
+      if (f->asked == ASK_INLINE_MEASURE) {
+        const GLAY_MeasureResult * res = glay_step_child_measure(step);
+        ItemSizes fit;
+        if (!res) {
+          return flex_fail(error, GLAY_ERR_INTERNAL, "A flex item answered a measure with no sizes", NULL);
+        }
+        in->absorb(in->user, glay_measure_result_deps(res));
+        it->inl_min = glay_measure_result_min_content(res);
+        it->inl_max = glay_measure_result_max_content(res);
+        *in->clamped = *in->clamped || glay_measure_result_clamped(res);
+        f->asked = ASK_NONE;
+        memset(&fit, 0, sizeof fit);
+        item_cross_size(f, in, &fit, it);
+      }
+      if (f->asked == ASK_NONE && ib && it->cross_fit && !it->cross_again && !it->replaced && !in->sizes_only &&
+          (it->basis_definite || container_definite(in)) && glay__box_block_dependent(it->box)) {
+        /* 9.4, step 7: the hypothetical cross size is found "with the used main size", which is definite here (9.8), so what a
+           percentage of it makes of the content counts in the item's fit-content width. */
+        GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+        it->cross_again = true;
+        glay__measure_space(&in->flow, &indefinite, in->percent_block, in->content_block,
+            glay_step_space(step)->environment, in->scrollport, &f->space);
+        f->space.percent_inline.kind = GLAY_SIZE_DEFINITE;
+        f->space.percent_inline.value = in->content_inline;
+        f->space.fixed_block.kind = GLAY_SIZE_DEFINITE;
+        f->space.fixed_block.value = glay_unit_add(it->target, it->pb_main, in->clamped);
+        f->asked = ASK_INLINE_MEASURE;
+        *waiting = true;
+        glay_step_measure(step, it->box, &f->space);
+        return GLAY_OK;
+      }
       if (f->asked == ASK_NONE) {
         if (ib) {
           /* Laid out at its used main size, definite to its content where its container's main size or its flex basis is. */

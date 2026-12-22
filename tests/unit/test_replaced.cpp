@@ -979,7 +979,10 @@ TEST(Flex, APercentageGapOfAnImposedBlockSizeIsZero) {
   Context cb(b.p);
   Laid lb;
   ASSERT_NO_FATAL_FAILURE(lay(lb, cb));
-  EXPECT_EQ(lb.at(b.el("#b")).x, px(101)); // a definite 100px, a 1px gap: the second item wraps (Chromium; the ruling in the corpus)
+  // A definite 100px, a 1px gap: the second item wraps, and the container is as wide as its two columns (9.4, step 7), with a gap of 1% of
+  // that between them (Chromium; the ruling in the corpus, flex-column-fit-wrapped).
+  EXPECT_EQ(lb.at(b.el("#o")), R(0, 0, 200, 100));
+  EXPECT_EQ(lb.at(b.el("#b")).x, px(102));
 }
 
 // 6.4, CSS Align 3, 9.1: a baseline value in a column container, whose items' baselines are not in its cross axis, still puts the

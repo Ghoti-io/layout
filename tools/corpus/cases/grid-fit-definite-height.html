@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-fit-definite-height</title>
+<meta name="spec" content="css-grid-2 §algo-overview; css-sizing-4 §aspect-ratio">
+<meta name="assert" content="The fit-content width of a grid container of definite height counts items whose percentage height, of a row, the ratio turns into a width.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; } html { overflow: hidden; } body { font: 10px/10px Ahem; }
+
+</style>
+<body id="body">
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g0 style="display:grid;width:max-content;height:100px"><div id=i0 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g1 style="display:grid;width:max-content;height:100px"><div id=i1 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g2 style="display:grid;width:max-content;height:100px"><div id=i2 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g3 style="display:grid;width:max-content;height:100px"><div id=i3 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g4 style="display:grid;width:max-content;height:100px;grid-template-rows:100px"><div id=i4 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g5 style="display:grid;width:max-content;height:100px;grid-template-rows:100px"><div id=i5 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g6 style="display:grid;width:max-content;height:100px;grid-template-rows:100px"><div id=i6 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g7 style="display:grid;width:max-content;height:100px;grid-template-rows:100px"><div id=i7 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g8 style="display:grid;width:max-content;height:100px;grid-template-rows:1fr"><div id=i8 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g9 style="display:grid;width:max-content;height:100px;grid-template-rows:1fr"><div id=i9 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g10 style="display:grid;width:max-content;height:100px;grid-template-rows:1fr"><div id=i10 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g11 style="display:grid;width:max-content;height:100px;grid-template-rows:1fr"><div id=i11 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g12 style="display:grid;width:max-content;height:100px;grid-template-rows:100%"><div id=i12 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g13 style="display:grid;width:max-content;height:100px;grid-template-rows:100%"><div id=i13 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g14 style="display:grid;width:max-content;height:100px;grid-template-rows:100%"><div id=i14 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g15 style="display:grid;width:max-content;height:100px;grid-template-rows:100%"><div id=i15 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g16 style="display:grid;width:max-content;height:100px;grid-template-rows:auto auto"><div id=i16 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g17 style="display:grid;width:max-content;height:100px;grid-template-rows:auto auto"><div id=i17 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g18 style="display:grid;width:max-content;height:100px;grid-template-rows:auto auto"><div id=i18 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g19 style="display:grid;width:max-content;height:100px;grid-template-rows:auto auto"><div id=i19 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g20 style="display:grid;width:max-content;height:100px;align-content:start"><div id=i20 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g21 style="display:grid;width:max-content;height:100px;align-content:start"><div id=i21 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g22 style="display:grid;width:max-content;height:100px;align-content:start"><div id=i22 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g23 style="display:grid;width:max-content;height:100px;align-content:start"><div id=i23 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g24 style="display:grid;width:max-content;height:100px;grid-template-rows:50% 50%"><div id=i24 style="height:100%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g25 style="display:grid;width:max-content;height:100px;grid-template-rows:50% 50%"><div id=i25 style="height:50%;aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g26 style="display:grid;width:max-content;height:100px;grid-template-rows:50% 50%"><div id=i26 style="aspect-ratio:3/2"></div></div></div>
+<div style="overflow:hidden;height:110px;display:inline-block;width:300px"><div id=g27 style="display:grid;width:max-content;height:100px;grid-template-rows:50% 50%"><div id=i27 style="max-height:50%;aspect-ratio:3/2;height:300px"></div></div></div>
