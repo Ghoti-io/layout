@@ -808,6 +808,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   place.inline_start = content.offset.inline_offset;
   place.inline_end = glay_unit_add(content.offset.inline_offset, content.size.inline_size, &l->clamped);
   place.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, &l->flow), &fl->margins, &l->clamped);
+  place.mirrored = f->frame.mirrored;
   glay__float_position(f->space, &place, &put, NULL, &l->clamped);
   put.shape = fl->shape;
   if ((r = glay__float_add(glay_step_limits(step), l->allocator, f->space, &put, &after, error)) != GLAY_OK) {

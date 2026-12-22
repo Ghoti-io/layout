@@ -543,8 +543,9 @@ static unsigned slot_of(size_t index, unsigned level) {
   return (unsigned)(index >> (FAN_BITS * level)) & (FAN - 1);
 }
 
-static bool takes_up(GLAY_Unit top, GLAY_Unit bottom) {
-  return glay_unit_cmp(top, bottom) < 0;
+/* Whether an exclusion that reaches from `top` to `bottom` narrows the room there: one without an area does not. */
+static bool takes_up(const GLAY_Exclusion * e, GLAY_Unit top, GLAY_Unit bottom) {
+  return glay_unit_cmp(top, bottom) < 0 && glay_unit_cmp(e->rect.size.inline_size, glay_unit_zero()) > 0;
 }
 
 /* Put an exclusion that reaches from `top` to `bottom` at `index`, the list's count. */
@@ -554,7 +555,7 @@ static List * list_append(Build * b, List * n, unsigned level, size_t index, con
   if (!(n = list_own(b, n, level))) {
     return NULL;
   }
-  if (takes_up(top, bottom)) {
+  if (takes_up(e, top, bottom)) {
     n->min_top = glay_unit_min_of(n->min_top, top);
     n->max_bottom = glay_unit_max_of(n->max_bottom, bottom);
   }
@@ -613,9 +614,10 @@ static size_t list_in_band(const List * n, unsigned level, size_t count, size_t 
       }
     }
     else {
-      const GLAY_LogicalRect * r = &leaf_of(n)->item[i].rect;
+      const GLAY_Exclusion * e = &leaf_of(n)->item[i];
+      const GLAY_LogicalRect * r = &e->rect;
       GLAY_Unit bottom = glay_unit_add(r->offset.block_offset, r->size.block_size, NULL);
-      if (takes_up(r->offset.block_offset, bottom) && glay_unit_cmp(r->offset.block_offset, end) < 0 &&
+      if (takes_up(e, r->offset.block_offset, bottom) && glay_unit_cmp(r->offset.block_offset, end) < 0 &&
           glay_unit_cmp(bottom, top) > 0) {
         return i;
       }
@@ -650,7 +652,7 @@ static void space_put(Build * b, GLAY_ExclusionSpace * s, const GLAY_Exclusion *
     s->level++;
   }
   s->list = list_append(b, s->list, s->level, s->count, e, top, bottom);
-  if (takes_up(top, bottom)) {
+  if (takes_up(e, top, bottom)) {
     GLAY_Unit edge[2];
     Room r = room_all();
     if (e->side == GLAY_EXCLUSION_INLINE_START) {

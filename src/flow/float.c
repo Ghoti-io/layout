@@ -156,6 +156,8 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
     size_t * visits, bool * clamped) {
   GLAY_ExclusionFit fit;
   GLAY_ExclusionRoom room;
+  GLAY_Unit start, end;
+  const bool wide = glay_unit_cmp(place->size.inline_size, glay_unit_zero()) > 0;
   fit.side = place->side;
   fit.inline_start = place->inline_start;
   fit.inline_end = place->inline_end;
@@ -170,14 +172,18 @@ void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPla
   out->side = place->side;
   out->shape = NULL;
   out->rect.size = place->size;
-  out->rect.offset.block_offset = glay__exclusions_fit(space, &fit, visits);
+  /* One without a width goes anywhere, also where floats leave less than nothing, as in Chromium and Firefox. */
+  out->rect.offset.block_offset = wide ? glay__exclusions_fit(space, &fit, visits) : fit.top;
   glay__exclusions_room(space, out->rect.offset.block_offset, glay_unit_zero(), &room, visits);
-  if (place->side == GLAY_EXCLUSION_INLINE_START) {
-    out->rect.offset.inline_offset = glay_unit_max_of(place->inline_start, room.start);
+  start = glay_unit_max_of(place->inline_start, room.start);
+  end = glay_unit_min_of(place->inline_end, room.end);
+  if (!wide && glay_unit_cmp(end, start) < 0) {
+    /* There it is at the containing block's inline-start end of the room, whichever its side. */
+    start = place->mirrored ? end : start;
+    end = start;
   }
-  else {
-    out->rect.offset.inline_offset = glay_unit_sub(glay_unit_min_of(place->inline_end, room.end), place->size.inline_size, clamped);
-  }
+  out->rect.offset.inline_offset =
+      place->side == GLAY_EXCLUSION_INLINE_START ? start : glay_unit_sub(end, place->size.inline_size, clamped);
 }
 
 GLAY_Result glay__float_add(const GLAY_Limits * limits, const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space,

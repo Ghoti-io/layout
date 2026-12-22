@@ -127,7 +127,7 @@ int64_t Edge(const GLAY_Exclusion & e) {
 }
 bool Beside(const GLAY_Exclusion & e, int64_t top, int64_t block_size) {
   int64_t end = Held(top + std::max<int64_t>(block_size, 1));
-  return Top(e) < Bottom(e) && Top(e) < end && Bottom(e) > top;
+  return Raw(e.rect.size.inline_size) > 0 && Top(e) < Bottom(e) && Top(e) < end && Bottom(e) > top;
 }
 
 struct Rooms {

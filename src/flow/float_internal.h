@@ -109,13 +109,15 @@ typedef struct GLAY_FloatPlace {
   GLAY_Unit top;
   GLAY_Unit inline_start, inline_end; ///< The edges of its containing block's content box.
   GLAY_LogicalSize size;              ///< Its margin box.
+  bool mirrored;                      ///< Its containing block's inline axis runs leftward (GLAY_ContextFrame::mirrored).
 } GLAY_FloatPlace;
 
 /**
  * Where the float goes (CSS 2 §9.5.1): `out` is its margin box, ready to be added to `space`. Rules 1, 2, 3, 5 and 7, and
  * the rule `clear` adds, are kept against every float in `space`, which are the ones before it; then it is as high as it
  * can be, and there as far to its side as it can be (rules 8 and 9). One wider than its containing block is kept clear
- * only of those that reach into that block, a departure from rules 3 and 7. It has no contour: the caller adds the
+ * only of those that reach into that block, and one of no width or a negative one of none, two departures from rules 3 and
+ * 7. It has no contour: the caller adds the
  * float's. `visits` is as in exclusion.h.
  */
 void glay__float_position(const GLAY_ExclusionSpace * space, const GLAY_FloatPlace * place, GLAY_Exclusion * out,

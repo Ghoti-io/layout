@@ -1617,6 +1617,13 @@ both call.
   bottom not included. One whose margin box has no block size, or a negative
   one, takes up none and constrains later floats by its top and `clear` by its
   bottom alone.
+- *A second departure*: one whose margin box has no width, or a negative one, does
+  the same. By the text a line is beside it, a later float may not pass its edge
+  (§9.5.1, rules 2 and 3) and a formatting context root may not overlap it;
+  Chromium and Firefox let all of them lie across it (csswg-drafts issue 2312 is
+  open on what the text should say). Such a float fits anywhere itself: where
+  others that stick out of the block leave less than no room, it is at the
+  inline-start end of that.
 - `left` and `right` are the line-left and line-right sides (CSS Writing
   Modes 4), and `inline-start` and `inline-end` go by the containing block's
   direction. `clear` takes every value of CSS Page Floats 3: for blocks and for

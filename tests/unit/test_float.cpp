@@ -54,6 +54,7 @@ struct Floats {
   const GLAY_Allocator * allocator;
   size_t visits = 0;
   int64_t from = 0, to = 100;
+  bool mirrored = false;
   explicit Floats(const GLAY_Allocator * a = nullptr) : allocator(a) {
     EXPECT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
   }
@@ -72,6 +73,7 @@ struct Floats {
     p.inline_end = Units(to);
     p.size.inline_size = Units(w);
     p.size.block_size = Units(h);
+    p.mirrored = mirrored;
     GLAY_Exclusion e{};
     glay__float_position(s, &p, &e, &visits, nullptr);
     EXPECT_EQ(e.side, side);
@@ -214,7 +216,7 @@ TEST(Float, ClearGoesBelowTheSidesItNames) {
 }
 
 // A margin box of no block size, or a negative one, has nothing beside it (9.5's note), and one of a negative inline
-// size takes nothing from the side it is on.
+// size, or none, takes nothing from the side it is on, though a float or a box after it is not above it.
 TEST(Float, EmptyAndNegativeMarginBoxes) {
   Floats f;
   EXPECT_EQ(f.put(kStart, 40, 0), At(0, 0));
@@ -225,6 +227,24 @@ TEST(Float, EmptyAndNegativeMarginBoxes) {
   EXPECT_EQ(f.put(kEnd, -10, 10), At(110, 0));
   EXPECT_EQ(f.put(kEnd, 20, 10), At(80, 0));
   EXPECT_EQ(f.put(kStart, 100, 0), At(0, 10)); // it takes no room and needs it all the same
+}
+
+TEST(Float, AMarginBoxOfNoWidthNarrowsNothing) {
+  Floats f;
+  EXPECT_EQ(f.put(kStart, 40, 10), At(0, 0));
+  EXPECT_EQ(f.put(kStart, 0, 50), At(40, 0));
+  EXPECT_EQ(f.put(kEnd, 0, 60), At(100, 0));
+  EXPECT_EQ(f.put(kStart, 100, 10), At(0, 10)); // across the one at 40
+  EXPECT_EQ(f.put(kStart, 100, 10, 0, GLAY_EXCLUSION_SIDE_START), At(0, 50)); // `clear` counts it
+  // Where a float that sticks out leaves less than no room, it is at the inline-start end of that, and not below.
+  for (bool mirrored : {false, true}) {
+    Floats g;
+    g.mirrored = mirrored;
+    EXPECT_EQ(g.put(kStart, 140, 10), At(0, 0));
+    EXPECT_EQ(g.put(kStart, 0, 10), At(mirrored ? 100 : 140, 0));
+    EXPECT_EQ(g.put(kEnd, 0, 10), At(mirrored ? 100 : 140, 0));
+    EXPECT_EQ(g.put(kEnd, -8, 10), At(mirrored ? 108 : 148, 0));
+  }
 }
 
 TEST(Float, StopsAtTheLimitOnFloats) {
@@ -261,7 +281,7 @@ struct Asked {
 
 // Where the rules put a float: every height where it could come to lie, in order, and there the place furthest out that
 // rules 1 and 2 leave, until one satisfies rules 3 and 7, a float outside of the containing block counting for rule 3 only
-// where the box itself has no part outside.
+// where the box itself has no part outside, and one of no width, or a negative one, for neither 2 nor 3, as in browsers.
 At ByTheRules(const std::vector<Box> & before, const Asked & a) {
   int64_t top = a.top; // 4 and 6
   for (const Box & b : before) {
@@ -269,6 +289,17 @@ At ByTheRules(const std::vector<Box> & before, const Asked & a) {
     if (a.clear & (b.side == kStart ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END)) {
       top = std::max(top, b.bottom()); // 10
     }
+  }
+  if (a.w <= 0) { // it fits anywhere, at the start of a room that is less than nothing
+    int64_t start = a.from, end = a.to;
+    for (const Box & b : before) {
+      if (b.w > 0 && b.y < b.bottom() && b.y <= top && top < b.bottom()) {
+        start = b.side == kStart ? std::max(start, b.right()) : start;
+        end = b.side == kEnd ? std::min(end, b.x) : end;
+      }
+    }
+    end = std::max(start, end);
+    return {std::clamp(a.side == kStart ? start : end - a.w, -kMax, kMax), top};
   }
   std::vector<int64_t> tops{top};
   for (const Box & b : before) {
@@ -281,13 +312,13 @@ At ByTheRules(const std::vector<Box> & before, const Asked & a) {
     bool start = a.side == kStart, good = true;
     int64_t near = start ? a.from : a.to; // 1 and 9: the edge the float is put against
     for (const Box & b : before) {
-      if (b.side == a.side && y < b.bottom()) { // 2
+      if (b.side == a.side && b.w > 0 && y < b.bottom()) { // 2
         near = start ? std::max(near, b.right()) : std::min(near, b.x);
       }
     }
     int64_t x = start ? near : near - a.w;
     for (const Box & b : before) {
-      if (b.side != a.side && y < b.bottom()) { // 3
+      if (b.side != a.side && b.w > 0 && y < b.bottom()) { // 3
         good = good && (start ? b.x == kMax || x + a.w <= b.x || (near == a.from && b.x >= a.to)
                               : b.right() == -kMax || x >= b.right() || (near == a.to && b.right() <= a.from));
       }
@@ -314,6 +345,7 @@ void RandomFloats(unsigned seed, bool wide) {
   };
   // A float laid out is one more in its own list and in a mirrored one, where every side is the other.
   Floats f, m;
+  m.mirrored = true;
   std::vector<Box> before;
   GLAY_ExclusionSpace * fork = nullptr;
   std::vector<Box> fork_before;

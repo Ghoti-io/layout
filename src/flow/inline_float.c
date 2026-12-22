@@ -244,6 +244,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   p.inline_start = f->io->content.offset.inline_offset;
   p.inline_end = content_end(f);
   p.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, f->flow), &fl->margins, f->clamped);
+  p.mirrored = f->io->frame.mirrored;
   glay__float_position(f->space, &p, &put, &f->io->steps, f->clamped);
   put.shape = fl->shape;
   if (beside) {
