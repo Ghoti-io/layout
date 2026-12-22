@@ -1296,6 +1296,39 @@ TEST(Clamp, TextOverflowMarksTheEndEdge) {
   EXPECT_FALSE(e.hidden.empty());
 }
 
+// The forced line breaks of a string are those a line breaks after whatever `white-space` is, not the line feed alone: a
+// line tabulation, a form feed, a carriage return, U+0085, U+2028 and U+2029, any run of them one break. Under `pre` they
+// collapse too. A neighbor of each in the code space (U+000E, U+0084, U+2027, U+202A) is a character of the string.
+TEST(Clamp, StringMarksCollapseEveryForcedBreak) {
+  for (const char * ws : {"nowrap", "pre"}) {
+    for (const char * brk : {"\\A ", "\\B ", "\\C ", "\\D ", "\\85 ", "\\2028 ", "\\2029 ", "\\2028\\2029 ", "\\A\\2028\\C\\85 "}) {
+      SCOPED_TRACE(std::string(ws) + " " + brk);
+      Page p("<div id=a>aaaaaaaa</div><div id=b>aa<br>bb</div>",
+          kBase + "div{width:50px;overflow:hidden;white-space:" + ws + "} #a{text-overflow:'x" + brk + "y'} #b{line-clamp:1;block-ellipsis:'x" +
+              brk + "y'}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+      Lines a = lines_of(l.find(p.el("#a")));
+      ASSERT_EQ(a.f.size(), 1u);
+      EXPECT_EQ(overflow_of(a.f[0]).high_text, "x y");
+      std::string text;
+      ellipsis_of(lines_of(l.find(p.el("#b"))).f[0], &text);
+      EXPECT_EQ(text, "x y");
+    }
+  }
+  const std::pair<const char *, const char *> kept[] = {{"\\E ", "x\x0Ey"}, {"\\84 ", "x\xC2\x84y"}, {"\\2027 ", "x\xE2\x80\xA7y"},
+      {"\\202A ", "x\xE2\x80\xAAy"}};
+  for (const auto & k : kept) {
+    Page p("<div id=a>aaaaaaaa</div>",
+        kBase + "div{width:50px;overflow:hidden;white-space:nowrap} #a{text-overflow:'x" + k.first + "y'}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(overflow_of(lines_of(l.find(p.el("#a"))).f[0]).high_text, k.second);
+  }
+}
+
 // Nothing is marked where nothing overflows a marked edge: `clip` only clips; a box that does not clip; a line that
 // fits; an edge the line does not reach past (an overflowing end under a start-edge mark).
 TEST(Clamp, TextOverflowMarksNothingElse) {

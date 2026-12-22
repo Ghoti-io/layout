@@ -11090,6 +11090,20 @@ static void clamp_plan(const Laid * laid, ClampCount c, bool follows, Para ** ep
   }
 }
 
+/* The bytes of the forced line break at the start of the `n` bytes at `s`, 0 where there is none: a line feed or a carriage
+   return, which a string has from an escape, or what UAX #14 breaks a line after whatever the white space (its classes BK
+   and NL: U+000B, U+000C, U+0085, U+2028 and U+2029; CSS Text 3, 5.1). */
+static size_t forced_break_at(const char * s, size_t n) {
+  const unsigned char * u = (const unsigned char *)s;
+  if (n >= 1 && u[0] >= 0x0A && u[0] <= 0x0D) {
+    return 1;
+  }
+  if (n >= 2 && u[0] == 0xC2 && u[1] == 0x85) {
+    return 2;
+  }
+  return n >= 3 && u[0] == 0xE2 && u[1] == 0x80 && (u[2] == 0xA8 || u[2] == 0xA9) ? 3 : 0;
+}
+
 /* The text of a mark CSS Overflow 4 sets in place of content, the block overflow ellipsis (`block-ellipsis`) or a
    `text-overflow` mark, whose value is `v`, in `*out` (owned, NULL for none: `no-ellipsis` or the empty string): U+2026
    for `ellipsis`, or the `<string>` with "all forced line breaks inside the specified string (regardless of
@@ -11124,15 +11138,15 @@ static GLAY_Result mark_text(const GLAY_InlineEnv * env, const GMARK_CSS_Value *
   }
   for (size_t i = 0; i < n;) {
     const char * s = v->text.data;
-    if (s[i] != '\n' && s[i] != '\r') {
+    if (!forced_break_at(s + i, n - i)) {
       t[o++] = s[i++];
       continue;
     }
     {
       uint32_t before = 0, after = 0;
-      size_t j = i;
-      while (j < n && (s[j] == '\n' || s[j] == '\r' || (collapse && (s[j] == ' ' || s[j] == '\t')))) {
-        j++;
+      size_t j = i, step;
+      while (j < n && ((step = forced_break_at(s + j, n - j)) != 0 || (collapse && (s[j] == ' ' || s[j] == '\t')))) {
+        j += step ? step : 1;
       }
       if (collapse) {
         while (o && (t[o - 1] == ' ' || t[o - 1] == '\t')) {
