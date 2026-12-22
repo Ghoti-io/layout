@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-percent-contribution-modes</title>
+<meta name="spec" content="css-sizing-3 §cyclic-percentage-contribution; css-writing-modes-4 §7.3">
+<meta name="assert" content="What a replaced element contributes through a percentage is read in its containing block's axes, whatever its own writing mode.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; font: 0/0 Ahem; }
+.c { height: 60px; width: 150px; position: relative; display: inline-block; vertical-align: top; } .f { display: inline-flex; height: 10px; margin-bottom: 50px; } img { display: block; }
+</style>
+<body id="body">
+<div class=c><div id=w0 style="inline-size:min-content"><img id=i0 src="/images/png-40x20.png" style="writing-mode:vertical-rl;block-size:100%"></div></div>
+<div class=c><div id=w2 style="inline-size:min-content"><img id=i2 src="/images/png-40x20.png" style="writing-mode:vertical-rl;max-block-size:50%"></div></div>
+<div class=c><div id=w6 style="inline-size:min-content"><img id=i6 src="/images/png-40x20.png" style="width:100%"></div></div>
+<div class=c><div id=w7 style="inline-size:min-content"><img id=i7 src="/images/svg-ratio.svg" style="width:100%"></div></div>
+<div class=c><div id=w8 style="inline-size:min-content"><img id=i8 src="/images/png-40x20.png" style="max-width:50%"></div></div>
+<div class=c><div id=w9 style="inline-size:min-content"><img id=i9 src="/images/svg-ratio.svg" style="max-width:50%"></div></div>
+<div class=c><div id=w10 style="inline-size:min-content"><img id=i10 src="/images/png-40x20.png" style="height:50%"></div></div>
+<div class=c><div id=w11 style="inline-size:min-content"><img id=i11 src="/images/svg-ratio.svg" style="height:50%"></div></div>
+<div class=c><div id=w12 style="writing-mode:vertical-rl;height:60px;block-size:min-content"><img id=i12 src="/images/png-40x20.png" style="width:100%"></div></div>
+<div class=c><div id=w13 style="writing-mode:vertical-rl;height:60px;block-size:min-content"><img id=i13 src="/images/svg-ratio.svg" style="width:100%"></div></div>
+<div class=c><div id=w14 style="writing-mode:vertical-rl;inline-size:60px;block-size:max-content"><img id=i14 src="/images/png-40x20.png" style="width:auto;height:100%"></div></div>
+<div class=c><div id=w15 style="writing-mode:vertical-rl;inline-size:60px;block-size:max-content"><img id=i15 src="/images/svg-ratio.svg" style="width:auto;height:100%"></div></div>
+<div class=c><div id=w16 style="writing-mode:vertical-lr;position:absolute;left:0;right:50px"><img id=i16 src="/images/png-40x20.png" style="width:100%"></div></div>
+<div class=c><div id=w17 style="writing-mode:vertical-lr;position:absolute;left:0;right:50px"><img id=i17 src="/images/svg-ratio.svg" style="width:100%"></div></div>
+<div class=c><div id=w18 style="writing-mode:vertical-lr;width:60px;display:inline-block"><img id=i18 src="/images/png-40x20.png" style="width:100%"></div></div>
+<div class=c><div id=w19 style="writing-mode:vertical-lr;width:60px;display:inline-block"><img id=i19 src="/images/svg-ratio.svg" style="width:100%"></div></div>
+<div class=c><div id=w20 style="writing-mode:vertical-lr;width:60px;height:min-content"><img id=i20 src="/images/png-40x20.png" style="width:100%"></div></div>
+<div class=c><div id=w21 style="writing-mode:vertical-lr;width:60px;height:min-content"><img id=i21 src="/images/svg-ratio.svg" style="width:100%"></div></div>
+<div class=c><div id=w22 style="writing-mode:vertical-lr;width:60px;height:max-content"><img id=i22 src="/images/png-40x20.png" style="max-width:50%"></div></div>
+<div class=c><div id=w23 style="writing-mode:vertical-lr;width:60px;height:max-content"><img id=i23 src="/images/svg-ratio.svg" style="max-width:50%"></div></div>
+<div class=c><div id=w24 style="writing-mode:vertical-lr;width:60px;height:min-content"><img id=i24 src="/images/png-40x20.png" style="min-width:100%"></div></div>
+<div class=c><div id=w25 style="writing-mode:vertical-lr;width:60px;height:min-content"><img id=i25 src="/images/svg-ratio.svg" style="min-width:100%"></div></div>
+<div class="c f" style="flex-direction:column;align-items:center"><div id=w27 style="max-height:100%"><img id=i27 src="/images/svg-ratio.svg" style="max-height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w28 style="max-height:100%"><img id=i28 src="/images/png-40x20.png" style="max-height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w29 style="max-height:100%"><img id=i29 src="/images/svg-ratio.svg" style="max-height:100%"></div></div>
+<div class="c f" style="flex-direction:column;align-items:center"><div id=w31 style="max-height:100%"><img id=i31 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w32 style="max-height:100%"><img id=i32 src="/images/png-40x20.png" style="height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w33 style="max-height:100%"><img id=i33 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class="c f" style="flex-direction:column;align-items:center"><div id=w34 style="max-height:100%"><img id=i34 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class="c f" style="flex-direction:column;align-items:center"><div id=w35 style="max-height:100%"><img id=i35 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w36 style="max-height:100%"><img id=i36 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class="c f" style="flex-direction:row;align-items:center"><div id=w37 style="max-height:100%"><img id=i37 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>

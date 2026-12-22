@@ -593,7 +593,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     size.calc = min.calc = max.calc = NULL;
   }
   out_of_flow = glay__box_abspos(box);
-  if (!measuring && (l->orthogonal || out_of_flow) && !data->anonymous &&
+  if ((out_of_flow || (!measuring && l->orthogonal)) && !data->anonymous &&
       !l->flex_item && (l->orthogonal ? &space->fixed_inline : &space->fixed_block)->kind == GLAY_SIZE_DEFINITE &&
       size.kind == GLAY_SV_AUTO) {
     /* An orthogonal box whose parent's justify-self: stretch applies (CSS Box Alignment 3, 6.1: "sets the box's used

@@ -776,6 +776,14 @@ static void constraint_table(Sizer * s, GLAY_Unit * pw, GLAY_Unit * ph) {
   *ph = h;
 }
 
+/* Whether axis `a`'s preferred size is `auto`, or in the containing block's block axis behaves as it: a content keyword (CSS
+   Sizing 3, 5.1: "in the block axis ... equivalent to auto") or a percentage of an indefinite size (CSS 2 §10.5). */
+static bool automatic(const Sizer * s, int a) {
+  const Ax * x = &s->ax[a];
+  return x->sv[0].kind == GLAY_SV_AUTO ||
+         (a != s->inline_axis && !x->has_pref && (x->sv[0].kind == GLAY_SV_LENGTH || glay__size_is_intrinsic(x->sv[0].kind)));
+}
+
 /* The two content sizes (§10.3.2, §10.6.2, §10.4, §10.7). */
 static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
   Ax * X = &s->ax[0];
@@ -812,7 +820,7 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
   /* Both `auto`: the natural size, what the ratio makes of one natural side, or for a ratio alone the containing block's
      inline size by the constraint equation of a block-level box (CSS 2 §10.3.2, its suggestion for the case it leaves
      undefined: "if the containing block's width does not itself depend on the replaced element's width"), the other side
-     through the ratio. Where that size does depend on it (an intrinsic contribution) a ratio alone, with both sizes `auto`, contributes nothing,
+     through the ratio. Where that size does depend on it (an intrinsic contribution) a ratio alone, with both sizes automatic, contributes nothing,
      then held to its min and max, as both pinned browsers have it (the corpus's replaced-ratio-only-shrink-to-fit); in
      any other place with no definite size the ratio is contained in the default object size (CSS Images 3, 4.3). */
   if (n->has_w && n->has_h) {
@@ -840,8 +848,8 @@ static void solve_sizes(Sizer * s, GLAY_Unit * cw, GLAY_Unit * ch) {
       w = through(s, 0, h);
     }
   }
-  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h && X->sv[0].kind == GLAY_SV_AUTO &&
-           Y->sv[0].kind == GLAY_SV_AUTO) {
+  else if (s->has_ratio && !s->object_sized && s->contribution && !n->has_w && !n->has_h && automatic(s, 0) &&
+           automatic(s, 1)) {
     w = h = glay_unit_zero();
   }
   else {
@@ -888,7 +896,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_Unit zero = glay_unit_zero(), pbasis;
-  bool has_auto, has_value;
+  bool has_auto, has_value, parallel = true;
   GLAY_Ratio value;
   GLAY_Result r;
   if (!rep || !style) {
@@ -995,6 +1003,13 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
       s->nat.has_w = false;
     }
   }
+  if (!rep->anonymous) {
+    /* The compression is of the replaced element's own inline size: in an orthogonal one the containing block's inline axis is
+       its block axis, whose percentage of an indefinite size is `auto` or `none` (CSS Writing Modes 4, 7.3: sizes are found
+       "using the writing mode of the box establishing the orthogonal flow"; both pinned browsers). */
+    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+    parallel = (gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL) == (s->inline_axis == 0);
+  }
   for (int a = 0; a < 2; a++) {
     Ax * x = &s->ax[a];
     bool inl = a == s->inline_axis;
@@ -1002,7 +1017,7 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
     x->basis = pct->kind == GLAY_SIZE_DEFINITE ? &pct->value : NULL;
     x->avail = inl ? space->available_inline : space->available_block;
     x->border_box = !rep->anonymous && glay__border_box(props, style);
-    x->zero_cyclic = inl && space->contribution == 1;
+    x->zero_cyclic = inl && space->contribution == 1 && parallel;
     if ((r = read_axis(props, box, style, rep->anonymous, a, x->sv, error)) != GLAY_OK) {
       return r;
     }
@@ -1027,6 +1042,35 @@ static GLAY_Result sizer_init(const GLAY_FlowProps * props, const GLAY_Box * box
   for (int a = 0; a < 2; a++) {
     if ((r = resolve(s, a, 0, &s->ax[a].has_pref, &s->ax[a].pref, error)) != GLAY_OK) {
       return r;
+    }
+  }
+  if (s->has_ratio) {
+    /* With a ratio a content keyword is the automatic size, which the ratio relates to the other axis's: the min and max
+       sizes of both hold it as they do `auto` (§10.4's table). In the inline axis Firefox does so for `max-content` alone;
+       Chromium for all of them. */
+    for (int a = 0; a < 2; a++) {
+      Ax * x = &s->ax[a];
+      x->has_pref = x->has_pref && (x->sv[0].calc || !glay__size_is_intrinsic(x->sv[0].kind));
+    }
+  }
+  for (int a = 0; a < 2; a++) {
+    /* As a min or max size a content keyword is the natural size held to the other axis's own limits through the ratio (CSS
+       Sizing 4, 5.4, whose transferred sizes a content size carries; Chromium). */
+    Ax * x = &s->ax[a];
+    const Ax * o = &s->ax[1 - a];
+    if (!s->has_ratio || s->object_sized || !s->nat.has_w || !s->nat.has_h || o->has_pref || glay__size_is_intrinsic(o->sv[1].kind) ||
+        glay__size_is_intrinsic(o->sv[2].kind)) {
+      continue;
+    }
+    for (int which = 1; which < 3; which++) {
+      if (glay__size_is_intrinsic(x->sv[which].kind) && !x->sv[which].calc) {
+        Sizer t = *s;
+        GLAY_Unit c[2];
+        t.ax[a].min = glay_unit_zero();
+        t.ax[a].has_max = t.ax[a].has_pref = false;
+        solve_sizes(&t, &c[0], &c[1]);
+        *(which == 1 ? &x->min : &x->max) = c[a];
+      }
     }
   }
   for (int a = 0; a < 2; a++) {

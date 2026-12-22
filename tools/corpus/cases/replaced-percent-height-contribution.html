@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-percent-height-contribution</title>
+<meta name="spec" content="css-sizing-3 §intrinsic-contribution, §cyclic-percentage-contribution">
+<meta name="assert" content="A percentage height of a definite containing block goes through the ratio into the width a replaced element contributes.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; font: 0/0 Ahem; }
+.c { height: 60px; width: 150px; position: relative; display: inline-block; vertical-align: top; } img { display: block; }
+</style>
+<body id="body">
+<div class=c><div id=w0 style="height:60px;display:inline-block"><img id=i0 src="/images/png-40x20.png" style="height:100%"></div></div>
+<div class=c><div id=w1 style="height:60px;width:min-content"><img id=i1 src="/images/png-40x20.png" style="height:100%"></div></div>
+<div class=c><div id=w2 style="height:60px;width:max-content"><img id=i2 src="/images/png-40x20.png" style="height:100%"></div></div>
+<div class=c><div id=w3 style="position:absolute;top:0;bottom:0"><img id=i3 src="/images/png-40x20.png" style="height:100%"></div></div>
+<div class=c><div id=w4 style="height:60px;display:inline-block"><img id=i4 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class=c><div id=w5 style="height:60px;width:min-content"><img id=i5 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class=c><div id=w6 style="height:60px;width:max-content"><img id=i6 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class=c><div id=w7 style="position:absolute;top:0;bottom:0"><img id=i7 src="/images/svg-ratio.svg" style="height:100%"></div></div>
+<div class=c><div id=w8 style="height:60px;display:inline-block"><img id=i8 src="/images/png-40x20.png" style="max-height:50%"></div></div>
+<div class=c><div id=w9 style="height:60px;width:min-content"><img id=i9 src="/images/png-40x20.png" style="max-height:50%"></div></div>
+<div class=c><div id=w10 style="height:60px;width:max-content"><img id=i10 src="/images/png-40x20.png" style="max-height:50%"></div></div>
+<div class=c><div id=w11 style="position:absolute;top:0;bottom:0"><img id=i11 src="/images/png-40x20.png" style="max-height:50%"></div></div>
+<div class=c><div id=w12 style="height:60px;display:inline-block"><img id=i12 src="/images/svg-ratio.svg" style="max-height:50%"></div></div>
+<div class=c><div id=w13 style="height:60px;width:min-content"><img id=i13 src="/images/svg-ratio.svg" style="max-height:50%"></div></div>
+<div class=c><div id=w14 style="height:60px;width:max-content"><img id=i14 src="/images/svg-ratio.svg" style="max-height:50%"></div></div>
+<div class=c><div id=w15 style="position:absolute;top:0;bottom:0"><img id=i15 src="/images/svg-ratio.svg" style="max-height:50%"></div></div>
+<div class=c><div id=w16 style="height:60px;display:inline-block"><img id=i16 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class=c><div id=w17 style="height:60px;width:min-content"><img id=i17 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class=c><div id=w18 style="height:60px;width:max-content"><img id=i18 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class=c><div id=w19 style="position:absolute;top:0;bottom:0"><img id=i19 src="/images/png-40x20.png" style="min-height:100%"></div></div>
+<div class=c><div id=w20 style="height:60px;display:inline-block"><img id=i20 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>
+<div class=c><div id=w21 style="height:60px;width:min-content"><img id=i21 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>
+<div class=c><div id=w22 style="height:60px;width:max-content"><img id=i22 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>
+<div class=c><div id=w23 style="position:absolute;top:0;bottom:0"><img id=i23 src="/images/svg-ratio.svg" style="min-height:100%"></div></div>
+<div class=c><div id=w24 style="height:60px;display:inline-block"><img id=i24 src="/images/png-40x20.png" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w25 style="height:60px;width:min-content"><img id=i25 src="/images/png-40x20.png" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w26 style="height:60px;width:max-content"><img id=i26 src="/images/png-40x20.png" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w27 style="position:absolute;top:0;bottom:0"><img id=i27 src="/images/png-40x20.png" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w28 style="height:60px;display:inline-block"><img id=i28 src="/images/svg-ratio.svg" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w29 style="height:60px;width:min-content"><img id=i29 src="/images/svg-ratio.svg" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w30 style="height:60px;width:max-content"><img id=i30 src="/images/svg-ratio.svg" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w31 style="position:absolute;top:0;bottom:0"><img id=i31 src="/images/svg-ratio.svg" style="height:100%;width:auto;min-width:10px"></div></div>
+<div class=c><div id=w32 style="height:60px;display:inline-block"><img id=i32 src="/images/png-40x20.png" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w33 style="height:60px;width:min-content"><img id=i33 src="/images/png-40x20.png" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w34 style="height:60px;width:max-content"><img id=i34 src="/images/png-40x20.png" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w35 style="position:absolute;top:0;bottom:0"><img id=i35 src="/images/png-40x20.png" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w36 style="height:60px;display:inline-block"><img id=i36 src="/images/svg-ratio.svg" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w37 style="height:60px;width:min-content"><img id=i37 src="/images/svg-ratio.svg" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w38 style="height:60px;width:max-content"><img id=i38 src="/images/svg-ratio.svg" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w39 style="position:absolute;top:0;bottom:0"><img id=i39 src="/images/svg-ratio.svg" style="height:50%;max-width:30px"></div></div>
+<div class=c><div id=w40 style="height:60px;display:inline-block"><img id=i40 src="/images/png-40x20.png" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w41 style="height:60px;width:min-content"><img id=i41 src="/images/png-40x20.png" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w42 style="height:60px;width:max-content"><img id=i42 src="/images/png-40x20.png" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w43 style="position:absolute;top:0;bottom:0"><img id=i43 src="/images/png-40x20.png" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w44 style="height:60px;display:inline-block"><img id=i44 src="/images/svg-ratio.svg" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w45 style="height:60px;width:min-content"><img id=i45 src="/images/svg-ratio.svg" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w46 style="height:60px;width:max-content"><img id=i46 src="/images/svg-ratio.svg" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w47 style="position:absolute;top:0;bottom:0"><img id=i47 src="/images/svg-ratio.svg" style="height:100%;padding:0 3px;box-sizing:border-box"></div></div>
+<div class=c><div id=w48 style="height:60px;display:inline-block"><img id=i48 src="/images/png-40x20.png" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w49 style="height:60px;width:min-content"><img id=i49 src="/images/png-40x20.png" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w50 style="height:60px;width:max-content"><img id=i50 src="/images/png-40x20.png" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w51 style="position:absolute;top:0;bottom:0"><img id=i51 src="/images/png-40x20.png" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w52 style="height:60px;display:inline-block"><img id=i52 src="/images/svg-ratio.svg" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w53 style="height:60px;width:min-content"><img id=i53 src="/images/svg-ratio.svg" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w54 style="height:60px;width:max-content"><img id=i54 src="/images/svg-ratio.svg" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w55 style="position:absolute;top:0;bottom:0"><img id=i55 src="/images/svg-ratio.svg" style="width:auto;height:calc(50% + 10px)"></div></div>
+<div class=c><div id=w56 style="height:60px;display:inline-block"><img id=i56 src="/images/png-40x20.png" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w57 style="height:60px;width:min-content"><img id=i57 src="/images/png-40x20.png" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w58 style="height:60px;width:max-content"><img id=i58 src="/images/png-40x20.png" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w59 style="position:absolute;top:0;bottom:0"><img id=i59 src="/images/png-40x20.png" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w60 style="height:60px;display:inline-block"><img id=i60 src="/images/svg-ratio.svg" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w61 style="height:60px;width:min-content"><img id=i61 src="/images/svg-ratio.svg" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w62 style="height:60px;width:max-content"><img id=i62 src="/images/svg-ratio.svg" style="max-height:100%;height:200px"></div></div>
+<div class=c><div id=w63 style="position:absolute;top:0;bottom:0"><img id=i63 src="/images/svg-ratio.svg" style="max-height:100%;height:200px"></div></div>

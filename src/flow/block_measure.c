@@ -410,6 +410,11 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
       glay_deps_exact(&deps, GLAY_FIELD_PERCENT_INLINE, space->percent_inline.value);
     }
   }
+  else if (glay__box_out_of_flow(glay_step_box(step)) != GLAY_IN_FLOW) {
+    /* Whether both insets give it a block size (glay__block_begin()). */
+    glay_deps_exact(&deps, l->orthogonal ? GLAY_FIELD_FIXED_INLINE : GLAY_FIELD_FIXED_BLOCK,
+        l->orthogonal ? space->fixed_inline.value : space->fixed_block.value);
+  }
   if (l->grid && glay__grid_reads_subgrid(l->grid)) {
     glay_deps_exact(&deps, GLAY_FIELD_SUBGRID, glay_unit_zero());
     if (space->subgrid) {

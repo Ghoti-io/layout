@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>replaced-content-keywords</title>
+<meta name="spec" content="css-sizing-3 §sizing-values; css-sizing-4 §aspect-ratio; css2 §10.4">
+<meta name="assert" content="A content keyword in the block axis of a replaced element is its automatic size, one in the inline axis its natural size held to the limits the ratio carries over from the other axis.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; overflow: hidden; font: 0/0 Ahem; }
+.c { height: 60px; width: 150px; float: none; display: inline-block; overflow: hidden; vertical-align: top; } img { display: block; }
+</style>
+<body id="body">
+<div class=c><img id=a0 src="/images/png-40x20.png" style="max-width:20px;height:auto"></div>
+<div class=c><img id=a1 src="/images/png-40x20.png" style="max-width:20px;height:fit-content"></div>
+<div class=c><img id=a2 src="/images/png-40x20.png" style="max-width:20px;height:min-content"></div>
+<div class=c><img id=a3 src="/images/png-40x20.png" style="max-width:20px;height:max-content"></div>
+<div class=c><img id=a4 src="/images/png-40x20.png" style="min-width:80px;height:min-content"></div>
+<div class=c><img id=a5 src="/images/png-40x20.png" style="min-height:40px;width:max-content"></div>
+<div class=c><img id=a6 src="/images/png-40x20.png" style="min-height:40px;width:min-content"></div>
+<div class=c><img id=a7 src="/images/png-40x20.png" style="min-height:40px;width:fit-content"></div>
+<div class=c><img id=a8 src="/images/png-40x20.png" style="max-height:10px;width:max-content"></div>
+<div class=c><img id=a9 src="/images/png-40x20.png" style="max-height:10px;width:min-content"></div>
+<div class=c><img id=a10 src="/images/png-40x20.png" style="max-height:10px;width:auto"></div>
+<div class=c><img id=a11 src="/images/png-40x20.png" style="width:max-content;height:min-content;max-width:20px"></div>
+<div class=c><img id=a12 src="/images/png-40x20.png" style="width:max-content;height:min-content;min-height:40px"></div>
+<div class=c><img id=a13 src="/images/png-40x20.png" style="width:max-content;height:40px"></div>
+<div class=c><img id=a14 src="/images/png-40x20.png" style="width:20px;height:max-content"></div>
+<div class=c><img id=a15 src="/images/png-40x20.png" style="height:40px;max-width:min-content"></div>
+<div class=c><img id=a16 src="/images/png-40x20.png" style="height:40px;max-height:min-content"></div>
+<div class=c><img id=a17 src="/images/png-40x20.png" style="width:20px;max-height:min-content"></div>
+<div class=c><img id=a18 src="/images/png-40x20.png" style="width:20px;min-height:min-content"></div>
+<div class=c><img id=a19 src="/images/png-40x20.png" style="height:40px;min-width:max-content"></div>
+<div class=c><img id=a20 src="/images/png-40x20.png" style="width:80px;max-height:max-content"></div>
+<div class=c><img id=a21 src="/images/png-40x20.png" style="width:80px;max-width:min-content"></div>
+<div class=c><img id=a22 src="/images/png-40x20.png" style="max-width:20px;height:stretch"></div>
+<div class=c><img id=a23 src="/images/png-40x20.png" style="height:10px;min-width:min-content"></div>
+<div class=c><img id=a24 src="/images/png-40x20.png" style="min-height:40px;max-width:max-content"></div>
+<div class=c><img id=a25 src="/images/png-40x20.png" style="max-height:10px;min-width:min-content"></div>
+<div class=c><img id=a26 src="/images/svg-none.svg" style="width:100px;height:300px;max-height:min-content"></div>
+<div class=c><img id=a27 src="/images/svg-none.svg" style="width:100px;height:100px;min-height:min-content"></div>
+<div class=c><img id=a28 src="/images/svg-none.svg" style="height:100px;width:300px;max-width:min-content"></div>
+<div class=c><img id=a29 src="/images/svg-none.svg" style="width:min-content"></div>
+<div class=c><img id=a30 src="/images/svg-none.svg" style="height:min-content;width:10px"></div>
+<div class=c><img id=a31 src="/images/svg-ratio.svg" style="width:100px;height:30px;max-height:min-content"></div>
+<div class=c><img id=a32 src="/images/svg-ratio.svg" style="width:20px;height:60px;min-height:min-content"></div>
+<div class=c><img id=a33 src="/images/svg-ratio.svg" style="height:min-content"></div>
+<div class=c><img id=a34 src="/images/svg-ratio.svg" style="width:min-content"></div>
+<div class=c><img id=a35 src="/images/svg-ratio.svg" style="height:min-content;max-width:40px"></div>

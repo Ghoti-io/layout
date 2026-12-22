@@ -865,6 +865,16 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
   }
   if (needs) {
     glay__measure_space(&s->flow, &cb_inline, &cb_block, &room_block, s->environment, s->scrollport, &s->space);
+    if (g->stretch[b]) {
+      /* A block size that both insets give is definite, and its content's percentages are of it: the height of a replaced
+         element goes through its ratio into the width it contributes (both pinned browsers). */
+      if (i == ci) {
+        s->space.fixed_block = room_block;
+      }
+      else {
+        s->space.fixed_inline = s->space.available_inline = room_inline;
+      }
+    }
     s->asked = 1;
     glay_step_measure(step, box, &s->space);
     return GLAY_OK;

@@ -3593,6 +3593,17 @@ min-content and max-content contributions are its outer size under each
 constraint: a cyclic percentage in its preferred or max size resolves against
 zero for the min-content contribution (CSS Sizing 3 §5.2.1, the "compressible"
 replaced element) and behaves as its initial value for the max-content one.
+The compression is of the element's own inline size: in an orthogonal one the
+containing block's inline axis is the block axis, where such a percentage is
+`auto` or `none` (both browsers). With a ratio, a content keyword is the
+automatic size, held to the min and max sizes of both axes as `auto` is; as a
+min or max size it is the natural size held to the other axis's own limits
+(Chromium; Firefox so for `width: max-content` and the block axis's preferred
+size).
+
+An absolutely positioned box whose insets give its block size is measured with
+that size: a percentage of it, in a replaced element's height, goes through the
+ratio into the width the box is fitted to (both browsers).
 
 `aspect-ratio` (CSS Sizing 4 §5) is the box's preferred aspect ratio: a
 `<ratio>` alone replaces a replaced element's natural ratio, and is of the
