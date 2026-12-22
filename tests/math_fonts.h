@@ -50,7 +50,8 @@ struct Face {
   GFNT_Face * face = nullptr;
   explicit Face(const std::string & path) {
     if (gfnt_blob_create_file(path.c_str(), nullptr, nullptr, &blob, nullptr) != GFNT_OK || !load()) {
-      ADD_FAILURE() << path << " cannot be loaded: run tools/math-fonts/fetch.sh";
+      const bool math = path.find("fonts/math/") != std::string::npos && path.find("..") == std::string::npos;
+      ADD_FAILURE() << path << " cannot be loaded: run tools/" << (math ? "math-fonts" : "fonts") << "/fetch.sh";
     }
   }
   explicit Face(std::vector<uint8_t> file, const GLAY_Allocator * a = nullptr) : bytes(std::move(file)) {
@@ -70,11 +71,16 @@ struct Face {
   Face & operator=(const Face &) = delete;
 };
 
+/** The face of a file of third_party/fonts/math, never NULL: without it the program fails and ends here, with the message
+ * that names the script to run, as what is asked for a face has no answer to give and layout would read a null one. */
 inline const GFNT_Face * pinned(const std::string & name) {
   static std::map<std::string, std::unique_ptr<Face>> kept; // until the process ends
   std::unique_ptr<Face> & f = kept[name];
   if (!f) {
     f = std::make_unique<Face>("third_party/fonts/math/" + name);
+    if (!f->face) {
+      std::exit(EXIT_FAILURE);
+    }
   }
   return f->face;
 }
