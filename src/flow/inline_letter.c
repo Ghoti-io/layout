@@ -495,8 +495,8 @@ static GLAYINLINE_Result letter_room_box(void * ctx, double top, double height, 
 /* How far the content of an initial letter's lines `first` to `end` of `lp` (its own paragraph, held by `h`) reaches
    above and below their baselines, raising `*above` and `*below` to it: the margin boxes of the atomic inlines in it,
    and its ruby and emphasis tracks. Its content box fits "The glyph outlines of all the glyphs it contains ... as well as
-   the margin boxes of any atomic inlines it contains" (CSS Inline 3, Sizing the Initial Letter Box); its own glyphs are
-   held by its content area (glay__inline_initial_make()). */
+   the margin boxes of any atomic inlines it contains" (CSS Inline 3, Sizing the Initial Letter Box); the outlines are
+   letter_ink()'s. */
 /* How far physical extent [lo, hi] across a line (a y in a row, an x in a column) reaches from `baseline` toward the
    block start (`*above`) and the block end (`*below`), raising them to it. */
 static void reach_from(const GMARK_CSS_Flow * flow, double lo, double hi, double baseline, double * above, double * below) {
@@ -504,6 +504,22 @@ static void reach_from(const GMARK_CSS_Flow * flow, double lo, double hi, double
   double up = start_high ? hi - baseline : baseline - lo, down = start_high ? baseline - lo : hi - baseline;
   *above = up > *above ? up : *above;
   *below = down > *below ? down : *below;
+}
+
+/* The same for the glyphs' outlines. (What hangs is in a line's ink too, which only makes the box hold more than it must.) */
+static void letter_ink(const Para * lp, const Holder * h, size_t first, size_t end, double * above, double * below) {
+  for (size_t li = first; li < end && li < h->layout.line_count; li++) {
+    const GLAYINLINE_Line * l = &h->layout.lines[li];
+    if (!(l->ink.width > 0 && l->ink.height > 0)) {
+      continue;
+    }
+    if (glay__inline_vertical_flow(lp->b.flow)) {
+      reach_from(lp->b.flow, l->ink.x, l->ink.x + l->ink.width, l->baseline, above, below);
+    }
+    else {
+      reach_from(lp->b.flow, l->ink.y, l->ink.y + l->ink.height, l->baseline, above, below);
+    }
+  }
 }
 
 static void ann_reach(const GMARK_CSS_Flow * flow, const GLAYINLINE_LineAnnotation * an, size_t n, double baseline, double * above,
@@ -894,7 +910,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   Initial in;
   GLAYINLINE_InitialLetterAlign align;
   GLAYINLINE_InitialLetterWrap wrap;
-  bool border_box = false, start_over = glay__inline_over_at_block_start(b->flow);
+  bool border_box = false, start_over = glay__inline_over_at_block_start(b->flow), trimmed_start = false, trimmed_end = false, exact = false;
   double pitch, first_baseline, w = 0;
   GLAYINLINE_TextStyle letter;
   GLAYINLINE_InitialLetterBox ib;
@@ -1021,9 +1037,33 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     }
     L->ascent = start_over ? over_part : under_part;
     L->descent = start_over ? under_part : over_part;
+    trimmed_start = trim_start; /* (the block's sides, whichever is the line's over) */
+    trimmed_end = trim_end;
     break;
   }
   ib.baseline = L->baseline;
+  if (!border_box && L->size > 0) {
+    /* "Its content box is sized to fit both: The specified sink (i.e the space between the over alignment point and the under
+       alignment point). The glyph outlines of all the glyphs it contains" (Sizing the Initial Letter Box), and so not its
+       content area, whose ascent stands over the capitals of most faces. A side `text-box-trim` trimmed is where that put it. */
+    double over = 0, under = 0, up, down, ink_up = 0, ink_down = 0;
+    if ((r = letter_points(body, align, &fr, in.size, &over, &under, error)) != GLAY_OK) {
+      return r;
+    }
+    if (in.size >= (double)in.sink) {
+      over -= (in.size - (double)in.sink) * pitch;
+      under -= (in.size - (double)in.sink) * pitch;
+    }
+    up = ib.baseline - over;
+    down = under - ib.baseline;
+    letter_ink(L->para, h, 0, h->layout.line_count, &ink_up, &ink_down);
+    /* "However, if its block-start padding and border are both zero, then its block-start content edge instead coincides with its
+       over alignment point exactly, and any content overflowing above that point is ignored for the purpose of layout." (Where the line-over side is the
+       block start: no edge there coincides with the over point elsewhere.) */
+    exact = start_over && !trimmed_start && e->block_before == 0;
+    L->ascent = trimmed_start ? L->ascent : exact || up > ink_up ? up : ink_up;
+    L->descent = trimmed_end ? L->descent : down > ink_down ? down : ink_down;
+  }
   L->text_width = glay__inline_vertical_flow(b->flow) ? h->layout.height : h->layout.width;
   /* Its margin box: its margins count in both axes here, as the exclusion's (7.5); a percentage is of the containing
      block's inline size. */
@@ -1033,8 +1073,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   }
   /* Its box (Sizing the Initial Letter Box): "if the initial letter's preferred width/preferred height is definite, use
      that value (clamped as required by the min size and max size properties, and handling 'box-sizing' as required) for
-     that dimension of the box. Otherwise it is considered to have an automatic size": its glyphs' advance, and its
-     content area at its used size (under `border-box`, the span from its over to its under alignment point). Its content
+     that dimension of the box. Otherwise it is considered to have an automatic size": its glyphs' advance, and what
+     holds its alignment points and its glyphs' outlines (under `border-box`, the span from its over to its under alignment point). Its content
      is at its content box's start in both axes, so the glyphs stay where the alignment put them; under `border-box` its
      line-under border edge is its under alignment point (7.3) and stays there, and the content moves with the box's
      top. Its font size is the alignment's either way ("no layout is required in this calculation"). */
@@ -1075,6 +1115,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
       letter_reach(L->wrap_para, L->wrap_para->h, 0, L->lines - 1, &above, &below);
     }
     letter_reach(L->para, h, L->last_line, L->last_line + 1, &above, &below);
+    above = exact ? L->ascent : above;
     if (!glay_unit_from_measure(e->block_before + above + below + e->block_after, &auto_block, clamped)) {
       return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline sized an initial letter as not a number", "layout-inline");
     }
@@ -1330,6 +1371,13 @@ GLAY_Result glay__inline_letter_on_line(Build * b, const GLAYINLINE_LineRun * ru
   }
   ref->h = h;
   ref->line = li;
+  if (li < h->layout.line_count) {
+    /* Its baseline is where the alignment put it in its box, and its line begins inside its start edge. */
+    const double baseline = h->layout.lines[li].baseline, across = L->baseline - L->box_top;
+    const bool column = glay__inline_vertical_flow(b->flow), from_right = column && gmark_css_flow_block_side(b->flow, false) == GMARK_CSS_SIDE_RIGHT;
+    ref->x = !column ? dx : (from_right ? height - across : across) - baseline;
+    ref->y = column ? dx : across - baseline;
+  }
   b->letter.placed = at;
   b->letter.placed_dx = dx;
   b->letter.placed_width = width;

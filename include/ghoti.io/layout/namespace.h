@@ -188,6 +188,7 @@
 #define glay_text_leader GHOTIIO_LAYOUT(glay_text_leader)
 #define glay_text_box_fragments GHOTIIO_LAYOUT(glay_text_box_fragments)
 #define glay_text_letter GHOTIIO_LAYOUT(glay_text_letter)
+#define glay_text_letter_origin GHOTIIO_LAYOUT(glay_text_letter_origin)
 #define glay_text_overflow GHOTIIO_LAYOUT(glay_text_overflow)
 #define glay_text_annotation GHOTIIO_LAYOUT(glay_text_annotation)
 #define glay_text_source GHOTIIO_LAYOUT(glay_text_source)

@@ -1400,7 +1400,7 @@ TEST(InitialLetter, UnderPlaintextItIsAtTheFirstLinesStart) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
   ASSERT_EQ(l.letters[p.el("#a")].size(), 1u);
-  EXPECT_EQ(l.letters[p.el("#a")][0], R(160.625, 0, 45, 45));
+  EXPECT_EQ(l.letters[p.el("#a")][0], R(160.625, 0, 45, 36)); // (its outline does not go below the baseline)
   // The letter is kerned by its start side bearing (CSS Inline 3, Inline Kerning), א's on the right being 5.625px at its
   // size, so it stands that far past the line's start, and the room beside it is as much wider: ב (20px) at its start,
   // then a space and גד.
@@ -1820,10 +1820,10 @@ TEST(InitialLetter, AFractionOfALineAndADeepSink) {
     const char * sheet;
     Rect letter, first, third;
   } cases[] = {
-      // Its under point on line 2, it stands half a line above the first: the lines move down 10px. Its ascent and
-      // descent are 46px and 11.5px, which is 12px.
-      {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 58), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
-      {"#s{initial-letter:2.5}", R(0, 0, 57.5, 58), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      // Its under point on line 2, it stands half a line above the first: the lines move down 10px. Its outline is
+      // 46px above its baseline and 11.5px below.
+      {"#s{initial-letter:2.5 2}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
+      {"#s{initial-letter:2.5}", R(0, 0, 57.5, 57.5), R(57.5, 10, 120, 20), R(57.5, 50, 120, 20)},
       {"#s{initial-letter:2 3}", R(0, 0, 45, 45), R(45, 0, 120, 20), R(45, 40, 120, 20)},
       {"#s{initial-letter:1 3}", R(0, 0, 20, 20), R(20, 0, 120, 20), R(0, 40, 120, 20)},
       {"#s{initial-letter:2 3;display:inline-block}", R(0, 0, 20, 36), R(20, 0, 120, 20), R(0, 40, 120, 20)},
@@ -1849,9 +1849,9 @@ TEST(InitialLetter, AFractionOfALineAndADeepSink) {
 
 // CSS Inline 3, Applicability: `initial-letter` applies to "any inline-level box ... that is the first child of its
 // parent", one with no text among them. Its content box fits "the specified sink" and "the glyph outlines of all the
-// glyphs it contains" (Sizing the Initial Letter Box), of which it has none: it is as tall as a two-line letter's
-// content area (45px, as InitialLetter.ADropCapExcludesTheLinesBesideIt's) and as wide as its edges, so an empty one
-// excludes nothing and the first line's text starts at its start. With a 2px border it is 4px wide and 49px tall, its
+// glyphs it contains" (Sizing the Initial Letter Box), of which it has none: it is as tall as from the
+// first line's cap height to the second line's baseline (36px) and as wide as its edges, so an empty one
+// excludes nothing and the first line's text starts at its start. With a 2px border it is 4px wide and 40px tall, its
 // border 2px above the first line, which it moves down by that (InitialLetter.ARaisedCapMovesTheLinesDown).
 TEST(InitialLetter, ALetterWithNoText) {
   for (const char * inner : {"", "<b></b>"}) {
@@ -1860,7 +1860,7 @@ TEST(InitialLetter, ALetterWithNoText) {
     Context cx(p);
     Laid l;
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 0, 45)) << inner;
+    EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 0, 36)) << inner;
     EXPECT_EQ(l.at(p.el("#t")), R(60, 0, 40, 20)) << inner;
     EXPECT_EQ(l.at(p.el("#a")).h, px(60)) << inner;
   }
@@ -1869,7 +1869,7 @@ TEST(InitialLetter, ALetterWithNoText) {
   Context cx(p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 4, 49));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 4, 40));
   EXPECT_EQ(l.at(p.el("#t")), R(64, 2, 40, 20));
 }
 
@@ -2044,17 +2044,26 @@ TEST(InitialLetter, AForcedBreakInIt) {
 TEST(InitialLetter, AtomicInlinesAndRubyInIt) {
   Multi m = multi("<div id=a><span id=s>X<i id=t></i></span> X</div>", "#s{initial-letter:2} #t{display:inline-block;width:10px;height:70px}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
-  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 55, 79)}));
-  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 0, 10, 70)}));
-  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 34, 1280, 20)}));
-  m = multi("<div id=a><span id=s>X<ruby>X<rt id=t>p</rt></ruby></span> X</div>", "#s{initial-letter:2} rt{font-size:10px;line-height:1}");
+  // Without padding or a border there its top is its over alignment point, "and any content overflowing above that point is
+  // ignored for the purpose of layout"; with some, the box holds the content, raised over the line.
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 55, 45)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, -34, 10, 70)}));
+  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 0, 1280, 20)}));
+  m = multi("<div id=a><span id=s>X<i id=t></i></span> X</div>",
+      "#s{initial-letter:2;padding-top:1px} #t{display:inline-block;width:10px;height:70px}");
+  EXPECT_TRUE(m.refused.empty()) << m.refused[0];
+  EXPECT_EQ(m.s, (std::vector<Rect>{R(0, 0, 55, 80)}));
+  EXPECT_EQ(m.t, (std::vector<Rect>{R(45, 1, 10, 70)}));
+  EXPECT_EQ(m.lines, (std::vector<Rect>{R(0, 35, 1280, 20)}));
+  m = multi("<div id=a><span id=s>X<ruby>X<rt id=t>p</rt></ruby></span> X</div>",
+      "#s{initial-letter:2;padding-top:1px} rt{font-size:10px;line-height:1}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   ASSERT_EQ(m.s.size(), 1u);
   ASSERT_EQ(m.t.size(), 1u);
   EXPECT_EQ(m.t[0].x, px(45));
-  EXPECT_EQ(m.t[0].y, m.s[0].y);
+  EXPECT_EQ(m.t[0].y, m.s[0].y + px(1));
   EXPECT_EQ(m.t[0].h, px(45));
-  EXPECT_EQ(m.s[0].h, px(90));
+  EXPECT_EQ(m.s[0].h, px(91));
   // On a line of its own: "X<br><i>" puts the inline-block on its second line, its last.
   m = multi("<div id=a><span id=s>X<br>X<i id=t></i></span> X</div>", "#s{initial-letter:2} #t{display:inline-block;width:10px;height:10px}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
@@ -2543,36 +2552,37 @@ TEST(InitialLetter, ALineClampInAColumn) {
 // Box), across the column as InitialLetter.AtomicInlinesAndRubyInIt's down a row. On alphabetic baselines a 70px
 // (across) inline-block's alphabetic baseline is its line-under margin edge (CSS Inline 3, A.3), the left in a column,
 // so it reaches 70px toward the line-over side from the letter's baseline, where its glyphs reach 36px. In vertical-rl
-// the line-over side is the block start: the letter is 79px across and raised 34px, its first column 34px further
-// from the right edge, and the inline-block's left edge on its baseline, 70px from the right. In vertical-lr it is the block end: the letter, 79px across, reaches past the lines' end, and its
+// the line-over side is the block start: the letter, with 1px of padding there (without, what is over its alignment point is
+// ignored), is 80px across and raised 35px, its first column 35px further
+// from the right edge, and the inline-block's left edge on its baseline, 71px from the right. In vertical-lr it is the block end: the letter, 79px across, reaches past the lines' end, and its
 // 9px of descent 5px before the block start (InitialLetter.InEveryColumnMode), which moves the column 5px. A ruby
-// annotation in it, at the letter's 45px, is on the line-over side of its base and the box holds it: 90px across.
+// annotation in it, at the letter's 45px, is on the line-over side of its base and the box holds it: 90px across and the padding.
 TEST(InitialLetter, AtomicInlinesAndRubyInItInAColumn) {
   struct T {
     const char * wm;
     Rect s, t, line;
   } cases[] = {
-      {"vertical-rl", R(0, 0, 79, 55), R(9, 45, 70, 10), R(25, 0, 20, 200)},
+      {"vertical-rl;--p:1px", R(0, 0, 80, 55), R(9, 45, 70, 10), R(25, 0, 20, 200)},
       {"vertical-lr", R(0, 0, 79, 55), R(9, 45, 70, 10), R(5, 0, 20, 200)},
   };
   for (const T & c : cases) {
     Multi m = multi("<div id=a><span id=s>X<i id=t></i></span> X</div>",
         std::string("div{height:200px;dominant-baseline:alphabetic;writing-mode:") + c.wm +
-            "} #s{initial-letter:2} #t{display:inline-block;width:70px;height:10px}");
+            "} #s{initial-letter:2;padding-block-start:var(--p,0)} #t{display:inline-block;width:70px;height:10px}");
     EXPECT_TRUE(m.refused.empty()) << c.wm << ": " << m.refused[0];
     EXPECT_EQ(m.s, (std::vector<Rect>{c.s})) << c.wm;
     EXPECT_EQ(m.t, (std::vector<Rect>{c.t})) << c.wm;
     EXPECT_EQ(m.lines, (std::vector<Rect>{c.line})) << c.wm;
   }
   Multi m = multi("<div id=a><span id=s>X<ruby>X<rt id=t>p</rt></ruby></span> X</div>",
-      "div{height:200px;writing-mode:vertical-rl} #s{initial-letter:2} rt{font-size:10px;line-height:1}");
+      "div{height:200px;writing-mode:vertical-rl} #s{initial-letter:2;padding-right:1px} rt{font-size:10px;line-height:1}");
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   ASSERT_EQ(m.s.size(), 1u);
   ASSERT_EQ(m.t.size(), 1u);
-  EXPECT_EQ(m.t[0].x + m.t[0].w, m.s[0].x + m.s[0].w);
+  EXPECT_EQ(m.t[0].x + m.t[0].w + px(1), m.s[0].x + m.s[0].w);
   EXPECT_EQ(m.t[0].y, px(45));
   EXPECT_EQ(m.t[0].w, px(45));
-  EXPECT_EQ(m.s[0].w, px(90));
+  EXPECT_EQ(m.s[0].w, px(91));
 }
 
 // A box in the letter is set where the letter's own line puts it inside the letter's fragment: its content area, the

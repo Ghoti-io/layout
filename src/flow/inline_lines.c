@@ -171,6 +171,13 @@ const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragm
   return &ref->h->layout.lines[ref->line];
 }
 
+bool glay__inline_fragment_letter_origin(const GLAY_Fragment * fragment, double * x, double * y) {
+  const LineRef * ref = glay_fragment_box(fragment) ? (const LineRef *)glay__fragment_attachment(fragment) : NULL;
+  *x = ref ? ref->x : 0;
+  *y = ref ? ref->y : 0;
+  return ref != NULL;
+}
+
 /* How far `moved[j]` (LineRef::run_moved, LineRef::ann_moved) is, physically (x toward the right, y down), as the line's
    flow has it. */
 static void displacement(const GLAY_LogicalOffset * moved, const GMARK_CSS_Flow * flow, size_t j, double * dx, double * dy) {

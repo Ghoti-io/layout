@@ -947,6 +947,70 @@ TEST(Leader, IsTextOfItsBox) {
   EXPECT_EQ(h, 20);
 }
 
+// ---- an initial letter (CSS Inline 3, 7), where the font decides ----
+
+namespace {
+
+const GLAY_Fragment * fragment_of(const GLAY_Fragment * f, const void * node) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+    return f;
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    if (const GLAY_Fragment * k = fragment_of(glay_fragment_child(f, i), node)) {
+      return k;
+    }
+  }
+  return nullptr;
+}
+
+} // namespace
+
+// "Its content box is sized to fit both" the space between its alignment points and its glyphs' outlines (Sizing the Initial
+// Letter Box), and its margin edge is kept below the block's content edge: Lato's ascent (0.987em) is far over its
+// capitals (0.718em), and does not push the lines down nor reach the fourth. The letter's cap height is 48px and that of
+// 16px, 59.49px, at 82.85px; "H" is as tall as its capitals and "O" passes them by 0.0075em at both ends; padding is outside of
+// it. A letter of one line that is three tall is raised, by what it is taller.
+TEST(InitialLetterInLato, ItsBoxHoldsItsCapitalsAndNotItsAscent) {
+  struct Case { const char * letter, * css; double top, height, shift; size_t beside; };
+  const double cap = 0.718 * 16, base = 18, over = 0.0075 * (48 / 0.718 + 16);
+  for (const Case & c : {
+           Case{"H", "initial-letter:3", base - cap, 48 + cap, 0, 3},
+           // (What overshoots the capitals' top is ignored without padding or a border there.)
+           Case{"O", "initial-letter:3", base - cap, 48 + cap + over, 0, 3},
+           Case{"O", "initial-letter:3;padding:2px 0", base - cap - over - 2, 48 + cap + 2 * over + 4, 0, 3},
+           Case{"H", "initial-letter:3;padding:2px 0", base - cap - 2, 48 + cap + 4, 0, 3},
+           Case{"H", "initial-letter:3 1", 0, 48 + cap, 48 - (base - cap), 1}}) {
+    SCOPED_TRACE(std::string(c.letter) + " " + c.css);
+    Page p((std::string("<div id=a>") + c.letter + "x xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx</div>").c_str(),
+        std::string("body{font:16px/24px Lato} #a{width:160px} #a::first-letter{") + c.css + "}");
+    TextContext cx(p, {}, true);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    double first = -1, top = -1, height = -1;
+    size_t beside = 0;
+    const GLAY_Fragment * a = fragment_of(glay_layout_result_fragment(l.result), p.el("#a"));
+    ASSERT_NE(a, nullptr);
+    for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+      const GLAY_Fragment * f = glay_fragment_child(a, i);
+      const GLAYINLINE_Line * line = glay__inline_fragment_line(f, nullptr, nullptr);
+      ASSERT_NE(line, nullptr);
+      ASSERT_GT(line->run_count, 0u);
+      if (!i) {
+        first = glay_unit_to_px(glay_fragment_child_offset(a, i).block_offset);
+        ASSERT_EQ(glay_fragment_child_count(f), 1u); // (the letter)
+        top = first + glay_unit_to_px(glay_fragment_child_offset(f, 0).block_offset);
+        height = glay_unit_to_px(glay_fragment_size(glay_fragment_child(f, 0)).block_size);
+      }
+      beside += !i || line->runs[0].pos > 30;
+    }
+    EXPECT_NEAR(top, c.top, 0.1);
+    EXPECT_NEAR(height, c.height, 0.1);
+    EXPECT_NEAR(first, c.shift, 0.1);
+    EXPECT_EQ(beside, c.beside);
+  }
+}
+
 // ---- the block overflow ellipsis (CSS Overflow 4, `block-ellipsis`), where the font decides ----
 
 namespace {

@@ -160,6 +160,7 @@ typedef struct OverflowMark {
 typedef struct LineRef {
   Holder * h;
   size_t line;
+  double x, y; /* an initial letter's: where its paragraph's origin is from its fragment's top left, px */
   GLAYINLINE_TextOverflowEdge low, high;
   OverflowMark * low_mark, * high_mark;
   GLAYINLINE_HiddenCluster * hidden;

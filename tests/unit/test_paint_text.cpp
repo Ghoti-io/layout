@@ -759,6 +759,42 @@ TEST(PaintText, AnInitialLetterHasItsOwnLine) {
   EXPECT_FALSE(glay_text_letter(nullptr, nullptr, nullptr, nullptr));
 }
 
+// Its line's coordinates begin inside its border and padding, and its baseline is where the alignment put it: 18px under the top
+// of its content box, which is its capitals' (two lines of 10px in Ahem, a letter of 22.5px), in a row and in columns read down
+// and up. `x` and `y` are where the baseline and the pen are, from the box's top left.
+TEST(PaintText, WhereAnInitialLettersLineBegins) {
+  const std::string edges = "p::first-letter{border:2px solid;padding:3px 5px 1px 4px}";
+  struct Case { std::string css; bool column; double x, y; };
+  for (const Case & c : {Case{"", false, 0, 18}, Case{edges, false, 6, 23},
+           // (35.5px wide with 7px of edges on the right, where the block starts)
+           Case{"p{writing-mode:vertical-rl;text-orientation:sideways}" + edges, true, 35.5 - 7 - 18, 5},
+           Case{"p{writing-mode:sideways-lr}" + edges, true, 6 + 18, 5}}) {
+    SCOPED_TRACE(c.css);
+    Page p("<p id=p>Hello world</p>",
+        (std::string(kBase) + "p{margin:0;width:200px;height:200px}p::first-letter{initial-letter:2}" + c.css).c_str());
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    size_t letters = 0;
+    for (const GLAY_Fragment * f : d.all()) {
+      double x = -1, y = -1;
+      const GLAYINLINE_Line * line = nullptr;
+      const bool is = glay_text_letter(f, &line, nullptr, nullptr);
+      ASSERT_EQ(glay_text_letter_origin(f, &x, &y), is);
+      if (!is) {
+        EXPECT_EQ(x, 0);
+        EXPECT_EQ(y, 0);
+        continue;
+      }
+      letters++;
+      EXPECT_NEAR(x + (c.column ? line->baseline : line->runs[0].pos), c.x, 0.02);
+      EXPECT_NEAR(y + (c.column ? line->runs[0].pos : line->baseline), c.y, 0.02);
+    }
+    EXPECT_EQ(letters, 1u);
+  }
+  EXPECT_FALSE(glay_text_letter_origin(nullptr, nullptr, nullptr));
+}
+
 // A leader's run gives the string whose copies it draws.
 TEST(PaintText, ALeaderRunGivesItsString) {
   Page p("<div id=d>A<span id=l></span>B</div>", std::string(kBase) + "div{width:100px}#l::before{content:leader(\".\")}");

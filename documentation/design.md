@@ -3268,8 +3268,18 @@ Its box: "if the initial letter's preferred width/preferred height is
 definite, use that value (clamped as required by the min size and max size
 properties, and handling 'box-sizing' as required) for that dimension of the
 box" (Sizing the Initial Letter Box; `glay__letter_size()`); otherwise its
-automatic size, its glyphs' advance and its content area at its used size. A
-percentage is of the block container's size in that axis, automatic while the
+automatic size: its glyphs' advance, and in the block axis from its over to its
+under alignment point and as far past them as its glyphs' outlines reach ("sized
+to fit both: The specified sink ... The glyph outlines of all the glyphs it
+contains"), which is less than its content area wherever a face's ascent is
+above its capitals: a letter that sinks as many lines as it is tall does not
+move its lines down. Without padding or a border at its block start its content
+edge there is its over alignment point exactly, and what is over that point, an
+accent, an overshoot or a taller atomic inline, overflows ("ignored for the
+purpose of layout"); not in `vertical-lr`, whose block start is the letter's
+line-under side. Ahem cannot show any of this, its ascent being its cap height and
+its outlines its content area, so a letter's box and place are tested in a face
+where they differ (Lato) besides. A percentage is of the block container's size in that axis, automatic while the
 block is measured or its block size is indefinite; an intrinsic keyword is the
 automatic size (its content is one line as wide as it is); the min and max
 sizes hold the automatic size too, as they do for any box that accepts `width`
@@ -3700,7 +3710,8 @@ paragraph and layout of the line, for the bytes of a run, clipped to the line:
 the caller gives the kind, offset and thickness it read from the face, and gets
 the visible segments with the skip-ink gaps. `glay_text_overflow()` gives the
 `text-overflow` marks (each laid out as a paragraph of its own, with its position)
-and the clusters they hide; `glay_text_letter()` the glyphs of an initial letter's own fragment; `glay_text_leader()` the string of a leader run, whose
+and the clusters they hide; `glay_text_letter()` the glyphs of an initial letter's own fragment and
+`glay_text_letter_origin()` where their coordinates begin in it; `glay_text_leader()` the string of a leader run, whose
 `leader_count` copies stand `leader_pos` along the line, one string's advance apart;
 `glay_text_annotation()` each ruby and emphasis track of the line with its
 rectangle, runs and kind, the annotation's box and its container's (none for an

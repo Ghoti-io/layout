@@ -152,6 +152,18 @@ bool glay_text_leader(const GLAY_Fragment * fragment, size_t run, const GLAYINLI
   return l != NULL;
 }
 
+bool glay_text_letter_origin(const GLAY_Fragment * fragment, double * x, double * y) {
+  double at[2] = {0, 0};
+  const bool is = fragment && glay__inline_fragment_letter_origin(fragment, &at[0], &at[1]);
+  if (x) {
+    *x = at[0];
+  }
+  if (y) {
+    *y = at[1];
+  }
+  return is;
+}
+
 bool glay_text_letter(const GLAY_Fragment * fragment, const GLAYINLINE_Line ** line, const char ** text, size_t * length) {
   const GLAYINLINE_Line * l = fragment ? glay__inline_fragment_letter(fragment, text, length) : NULL;
   if (!l) {

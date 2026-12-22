@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>initial-letter-content</title>
 <meta name="spec" content="css-inline-3 #sizing-initial-letter">
-<meta name="assert" content="An initial letter's content box fits the glyph outlines of all the glyphs it contains and the margin boxes of any atomic inlines it contains: #i, 70px tall on the letter's baseline, makes #l taller than its 45px glyphs, raised above the first line, which moves down. #r's ruby annotation is in the letter.">
+<meta name="assert" content="An initial letter's content box fits the glyph outlines of all the glyphs it contains and the margin boxes of any atomic inlines it contains, but above its over alignment point only with padding or a border there: #i, 70px tall on the letter's baseline, overflows #l, 45px tall as its glyphs, and the first line stays. #r's ruby annotation is in the letter.">
 <link rel="stylesheet" href="/fonts/ahem.css">
 <style>
 html, body { margin: 0; padding: 0; }

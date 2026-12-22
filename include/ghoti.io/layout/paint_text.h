@@ -194,7 +194,7 @@ GLAY_API bool glay_text_leader(const GLAY_Fragment * fragment, size_t run, const
  * paragraph's line laid out at its size, and its text.
  *
  * It is not a line of the block's text: the line it is beside holds an object of kind ::GLAY_TEXT_RUN_INITIAL_LETTER where it
- * stands. Its glyph coordinates are its own paragraph's, from the fragment's top left.
+ * stands. Its glyph coordinates are its own paragraph's, whose origin glay_text_letter_origin() gives.
  *
  * @param fragment The inline box's fragment (a child of a line's).
  * @param line Receives the line; NULL where the fragment is not an initial letter's.
@@ -203,6 +203,18 @@ GLAY_API bool glay_text_leader(const GLAY_Fragment * fragment, size_t run, const
  * @return Whether it is an initial letter's.
  */
 GLAY_API bool glay_text_letter(const GLAY_Fragment * fragment, const GLAYINLINE_Line ** line, const char ** text, size_t * length);
+
+/**
+ * @brief Where the origin of the coordinates of glay_text_letter()'s line is: inside the letter's border and padding, and as far
+ * over its box as the line's ascent reaches above the glyphs, which the box is only as tall as (CSS Inline 3, Sizing the Initial
+ * Letter Box).
+ *
+ * @param fragment The inline box's fragment.
+ * @param x Receives the distance right from the fragment's left edge, px; 0 where it is not an initial letter's. May be NULL.
+ * @param y Receives the distance down from its top edge, px; 0 likewise. May be NULL.
+ * @return Whether it is an initial letter's.
+ */
+GLAY_API bool glay_text_letter_origin(const GLAY_Fragment * fragment, double * x, double * y);
 
 /** @brief The `text-overflow` marks and hidden clusters of a line: false, `*out` zeroed, for a line with none. */
 GLAY_API bool glay_text_overflow(const GLAY_Fragment * fragment, GLAY_TextOverflow * out);

@@ -702,4 +702,7 @@ size_t glay__inline_run_of_byte(const GLAY_Fragment * fragment, size_t byte);
     text; NULL for any other fragment. */
 const GLAYINLINE_Line * glay__inline_fragment_letter(const GLAY_Fragment * fragment, const char ** text, size_t * length);
 
+/** Where the origin of that line's coordinates is from the fragment's top left, px (glay_text_letter_origin()). */
+bool glay__inline_fragment_letter_origin(const GLAY_Fragment * fragment, double * x, double * y);
+
 #endif // GHOTI_IO_GLAY_INLINE_INTERNAL_H
