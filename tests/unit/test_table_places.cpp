@@ -54,6 +54,9 @@ TEST(TablePlaces, BesideFloats) { compare_file("tests/data/tables/beside.txt", k
 // Tables as flex items, in rows and columns, with captions, collapsed tracks and across their container's writing mode.
 TEST(TablePlaces, FlexItems) { compare_file("tests/data/tables/flex.txt", kSheet, false, 420); }
 
+// Tables as grid items, in fixed and automatic tracks, aligned, collapsed and across the grid's writing mode.
+TEST(TablePlaces, GridItems) { compare_file("tests/data/tables/grid.txt", kSheet, false, 590); }
+
 // A root element that is a table is as wide as its content and is placed in the viewport as a block is: how far `o`, at the start of the
 // initial containing block, lies from the content is what the browsers answer (Chromium alone, where a root is aligned or floats).
 TEST(TablePlaces, Root) {

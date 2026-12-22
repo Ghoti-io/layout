@@ -49,13 +49,6 @@
 #include "inline_internal.h"
 #include "table_internal.h"
 
-/* Whether the box's parent places it by the size of a table: a block container and a flex container do. */
-static bool placed(const GLAY_Box * box) {
-  const GLAY_Box * parent = glay_box_parent(box);
-  const GLAY_Mode * m = parent ? glay_box_mode(parent) : NULL;
-  return m && !(m->step == glay__block_step && ((const GLAY_BlockModeData *)m->ctx)->grid);
-}
-
 static bool below(const GLAY_FlowProps * props, const GLAY_Box * caption) {
   return glay__is_keyword(gmark_css_computed_root(glay__block_style_of(caption), props->caption_side), "bottom");
 }
@@ -91,7 +84,8 @@ static bool fits(const BlockLocal * l, const GLAY_ConstraintSpace * space) {
     const GMARK_CSS_Property_Id property = glay__axis_property(l->data->props, &l->flow, false, i);
     if (glay__box_read_size(l->box, glay__block_style_of(l->box), property, &size, NULL) == GLAY_OK &&
         ((room->kind == GLAY_SIZE_DEFINITE && glay__size_is_stretch(size.kind)) ||
-            (i == 0 && size.kind == GLAY_SV_AUTO && imposed->kind == GLAY_SIZE_DEFINITE))) {
+            (i == 0 && size.kind == GLAY_SV_AUTO && (imposed->kind == GLAY_SIZE_DEFINITE ||
+                (l->flex_item && space->flex_block == GLAY_FLEX_BLOCK_STRETCH))))) {
       return true;
     }
   }
@@ -195,14 +189,8 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
 
 /* What is not laid out yet of a table. */
 static GLAY_Result refuse(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
-  const GLAY_Allocator * a = glay_step_allocator(step);
-  BlockLocal * l = (BlockLocal *)*glay_step_local(step);
-  const GLAY_Box * box = glay_step_box(step);
-  GLAY_Result r = GLAY_OK;
-  if (!glay__box_abspos(box) && !placed(box)) {
-    r = glay__block_refusal_add(a, l, box, "layout of a table that is not a block in flow", "7.T6", error);
-  }
-  return r == GLAY_OK && data->quirks ? glay__block_refusal_add(a, l, box, "a table in quirks mode", "7.T6", error) : r;
+  return !data->quirks ? GLAY_OK
+      : glay__block_refusal_add(glay_step_allocator(step), (BlockLocal *)*glay_step_local(step), glay_step_box(step), "a table in quirks mode", "7.T6", error);
 }
 
 GLAY_Result glay__table_wrap_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {

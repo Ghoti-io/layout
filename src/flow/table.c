@@ -607,7 +607,10 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
     if ((r = glay__box_read_size(box, style, glay__axis_property(props, flow, false, i), &sv[i], error)) != GLAY_OK) {
       return r;
     }
-    if (i == 0 && sv[0].kind == GLAY_SV_AUTO && imposed->kind == GLAY_SIZE_DEFINITE) {
+    if (i == 0 && sv[0].kind == GLAY_SV_AUTO && !sv[0].calc && is_item(box) && space->flex_block == GLAY_FLEX_BLOCK_STRETCH) {
+      sv[0].kind = GLAY_SV_STRETCH;
+    }
+    else if (i == 0 && sv[0].kind == GLAY_SV_AUTO && imposed->kind == GLAY_SIZE_DEFINITE) {
       memset(&sv[0], 0, sizeof sv[0]);
       sv[0].kind = GLAY_SV_STRETCH;
       fills = true;

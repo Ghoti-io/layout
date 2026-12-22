@@ -715,7 +715,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
        stretches, in either orientation (absolute.c). */
     size.kind = GLAY_SV_STRETCH;
   }
-  if (l->flex_item && space->flex_block == GLAY_FLEX_BLOCK_STRETCH && size.kind == GLAY_SV_AUTO && !size.calc) {
+  if (l->flex_item && !data->wrapper && space->flex_block == GLAY_FLEX_BLOCK_STRETCH && size.kind == GLAY_SV_AUTO && !size.calc) {
     size.kind = GLAY_SV_STRETCH;
   }
   if (glay__size_is_stretch(size.kind) || glay__size_is_stretch(min.kind) || glay__size_is_stretch(max.kind)) {

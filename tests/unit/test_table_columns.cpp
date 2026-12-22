@@ -129,7 +129,7 @@ TEST(TableColumns, RefusesWhatIsNotBuilt) {
            {"<table style='position:fixed'><tr><td>x</table>", ""},
            {"<div style='display:flex'><table><tr><td>x</table></div>", ""},
            {"<div style='display:inline-flex'><table><tr><td>x</table></div>", ""},
-           {"<div style='display:grid'><table><tr><td>x</table></div>", "layout of a table that is not a block in flow"}}) {
+           {"<div style='display:grid'><table><tr><td>x</table></div>", ""}}) {
     Page page(body, kSheet);
     Laid laid(page);
     std::string said = laid.said;

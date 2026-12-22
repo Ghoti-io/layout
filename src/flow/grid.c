@@ -65,6 +65,9 @@ typedef struct GridItem {
   bool has_ratio;              /* a non-replaced box with a preferred aspect ratio, which `normal` does not stretch in */
   GLAY_Ratio ratio;            /* the block axis (CSS Grid 2, #grid-item-sizing) */
   bool ratio_border;
+  bool table;                  /* a table's wrapper, */
+  GLAY_TableIntrinsic grid;    /* what its measure said of its grid, */
+  GLAY_Unit captions_need;     /* the width its captions need */
   bool limits_itself;          /* a `min-height` or `max-height` is a keyword or a calc-size(), which only its own layout
                                   knows the size of */
   bool content_column;         /* it `shares` a column's baseline group by its content, not itself, */
@@ -1332,6 +1335,8 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
       it->fit = true;
     }
   }
+  it->table = glay__table_wrapper(it->box);
+  it->fit = it->fit || (it->table && !it->ortho); /* (never narrower than its cells need) */
   /* The content's size is the floor under a width the ratio gives. */
   it->fit = it->fit || (it->has_ratio && !(it->ortho && it->stretch[0]));
   for (int which = 1; which < 3; which++) {
@@ -2129,6 +2134,29 @@ static GLAY_Result width_limits(const GLAY_GridInput * in, const GridItem * it, 
   return GLAY_OK;
 }
 
+/* item_box() of a table, whose width is its own functions' (flow_internal.h). Its height is its rows' in the area, which it finds
+   itself: its captions are outside of what its sizes say. */
+static GLAY_Result table_box(const GLAY_GridInput * in, GridItem * it, GLAY_Unit area_inline, const GLAY_Size * block, ItemBox * out,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(it->box);
+  const GLAY_Size area = {GLAY_SIZE_DEFINITE, area_inline};
+  const bool stretch = it->stretch[0] && !it->auto_margin[0] && !it->auto_margin[1];
+  GLAY_Margin m[4];
+  GLAY_SizeValue height;
+  GLAY_Result r;
+  if ((r = glay__table_margins(in->props, it->box, &in->flow, area_inline, &m[0], &m[1], &m[2], &m[3], in->clamped, error)) != GLAY_OK ||
+      (r = glay__table_inline_size(in->props, it->box, &in->flow, &area, &area, block, block, 0, area_inline, area_inline, stretch, &it->grid,
+           &out->border_box, in->clamped, error)) != GLAY_OK ||
+      (r = glay__box_read_size(it->box, style, glay__axis_property(in->props, &in->flow, false, 0), &height, error)) != GLAY_OK) {
+    return r;
+  }
+  for (int k = 0; k < 4; k++) {
+    it->margin[k] = m[k].is_auto ? glay_unit_zero() : m[k].value;
+  }
+  out->auto_height = height.kind == GLAY_SV_AUTO && !height.calc;
+  return GLAY_OK;
+}
+
 static GLAY_Result item_box(GLAY_Grid * g, const GLAY_GridInput * in, GridItem * it, GLAY_Unit area_inline,
     const GLAY_Size * block, ItemBox * out, GLAY_Error * error) {
   const GLAY_FlowProps * p = in->props;
@@ -2142,6 +2170,9 @@ static GLAY_Result item_box(GLAY_Grid * g, const GLAY_GridInput * in, GridItem *
   memset(out, 0, sizeof *out);
   out->border_box = area_inline;
   memset(it->margin, 0, sizeof it->margin);
+  if (it->table && !it->ortho) {
+    return table_box(in, it, area_inline, block, out, error);
+  }
   if (glay_box_anonymous(it->box)) {
     if (!it->stretch[0]) {
       out->border_box = glay_unit_min_of(it->max_content, glay_unit_max_of(it->min_content, area_inline));
@@ -2457,6 +2488,22 @@ static GLAY_Result turned_contribution(const GLAY_GridInput * in, const GridItem
   GLAY_Unit unused;
   bool needs = false;
   GLAY_Result r;
+  if (it->table) {
+    /* (a percentage of its margins and padding is of the area's width, which is known, and was zero as it was measured) */
+    const GLAY_Size zero = {GLAY_SIZE_DEFINITE, glay_unit_zero()};
+    GLAY_Unit pb_before, margins_before, more;
+    if ((r = turned_edges(in, it, area_inline, &unused, pb, &unused, margins, error)) != GLAY_OK ||
+        (r = turned_edges(in, it, &zero, &unused, &pb_before, &unused, &margins_before, error)) != GLAY_OK ||
+        (r = glay__table_contribution(in->props, it->box, &own, &indefinite, area_inline, &indefinite, 0, &it->grid, out, in->clamped,
+             error)) != GLAY_OK) {
+      return r;
+    }
+    more = glay_unit_add(glay_unit_sub(*margins, margins_before, in->clamped),
+        it->grid.edges.collapsed ? glay_unit_zero() : glay_unit_sub(*pb, pb_before, in->clamped), in->clamped);
+    out->min_content = glay_unit_add(out->min_content, more, in->clamped);
+    out->max_content = glay_unit_add(out->max_content, more, in->clamped);
+    return GLAY_OK;
+  }
   if ((r = own_sizes(in, it, area_inline, &sizes, error)) != GLAY_OK ||
       (r = turned_edges(in, it, area_inline, &unused, pb, &unused, margins, error)) != GLAY_OK ||
       (r = glay__edged_contribution(in->props, style, &own, area_inline, &indefinite, area_inline, &indefinite, 0, &indefinite, &sizes, out,
@@ -2506,6 +2553,10 @@ static GLAY_Result own_inline_size(GLAY_Grid * g, GLAY_ModeStep * step, const GL
     }
     *out = glay_unit_max_of(glay_unit_sub(sizes.max_content, margins, in->clamped), pb);
     return GLAY_OK;
+  }
+  if (it->table) {
+    return glay__table_inline_size(in->props, it->box, &own, area_inline, area, area_inline, area_inline, 0, area->value, area->value, fill,
+        &it->grid, out, in->clamped, error);
   }
   if ((r = own_sizes(in, it, area_inline, &sizes, error)) != GLAY_OK ||
       (r = glay__fit_inline_size(in->props, NULL, style, &own, area_inline, area, area_inline, area_inline, 0, NULL, NULL,
@@ -2587,6 +2638,8 @@ static GLAY_Result own_answered(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_
   *in->clamped = *in->clamped || glay_measure_result_clamped(res);
   it->own.min_content = glay_measure_result_min_content(res);
   it->own.max_content = glay_measure_result_max_content(res);
+  it->grid = (GLAY_TableIntrinsic){it->own, glay__measure_result_table_automatic(res), glay__measure_result_table_edges(res)};
+  it->captions_need = glay__measure_result_table_captions(res);
   it->own_known = true;
   it->own_round = g->round;
   if (it->sub[1] && (g->phase == GRID_ROWS || g->phase == GRID_ROWS_AGAIN)) {
@@ -2600,6 +2653,12 @@ static GLAY_Result own_answered(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_
 /* Lay the item `g->next` out in its area. For the rows' sizing (`contribution`) the area has its width alone, and the
    item's block size is its content's; for the grid's layout its block size, where automatic, stretches to the area
    (CSS Grid 2, 6.2). */
+/* Whether the width an item is aligned with is known once it is laid out: an orthogonal one's that is its content's, and a table's,
+   which collapsed columns make narrower. */
+static bool late(const GridItem * it) {
+  return it->table || (it->ortho && !it->replaced && it->fit);
+}
+
 static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, bool contribution,
     GLAY_Error * error) {
   GridItem * it = &g->items[g->next];
@@ -2628,7 +2687,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
   }
   const bool turned = it->ortho && !box.replaced;
   /* An item whose limits only its own layout can read stretches there too. */
-  const bool stretches = !contribution && !turned && stretches_block(it, &box), itself = it->limits_itself && !it->has_ratio;
+  const bool stretches = !contribution && !turned && stretches_block(it, &box), itself = it->table || (it->limits_itself && !it->has_ratio);
   if (stretches && !itself &&
       ((r = stretched(in, it, &box, it->area_block, &block_box, error)) != GLAY_OK || g->refused)) {
     return r;
@@ -2648,8 +2707,10 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
     }
   }
   /* An orthogonal item not stretched across has the width its content gives, and is placed once it is known. */
-  const bool fitted_width = turned && it->fit;
-  if (!contribution && !fitted_width && (!it->shares || it->content_column)) {
+  const bool fitted_width = turned && (it->fit || it->table);
+  /* (a table across the grid finds its own width in the area, as one along it finds its height) */
+  const bool filled_width = turned && it->table && it->stretch[0] && !it->auto_margin[0] && !it->auto_margin[1];
+  if (!contribution && !late(it) && (!it->shares || it->content_column)) {
     const GLAY_Unit shift = align_item(g, in, it, 0, it->area_inline, box.border_box);
     it->offset_inline = glay_unit_add(glay_unit_add(it->offset_inline, shift, in->clamped), it->margin[0], in->clamped);
   }
@@ -2672,8 +2733,9 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
       g->space.fixed_inline.value = glay_unit_zero();
     }
   }
+  g->space.table_captions = it->table ? it->captions_need : glay_unit_zero();
   g->space.content_inline = turned ? !stretches_block(it, &box) : !it->stretch[0] || it->auto_margin[0] || it->auto_margin[1];
-  g->space.flex_block = (uint8_t)(stretches && itself ? GLAY_FLEX_BLOCK_STRETCH : GLAY_FLEX_BLOCK_NONE);
+  g->space.flex_block = (uint8_t)((stretches && itself) || filled_width ? GLAY_FLEX_BLOCK_STRETCH : GLAY_FLEX_BLOCK_NONE);
   if (it->content_share == 2) {
     g->space.baseline_shim.end = it->content_shim;
   }
@@ -2785,7 +2847,7 @@ static GLAY_Result ask_measure_item(GLAY_Grid * g, GLAY_ModeStep * step, const G
     if ((r = item_box(g, in, it, it->area_inline, &block, &box, error)) != GLAY_OK || g->refused) {
       return r;
     }
-    itself = stretches_block(it, &box) && it->limits_itself && !it->has_ratio;
+    itself = stretches_block(it, &box) && (it->table || (it->limits_itself && !it->has_ratio));
     if (stretches_block(it, &box) && !itself) {
       if ((r = stretched(in, it, &box, block.value, &fixed, error)) != GLAY_OK || g->refused) {
         return r;
@@ -2926,7 +2988,7 @@ static GLAY_Result contribution(const GLAY_GridInput * in, const GridItem * it, 
   }
   /* 6.6: a scroll container has no content-based minimum. */
   if (!is_auto || glay__scroll_overflow(in->props, style, &in->flow, inline_axis)) {
-    out->minimum = glay_unit_to_raw(glay_unit_add(margins, is_auto ? pb : minimum, in->clamped));
+    out->minimum = it->table ? min_content : glay_unit_to_raw(glay_unit_add(margins, is_auto ? pb : minimum, in->clamped));
     out->automatic = false;
   }
   return GLAY_OK;
@@ -2972,7 +3034,22 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
       return r;
     }
   }
-  if (!glay_box_anonymous(it->box)) {
+  if (it->table && !it->ortho) {
+    if ((r = glay__table_contribution(p, it->box, &in->flow, &indefinite, &area, &indefinite, 0, &it->grid, &c, in->clamped, error)) !=
+        GLAY_OK) {
+      return r;
+    }
+  }
+  else if (it->table) {
+    GLAY_Margin m[4];
+    if ((r = glay__table_margins(p, it->box, &in->flow, glay_unit_zero(), &m[0], &m[1], &m[2], &m[3], in->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    margins = glay_unit_add(m[0].value, m[1].value, in->clamped);
+    c.min_content = glay_unit_add(c.min_content, margins, in->clamped);
+    c.max_content = glay_unit_add(c.max_content, margins, in->clamped);
+  }
+  else if (!glay_box_anonymous(it->box)) {
     GLAY_Margin is, ie, bs, be;
     GLAY_Edges padding, border;
     bool needs = false;
@@ -3248,6 +3325,8 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
           *in->clamped = *in->clamped || glay_measure_result_clamped(res);
           sizes.min_content = glay_measure_result_min_content(res);
           sizes.max_content = glay_measure_result_max_content(res);
+          it->grid = (GLAY_TableIntrinsic){sizes, glay__measure_result_table_automatic(res), glay__measure_result_table_edges(res)};
+          it->captions_need = glay__measure_result_table_captions(res);
           asks = glay__measure_result_asks(res);
         }
         if (it->sub[0]) {
@@ -3508,7 +3587,7 @@ static GLAY_Result position_items(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     const GLAY_Unit size =
         glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).block_size;
     GLAY_Unit from, extent, shift;
-    if (it->ortho && !it->replaced && it->fit && (!it->shares || it->content_column)) {
+    if (late(it) && (!it->shares || it->content_column)) {
       const GLAY_Unit width = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).inline_size;
       item_area(g, in, i, 0, &from, &extent);
       shift = align_item(g, in, it, 0, it->area_inline, width);

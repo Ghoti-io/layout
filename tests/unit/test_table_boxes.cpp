@@ -199,7 +199,7 @@ const GLAY_Box * find(const GLAY_Box * b, const void * node) {
 // Whether a refusal is of what a table is not laid out with yet, which is no matter here.
 bool of_table(const std::string & said) {
   for (const char * f : {"visibility: collapse of a row or a column", "layout of the caption of a table",
-           "layout of an absolutely positioned table", "layout of a table that is not a block in flow"}) {
+           "layout of an absolutely positioned table"}) {
     if (said.rfind(f, 0) == 0) {
       return true;
     }
