@@ -962,7 +962,7 @@ static void frame_attributes(const GMARK_Tree_Node * n, bool frameset, GLAY_Html
    attribute or a `center` element (gmark_css_html_alignment(), asked only of an element that has one, through an
    element interface made for the call so that nothing it caches outlives a change of the tree), and a vertical
    `marquee` (Rendering, "The marquee element": `direction` is an enumerated attribute whose up and down states are
-   its two keywords). Then the caller's part. */
+   its two keywords). Then the state of an `input`, as far as its `display` goes, and the caller's part. */
 static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRendering * out, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
@@ -995,6 +995,11 @@ static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRe
   }
   if (name && strcmp(name, "marquee") == 0) {
     out->vertical_marquee = attribute_is(n, "direction", "up") || attribute_is(n, "direction", "down");
+  }
+  if (name && strcmp(name, "input") == 0) {
+    out->input = attribute_is(n, "type", "checkbox") || attribute_is(n, "type", "radio") ? GLAY_HTML_INPUT_CHECKABLE
+        : attribute_is(n, "type", "image")                                                ? GLAY_HTML_INPUT_IMAGE_BUTTON
+                                                                                          : GLAY_HTML_INPUT_OTHER;
   }
   out->frameset_border_width = -1;
   if (name && (strcmp(name, "frameset") == 0 || strcmp(name, "frame") == 0)) {

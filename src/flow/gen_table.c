@@ -108,13 +108,16 @@ GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, c
     display->kind = GLAY_DISPLAY_INLINE; /* a break whatever its display, but for `block` (element_in()) */
     return GLAY_OK;
   }
-  if (element && (glay__gen_html_named(c, n, "button") || glay__gen_html_named(c, n, "input") || glay__gen_html_named(c, n, "select") ||
-                     glay__gen_html_named(c, n, "textarea"))) {
+  const bool button = element && glay__gen_html_named(c, n, "button"), input = element && glay__gen_html_named(c, n, "input");
+  const bool checkable = input && out->html.input == GLAY_HTML_INPUT_CHECKABLE;
+  const bool native = (button || checkable) && !glay__appearance_devolves(&c->props, style);
+  if (button || (input && out->html.input == GLAY_HTML_INPUT_OTHER) || (checkable && native) ||
+      (element && (glay__gen_html_named(c, n, "select") || glay__gen_html_named(c, n, "textarea")))) {
     /* The inner display type of these "is always 'flow-root'" (HTML, "Form controls"), and a button is an inline-block if
        its outer one is inline, else `flow-root` ("Button layout"). A part has no outer display type. With its native
        appearance a button is a replaced element (CSS UI 4, 7.1), whose part is inline as above; the others with theirs
-       were answered there. */
-    const bool native = glay__gen_html_named(c, n, "button") && !glay__appearance_devolves(&c->props, style);
+       were answered there. A checkbox or radio button without its own is a table or its part all the same, as any element
+       is, in both browsers and against HTML. The rule leaves out an image button. */
     display->kind = role == GLAY_TABLE_ROLE_INLINE_TABLE || (native && role != GLAY_TABLE_ROLE_TABLE) ? GLAY_DISPLAY_INLINE_BLOCK
                                                                                                     : GLAY_DISPLAY_FLOW_ROOT;
     return GLAY_OK;

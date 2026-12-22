@@ -64,7 +64,8 @@
  *   markup, from the grammar and the units of CSS, with the document's environment. markup answers a container-relative unit only in the
  *   styles its document computes, so one in an attribute is ::GLAY_ERR_UNSUPPORTED.
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
- *   gmark_css_html_alignment(), a `marquee`'s `direction` and the attributes of frames. Whether an `img` represents text depends on whether its
+ *   gmark_css_html_alignment(), a `marquee`'s `direction`, the attributes of frames and the
+ *   `type` of an `input`. Whether an `img` represents text depends on whether its
  *   image is available, which only the caller knows: the options' `html_rendering`, when set, is called after the
  *   adapter has filled its part, and may set `represents_text` and its text.
  *

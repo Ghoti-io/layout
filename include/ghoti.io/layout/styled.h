@@ -142,6 +142,13 @@ typedef enum GLAY_HtmlAlign {
   GLAY_HTML_ALIGN_RIGHT     ///< To the right.
 } GLAY_HtmlAlign;
 
+/** What an `input` element's `type` makes it, as far as its `display` goes ("Form controls"). */
+typedef enum GLAY_HtmlInput {
+  GLAY_HTML_INPUT_OTHER = 0,    ///< Any other, and an element that is not an `input`: its inner display type is always `flow-root`.
+  GLAY_HTML_INPUT_CHECKABLE,    ///< A checkbox or a radio button. With `appearance: none` it is an ordinary element, as in browsers.
+  GLAY_HTML_INPUT_IMAGE_BUTTON  ///< An image button, which the Standard leaves out of that rule.
+} GLAY_HtmlInput;
+
 typedef struct GLAY_HtmlRendering {
   size_t size; ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
   /** "Align descendants" (Rendering, "Alignment"): the block-level descendants whose inline margins are both other than
@@ -175,6 +182,7 @@ typedef struct GLAY_HtmlRendering {
       width of its borders; -1 only where it has no such attribute, and for every other element. One that is no number is 0,
       as in browsers, and a negative one 1, as in Chromium. */
   int32_t frameset_border_width;
+  GLAY_HtmlInput input; ///< Which `display` values other than a block's and an inline-block's the element takes.
 } GLAY_HtmlRendering;
 
 /**

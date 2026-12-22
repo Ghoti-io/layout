@@ -563,6 +563,21 @@ TEST(MarkupTree, FramesHaveTheirAttributes) {
   }
 }
 
+// The states of an `input` whose `display` is not held to a block's, in any letter case.
+TEST(MarkupTree, InputsHaveTheirKind) {
+  Page p("<input id=c type=checkbox><input id=r type=Radio><input id=i type=image><input id=t type=text><input id=n>"
+         "<button id=b type=radio></button>");
+  const GLAY_StyledTree * t = p.t();
+  const std::pair<const char *, GLAY_HtmlInput> want[] = {{"#c", GLAY_HTML_INPUT_CHECKABLE}, {"#r", GLAY_HTML_INPUT_CHECKABLE},
+      {"#i", GLAY_HTML_INPUT_IMAGE_BUTTON}, {"#t", GLAY_HTML_INPUT_OTHER}, {"#n", GLAY_HTML_INPUT_OTHER}, {"#b", GLAY_HTML_INPUT_OTHER}};
+  for (const auto & [id, kind] : want) {
+    GLAY_HtmlRendering h{};
+    h.size = sizeof h;
+    EXPECT_EQ(t->html_rendering(t->user, p.el(id), &h, nullptr), GLAY_OK) << id;
+    EXPECT_EQ(h.input, kind) << id;
+  }
+}
+
 // The alpha of an image is the caller's, and without one the table has no such callback.
 TEST(MarkupTree, TheAlphaOfAnImageIsTheCallers) {
   static const uint8_t pixels[6] = {0, 255, 9, 128, 0, 9};

@@ -437,6 +437,8 @@ TEST(TableBoxes, FirstLetters) {
   });
 }
 
+static const char * const kBare = "input{appearance:none}";
+
 TEST(TableBoxes, WhatHasNoTableBox) {
   check({
       // A break is a break. A button is a block or an inline-block.
@@ -446,6 +448,16 @@ TEST(TableBoxes, WhatHasNoTableBox) {
       {"<button id=K class=u>x</button>", "JK['x']", "button{appearance:none}"},
       {"<button id=K class=r>x</button>", "BK['x']", "button{appearance:none}"},
       {"<input id=K class=d><textarea id=L class=g></textarea><select id=M class=c></select>", "BKBLBM"},
+      // A checkbox and a radio button are ordinary elements without their native appearance, whatever the display.
+      {"<div class=r id=R><input type=checkbox id=K class=d>x</div>", "t[RR[DKd['x']]]", kBare},
+      {"x<input type=RADIO id=K class=r>y", "b['x']t[RK]b['y']", kBare},
+      {"<input type=checkbox id=K class=g><input type=radio id=L class=c>", "t[GKCL]", kBare},
+      {"<input type=radio id=K class=t><input type=checkbox id=L class=u>", "TKb[UL]", kBare},
+      {"<input type=radio id=K class=d>", "JK"},
+      {"<input type=checkbox id=K class=t>", "BK"},
+      // An image button without its image, too; HTML's rule leaves it out.
+      {"<div class=r id=R><input type=image id=K class=d></div>", "t[RR[DK]]"},
+      {"<div class=r id=R><input type=text id=K class=d></div>", "t[RR[d[BK]]]", kBare},
       {"<div class=r id=R><br></div>", "t[RR[d[|]]]"},
       // Items are blockified: a table is a table there, and its part none. In a legacy box a part is wrapped.
       {"<div id=X><div class=d id=D>x</div><div class=u id=U></div></div>", "BX[BD['x']TU]", "#X{display:flex}"},

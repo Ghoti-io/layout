@@ -5822,9 +5822,12 @@ What the text leaves open or the browsers do otherwise:
 - **Form controls.** With its native appearance a `button` is a replaced element
   (CSS UI 4, 7.1), so a part is an inline-block, as in both browsers. With
   `appearance: none` a `button`, `input`, `select` or `textarea` is an inline-block for
-  `inline-table` and a block for the rest (the HTML Standard's rendering; Chromium,
-  but for a checkbox, which both browsers make a part). The automatic inline size of a
-  block-level `button` is its fit-content size ("Button layout"), as in both. A rendered legend is a block for a
+  `inline-table` and a block for the rest (the HTML Standard's rendering, Chromium).
+  A checkbox or a radio button is then a table or its part as any element is, as in both
+  browsers and against the Standard, whose inner display type for an `input` is always
+  `flow-root`. That rule leaves out an image button, which is one with any appearance
+  where it has no image. The automatic inline size of a block-level `button` is its
+  fit-content size ("Button layout"), as in both. A rendered legend is a block for a
   part and a table for the other two.
 - **MathML:** an element of its namespace that is a table or a part, `mtable` or by an
   author's `display`, never gets these boxes: it is refused before them (8.12).
