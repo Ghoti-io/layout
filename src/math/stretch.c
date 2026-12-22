@@ -399,6 +399,7 @@ GLAY_Result glay__math_construction_read(const GLAY_MathFont * font, uint32_t gl
   out->max_glyphs = max_glyphs < INT32_MAX ? max_glyphs : INT32_MAX;
   r = glay__math_glyph_read(font, glyph, &found, &out->base, clamped, error);
   if (r == GLAY_OK && found) {
+    out->has_base = true;
     out->preferred_inline_size = out->base.advance;
     if (font->has_variants) {
       if (gfnt_face_math_variant_count(font->face, glyph, axis == GLAY_MATH_AXIS_BLOCK, &variants, NULL) == GFNT_OK && variants) {
@@ -446,7 +447,7 @@ static void assemble(const GLAY_MathConstruction * c, int64_t target, GLAY_MathS
   const int64_t extenders = (int64_t)c->extender_count, others = (int64_t)c->part_count - extenders;
   const int64_t least = raw(c->min_overlap);
   const int64_t s_ext = c->extender_size, s_non = c->other_size;
-  int64_t growth, repeat = 0, most, glyphs, size, overlap = 0;
+  int64_t growth, repeat = 0, most, glyphs, size, overlap = 0, deeper = 0;
   /* r_min: "the maximum between 0 and the ceiling of ((T - S_NonExt + o_min (N_NonExt - 1)) / S_Ext,NonOverlapping)". */
   growth = s_ext - least * extenders;
   if (target - s_non + least * (others - 1) > 0) {
@@ -463,21 +464,26 @@ static void assemble(const GLAY_MathConstruction * c, int64_t target, GLAY_MathS
   glyphs = others + repeat * extenders;
   size = s_non + repeat * s_ext;
   if (glyphs > 1) {
-    /* o_max: the overlap "splitting evenly the extra size", but no more than the connectors allow. Rounded down, so that
-       the size is not less than the target; not less than o_min, which it can only be when `most` cut the repetitions. */
+    /* o_max: the overlap "splitting evenly the extra size", but no more than the connectors allow. What the split leaves of
+       it, less than 1/64 px each, goes to the first glyphs, so that the size is the target. Not less than o_min, which it can
+       only be when `most` cut the repetitions. */
     overlap = glay_unit_div_(size - target, glyphs - 1, GLAY_ROUND_DOWN);
-    if (overlap > raw(c->max_overlap)) {
+    deeper = size - target - overlap * (glyphs - 1);
+    if (overlap >= raw(c->max_overlap)) {
       overlap = raw(c->max_overlap);
+      deeper = 0;
     }
     if (overlap < least) {
       overlap = least;
+      deeper = 0;
     }
-    size -= overlap * (glyphs - 1);
+    size -= overlap * (glyphs - 1) + deeper;
   }
   out->parts = c->parts;
   out->part_count = c->part_count;
   out->repeat = (uint32_t)repeat;
   out->overlap = glay_unit_from_raw(overlap, clamped);
+  out->deeper = (uint32_t)deeper;
   out->covers = size >= target;
   out->italic_correction = c->assembly_italic_correction;
   if (c->axis == GLAY_MATH_AXIS_BLOCK) {
@@ -498,6 +504,16 @@ static void one_glyph(const GLAY_MathGlyph * g, bool covers, GLAY_MathStretched 
   out->descent = g->descent;
   out->italic_correction = g->italic_correction;
   out->covers = covers;
+}
+
+bool glay__math_unstretched(const GLAY_MathConstruction * c, GLAY_Unit target, GLAY_MathStretched * out) {
+  memset(out, 0, sizeof *out);
+  if (!c->has_base) {
+    return false;
+  }
+  out->axis = c->axis;
+  one_glyph(&c->base, (c->axis == GLAY_MATH_AXIS_BLOCK ? raw(c->base.ascent) + raw(c->base.descent) : raw(c->base.advance)) >= raw(target), out);
+  return true;
 }
 
 GLAY_Result glay__math_stretch(const GLAY_MathConstruction * c, GLAY_Unit target, GLAY_MathStretched * out, bool * clamped,
@@ -556,6 +572,7 @@ size_t glay__math_glyph_count(const GLAY_MathStretched * s) {
 void glay__math_walk_init(GLAY_MathWalk * walk, const GLAY_MathStretched * s) {
   memset(walk, 0, sizeof *walk);
   walk->s = s;
+  walk->deeper = s->deeper;
 }
 
 bool glay__math_walk_next(GLAY_MathWalk * walk, GLAY_MathPiece * out, bool * clamped) {
@@ -590,5 +607,9 @@ bool glay__math_walk_next(GLAY_MathWalk * walk, GLAY_MathPiece * out, bool * cla
     out->y = glay_unit_zero();
   }
   walk->at += raw(p->full_advance) - raw(s->overlap);
+  if (walk->deeper) {
+    walk->deeper--;
+    walk->at--;
+  }
   return true;
 }

@@ -173,6 +173,7 @@ bool glay_math_glyphs(const GLAY_Fragment * fragment, size_t index, GLAY_MathGly
   }
   out->item = it;
   out->count = glay__math_glyph_count((const GLAY_MathStretched *)it->glyphs);
+  out->deeper = ((const GLAY_MathStretched *)it->glyphs)->deeper;
   /* Line-over is the top of horizontal text, the right of vertical text and of `sideways-rl`, and the left of
      `sideways-lr`; line-left is the left, the top and the bottom (CSS Writing Modes 4, 6.3 and 6.4). */
   if (horizontal) {
@@ -202,12 +203,14 @@ bool glay_math_glyphs_next(GLAY_MathGlyphs * glyphs, GLAY_MathPlacedGlyph * out)
   glay__math_walk_init(&walk, (const GLAY_MathStretched *)glyphs->item->glyphs);
   walk.part = glyphs->part;
   walk.done = glyphs->done;
+  walk.deeper = glyphs->deeper;
   walk.at = glyphs->at;
   if (!glay__math_walk_next(&walk, &piece, &clamped)) {
     return false;
   }
   glyphs->part = walk.part;
   glyphs->done = walk.done;
+  glyphs->deeper = walk.deeper;
   glyphs->at = walk.at;
   out->glyph = piece.glyph;
   switch (glyphs->quarter_turns) {

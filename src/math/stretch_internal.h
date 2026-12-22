@@ -85,7 +85,8 @@ typedef struct GLAY_MathConstruction {
   GLAY_MathAxis axis;
   bool exists;         ///< False: "exit with failure", there is nothing to stretch the glyph with.
   bool unicode;        ///< Its assembly is made of characters, the font having no `MathVariants` table.
-  GLAY_MathGlyph base; ///< The glyph itself, also when `exists` is false (zeroed if the face cannot read it).
+  bool has_base;       ///< The face can read the glyph itself.
+  GLAY_MathGlyph base; ///< That glyph, also when `exists` is false (zeroed if the face cannot read it).
   /** "The preferred inline size of a glyph stretched along the block axis"; the glyph's own advance on the inline axis. */
   GLAY_Unit preferred_inline_size;
 
@@ -124,6 +125,7 @@ typedef struct GLAY_MathStretched {
   size_t part_count;           ///< 0: not an assembly.
   uint32_t repeat;             ///< How many times each extender is drawn; may be 0.
   GLAY_Unit overlap;           ///< How far each glyph of an assembly reaches into the one before it.
+  uint32_t deeper;             ///< So many glyphs, from the second on, reach 1/64 px further: what an even split leaves over.
 } GLAY_MathStretched;
 
 /** Where one glyph of a stretched glyph is drawn: its origin, from the left end of the whole's baseline, `y` downwards. */
@@ -138,6 +140,7 @@ typedef struct GLAY_MathWalk {
   const GLAY_MathStretched * s;
   size_t part;
   uint32_t done; ///< Repetitions of `part` given.
+  uint32_t deeper; ///< GLAY_MathStretched::deeper, less those given.
   int64_t at;    ///< The start of the next glyph along the axis, in 1/64 px.
 } GLAY_MathWalk;
 
@@ -165,6 +168,10 @@ void glay__math_construction_free(GLAY_MathConstruction * construction);
  */
 GLAY_Result glay__math_stretch(const GLAY_MathConstruction * construction, GLAY_Unit target, GLAY_MathStretched * out,
     bool * clamped, GLAY_Error * error);
+
+/** The glyph as it is, for what draws it also where the construction does not exist (a radical sign). False: the face cannot
+    read it, and `*out` is zeroed. */
+bool glay__math_unstretched(const GLAY_MathConstruction * construction, GLAY_Unit target, GLAY_MathStretched * out);
 
 /** How many glyphs a stretched glyph is drawn with: 1, or at most the construction's `max_glyphs`. */
 size_t glay__math_glyph_count(const GLAY_MathStretched * s);

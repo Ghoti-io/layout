@@ -170,12 +170,13 @@ TEST(MathStretch, AnAssemblyRepeatsItsExtendersAndSharesOutTheOverlap) {
   // Bottoms at 0, 1273 - 250 = 1023, then 1252 - 250 = 1002 more each; the top ends at 4029 + 1273 = 5302.
   EXPECT_EQ(placed(s),
       (std::vector<Placed>{{4862, 0, 0}, {4861, 0, -1024}, {4861, 0, -2026}, {4861, 0, -3028}, {4860, 0, -4029}}));
-  // T = 4500: r = ceil(2054 / 1152) = 2; 5050 - 4500 = 550 over 3 joins is 183.33, cut to 1/64 px: 11733 of them. The size is
-  // 5050 * 64 - 3 * 11733 = 288001 of them, one more than T.
+  // T = 4500: r = ceil(2054 / 1152) = 2; 5050 - 4500 = 550 over 3 joins is 183.33, cut to 1/64 px: 11733 of them, and the one
+  // over is the first join's. The size is T.
   s = r.to(4500);
   EXPECT_EQ(s.repeat, 2u);
   EXPECT_EQ(raw(s.overlap), 11733);
-  EXPECT_EQ(raw(s.ascent), 288001);
+  EXPECT_EQ(s.deeper, 1u);
+  EXPECT_EQ(raw(s.ascent), px(4500));
   EXPECT_TRUE(s.covers);
 }
 
@@ -658,6 +659,27 @@ TEST(MathStretch, ReadingIsLinearInWhatTheFontListsAndStretchingIsNot) {
       static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count()));
 }
 
+// The glyph as it is, whether or not it can be stretched, for what is drawn in any case.
+TEST(MathStretch, AGlyphCanBeTakenAsItIs) {
+  Font f;
+  f.add(400, -100, 800, '(');
+  const Face none(f.file());
+  Read r(none.face, '(', GLAY_MATH_AXIS_BLOCK);
+  GLAY_MathStretched s;
+  EXPECT_FALSE(r.c.exists);
+  ASSERT_TRUE(glay__math_unstretched(&r.c, U(900), &s));
+  EXPECT_EQ(raw(s.ascent), px(800));
+  EXPECT_EQ(raw(s.descent), px(100));
+  EXPECT_EQ(raw(s.width), px(400));
+  EXPECT_TRUE(s.covers);
+  EXPECT_EQ(placed(s).size(), 1u);
+  ASSERT_TRUE(glay__math_unstretched(&r.c, U(901), &s));
+  EXPECT_FALSE(s.covers);
+  r.c.has_base = false;
+  EXPECT_FALSE(glay__math_unstretched(&r.c, U(1), &s));
+  EXPECT_EQ(raw(s.width), 0);
+}
+
 TEST(MathStretch, AnyAssemblyKeepsTheTextsPromises) {
   std::mt19937 random(8);
   const auto below = [&](uint32_t n) { return static_cast<int>(random() % n); };
@@ -717,6 +739,10 @@ TEST(MathStretch, AnyAssemblyKeepsTheTextsPromises) {
         end = w.at + raw(s.overlap);
       }
       EXPECT_EQ(end, raw(s.ascent));
+      EXPECT_EQ(w.deeper, 0u);
+      if (s.covers && raw(s.overlap) < raw(r.c.max_overlap) && raw(s.overlap) > raw(r.c.min_overlap)) {
+        EXPECT_EQ(raw(s.ascent), target) << "an even split of the extra size leaves none";
+      }
     }
   }
   // The rounds reached every case above.

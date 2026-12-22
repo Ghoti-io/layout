@@ -103,6 +103,7 @@ typedef struct GLAY_MathGlyphs {
   double left, over;     ///< The walk's own: the line-left end of the baseline.
   size_t part;           ///< The walk's own.
   uint32_t done;         ///< The walk's own.
+  uint32_t deeper;       ///< The walk's own.
   int64_t at;            ///< The walk's own.
 } GLAY_MathGlyphs;
 
