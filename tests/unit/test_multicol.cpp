@@ -501,6 +501,13 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;height:20px", "X<br>X<br><i style='position:absolute'>X</i>X", "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:2;height:20px", "X<br>X<br>X<i style='position:absolute'>X</i>", "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:2;height:20px", "<span style='position:relative'>X <i style='position:absolute'>X</i>X X X X</span>", "a positioned box in a fragmentainer (7.B4b)"},
+      // And one in a box that no break divides belongs to a containing block that a break may divide.
+      {"columns:2;height:20px", "<fieldset style='position:relative;margin:0;border:0;padding:0'><legend><i style='position:absolute;height:70%'>X</i>X<br>X<br>X</legend></fieldset>",
+          "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:20px", "<div style='position:relative'><div style='overflow:hidden'><i style='position:absolute;height:70%'>X</i></div>X<br>X<br>X</div>",
+          "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:20px", "<div style='position:relative'><b style='display:inline-block'><i style='position:absolute;height:70%'>X</i>X</b><br>X<br>X</div>",
+          "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",
           "what a box clips after its end in a fragmentainer (7.B4b)"},
       {"columns:5;height:100px", "<div style='overflow:clip'><div style='height:300px'><div style='height:300px'></div><div style='height:200px'></div></div></div>",

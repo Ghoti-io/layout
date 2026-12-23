@@ -1388,6 +1388,12 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (!l->oof.count) {
     return GLAY_OK;
   }
+  /* One that comes from a child that no break divides was in no fragmentainer there, and is in this one here. */
+  for (size_t i = 0; l->brk.on && i < l->oof.count; i++) {
+    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if (glay__block_styled(data, glay_step_box(step)) && !data->embedded) {
     glay__oof_contains(data->props, glay_step_box(step), false, &s->absolute, &s->fixed);
   }
