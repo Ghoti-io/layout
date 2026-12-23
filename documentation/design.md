@@ -1516,6 +1516,8 @@ leader, as it does not scale an atomic inline.
 tree order: an element that generates a box, then its `::marker`, `::before`,
 children and `::after`. An element that generates no box, `display: none` or
 `contents`, changes no counter (§4.4.3), nor does a `contents` pseudo-element.
+What a `contents` element holds counts as the children of the box around it:
+a counter made there is in scope for what follows that element.
 Each element instantiates (`counter-reset`), increments (`counter-increment`,
 and a list item's implicit `list-item 1`, or `-1` on a reversed counter,
 unless its `counter-increment` names `list-item`, §4.5) and sets

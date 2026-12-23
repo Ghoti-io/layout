@@ -899,6 +899,32 @@ TEST(Counters, OneElementsProperties) {
   }
 }
 
+// What an element with no box holds is as if in the box around it: a counter made there is in scope for what follows (both
+// pinned browsers, csswg-drafts #674). The element's own counter properties do nothing.
+TEST(Counters, InAnElementWithNoBox) {
+  const struct {
+    const char * body;
+    std::vector<std::string> counts;
+  } cases[] = {
+      {"<b><p id=p0></p></b><b><p id=p1></p></b><p id=p2></p>", {"1", "2", "3"}},
+      {"<b><b><p id=p0></p></b><p id=p1></p></b><p id=p2></p>", {"1", "2", "3"}},
+      {"<div><b><p id=p0></p></b></div><p id=p1></p>", {"1", "1"}},
+      {"<b><div><p id=p0></p></div></b><p id=p1></p>", {"1", "1"}},
+      {"<b style='counter-reset:c 5'><p id=p0></p></b><p id=p1></p>", {"1", "2"}},
+      {"<b><i style='counter-reset:c 5'></i></b><p id=p0></p><div><p id=p1></p></div>", {"6", "7"}},
+      {"<b><p id=p0></p></b><div><p id=p1></p></div><p id=p2></p>", {"1", "2", "3"}},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div>") + k.body + "</div>",
+        "b{display:contents;counter-increment:c 9} i{display:block} p{counter-increment:c} p::before{display:block;content:counter(c)}");
+    Context cx(p, false);
+    layout(cx, viewport());
+    for (size_t i = 0; i < k.counts.size(); i++) {
+      EXPECT_EQ(TX(p, ("#p" + std::to_string(i)).c_str(), GLAY_PSEUDO_BEFORE), k.counts[i]) << k.body << " " << i;
+    }
+  }
+}
+
 // counter() with no counter in scope instantiates one, at the pseudo-element (Lists 3, 4.6): its scope is what follows
 // it inside the element.
 TEST(Counters, ACounterFunctionInstantiates) {

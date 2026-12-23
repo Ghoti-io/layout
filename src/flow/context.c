@@ -3700,7 +3700,9 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   if (f->style_contain && f->kind != FRAME_CONTENTS && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = glay__counters_element(c->counters, &c->props, f->kind == FRAME_CONTENTS ? NULL : f->style, f->list_item,
+  /* What is in an element with no box is in the box around that element, and the counters it makes are for what follows in
+     that box: the Working Group had counters go by the box tree (csswg-drafts #674), as both pinned browsers do here. */
+  if (f->kind != FRAME_CONTENTS && (r = glay__counters_element(c->counters, &c->props, f->style, f->list_item,
            error)) != GLAY_OK) {
     return r;
   }
@@ -4643,10 +4645,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           goto fail;
         }
       }
-      if (f->kind != FRAME_CONTENTS && f->box) {
-        glay__box_set_point(f->box, true, glay__counters_now(c->counters));
+      if (f->kind != FRAME_CONTENTS) {
+        if (f->box) {
+          glay__box_set_point(f->box, true, glay__counters_now(c->counters));
+        }
+        glay__counters_close(c->counters);
       }
-      glay__counters_close(c->counters);
       if (f->group_after && fi && (r = glay__gen_scroll_group_left(c, f, error)) != GLAY_OK) {
         goto fail;
       }
