@@ -179,7 +179,7 @@ typedef struct GridLines {
   GridLineRow * rows;
   uint32_t row, rounds; /* the row whose cells are being laid out first; and how often all were laid out again */
   bool reads;           /* a cell read the grid */
-  bool once;            /* they were told the same twice, so that none settles: from the start again, and then no more than once */
+  bool once;            /* they were told the same twice, so that none settles: told nothing, and then once where that puts them */
   GLAY_LogicalRect * kept; /* where each was in one of those times, glay__round_kept() */
   const GLAY_FlowProps * props;
   GLAY_WrapContext * wrap; /* what the cells wrap around, from the table's border box: the space's; NULL for nothing */
@@ -929,6 +929,9 @@ static GLAY_Result lines_tell(GridLocal * l, GLAY_ConstraintSpace * space, GLAY_
     g->rows[g->row + 1].at = glay_unit_add(w->at, w->is < 0 ? w->step : w->is > 0 ? glay_unit_max_of(w->step, own) : own, &l->clamped);
   }
   space->line_grid = glay__line_grid_at(&g->grid, g->rows[y].at);
+  if (g->once && !g->rounds) {
+    return GLAY_OK; /* where it is "without a wrapping context" comes first */
+  }
   if (wraps(l) && l->pass != CELL_LAID_OUT) {
     space->wrap = glay_layout_result_key(l->held[l->cell])->wrap; /* (which holds it until that is let go of, with its next layout) */
   }
@@ -991,7 +994,7 @@ static bool lines_same(const GridLocal * l) {
   return l->lines.kept;
 }
 
-/* Start again, with the rows' places as they were found; `once`: as if none was, for one more time. */
+/* Start again, with the rows' places as they were found; `once`: with nothing round the cells, to find where they are then, for one more time. */
 static GLAY_Result lines_again(GLAY_ModeStep * step, const GLAY_BlockModeData * data, GridLocal ** local, bool once, GLAY_Error * error) {
   GridLocal * l = *local, * next;
   const GLAY_Allocator * a = l->allocator;

@@ -587,7 +587,7 @@ TEST(WrapFlow, ABoxThatNoPlaceSettlesWrapsAsWhereItWas) {
   }
   // A row's place depends on its own height where the rows share the table's: at 30 of 60 with one line, 20 with two, 15 with three.
   EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:30px;width:50px;height:10px'></b><b class=x style='left:0;top:28px;width:60px;height:2px'></b>"
-                "<b class=x style='left:0;top:15px;width:40px;height:2px'></b><table style='border-spacing:0;width:100px;height:60px'><tr><td style='padding:0;height:10px'>"
+                "<b class=x style='left:0;top:15px;width:40px;height:2px'></b><table style='border-spacing:0;width:100px;height:60px'><tr><td style='padding:0'><p style='height:10px'></p>"
                 "<tr><td style='padding:0;vertical-align:top'>" + Boxes(10) + "</table></div>").at, two);
   // Each box begins anew: the second takes six rounds, beside what leaves room for one in a line.
   const Laid after = Lay("<div class=s style='height:40px'>" + x + "<b class=x style='left:200px;top:-100px;width:90px;height:140px'></b>"
