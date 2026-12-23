@@ -90,6 +90,7 @@ typedef struct RowRecord {
 typedef struct FlowAt {
   uint32_t flow, row, begun;
   int32_t at, of;
+  int32_t more; /* how much higher than in the picture the row is, for a gap before it that went */
 } FlowAt;
 
 /* The token's data, after a BlockBreakData: `flows` FlowAt, then for each child of the token the number of its item. */
@@ -171,7 +172,8 @@ struct GLAY_FlexBreak {
   size_t best_placed, best_open, best_rows;
   GLAY_Unit best_end;
   /* The row that is being placed: */
-  GLAY_Unit top, high;          /* where it begins, and its height in the picture */
+  GLAY_Unit top, high;          /* where it begins, and its height in the picture, with */
+  GLAY_Unit more;               /* what it has besides of a gap (gap_left()) */
   RowItem * here;
   size_t here_count, here_cap, here_at;
   GLAY_BreakPoint * back;       /* where the item that is asked is to end, a reference; NULL: where it does */

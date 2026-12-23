@@ -7388,11 +7388,13 @@ its two sizing functions reads the content, or it is a flexible track in a conta
 height is not given. In any other row the item overflows, as in Chromium.
 
 *Items over several rows* go on beside the rows, from the first that they are in to the last, and
-make none longer. In each fragment such an item is as high as the part of its rows that is there,
-so a gap that a break took is not in it either, as in Firefox. One that no break may divide and
-that has no room moves the row it begins in. Its `break-before` is at its first row and its
-`break-after` at its last. A break before a row that an item with `break-inside: avoid` goes on
-over is an avoided one.
+make none longer. In each fragment such an item is as high as the part of its rows that is there.
+A gap that a break takes goes even where an item is over it, and the next row is then longer by
+the part of the gap that was past the end of the fragmentainer, as in Chromium and as the working
+group resolved (csswg-drafts 13362); Firefox has the item shorter. The other items of that row
+keep their places in it. An item that no break may divide and that has no room moves the row it
+begins in. Its `break-before` is at its first row and its `break-after` at its last. A break before
+a row that an item with `break-inside: avoid` goes on over is an avoided one.
 
 *Subgrids of rows.* A row that a subgrid shares has one break, whichever of the two has the item
 that breaks or makes it longer, as in Firefox; Chromium breaks a subgrid on its own, so its rows

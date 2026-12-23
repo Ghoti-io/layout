@@ -167,8 +167,7 @@ TEST(GridBreak, RowsGapsGrowthAndAlignment) {
   }
 }
 
-// As Chromium, but for the end of an item over several rows (2, 5, 6, 7): it fills its rows in each fragment, as it does its area, and a gap
-// that a break took is in neither; and but for subgrids (20, 21): a row they share with the grid has one break, though one that is forced
+// As Chromium, but for the end of an item over several rows (2, 5, 6): it fills its rows in each fragment, as it does its area; and but for subgrids (20, 21): a row they share with the grid has one break, though one that is forced
 // in a subgrid (22) is its own in both browsers. The subgrid still fills the rows it is over, so what follows the grid comes after those, as in
 // Firefox on pages; Chromium has the subgrid grow and the rest begin after it.
 TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
@@ -193,7 +192,7 @@ TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
           "f 0:50+50 1:0+40 | a 0:50+40 | b 1:0+40 | s 0:50+50 1:0+40 | p 0:50+30 | q 1:0+45 | e 1:40+10"},
       {"g2 7: over rows with a gap at the break",
           "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
-          "f 0:50+50 1:0+40 | a 0:50+40 | b 1:0+40 | s 0:50+50 1:0+40 | e 1:40+10"},
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | s 0:50+50 1:0+50 | e 1:50+10"},
       {"g2 8: over rows, at the end",
           "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;align-self:end'><div id=p style='height:10px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 1:0+80 | a 1:0+40 | b 1:40+40 | s 1:70+10 | p 1:70+10 | e 1:80+10"},
@@ -235,7 +234,7 @@ TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
           "f 0:50+50 1:0+60 | s 0:50+50 1:0+60 | a 0:50+40 | b 1:0+30 | c 1:30+30 | x 0:50+40 | e 1:60+10"},
       {"g2 21: subgrid, gap 20, rows pushed",
           "<div style='height:50px;'></div><div id=f style='display:grid;row-gap:20px'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=c><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
-          "f 0:50+50 1:0+100 2:0+30 | s 0:50+50 1:0+100 2:0+30 | a 0:50+40 | b 1:0+80 | c 2:0+30 | e 2:30+10"},
+          "f 0:50+50 1:0+100 2:0+40 | s 0:50+50 1:0+100 2:0+40 | a 0:50+40 | b 1:0+90 | c 2:0+40 | e 2:40+10"},
       {"g2 22: forced break in a subgrid",
           "<div style='height:10px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='break-before:column'><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:10+60 1:0+0 | s 0:10+60 1:0+0 | a 0:10+20 | b 1:0+20 | c 1:20+20 | x 0:30+20 | e 0:70+10"},
@@ -340,6 +339,64 @@ TEST(GridBreak, ItemsThatOverflowAndPointsInRows) {
   }
 }
 
+// Where an item is over a gap that a break takes, the next row is longer by what the gap had past the break. As Chromium, but for the end of
+// the item, which is that of its rows (4, 6, 16), and the rows of a subgrid, which are its parent's (9).
+TEST(GridBreak, AGapThatAnItemIsOver) {
+  const Case rows[] = {
+      {"g5 1: rows of 40px given",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'></div><div id=b style='grid-area:2/1;'></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | s 0:50+50 1:0+50 | e 1:50+10"},
+      {"g5 2: one that ends before the gap",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;align-self:start'><div style='height:10px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | s 0:50+10 | e 1:50+10"},
+      {"g5 3: one that begins after it",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:2/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 | a 0:50+40 | b 1:0+40 | c 1:60+40 | s 1:0+100 | e 2:0+10"},
+      {"g5 4: over three rows",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 3;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+40 | a 0:50+40 | b 1:0+50 | c 2:0+40 | s 0:50+50 1:0+100 2:0+40 | e 2:40+10"},
+      {"g5 5: space-between in 160",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;height:160px;align-content:space-between'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+10 | a 0:50+40 | b 1:0+100 2:0+10 | s 0:50+50 1:0+100 2:0+10 | e 2:10+10"},
+      {"g5 6: a forced break",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:20px;" M "'></div></div><div id=b style='grid-area:2/1;break-before:column'><div style='height:20px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | a 0:10+20 | b 1:0+20 | s 0:10+90 1:0+20 | e 1:20+10"},
+      {"g5 7: a gap past the end",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:30px'><div id=a style='grid-area:1/1;'><div style='height:45px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:45px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+70 | a 0:50+45 | b 1:0+70 | s 0:50+50 1:0+70 | e 1:70+10"},
+      {"g5 8: a gap across the end",
+          "<div style='height:45px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:45+55 1:0+45 | a 0:45+40 | b 1:0+45 | s 0:45+55 1:0+45 | e 1:45+10"},
+      {"g5 9: a subgrid, one beside it",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=s style='grid-area:1/1/span 2;display:grid;grid-template-rows:subgrid'><div id=a><div style='height:40px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=x style='grid-area:2/2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | s 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | x 1:0+50 | e 1:50+10"},
+      {"g5 10: two boxes of 40 in it",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'><div id=p style='height:40px;" M "'></div><div id=q style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | s 0:50+50 1:0+50 | p 0:50+40 | q 1:0+40 | e 1:50+10"},
+      {"g5 11: centered after the gap",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;align-self:center'><div style='height:20px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:10+20 | s 0:50+50 1:0+50 | e 1:50+10"},
+      {"g5 12: no item is over it",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 | a 0:50+40 | b 1:0+40 | c 1:60+40 | e 2:0+10"},
+      {"g5 13: height 100",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px;height:100px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:0+50 | s 0:50+50 1:0+50 | e 1:50+10"},
+      {"g5 14: two gaps at two breaks",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:80px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:80px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:80px;" M "'></div></div><div id=s style='grid-area:1/2/span 3;'></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+100 3:0+80 | a 1:0+80 | b 2:0+80 | c 3:0+80 | s 1:0+100 2:0+100 3:0+80 | e 3:80+10"},
+      {"g5 15: row 2 breaks",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+30 | a 0:50+40 | b 1:0+100 2:0+30 | s 0:50+50 1:0+100 2:0+30 | e 2:30+10"},
+      {"g5 16: over rows that a break makes longer",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div id=p style='height:30px;" M "'></div><div id=q style='height:70px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+100 2:0+40 | a 0:10+90 1:0+70 | p 0:10+30 | q 1:0+70 | b 2:0+40 | s 0:10+90 1:0+100 2:0+40 | e 2:40+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // A flex item that is a grid, as pages center things.
 // The answers are Chromium's, but for two. An item pushed longer makes its row longer, and the next row begins after it, as in Firefox:
 // Chromium has the two overlap. And its rows are aligned once, before they are broken, where Chromium stretches them again after a
@@ -394,8 +451,7 @@ TEST(GridBreak, AsAFlexItem) {
   }
 }
 
-// As Chromium, but for 10, where it makes a row higher by a part of the gap that went and Firefox does not, and
-// for 20, a break forced in a subgrid: see above.
+// As Chromium, but for 20, a break forced in a subgrid: see above.
 TEST(GridBreak, OnPages) {
   const Case rows[] = {
       {"p1 1: rows 160 160 160",
@@ -427,7 +483,7 @@ TEST(GridBreak, OnPages) {
           "f 0:200+200 1:0+360 | a 0:200+200 1:0+80 | b 1:80+280 | s 0:200+200 1:0+360 | e 1:360+10"},
       {"p1 10: empty over rows, gap 80",
           "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:80px'><div id=a style='grid-area:1/1;'><div style='height:160px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:160px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
-          "f 0:200+200 1:0+160 | a 0:200+160 | b 1:0+160 | s 0:200+200 1:0+160 | e 1:160+10"},
+          "f 0:200+200 1:0+200 | a 0:200+160 | b 1:0+200 | s 0:200+200 1:0+200 | e 1:200+10"},
       {"p1 11: monolith 280 over rows 160 160",
           "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:160px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:160px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'><div style='height:280px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 1:0+320 | a 1:0+160 | b 1:160+160 | s 1:0+320 | e 1:320+10"},
