@@ -2185,6 +2185,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   bool counted = l->clamp.active && !l->clamp_found && l->child_space.line_clamp.active;
   bool place;
   const bool grid = glay__table_wrap_grid(l);
+  GLAY_ExclusionSpace * around;
   GLAY_Result r = glay__rhythm_place(l, res, error);
   if (r != GLAY_OK || l->rhythm.again) {
     return r;
@@ -2204,7 +2205,10 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
     l->child_inline_offset = glay_unit_add(glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), ms,
         &l->clamped);
   }
+  /* Where it goes elsewhere for what is asked after that, its floats and letters were nowhere. */
+  around = glay_exclusions_ref(l->floats.space);
   if ((r = glay__block_child_settles(l, res, &place, error)) != GLAY_OK || !place) {
+    glay_exclusions_unref(around);
     return r;
   }
   if ((l->child_orthogonal || glay__block_child_narrower(l, f)) && l->floats.beside.found && l->floats.beside.narrow) {
@@ -2217,13 +2221,17 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   }
   {
     const GLAY_LogicalOffset there = {l->child_inline_offset, l->floats.ask.at};
-    if ((r = glay__block_wrap_child_there(l, res, there, &place, error)) != GLAY_OK || !place) {
-      return r;
-    }
+    r = glay__block_wrap_child_there(l, res, there, &place, error);
   }
-  if ((r = glay__line_grid_box(l, res, &place, error)) != GLAY_OK || !place) {
+  if (r == GLAY_OK && place) {
+    r = glay__line_grid_box(l, res, &place, error);
+  }
+  if (r != GLAY_OK || !place) {
+    glay_exclusions_unref(l->floats.space);
+    l->floats.space = around;
     return r;
   }
+  glay_exclusions_unref(around);
   glay__line_grid_placed(l, res);
   if (l->brk.on && !suppressed && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
     return r;

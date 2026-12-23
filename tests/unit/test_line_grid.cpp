@@ -1100,6 +1100,13 @@ TEST(LineGrid, ALetterOfSeveralLines) {
       (B{{0, 5, 57.5, 57.5}, {0, 95, 57.5, 57.5}, {57.5, 95, 20, 20}})) << "1px down, where without the trim it would be 27";
 }
 
+// A box that is moved to the grid takes its floats with it: they are not where it was too.
+TEST(LineGrid, AMovedBoxHasItsFloatsOnce) {
+  const std::string body = "<div id=a class=s><b></b><span id=t>X</span></div>", sheet = "b{float:left;width:50px;height:20px} #a{width:100px;";
+  EXPECT_EQ(boxes_of(sheet + "box-snap:center}", body, {"#a", "b", "#t"}), (L{5, 5, 5}));
+  EXPECT_EQ(height_of(sheet + "box-snap:center}", body, "#a"), 20);
+}
+
 // Text of another writing mode than what is round it is on a grid of its own: 20px lines, and a letter as off any grid. That of the page is
 // the principal one, the body's: its lines are on the root's grid whatever the root's own `writing-mode` says.
 TEST(LineGrid, ALetterInAnotherWritingMode) {
