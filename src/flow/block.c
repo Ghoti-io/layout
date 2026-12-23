@@ -2770,7 +2770,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         (r = glay__block_break_forced(step, l, error)) != GLAY_OK) {
       return r;
     }
-    if (l->floats.stopped || l->brk.push) {
+    if (l->floats.stopped || l->brk.push || l->brk.again) {
       goto stopped;
     }
     if (l->finishing) {
@@ -2838,7 +2838,7 @@ stopped:
     if (l->floats.stopped || l->brk.push) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->brk.again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
@@ -2846,10 +2846,17 @@ stopped:
       out = NULL;
       l->group_again = true;
     }
-    if (r == GLAY_OK && (again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->counting || l->narrowing)) {
+    const bool parted = l->brk.again && !l->floats.stopped && !l->brk.push;
+    if (r == GLAY_OK && (again || parted || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
-         alignment does, with its space. */
+         alignment does, with its space; or the last line before a break, which is trimmed once the break is known. */
+      BlockParted cut;
+      memset(&cut, 0, sizeof cut);
+      if (parted) {
+        cut = l->brk.parted;
+        l->brk.parted.point = NULL; /* (it is the next pass's) */
+      }
       bool inline_bar = l->inline_bar, block_bar = l->block_bar;
       const bool bars_known = l->bars_known;
       bool group_found = l->group_found || l->group_again;
@@ -2876,9 +2883,11 @@ stopped:
         BlockExclusions lost = excl;
         glay__block_excl_free(a, &lost);
         *local = NULL;
+        glay_break_point_unref(cut.point);
         return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory laying a block box out again", NULL);
       }
       l->allocator = a;
+      l->brk.parted = cut;
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
       l->bars_known = bars_known;

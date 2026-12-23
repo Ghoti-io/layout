@@ -89,7 +89,10 @@ typedef enum GLAY_BreakPlace {
   GLAY_BREAK_BEFORE_CHILD = 0, ///< Before the box's child box `index`, counted from the first one in flow of the fragment being laid out.
   GLAY_BREAK_AFTER_LINES,      ///< After its line box `index` (from 1), counted from the box's start over all its fragments.
   GLAY_BREAK_BEFORE_ROW,       ///< Before its flex line, grid row or table row `index`.
-  GLAY_BREAK_INSIDE_CHILD      ///< Inside its child box `index`, counted the same, at the point `inner`.
+  GLAY_BREAK_INSIDE_CHILD,     ///< Inside its child box `index`, counted the same, at the point `inner`.
+  /** Right after the box itself, whose parent breaks there: its last line is the last one before the break. Told to what the box
+      ends with as well; no layout answers it. */
+  GLAY_BREAK_AFTER_BOX
 } GLAY_BreakPlace;
 
 /**

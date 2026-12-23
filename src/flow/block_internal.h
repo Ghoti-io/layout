@@ -207,6 +207,14 @@ typedef struct LinesBreakData {
   GLAY_LinesData lines;
 } LinesBreakData;
 
+/** The last line before a break between two children is trimmed (`text-box-trim`), which is known once the break is: the box is laid
+    out again with this, the point after the child before the break, and breaks there as it did, for want of as much room. */
+typedef struct BlockParted {
+  GLAY_BreakPoint * point;
+  bool has_shortage;
+  GLAY_Unit shortage;
+} BlockParted;
+
 /** What a block box knows of the fragmentainer it is in (fragment_break.c; design.md section 16). */
 typedef struct BlockBreak {
   bool on;                      /* it is in one: nothing else here is read where it is not */
@@ -255,6 +263,8 @@ typedef struct BlockBreak {
   bool has_shortage;
   GLAY_Unit shortage, tallest;  /* the outputs of those names */
   GLAY_Unit starts[2];          /* its block-start border and padding, also where it goes on and has none */
+  bool again;                   /* laid out again, as `parted` says */
+  BlockParted parted;
   bool scouts;                  /* this pass, in no fragmentainer, is to find which of its `auto` scrollbars show */
   bool ends_later;              /* its end edges are in a later fragment, and none here */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */

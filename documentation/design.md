@@ -6964,8 +6964,14 @@ follows, and that line gets none. `widows` counts only lines before the clamp po
 **Trimmed lines.** `text-box-trim` trims the first line of the box and the last, and by
 `box-decoration-break: clone` also the lines on both sides of a break in its lines (CSS
 Inline 3, 6.1), as both browsers do. A line that fits only when it is trimmed stays.
-Where the break is between two blocks, the first line after it is trimmed so, and the last
-line before it is not: Chromium's way, where the text has both.
+Where the break is between two blocks, the first line after it and the last line before it
+are trimmed so too. For the last line that is against both browsers, by the text and by the
+Working Group's resolution that `box-decoration-break` decides at breaks. That a break
+follows a block is known only once what comes after it is found to have no room, so the box
+that breaks is laid out once more, told where: `stop_at` gives the block before the break
+`GLAY_BREAK_AFTER_BOX`, and it hands that on to what it ends with. The break stays where it
+was, also where the trimmed line leaves room for more; and a last line that would fit only
+trimmed goes on after a break in its own block.
 
 **A shape inside.** `shape-inside` is of the whole box, as large as it is where nothing breaks
 it, and each fragment has the part of it that begins where the ones before it end.

@@ -1039,7 +1039,8 @@ TEST(FragmentBreak, AClampPointIsOneForAllFragments) {
 
 // `text-box-trim` at breaks: "whether trimming is applied per fragment or only to the start/end edges of its first/last fragments is
 // determined by box-decoration-break" (css-inline-3, 6.1). Both browsers' values, but where the break is between two blocks: the first
-// line after it is the first of the box's fragment by `clone`, as Chromium has it, and not by `slice`, as Firefox has it.
+// line after it is the first of the box's fragment by `clone`, as Chromium has it, and not by `slice`, as Firefox has it; and the last
+// before it is the last by `clone`, where neither trims it. Lines of 30px, 5px off at a trimmed side.
 TEST(FragmentBreak, TrimmedLinesAtABreak) {
   const Probe rows[] = {
       {"sliced",
@@ -1065,7 +1066,19 @@ TEST(FragmentBreak, TrimmedLinesAtABreak) {
           "s 0:0+30 | p 0:30+70 1:0+58 | a 0:30+20 | b 0:68+20 | c 1:0+20 | d 1:38+20"},
       {"between blocks, cloned",
           "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone;\"><div id=s><span id=a>aa</span><br>aa<br>aa</div><div id=e><span id=b>aa</span><br>aa<br>aa</div></div>",
-          "p 0:0+100 1:0+80 | s 0:0+85 | a 0:0+20 | e 1:0+80 | b 1:0+20"},
+          "p 0:0+100 1:0+80 | s 0:0+80 | a 0:0+20 | e 1:0+80 | b 1:0+20"},
+      {"what the trimmed line leaves room for is still after the break",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s>aa<br>aa<br><span id=a>aa</span></div><div id=e class=m style=\"height:18px\"></div></div>",
+          "p 0:0+100 1:0+18 | s 0:0+80 | a 0:60+20 | e 1:0+18"},
+      {"before a forced break",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s>aa</div><div id=e style=\"break-before:column\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+20 | e 1:0+50"},
+      {"in the last of the blocks before it",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s><div id=a>aa</div><div id=b>aa</div></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+50 | a 0:0+25 | b 0:25+25 | e 1:0+50"},
+      {"not behind an edge",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s style=\"border-bottom:5px solid\">aa<br>aa<br>aa</div><div id=e>aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+90 | e 1:0+50"},
       {"between blocks, sliced",
           "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;\"><div id=s><span id=a>aa</span><br>aa<br>aa</div><div id=e><span id=b>aa</span><br>aa<br>aa</div></div>",
           "p 0:0+100 1:0+85 | s 0:0+85 | a 0:0+20 | e 1:0+85 | b 1:5+20"},
@@ -1467,6 +1480,9 @@ TEST(FragmentBreak, WhatBalancingIsTold) {
       {R"(<div style="border-bottom:7px solid"><div class=m style="height:97px"></div></div>)", 97, 4, GLAY_BREAK_APPEAL_LAST_RESORT},
       {R"(<div class=m style="height:20px"></div><div style="border-bottom:7px solid"><div class=m style="height:77px"></div></div>)", 20, 4,
           GLAY_BREAK_APPEAL_PERFECT},
+      /* (the last line is trimmed for the break, which was taken where it was not: 85px and 18px in 100px) */
+      {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone"><div>aa<br>aa<br>aa</div><div
+          class=m style="height:18px"></div></div>)", 25, 3, GLAY_BREAK_APPEAL_PERFECT},
       {R"(<div style="line-height:30px;text-box:trim-start text"><div>aa</div><div class=m style="height:90px"></div></div>)", 25, 15,
           GLAY_BREAK_APPEAL_PERFECT},
       {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-end text;box-decoration-break:clone">aa<br>aa<br>aa<br>aa</div>)", 25, 15,
@@ -1945,6 +1961,7 @@ TEST(FragmentBreak, FailedAllocationsInEveryKindOfBox) {
       R"(<div id=a style="line-height:40px;orphans:1;widows:1;continue:collapse;max-lines:3">XX XX XX XX XX XX XX</div>)",
       R"(<div id=a style="line-height:40px;orphans:1;widows:1;text-fit:grow">XX<br>XXX<br>XX</div>)",
       R"x(<div id=a style="line-height:40px;orphans:1;widows:1;height:180px;shape-inside:inset(10px)">XX XX XX</div>)x",
+      R"(<div id=a style="line-height:30px;text-box:trim-both text;box-decoration-break:clone"><div id=b>XX</div><div id=c style="break-before:column">XX</div></div>)",
   };
   for (const char * body : rows) {
     Flow f(body);

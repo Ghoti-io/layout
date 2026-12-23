@@ -43,7 +43,7 @@ struct GLAY_BreakPoint {
 GLAY_Result glay_break_point_create(const GLAY_Allocator * allocator, const GLAY_Box * box, GLAY_BreakPlace place,
     size_t index, GLAY_BreakAppeal appeal, GLAY_BreakPoint * inner, GLAY_BreakPoint ** out, GLAY_Error * error) {
   GLAY_BreakPoint * p;
-  if (!box || !out || (int)place < (int)GLAY_BREAK_BEFORE_CHILD || (int)place > (int)GLAY_BREAK_INSIDE_CHILD ||
+  if (!box || !out || (int)place < (int)GLAY_BREAK_BEFORE_CHILD || (int)place > (int)GLAY_BREAK_AFTER_BOX ||
       (int)appeal < (int)GLAY_BREAK_APPEAL_LAST_RESORT || (int)appeal > (int)GLAY_BREAK_APPEAL_PERFECT) {
     glay__error_set(error, GLAY_ERR_INVALID, "A break point needs a box, somewhere to go, and a place and an appeal within their enumerations", NULL);
     return GLAY_ERR_INVALID;

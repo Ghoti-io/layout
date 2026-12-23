@@ -227,6 +227,8 @@ const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const
  * child. Asked of the child, for every paragraph asks it, and no box knows its last child.
  */
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether the last line before a break between two children of `box` is trimmed there, by `box` or by one round it. */
+bool glay__inline_trims_before_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether a style's `text-decoration-line` is not `none`: its box decorates the text it propagates to. */
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
@@ -555,6 +557,7 @@ typedef struct GLAY_LineBreaks {
   GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
   GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
   bool first;                   ///< The box begins where the fragmentainer does, after a break.
+  bool last;                    ///< And a break is where it ends, if it ends here.
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.

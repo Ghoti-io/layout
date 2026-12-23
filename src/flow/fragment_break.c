@@ -439,6 +439,7 @@ void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l) {
   glay_break_token_unref(b->token);
   glay_break_point_unref(b->inner);
   glay_break_point_unref(b->best);
+  glay_break_point_unref(b->parted.point);
 }
 
 /* ---- the best break (CSS Fragmentation 3, 4.4) ----
@@ -696,6 +697,12 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   if (space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_INSIDE_CHILD && glay_break_point_index(space->stop_at) == b->index) {
     cs->stop_at = glay_break_point_inner(space->stop_at);
   }
+  else if (b->parted.point && glay_break_point_box(b->parted.point) == l->child) {
+    cs->stop_at = b->parted.point;
+  }
+  else if (space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_BOX && glay__inline_last_line_child(l->data->inl, l->child)) {
+    cs->stop_at = space->stop_at;
+  }
   if (t && breaks(l, l->child)) {
     glay_step_resume(step, l->child, cs, t);
   }
@@ -726,6 +733,12 @@ static GLAY_Result stop_before(BlockLocal * l, const GLAY_MarginStrut * strut, G
   }
   l->placed = l->brk.stopped = l->brk.exact = true;
   memset(&l->strut, 0, sizeof l->strut); /* the margins before a break are truncated */
+  if (!l->brk.parted.point && l->brk.placed && l->brk.before && glay__inline_trims_before_break(l->data->inl, l->box)) {
+    l->brk.parted.has_shortage = l->brk.has_shortage;
+    l->brk.parted.shortage = l->brk.shortage;
+    l->brk.again = true;
+    return glay_break_point_create(l->allocator, l->brk.before, GLAY_BREAK_AFTER_BOX, 0, GLAY_BREAK_APPEAL_PERFECT, NULL, &l->brk.parted.point, error);
+  }
   return GLAY_OK;
 }
 
@@ -834,6 +847,7 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   GLAY_MarginStrut strut = l->strut;
   const GLAY_BreakPoint * at = space->stop_at;
   const bool told = at && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == b->index;
+  const bool parted = !told && b->parted.point && glay_break_point_box(b->parted.point) == b->before;
   absorb_room(l, res, kind == BREAKS, glay_unit_add(l->floats.ask.at, high, &l->clamped));
   if (glay_layout_result_outputs(res)->collapsed_through && cuts(l)) {
     l->child_margin_end = glay_unit_zero(); /* it collapses with the one before it, which adjoins the break */
@@ -841,12 +855,12 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   if (!b->from && !b->placed && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_FRAGMENTAINER_START)) {
     b->reads_start = true; /* the child is told what this box is */
   }
-  if (!told && (kind == BREAKS ? !(t && glay_break_token_before(t)) : glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0)) {
+  if (!told && !parted && (kind == BREAKS ? !(t && glay_break_token_before(t)) : glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0)) {
     child_breaks(space, l, res, kind == BREAKS, high);
     return GLAY_OK;
   }
   b->exact = true;
-  if (!told && l->leading && !l->floats.settled && glay_layout_result_outputs(res)->collapsed_through) {
+  if (!told && !parted && l->leading && !l->floats.settled && glay_layout_result_outputs(res)->collapsed_through) {
     child_breaks(space, l, res, kind == BREAKS, high);
     return GLAY_OK; /* it starts where the box does, and margins still to come say where that is */
   }
@@ -858,6 +872,13 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
     if (r != GLAY_OK) {
       return r;
     }
+  }
+  if (parted) {
+    /* The break is where it was, though the line before it is trimmed now. */
+    b->has_shortage = b->parted.has_shortage;
+    b->shortage = b->parted.shortage;
+    break_taken(space, l, b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT, false, NULL);
+    goto stop;
   }
   if (kind != BREAKS) {
     short_of(b, glay_unit_sub(glay_unit_max_of(top, end), b->end, &l->clamped));
@@ -981,6 +1002,7 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   if (b->from && glay_break_token_finished(b->from)) {
     return false;
   }
+  io->last = space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_BOX;
   io->kind = space->fragmentainer.kind;
   io->room = glay_unit_sub(b->end, top, &l->clamped);
   io->full = b->within.block_size;

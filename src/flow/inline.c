@@ -2690,8 +2690,8 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, bool clampe
 
 /* Whether a line of `x` next to a break, at its start or its `end`, is trimmed there: "whether trimming is applied per fragment ... is
    determined by box-decoration-break" (CSS Inline 3, 6.1), of the box that asks for it. Every box round the line goes on over
-   the break, with no edge there unless it is cloned. `begins`: `x` itself does not, but begins after it. */
-static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool end, bool begins) {
+   the break, with no edge there unless it is cloned. `whole`: `x` itself does not, but begins after it, or ends before it. */
+static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool end, bool whole) {
   for (const GLAY_Box * a = x; a; a = glay_box_parent(a)) {
     if (!glay_box_anonymous(a)) {
       const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(a);
@@ -2699,18 +2699,22 @@ static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool 
       bool at[2];
       glay__inline_read_trim(env, s, &at[0], &at[1]);
       if (at[end]) {
-        return cloned && !begins; /* (where it begins, trims_of() knows) */
+        return cloned && !whole; /* (of its own first and last line trims_of() knows) */
       }
-      if ((cloned || begins) && !block_edge_zero(env, s, !end)) {
+      if ((cloned || whole) && !block_edge_zero(env, s, !end)) {
         return false;
       }
     }
     if (!glay_box_parent(a) || !same_context_block(env, a)) {
       return false;
     }
-    begins = begins && first_trim_child(env, glay_box_parent(a)) == a;
+    whole = whole && (end ? glay__inline_last_line_child(env, a) : first_trim_child(env, glay_box_parent(a)) == a);
   }
   return false;
+}
+
+bool glay__inline_trims_before_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return trims_at_break(env, box, true, false);
 }
 
 Holder * glay__inline_holder_new(const GLAY_Allocator * a) {
@@ -4638,6 +4642,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     tr.start = breaks->first;
   }
   parted = breaks && trims_at_break(env, box, true, false);
+  if (breaks && !tr.end && breaks->last) {
+    tr.end = trims_at_break(env, box, true, true);
+  }
   memset(&count, 0, sizeof count);
   if (clamp && clamp->active) {
     em.clamping = true;
