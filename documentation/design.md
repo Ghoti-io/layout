@@ -1528,8 +1528,9 @@ pseudo-element. A `reversed()` counter with no starting value takes one
 computed from the increments and the first set in its scope (§4.4.2), which
 may come after the text that reads it, so the values are resolved when the walk
 ends: each counter keeps its operations, a reading records how many had
-happened, and the operations are replayed from the starting value, each step
-clamped to the range of a 32-bit integer (§4). Names are case-sensitive.
+happened, and the operations are replayed from the starting value, in the range
+of a 32-bit integer: a reset or set outside it is clamped to it (§4), and an
+increment that would leave it is ignored (csswg-drafts #9029). Names are case-sensitive.
 
 **Counter styles** (CSS Counter Styles 3) are markup's: each value is written
 by markup's counter style engine, which applies the style's range, negative

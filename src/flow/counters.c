@@ -277,6 +277,13 @@ static int64_t clamp32(int64_t v) {
   return v > INT32_MAX ? INT32_MAX : v < INT32_MIN ? INT32_MIN : v;
 }
 
+/* A counter of value `v` after `o`: set to a value in the range, or incremented, unless that would take it out of the range:
+   such an increment is ignored, as the Working Group resolved (csswg-drafts #9029) and both pinned browsers have it. */
+static int64_t counted(int64_t v, const Op * o) {
+  const int64_t to = v + o->amount;
+  return o->set ? clamp32(o->amount) : to == clamp32(to) ? to : v;
+}
+
 /* An `<integer>` of a computed counter property. */
 static GLAY_Result integer(const GMARK_CSS_Value * v, int64_t * out, GLAY_Error * error) {
   double d;
@@ -1313,7 +1320,7 @@ static bool value_now(const GLAY_Counters * c, const Snap * sn, int64_t * out) {
   }
   for (size_t i = 0; i < c->op_count && k < sn->k; i++) {
     if (c->ops[i].inst == sn->inst) {
-      v = c->ops[i].set ? clamp32(c->ops[i].amount) : clamp32(v + c->ops[i].amount);
+      v = counted(v, &c->ops[i]);
       k++;
     }
   }
@@ -1436,7 +1443,7 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
     out[0] = v;
     for (size_t k = 0; k < in->ops; k++) {
       const Op * o = &c->ops[order[offset[i] + k]];
-      v = o->set ? clamp32(o->amount) : clamp32(v + o->amount);
+      v = counted(v, o);
       out[k + 1] = v;
     }
   }

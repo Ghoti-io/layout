@@ -882,6 +882,10 @@ TEST(Counters, OneElementsProperties) {
       {"#a::before{counter-increment:c 4}", "4"},
       {"#a{counter-reset:reversed(c) 5}", "5"},
       {"#a{counter-reset:c 2147483647;counter-increment:c}", "2147483647"},
+      // An increment past the range is ignored, not clamped (csswg-drafts #9029).
+      {"#a{counter-reset:c 2147483640;counter-increment:c 10}", "2147483640"},
+      {"#a{counter-reset:c -2147483640;counter-increment:c -10}", "-2147483640"},
+      {"#a{counter-reset:c 5;counter-increment:c 2147483647 c -9}", "-4"},
       {"#a{counter-reset:c -2147483648;counter-increment:c -1}", "-2147483648"},
       {"#a{counter-reset:list-item 4}", "4"},      // not a list item: no implicit increment
       {"#a{counter-reset:C 4}", "0"},              // names are case-sensitive
