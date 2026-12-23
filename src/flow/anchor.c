@@ -565,22 +565,15 @@ bool glay__anchored(const GLAY_FlowProps * props, const GLAY_Box * box) {
                       glay__anchor_defaulted(props, style));
 }
 
+static bool placed_by_anchor(const void * props, const GLAY_Box * box) {
+  return glay__box_abspos(box) && glay__anchored((const GLAY_FlowProps *)props, box);
+}
+
 bool glay__anchors_used(const GLAY_FlowProps * props, const GLAY_Box * box) {
   GLAY_AnchoredMemo * m = glay__box_anchored_memo(box);
-  if (m->any || m->epoch == glay__box_epoch(box)) { /* (once there is one, that is a reason to look and no more) */
-    return m->any;
-  }
-  m->epoch = glay__box_epoch(box);
-  for (const GLAY_Box * x = glay_box_tree_root(glay__box_tree(box)); x && !m->any;) {
-    m->any = glay__box_abspos(x) && glay__anchored(props, x);
-    if (glay_box_first_child(x)) {
-      x = glay_box_first_child(x);
-      continue;
-    }
-    while (x && !glay_box_next_sibling(x)) {
-      x = glay_box_parent(x);
-    }
-    x = x ? glay_box_next_sibling(x) : NULL;
+  if (!m->any && m->epoch != glay__box_epoch(box)) { /* (once there is one, that is a reason to look and no more) */
+    m->epoch = glay__box_epoch(box);
+    m->any = glay__box_any(box, placed_by_anchor, props);
   }
   return m->any;
 }

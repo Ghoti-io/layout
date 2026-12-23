@@ -165,6 +165,10 @@ typedef struct GLAY_AnchoredMemo {
 } GLAY_AnchoredMemo;
 
 GLAY_AnchoredMemo * glay__box_anchored_memo(const GLAY_Box * box);
+
+/** Whether `is` holds for some box of `box`'s tree, those that are among the children of no box (glay__box_tree_append_detached()) and what is
+    in them too. */
+bool glay__box_any(const GLAY_Box * box, bool (*is)(const void * user, const GLAY_Box * box), const void * user);
 /* A box out of the normal flow (CSS 2 §9.3): an absolutely or fixed positioned one (CSS Positioned Layout 3), with what
    its outer display was before it was blockified, which says where it would have been in flow (CSS 2 §10.6.4), or a
    float (§9.5), a block-level child of the block container or the inline box it is met in. */

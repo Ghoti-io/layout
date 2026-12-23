@@ -315,6 +315,17 @@ GLAY_AnchoredMemo * glay__box_anchored_memo(const GLAY_Box * box) {
   return &box->tree->anchored;
 }
 
+bool glay__box_any(const GLAY_Box * box, bool (*is)(const void * user, const GLAY_Box * box), const void * user) {
+  for (const Chunk * c = box->tree->chunks; c; c = c->next) {
+    for (size_t i = 0; i < c->used; i++) {
+      if (is(user, &c->boxes[i])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 uint64_t glay__box_epoch(const GLAY_Box * box) {
   return box->tree->mutations + 1;
 }

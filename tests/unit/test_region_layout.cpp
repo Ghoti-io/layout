@@ -306,6 +306,13 @@ TEST(RegionLayout, PositionedBoxes) {
       {"<div class=x><div style='position:relative'>" + words(3) + "<div id=b style='position:absolute;left:0;bottom:0;width:10px;height:10px'></div></div></div>" +
               region("r", "width:40px;height:20px") + region("s", "width:40px;height:40px"),
           {"b"}, "b: 0,50 10x10"},
+      // By an anchor in the region before.
+      {"<div class=x><div style='position:relative'>aa <b style='anchor-name:--b'>aa</b> aa<div id=b style='position:absolute;left:0;top:anchor(--b bottom);width:10px;height:10px'></div></div></div>" +
+              region("r", "width:40px;height:20px") + region("s", "width:40px;height:20px") + region("t", "width:40px"),
+          {"b"}, "b: 0,40 10x10"},
+      {"<div class=x><div style='position:relative'>aa <b style='anchor-name:--b'>aa</b> aa<div id=b style='position:absolute;left:0;top:anchor(--b top);width:10px;height:10px'></div></div></div>" +
+              region("r", "width:40px;height:20px") + region("s", "width:40px;height:20px") + region("t", "width:40px"),
+          {"b"}, "b: 0,20 10x10"},
       // Divided itself.
       {"<div class=x><div style='position:relative'>" + words(3) + "<div id=b style='position:absolute;left:0;top:5px;width:10px;height:30px'></div></div></div>" +
               region("r", "width:40px;height:20px") + region("s", "width:40px;height:40px"),
