@@ -393,8 +393,9 @@ TEST(Frameset, WhatIsRefused) {
 
 // CSS Ruby 1, 2.2 inlinifies what a ruby box holds, so a frameset in one, which only the DOM can put there, is on the line:
 // as large as the viewport, its bottom margin edge on the baseline (it has none of its own), and its frames laid out in it.
+// The annotation's text is not its base's: one that is would be hidden, and its base text that wraps after the frameset.
 TEST(Frameset, AFramesetInARubyIsOnTheLine) {
-  Framed f(document("<body><div id=d>X<ruby id=r>X<rt>X</rt></ruby></div></body>", "body{margin:0}#d{width:50px;font:10px/10px Ahem}"
+  Framed f(document("<body><div id=d>X<ruby id=r>X<rt>p</rt></ruby></div></body>", "body{margin:0}#d{width:50px;font:10px/10px Ahem}"
                     "frameset{margin:0 0 3px 7px}"), false);
   GMARK_Tree_Node * s = nullptr, * frame = nullptr;
   ASSERT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frameset", &s), GMARK_TREE_OK);

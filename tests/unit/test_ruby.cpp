@@ -2318,6 +2318,36 @@ TEST(Ruby, ARubyNestedInALaterMergedNestedAnnotation) {
   EXPECT_EQ(l.rects[p.el("#m")], std::vector<Rect>{R(110, 0, 10, 10)});
 }
 
+// CSS Ruby 1, "Hiding Annotations": a base and an annotation that hold a picture each have no text that is the same. White space
+// around them is none; where atomic inlines hold text, that is what is compared.
+TEST(Ruby, AnAtomicInlineOverAnotherIsNotHidden) {
+  const std::string sheet = std::string(kBase) + ".m,.a{display:inline-block;vertical-align:top;width:20px;height:20px} .a{width:10px;height:10px}";
+  for (const char * k : {"", " "}) {
+    Page p("<div id=a><ruby>" + std::string(k) + "<span class=m id=m></span>" + k + "<rt id=t>" + k + "<span class=a id=k></span>" + k + "</rt></ruby></div>", sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    ASSERT_EQ(l.rects.count(p.el("#k")), 1u) << "[" << k << "]";
+    EXPECT_EQ(l.at(p.el("#k")).w, 640) << "[" << k << "]";
+    EXPECT_LT(l.at(p.el("#k")).y, l.at(p.el("#m")).y) << "[" << k << "]";
+  }
+  for (const char * text : {"X", "p"}) {
+    Page p("<div id=a><ruby><span class=m>X</span><rt id=t><span class=a>" + std::string(text) + "</span></rt></ruby></div>", sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.rects.count(p.el("#t")) != 0, std::string(text) != "X") << text;
+  }
+  for (const char * text : {"X", "p"}) { // beside a picture that has none
+    Page p("<div id=a><ruby><span class=m></span>X<rt id=t>" + std::string(text) + "</rt></ruby></div>", sheet);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.rects.count(p.el("#t")) != 0, std::string(text) != "X") << text;
+  }
+}
+
 // CSS Ruby 1, "Hiding Annotations": an annotation is hidden where it "has the exact same text content as its base". The text of
 // an annotation nested in either is content of it, whether it is seen or not; what has no box is not.
 TEST(Ruby, TheTextOfANestedAnnotationIsContentOfWhatItIsIn) {

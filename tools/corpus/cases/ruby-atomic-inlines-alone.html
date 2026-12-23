@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-atomic-inlines-alone</title>
+<meta name="spec" content="css-ruby-1 2.4">
+<meta name="assert" content="An annotation that holds an inline-block and nothing else, over a base that holds nothing else either, is not hidden as one whose text is its base's: neither has text. It stands over the base and the line has room for it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+.m, .a { display: inline-block; width: 40px; }
+.m { height: 16px; }
+.a { height: 8px; }
+</style>
+<div id="a">Y<ruby id="r1"><span class="m" id="m1"></span><rt><span class="a" id="a1"></span></rt></ruby><span id="y1">Y</span></div>
+<div id="z">X</div>

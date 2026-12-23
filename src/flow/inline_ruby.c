@@ -1185,8 +1185,10 @@ static GLAY_Result set_columns(Holder * h, const RubyAnn * a, const size_t * at,
 
 /* The text of the sibling boxes `first` to `last` and what is in them, in tree order, a nested ruby's annotations included,
    added to `text` (NULL: only counted) at `*length`: not what `display: none` leaves out, which has no box, nor an
-   out-of-flow box's. `*nested` is set where some of it is a nested annotation's. */
-static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char * text, size_t * length, bool * nested) {
+   out-of-flow box's. `*nested` is set where some of it is a nested annotation's, or an atomic inline is there, and `*some`
+   where some of it is not white space. */
+static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const GLAY_Box * last, char * text, size_t * length, bool * nested,
+    bool * some) {
   const GLAY_Box * b = first, * in = NULL; /* the outermost nested annotation or annotation container `b` is in */
   while (b) {
     const GMARK_CSS_Computed_Style * s = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
@@ -1206,7 +1208,11 @@ static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const 
         }
         *length += n;
         *nested = *nested || in;
+        for (size_t i = 0; i < n && !*some; i++) {
+          *some = t[i] != ' ' && t[i] != '\t' && t[i] != '\n' && t[i] != '\r' && t[i] != '\f';
+        }
       }
+      *nested = *nested || glay__inline_atomic(env, b);
       next = glay_box_first_child(b);
     }
     while (!next) {
@@ -1225,26 +1231,30 @@ static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const 
 }
 
 /* Whether annotation `a` has "the exact same text content as its base" (CSS Ruby 1, "Hiding Annotations") where either
-   holds the text of a nested ruby's annotation (`*nested`), which layout-inline, given the bases' text alone, does not
-   see. The section does not say whether that text is content of what it is nested in; it is, as in the DOM. */
+   holds the text of a nested ruby's annotation or an atomic inline (`*nested`), which layout-inline, given the bases' text
+   alone, does not see: every atomic inline is U+FFFC there. The section does not say whether a nested ruby's text is content of
+   what it is nested in; it is, as in the DOM. Nor does it speak of a base and an annotation without any text, two pictures.
+   The browsers part there (Firefox takes no text for the same text, Chromium hides nothing); it is shown: the rule is for an
+   annotation that repeats its base's text, and there is none to repeat. */
 static GLAY_Result ruby_same_text(const GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, const GLAY_RubyAnnotation * a, bool * nested,
     bool * same, GLAY_Error * error) {
   char * text[2] = {NULL, NULL};
   size_t length[2] = {0, 0};
   GLAY_Result r = GLAY_OK;
+  bool some = false;
   *nested = *same = false;
   for (int pass = 0; pass < 2; pass++) {
     length[0] = length[1] = 0;
     for (size_t j = a->base_first; !a->empty && j <= a->base_last && j < plan->base_count; j++) {
       const GLAY_RubyBase * base = &plan->bases[j];
       if (base->first) {
-        ruby_text(env, base->first, base->kind == GLAY_RUBY_BASE_BOX || !base->last ? base->first : base->last, text[0], &length[0], nested);
+        ruby_text(env, base->first, base->kind == GLAY_RUBY_BASE_BOX || !base->last ? base->first : base->last, text[0], &length[0], nested, &some);
       }
     }
     if (a->first) {
-      ruby_text(env, a->first, a->last ? a->last : a->first, text[1], &length[1], nested);
+      ruby_text(env, a->first, a->last ? a->last : a->first, text[1], &length[1], nested, &some);
     }
-    if (pass || !*nested || length[0] != length[1]) {
+    if (pass || !*nested || !some || length[0] != length[1]) {
       break;
     }
     for (int i = 0; i < 2; i++) {
@@ -1254,7 +1264,7 @@ static GLAY_Result ruby_same_text(const GLAY_InlineEnv * env, const GLAY_RubyPla
       }
     }
   }
-  *same = *nested && text[0] && text[1] && memcmp(text[0], text[1], length[0]) == 0;
+  *same = *nested && some && text[0] && text[1] && memcmp(text[0], text[1], length[0]) == 0;
 done:
   env->a->free_fn(env->a->ctx, text[0]);
   env->a->free_fn(env->a->ctx, text[1]);
