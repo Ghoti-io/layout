@@ -523,7 +523,7 @@ typedef struct Build {
   const GMARK_CSS_Computed_Style * root_style;
   const GLAY_InlineAtom * atoms;
   size_t atom_count, atom_next;
-  /* The atomic inlines in the annotations of the ruby being collected (glay__inline_ruby_collect()), and their twins restyled for the
+  /* The atomic inlines in the annotations of the rubies being collected (glay__inline_ruby_collect()), and their twins restyled for the
      first line: among the block container's in tree order, but laid out in their annotations, not met by glay__inline_collect_run(),
      which passes over them (glay__inline_atom_pass()). */
   const GLAY_Box ** ann_atoms;

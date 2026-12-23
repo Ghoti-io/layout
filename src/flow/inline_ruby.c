@@ -1733,6 +1733,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
   size_t * spans = NULL; /* each base's spans: [spans[2i], spans[2i + 1]) */
   RubyBox * where = NULL; /* each base's box, then each segment's base container's */
   size_t atom_from = 0;   /* the first of its atomic inlines among b->atoms */
+  const size_t ann_from = b->ann_atom_count; /* how many of b->ann_atoms are of the rubies it is in */
   Verdict v;
   GLAY_Result r;
   *laid = false;
@@ -1758,9 +1759,9 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
     goto done;
   }
   /* The atomic inlines in its annotations are its block container's, in tree order among its bases': its bases take
-     theirs in turn, passing over these (glay__inline_atom_pass()), and these are found among the ruby's once its bases are taken. */
+     theirs in turn, passing over these (glay__inline_atom_pass()), and these are found among the ruby's once its bases are taken. A
+     ruby in a base adds its own to those of the rubies it is in, and takes them away again. */
   atom_from = b->atom_next;
-  b->ann_atom_count = 0;
   for (size_t i = 0; i < plan.annotation_count && r == GLAY_OK; i++) {
     r = ann_atoms_put(b, &anns[i], error);
   }
@@ -1892,7 +1893,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
     }
   }
   glay__inline_atom_pass(b);
-  b->ann_atom_count = 0;
+  b->ann_atom_count = ann_from;
   for (size_t i = 0; i < plan.annotation_count && r == GLAY_OK; i++) {
     r = ann_atoms_find(b, &anns[i], atom_from, b->atom_next, error);
   }
@@ -1943,7 +1944,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
     }
   }
 done:
-  b->ann_atom_count = 0;
+  b->ann_atom_count = ann_from;
   for (size_t i = 0; anns && i < plan.annotation_count; i++) {
     glay__inline_ruby_ann_free(b->a, &anns[i]);
   }

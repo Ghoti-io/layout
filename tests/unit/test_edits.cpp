@@ -396,7 +396,6 @@ namespace {
 // mended leaves this list, and what fails with any other message fails the test.
 bool known_failure(const std::string & said) {
   static const char * const known[] = {
-      "An atomic inline its block container did not lay out",     // an inline table before a ruby base
       "A block-level box among inline-level ones",                // a cell with a scroll marker group, in an inline box
   };
   return std::any_of(std::begin(known), std::end(known), [&](const char * k) { return said.find(k) != std::string::npos; });

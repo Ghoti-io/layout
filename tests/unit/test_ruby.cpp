@@ -1843,6 +1843,45 @@ TEST(Ruby, AtomicInlinesInABaseAndItsAnnotationKeepTheirOrder) {
   EXPECT_EQ(l.at(p.el("#k")), R(50, 22, 4, 4));
 }
 
+// A ruby in a base takes nothing from the ruby it is in: an atomic inline of each, in every order, is where it is with the
+// base's text and no ruby round it.
+TEST(Ruby, ARubyInABaseLeavesTheAtomicInlinesOfTheOneItIsIn) {
+  const std::string box = "style='display:inline-block;width:4px;height:4px'></span>", i = "<span id=i " + box, j = "<span id=j " + box,
+      k = "<span id=k " + box;
+  const std::string base = "<span id=b style='display:ruby-base'>", inner = "<ruby>", note = "<rt>p" + i + "</rt>";
+  struct Case {
+    std::string before, base, after, rest = ""; // `rest` is in the base past the ruby there
+  };
+  const Case cases[] = {
+      {note, "X" + j, ""}, // an annotation first is of an empty base before it
+      {"", "X" + j, note},
+      {base + "X</span>" + note, "X" + j, "<rt>q</rt>"},
+      {"", j + "X", note + k},
+      {"", "X", note, j},
+      {"", "X<rt>q</rt>", note, j},
+  };
+  for (const Case & c : cases) {
+    Laid l[2];
+    Rect at[2][3];
+    for (int nested = 0; nested < 2; nested++) {
+      Page p("<div>Y<ruby>" + c.before + base + (nested ? inner : "") + c.base + (nested ? "</ruby>" : "") + c.rest + "</span>" + c.after + "</ruby>" +
+                 (c.after.find("id=k") == std::string::npos ? k : "") + "Y</div>",
+          kBase, false, true);
+      Context cx(p, false);
+      ASSERT_NO_FATAL_FAILURE(lay(l[nested], cx)) << c.before << c.base << c.after;
+      EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+      at[nested][0] = l[nested].at(p.el("#i"));
+      at[nested][1] = l[nested].at(p.el("#j"));
+      at[nested][2] = l[nested].at(p.el("#k"));
+      EXPECT_EQ(at[nested][0].w, px(4));
+      EXPECT_EQ(at[nested][1].w, px(4));
+    }
+    for (int n = 0; n < 3 && c.base.find("<rt>") == std::string::npos; n++) { // (an annotation without its ruby is another base's)
+      EXPECT_EQ(at[1][n], at[0][n]) << n << ": " << c.before << c.base << c.after;
+    }
+  }
+}
+
 // An empty inline box that ends the inline box before a ruby is in that box and before the ruby, whatever the ruby box beside
 // it is: nothing moves.
 TEST(Ruby, AnEmptyInlineBoxBeforeARubyIsBeforeIt) {
