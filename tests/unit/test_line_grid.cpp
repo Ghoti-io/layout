@@ -826,6 +826,10 @@ TEST(LineGrid, IsRestartedInEachFragmentainer) {
   EXPECT_EQ(broken("td{overflow:hidden}", rows + "</table>", like, 40), like) << "cells that do not break";
   like = "s 0:0+100 1:0+25";
   EXPECT_EQ(broken("#s{orphans:1;widows:1}", "<table cellspacing=0 cellpadding=0><tr><td><div id=s class=s>X<br>X<br>X<br>X</div></table>", like), like);
+  // The items of a column and of a grid are where their page has them.
+  like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 0:85+15 1:0+25 | e 1:25+30";
+  EXPECT_EQ(broken("#f{display:flex;flex-direction:column}", "<div id=f>" + five("s") + "</div>", like), like);
+  EXPECT_EQ(broken("#f{display:grid}", "<div id=f>" + five("s") + "</div>", like), like);
   // A grid from outside is where the page says.
   GLAY_LineGrid grid;
   std::memset(&grid, 0, sizeof grid);

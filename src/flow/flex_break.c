@@ -167,10 +167,25 @@ static GLAY_Unit reach_of(const BlockLocal * l, const GLAY_LayoutResult * result
 
 /* ---- asking ---- */
 
+/* Where the line grid is from an item at `top`. */
+static GLAY_LineGrid grid_at(BlockLocal * l, GLAY_Unit top) {
+  return glay__line_grid_in(l, glay_unit_add(glay__block_content_block_start(l), top, &l->clamped));
+}
+
+/* Whether `result`, an item's, was laid out on a line grid that is elsewhere from `top`, where this fragment has it. */
+static bool grid_moved(BlockLocal * l, const GLAY_RowFacts * is, const GLAY_LayoutResult * result, GLAY_Unit top) {
+  return (l->brk.from || glay_unit_cmp(top, is->start) != 0) && glay_deps_has(glay_layout_result_deps(result), GLAY_FIELD_LINE_GRID) &&
+      glay_unit_cmp(grid_at(l, top).offset, glay_layout_result_key(result)->line_grid.offset) != 0;
+}
+
 /* The space of an item, as the picture has it; one that gives is at least down to `bottom`. */
 static void item_space(GLAY_ModeStep * step, BlockLocal * l, const void * in, const RowItem * k, GLAY_Unit bottom) {
   GLAY_FlexBreak * b = l->flex_break;
   b->record->kind->space(step, l, in, b->record->picture, k->item, &b->space);
+  if (b->space.line_grid.active && glay_unit_cmp(grid_at(l, k->top).offset, b->space.line_grid.offset) != 0 &&
+      (l->brk.from || glay_unit_cmp(k->top, k->is.start) != 0)) {
+    b->space.line_grid = grid_at(l, k->top);
+  }
   if (spans(k)) {
     if (k->is.stretches) {
       b->space.percent_block = b->space.fixed_block;
@@ -320,11 +335,18 @@ static bool goes_on(const RowItem * k) {
 /* `from`: a fragment before had some of it. */
 static GLAY_Result put(BlockLocal * l, size_t item, GLAY_LayoutResult * result, GLAY_Unit top, bool from, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_RowFacts facts = facts_of(b, item);
   Placed * list = (Placed *)grown(l->allocator, b->placed, b->placed_count, &b->placed_cap, sizeof *list, error);
   if (!list) {
     return GLAY_ERR_OOM;
   }
   b->placed = list;
+  if (grid_moved(l, &facts, result, top)) {
+    const GLAY_Result r = glay__block_refusal_add(l->allocator, l, facts.box, "line-grid: a flex or grid item whose place in its line grid a break changes", "7.Z9", error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   list[b->placed_count++] = (Placed){item, glay_layout_result_ref(result), top,
       from && glay_fragment_part(glay_layout_result_fragment(result)) == GLAY_FRAGMENT_FIRST};
   return GLAY_OK;
@@ -1076,7 +1098,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     list[b->here_count++] = k;
   }
   for (size_t i = 0; i < b->here_count; i++) {
-    as_is = as_is && !b->here[i].is.shares;
+    as_is = as_is && !b->here[i].is.shares && !grid_moved(l, &b->here[i].is, b->here[i].is.result, b->here[i].top);
   }
   as_is = as_is && glay_unit_cmp(glay_unit_add(b->top, b->high, &l->clamped), b->room) <= 0;
   l->brk.exact = l->brk.exact || !as_is;
@@ -1917,6 +1939,7 @@ static void flex_space(GLAY_ModeStep * step, BlockLocal * l, const void * input,
     }
     glay__flex_item_space(f, step, &line, it, main, it->stretch ? &it->cross : NULL, GLAY_FLEX_BLOCK_NONE, out);
   }
+  glay__wrap_items_tell(in->wrapped, it->box, out);
 }
 
 /* In a fragmentainer of another width "the used sizes ... are recalculated" (CSS Fragmentation 3, 5.1). The lines that have begun keep

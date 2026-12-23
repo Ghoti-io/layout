@@ -5090,6 +5090,10 @@ heights of the rows before it as its cells are first laid out, which is right wh
 nothing else makes a row taller or takes it away; else all is found again, with those
 rows as far apart as they were.
 
+*An item of a flex or grid container in a fragmentainer* is told where the line grid is
+from its place there, in each fragment. One that is not laid out again there, though a
+break has moved it to where the grid is elsewhere, is refused by name.
+
 *The rows and row groups of a table* have only their edges on the grid, `block-start`
 or `block-end`, and none that is the table's. The row before the edge is made taller,
 once the heights of all are found, and the table with it. Where an edge of each of two
