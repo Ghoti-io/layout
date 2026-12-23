@@ -1,0 +1,103 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Named flows and regions as box generation sees them (gen_region.c; CSS Regions 1; design.md section 21). One walk of the styled tree
+ * finds them all before a box is made, since a flow's content may come before its first region, or have none.
+ */
+
+#ifndef GHOTI_IO_GLAY_GEN_REGION_H
+#define GHOTI_IO_GLAY_GEN_REGION_H
+
+#include <ghoti.io/layout/macros.h>
+
+#include "flow_internal.h"
+#include "region_graph.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct Frame;
+
+/** An element that is in a named flow by its own `flow-into`, or could be a region. */
+typedef struct GLAY_RegionElement {
+  GLAY_Node node;
+  size_t into;        ///< The flow it goes into, or its content does; GLAY_NO_FLOW for none.
+  bool content;       ///< Its content does.
+  bool region;        ///< It is a region, of the flow `from`.
+  size_t from;        ///< The flow its `flow-from` names, GLAY_NO_FLOW for none.
+  size_t next_member; ///< The element after it in the flow it goes into, in document order; GLAY_NO_FLOW for the last.
+} GLAY_RegionElement;
+
+/** A named flow. */
+typedef struct GLAY_NamedFlow {
+  char * name; ///< Owned, NUL-terminated.
+  size_t name_length;
+  GLAY_Node scope; ///< The element with style containment its name is scoped to; NULL for the document.
+  uint64_t hash;
+  bool shown;             ///< It has a region that has a box: its content makes boxes.
+  size_t place;           ///< Its place in the order of layout: before every flow with a region in it.
+  GLAY_Node first_region; ///< NULL for none.
+  size_t first_member, last_member;
+  GLAY_Box * root;      ///< The box its content is in: anonymous, and not among the children of its parent, the initial containing block.
+  struct Frame * frame; ///< What box generation keeps of it from one of its elements to the next; NULL before the first.
+  size_t at;            ///< While it is walked in: 1 more than its frame. Else 0.
+} GLAY_NamedFlow;
+
+/** All of a box tree. */
+typedef struct GLAY_Regions {
+  bool on;     ///< There are some.
+  bool wanted; ///< A style was met that asks for them, by a generation that did not look for any.
+  GLAY_RegionElement * elements;
+  size_t element_count, element_cap;
+  size_t * slots; ///< An open addressing table over `elements`, by node: 1 more than the index.
+  size_t slot_cap;
+  GLAY_NamedFlow * flows;
+  size_t flow_count, flow_cap;
+  size_t * flow_slots; ///< One over `flows`, by scope and name.
+  size_t flow_slot_cap;
+} GLAY_Regions;
+
+/** Whether `style` has a `flow-from` that names a flow. */
+bool glay__gen_region_named(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether `style` has a `flow-into` or a `flow-from` that names a flow. */
+bool glay__gen_region_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Find the flows and regions of the tree under `root`, into the context's. Nothing is found when it fails. */
+GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error * error);
+
+void glay__gen_regions_free(const GLAY_Allocator * allocator, GLAY_Regions * regions);
+
+/** What is known of element `node`; NULL for one with neither property. */
+const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * regions, GLAY_Node node);
+
+/** The first element inside `top` after `after` and all that is in it (NULL: from the start) that goes into a flow, or whose content
+    does, in document order; NULL for none. */
+GLAY_Node glay__gen_region_next(const GLAY_Context * c, GLAY_Node top, GLAY_Node after);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // GHOTI_IO_GLAY_GEN_REGION_H

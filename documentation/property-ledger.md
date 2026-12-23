@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 138 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 309 |
+| implemented | 312 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -387,8 +387,8 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `float-reference` | css-page-floats | layout | 7.Z4 | - | refused |  |  |
 | `flood-color` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
 | `flood-opacity` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
-| `flow-from` | css-regions | layout | 7.Z2 | - | refused |  | regions are fragmentation contexts of the same contract (design.md §5) |
-| `flow-into` | css-regions | layout | 7.Z2 | - | refused |  | regions are fragmentation contexts of the same contract (design.md §5) |
+| `flow-from` | css-regions | layout | 7.Z2 | - | implemented (not-a-length, not-a-length) |  | regions are fragmentation contexts of the same contract (design.md §5) |
+| `flow-into` | css-regions | layout | 7.Z2 | - | implemented (not-a-length, not-a-length) |  | regions are fragmentation contexts of the same contract (design.md §5) |
 | `font` | css-fonts | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `font-family` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-feature-settings` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -627,7 +627,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `r` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `reading-flow` | css-display | none | - | - |  |  | navigation and reading order; no geometry |
 | `reading-order` | css-display | none | - | - |  |  | navigation and reading order; no geometry |
-| `region-fragment` | css-regions | layout | 7.Z2 | - | refused |  | regions are fragmentation contexts of the same contract (design.md §5) |
+| `region-fragment` | css-regions | layout | 7.Z2 | - | implemented (not-a-length, not-a-length) |  | regions are fragmentation contexts of the same contract (design.md §5) |
 | `resize` | css-ui | none | - | - |  |  | the resize control is the caller's; a resized size arrives as a style |
 | `rest` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `rest-after` | css-speech | none | - | - |  |  | aural rendering |

@@ -259,7 +259,8 @@ Layout has not had its first release, so its API can still change.
 | Math (MathML Core) and framesets | Built |
 | Multi-column layout | `column-fill: auto` is built; balanced columns, `column-span` and nested containers that divide are not |
 | Pages for printing | Not built. `glay_context_layout_page()` exists, but refuses |
-| Regions, page floats and footnotes | Not built |
+| Regions | Their boxes; their content is not laid out yet |
+| Page floats and footnotes | Not built |
 
 | Platform | State |
 | --- | --- |

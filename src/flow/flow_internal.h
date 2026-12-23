@@ -85,6 +85,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id line_grid, line_snap, box_snap;
   bool line_grids; ///< A box that was generated has a `line-snap` or a `box-snap`: boxes are told what line grid they are in (line_grid.c).
   GMARK_CSS_Property_Id wrap_flow, wrap_through;
+  GMARK_CSS_Property_Id flow_into, flow_from, region_fragment;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
@@ -420,6 +421,7 @@ typedef struct GLAY_ContextView {
   const GMARK_CSS_Registry * registry;
   const GLAY_FlowProps * props;
   const GLAY_BoxTree * boxes;     /**< NULL: none was built. */
+  const struct GLAY_Regions * regions; /**< The named flows (gen_region.h). */
   const GLAY_Mode * inline_mode;  /**< Of a non-replaced inline box. */
   const GLAY_Mode * text_mode;    /**< Of a text run. */
   const GLAY_Mode * break_mode;   /**< Of a forced break (`br`). */

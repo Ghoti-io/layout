@@ -80,6 +80,8 @@ display	not-a-length	not-a-length
 dominant-baseline	not-a-length	not-a-length
 filter	not-a-length	not-a-length
 float	not-a-length	not-a-length
+flow-from	not-a-length	not-a-length
+flow-into	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
 font-feature-settings	not-a-length	not-a-length
 font-kerning	not-a-length	not-a-length
@@ -206,6 +208,7 @@ perspective	saturate	zero
 perspective-origin	saturate	zero
 position	not-a-length	not-a-length
 quotes	not-a-length	not-a-length
+region-fragment	not-a-length	not-a-length
 right	saturate	zero
 rotate	not-a-length	not-a-length
 ruby-align	not-a-length	not-a-length

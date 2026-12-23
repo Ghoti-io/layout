@@ -45,6 +45,7 @@
 #include "frameset_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
+#include "gen_region.h"
 #include "multicol_internal.h"
 #include "page_internal.h"
 #include "table_internal.h"
@@ -171,6 +172,8 @@ struct GLAY_Context {
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_BlockModeData run_data;
   GLAY_Mode anon_mode;
+  GLAY_Mode region_mode; /* the box in a region that its part of the named flow is in */
+  GLAY_Regions regions; /* the named flows of the box tree (gen_region.h) */
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
   GLAY_LangTable langs;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
@@ -364,6 +367,29 @@ typedef struct Made {
     element's has no box, and its children go where its parent's would. */
 typedef enum FrameKind { FRAME_BLOCK = 0, FRAME_INLINE, FRAME_CONTENTS } FrameKind;
 
+/** A frame that is of no element's box, pushed where what the walk meets goes into a named flow, or makes no box (gen_region.h). */
+typedef enum FrameAside {
+  FRAME_HERE = 0,
+  FRAME_FLOW,   /* the flow root of `flow`, for one element or for one element's content */
+  FRAME_FLOWED, /* on that: the element whose content it is, in place of which that stands, as `display: contents` has it */
+  FRAME_UNSEEN  /* the subtree of `node` makes no box, but what is in it and goes into a flow does */
+} FrameAside;
+
+/** What box generation keeps between two items of one block container, set aside while the walk is in a named flow. */
+typedef struct GenPending {
+  TextSpace * leads;
+  size_t lead_count, lead_cap;
+  const GLAY_Box * lead_box;
+  TextSpace * spaces;
+  size_t space_count, space_cap;
+  GLAY_Node * runin;
+  const GMARK_CSS_Computed_Style ** runin_text;
+  GLAY_Pseudo * runin_before;
+  size_t runin_count, runin_cap, runin_frame;
+  GLAY_Node runin_target;
+  GLAY_Pseudo runin_target_pseudo;
+} GenPending;
+
 typedef struct Frame {
   GLAY_Node node;
   FrameKind kind;
@@ -430,6 +456,11 @@ typedef struct Frame {
   unsigned grid_groups; /* and of the anonymous table's */
   bool item;         /* a child of it has made a box, or is text that is not white space */
   bool after_part;   /* and the last such is a part of a table */
+  FrameAside aside;
+  size_t flow;          /* a FRAME_FLOW's: which */
+  size_t flow_was_at;   /* and GLAY_NamedFlow::at before it */
+  bool aside_last;      /* a FRAME_FLOW's or FRAME_UNSEEN's: it stands for all the children of the frame under it; else for one */
+  GenPending * pending; /* a FRAME_FLOW's: what was set aside */
 } Frame;
 
 /** What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -447,6 +478,9 @@ typedef struct Kids {
   GLAY_Pseudo pseudo;
   bool details;
   GLAY_Node summary;
+  bool bare;   /* there is no ::before or ::after round them */
+  bool all;    /* those that go into a named flow are among them, and those of a region */
+  size_t flow; /* 1 more than the named flow whose content they are: its elements, those of others with `flow-into: content` too */
 } Kids;
 
 /** A pending ::first-letter set aside while the walk is in an out-of-flow box, whose text is on no line of the box the

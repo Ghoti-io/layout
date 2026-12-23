@@ -7866,3 +7866,38 @@ same as block elements". Where two children overlap, Chromium and the web platfo
 tests have every background under every text; Firefox paints each child whole. In
 both, a child with a negative `z-index` goes behind the formula, which no stacking
 context would let it.
+
+## 21. Named flows and regions
+
+An element with `flow-into` is laid out in the boxes of other elements, those with `flow-from`
+(CSS Regions 1). No browser has them, so what the tests expect is worked out by hand.
+
+**Which elements** is found before a box is made (`gen_region.c`): a flow's content may come
+before its first region, and a flow without one makes no box. One walk of the styled tree in
+document order reads both properties. A name is scoped to the nearest element with style
+containment, as counters are. A document in which box generation meets neither property is
+walked once and never comes here; the first element that has one makes the boxes again.
+
+**A region** is a block container that is not replaced, with its own content and no `content`
+instead. A flex or a grid container is none, nor is a part of a table but a cell or a caption;
+items, floats, positioned boxes and inline blocks are. Its children make no boxes. It is an
+independent formatting context and holds one anonymous box, of the mode `region`, for its part
+of the flow, between its `::before` and its `::after`.
+
+**Cycles** (`region_graph.c`). A flow leads to the elements in it that have `flow-from`, and
+these to the flows they name. An element whose edge is inside a strongly connected component is
+no region, and is laid out as the block it is. What is left has an order, each flow before those
+that are shown inside it. A flow is shown when it has a region that has a box: one that is
+inside a flow without regions, or among the children of a region, has none.
+
+**The flow root** is an anonymous block with the initial containing block for its parent, which
+does not have it among its children. The walk that makes the boxes stays in document order, so
+that counters do; where it meets an element of a flow it goes on in the flow's root, with what
+waits between two items (white space between parts of tables, run-ins, a `::first-letter`)
+put aside and taken up again after. So the anonymous boxes are those of the flow: parts of a
+table from two places in the document that are next to each other in it are in one table. An
+element of a flow that is inside another of the same flow comes after that one.
+
+*Refused by name:* the content of a region; `flow-from` on a pseudo-element and on a fieldset;
+in one named flow, an element taken out of inline content of it, a run-in at its top, and a
+`::scroll-marker`.

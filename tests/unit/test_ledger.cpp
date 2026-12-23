@@ -197,15 +197,12 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"float-defer", "7.Z4"},
       {"float-offset", "7.Z4"},
       {"float-reference", "7.Z4"},
-      {"flow-from", "7.Z2"},
-      {"flow-into", "7.Z2"},
       {"footnote-display", "7.Z5"},
       {"footnote-policy", "7.Z5"},
       {"page", "7.P1"},
       {"page-break-after", "7.P1"},
       {"page-break-before", "7.P1"},
       {"page-break-inside", "7.P1"},
-      {"region-fragment", "7.Z2"},
       {"string-set", "7.P3"},
   };
   std::map<std::string, std::string> got;

@@ -1,5 +1,6 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
+a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
 a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
@@ -28,20 +29,25 @@ box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
 continue: discard	7.R1
+display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote	7.Z5
+flow-from on a fieldset	7.Z2b
+flow-from on a pseudo-element	7.Z2b
+flow-from: the content of a region	7.Z2
+flow-into inside inline content of the same named flow	7.Z2b
 fragmentation of a multi-column container	7.M3
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
 layout of a page	7.P1
-margin-trim of a multi-column container	7.M4
 line-grid: content that is aligned in its box and to a line grid	7.Z9
 line-snap: lines beside an initial letter	7.Z9
 line-snap: lines that text-fit scales	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 linebreakmultchar	8.17c
+margin-trim of a multi-column container	7.M4
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a multi-column container	7.M4

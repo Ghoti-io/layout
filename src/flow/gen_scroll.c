@@ -187,6 +187,12 @@ GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below
   if (at == SIZE_MAX || !c->frames[at].group) {
     return GLAY_OK;
   }
+  for (size_t i = below; c->regions.on && i > at + 1; i--) {
+    if (c->frames[i - 1].aside == FRAME_FLOW) {
+      /* What scrolls it is a scroll container round the region it is shown in, not one round the element. */
+      return glay__gen_refuse(c, origin, pseudo, "a ::scroll-marker in a named flow", "7.Z2b", error);
+    }
+  }
   memset(&fr, 0, sizeof fr);
   fr.node = c->frames[at].node;
   fr.pseudo = c->frames[at].group_pseudo;

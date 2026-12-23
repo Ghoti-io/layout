@@ -1,0 +1,483 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * What box generation knows of named flows (gen_region.h): the elements that go into one and those that take their content from one, found
+ * in one walk of the styled tree before a box is made.
+ */
+
+#include "gen_region.h"
+
+#include "../core/error_internal.h"
+#include <ghoti.io/layout/macros.h>
+
+#include "gen_internal.h"
+#include "region_graph.h"
+
+#include <string.h>
+
+/* An element whose children the walk is in. */
+typedef struct Level {
+  GLAY_Node node;
+  GLAY_Node scope; /* the nearest element with style containment, itself included; NULL for none */
+  size_t in;       /* the flow its children are in */
+  size_t under;    /* the candidate whose children they are */
+} Level;
+
+typedef struct RegionWalk {
+  GLAY_Context * c;
+  GLAY_Regions * out;
+  Level * levels;
+  size_t level_count, level_cap;
+  GLAY_RegionCandidate * candidates;
+  GLAY_Node * candidate_node;
+  size_t candidate_count, candidate_cap;
+  size_t * order;
+  bool * shown;
+} RegionWalk;
+
+static GLAY_Result region_oom(GLAY_Error * error) {
+  return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory finding named flows", NULL);
+}
+
+/* The array `p` of `cap` items of `size`, or one twice as long that holds them: NULL when there is no memory for it. */
+static void * grown(const GLAY_Allocator * a, void * p, size_t * cap, size_t size) {
+  const size_t more = *cap ? *cap * 2 : 8;
+  void * q = more > SIZE_MAX / size ? NULL : a->realloc_fn(a->ctx, p, more * size);
+  if (q) {
+    *cap = more;
+  }
+  return q;
+}
+
+static size_t node_hash(GLAY_Node n, size_t cap) {
+  uint64_t x = (uint64_t)(uintptr_t)n;
+  x ^= x >> 33;
+  x *= UINT64_C(0xff51afd7ed558ccd);
+  x ^= x >> 33;
+  return (size_t)x & (cap - 1);
+}
+
+const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * g, GLAY_Node node) {
+  if (!g->slot_cap) {
+    return NULL;
+  }
+  for (size_t j = node_hash(node, g->slot_cap);; j = (j + 1) & (g->slot_cap - 1)) {
+    if (!g->slots[j]) {
+      return NULL;
+    }
+    if (g->elements[g->slots[j] - 1].node == node) {
+      return &g->elements[g->slots[j] - 1];
+    }
+  }
+}
+
+/* The table of the elements, once all are known. */
+static GLAY_Result slots_make(const GLAY_Allocator * a, GLAY_Regions * g, GLAY_Error * error) {
+  size_t cap = 16;
+  while (cap / 2 < g->element_count) {
+    cap *= 2;
+  }
+  if (!(g->slots = (size_t *)a->calloc_fn(a->ctx, cap, sizeof *g->slots))) {
+    return region_oom(error);
+  }
+  g->slot_cap = cap;
+  for (size_t i = 0; i < g->element_count; i++) {
+    size_t j = node_hash(g->elements[i].node, cap);
+    while (g->slots[j]) {
+      j = (j + 1) & (cap - 1);
+    }
+    g->slots[j] = i + 1;
+  }
+  return GLAY_OK;
+}
+
+/* The flow of that name in that scope, made if it is not there. The name table is open addressing over `flows`, by `flow_slots`. */
+static GLAY_Result flow_of(RegionWalk * w, const GMARK_CSS_String * name, GLAY_Node scope, size_t * out, GLAY_Error * error) {
+  const GLAY_Allocator * a = w->c->a;
+  GLAY_Regions * g = w->out;
+  uint64_t h = UINT64_C(14695981039346656037) ^ (uint64_t)(uintptr_t)scope;
+  GLAY_NamedFlow * f;
+  size_t j;
+  if ((g->flow_count + 1) * 2 > g->flow_slot_cap) {
+    const size_t cap = g->flow_slot_cap ? g->flow_slot_cap * 2 : 16;
+    size_t * s = (size_t *)a->calloc_fn(a->ctx, cap, sizeof *s);
+    if (!s) {
+      return region_oom(error);
+    }
+    for (size_t i = 0; i < g->flow_count; i++) {
+      for (j = (size_t)g->flows[i].hash & (cap - 1); s[j]; j = (j + 1) & (cap - 1)) {
+      }
+      s[j] = i + 1;
+    }
+    a->free_fn(a->ctx, g->flow_slots);
+    g->flow_slots = s;
+    g->flow_slot_cap = cap;
+  }
+  for (size_t i = 0; i < name->length; i++) {
+    h = (h ^ (unsigned char)name->data[i]) * UINT64_C(1099511628211);
+  }
+  h ^= h >> 32;
+  for (j = (size_t)h & (g->flow_slot_cap - 1); g->flow_slots[j]; j = (j + 1) & (g->flow_slot_cap - 1)) {
+    f = &g->flows[g->flow_slots[j] - 1];
+    if (f->hash == h && f->scope == scope && f->name_length == name->length && memcmp(f->name, name->data, name->length) == 0) {
+      *out = g->flow_slots[j] - 1;
+      return GLAY_OK;
+    }
+  }
+  if (g->flow_count == g->flow_cap) {
+    f = (GLAY_NamedFlow *)grown(a, g->flows, &g->flow_cap, sizeof *f);
+    if (!f) {
+      return region_oom(error);
+    }
+    g->flows = f;
+  }
+  f = &g->flows[g->flow_count];
+  memset(f, 0, sizeof *f);
+  if (!(f->name = (char *)a->malloc_fn(a->ctx, name->length + 1))) {
+    return region_oom(error);
+  }
+  memcpy(f->name, name->data, name->length);
+  f->name[name->length] = 0;
+  f->name_length = name->length;
+  f->scope = scope;
+  f->hash = h;
+  f->first_member = f->last_member = GLAY_NO_FLOW;
+  g->flow_slots[j] = ++g->flow_count;
+  *out = g->flow_count - 1;
+  return GLAY_OK;
+}
+
+/* Whether `v` is the word `word`, in any case. `none` is a `<custom-ident>` to a grammar that asks for one first, so not of kind keyword. */
+static bool word_is(const GMARK_CSS_Value * v, const char * word) {
+  const size_t n = strlen(word);
+  if (!v->text.data || v->text.length != n) {
+    return false;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const char c = v->text.data[i];
+    if ((c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c) != word[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The name `v`, a computed `flow-into` or `flow-from`, gives; NULL for `none` and the words that name no flow. `*content`: the keyword. */
+static const GMARK_CSS_String * name_of(const GMARK_CSS_Value * v, bool * content) {
+  static const char * const no_name[] = {"none", "inherit", "default", "auto", "initial"};
+  const GMARK_CSS_Value * name = v;
+  *content = false;
+  if (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count) {
+    name = &v->children[0];
+    *content = v->child_count > 1 && word_is(&v->children[1], "content");
+  }
+  if (!name || !name->text.data || !name->text.length) {
+    return NULL;
+  }
+  for (size_t i = 0; i < sizeof no_name / sizeof no_name[0]; i++) {
+    if (word_is(name, no_name[i])) {
+      return NULL;
+    }
+  }
+  return &name->text;
+}
+
+bool glay__gen_region_named(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  bool content;
+  return name_of(gmark_css_computed_root(style, props->flow_from), &content) != NULL;
+}
+
+bool glay__gen_region_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  bool content;
+  return name_of(gmark_css_computed_root(style, props->flow_into), &content) != NULL || glay__gen_region_named(props, style);
+}
+
+/* Whether element `n`, with a `flow-from`, is of the kind that a region may be: a block container that is not replaced, with its own
+   content. (What makes it one of its place, a flex item or a float, has made its computed display that of a block already.) */
+static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Computed_Style * style, bool * out, GLAY_Error * error) {
+  GLAY_Context * c = w->c;
+  Place place;
+  Made made;
+  const bool was = c->quiet;
+  GLAY_Result r;
+  *out = false;
+  if (!glay__is_keyword(gmark_css_computed_root(style, c->props.content), "normal")) {
+    return GLAY_OK;
+  }
+  memset(&place, 0, sizeof place);
+  place.container = style;
+  place.block = SIZE_MAX;
+  c->quiet = true;
+  r = glay__gen_element(c, n, GLAY_PSEUDO_NONE, &c->icb_flow, false, GLAY_FILL_NONE, &place, &made, error);
+  c->quiet = was;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  *out = made.makes_box && !made.replaced && !made.flex && !made.math && !made.frameset && !made.br && !made.wbr &&
+      (!made.inline_level || made.atomic) &&
+      (made.part == GLAY_TABLE_BOX_NONE || made.part == GLAY_TABLE_BOX_CELL || made.part == GLAY_TABLE_BOX_CAPTION);
+  gmark_css_computed_free(made.style);
+  if (*out && made.fieldset) {
+    *out = false;
+    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "flow-from on a fieldset", "7.Z2b", error);
+  }
+  return GLAY_OK;
+}
+
+/* Keep that `n` is in flow `into`, or its content is, and that it is a candidate. */
+static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool content, size_t candidate, GLAY_Error * error) {
+  GLAY_Regions * g = w->out;
+  GLAY_RegionElement * e;
+  if (g->element_count == g->element_cap) {
+    e = (GLAY_RegionElement *)grown(w->c->a, g->elements, &g->element_cap, sizeof *e);
+    if (!e) {
+      return region_oom(error);
+    }
+    g->elements = e;
+  }
+  e = &g->elements[g->element_count];
+  memset(e, 0, sizeof *e);
+  e->node = n;
+  e->into = into;
+  e->content = content;
+  e->from = candidate;
+  e->next_member = GLAY_NO_FLOW;
+  if (into != GLAY_NO_FLOW) {
+    GLAY_NamedFlow * f = &g->flows[into];
+    if (f->last_member == GLAY_NO_FLOW) {
+      f->first_member = g->element_count;
+    }
+    else {
+      g->elements[f->last_member].next_member = g->element_count;
+    }
+    f->last_member = g->element_count;
+  }
+  g->element_count++;
+  return GLAY_OK;
+}
+
+static GLAY_Result candidate_keep(RegionWalk * w, GLAY_Node n, size_t in, size_t from, size_t under, size_t * out, GLAY_Error * error) {
+  const GLAY_Allocator * a = w->c->a;
+  if (w->candidate_count == w->candidate_cap) {
+    size_t cap = w->candidate_cap;
+    GLAY_RegionCandidate * k = (GLAY_RegionCandidate *)grown(a, w->candidates, &cap, sizeof *k);
+    GLAY_Node * nodes;
+    if (!k) {
+      return region_oom(error);
+    }
+    w->candidates = k;
+    cap = w->candidate_cap;
+    if (!(nodes = (GLAY_Node *)grown(a, w->candidate_node, &cap, sizeof *nodes))) {
+      return region_oom(error);
+    }
+    w->candidate_node = nodes;
+    w->candidate_cap = cap;
+  }
+  w->candidates[w->candidate_count] = (GLAY_RegionCandidate){.in = in, .from = from, .under = under, .region = false};
+  w->candidate_node[w->candidate_count] = n;
+  *out = w->candidate_count++;
+  return GLAY_OK;
+}
+
+/* Element `n`, a child of what `up` says: `*into_it` whether its children are walked, with `*own` for them. */
+static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up, Level * own, bool * into_it, GLAY_Error * error) {
+  GLAY_Context * c = w->c;
+  const GLAY_StyledTree * t = c->tree;
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  const GMARK_CSS_String * name;
+  size_t into = GLAY_NO_FLOW, candidate = GLAY_NO_FLOW, in = up->in, under = up->under;
+  bool content = false, region = false, ignored;
+  GLAY_Containment contain;
+  GLAY_DisplayRead display;
+  GLAY_Result r;
+  *into_it = false;
+  *own = *up;
+  own->node = n;
+  if ((r = t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!style) {
+    return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+  }
+  if ((r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_NONE) {
+    goto done;
+  }
+  glay__containment_read(&c->props, style, &contain);
+  if (contain.style) {
+    own->scope = n;
+  }
+  if ((name = name_of(gmark_css_computed_root(style, c->props.flow_into), &content)) &&
+      (r = flow_of(w, name, own->scope, &into, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (into != GLAY_NO_FLOW && !content) {
+    in = into;
+    under = GLAY_NO_FLOW;
+  }
+  if ((name = name_of(gmark_css_computed_root(style, c->props.flow_from), &ignored))) {
+    size_t from;
+    if ((r = may_be_region(w, n, style, &region, error)) != GLAY_OK ||
+        (region && ((r = flow_of(w, name, own->scope, &from, error)) != GLAY_OK ||
+                       (r = candidate_keep(w, n, in, from, under, &candidate, error)) != GLAY_OK))) {
+      goto done;
+    }
+  }
+  if ((into != GLAY_NO_FLOW || region) && (r = element_keep(w, n, into, content, candidate, error)) != GLAY_OK) {
+    goto done;
+  }
+  own->in = into != GLAY_NO_FLOW ? into : in;
+  own->under = region ? candidate : under;
+  if (into != GLAY_NO_FLOW && content) {
+    own->under = GLAY_NO_FLOW;
+  }
+  *into_it = t->first_child(t->user, n) != NULL;
+done:
+  gmark_css_computed_free(style);
+  return r;
+}
+
+/* The walk itself, on a stack of its own: any depth takes no more of the C stack (design.md section 1). */
+static GLAY_Result region_walk(RegionWalk * w, GLAY_Node root, GLAY_Error * error) {
+  GLAY_Context * c = w->c;
+  const GLAY_StyledTree * t = c->tree;
+  const Level outside = {NULL, NULL, GLAY_NO_FLOW, GLAY_NO_FLOW};
+  GLAY_Node n = root;
+  while (n) {
+    bool into = false;
+    if (t->kind(t->user, n) == GLAY_NODE_ELEMENT) {
+      Level own;
+      GLAY_Result r = region_element(w, n, w->level_count ? &w->levels[w->level_count - 1] : &outside, &own, &into, error);
+      if (r != GLAY_OK) {
+        if (error && !error->node) {
+          error->node = n;
+        }
+        return r;
+      }
+      if (into) {
+        if ((uint64_t)w->level_count + 2 > c->limits.max_depth) {
+          return glay__gen_fail(error, GLAY_ERR_LIMIT, "The tree is deeper than the limit allows", "max_depth");
+        }
+        if (w->level_count == w->level_cap) {
+          Level * l = (Level *)grown(c->a, w->levels, &w->level_cap, sizeof *l);
+          if (!l) {
+            return region_oom(error);
+          }
+          w->levels = l;
+        }
+        w->levels[w->level_count++] = own;
+        n = t->first_child(t->user, n);
+        continue;
+      }
+    }
+    while (n != root && !t->next_sibling(t->user, n)) {
+      n = w->levels[--w->level_count].node;
+    }
+    n = n == root ? NULL : t->next_sibling(t->user, n);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error * error) {
+  const GLAY_Allocator * a = c->a;
+  GLAY_Regions * g = &c->regions;
+  RegionWalk w;
+  GLAY_Result r;
+  memset(&w, 0, sizeof w);
+  w.c = c;
+  w.out = g;
+  if ((r = region_walk(&w, root, error)) != GLAY_OK || !g->element_count) {
+    goto done;
+  }
+  if (g->flow_count) {
+    w.order = (size_t *)a->calloc_fn(a->ctx, g->flow_count, sizeof *w.order);
+    w.shown = (bool *)a->calloc_fn(a->ctx, g->flow_count, sizeof *w.shown);
+    if (!w.order || !w.shown) {
+      r = region_oom(error);
+      goto done;
+    }
+    if ((r = glay__region_graph(a, w.candidates, w.candidate_count, g->flow_count, w.order, w.shown, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  for (size_t f = 0; f < g->flow_count; f++) {
+    g->flows[f].shown = w.shown[f];
+    g->flows[w.order[f]].place = f;
+  }
+  for (size_t i = 0; i < g->element_count; i++) {
+    GLAY_RegionElement * e = &g->elements[i];
+    const GLAY_RegionCandidate * k = e->from == GLAY_NO_FLOW ? NULL : &w.candidates[e->from];
+    e->region = k && k->region;
+    e->from = k ? k->from : GLAY_NO_FLOW;
+    if (e->region && (k->in == GLAY_NO_FLOW || w.shown[k->in]) && !g->flows[e->from].first_region) {
+      g->flows[e->from].first_region = e->node; /* in document order, as the elements are */
+    }
+  }
+  if ((r = slots_make(a, g, error)) == GLAY_OK) {
+    g->on = true;
+  }
+done:
+  a->free_fn(a->ctx, w.levels);
+  a->free_fn(a->ctx, w.candidates);
+  a->free_fn(a->ctx, w.candidate_node);
+  a->free_fn(a->ctx, w.order);
+  a->free_fn(a->ctx, w.shown);
+  return r;
+}
+
+void glay__gen_regions_free(const GLAY_Allocator * a, GLAY_Regions * g) {
+  for (size_t i = 0; i < g->flow_count; i++) {
+    a->free_fn(a->ctx, g->flows[i].name);
+    a->free_fn(a->ctx, g->flows[i].frame);
+  }
+  a->free_fn(a->ctx, g->flows);
+  a->free_fn(a->ctx, g->flow_slots);
+  a->free_fn(a->ctx, g->elements);
+  a->free_fn(a->ctx, g->slots);
+  memset(g, 0, sizeof *g);
+}
+
+GLAY_Node glay__gen_region_next(const GLAY_Context * c, GLAY_Node top, GLAY_Node after) {
+  const GLAY_StyledTree * t = c->tree;
+  GLAY_Node n = after ? after : top;
+  bool into = !after;
+  for (;;) {
+    GLAY_Node next = into ? t->first_child(t->user, n) : NULL;
+    while (!next) {
+      if (n == top) {
+        return NULL;
+      }
+      if (!(next = t->next_sibling(t->user, n))) {
+        n = t->parent(t->user, n);
+      }
+    }
+    n = next;
+    into = t->kind(t->user, n) == GLAY_NODE_ELEMENT;
+    if (into) {
+      const GLAY_RegionElement * e = glay__gen_region_find(&c->regions, n);
+      if (e && e->into != GLAY_NO_FLOW) {
+        return n;
+      }
+    }
+  }
+}
