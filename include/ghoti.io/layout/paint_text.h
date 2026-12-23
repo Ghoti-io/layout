@@ -77,6 +77,9 @@ typedef struct GLAY_TextDecoration {
   const GLAY_Box * box;  ///< The box that decorates.
   const void * style;    ///< The computed style that decorates (a `GMARK_CSS_Computed_Style`): the box's, or with `first_line` its `::first-line`'s.
   bool first_line;       ///< The decoration is the `::first-line` of `box`, drawn just inside the element, over the first formatted line.
+  /** In a column, `text-underline-position` with neither `left` nor `right` puts the underline on the right: `box` is in
+   * Japanese, Korean or Mongolian (CSS Text Decoration 4, the default style sheet's rules by language). */
+  bool underline_right;
 } GLAY_TextDecoration;
 
 /** @brief One edge's `text-overflow` mark on a line (CSS Overflow 4), as ::GLAY_TextOverflow has it. */

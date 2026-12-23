@@ -276,6 +276,11 @@ static void lang_tags(GLAY_Lang lang, GFNT_Tag * ot, GLAYINLINE_ContentLanguage 
   }
 }
 
+bool glay__underline_right(GLAY_Lang lang) {
+  char p[9];
+  return primary(lang, p) && (strcmp(p, "ja") == 0 || strcmp(p, "ko") == 0 || strcmp(p, "mn") == 0);
+}
+
 GLAYINLINE_ContentLanguage glay__content_language(GLAY_Lang lang) {
   GFNT_Tag ot;
   GLAYINLINE_ContentLanguage content;

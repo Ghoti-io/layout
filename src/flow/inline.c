@@ -2829,6 +2829,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
         d.box = b->first->of;
         d.style = b->first->style;
         d.first_line = true;
+        d.underline_right = glay__underline_right(glay__inline_lang(b->env, d.box));
         if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
           return r;
         }
@@ -2839,6 +2840,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
         d.box = k;
         d.style = ks;
         d.first_line = false;
+        d.underline_right = glay__underline_right(glay__inline_lang(b->env, k));
         if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
           return r;
         }

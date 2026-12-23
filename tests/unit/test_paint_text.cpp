@@ -739,6 +739,30 @@ TEST(PaintText, NoDecorationGoesIntoATableInQuirksMode) {
   }
 }
 
+// In a column the underline of Japanese, Korean and Mongolian is on the right where the property names no side, by the
+// language of the box that decorates and not of the text in it.
+TEST(PaintText, ADecorationSaysWhichSideItsLanguageUnderlines) {
+  const struct {
+    const char * box, * text;
+    bool right;
+  } cases[] = {{"ja", "ja", true}, {"KO-kr", "en", true}, {"mn", "mn", true}, {"ja-Latn", "ja", true}, {"zh", "zh", false},
+      {"en", "ja", false}, {"", "", false}, {"jam", "jam", false}};
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.box);
+    Page p(std::string("<div lang='") + k.box + "'><span lang='" + k.text + "'>AA</span></div>",
+        std::string(kBase) + "div{text-decoration:underline;writing-mode:vertical-rl}");
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    auto items = d.texts();
+    ASSERT_EQ(items.size(), 1u);
+    GLAY_TextRun run;
+    ASSERT_TRUE(glay_text_run(items[0]->fragment, 0, &run));
+    ASSERT_EQ(run.decoration_count, 1u);
+    EXPECT_EQ(run.decorations[0].underline_right, k.right);
+  }
+}
+
 // A decoration is a box on the run, with the style that decorates, and the geometry is layout-inline's, clipped to the line.
 TEST(PaintText, DecorationsNameTheBoxesAndTheirStyles) {
   Page p("<p id=p>AA <span id=u>BB</span> CC</p>",

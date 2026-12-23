@@ -88,6 +88,9 @@ GLAY_Lang glay__lang_of(GLAY_LangTable * table, const GLAY_StyledTree * tree, GL
     segment break rule reads), as a span in `lang` is given. */
 GLAYINLINE_ContentLanguage glay__content_language(GLAY_Lang lang);
 
+/* Whether the underline of a column is on the right by the language alone (GLAY_TextDecoration::underline_right). */
+bool glay__underline_right(GLAY_Lang lang);
+
 /** The hyphenation patterns of the context (::GLAY_ContextOptions::hyphenation), one hyphenator per entry. */
 typedef struct GLAY_Hyphenation {
   const GLAY_Allocator * a;
