@@ -86,8 +86,8 @@ bool glay__wrap_flow_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
 
 bool glay__wrap_through(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GLAY_TableBoxPart part = glay__box_table(box)->part;
-  if (glay__box_replaced(box) || !glay_box_first_child(box)) {
-    return false;
+  if (glay__box_replaced(box) || (!glay_box_first_child(box) && !(glay_box_parent(box) && glay__box_region(glay_box_parent(box))))) {
+    return false; /* (the content of a region is no child of its box) */
   }
   /* "Applies to: block-level elements": a table's wrapper has it from the table, and no part of one has it. */
   return (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (glay_box_anonymous(box) && !glay__table_wrapper(box)) || !style_of(box) ||

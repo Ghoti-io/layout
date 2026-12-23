@@ -4951,7 +4951,8 @@ goes down a CSS px at a time, or to the end of an area where that is nearer,
 counted against `max_shape_steps`.
 
 *Refused by name.* For 7.Z9: a box that takes more rounds than the bound; an
-exclusion whose containing block is an inline box. For 7.B4: an exclusion in a fragmentainer.
+exclusion whose containing block is an inline box; a region in a wrapping context, as
+the lines of its named flow are broken before that is known. For 7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

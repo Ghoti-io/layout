@@ -120,7 +120,7 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
     bool elsewhere, GLAY_LayoutRefusal ** refusals, size_t * refusal_count, GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
-  size_t cap = 0;
+  size_t cap = *refusal_count;
   GLAY_OofList list;
   GLAY_Result r = GLAY_OK;
   memset(&list, 0, sizeof list);
@@ -230,7 +230,12 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
   }
   if (as->part && !as->before) {
     const GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
+    size_t cap = 0;
     clamped = glay_layout_result_clamped(as->part);
+    if (s->wrap && (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "the content of a region in a wrapping context",
+                        "7.Z9", error)) != GLAY_OK) {
+      goto fail; /* (its lines were laid out knowing nothing of what is round the region) */
+    }
     if ((r = glay_fragment_builder_add_child(b, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(as->part)), at, error)) != GLAY_OK ||
         (r = region_leaves(step, k, as->part, b, as->elsewhere, &refusals, &outputs.refusal_count, &leaving, &outputs.out_of_flow_count, &clamped, error)) != GLAY_OK) {
       goto fail;
@@ -271,6 +276,7 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
   glay_deps_exact(&deps, GLAY_FIELD_FIXED_BLOCK, s->fixed_block.value);
   glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_INLINE, s->available_inline.value);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_WRAP, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero()); /* (what the flow reads of them, whose layout is not asked for here) */
   glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER, glay_unit_zero());

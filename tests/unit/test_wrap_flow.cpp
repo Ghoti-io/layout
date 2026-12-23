@@ -671,6 +671,10 @@ TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
   const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
   EXPECT_EQ(Lay("<div class=s style='position:static'><span style='position:relative'>" + x + Boxes(2) + "</span></div>").refused,
       R{"an exclusion whose containing block is an inline box (7.Z9)"});
+  // A named flow is laid out before its regions are where they are.
+  const std::string region = "<p style='flow-into:n'>" + Boxes(3) + "</p><div class=s><b class=x style='left:0;top:0;width:20px;height:10px%'></b><div style='flow-from:n;height:20px'></div></div>";
+  EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, "")).refused, std::vector<std::string>{"the content of a region in a wrapping context (7.Z9)"});
+  EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, ";wrap-flow:auto")).refused, std::vector<std::string>{});
 }
 
 TEST(WrapFlow, TheSearchAndTheLayingsAreBounded) {
