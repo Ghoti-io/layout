@@ -403,6 +403,40 @@ TEST(PaintText, TextOverflowMovesNothing) {
   EXPECT_FALSE(run.hidden);
 }
 
+// A mark's glyphs are as far apart as the same text is on the line it marks, where the first font of the line sets the unit.
+TEST(PaintText, AMarkIsSetInTheUnitOfItsLine) {
+  const std::string css = std::string(kBase) + "div{width:60px;overflow:hidden;white-space:nowrap;font-size:7.333px;text-overflow:'xx'} span{font-size:30px}";
+  double advance[2] = {0, 0};
+  for (int written = 0; written < 2; written++) {
+    Page p(written ? "<div id=d><span>A</span>xx</div>" : "<div id=d><span>AAAA</span></div>", css);
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    auto items = d.texts();
+    ASSERT_FALSE(items.empty());
+    if (written) {
+      GLAY_TextRun run;
+      size_t n = 0;
+      while (glay_text_run(items[0]->fragment, n, &run)) {
+        n++;
+      }
+      ASSERT_GT(n, 1u);
+      ASSERT_TRUE(glay_text_run(items[0]->fragment, n - 1, &run));
+      ASSERT_EQ(run.run->glyph_count, 2u);
+      advance[1] = run.run->glyphs[0].advance;
+    }
+    else {
+      GLAY_TextOverflow o;
+      ASSERT_TRUE(glay_text_overflow(items[0]->fragment, &o));
+      ASSERT_NE(o.high.line, nullptr);
+      ASSERT_EQ(o.high.line->runs[0].glyph_count, 2u);
+      advance[0] = o.high.line->runs[0].glyphs[0].advance;
+    }
+  }
+  EXPECT_EQ(advance[0], advance[1]);
+  EXPECT_NE(advance[0], 7.333) << "or the test sees nothing";
+}
+
 // A run whose every cluster `text-overflow` hides is reported hidden; a run it hides none of is not. A plant that hands
 // a hidden run out as visible is seen: the hidden clusters name it.
 // CSS Overflow 4: a line of boxes alone is marked as one of text is, and the atomic inline a mark hides is not painted; so

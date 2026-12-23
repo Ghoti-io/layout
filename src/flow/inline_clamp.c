@@ -254,6 +254,7 @@ static GLAY_Result mark_lay(const GLAY_Allocator * a, const Para * o, GFNT_BidiD
   }
   po.direction = dir;
   glay__inline_alone_options(&po);
+  po.unit_of = o->h->paragraph; /* it stands on that paragraph's lines, as far apart as text there */
   return glay__inline_lay_alone(a, strut, &po, text, length, para, layout, advance, error);
 }
 
