@@ -596,6 +596,7 @@ endif
 # Each test program is a target of its own, so `make -j` runs several at once, and the slowest are cut into gtest
 # shards, which between them run every one of its tests once. Without -j the programs run one after another.
 TEST_SHARDS_testDepth := 0 1 2 3 4 5
+TEST_SHARDS_testEdits := 0 1 2 3
 TEST_SHARDS_testIncremental := 0 1 2 3
 TEST_SHARDS_testOom := 0 1 2
 

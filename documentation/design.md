@@ -5730,6 +5730,17 @@ answered from the cache. Its controls are an edit made without telling the
 context, which must produce a different result, and the same inside a box
 whose width is `min-content`, which must leave that box its old width.
 
+A second test program, `testEdits`, asks the same of where an edit is made:
+120 seeded documents of random elements, among them parts of tables, ruby,
+lists, run-ins, counters, floats and flex and grid items, with 20 edits each
+of the text, the child lists and the classes at every depth down to six. After
+each edit it compares the boxes, the fragments, the paint list and the refusals
+with those of a new context, and holds the count of the boxes generated.
+Two lists name what an edit in one element changes in boxes outside it (a
+counter, a quote, a run-in, a `::first-letter`) and what it does not. A few of
+those documents meet known internal errors, listed in the test by their
+messages: there both sides must fail alike, and their number is bounded.
+
 ## 13. The CSSOM's used values and timelines
 
 markup computes `getComputedStyle()` and runs scroll-driven animations, and

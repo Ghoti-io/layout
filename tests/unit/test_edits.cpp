@@ -1,0 +1,653 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Edits of the content (design.md §12, "The result cache"): text nodes' data, child lists and classes, at every depth of
+// random documents whose elements are of every kind that box generation treats in a way of its own. After every edit the
+// boxes and the layout of the context that was told of it equal those of a new context. Then, by name, the edits that reach
+// boxes outside the parent they were made in, and those that do not.
+
+#include "../recycler.h"
+#include "../test_helpers.h"
+
+#include <ghoti.io/layout/paint.h>
+#include <ghoti.io/layout/run.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
+
+extern "C" { // (box_internal.h has a flexible array member, which C++ has none of)
+GLAY_BoxTree * glay__box_tree(const GLAY_Box * box);
+GLAY_Box * glay__box_line_twin(const GLAY_Box * box);
+}
+
+namespace {
+
+const char * const kSheet =
+    "html{font:10px/10px Ahem} body{width:200px} ul,ol,p,fieldset,legend{margin:0;padding:0} fieldset,legend{border:1px solid}"
+    ".bl{display:block} .in{display:inline} .co{display:contents} .no{display:none} .ib{display:inline-block} .ro{display:flow-root}"
+    ".li{display:list-item} .is{list-style:decimal inside} .ri{display:run-in}"
+    ".tb{display:table} .it{display:inline-table} .tg{display:table-row-group} .th{display:table-header-group} .tr{display:table-row}"
+    ".td{display:table-cell} .tc{display:table-caption} .cl{display:table-column}"
+    ".rb{display:ruby} .kr{display:block ruby} .rt{display:ruby-text} .ba{display:ruby-base}"
+    ".fx{display:flex} .fi{display:inline-flex} .gd{display:grid} .lb{display:-webkit-box} .od{order:-1}"
+    ".fl::first-line{font-size:20px} .fe::first-letter{font-size:30px} .ff::first-letter{float:left;padding:1px}"
+    ".cr{counter-reset:k 3} .rv{counter-reset:reversed(k)} .ci{counter-increment:k} .cn::before{content:counter(k,lower-roman) ' '}"
+    ".cs::after{content:counters(k,'.')} .st{contain:style}"
+    "body{quotes:'X' 'XX' 'XXX' 'XXXX'} .qo::before{content:open-quote} .qc::after{content:close-quote}"
+    ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
+    ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
+    ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
+    ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'}"
+    ".h{height:7px} .w{width:60px} .p{padding:2px} .m{margin:5px 0} .f{font-size:20px}";
+
+const char * const kClasses[] = {"bl", "in", "co", "co", "no", "ib", "ro", "li", "is", "ri", "tb", "it", "tg", "th", "tr", "td", "td", "tc", "cl",
+    "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "qo", "qc", "be", "af", "l", "r",
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "gr", "sm", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
+
+const char * const kTags[] = {"div", "div", "div", "div", "p", "span", "span", "span", "b", "q", "ul", "ol", "li", "table", "tbody", "tr", "td",
+    "ruby", "rt", "br", "fieldset", "legend", "details", "summary"};
+
+const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "XXXXXXXXXXXXXXXXXXXXXXXX", "XX XX XX XX XX XX XX XX XX XX XX XX"};
+
+template <size_t N> const char * one(std::mt19937 & rng, const char * const (&of)[N]) {
+  return of[rng() % N];
+}
+
+using Node = GMARK_Tree_Node;
+
+bool is_text(const Node * n) {
+  return gmark_tree_node_kind(n) == GMARK_TREE_KIND_TEXT;
+}
+
+std::string data(const Node * n) {
+  size_t length = 0;
+  const char * s = gmark_tree_node_data(n, &length);
+  return s ? std::string(s, length) : std::string();
+}
+
+Node * text_node(Page & p, const std::string & s) {
+  Node * n = nullptr;
+  EXPECT_EQ(gmark_tree_create_text(p.markup, s.data(), s.size(), &n), GMARK_TREE_OK);
+  return n;
+}
+
+void set_class(Node * n, const std::string & cls) {
+  EXPECT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", cls.data(), cls.size()), GMARK_TREE_OK);
+}
+
+Node * element(Page & p, const char * tag, const std::string & cls) {
+  Node * n = nullptr;
+  EXPECT_EQ(gmark_tree_create_element(p.markup, GMARK_TREE_NS_HTML, nullptr, tag, &n), GMARK_TREE_OK);
+  set_class(n, cls);
+  return n;
+}
+
+void insert(Node * parent, Node * child, Node * before = nullptr) {
+  EXPECT_EQ(gmark_tree_insert_before(parent, child, before), GMARK_TREE_OK);
+}
+
+// The document under `n`, for a failure to print.
+std::string written(const Node * n) {
+  if (is_text(n)) {
+    return data(n);
+  }
+  GMARK_Tree_Attribute a{};
+  const bool any = gmark_tree_element_get_attribute(n, nullptr, "class", &a) && a.value_length;
+  const std::string name = gmark_tree_element_local_name(n);
+  std::string s = "<" + name + (any ? " class='" + std::string(a.value, a.value_length) + "'" : "") + ">";
+  for (const Node * k = gmark_tree_node_first_child(n); k; k = gmark_tree_node_next_sibling(k)) {
+    s += written(k);
+  }
+  return s + "</" + name + ">";
+}
+
+// What a layout made: a line for each box, in tree order, and one for each fragment and each item of the paint list.
+struct Made {
+  GLAY_Result result = GLAY_ERR_INTERNAL;
+  std::string said;
+  std::vector<std::string> boxes, places;
+  std::vector<const void *> nodes; // each box's node
+  std::vector<size_t> parents;     // each box's parent, by its place in 'boxes' (the first box's: its own)
+  size_t count = 0;                // of the box tree
+  bool operator==(const Made & o) const {
+    return result == o.result && said == o.said && boxes == o.boxes && nodes == o.nodes && places == o.places;
+  }
+};
+
+// The first line that differs.
+std::string apart(const Made & a, const Made & b) {
+  if (a.result != b.result || a.said != b.said) {
+    return "result " + std::to_string(a.result) + " (" + a.said + ") and " + std::to_string(b.result) + " (" + b.said + ")";
+  }
+  for (int part = 0; part < 2; part++) {
+    const std::vector<std::string> & x = part ? a.places : a.boxes, & y = part ? b.places : b.boxes;
+    for (size_t i = 0; i < x.size() || i < y.size(); i++) {
+      if (i >= x.size() || i >= y.size() || x[i] != y[i]) {
+        return (i < x.size() ? x[i] : "nothing") + "\nand\n" + (i < y.size() ? y[i] : "nothing");
+      }
+    }
+  }
+  return "the nodes";
+}
+
+void add_boxes(const GLAY_Box * top, Made * out, std::map<const GLAY_Box *, size_t> * at) {
+  std::vector<const GLAY_Box *> todo(1, top);
+  while (!todo.empty()) {
+    const GLAY_Box * b = todo.back();
+    todo.pop_back();
+    size_t length = 0, kids = 0;
+    const char * text = glay_box_text(b, &length);
+    std::vector<const GLAY_Box *> children;
+    for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k), kids++) {
+      children.push_back(k);
+    }
+    (*at)[b] = out->boxes.size();
+    out->nodes.push_back(glay_box_node(b));
+    out->parents.push_back(glay_box_parent(b) ? at->at(glay_box_parent(b)) : 0);
+    out->boxes.push_back(std::string("box ") + (glay_box_anonymous(b) ? "anonymous " : "") + (glay_box_mode(b)->name ? glay_box_mode(b)->name : "?") +
+        " pseudo " + std::to_string(glay_box_pseudo(b)) + " children " + std::to_string(kids) + (glay_box_first_line_style(b) ? " first line" : "") +
+        (text ? " \"" + std::string(text, length) + "\"" : ""));
+    todo.insert(todo.end(), children.rbegin(), children.rend());
+    if (const GLAY_Box * twin = glay__box_line_twin(b)) {
+      todo.push_back(twin);
+    }
+  }
+}
+
+std::string places(std::initializer_list<GLAY_Unit> units) {
+  std::string s;
+  for (GLAY_Unit u : units) {
+    s += " " + std::to_string(glay_unit_to_raw(u));
+  }
+  return s;
+}
+
+Made lay(const Context & cx, const GLAY_Environment & env) {
+  Made out;
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error e{};
+  out.result = glay_context_layout(cx.c, &env, &res, &e);
+  if (out.result != GLAY_OK) {
+    out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
+    return out;
+  }
+  const GLAY_Fragment * top = glay_layout_result_fragment(res);
+  std::map<const GLAY_Box *, size_t> at;
+  add_boxes(glay_fragment_box(top), &out, &at);
+  out.count = glay_box_tree_count(glay__box_tree(glay_fragment_box(top)));
+  const auto name = [&](const GLAY_Box * b) {
+    auto found = at.find(b);
+    return found == at.end() ? std::string(b ? "a box not in the tree" : "none") : std::to_string(found->second) + " " + out.boxes[found->second];
+  };
+  std::vector<const GLAY_Fragment *> todo(1, top);
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    const GLAY_LogicalSize s = glay_fragment_size(f);
+    const GLAY_LogicalRect v = glay_fragment_overflow(f);
+    std::string line = "fragment of " + name(glay_fragment_box(f)) + ":" +
+        places({s.inline_size, s.block_size, v.offset.inline_offset, v.offset.block_offset, v.size.inline_size, v.size.block_size}) + ", children";
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(f, i);
+      line += places({o.inline_offset, o.block_offset}) + ";";
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+    out.places.push_back(line);
+  }
+  EXPECT_EQ(glay_context_paint_list(cx.c, res, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+  for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    out.places.push_back("paint " + std::to_string(it->kind) + " " + std::to_string(it->phase) + " of " + name(it->box) + ":" +
+        places({it->rect.x, it->rect.y, it->rect.width, it->rect.height}));
+  }
+  glay_paint_list_destroy(list);
+  glay_layout_result_unref(res);
+  std::vector<std::string> refused = cx.refused.features;
+  std::sort(refused.begin(), refused.end());
+  for (const std::string & feature : refused) {
+    out.places.push_back("refused " + feature);
+  }
+  return out;
+}
+
+} // namespace
+
+namespace {
+
+// Up to `*left` nodes in random elements, `deep` elements deep and more, into `parent`.
+void grow(std::mt19937 & rng, Page & p, Node * parent, int deep, int * left) {
+  const int kids = 1 + int(rng() % 3);
+  for (int i = 0; i < kids && *left > 0; i++) {
+    --*left;
+    if (rng() % 5 < 2) {
+      insert(parent, text_node(p, one(rng, kTexts)));
+      continue;
+    }
+    std::string cls = one(rng, kClasses);
+    if (rng() % 4 == 0) {
+      cls += std::string(" ") + one(rng, kClasses);
+    }
+    Node * n = element(p, one(rng, kTags), cls);
+    insert(parent, n);
+    if (deep > 1) {
+      grow(rng, p, n, deep - 1, left);
+    }
+  }
+}
+
+struct At {
+  Node * node;
+  size_t depth;
+};
+
+// The text nodes and the elements under the body, which is itself at depth 0.
+void gather(Node * n, size_t depth, std::vector<At> * texts, std::vector<At> * elements) {
+  (is_text(n) ? texts : elements)->push_back({n, depth});
+  for (Node * k = gmark_tree_node_first_child(n); k; k = gmark_tree_node_next_sibling(k)) {
+    gather(k, depth + 1, texts, elements);
+  }
+}
+
+// One of them, each depth there is as likely as another, so that the few deep nodes are edited as often as the many others.
+At pick(std::mt19937 & rng, const std::vector<At> & of, size_t least = 0) {
+  std::map<size_t, std::vector<At>> by;
+  for (const At & a : of) {
+    if (a.depth >= least) {
+      by[a.depth].push_back(a);
+    }
+  }
+  if (by.empty()) {
+    return {nullptr, 0};
+  }
+  auto level = by.begin();
+  std::advance(level, rng() % by.size());
+  return level->second[rng() % level->second.size()];
+}
+
+Node * a_child(std::mt19937 & rng, Node * parent) {
+  std::vector<Node *> kids(1, nullptr);
+  for (Node * k = gmark_tree_node_first_child(parent); k; k = gmark_tree_node_next_sibling(k)) {
+    kids.push_back(k);
+  }
+  return kids[rng() % kids.size()];
+}
+
+bool holds(const Node * outer, const Node * n) {
+  while (n && n != outer) {
+    n = gmark_tree_node_parent(n);
+  }
+  return n != nullptr;
+}
+
+constexpr size_t kDepths = 7;
+
+enum Kind { kText, kInsertText, kInsertElement, kRemove, kMove, kClass, kKinds };
+const char * const kKindNames[] = {"text", "insert text", "insert element", "remove", "move", "class"};
+
+struct Edit {
+  Kind kind;
+  size_t depth; // of the parent whose content it changes, or of the element restyled
+};
+
+// One random edit of the page, and what a caller reports of it. False where there is nothing to make it of.
+bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * changes) {
+  std::vector<At> texts, elements;
+  gather(p.el("body"), 0, &texts, &elements);
+  const unsigned roll = rng() % 12;
+  const Kind kind = roll < 4 ? kText : roll < 6 ? kInsertText : roll < 8 ? kInsertElement : roll < 9 ? kRemove : roll < 10 ? kMove : kClass;
+  made->kind = kind;
+  switch (kind) {
+  case kText: {
+    const At t = pick(rng, texts);
+    if (!t.node) {
+      return false;
+    }
+    const std::string s = one(rng, kTexts);
+    EXPECT_EQ(gmark_tree_node_set_data(t.node, s.data(), s.size()), GMARK_TREE_OK);
+    made->depth = t.depth - 1;
+    changes->push_back({t.node, GLAY_CHANGE_TEXT});
+    return true;
+  }
+  case kInsertText:
+  case kInsertElement: {
+    const At at = pick(rng, elements);
+    Node * child = nullptr;
+    if (kind == kInsertText) {
+      child = text_node(p, one(rng, kTexts));
+    }
+    else {
+      int left = 6;
+      child = element(p, one(rng, kTags), one(rng, kClasses));
+      grow(rng, p, child, 2, &left);
+    }
+    insert(at.node, child, a_child(rng, at.node));
+    made->depth = at.depth;
+    changes->push_back({at.node, GLAY_CHANGE_CHILDREN});
+    return true;
+  }
+  case kRemove:
+  case kMove: {
+    std::vector<At> all = elements;
+    all.insert(all.end(), texts.begin(), texts.end());
+    const At at = pick(rng, all, 1);
+    if (!at.node) {
+      return false;
+    }
+    Node * from = gmark_tree_node_parent(at.node), * to = nullptr;
+    if (kind == kMove) {
+      to = pick(rng, elements).node;
+      if (holds(at.node, to)) {
+        return false;
+      }
+    }
+    EXPECT_EQ(gmark_tree_remove(at.node), GMARK_TREE_OK);
+    changes->push_back({from, GLAY_CHANGE_CHILDREN});
+    if (to) {
+      insert(to, at.node, a_child(rng, to));
+      changes->push_back({to, GLAY_CHANGE_CHILDREN});
+    }
+    made->depth = at.depth - 1;
+    return true;
+  }
+  default: {
+    const At at = pick(rng, elements, 1);
+    if (!at.node) {
+      return false;
+    }
+    set_class(at.node, one(rng, kClasses));
+    made->depth = at.depth;
+    changes->push_back({at.node, GLAY_CHANGE_STYLE});
+    return true;
+  }
+  }
+}
+
+} // namespace
+
+namespace {
+
+// Documents that no layout lays out yet, from scratch or not: defects of what is built, which the random documents meet. One that is
+// mended leaves this list, and what fails with any other message fails the test.
+bool known_failure(const std::string & said) {
+  static const char * const known[] = {
+      "A style is asked of an element, and this node is not one", // a part of a table in an inline box, under a ::first-line
+      "the inline boxes are not a tree in document order",        // an empty inline box at the end of text, then a ruby
+      "An atomic inline its block container did not lay out",     // an inline table before a ruby base
+      "A block-level box among inline-level ones",                // a cell with a scroll marker group, in an inline box
+  };
+  return std::any_of(std::begin(known), std::end(known), [&](const char * k) { return said.find(k) != std::string::npos; });
+}
+
+} // namespace
+
+// Every edit, wherever it is made, lays out as from scratch. No edit generates more boxes than there are, for each time the tree is
+// generated.
+class RandomEdits : public ::testing::TestWithParam<unsigned> {};
+
+TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
+  size_t compared = 0, failed = 0, changed[kKinds][kDepths] = {};
+  for (unsigned seq = 0; seq < 30; seq++) {
+    std::mt19937 rng(GetParam() * 30 + seq + 7001);
+    Page p("", kSheet);
+    int left = 45;
+    while (left > 0) {
+      grow(rng, p, p.el("body"), int(kDepths) + 1, &left);
+    }
+    p.sync();
+    RecycledContext inc(p, false);
+    const GLAY_Environment env = viewport(300, 400, 1);
+    Made last = lay(inc, env);
+    for (int step = 0; step < 20; step++) {
+      const std::string before = written(p.el("body"));
+      std::vector<Edit> edits;
+      std::vector<GLAY_Change> changes;
+      for (int n = rng() % 5 ? 1 : 3; n > 0; n--) {
+        Edit e{};
+        if (edit(rng, p, &e, &changes)) {
+          edits.push_back(e);
+        }
+      }
+      p.sync();
+      ASSERT_EQ(glay_context_changed(inc.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+      inc.refused.features.clear();
+      const GLAY_ContextStats was = glay_context_stats(inc.c);
+      const Made got = lay(inc, env);
+      const GLAY_ContextStats is = glay_context_stats(inc.c);
+      Context scratch(p, false);
+      const Made want = lay(scratch, env);
+      ASSERT_TRUE(got == want) << "sequence " << seq << " step " << step << " " << (edits.empty() ? "" : kKindNames[edits[0].kind]) << ":\n"
+                               << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
+      if (want.result != GLAY_OK) {
+        ASSERT_TRUE(known_failure(want.said)) << want.said << "\n" << written(p.el("body"));
+        failed++;
+        last = got;
+        compared++;
+        continue;
+      }
+      const GLAY_ContextStats fresh = glay_context_stats(scratch.c);
+      ASSERT_EQ(fresh.boxes, fresh.box_builds * want.count);
+      ASSERT_LE(is.boxes - was.boxes, std::max<uint64_t>(is.box_builds - was.box_builds, 1) * want.count);
+      if (edits.size() == 1 && last.result == GLAY_OK && !(got == last)) {
+        changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
+      }
+      last = got;
+      compared++;
+    }
+  }
+  EXPECT_EQ(compared, 600u);
+  EXPECT_LE(failed, 30u) << "documents that were not laid out";
+  // The population: edits that changed what is laid out, of each kind, and of the content at every depth.
+  size_t content[kDepths] = {}, all = 0;
+  for (int kind = 0; kind < kKinds; kind++) {
+    size_t of = 0;
+    for (size_t depth = 0; depth < kDepths; depth++) {
+      of += changed[kind][depth];
+      content[depth] += kind == kClass ? 0 : changed[kind][depth];
+    }
+    EXPECT_GE(of, 10u) << kKindNames[kind];
+    all += of;
+  }
+  for (size_t depth = 0; depth < kDepths; depth++) {
+    EXPECT_GE(changed[kText][depth], 2u) << "text at depth " << depth;
+    EXPECT_GE(content[depth], 12u) << "content at depth " << depth;
+  }
+  std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them; %zu fail alike\n", compared, all, failed);
+}
+
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Range(0u, 4u));
+
+// The control of the comparison: an edit that is not reported leaves the two apart, for each kind.
+TEST(Edits, AnEditNotReportedIsSeen) {
+  size_t seen[kKinds] = {};
+  for (unsigned seq = 0; seq < 60; seq++) {
+    std::mt19937 rng(seq + 9001);
+    Page p("", kSheet);
+    int left = 45;
+    while (left > 0) {
+      grow(rng, p, p.el("body"), int(kDepths) + 1, &left);
+    }
+    p.sync();
+    Context inc(p, false);
+    const GLAY_Environment env = viewport(300, 400, 1);
+    const Made before = lay(inc, env);
+    ASSERT_TRUE(before.result == GLAY_OK || known_failure(before.said)) << before.said << "\n" << written(p.el("body"));
+    Edit e{};
+    std::vector<GLAY_Change> changes;
+    // (What is removed stays the document's, so the context's boxes still name nodes that are there. Text is read at a generation
+    // alone.)
+    if (!edit(rng, p, &e, &changes)) {
+      continue;
+    }
+    p.sync();
+    Context scratch(p, false);
+    inc.refused.features.clear();
+    seen[e.kind] += !(lay(inc, env) == lay(scratch, env));
+  }
+  for (int kind = 0; kind < kKinds; kind++) {
+    EXPECT_GE(seen[kind], 1u) << kKindNames[kind];
+  }
+}
+
+// ---- what reaches past the parent ----
+
+namespace {
+
+// Whether a box outside `parent`'s is another than it was. A box is in it whose node, or that of a box round it, is `parent` or in it:
+// an anonymous box, a ::first-letter's and a run-in's belong where they are.
+bool others_changed(const Made & before, const Made & after, const Node * parent) {
+  const auto outside = [&](const Made & m) {
+    std::vector<std::pair<const void *, std::string>> out;
+    std::vector<bool> in;
+    for (size_t i = 0; i < m.boxes.size(); i++) {
+      in.push_back((i && in[m.parents[i]]) || holds(parent, static_cast<const Node *>(m.nodes[i])));
+      if (!in[i]) {
+        out.emplace_back(m.nodes[i], m.boxes[i]);
+      }
+    }
+    return out;
+  };
+  return outside(before) != outside(after);
+}
+
+struct Case {
+  const char * what;
+  const char * body;   // with the parent the edit is made in, #p
+  const char * tag;    // the element inserted as the first child, or NULL: text
+  const char * cls;    // its class
+  const char * text;   // its text; or without `tag`, the data the first child, a text node, is given, or a new text node's
+  bool reaches;        // boxes outside #p change
+};
+
+const Case kReach[] = {
+    {"a block in an inline box breaks the boxes around it", "<div>X<span>X<b id=p>X</b>X</span>X</div>", "div", "", "X", true},
+    {"the first block among inline content wraps it", "<div>X <i id=p class=co></i> X</div>", "div", "", "X", true},
+    {"text between two cells makes them one table no more", "<div><b class=td>X</b><i id=p class=co> </i><b class=td>X</b></div>", nullptr, "", "X", true},
+    {"a part of a table among inline content", "<div><i id=p class=co></i><b class=td>X</b></div>", "b", "td", "X", true},
+    {"a child of display: contents is its parent's", "<div class=fx><i id=p class=co></i><b>X</b></div>", nullptr, "", "X", true},
+    {"the text a ::first-letter takes", "<div class=fe><span id=p>X</span><b>XX</b></div>", nullptr, "", "", true},
+    {"a counter that later text reads", "<div class=cr><div id=p></div><div class='ci cn'>X</div></div>", "div", "ci", "", true},
+    {"a reversed counter that earlier text reads", "<div class=rv><div class='ci cn'>X</div><div id=p></div></div>", "div", "ci", "", true},
+    {"the number of a later list item", "<ol class=is><div id=p></div><li class=is>X</li></ol>", "li", "is", "X", true},
+    {"the depth of later quotes", "<div id=p></div><div class='qo qc'>X</div>", "div", "qo", "X", true},
+    {"text between a run-in and the block that takes it", "<b class=ri>X</b><i id=p class=co></i><div>X</div>", nullptr, "", "X", true},
+    {"a run-in before the block that takes it", "<i id=p class=co></i><div>X</div>", "b", "ri", "X", true},
+    {"a marker in its scroll container's group", "<div class=gr><div id=p></div></div>", "div", "sm", "X", true},
+    {"a legend through display: contents", "<fieldset><i id=p class=co></i><div>X</div></fieldset>", "legend", "", "X", true},
+};
+
+const Case kKept[] = {
+    {"a first letter in the first of two blocks", "<div class=fe><div id=p></div><div>XX</div></div>", nullptr, "", "X", false},
+    {"a counter whose scope ends with the block", "<div class=cr><div id=p></div><div class='ci cs'>X</div></div>", "div", "cr", "", false},
+    {"text in a block", "<div id=p>X</div><div>X</div>", nullptr, "", "XX XX", false},
+    {"text between a list item's marker and its end", "<ol class=is><li id=p class=is>X</li><li class=is>X</li></ol>", nullptr, "", "XX", false},
+    {"an inline box in a block", "<div>X</div><div id=p>X</div>", "b", "", "X", false},
+    {"a block among a block's text", "<div id=p>X</div><div>X</div>", "div", "", "X", false},
+    {"a block in an inline block", "<div>X<b class=ib id=p>X</b>X</div>", "div", "", "X", false},
+    {"a child in a cell", "<table><tr><td id=p>X<td>X</table>", "div", "", "X", false},
+    {"a float in a block", "<div id=p>X</div><div>XX XX</div>", "div", "l", "X", false},
+    {"a positioned box in a block", "<div id=p>X</div><div>X</div>", "div", "ab", "X", false},
+    {"a child of a flex item", "<div class=fx><div id=p>X</div><b>X</b></div>", "div", "", "X", false},
+    {"a counter in style containment", "<div class=cr><div id=p class=st></div><div class='ci cn'>X</div></div>", "div", "ci", "", false},
+    {"text in a block after a ::first-letter's", "<div class=fe><div>X</div><div id=p>X</div></div>", nullptr, "", "XX", false},
+};
+
+void check_case(const Case & k) {
+  Page p(k.body, kSheet);
+  RecycledContext inc(p, false);
+  const GLAY_Environment env = viewport(300, 400, 1);
+  const Made before = lay(inc, env);
+  Node * parent = p.el("#p"), * first = gmark_tree_node_first_child(parent);
+  GLAY_Change change{parent, GLAY_CHANGE_CHILDREN};
+  ASSERT_EQ(before.result, GLAY_OK) << k.what << ": " << before.said;
+  if (k.tag) {
+    Node * n = element(p, k.tag, k.cls);
+    if (*k.text) {
+      insert(n, text_node(p, k.text));
+    }
+    insert(parent, n, first);
+  }
+  else if (first) {
+    ASSERT_TRUE(is_text(first)) << k.what;
+    ASSERT_EQ(gmark_tree_node_set_data(first, k.text, std::strlen(k.text)), GMARK_TREE_OK);
+    change = {first, GLAY_CHANGE_TEXT};
+  }
+  else {
+    insert(parent, text_node(p, k.text));
+  }
+  p.sync();
+  ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+  inc.refused.features.clear();
+  const Made got = lay(inc, env);
+  Context scratch(p, false);
+  const Made want = lay(scratch, env);
+  EXPECT_TRUE(got == want) << k.what << ": " << apart(got, want);
+  EXPECT_FALSE(got == before) << k.what;
+  EXPECT_EQ(others_changed(before, got, parent), k.reaches) << k.what << ": " << apart(before, got);
+}
+
+} // namespace
+
+TEST(Edits, WhatReachesPastTheParent) {
+  for (const Case & k : kReach) {
+    check_case(k);
+  }
+}
+
+TEST(Edits, WhatStaysInTheParent) {
+  for (const Case & k : kKept) {
+    check_case(k);
+  }
+}
+
+// A restyle that would keep the box, but for a counter that text after it reads.
+TEST(Edits, ARestyleOfACounterReachesLaterText) {
+  Page p("<div class=cr><div id=p><div class=h></div></div><div class=cn>X</div></div>", kSheet);
+  RecycledContext inc(p, false);
+  const GLAY_Environment env = viewport(300, 400, 1);
+  Made last = lay(inc, env);
+  ASSERT_EQ(last.result, GLAY_OK) << last.said;
+  Node * n = p.el("#p");
+  for (const char * cls : {"ci", "w"}) {
+    set_class(n, cls);
+    p.sync();
+    const GLAY_Change change{n, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+    const Made got = lay(inc, env);
+    Context scratch(p, false);
+    const Made want = lay(scratch, env);
+    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
+    EXPECT_TRUE(others_changed(last, got, n)) << cls;
+    last = got;
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
