@@ -348,12 +348,13 @@ static bool may_stop(GLAY_ModeStep * step, BlockLocal * l) {
   return b->any || b->aligned || glay__block_break_may_move(glay_step_space(step), l);
 }
 
-/* Whether alignment leaves space above the item in its row, where a break is possible too (CSS Fragmentation 3, 4.1, class C). */
+/* Whether there is space above the item in its row, where a break is possible too (CSS Fragmentation 3, 4.1, class C): what alignment leaves,
+   and the item's own margin, which that text counts to the item, but both pinned browsers to the space. */
 static bool spaced(const BlockLocal * l, const RowItem * k) {
   const GLAY_FlexBreak * b = l->flex_break;
   const GLAY_Flex * f = b->record->flex;
   const FlexItem * it = &f->items[k->item];
-  return !f->column && (b->begun || glay_unit_cmp(it->within, glay_unit_zero()) > 0 || (it->m_auto[2] && glay_unit_cmp(it->m[2], glay_unit_zero()) > 0));
+  return !f->column && (b->begun || glay_unit_cmp(it->within, glay_unit_zero()) > 0 || glay_unit_cmp(it->m[2], glay_unit_zero()) > 0);
 }
 
 /* Whether item `k` stays with the container, whose given block size ends in this fragmentainer, and so overflows, as what begins a block

@@ -571,6 +571,27 @@ TEST(FlexBreak, DiscardedMargins) {
   }
 }
 
+// An item that has no room goes on alone where a margin is above it, however small, and its line and the container stay (both pinned
+// browsers). Without one its line moves (Chromium; Firefox leaves the items that fit).
+TEST(FlexBreak, AnItemUnderAMarginGoesOnAlone) {
+  const std::string w = "width:40px;contain:size;";
+  const Laid rows[] = {
+      {"alone in the container", box(50) + flex("", box(40, "c", w + "margin-top:30px")) + box(10, "e"),
+          "f 0:50+50 1:0+40 | c 1:0+40 | e 1:40+10"},
+      {"beside one that fits", box(50) + flex("", box(20, "b", w) + box(90, "c", w + "margin-top:1px")) + box(10, "e"),
+          "f 0:50+50 1:0+90 | b 0:50+20 | c 1:0+90 | e 1:90+10"},
+      {"in the second line", box(50) + flex("flex-wrap:wrap", box(20, "a", "width:100%;contain:size") + box(20, "b", w) + box(20, "c", w + "margin-top:20px")) + box(10, "e"),
+          "f 0:50+50 1:0+20 | a 0:50+20 | b 0:70+20 | c 1:0+20 | e 1:20+10"},
+      {"no margin", box(50) + flex("", box(20, "b", w) + box(60, "c", w)) + box(10, "e"),
+          "f 1:0+60 | b 1:0+20 | c 1:0+60 | e 1:60+10"},
+      {"beside one without a margin that has no room", box(50) + flex("", box(40, "c", w + "margin-top:30px") + box(60, "b", w)) + box(10, "e"),
+          "f 1:0+70 | c 1:30+40 | b 1:0+60 | e 1:70+10"},
+  };
+  for (const Laid & k : rows) {
+    check(k);
+  }
+}
+
 // The break values of the items at the container's ends are the container's, where only layout finds which they are too.
 TEST(FlexBreak, BreakValuesAtTheEnds) {
   const std::string w = "width:100%;contain:size;", b = "break-before:column;", a = "break-after:column;";
