@@ -701,11 +701,6 @@ Verdict glay__inline_ok_verdict(void) {
   return v;
 }
 
-static Verdict refused(const char * feature, const char * step) {
-  Verdict v = {feature, step, NULL, NULL};
-  return v;
-}
-
 Verdict glay__inline_impossible(const char * message, const char * field) {
   Verdict v = {NULL, NULL, message, field};
   return v;
