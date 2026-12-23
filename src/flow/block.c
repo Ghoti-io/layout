@@ -189,6 +189,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     l->solve.anchors = NULL;
     glay__oof_free(a, &l->oof);
     a->free_fn(a->ctx, l->refusals);
+    glay__placed_unref(l->placed_boxes);
     a->free_fn(a->ctx, l->grid_deps);
     a->free_fn(a->ctx, l);
   }
@@ -238,7 +239,7 @@ GLAY_Result glay__block_refusals_take(const GLAY_Allocator * a, BlockLocal * l, 
       return r;
     }
   }
-  return GLAY_OK;
+  return glay__placed_join(a, &l->placed_boxes, o->placed, NULL, error);
 }
 
 /* ---- line clamping (CSS Overflow 4) ---- */
@@ -2109,7 +2110,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       ((r = glay__oof_run(&l->solve, step, l->builder, &l->oof, waiting, error)) != GLAY_OK || *waiting)) {
     return r;
   }
-  if ((r = suppress_skipped(l, glay_step_box(step), error)) != GLAY_OK) {
+  if ((r = glay__positioned_end(step, l, error)) != GLAY_OK || (r = suppress_skipped(l, glay_step_box(step), error)) != GLAY_OK) {
     return r;
   }
   outputs = l->outputs;
@@ -2210,6 +2211,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     return r;
   }
   outputs.refusals = l->refusals;
+  outputs.placed = l->placed_boxes;
   outputs.refusal_count = l->refusal_count;
   if (!l->independent && l->has_line_room) {
     outputs.has_line_room = true;
@@ -2402,6 +2404,11 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
   const bool sized = in->content_block->kind == GLAY_SIZE_DEFINITE; /* (or size-contained) */
   GLAY_Unit height = sized ? in->content_block->value : end;
   GLAY_Result r;
+  /* In one that breaks, those at its content's block start are found where it starts, and the others in the fragment its content ends in. */
+  const bool goes_on = l->brk.on && glay__block_break_goes_on(l);
+  if (l->brk.from && glay_break_token_finished(l->brk.from)) {
+    return GLAY_OK;
+  }
   if (!sized) {
     height = l->has_max ? glay_unit_min_of(height, l->max_block) : height;
     height = glay_unit_max_of(height, l->min_block);
@@ -2409,7 +2416,7 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
   for (const GLAY_Box * b = glay_box_first_child(l->box); b; b = glay_box_next_sibling(b)) {
     GLAY_Oof e;
     int main, cross;
-    bool column, safe;
+    bool column, safe, starts = true;
     if (glay__box_out_of_flow(b) == GLAY_IN_FLOW || glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
     }
@@ -2435,8 +2442,17 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
       if (safe && block != column) {
         e.flex_static[a] |= GLAY_STATIC_SAFE;
       }
+      starts = starts && (!block || side < 0);
     }
-    if ((l->brk.on && (r = glay__block_break_refuse(l, b, error)) != GLAY_OK) || (r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
+    if (starts ? l->brk.from != NULL : goes_on) {
+      continue;
+    }
+    if (l->brk.from) {
+      const GLAY_Unit from = glay__positioned_content_start(l);
+      e.rect.size.block_size = glay_unit_sub(glay_unit_add(block_start, height, &l->clamped), from, &l->clamped);
+      e.rect.offset.block_offset = from;
+    }
+    if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
       return r;
     }
   }

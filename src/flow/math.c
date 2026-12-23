@@ -211,8 +211,8 @@ GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep 
     if (glay__box_out_of_flow(k)) {
       /* The text places none: at the content box's start corner, where a flex container's is with nothing aligning it. */
       GLAY_Oof e;
-      if (measuring) {
-        continue;
+      if (measuring || l->brk.from) {
+        continue; /* (that corner is in its first fragment) */
       }
       memset(&e, 0, sizeof e);
       e.box = k;

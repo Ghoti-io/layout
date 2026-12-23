@@ -496,11 +496,10 @@ static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRe
   return room;
 }
 
-/* Lay the flow out in the regions of its chain that have a fragment. With `whole` it is step 2: a region of automatic height has no end. With
-   `renew` nothing of the layout before is kept, since a box in the flow changed. */
-static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, bool renew, const GLAY_Environment * env, GLAY_Error * error) {
+/* Lay the flow out in the regions of its chain that have a fragment, but for the fragments that stand. */
+static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, const GLAY_Environment * env, GLAY_Error * error) {
   GLAY_Containment contain;
-  bool keeps = !renew, ended = false;
+  bool keeps = true, ended = false;
   size_t kept = 0;
   GLAY_Result r;
   for (GLAY_RegionRecord * k = f->regions, * next; k; k = next) {
@@ -549,6 +548,34 @@ static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, b
   }
   if (keeps) {
     glay__feed_keep(&f->feed, kept);
+  }
+  return GLAY_OK;
+}
+
+/* The regions with fragment `from` of the flow or a later one are to be filled again. */
+static void chain_forget(GLAY_NamedFlow * f, size_t from) {
+  for (GLAY_RegionRecord * k = f->regions; k; k = k->next) {
+    if (k->held != SIZE_MAX && k->held >= from) {
+      memset(&k->asked, 0, sizeof k->asked);
+      k->held = SIZE_MAX;
+    }
+  }
+}
+
+/* The same, until all is there. With `whole` it is step 2: a region of automatic height has no end. With `renew` nothing of the layout before is
+   kept, since a box in the flow changed. */
+static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, bool renew, const GLAY_Environment * env, GLAY_Error * error) {
+  size_t from = 0;
+  if (renew) {
+    chain_forget(f, 0);
+  }
+  while (from != SIZE_MAX) {
+    GLAY_Result r = chain_fill(c, f, whole, env, error);
+    /* (What is placed moves nothing, so that step 2 does without.) */
+    if (r != GLAY_OK || whole || (r = glay__feed_placed(&f->feed, c->a, &from, error)) != GLAY_OK) {
+      return r;
+    }
+    chain_forget(f, from);
   }
   return GLAY_OK;
 }

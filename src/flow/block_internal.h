@@ -217,6 +217,10 @@ typedef struct BlockBreakData {
   uint32_t bars;       /* GLAY_BREAK_BARS, and which scrollbars a scroll container shows */
   uint32_t marker;     /* its outside marker is still to be placed */
   int32_t flow;        /* once its content has ended: how much that took in all fragments, for a calc-size() of it */
+  int32_t above;       /* how much of its padding box, and once it has ended of the fragmentainers below it, is in those before */
+  int32_t tall;        /* once it has ended: how high its padding box is in all */
+  uint32_t fragments;  /* how many there are so far */
+  uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
 } BlockBreakData;
 
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
@@ -319,6 +323,15 @@ typedef struct BlockBreak {
   bool floats_open;             /* the box holds its floats, and one of them goes on */
   unsigned marks;               /* what of the floats in its lines is told those after it: the sides on which one goes on, */
   bool bars;                    /* and that one was put off */
+  GLAY_Unit place;              /* where in the fragmentainer it starts, once it has its size */
+  /* The positioned boxes it contains (positioned_break.c) that go on in a later fragment or begin in one, as this one found them; the first of
+     those its token had waiting that is not here either; and the better break the one being laid out is to end at. */
+  const struct Placed * given;  /* what the space says of them (GLAY_ConstraintSpace::placed), */
+  bool asked_placed;            /* which was looked up */
+  bool inline_oofs;             /* BlockBreakData::inline_oofs */
+  void * later;
+  size_t later_count, later_cap, later_from;
+  GLAY_BreakPoint * positioned_stop;
   GLAY_Unit floats_over;        /* how far down the box the whole floats reach that end past the fragmentainer's end */
 } BlockBreak;
 
@@ -563,6 +576,7 @@ typedef struct BlockLocal {
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
+  GLAY_PlacedBoxes * placed_boxes; /* and which positioned boxes they found to begin in an earlier fragment */
   /* `align-content` (CSS Box Alignment 3, 5.1): where the content goes in the content box, and, in a block-axis scroll
      container, how far before its scrollport the scrolling area then reaches (5.3). */
   GLAY_AlignPosition align;
@@ -1256,12 +1270,35 @@ void glay__block_text_floats_drop(const GLAY_Allocator * a, GLAY_InlineFloat * t
 GLAY_Result glay__block_break_floats_mark(BlockLocal * l, GLAY_Error * error);
 /** The float is placed, or put off: l->child is what comes next. */
 GLAY_Result glay__block_break_float_next(BlockLocal * l, GLAY_Error * error);
-/** An out-of-flow box in a fragmentainer, which is not laid out across the breaks yet. */
-GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
-/** The box contains the out-of-flow `box`, and is about to lay it out: refused where it is divided itself, or `box` would be. */
-GLAY_Result glay__block_break_contains(const GLAY_ConstraintSpace * space, BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
-/** That one is placed, as the last child so far: refused where it reaches past the end of the fragmentainer. */
-GLAY_Result glay__block_break_contained(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
+/** The box's token, one made for it where it has ended here with none, holds `held` (GLAY_BreakTokenInit::held). */
+GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * held, void (*ref)(void * held), void (*unref)(void * held),
+    GLAY_Error * error);
+
+/* ---- positioned boxes in a fragmentainer (positioned_break.c) ---- */
+
+/** How much of the padding box is in the fragments up to this one, which is `high`, and where the box has `ended` of the fragmentainers too;
+    and how high it is in all, if it has. */
+void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * tall);
+/** Add to the box's out-of-flow boxes those its token holds that are in this fragment. Its size is known. */
+GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Where in this fragment the content of the whole box, of which its fragments are parts, starts: above it in all but the first. */
+GLAY_Unit glay__positioned_content_start(BlockLocal * l);
+/** The pieces the fragments so far had of the inline boxes in the box's lines that contain positioned boxes (block_place.c), in the whole box:
+    a list that is this fragment's and then `before`, which the tokens of the box share. */
+typedef struct GLAY_InlinePieces GLAY_InlinePieces;
+GLAY_InlinePieces * glay__inline_pieces_ref(GLAY_InlinePieces * pieces);
+void glay__inline_pieces_unref(GLAY_InlinePieces * pieces);
+/** Make `*out` the list with this fragment's, a reference; `up` is what leads from the fragment to the whole box. */
+GLAY_Result glay__inline_pieces_note(BlockLocal * l, GLAY_InlinePieces * before, GLAY_Unit up, GLAY_InlinePieces ** out, GLAY_Error * error);
+/** Whether an inline box in the box's lines may be the containing block of a positioned box. */
+bool glay__inline_boxes_contain(const BlockLocal * l);
+/** Those of the fragments before this one, NULL for none, and what leads from the whole box to this fragment. */
+const GLAY_InlinePieces * glay__positioned_pieces(BlockLocal * l, GLAY_Unit * down);
+/** Make the containing block of `s` the whole of the box, where it is in a fragmentainer. */
+void glay__positioned_solve(BlockLocal * l, GLAY_OofSolve * s);
+/** They are laid out: what is left of them is the token's. */
+GLAY_Result glay__positioned_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l);
 
 /* ---- block_measure.c ---- */
 

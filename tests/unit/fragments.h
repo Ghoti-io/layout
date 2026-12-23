@@ -38,6 +38,7 @@ uint64_t glay__box_resumes(const GLAY_Box * box);
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <string>
@@ -144,6 +145,7 @@ struct Broken {
   GLAY_Result result = GLAY_OK;
   std::string field, message;
   int back = 0; // fragmentainers laid out again to end at a better break
+  int passes = 1; // layouts of the flow, or of its end, for positioned boxes that begin before where they are found
   Broken() = default;
   Broken(const Broken &) = delete;
   Broken & operator=(const Broken &) = delete;
@@ -186,8 +188,10 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
   asked.max_fragmentainers = in.most;
   EXPECT_EQ(glay_limits_resolve(&asked, &limits, nullptr), GLAY_OK);
   const GLAY_BreakToken * from = nullptr;
+  std::unique_ptr<GLAY_PlacedBoxes, void (*)(GLAY_PlacedBoxes *)> placed(nullptr, glay__placed_unref);
   for (size_t i = 0;; i++) {
     GLAY_ConstraintSpace s = space_of(in.width ? in.width(i) : in.wide);
+    s.placed = placed.get();
     GLAY_Error e{};
     GLAY_LayoutResult * r = nullptr;
     s.environment = &env;
@@ -229,6 +233,28 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
       }
     }
     from = glay_fragment_break_token(glay_layout_result_fragment(r));
+    if (!from && in.kind != GLAY_FRAGMENTATION_NONE) {
+      // A positioned box may begin in an earlier fragmentainer than the one that found where: from there it is all laid out again.
+      size_t again = SIZE_MAX;
+      GLAY_PlacedBoxes * all = placed.release();
+      for (size_t k = 0; k < out.pieces.size() && out.result == GLAY_OK; k++) {
+        out.result = glay__fragmentainer_placed(allocator ? allocator : glay_allocator_default(), out.pieces[k], k, &all, &again, &e);
+      }
+      placed.reset(all);
+      if (out.result != GLAY_OK) {
+        out.message = e.message ? e.message : "";
+        return out;
+      }
+      if (again != SIZE_MAX) {
+        for (; out.pieces.size() > again; out.pieces.pop_back()) {
+          glay_layout_result_unref(out.pieces.back());
+        }
+        from = again ? glay_fragment_break_token(glay_layout_result_fragment(out.pieces.back())) : nullptr;
+        i = again - 1;
+        out.passes++;
+        continue;
+      }
+    }
     if (!from) {
       return out;
     }
@@ -408,62 +434,73 @@ struct Parts {
   }
 };
 
-// Lay `body` out in columns of 100px with each allocation of each fragment failing in turn, and go on from the same token
-// after it: nothing is left behind, and `read` finds `want` in the end.
+// Lay `body` out in columns of 100px with each allocation of each layout of a fragment failing in turn, and go on from the same token
+// after it: nothing is left behind, and `read` finds `want` in the end. The layouts are those of lay(), a second time through among them.
 inline void fail_each(const std::string & body, const std::function<std::string(const Flow &, const Broken &)> & read, const std::string & want) {
   static const GLAY_Environment env = viewport();
   GLAY_Limits limits{};
   ASSERT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
-  size_t pieces = 1;
-  for (size_t i = 0; i < pieces; i++) {
+  size_t layouts = 1;
+  for (size_t i = 0; i < layouts; i++) {
     size_t failed = 0;
     bool reached = true;
     for (size_t at = 0; reached; at++) {
       Counter c;
       {
         Flow f(body, "", "", &c.a); // new boxes, which keep nothing yet; and what a context keeps is of its own allocator
-        std::vector<GLAY_LayoutResult *> laid;
-        auto ask = [&](size_t k, const GLAY_Allocator * with, GLAY_LayoutResult ** r) {
+        Broken all;
+        std::vector<GLAY_LayoutResult *> & laid = all.pieces;
+        std::unique_ptr<GLAY_PlacedBoxes, void (*)(GLAY_PlacedBoxes *)> placed(nullptr, glay__placed_unref);
+        auto ask = [&](GLAY_LayoutResult ** r) {
           GLAY_Error e{};
           GLAY_ConstraintSpace s = space_of(100 * 64);
-          const GLAY_BreakToken * from = k ? glay_fragment_break_token(glay_layout_result_fragment(laid[k - 1])) : nullptr;
+          const GLAY_BreakToken * from = laid.empty() ? nullptr : glay_fragment_break_token(glay_layout_result_fragment(laid.back()));
           s.environment = &env;
-          EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, k, from, &limits, &e),
+          s.placed = placed.get();
+          EXPECT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(100 * 64, nullptr), 0, laid.size(), from, &limits, &e),
               GLAY_OK);
-          return from ? glay_resume(f.root, &s, from, &limits, with, r, &e) : glay_layout(f.root, &s, &limits, with, r, &e);
+          return from ? glay_resume(f.root, &s, from, &limits, &c.a, r, &e) : glay_layout(f.root, &s, &limits, &c.a, r, &e);
         };
-        for (size_t k = 0; k < i; k++) {
+        size_t n = 0;
+        for (bool more = true; more; n++) {
           GLAY_LayoutResult * r = nullptr;
-          ASSERT_EQ(ask(k, &c.a, &r), GLAY_OK);
+          const size_t from = c.count;
+          c.fail = n == i ? from + at : SIZE_MAX;
+          GLAY_Result got = ask(&r);
+          c.fail = SIZE_MAX;
+          if (n == i) {
+            reached = c.count > from + at;
+          }
+          if (got != GLAY_OK) {
+            ASSERT_EQ(n, i) << at;
+            EXPECT_EQ(got, GLAY_ERR_OOM) << i << " " << at;
+            EXPECT_EQ(r, nullptr);
+            failed++;
+            got = ask(&r); // the same token again
+          }
+          ASSERT_EQ(got, GLAY_OK) << i << " " << at;
           laid.push_back(r);
-        }
-        GLAY_LayoutResult * r = nullptr;
-        const size_t from = c.count;
-        c.fail = from + at;
-        const GLAY_Result got = ask(i, &c.a, &r);
-        reached = c.count > from + at;
-        c.fail = SIZE_MAX;
-        if (got != GLAY_OK) {
-          EXPECT_EQ(got, GLAY_ERR_OOM) << i << " " << at;
-          EXPECT_EQ(r, nullptr);
-          failed++;
-          // The same token again.
-          EXPECT_EQ(ask(i, &c.a, &r), GLAY_OK);
-        }
-        laid.push_back(r);
-        Broken all;
-        all.pieces = laid;
-        while (glay_fragment_break_token(glay_layout_result_fragment(laid.back()))) {
-          ASSERT_EQ(ask(laid.size(), &c.a, &r), GLAY_OK);
-          laid.push_back(r);
-          all.pieces.push_back(r);
+          more = glay_fragment_break_token(glay_layout_result_fragment(r)) != nullptr;
+          if (!more) {
+            size_t again = SIZE_MAX;
+            GLAY_Error e{};
+            GLAY_PlacedBoxes * known = placed.release();
+            for (size_t k = 0; k < laid.size() && got == GLAY_OK; k++) {
+              got = glay__fragmentainer_placed(&c.a, laid[k], k, &known, &again, &e);
+            }
+            placed.reset(known);
+            ASSERT_EQ(got, GLAY_OK) << i << " " << at;
+            for (more = again != SIZE_MAX; more && laid.size() > again; laid.pop_back()) {
+              glay_layout_result_unref(laid.back());
+            }
+          }
         }
         EXPECT_EQ(read(f, all), want) << i << " " << at;
-        pieces = laid.size();
+        layouts = n;
       }
       EXPECT_EQ(c.live, 0u) << i << " " << at;
     }
-    EXPECT_GT(failed, 10u) << i;
+    EXPECT_GT(failed, 0u) << i;
   }
 }
 

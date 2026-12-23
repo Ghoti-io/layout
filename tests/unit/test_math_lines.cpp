@@ -878,21 +878,20 @@ TEST(MathLines, AnEntryOfATableStaysWhole) {
   EXPECT_EQ(columns(120, 20, formula(table)), "a5,0 p50,0 b75,0 q5,20 c30,20");
 }
 
-TEST(MathLines, APositionedBoxInAFormulaThatIsDividedIsRefused) {
-  const auto field = [](int height, const char * style = "style='position:relative'") {
-    MathPage p("<div style='column-fill:auto;column-count:2;column-gap:0;width:240px;height:" + std::to_string(height) + "px'>" +
-            formula(sum() + "<mi style='position:absolute'>x</mi>", style) + "</div>",
-        "", true);
-    const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts(), nullptr, false, GLAY_MATH_EXTENSION_LINEBREAK);
-    const GLAY_Environment env = viewport(4000, 600);
-    GLAY_LayoutResult * r = nullptr;
-    GLAY_Error e{};
-    const GLAY_Result got = glay_context_layout(cx.c, &env, &r, &e);
-    glay_layout_result_unref(r);
-    return got == GLAY_OK ? "" : std::string(e.field ? e.field : "?");
+TEST(MathLines, APositionedBoxIsInTheColumnOfItsPlace) {
+  const std::string x = "<mspace id=x width=9px height=10px style='position:absolute;";
+  const auto placed = [&](int height, const std::string & style, const std::string & around) {
+    return columns(120, height, formula(sum() + x + style + "'></mspace>", "style='" + around + "'"), "position:relative");
   };
-  EXPECT_EQ(field(40), "");
-  EXPECT_EQ(field(20), "a positioned box in a fragmentainer");
-  EXPECT_EQ(field(40, ""), "") << "of a box further out";
-  EXPECT_EQ(field(20, ""), "a positioned box in a fragmentainer");
+  // With no place of its own it is at the start corner of the formula, once.
+  EXPECT_EQ(placed(40, "", ""), "a5,0 p50,0 b75,0 q5,20 c30,20 x0,0");
+  EXPECT_EQ(placed(20, "", ""), "a5,0 p50,0 b75,0 q125,0 c150,0 x0,0");
+  EXPECT_EQ(placed(40, "left:0;top:0", "position:relative"), "a5,0 p50,0 b75,0 q5,20 c30,20 x0,0");
+  EXPECT_EQ(placed(20, "left:0;top:0", "position:relative"), "a5,0 p50,0 b75,0 x0,0 q125,0 c150,0");
+  EXPECT_EQ(placed(20, "left:0;top:25px", "position:relative"), "a5,0 p50,0 b75,0 q125,0 c150,0 x120,5");
+  // `bottom` is of the whole formula.
+  EXPECT_EQ(placed(40, "left:0;bottom:0", "position:relative"), "a5,0 p50,0 b75,0 q5,20 c30,20 x0,30");
+  EXPECT_EQ(placed(20, "left:0;bottom:0", "position:relative"), "a5,0 p50,0 b75,0 q125,0 c150,0 x120,10");
+  // A row that holds one stays whole.
+  EXPECT_EQ(columns(120, 20, formula("<mrow>" + sum() + x + "'></mspace></mrow>"), "position:relative"), "a0,0 p45,0 b70,0 q115,0 c140,0 x0,0");
 }

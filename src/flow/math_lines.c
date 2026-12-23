@@ -1231,11 +1231,10 @@ static GLAY_Result resume(BlockLocal * l, struct GLAY_MathLines * ls, GLAY_Error
 
 /* Which of the lines are in this fragment: as many as have room, but for a break that was asked for. `orphans` and `widows` are of line boxes in
    a block container (CSS Fragmentation 3, 3.3), and these are none. */
-static GLAY_Result choose(GLAY_ModeStep * step, BlockLocal * l, struct GLAY_MathLines * ls, GLAY_Error * error) {
+static void choose(GLAY_ModeStep * step, BlockLocal * l, struct GLAY_MathLines * ls) {
   GLAY_LineBreaks * io = &l->brk.lines;
   const size_t count = ls->line_count - ls->low, before = ls->set.lines;
   size_t fit = 0, stay;
-  GLAY_Result r;
   (void)glay__block_break_lines(step, l); /* (they are not all laid) */
   for (size_t i = ls->low; i < ls->line_count; i++) {
     io->tallest = glay_unit_max_of(io->tallest, glay_unit_add(ls->lines[i].ascent, ls->lines[i].descent, &l->clamped));
@@ -1257,7 +1256,7 @@ static GLAY_Result choose(GLAY_ModeStep * step, BlockLocal * l, struct GLAY_Math
     io->best_appeal = GLAY_BREAK_APPEAL_PERFECT;
   }
   if (stay == count) {
-    return GLAY_OK;
+    return;
   }
   io->broke = l->brk.stopped = l->brk.exact = true;
   io->appeal = stay ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_LAST_RESORT;
@@ -1269,12 +1268,6 @@ static GLAY_Result choose(GLAY_ModeStep * step, BlockLocal * l, struct GLAY_Math
   ls->on.lines = (uint32_t)(before + stay);
   l->brk.mode_data = &ls->on;
   l->brk.mode_size = sizeof ls->on;
-  for (size_t i = 0; i < l->oof.count; i++) {
-    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  return GLAY_OK;
 }
 
 GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool resized, bool * broken, GLAY_Error * error) {
@@ -1348,9 +1341,10 @@ GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   a->free_fn(a->ctx, space);
   ls->top = start_of_line(l, ls, ls->low);
-  if (r != GLAY_OK || !l->brk.on || (r = choose(step, l, ls, error)) != GLAY_OK) {
+  if (r != GLAY_OK || !l->brk.on) {
     return r;
   }
+  choose(step, l, ls);
   if (one && !l->brk.lines.broke) {
     *broken = false; /* it stays as it is */
     l->math_box = whole;

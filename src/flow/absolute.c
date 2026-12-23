@@ -1130,6 +1130,80 @@ static void record_used(const GLAY_OofSolve * s, const Geometry * g, const GLAY_
   glay__fragment_builder_set_child_insets(builder, index, 0xf, inset);
 }
 
+/* Whether a size of the box in the containing block's block axis is given by the containing block's. */
+static GLAY_Result size_of_extent(const GLAY_OofSolve * s, const GLAY_Oof * e, const Geometry * g, bool * out, GLAY_Error * error) {
+  *out = false;
+  for (int i = 0; i < 3 && !*out; i++) {
+    GLAY_SizeValue v;
+    GLAY_Result r = glay__box_read_size(e->box, g->style, glay__axis_property(s->props, &s->flow, false, i), &v, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    *out = v.calc || (i == 0 && v.kind == GLAY_SV_AUTO && g->stretch[1 - inline_axis(&s->flow)]) || v.kind == GLAY_SV_STRETCH || v.kind == GLAY_SV_STRETCH_FN || v.kind == GLAY_SV_CONTAIN;
+    if (!*out && (v.kind == GLAY_SV_LENGTH || v.kind == GLAY_SV_FIT_CONTENT_FN)) {
+      GLAY_Unit value;
+      GLAY_LengthKind kind;
+      bool scratch = false;
+      if ((r = glay_length_resolve(v.value, NULL, v.zoom, &value, &kind, &scratch, error)) != GLAY_OK) {
+        return r;
+      }
+      *out = kind != GLAY_LENGTH_RESOLVED;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Whether the place or the size the box has depends on the containing block's block size. */
+static GLAY_Result reads_extent(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, const Geometry * g,
+    const GLAY_Unit size[2], const GLAY_Unit at[2], bool * out, GLAY_Error * error) {
+  const int block = 1 - inline_axis(&s->flow);
+  const GLAY_Unit was = s->cb.size.block_size;
+  bool * const clamped = s->clamped;
+  bool scratch = false, fits;
+  GLAY_Unit moved[2], margins[2][2];
+  Geometry other;
+  GLAY_Result r;
+  if ((r = size_of_extent(s, e, g, out, error)) != GLAY_OK || *out) {
+    return r;
+  }
+  if (s->trying != GLAY_TRY_NONE || glay__style_anchored(s->props, g->style)) {
+    *out = true;
+    return GLAY_OK;
+  }
+  /* What it gives in a far higher one tells of insets, margins and alignment alike. */
+  s->clamped = &scratch;
+  s->cb.size.block_size = glay_unit_add(was, glay_unit_from_raw(1 << 28, NULL), &scratch);
+  if ((r = geometry(s, e, builder, &other, error)) == GLAY_OK) {
+    solve_box(s, &other, glay__box_position_state(e->box), size, moved, margins, &fits);
+    *out = glay_unit_cmp(moved[block], at[block]) != 0;
+  }
+  s->cb.size.block_size = was;
+  s->clamped = clamped;
+  return r;
+}
+
+/* The box laid out to `res` is in a containing block that breaks: what becomes of it here. */
+static GLAY_Result part_box(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_FragmentBuilder * builder, const GLAY_Oof * e, const Geometry * g,
+    const GLAY_LayoutResult * res, GLAY_OofFate * fate, GLAY_Error * error) {
+  const bool parted = s->asked == 3, horizontal = inline_axis(&s->flow) == 0;
+  const GLAY_Unit width = horizontal ? s->holder.inline_size : s->holder.block_size, height = horizontal ? s->holder.block_size : s->holder.inline_size;
+  GLAY_LogicalRect at;
+  bool reads = false;
+  GLAY_Result r;
+  if (!parted) {
+    const GLAY_PhysicalRect p = {s->part_at[0], s->part_at[1], s->part_size[0], s->part_size[1]};
+    s->part_rect = glay__logical_in(&s->flow, width, height, &p, s->clamped);
+    if ((r = reads_extent(s, e, builder, g, s->part_size, s->part_at, &reads, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  if ((r = static_rect(e, builder, &at, s->clamped, error)) != GLAY_OK ||
+      (r = s->part(s->user, step, e, &at, res, parted, reads, &s->space, &s->part_rect, fate, error)) != GLAY_OK) {
+    return r;
+  }
+  return GLAY_OK;
+}
+
 /* The box has been laid out: place it, and take what escapes it. */
 static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
     const Geometry * g, const GLAY_LayoutResult * res, const GLAY_Unit size[2], const GLAY_Unit at[2],
@@ -1147,6 +1221,13 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   p.width = size[0];
   p.height = size[1];
   rect = glay__logical_in(&s->flow, width, height, &p, s->clamped);
+  if (s->asked == 3) {
+    rect.offset = s->part_rect.offset; /* (the rest is the whole box's, whose used values every fragment has) */
+    rect.size = glay_fragment_size_in(f, &s->flow);
+    if ((r = physical(&s->flow, width, height, &rect, &p, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   index = glay__fragment_builder_child_count(builder);
   if (s->motion && glay__motion_any(s->props, g->style)) {
     GLAY_Fragment * moved = NULL;
@@ -1264,17 +1345,26 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       }
       continue;
     }
-    if (s->asked == 2) {
+    if (s->asked >= 2) {
       const GLAY_LayoutResult * res = glay_step_child_layout(step);
       GLAY_Unit size[2], at[2], margins[2][2];
+      GLAY_OofFate fate = GLAY_OOF_HERE;
       bool fits;
       if (!res) {
         return internal(error, "An out-of-flow box answered with no layout");
       }
       s->absorb(s->user, glay_layout_result_deps(res));
-      physical_size(glay_layout_result_fragment(res), &s->flow, &size[0], &size[1]);
-      solve_box(s, &g, glay__box_position_state(box), size, at, margins, &fits);
-      if (s->wrap) {
+      if (s->asked == 3) {
+        memcpy(size, s->part_size, sizeof size);
+        memcpy(at, s->part_at, sizeof at);
+        memcpy(margins, s->part_margins, sizeof margins);
+        fits = s->part_fits;
+      }
+      else {
+        physical_size(glay_layout_result_fragment(res), &s->flow, &size[0], &size[1]);
+        solve_box(s, &g, glay__box_position_state(box), size, at, margins, &fits);
+      }
+      if (s->wrap && s->asked == 2) {
         bool again;
         if ((r = tell(s, step, box, size, at, &again, error)) != GLAY_OK) {
           return r;
@@ -1284,7 +1374,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
           return GLAY_OK;
         }
       }
-      if (!fits && (s->trying == GLAY_TRY_CURRENT || s->trying == GLAY_TRY_OPTION)) {
+      if (s->asked == 2 && !fits && (s->trying == GLAY_TRY_CURRENT || s->trying == GLAY_TRY_OPTION)) {
         bool again;
         s->asked = 0;
         s->sized = false;
@@ -1295,9 +1385,23 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
           continue;
         }
       }
+      if (s->part) {
+        memcpy(s->part_size, size, sizeof size);
+        memcpy(s->part_at, at, sizeof at);
+        memcpy(s->part_margins, margins, sizeof margins);
+        s->part_fits = fits;
+        if ((r = part_box(s, step, builder, &list->items[s->next], &g, res, &fate, error)) != GLAY_OK) {
+          return r;
+        }
+        if (fate == GLAY_OOF_ASKED) {
+          s->asked = 3;
+          *waiting = true;
+          return GLAY_OK;
+        }
+      }
       list->items[s->next].done = true;
       glay__fallback_commit(s, &list->items[s->next], fits, g.lost);
-      if ((r = place_box(s, step, builder, list, &g, res, size, at, margins, error)) != GLAY_OK) {
+      if (fate == GLAY_OOF_HERE && (r = place_box(s, step, builder, list, &g, res, size, at, margins, error)) != GLAY_OK) {
         return r;
       }
       s->asked = 0;

@@ -69,6 +69,7 @@ typedef struct Part {
   GLAY_OofList oof;
   GLAY_LogicalRect at;
   GLAY_InsetBasis basis; /* of the offsets of what is in it: its width, and its `height` where that is a length (both browsers) */
+  bool divided;          /* there is more of it in another fragment of the table */
 } Part;
 
 /* What a table's break token holds of its own (compared by its bytes): the row it goes on with, and of that row's height, in raw
@@ -180,12 +181,15 @@ typedef struct GridLocal {
   bool sized;                         /* the table's `height` is a length or a percentage, of something definite or not */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
+  GLAY_PlacedBoxes * placed_boxes; /* and which positioned boxes they found to begin in an earlier fragment */
   Part whole, group, row;             /* the fragments being made: the grid's, and those of the row and the row group it is at */
   size_t group_at;
   uint32_t row_at, group_end;         /* `group_end`: the row after the group's last */
   bool in_group;
   GLAY_OofSolve solve;                /* the positioned boxes of the part being finished, which contains them, */
   bool solving;                       /* being laid out */
+  const Part * solving_part; /* whose boxes those are */
+  uint8_t solving_kind;      /* GLAY_FRAGMENTATION_*: what the table is in */
   bool quirks;                        /* the document is in quirks mode */
 } GridLocal;
 
@@ -337,6 +341,7 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   if (l->refusals) {
     a->free_fn(a->ctx, l->refusals);
   }
+  glay__placed_unref(l->placed_boxes);
   a->free_fn(a->ctx, l);
 }
 
@@ -1092,17 +1097,8 @@ static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width) {
 static GLAY_Result part_begin(GridLocal * l, const GLAY_Box * box, GLAY_LogicalRect at, Part * p, GLAY_Error * error) {
   const GLAY_Result r = glay_fragment_builder_create(l->allocator, box, &l->columns.flow, &p->builder, error);
   p->at = at;
+  p->divided = false;
   return r != GLAY_OK ? r : glay_fragment_builder_set_size(p->builder, at.size, error);
-}
-
-/* Whether the last fragment of a cell, which lies `at` so far down the grid, is overflowed past the fragmentainer's end. What is in flow in it
-   was divided there: this is positioned, and was not. */
-static bool overflows_end(GridLocal * l, const GLAY_LayoutResult * res, GLAY_Unit at) {
-  const GLAY_Fragment * f = glay_layout_result_fragment(res);
-  const GLAY_LogicalRect over = glay_fragment_overflow(f);
-  const GLAY_Unit end = glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped);
-  return !glay_fragment_break_token(f) && glay_unit_cmp(over.size.block_size, glay_unit_zero()) > 0 &&
-      glay_unit_cmp(end, glay_fragment_size_in(f, &l->columns.flow).block_size) > 0 && glay_unit_cmp(glay_unit_add(at, end, &l->clamped), l->brk.left) > 0;
 }
 
 /* Put a part or a cell, which lies at `at` in the grid, in the part `in`. */
@@ -1120,10 +1116,6 @@ static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, c
         (r = glay__used_relative_insets(props, glay__block_style_of(box), &in->basis, &sides, inset, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
-  }
-  if (l->brk.on && glay_layout_result_outputs(res)->out_of_flow_count &&
-      (r = refuse(l, box, "a positioned box in a table that breaks", "7.B4b", error)) != GLAY_OK) {
-    return r;
   }
   if ((r = glay__oof_take(l->allocator, &in->oof, res, &l->columns.flow, glay__fragment_builder_child_count(in->builder), &l->clamped,
            error)) != GLAY_OK) {
@@ -1156,13 +1148,33 @@ static GLAY_Result take_result(GridLocal * l, const GLAY_LayoutResult * res, GLA
   for (size_t i = 0; r == GLAY_OK && i < o->refusal_count; i++) {
     r = refuse(l, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error);
   }
-  return r;
+  return r == GLAY_OK ? glay__placed_join(l->allocator, &l->placed_boxes, o->placed, NULL, error) : r;
+}
+
+/* Refuse positioned box `box`, the last child of the part that contains it, where a break divides it or that part. */
+static GLAY_Result break_refuse(GridLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const Part * p = l->solving_part;
+  const bool pages = l->solving_kind == GLAY_FRAGMENTATION_PAGE;
+  GLAY_LogicalOffset from;
+  if (l->solving_kind == GLAY_FRAGMENTATION_NONE) {
+    return GLAY_OK;
+  }
+  (void)glay__fragment_builder_child(p->builder, glay__fragment_builder_child_count(p->builder) - 1, &from);
+  const GLAY_Unit top = glay_unit_add(p->at.offset.block_offset, from.block_offset, &l->clamped);
+  const GLAY_Unit low = glay_unit_add(top, glay_fragment_size_in(glay_layout_result_fragment(res), &l->columns.flow).block_size, &l->clamped);
+  l->brk.reach = glay_unit_max_of(l->brk.reach, glay_unit_max_of(top, low));
+  return p->divided || glay_unit_cmp(top, l->brk.left) >= 0 ||
+          (glay_unit_cmp(low, l->brk.left) > 0 && (pages || !glay__break_never(l->solve.props, &l->columns.flow, pages, box)))
+      ? refuse(l, box, "a positioned box in a table row that breaks", "7.B4b", error) : GLAY_OK;
 }
 
 static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
   GridLocal * l = (GridLocal *)user;
   GLAY_ExclusionSide side;
   GLAY_Result r = take_result(l, res, error);
+  if (r == GLAY_OK) {
+    r = break_refuse(l, e->box, res, error);
+  }
   return r == GLAY_OK && glay__wrap_flow(l->solve.props, e->box, &side)
       ? oof_refuse(user, e->box, "an exclusion whose containing block is a part of a table", "7.Z9", error)
       : r;
@@ -1200,6 +1212,8 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
     s->took = oof_took;
     s->clamped = &l->clamped;
     l->solving = true;
+    l->solving_part = p;
+    l->solving_kind = glay_step_space(step)->fragmentainer.kind;
   }
   const GLAY_Result r = glay__oof_run(s, step, p->builder, &p->oof, waiting, error);
   if (r != GLAY_OK) {
@@ -1434,6 +1448,7 @@ static GLAY_Result part_mark(GridLocal * l, Part * p, const GLAY_Box * box, GLAY
   GLAY_BreakToken * t = NULL;
   GLAY_BreakTokenInit init;
   GLAY_Result r = GLAY_OK;
+  p->divided = begun || goes_on;
   if (begun && (r = glay_fragment_builder_set_part(p->builder, GLAY_FRAGMENT_CONTINUED, before, error)) != GLAY_OK) {
     return r;
   }
@@ -1496,10 +1511,6 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
     GLAY_LogicalRect at = cell_rect(l, i);
     if (l->brk.on && held(l, i) == l->record->whole.held[i]) {
       at.offset.block_offset = glay_unit_sub(at.offset.block_offset, cell_sliced(l, i), &l->clamped);
-    }
-    if (l->brk.on && !vanished(l, i) && overflows_end(l, held(l, i), at.offset.block_offset) &&
-        (r = refuse(l, l->columns.boxes.rows[y], "a positioned box in a table that breaks", "7.B4b", error)) != GLAY_OK) {
-      break;
     }
     if ((r = take_result(l, held(l, i), error)) == GLAY_OK) {
       r = put(props, l, p, held(l, i), at, error);
@@ -1978,6 +1989,7 @@ static GLAY_Result record_make(GridLocal * l, const GLAY_BreakToken * from, GLAY
   r->whole = *l;
   memset(&r->whole.brk, 0, sizeof r->whole.brk);
   r->whole.refusals = NULL;
+  r->whole.placed_boxes = NULL;
   r->whole.refusal_count = r->whole.refusal_cap = 0;
   l->record = r;
   l->tracks = NULL;
@@ -2195,6 +2207,7 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
     return;
   }
   sp->fragmentainer = space->fragmentainer;
+  sp->placed = space->placed;
   sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
   sp->fragmentainer.spanners = sp->fragmentainer.contained = false;
   glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
@@ -3026,6 +3039,7 @@ static GLAY_Result break_answer(GLAY_ModeStep * step, GridLocal * l, GLAY_Layout
   }
   glay_deps_exact(deps, GLAY_FIELD_FRAGMENTAINER, glay_unit_zero());
   glay_deps_exact(deps, GLAY_FIELD_FRAGMENTAINER_START, glay_unit_zero());
+  glay_deps_exact(deps, GLAY_FIELD_PLACED, glay_unit_zero()); /* (its cells are told) */
   return GLAY_OK;
 }
 
@@ -3095,6 +3109,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
   if (r == GLAY_OK) {
     outputs.out_of_flow = escaped;
     outputs.refusals = l->refusals;
+    outputs.placed = l->placed_boxes;
     outputs.refusal_count = l->refusal_count;
     glay_deps_init(&deps);
     if ((r = break_answer(step, l, &outputs, &deps, error)) != GLAY_OK) {

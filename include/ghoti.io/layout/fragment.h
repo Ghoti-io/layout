@@ -102,14 +102,19 @@ typedef struct GLAY_BreakTokenInit {
   void * record;
   void (*record_ref)(void * record);
   void (*record_unref)(void * record);
+  /** The positioned boxes the box is the containing block of that go on in a later fragmentainer, or begin in one: flows parallel to
+      its own that have no token in `children`, as they are no children of the box. Kept as `record` is. NULL: none. */
+  void * held;
+  void (*held_ref)(void * held);
+  void (*held_unref)(void * held);
 } GLAY_BreakTokenInit;
 
 /**
  * @brief Make a break token. Its reference count is 1.
  *
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `init`, box or `out`, NULL data or children with a size, a NULL child, a
- *   negative consumed size, one that is not zero with `before`, `ended` with `before`, `rest` without it, a cause outside the enumeration, a record without its
- *   two functions), or ::GLAY_ERR_OOM.
+ *   negative consumed size, one that is not zero with `before`, `ended` with `before`, `rest` without it, a cause outside the enumeration, a record or `held` without its
+ *   two functions, `held` with `before`), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_BreakTokenInit * init,
     GLAY_BreakToken ** out, GLAY_Error * error);
@@ -138,9 +143,14 @@ GLAY_API GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token);
 GLAY_API const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token);
 /** @brief The mode's shared record, or NULL. It lives as long as the token. */
 GLAY_API const void * glay_break_token_record(const GLAY_BreakToken * token);
+/** @brief The positioned boxes that go on or begin later (::GLAY_BreakTokenInit::held), or NULL. It lives as long as the token. */
+GLAY_API const void * glay_break_token_held(const GLAY_BreakToken * token);
+/** @brief Whether nothing but positioned boxes is left: the box has ended, and so has every box a token in it is of. Such a break
+ * divides no flow, so it is none that `break-inside` avoids. */
+GLAY_API bool glay_break_token_positioned(const GLAY_BreakToken * token);
 /**
  * @brief Whether resuming from either token gives the same layout: every member the same, the data by its bytes, the
- * boxes and the record by identity (a box as it was when the token was made), and the children in turn. NULL equals only NULL.
+ * boxes, the record and `held` by identity (a box as it was when the token was made), and the children in turn. NULL equals only NULL.
  *
  * It also answers false when there is no memory to compare with: a caller that then lays out again is still right.
  */
@@ -555,6 +565,8 @@ typedef struct GLAY_LayoutOutputs {
   bool ends_with_slice;          ///< Its block-end edge is where the last slice of a box in it that no break may divide ends: the margins after
                                  ///< that are truncated with those at the breaks before it.
   GLAY_MathMetrics math;         ///< Of a math box: what its parent sets it by, besides its size and baselines (zeroed: nothing).
+  GLAY_PlacedBoxes * placed;     ///< The positioned boxes in it whose place is in an earlier fragment (NULL: none), for the fragmented flow to be laid out
+                                 ///< again with (::GLAY_ConstraintSpace::placed); gains a reference.
   GLAY_SnapReport snap;          ///< What was moved to a line grid in it.
 } GLAY_LayoutOutputs;
 

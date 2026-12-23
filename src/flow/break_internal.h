@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "flow_internal.h"
+#include "placed.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -108,6 +109,16 @@ uint8_t glay__break_inside(const GLAY_FlowProps * props, const GMARK_CSS_Compute
  * GLAY_ConstraintSpace::stop_at, and that answer stands whatever it says itself. Borrowed from `res`.
  */
 GLAY_BreakPoint * glay__fragmentainer_better(const GLAY_LayoutResult * res);
+
+/**
+ * Whether the fragmented flow, now laid out to its end, is to be laid out again: `res`, its fragment `index`, found positioned boxes that
+ * begin in an earlier one, as a box does that is placed by the end of a containing block that breaks. They are added to `*placed`, which is
+ * GLAY_ConstraintSpace::placed of the next layout, and `*from` becomes the first fragment to lay out again where it is greater. Asked of
+ * every fragment in turn, with `*from` as SIZE_MAX, it leaves that where the flow stands. Every time brings the places of
+ * boxes that had none, so at most as many are needed as such containing blocks are nested.
+ */
+GLAY_Result glay__fragmentainer_placed(const GLAY_Allocator * allocator, const GLAY_LayoutResult * res, size_t index, GLAY_PlacedBoxes ** placed,
+    size_t * from, GLAY_Error * error);
 
 /** What a monolithic box answers a resume with: an internal error. It never breaks; one taller than its page is laid out whole
     on each page that shows a part of it, by the box around it. */

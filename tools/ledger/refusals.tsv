@@ -8,8 +8,8 @@ a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
 a multi-column region	7.Z2b
-a positioned box in a fragmentainer	7.B4b
-a positioned box in a table that breaks	7.B4b
+a positioned box in a ruby annotation that breaks	7.B4b
+a positioned box in a table row that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b

@@ -377,4 +377,7 @@ GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, doubl
     another at its address. */
 bool glay__break_token_of(const GLAY_BreakToken * token, const GLAY_Box * box);
 
+/** Give `token`, just made and not shown to anyone yet, what GLAY_BreakTokenInit::held says, which gains a reference. */
+void glay__break_token_hold(GLAY_BreakToken * token, void * held, void (*ref)(void * held), void (*unref)(void * held));
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

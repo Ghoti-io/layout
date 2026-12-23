@@ -49,9 +49,10 @@ typedef struct GLAY_Feed {
   GLAY_LayoutResult * first;    ///< While the last one asked for is asked once more: the answer that found a better break.
   bool again;                   ///< It is.
   bool entered;                 ///< The one being asked for is in a fragmentainer (glay__feed_enter()).
+  GLAY_PlacedBoxes * placed;    ///< What the fragments found of the positioned boxes in them (glay__feed_placed()), for the next ones asked for.
 } GLAY_Feed;
 
-/** Forget the fragments, so that the series begins again where it began; the memory for them is kept. */
+/** Forget the fragments and what they found, so that the series begins again where it began; the memory for them is kept. */
 void glay__feed_drop(GLAY_Feed * feed);
 
 /** Forget all but the first `count` fragments. */
@@ -78,6 +79,13 @@ GLAY_Result glay__feed_enter(GLAY_Feed * feed, GLAY_ConstraintSpace * space, GLA
     break this one found. Else it is the next fragment, of which a reference is held. */
 GLAY_Result glay__feed_take(GLAY_Feed * feed, const GLAY_LayoutResult * result, const GLAY_Allocator * allocator, bool * again,
     GLAY_Error * error);
+
+/**
+ * Once it has ended: whether some of it is to be laid out again, for positioned boxes that begin in an earlier fragment than the one that
+ * could say where (glay__fragmentainer_placed()). `*from`: the first fragment for that, those before it to be kept (glay__feed_keep());
+ * SIZE_MAX: none, and the series stands. It is asked again when the flow has ended again.
+ */
+GLAY_Result glay__feed_placed(GLAY_Feed * feed, const GLAY_Allocator * allocator, size_t * from, GLAY_Error * error);
 
 #ifdef __cplusplus
 }

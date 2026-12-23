@@ -7060,8 +7060,7 @@ afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
 block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
-until it is built (§9): positioned boxes, flex and grid
-containers, and of tables what is named below. It is refused too where it fits, but
+until it is built (§9): what is named with each kind of container below. It is refused too where it fits, but
 what overflows it does not or a break is forced in it: divided, it would be another box.
 So is a box that ends in a fragmentainer and clips what it has after its end.
 Multi-column containers make fragmentainers (§17); pages are not built yet.
@@ -7247,10 +7246,9 @@ from their first.
 the box. The first fragment finds it on the whole text and the token keeps it. A line's
 factor by `per-line` is its own. Lines are fitted before a break is chosen, because it changes their heights.
 
-*Refused by name:* positioned boxes. One in a child that no break divides
-(a scroll container, an atomic inline, columns in columns) goes up to its containing
-block, and is laid out there if that is whole and has it in this fragmentainer; the
-other fragments of that child's lines do not see it.
+A positioned box in a child that no break divides (a scroll container, an atomic inline) goes up to its containing
+block from the fragment that has that child or, of an atomic inline, its line. *Refused by name:* one in an atomic inline in a ruby
+annotation that no line of the fragment shows, which any other may.
 Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
 say (§18): until then every page break ends a page and no spread.
 
@@ -7302,6 +7300,37 @@ line whose break clears, no line is left but the flow goes on, with nothing in i
 fragmentainer wherever it starts, so the next start to try is where the room at its top changes.
 A float wider than what holds it leaves a formatting context root no room at the root's own top. One that goes on
 has that behind it, and goes on beside such a float (both browsers).
+
+**Positioned boxes** (`positioned_break.c`). The containing block of one is all the fragments of the box that has it, their
+padding boxes put end to end (CSS Fragmentation 3, 5), the blank
+ends of the fragmentainers with them. Each fragment asks `absolute.c` with that whole in its own coordinates. The box begins in the
+fragment its start falls in, a place right at the end of one being in the next, and from there it is a flow of its own: it
+breaks where the fragmentainers end and goes on past the end of its containing block, which has fragments of no height
+beside it. Such a fragment is no break of the containing block's own flow (`glay_break_token_positioned()`).
+
+- *It never moves.* A whole box stays where it is and overflows a column, or is sliced by the pages. The start edges of one that may be divided
+  stay too, and what is in it may begin in the next fragmentainer, as in Chromium; Firefox lets that overflow
+  (`GLAY_FRAGMENTAINER_FIXED`).
+- *What waits.* A box that goes on, or begins in a later fragment, is kept in its containing block's token. Those still to begin are one list in the order
+  they do, which all the tokens share, so that a fragment meets only its own.
+- *The second layout.* Where `bottom`, a percentage, an automatic margin or an alignment needs the block size of the whole, and that is the
+  content's, the box is kept until the containing block has ended. If it then turns out to begin in an earlier fragment, as one also does that has
+  a `top` and comes late in the tree, the last one answers it with its place (`GLAY_LayoutOutputs::placed`). Whoever lays out the fragmented flow
+  asks `glay__fragmentainer_placed()` at the end of it and lays it out again from the fragment where the containing block begins, told of the
+  boxes and of the size of the whole (`GLAY_ConstraintSpace::placed`). Only a containing block reads that, so what has none is taken from the cache.
+  No positioned box moves the flow, so the second layout breaks as the first did. A box that is itself such a containing block needs one more.
+- *Above the first fragment* there is nothing to be in: a box whose start is there begins in the first, above it (Firefox; Chromium goes back a
+  column).
+- *What clips* its overflow and has ended divides nothing that is past its end (Chromium).
+- *An endless column's fragment* is as high as the flow in it. How far a positioned box reaches is read of it by the
+  columns (§17), and only a break that is forced in the box divides it there.
+
+*An inline box as the containing block* goes from the start of its first piece to the end of its last, in the whole
+block container, and is known when the lines have ended or the box has: until then its positioned boxes wait, and the
+token keeps the pieces so far. The first fragment finds out whether any inline box needs that.
+
+*In a table* the cell, a box in it, the table's wrapper or a box around it contains what it does anywhere. A row or a row
+group that contains a box is *refused by name* where a break divides that box or the row.
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the
@@ -7373,7 +7402,8 @@ in each of its fragments and make its row longer. On a row the property does not
 collapsed borders the room of the table's half is kept at both sides of a break, and nothing is
 drawn in it, as in Chromium.
 
-*Refused by name:* positioned boxes.
+*Refused by name:* a positioned box whose containing block is a row or a row group, where a break
+divides the box or the row.
 
 **Flex containers** (`flex_break.c`). The algorithm of `flex.c` runs once, in no fragmentainer,
 with the container's whole size: "grid, flex, and table fragmentation align globally before
@@ -7432,8 +7462,6 @@ others are collected again.
 (`GLAY_Gap::number`), since one that a break takes out "still consumes a gap decoration value",
 and how many the container has (`GLAY_FragmentGaps::total`).
 
-*Refused by name:* positioned boxes.
-
 **Grid containers** (`grid_break.c`). The second pass is the one that cuts flex containers. It
 asks what it cuts through a table of functions (`GLAY_RowKind`), of which flex and grid have one
 each, and all that is said of flex containers holds but for this. CSS Grid 2 does not define how
@@ -7481,8 +7509,6 @@ of them that is here, and says in its fragment which it placed and where they en
 than in the subgrid, it says so in the constraint space and asks again. Rows grow at a break
 only, so that is seldom, and a nest of subgrids multiplies nothing.
 
-*Refused by name:* positioned boxes.
-
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that
 fragmentainer, place and token only. Of a box's answers to a resume the last few
@@ -7499,6 +7525,8 @@ fragmentainer after another is the same whoever has them: hold the fragments, go
 from the last one's token, and ask once more, in the same space, where an answer
 says that an earlier break was better. The caller makes each space, lays the flow
 out, and says how high a fragmentainer is and which is endless.
+When the flow has ended it says which fragments are to be laid out again for a positioned box that begins
+in an earlier one than could say where (`glay__feed_placed()`); columns and regions both do so.
 
 ## 17. Multi-column containers
 
@@ -7568,6 +7596,16 @@ where the first column ends in lines of which `widows` has no room in a column s
 of a later column that does, as the text and Chromium have it. Chromium stops at the first height that will do. Layout
 goes on to the least, as Firefox does to within a pixel.
 
+*Positioned boxes* whose containing block is in the columns "do affect column balancing": how far
+one reaches counts as the length of the flow does, and it is to end in the used count of columns too.
+What it has after a forced break in it is beside the flow, so that is no piece to share out. A break that something
+avoids in it, and its `widows`, make no column higher, in neither browser. One that begins in an
+earlier column than knew of it is laid out before the heights are looked for (`placed_again()`).
+Columns that are filled in turn and have no definite height are as high as what is in them reaches: such a box does
+affect "the block-size of the multi-column container" (section 3), and so does what overflows a box in the flow, in both
+browsers. A break forced in a positioned box counts there as in balanced columns; Chromium measures the
+box undivided and Firefox does not divide it, so in both the columns are higher than what ends up in them.
+
 **The driver** asks for one fragment of the flow after another (§16), and once more
 where a better break was passed. Content or forced breaks make as many columns as
 they need, past `N` too, and those overflow in the inline direction. The work is
@@ -7622,7 +7660,8 @@ text decides, and `test_discard.cpp` holds values worked by hand.
   in columns.
 - *Positioned boxes* are there where their static position is before the break
   (csswg-drafts 2971 is open; `discard-multicol-017` of web-platform-tests has it so).
-  They are placed, and still refused with those of any fragmentainer (7.B4b).
+  A containing block that the break is in ends there, so `bottom` is from there, and no
+  break divides what is in the last region: nothing of it would be rendered after that.
 
 *Refused by name:* a box with `continue: discard` that a column or a page would
 divide, with multi-column containers' (7.M3), whose breaks discard nothing; one that
@@ -7963,6 +8002,7 @@ broken as MathML 4 has it, at its operators and spaces.
   those of the formula laid whole, flush with one another as there; in one of another width the lines that are left are chosen anew. The
   space between two lines goes at a break. An `mtd`, a formula in a line, and one with the bit off stay whole. Firefox divides a
   formula so; Chromium, which breaks none into lines, moves it as a whole.
+  A positioned box of the formula has its static position in the first fragment, and a row that holds one stays whole.
 - `linebreakmultchar` is the text of an invisible times at a break that operator makes, and only there: at the start of its line, the end, or
   both, as `linebreakstyle` says. It is taken as it is written, in the style of the `mo`, by the formula's fonts or a fallback. An operator that may
   be broken at is laid out both ways before the lines are made, so that a line has room for what it shows. In a measure the

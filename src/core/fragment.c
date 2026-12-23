@@ -37,6 +37,7 @@
 #include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/geometry.h>
 
+#include "../flow/placed.h"
 #include "../flow/subgrid.h"
 #include "box_internal.h"
 #include "../flow/wrap.h"
@@ -79,12 +80,14 @@ struct GLAY_BreakToken {
   size_t data_size;
   size_t child_count;
   GLAY_BreakToken * next_free;
-  bool before, rest, finished, ended;
+  bool before, rest, finished, ended, positioned;
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;
   const GLAY_Box * page;
   void * record;
   void (*record_unref)(void * record);
+  void * held;
+  void (*held_unref)(void * held);
   unsigned char * data;
   GLAY_BreakToken * children[]; /* then the data bytes */
 };
@@ -120,6 +123,10 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   }
   if (init->record && (!init->record_ref || !init->record_unref)) {
     fail(error, GLAY_ERR_INVALID, "A break token's record needs the functions that count it", "record");
+    return GLAY_ERR_INVALID;
+  }
+  if (init->held && (!init->held_ref || !init->held_unref || init->before)) {
+    fail(error, GLAY_ERR_INVALID, "The positioned boxes a break token holds need the functions that count them, and a box that has started", "held");
     return GLAY_ERR_INVALID;
   }
   for (i = 0; i < child_count; i++) {
@@ -160,12 +167,19 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   if (t->record) {
     init->record_ref(t->record);
   }
+  t->held = init->held;
+  t->held_unref = init->held_unref;
+  if (t->held) {
+    init->held_ref(t->held);
+  }
+  t->positioned = init->finished && init->ended && (init->held || child_count);
   t->data_size = data_size;
   t->child_count = child_count;
   t->next_free = NULL;
   t->data = (unsigned char *)&t->children[child_count];
   for (i = 0; i < child_count; i++) {
     t->children[i] = glay_break_token_ref(children[i]);
+    t->positioned = t->positioned && children[i]->positioned;
   }
   if (data_size) {
     memcpy(t->data, init->data, data_size);
@@ -202,12 +216,25 @@ void glay_break_token_unref(GLAY_BreakToken * token) {
     if (t->record) {
       t->record_unref(t->record);
     }
+    if (t->held) {
+      t->held_unref(t->held);
+    }
     t->allocator->free_fn(t->allocator->ctx, t);
   }
 }
 
 bool glay__break_token_of(const GLAY_BreakToken * token, const GLAY_Box * box) {
   return token->box == box && token->serial == glay__box_serial(box) && !glay__box_outdated(box);
+}
+
+void glay__break_token_hold(GLAY_BreakToken * token, void * held, void (*ref)(void * held), void (*unref)(void * held)) {
+  ref(held);
+  if (token->held) {
+    token->held_unref(token->held);
+  }
+  token->held = held;
+  token->held_unref = unref;
+  token->positioned = token->positioned || (token->finished && token->ended && !token->child_count);
 }
 
 const GLAY_Box * glay_break_token_box(const GLAY_BreakToken * token) {
@@ -265,11 +292,19 @@ const void * glay_break_token_record(const GLAY_BreakToken * token) {
   return token->record;
 }
 
+const void * glay_break_token_held(const GLAY_BreakToken * token) {
+  return token->held;
+}
+
+bool glay_break_token_positioned(const GLAY_BreakToken * token) {
+  return token->positioned;
+}
+
 /* Two tokens, all but their children. */
 static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
   return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before && a->rest == b->rest &&
       a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
-      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record &&
+      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record && a->held == b->held &&
       a->child_count == b->child_count && a->data_size == b->data_size &&
       (a->data_size == 0 || memcmp(a->data, b->data, a->data_size) == 0);
 }
@@ -2347,6 +2382,7 @@ static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
   k->space.wrap = glay__wrap_ref(key->wrap);
   k->space.subgrid = glay__subgrid_ref(key->subgrid);
   k->space.stop_at = glay_break_point_ref(key->stop_at);
+  k->space.placed = glay__placed_ref(key->placed);
   if (key->environment) {
     k->environment = *key->environment;
     k->space.environment = &k->environment;
@@ -2358,6 +2394,7 @@ static void key_drop(Key * k) {
   glay__wrap_unref(k->space.wrap);
   glay__subgrid_unref(k->space.subgrid);
   glay_break_point_unref(k->space.stop_at);
+  glay__placed_unref(k->space.placed);
 }
 
 struct GLAY_LayoutResult {
@@ -2444,6 +2481,7 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
     r->outputs = *outputs;
     r->outputs.exclusions = glay_exclusions_ref(outputs->exclusions);
     r->outputs.best_break = glay_break_point_ref(outputs->best_break);
+    r->outputs.placed = glay__placed_ref(outputs->placed);
   }
   if (n) {
     memcpy(r->out_of_flow, outputs->out_of_flow, n * sizeof(GLAY_OutOfFlow));
@@ -2479,6 +2517,7 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   glay_fragment_unref(result->fragment);
   glay_exclusions_unref(result->outputs.exclusions);
   glay_break_point_unref(result->outputs.best_break);
+  glay__placed_unref(result->outputs.placed);
   key_drop(&result->key);
   result->allocator->free_fn(result->allocator->ctx, result->diagnostics);
   result->allocator->free_fn(result->allocator->ctx, result);

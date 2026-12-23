@@ -815,11 +815,30 @@ TEST(TableBreak, ANestAddsLayoutsAndDoesNotMultiplyThem) {
 }
 
 TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
-  Flow f(table("<tr style='position:relative'><td><div style='position:absolute'>X</div>" + mono(60) + "</td></tr>" + row(2, 60)), kTables);
-  const Broken b = lay(f);
-  ASSERT_EQ(b.result, GLAY_OK) << b.field;
-  ASSERT_FALSE(b.refused.empty());
-  EXPECT_EQ(b.refused[0], "a positioned box in a table that breaks 7.B4b");
+  // Of what a row contains it is only what a break divides, or what is in a row that one does.
+  const auto in_row = [](const std::string & style, const std::string & inner, const std::string & beside) {
+    return table("<tr style='position:relative'><td><div style='position:absolute;width:5px;" + style + "'>" + inner + "</div>" + beside + "</td></tr>" + row(2, 60));
+  };
+  const struct {
+    const char * name;
+    std::string body;
+    bool refused;
+  } rows[] = {
+      {"divided itself", in_row("top:0", mono(60) + mono(60), mono(60)), true},
+      {"starts after the end", in_row("top:110px", "X", mono(60)), true},
+      {"in a row that is divided", in_row("top:0", "X", mono(60) + mono(60)), true},
+      {"in a table that breaks after the row", in_row("top:0", "X", mono(60)), false},
+      {"whole, and overflows", in_row("top:0;height:120px;contain:size", "", mono(60)), false},
+      {"no more than a relative offset", table("<tr><td><div style='position:relative;top:90px'>X</div></td></tr>" + row(2, 60)), false},
+      {"no more than an inline block that is overflowed",
+          table("<tr><td><b style='display:inline-block;height:10px'><i style='display:block;height:150px'></i></b></td></tr>" + row(2, 60)), false},
+  };
+  for (const auto & k : rows) {
+    Flow f(k.body, kTables);
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    EXPECT_EQ(b.refused, k.refused ? std::vector<std::string>{"a positioned box in a table row that breaks 7.B4b"} : std::vector<std::string>{}) << k.name;
+  }
 }
 
 } // namespace

@@ -274,6 +274,7 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
     b->space.subgrid = b->tell;
   }
   b->space.fragmentainer = l->brk.within;
+  b->space.placed = glay_step_space(step)->placed;
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
   b->space.fragmentainer.spanners = false;
   b->space.fragmentainer.contained = l->brk.within.contained && b->stage == ASK && !b->any && !b->begun && !b->flows[b->flow].row;

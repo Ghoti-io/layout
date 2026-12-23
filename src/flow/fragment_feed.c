@@ -31,9 +31,12 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "break_internal.h"
+#include "placed.h"
 
 void glay__feed_drop(GLAY_Feed * feed) {
   glay__feed_keep(feed, 0);
+  glay__placed_unref(feed->placed);
+  feed->placed = NULL;
 }
 
 void glay__feed_keep(GLAY_Feed * feed, size_t count) {
@@ -75,6 +78,7 @@ GLAY_Result glay__feed_enter(GLAY_Feed * feed, GLAY_ConstraintSpace * space, GLA
   if (feed->again) {
     space->stop_at = glay__fragmentainer_better(feed->first);
   }
+  space->placed = feed->placed;
   feed->entered = true;
   return GLAY_OK;
 }
@@ -104,5 +108,16 @@ GLAY_Result glay__feed_take(GLAY_Feed * feed, const GLAY_LayoutResult * result, 
     feed->cap = cap;
   }
   feed->held[feed->count++] = glay_layout_result_ref(own);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__feed_placed(GLAY_Feed * feed, const GLAY_Allocator * allocator, size_t * from, GLAY_Error * error) {
+  *from = SIZE_MAX;
+  for (size_t i = 0; i < feed->count; i++) {
+    const GLAY_Result r = glay__fragmentainer_placed(allocator, feed->held[i], i, &feed->placed, from, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   return GLAY_OK;
 }

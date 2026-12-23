@@ -28,7 +28,9 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 #include "fragments.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace fragments;
@@ -282,13 +284,23 @@ TEST(RegionLayout, RegionsTooSmallForAnything) {
 // "Each CSS Region establishes a containing block for absolutely positioned elements", and the first is that of the flow.
 TEST(RegionLayout, PositionedBoxes) {
   const std::string at = "position:absolute;right:0;top:5px;width:10px;height:10px";
-  const std::string later = " ! a positioned box in a fragmentainer (7.B4b)"; // its place is right; whether it breaks is not looked at yet
   check({
-      {"<div id=a class=x>aa<div id=b style='" + at + "'></div></div>" + region("r", "width:100px;padding:10px"), {"b"}, "b: 110,5 10x10" + later},
+      {"<div id=a class=x>aa<div id=b style='" + at + "'></div></div>" + region("r", "width:100px;padding:10px"), {"b"}, "b: 110,5 10x10"},
       {"<div id=a class=x style='position:relative'>aa<div id=b style='" + at + "'></div></div>" + region("r", "width:100px;padding:10px"), {"b"},
-          "b: 100,15 10x10" + later},
+          "b: 100,15 10x10"},
       {"<div id=a class=x>aa<div id=b style='position:fixed;right:0;top:5px;width:10px;height:10px'></div></div>" + region("r", "margin:30px"), {"b"},
-          "b: 790,5 10x10" + later},
+          "b: 790,5 10x10"},
+      // By the end of a box that two regions divide: it is known in the second, and the box begins in the first.
+      {"<div class=x><div id=a style='position:relative'>" + words(3) + "<div id=b style='position:absolute;left:0;bottom:45px;width:10px;height:10px'></div></div></div>" +
+              region("r", "width:40px;height:20px") + region("s", "width:40px;height:40px"),
+          {"a", "b"}, "a: 0,0 40x20 0,20 40x40; b: 0,5 10x10"},
+      {"<div class=x><div style='position:relative'>" + words(3) + "<div id=b style='position:absolute;left:0;bottom:0;width:10px;height:10px'></div></div></div>" +
+              region("r", "width:40px;height:20px") + region("s", "width:40px;height:40px"),
+          {"b"}, "b: 0,50 10x10"},
+      // Divided itself.
+      {"<div class=x><div style='position:relative'>" + words(3) + "<div id=b style='position:absolute;left:0;top:5px;width:10px;height:30px'></div></div></div>" +
+              region("r", "width:40px;height:20px") + region("s", "width:40px;height:40px"),
+          {"b"}, "b: 0,5 10x15 0,20 10x15"},
       // A percentage height is of the first region's, where that is definite.
       {"<div id=a class=x style='height:50%'></div>" + region("r", "width:100px;height:80px"), {"a"}, "a: 0,0 100x40"},
       {"<div id=a class=x style='height:50%'></div>" + region("r", "width:100px"), {"a"}, "a: 0,0 100x0"},
@@ -304,6 +316,9 @@ TEST(RegionLayout, FlowsInFlows) {
       {"<div id=c class=x>" + region("q", "width:40px;height:20px", "q") + "</div><div id=b class=y>" + words(3) + "</div>" + region("r", "width:180px") +
               region("s", "width:40px", "q"),
           {"b", "r", "s"}, "b: 0,0 40x20 0,20 40x40; r: 0,0 180x20; s: 0,20 40x40"},
+      // A flow that holds a region and has no room for all of itself is laid out more than once, from its start each time.
+      {"<div class=x><div id=a>" + words(3) + "</div>" + region("q", "width:40px", "q") + "</div><div class=y>aa</div>" +
+              region("r", "width:40px;height:40px;region-fragment:break"), {"a"}, "a: 0,0 40x40"},
   });
 }
 
@@ -334,18 +349,14 @@ TEST(RegionLayout, WhatEachRegionSays) {
 }
 
 // A restyle of a region, of what is in the flow and of what is round either is laid out as the document that has it from the start.
-TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
-  const std::string body = "<div id=a class=x>" + words(6) + "</div><div id=b class=x>" + words(2) + "</div><div id=c>" +
-      region("r", "width:40px;height:40px") + region("s", "width:80px;height:40px") + region("t", "width:40px") + "</div>";
-  const Page p(body, kBase);
+void restyles(const std::string & flow, const std::vector<std::pair<const char *, const char *>> & styles) {
+  const Page p(flow + "<div id=c>" + region("r", "width:40px;height:40px") + region("s", "width:80px;height:40px") + region("t", "width:40px") + "</div>", kBase);
   const RecycledContext cx(p);
   Page & live = const_cast<Page &>(p);
   const Laid before(cx, viewport(800, 600));
-  const std::string styles[][2] = {{"#a", "height:10px"}, {"#s", "width:40px"}, {"#r", "display:none"}, {"#b", "break-before:region"},
-      {"#c", "font-size:10px"}, {"#r", "width:80px;height:60px"}, {"#a", "display:none"}, {"#t", "contain:layout"}, {"#a", ""}, {"#b", "display:none"}};
   for (const auto & s : styles) {
-    const GLAY_Change change = {p.el(s[0].c_str()), GLAY_CHANGE_STYLE};
-    ASSERT_EQ(gmark_tree_element_set_attribute(live.el(s[0].c_str()), nullptr, nullptr, "style", s[1].c_str(), s[1].size()), GMARK_TREE_OK);
+    const GLAY_Change change = {p.el(s.first), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(live.el(s.first), nullptr, nullptr, "style", s.second, std::strlen(s.second)), GMARK_TREE_OK);
     live.sync();
     ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
     const Laid now(cx, viewport(800, 600));
@@ -353,9 +364,19 @@ TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
     const Laid anew(other, viewport(800, 600));
     ASSERT_EQ(now.result, GLAY_OK) << now.field;
     for (const char * id : {"a", "b", "c", "r", "s", "t"}) {
-      EXPECT_EQ(of(p, now.r, id), of(p, anew.r, id)) << s[0] << " " << s[1] << " " << id;
+      EXPECT_EQ(of(p, now.r, id), of(p, anew.r, id)) << s.first << " " << s.second << " " << id;
     }
   }
+}
+
+TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
+  restyles("<div id=a class=x>" + words(6) + "</div><div id=b class=x>" + words(2) + "</div>",
+      {{"#a", "height:10px"}, {"#s", "width:40px"}, {"#r", "display:none"}, {"#b", "break-before:region"}, {"#c", "font-size:10px"},
+          {"#r", "width:80px;height:60px"}, {"#a", "display:none"}, {"#t", "contain:layout"}, {"#a", ""}, {"#b", "display:none"}});
+  // A box that begins in a region before the one that knows where.
+  restyles("<div id=a class=x style='position:relative'>" + words(6) + "<div id=b style='position:absolute;left:0;top:0;width:10px;height:10px'></div></div>",
+      {{"#b", "position:absolute;left:0;top:5px;width:10px;height:10px"}, {"#a", "position:relative;height:150px"},
+          {"#b", "position:absolute;left:0;bottom:0;width:10px;height:10px"}, {"#s", "width:40px"}, {"#b", "display:none"}});
 }
 
 // Each flow is laid out four times at most, however deep it is, and one without a region in it twice.

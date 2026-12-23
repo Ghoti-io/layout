@@ -1183,6 +1183,12 @@ typedef struct GLAY_Oof {
   const GLAY_Box * sticky;    ///< The sticky inline box its containing block is or is in, which it moves with; NULL none.
   bool suppressed;            ///< Its containing block is a line clamp suppresses: what it lays out is suppressed too.
   bool done;                  ///< Laid out or refused here: it goes no further.
+  /** In a containing block that breaks (positioned_break.c): it has begun in an earlier fragment, and goes on from `from`, the holder's
+      token's, or where that is NULL is not divided and reaches past the break. */
+  bool begun;
+  const GLAY_BreakToken * from;
+  bool cb_open;               ///< More of the inline box that is its containing block may be in a later fragment,
+  bool cb_set;                ///< or all of it is known, and `cb` is its rectangle.
   /** A flex container's child: how its alignment properties put it on its static position, per physical axis (x, y), in
       place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
   uint8_t flex_static[2];
@@ -1227,6 +1233,17 @@ typedef GLAY_Result (*GLAY_OofTookFn)(void * user, const GLAY_Oof * entry, const
 /** What the content of `box` wraps around with its border box at `rect` in the holder: a reference, or NULL. */
 typedef GLAY_Result (*GLAY_OofWrapFn)(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error);
 
+/** What becomes of an out-of-flow box in the fragment of its containing block that is being laid out. */
+typedef enum GLAY_OofFate {
+  GLAY_OOF_HERE,  ///< It is placed as it is laid out.
+  GLAY_OOF_ASKED, ///< It is asked for again, in the fragmentainer.
+  GLAY_OOF_LATER  ///< It is in none of this fragment, and kept for a later one.
+} GLAY_OofFate;
+/** Of entry `e`, laid out to `res` in the space `space`, in no fragmentainer or, with `parted`, in one. `rect` is its border box in the
+    holder, which this may move; `reads` says that its place or size depends on how high the whole containing block is. */
+typedef GLAY_Result (*GLAY_OofPartFn)(void * user, GLAY_ModeStep * step, const GLAY_Oof * e, const GLAY_LogicalRect * static_rect, const GLAY_LayoutResult * res,
+    bool parted, bool reads, GLAY_ConstraintSpace * space, GLAY_LogicalRect * rect, GLAY_OofFate * fate, GLAY_Error * error);
+
 /** A containing block's out-of-flow boxes being laid out. The containing block fills the first part once. */
 typedef struct GLAY_OofSolve {
   const GLAY_FlowProps * props;
@@ -1245,12 +1262,16 @@ typedef struct GLAY_OofSolve {
   GLAY_OofAbsorbFn absorb;
   GLAY_OofTookFn took;     ///< A child's whole layout, the holder fragment's last child, for its refusals.
   GLAY_OofWrapFn wrap;     ///< NULL where nothing is wrapped around.
+  GLAY_OofPartFn part;     ///< NULL where the holder is in no fragmentainer. In one, `cb` is the whole containing block.
   GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.
   uint32_t tellings;
   bool * clamped;
   /* What the solver keeps between asks. */
   size_t next;
-  uint8_t asked;           ///< 0 none, 1 a measure, 2 a layout.
+  uint8_t asked;           ///< 0 none, 1 a measure, 2 a layout, 3 one in the fragmentainer.
+  GLAY_LogicalRect part_rect; ///< Of the box asked for in the fragmentainer: where it goes,
+  GLAY_Unit part_size[2], part_at[2], part_margins[2][2]; ///< and what it is in none.
+  bool part_fits;
   bool sized;
   GLAY_Intrinsic sizes;
   GLAY_Unit automatic;     ///< With `sizes`, a table's GLAY_TableIntrinsic::automatic.

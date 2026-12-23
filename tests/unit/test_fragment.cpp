@@ -242,6 +242,69 @@ TEST(BreakToken, SharesARecordItsModeCounts) {
   EXPECT_EQ(g_records, 0);
 }
 
+TEST(BreakToken, HoldsThePositionedBoxesThatGoOnAndSaysWhereNothingElseDoes) {
+  g_records = 0;
+  GLAY_BreakTokenInit init{};
+  init.box = Box(0);
+  init.held = &g_records;
+  init.held_ref = RecordRef;
+  init.held_unref = RecordUnref;
+  GLAY_BreakToken * t = nullptr;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_EQ(g_records, 1);
+  EXPECT_EQ(glay_break_token_held(t), &g_records);
+  EXPECT_FALSE(glay_break_token_positioned(t)); // the box itself goes on
+  glay_break_token_unref(t);
+  EXPECT_EQ(g_records, 0);
+  // It has ended, all of its children were begun, and only these are left.
+  init.finished = init.ended = true;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_TRUE(glay_break_token_positioned(t));
+  // So of a box they are deeper in, but not beside a child that goes on for its own sake.
+  GLAY_BreakTokenInit leaf{};
+  leaf.box = Box(1);
+  GLAY_BreakToken * flow = nullptr, * outer = nullptr;
+  ASSERT_EQ(glay_break_token_create(nullptr, &leaf, &flow, nullptr), GLAY_OK);
+  GLAY_BreakToken * kids[2] = {t, flow};
+  GLAY_BreakTokenInit around{};
+  around.box = Box(2);
+  around.finished = around.ended = true;
+  around.children = kids;
+  for (size_t count = 0; count <= 2; count++) {
+    around.child_count = count;
+    ASSERT_EQ(glay_break_token_create(nullptr, &around, &outer, nullptr), GLAY_OK);
+    EXPECT_EQ(glay_break_token_held(outer), nullptr);
+    EXPECT_EQ(glay_break_token_positioned(outer), count == 1) << count;
+    glay_break_token_unref(outer);
+  }
+  glay_break_token_unref(flow);
+  glay_break_token_unref(t);
+  EXPECT_EQ(g_records, 0);
+  // A token just made can be given them.
+  init.held = nullptr;
+  init.held_ref = init.held_unref = nullptr;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_FALSE(glay_break_token_positioned(t));
+  glay__break_token_hold(t, &g_records, RecordRef, RecordUnref);
+  EXPECT_EQ(g_records, 1);
+  EXPECT_TRUE(glay_break_token_positioned(t));
+  glay_break_token_unref(t);
+  EXPECT_EQ(g_records, 0);
+  // Without what counts them, or for a box that has not started, they are refused.
+  for (int k = 0; k < 3; k++) {
+    GLAY_BreakTokenInit bad{};
+    GLAY_Error e{};
+    bad.box = Box(0);
+    bad.held = &g_records;
+    bad.held_ref = k == 0 ? nullptr : RecordRef;
+    bad.held_unref = k == 1 ? nullptr : RecordUnref;
+    bad.before = k == 2;
+    EXPECT_EQ(glay_break_token_create(nullptr, &bad, &t, &e), GLAY_ERR_INVALID) << k;
+    EXPECT_STREQ(e.field, "held") << k;
+  }
+  EXPECT_EQ(g_records, 0);
+}
+
 TEST(BreakToken, EqualTokensResumeAlikeAndEveryMemberCounts) {
   auto make = [](const GLAY_BreakTokenInit & init) {
     GLAY_BreakToken * t = nullptr;
@@ -305,6 +368,7 @@ TEST(BreakToken, EqualTokensResumeAlikeAndEveryMemberCounts) {
       [](GLAY_BreakTokenInit & i) { i.wish.side = GLAY_BREAK_SIDE_LEFT; },
       [](GLAY_BreakTokenInit & i) { i.page = Box(3); },
       [&](GLAY_BreakTokenInit & i) { i.record = &other; },
+      [&](GLAY_BreakTokenInit & i) { i.held = &other, i.held_ref = RecordRef, i.held_unref = RecordUnref; },
   };
   size_t at = 0;
   for (const auto & change : changes) {

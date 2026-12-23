@@ -1068,7 +1068,7 @@ GLAY_Result glay__block_in_flow_noting(BlockLocal * l, const GLAY_Box * b, const
     if (!l->leading) {
       at = glay_unit_add(glay_unit_add(at, l->pos, &l->clamped), glay_margin_strut_sum(&l->strut), &l->clamped);
     }
-    if ((l->brk.on && (r = glay__block_break_refuse(l, b, error)) != GLAY_OK) || (r = oof_note(l, b, at, error)) != GLAY_OK) {
+    if ((r = oof_note(l, b, at, error)) != GLAY_OK) {
       return r;
     }
     if (kind == GLAY_OOF_WAS_INLINE && l->data->inl) {
@@ -1125,6 +1125,14 @@ typedef struct InlineCB {
   const GLAY_Fragment * first_line;
   GLAY_Unit start, block_start, end, block_end;
 } InlineCB;
+
+struct GLAY_InlinePieces {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  GLAY_InlinePieces * before;
+  size_t count, cap;
+  InlineCB * items;
+};
 
 static void inline_cb_piece(InlineCB * cb, const GLAY_Fragment * line, GLAY_Unit inline_offset, GLAY_Unit block_offset,
     GLAY_LogicalSize size, bool * clamped) {
@@ -1253,6 +1261,160 @@ static GLAY_Result inline_cb_in(const GLAY_Allocator * a, InlineCBStack * s, Inl
   return GLAY_OK;
 }
 
+GLAY_InlinePieces * glay__inline_pieces_ref(GLAY_InlinePieces * p) {
+  if (p) {
+    gcu_atomic_size_fetch_add(&p->refs, 1);
+  }
+  return p;
+}
+
+void glay__inline_pieces_unref(GLAY_InlinePieces * p) {
+  while (p && gcu_atomic_size_fetch_sub(&p->refs, 1) == 1) {
+    GLAY_InlinePieces * before = p->before;
+    p->allocator->free_fn(p->allocator->ctx, p->items);
+    p->allocator->free_fn(p->allocator->ctx, p);
+    p = before;
+  }
+}
+
+/* The box after `box` in the order of the tree, with `into` one in it, as long as it is in `top`; NULL: none. */
+static const GLAY_Box * next_in(const GLAY_Box * box, const GLAY_Box * top, bool into) {
+  if (into && glay_box_first_child(box)) {
+    return glay_box_first_child(box);
+  }
+  while (box != top && !glay_box_next_sibling(box)) {
+    box = glay_box_parent(box);
+  }
+  return box == top ? NULL : glay_box_next_sibling(box);
+}
+
+bool glay__inline_boxes_contain(const BlockLocal * l) {
+  const GLAY_BlockModeData * data = l->data;
+  if (!data->inl || data->anonymous) {
+    return false;
+  }
+  for (const GLAY_Box * k = glay_box_first_child(l->box); k;) {
+    const bool holds = glay_box_anonymous(k), is_inline = !holds && glay_box_mode(k) == &data->inl->inline_mode;
+    if (glay__box_split_in(k)) {
+      return true; /* a block among the parts of an inline box, which may be the containing block of what is in it */
+    }
+    if (is_inline && (inline_contains(data->props, k, false) || inline_contains(data->props, k, true))) {
+      for (const GLAY_Box * in = glay_box_first_child(k); in; in = next_in(in, k, true)) {
+        if (glay__box_abspos(in)) {
+          return true;
+        }
+      }
+      k = next_in(k, l->box, false);
+      continue;
+    }
+    k = next_in(k, l->box, holds || is_inline);
+  }
+  return false;
+}
+
+/* The entry of `box` in `p`, made where it has none; NULL out of memory. */
+static InlineCB * pieces_of(GLAY_InlinePieces * p, const GLAY_BlockModeData * data, const GMARK_CSS_Flow * flow, const GLAY_Box * box) {
+  InlineCB * cb;
+  for (size_t i = p->count; i-- > 0;) {
+    if (same_inline_box(box, p->items[i].box, &data->inl->inline_mode)) {
+      return &p->items[i];
+    }
+  }
+  if (p->count == p->cap) {
+    const size_t cap = p->cap ? p->cap * 2 : 4;
+    InlineCB * grown = (InlineCB *)p->allocator->realloc_fn(p->allocator->ctx, p->items, cap * sizeof *grown);
+    if (!grown) {
+      return NULL;
+    }
+    p->items = grown;
+    p->cap = cap;
+  }
+  cb = &p->items[p->count++];
+  memset(cb, 0, sizeof *cb);
+  cb->box = box;
+  cb->rtl = gmark_css_flow_used_direction(flow) != gmark_css_computed_flow(glay__block_style_of(box)).direction;
+  return cb;
+}
+
+GLAY_Result glay__inline_pieces_note(BlockLocal * l, GLAY_InlinePieces * before, GLAY_Unit up, GLAY_InlinePieces ** out, GLAY_Error * error) {
+  const GLAY_BlockModeData * data = l->data;
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_InlinePieces * p = NULL;
+  InlineCBStack s = {NULL, 0, 0};
+  bool ok = true;
+  *out = NULL;
+  for (size_t k = 0; ok && l->brk.inline_oofs && k < glay__fragment_builder_child_count(l->builder); k++) {
+    GLAY_LogicalOffset from;
+    const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, k, &from);
+    if (glay_fragment_box(line) && !glay_box_anonymous(glay_fragment_box(line))) {
+      continue;
+    }
+    ok = inline_cb_push(a, &s, (InlineCBAt){line, from.inline_offset, glay_unit_add(from.block_offset, up, &l->clamped),
+        glay__fragment_builder_child_suppressed(l->builder, k), 0});
+    while (ok && s.count) {
+      InlineCBAt * in = &s.items[s.count - 1];
+      const size_t i = in->i++;
+      if (i == glay_fragment_child_count(in->f)) {
+        s.count--;
+        continue;
+      }
+      const GLAY_Fragment * c = glay_fragment_child(in->f, i);
+      const GLAY_Box * box = glay_fragment_box(c);
+      const GLAY_LogicalOffset at = glay_fragment_child_offset(in->f, i);
+      const bool holds = !box || glay_box_anonymous(box), is_inline = !holds && glay_box_mode(box) == &data->inl->inline_mode;
+      const InlineCBAt child = {c, glay_unit_add(in->x, at.inline_offset, &l->clamped), glay_unit_add(in->y, at.block_offset, &l->clamped),
+          in->suppressed || glay_fragment_child_suppressed(in->f, i), 0};
+      if (is_inline && (inline_contains(data->props, box, false) || inline_contains(data->props, box, true))) {
+        if (!p && (p = (GLAY_InlinePieces *)a->calloc_fn(a->ctx, 1, sizeof *p))) {
+          gcu_atomic_size_init(&p->refs, 1);
+          p->allocator = a;
+        }
+        InlineCB * cb = p ? pieces_of(p, data, &l->flow, box) : NULL;
+        if (!(ok = cb != NULL)) {
+          break;
+        }
+        inline_cb_piece(cb, in->f, child.x, child.y, glay_fragment_size_in(c, &l->flow), &l->clamped);
+        cb->shown = cb->shown || !child.suppressed;
+      }
+      if (holds || is_inline) {
+        ok = inline_cb_push(a, &s, child); /* (`in` may move) */
+      }
+    }
+  }
+  a->free_fn(a->ctx, s.items);
+  if (!ok) {
+    glay__inline_pieces_unref(p);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory finding the inline containing blocks of a fragment", NULL);
+  }
+  if (p) {
+    p->before = glay__inline_pieces_ref(before);
+  }
+  *out = p ? p : glay__inline_pieces_ref(before);
+  return GLAY_OK;
+}
+
+/* Begin `cb` with what the fragments before this one had of its box. */
+static void pieces_begin(BlockLocal * l, InlineCB * cb) {
+  GLAY_Unit down;
+  const GLAY_Mode * mode = &l->data->inl->inline_mode;
+  for (const GLAY_InlinePieces * p = glay__positioned_pieces(l, &down); p; p = p->before) {
+    for (size_t i = 0; i < p->count; i++) {
+      const InlineCB * was = &p->items[i];
+      if (!same_inline_box(was->box, cb->box, mode)) {
+        continue;
+      }
+      if (!cb->found) {
+        cb->end = was->end;
+        cb->block_end = glay_unit_add(was->block_end, down, &l->clamped);
+      }
+      cb->start = was->start;
+      cb->block_start = glay_unit_add(was->block_start, down, &l->clamped);
+      cb->found = true;
+      cb->shown = cb->shown || was->shown;
+    }
+  }
+}
+
 /* Find the containing blocks that are inline boxes among this container's out-of-flow boxes. */
 static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Box * owner, BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
@@ -1264,7 +1426,7 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     GLAY_Edges padding, border;
     InlineCB cb;
     GLAY_Unit low, size, height;
-    if (e->done ||
+    if (e->done || e->cb_set ||
         !(inline_box = inline_cb_of(data, e->box, owner,
               glay__position(data->props, glay__block_style_of(e->box)) == GLAY_POSITION_FIXED))) {
       continue;
@@ -1273,6 +1435,15 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     memset(&cb, 0, sizeof cb);
     cb.box = inline_box;
     cb.rtl = gmark_css_flow_used_direction(&l->flow) != gmark_css_computed_flow(style).direction;
+    if (l->brk.on) {
+      if (glay__block_break_goes_on(l) && !l->brk.within.discards) {
+        e->cb_open = e->inline_cb = true; /* where the last piece is, all of them are looked at once */
+        e->cb_box = inline_box;
+        continue;
+      }
+      e->cb_open = false;
+      pieces_begin(l, &cb);
+    }
     for (size_t k = 0; k < glay__fragment_builder_child_count(l->builder); k++) {
       GLAY_LogicalOffset at;
       const GLAY_Fragment * c = glay__fragment_builder_child(l->builder, k, &at);
@@ -1350,7 +1521,7 @@ static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   BlockLocal * l = (BlockLocal *)user;
   GLAY_ExclusionSide side;
   GLAY_Result r = glay__block_refusals_take(l->allocator, l, res, error);
-  if (r != GLAY_OK || (l->brk.on && (r = glay__block_break_contained(l, e->box, error)) != GLAY_OK)) {
+  if (r != GLAY_OK) {
     return r;
   }
   if (e->inline_cb && glay__wrap_flow(l->data->props, e->box, &side)) {
@@ -1385,6 +1556,9 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   GLAY_Result r;
   glay__anchor_free(s);
   memset(s, 0, sizeof *s);
+  if (l->brk.on && (r = glay__positioned_take(step, l, error)) != GLAY_OK) {
+    return r;
+  }
   if (!l->oof.count) {
     return GLAY_OK;
   }
@@ -1393,14 +1567,6 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   if ((r = oof_inline_cbs(data, glay_step_box(step), l, error)) != GLAY_OK) {
     return r;
-  }
-  /* One that comes from a child that no break divides was in no fragmentainer there, and is in this one here, if this box contains it. */
-  for (size_t i = 0; l->brk.on && i < l->oof.count; i++) {
-    const GLAY_Oof * e = &l->oof.items[i];
-    const bool here = e->inline_cb || (glay__box_position(data->props, e->box) == GLAY_POSITION_FIXED ? s->fixed : s->absolute);
-    if (!e->done && here && (r = glay__block_break_contains(glay_step_space(step), l, e->box, error)) != GLAY_OK) {
-      return r;
-    }
   }
   s->props = data->props;
   s->allocator = l->allocator;
@@ -1446,6 +1612,7 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   s->took = oof_took;
   s->wrap = oof_wrap;
   s->clamped = &l->clamped;
+  glay__positioned_solve(l, s);
   return GLAY_OK;
 }
 
@@ -1702,7 +1869,8 @@ static GLAY_Result oof_from_atoms(const GLAY_BlockModeData * data, BlockLocal * 
         (k + 1 < l->atom_count && glay__box_line_twin(l->atoms[k].box) == l->atoms[k + 1].box);
     if (!found && !twinned && l->brk.on && (l->brk.from || l->brk.lines.broke)) {
       /* Its line is in another fragment, which takes them; or no line of any shows it, and no fragment is the one to. */
-      if (glay__ruby_in_annotation(data->inl, l->atoms[k].box) && (r = glay__block_break_refuse(l, o->out_of_flow[0].box, error)) != GLAY_OK) {
+      if (glay__ruby_in_annotation(data->inl, l->atoms[k].box) && (r = glay__block_refusal_add(l->allocator, l, o->out_of_flow[0].box,
+              "a positioned box in a ruby annotation that breaks", "7.B4b", error)) != GLAY_OK) {
         return r;
       }
       continue;
@@ -1796,11 +1964,6 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
     goto fail;
-  }
-  for (size_t i = oofs; l->brk.on && i < l->oof.count; i++) {
-    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
-      goto fail;
-    }
   }
   if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
     goto fail;

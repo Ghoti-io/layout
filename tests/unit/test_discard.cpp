@@ -117,9 +117,6 @@ struct Row {
   const char * style, * inner, * want;
 };
 
-// A positioned box in a fragmentainer is refused until what breaks it is built (7.B4b); where it goes is right already.
-const std::string kPositioned = "a positioned box in a fragmentainer (7.B4b)";
-
 void rows(const std::vector<Row> & all, const std::string & sheet = "") {
   for (const Row & k : all) {
     const Seen r("<div id=a style='" + std::string(k.style) + "'>" + k.inner + "</div>", sheet, !std::strstr(k.inner, "position:absolute"));
@@ -264,17 +261,34 @@ TEST(Discard, FloatsAndPositionedBoxesGoWithTheirPlace) {
   const std::string f = "<div id=f style='float:right;width:10px;height:10px'></div>", x = "<div id=x style='position:absolute;width:5px;height:5px'></div>";
   const std::string in = "<div id=a style='width:100px;position:relative;", more = "<p>C</p></div>";
   EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p>" + f + x + "<p>B</p>" + more, "", false).of("f"), "90,10 10x10 ");
-  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p>" + f + x + "<p>B</p>" + more, "", false).of("x"), "0,10 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p>" + f + x + "<p>B</p>" + more).of("x"), "0,10 5x5 ");
   EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + f + x + more, "", false).of("f"), "");
-  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + f + x + more, "", false).of("x"), "");
-  EXPECT_EQ(Seen(in + "max-lines:2;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + f + x + more, "", false).of("x"), "");
-  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + x + "</div>", "", false).of("x"), "0,20 5x5 ");
-  EXPECT_EQ(Seen(in + "max-lines:2'><div><p>A</p><p>B</p>" + x + "</div>" + more, "", false).of("x"), "");
-  EXPECT_EQ(Seen(in + "height:20px'><p>A</p><p>B</p>" + x + more, "", false).of("x"), "0,20 5x5 ");
-  EXPECT_EQ(Seen(in + "height:20px;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + x + more, "", false).of("x"), "0,20 5x5 ");
-  EXPECT_EQ(Seen(in + "max-lines:2'>A<br>B<br>C" + x + "</div>", "", false).of("x"), "");
-  const Seen refused(in + "max-lines:2'><p>A</p>" + x + "</div>", "", false);
-  EXPECT_EQ(refused.cx.refused.features, std::vector<std::string>{kPositioned});
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + f + x + more).of("x"), "");
+  EXPECT_EQ(Seen(in + "max-lines:2;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + f + x + more).of("x"), "");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + x + "</div>").of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><div><p>A</p><p>B</p>" + x + "</div>" + more).of("x"), "");
+  EXPECT_EQ(Seen(in + "height:20px'><p>A</p><p>B</p>" + x + more).of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "height:20px;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + x + more).of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'>A<br>B<br>C" + x + "</div>").of("x"), "");
+  // A containing block that the break is in ends there, and what is placed by its end is above that.
+  const std::string low = "<div id=x style='position:absolute;bottom:0;width:5px;height:5px'></div>";
+  EXPECT_EQ(Seen(in + "max-lines:2'><div style='position:relative'>" + low + "<p>A</p><p>B</p><p>C</p></div></div>").of("x"), "0,15 5x5 ");
+  EXPECT_EQ(Seen(in + "height:20px'><div style='position:relative'>" + low + "<p>A</p><p>B</p><p>C</p></div></div>").of("x"), "0,15 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><div style='position:relative'>" + x + "<p>A</p><p>B</p><p>C</p></div></div>").of("x"), "0,0 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:1'><div><span style='position:relative'>A" + low + "<br>B</span></div></div>").of("x"), "0,5 5x5 ");
+  // Such a box is no column container, so what is positioned makes it no higher.
+  const std::string tall = "<div style='position:relative'><div style='position:absolute;width:5px;height:90px'></div><p>A</p><p>B</p>";
+  EXPECT_EQ(Seen(in + "max-lines:2'>" + tall + "<p>C</p></div></div>").of("a"), "0,0 100x20 A|B|");
+  EXPECT_EQ(Seen(in + "'>" + tall + "</div></div>").of("a"), "0,0 100x20 A|B|");
+  // In more than one column, by the start of a box that the last of them knows to have ended.
+  EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;continue:discard;height:20px'><div style='position:relative'><p>A</p><p>B</p><p>C</p>"
+                     "<div id=x style='position:absolute;top:0;width:5px;height:5px'></div><p>D</p><p>E</p></div></div>").of("x"), "0,0 5x5 ");
+  // One that begins in a later column is there, and not past the end of the first.
+  EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;continue:discard;height:20px'><div style='position:relative'>"
+                     "<div id=x style='position:absolute;top:25px;width:5px;height:5px'></div><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>").of("x"), "50,5 5x5 ");
+  // Nothing divides one.
+  EXPECT_EQ(Seen(in + "height:20px'><div style='position:relative'><div id=x style='position:absolute;top:15px;width:5px;height:30px'></div><p>A</p><p>B</p><p>C</p></div></div>").of("x"),
+      "0,15 5x30 ");
 }
 
 // "This content is taken into account for the purpose of finding the box's min-content and max-content inline sizes"; its height is that of

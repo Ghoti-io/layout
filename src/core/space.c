@@ -35,6 +35,7 @@
 #include <ghoti.io/math/basic.h>
 
 #include "../flow/exclusion.h"
+#include "../flow/placed.h"
 #include "../flow/subgrid.h"
 #include "../flow/wrap.h"
 #include "box_internal.h"
@@ -159,7 +160,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "cell_length",
   "table_captions",
   "character_axis",
-  "wrap",
+  "wrap", "placed",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -251,7 +252,7 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
     fail(error, GLAY_ERR_INVALID, "The fragmentainer's kind, or one around it, is unknown or its size is negative", "fragmentainer");
     return GLAY_ERR_INVALID;
   }
-  if (space->fragmentainer_start > GLAY_FRAGMENTAINER_AFTER_EDGES ||
+  if (space->fragmentainer_start > GLAY_FRAGMENTAINER_FIXED ||
       (space->fragmentainer_start && space->fragmentainer.kind == GLAY_FRAGMENTATION_NONE)) {
     fail(error, GLAY_ERR_INVALID, "What precedes the box in its fragmentainer is unknown, or it is in none", "fragmentainer_start");
     return GLAY_ERR_INVALID;
@@ -582,6 +583,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
                     key->fragmentainer.endless != space->fragmentainer.endless ||
                     key->fragmentainer.contained != space->fragmentainer.contained ||
                     key->fragmentainer.unforced != space->fragmentainer.unforced ||
+                    key->fragmentainer.discards != space->fragmentainer.discards ||
                     glay_unit_cmp(key->fragmentainer.block_size, space->fragmentainer.block_size) != 0 ||
                     glay_unit_cmp(key->fragmentainer.block_offset, space->fragmentainer.block_offset) != 0))) {
           return false;
@@ -651,6 +653,11 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_WRAP:
         if (!glay__wrap_equal(key->wrap, space->wrap)) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_PLACED:
+        if (!glay__placed_equal(key->placed, space->placed)) {
           return false;
         }
         break;

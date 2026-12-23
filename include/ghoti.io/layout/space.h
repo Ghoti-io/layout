@@ -180,6 +180,7 @@ typedef struct GLAY_Fragmentainer {
   bool endless;           ///< It has no end: only a forced break ends what is in it, and a box divided there is as high as what it holds.
   bool contained;         ///< The break before the box, if it asks for one, would be at the start edge of a box around it with layout containment, or its own, which passes none out: it has none.
   bool unforced;          ///< It is the last of its context and takes what is left: a break its own context would be forced to have is none.
+  bool discards;          ///< What is after its end is not rendered: a containing block ends with it, and a positioned box in that is whole in it.
 } GLAY_Fragmentainer;
 
 /**
@@ -192,12 +193,18 @@ typedef enum GLAY_FragmentainerStart {
   GLAY_FRAGMENTAINER_FIRST,          ///< Nothing precedes it, in the first fragmentainer of its context.
   GLAY_FRAGMENTAINER_AFTER_FORCED,   ///< Nothing precedes it, after a forced break.
   GLAY_FRAGMENTAINER_AFTER_UNFORCED, ///< Nothing precedes it, after an unforced break.
-  GLAY_FRAGMENTAINER_AFTER_EDGES     ///< It starts where the fragmentainer does, but what is in it adjoins no break: it establishes a
+  GLAY_FRAGMENTAINER_AFTER_EDGES,    ///< It starts where the fragmentainer does, but what is in it adjoins no break: it establishes a
                                      ///< formatting context, or is in a box that does, or that has start edges.
+  GLAY_FRAGMENTAINER_FIXED           ///< Its place is given, below the fragmentainer's start: it does not move to the next one for want of
+                                     ///< room, as a positioned box does not. Its start edges stay, and what is in it may begin there.
 } GLAY_FragmentainerStart;
 
 /** @brief Where a box is to break when it is laid out again to end at a better break (break.h). */
 typedef struct GLAY_BreakPoint GLAY_BreakPoint;
+
+/** @brief Positioned boxes that begin in an earlier fragment of their containing block than the one that found where, and how high each such
+ * containing block is in all its fragments (CSS Fragmentation 3, 5.1); made by layout (::GLAY_LayoutOutputs::placed). */
+typedef struct GLAY_PlacedBoxes GLAY_PlacedBoxes;
 
 /**
  * @brief The clamp point a box looks for in itself (CSS Overflow 4, "line-clamp containers").
@@ -545,6 +552,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Size cell_length;             ///< To an anonymous block in a table cell with a length for its `height`: that, which percentages of replaced elements are of (zeroed: none).
   GLAY_Unit table_captions;          ///< To a table: how wide its captions need it, border box, whatever columns collapse (zeroed: they need nothing).
   GLAY_WrapContext * wrap;           ///< What the box's lines keep out of besides the floats (NULL: nothing). Borrowed, as `exclusions` is.
+  GLAY_PlacedBoxes * placed;         ///< In a fragmentainer: what an earlier layout of the fragmented flow found of its positioned boxes (NULL: nothing). Borrowed, as `exclusions` is.
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -591,6 +599,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_TABLE_CAPTIONS,       ///< Compared for equality.
   GLAY_FIELD_CHARACTER_AXIS,       ///< Compared for equality, every member.
   GLAY_FIELD_WRAP,                 ///< Compared for equality of contents.
+  GLAY_FIELD_PLACED,               ///< Compared for equality of contents.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 
