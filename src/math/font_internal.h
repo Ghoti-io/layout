@@ -116,6 +116,7 @@ typedef struct GLAY_MathConstants {
   GLAY_Unit radical_display_style_vertical_gap;
   GLAY_Unit radical_rule_thickness;
   GLAY_Unit radical_extra_ascender;
+  GLAY_Unit math_leading; ///< Not of Core's list, which breaks no line: MathML 4's `lineleading` is a part of it.
   GLAY_Unit radical_kern_before_degree;
   GLAY_Unit radical_kern_after_degree;
   int32_t script_percent_scale_down;

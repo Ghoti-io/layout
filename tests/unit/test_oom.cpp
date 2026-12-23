@@ -90,6 +90,9 @@ const Sample kPages[] = {
     {"<div id=a><div id=b>XXXX XX XXXX</div><math><mstack><mscarries crossout=updiagonalstrike><mn>1</mn></mscarries><msrow class=r><mn>12</mn><mspace class=o></mspace></msrow>"
      "<msline></msline></mstack></math></div>",
         ".r{position:relative}.o{position:absolute;width:3px;height:4px}"},
+    {"<div id=a><div id=b>XXXX XX XXXX</div><math display=block infixlinebreakstyle=duplicate><mn id=t>1</mn><mstyle indentalign=id indenttarget=t><mo linebreak=newline>+</mo>"
+     "<mrow><mn>1</mn><mo linebreak=newline>+</mo></mrow><mn>1</mn></mstyle></math></div>",
+        ""},
 };
 
 const char * const kSheet = "body{font:10px/10px Ahem;width:300px}";
@@ -120,7 +123,7 @@ std::vector<double> flatten(const GLAY_LayoutResult * res) {
 GLAY_Context * create(Page & p, const GLAY_Allocator * a, GLAY_Result * r) {
   GLAY_ContextOptions o = glay_context_options_default();
   o.fonts = glay_test_fonts(true);
-  o.math_extensions = GLAY_MATH_EXTENSION_ELEMENTARY;
+  o.math_extensions = GLAY_MATH_EXTENSION_ELEMENTARY | GLAY_MATH_EXTENSION_LINEBREAK;
   o.tree = p.t();
   o.registry = registry();
   o.allocator = a;

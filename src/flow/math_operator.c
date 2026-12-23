@@ -295,6 +295,13 @@ static bool one_character(Reader * rd, const GLAY_Box * box, uint32_t * c) {
   return text && length && guni_utf8_decode(text, length, c, NULL) == length;
 }
 
+uint32_t glay__math_operator_character(const GLAY_FlowProps * props, GLAY_InlineEnv * inl, const GLAY_Box * core, bool * clamped) {
+  Reader rd;
+  uint32_t c = 0;
+  (void)source_of(&rd, props, inl, clamped);
+  return one_character(&rd, core, &c) ? c : 0;
+}
+
 /* `measuring`: one that stretches along the inline axis is as wide as its text then, and nothing is asked of its font. */
 static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, bool measuring, Glyph * out, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);

@@ -708,7 +708,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   }
   if (options->size >= offsetof(GLAY_ContextOptions, math_extensions) + sizeof(options->math_extensions) &&
       (options->math_extensions & ~(GLAY_MATH_EXTENSION_MENCLOSE | GLAY_MATH_EXTENSION_SSTY | GLAY_MATH_EXTENSION_KERN |
-                                       GLAY_MATH_EXTENSION_ELEMENTARY))) {
+                                       GLAY_MATH_EXTENSION_ELEMENTARY | GLAY_MATH_EXTENSION_LINEBREAK))) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "An extension of MathML that is not known is asked for", "math_extensions");
   }
   if ((int)options->mode < (int)GLAY_DOCUMENT_NO_QUIRKS || (int)options->mode > (int)GLAY_DOCUMENT_QUIRKS) {

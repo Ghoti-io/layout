@@ -403,6 +403,7 @@ typedef struct BlockLocal {
   bool math;
   struct GLAY_MathKid * kids;
   struct GLAY_MathStackParts * math_parts; /* a stack's */
+  struct GLAY_MathLines * math_lines; /* a formula's that may be broken into lines */
   GLAY_MathBox math_box;                   /* the math content box, and where it starts in the border box */
   GLAY_LogicalOffset math_origin;
   GLAY_MathMetrics math_content;
@@ -423,6 +424,7 @@ typedef struct BlockLocal {
   uint8_t math_round;
   GLAY_MathStretch math_stretch;
   size_t math_refusals;
+  bool math_broken; /* a formula on several lines, or on one that is indented */
   bool math_drawn; /* an operator whose content is a glyph drawn in its fragment and no text (glay__math_operator_draw()) */
   /* A list item's outside ::marker (CSS Lists 3, 3.5): laid out before its content, held, and placed beside the
      principal box once the first line box's baseline is known. */
@@ -778,8 +780,24 @@ GLAY_Result glay__math_stack_put(const GLAY_BlockModeData * data, GLAY_ModeStep 
 /** Child `i` in the fragment of `l`, its margin box at `at` in the border box of `l`, in which that fragment's box is at `in`. */
 GLAY_Result glay__math_put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i, GLAY_LogicalOffset at, GLAY_LogicalOffset in,
     GLAY_Error * error);
+/** The same child once more, an operator that is on two lines. What is out of flow in it is where it was put first. */
+GLAY_Result glay__math_put_again(const GLAY_BlockModeData * data, BlockLocal * l, size_t i, GLAY_LogicalOffset at, GLAY_LogicalOffset in,
+    GLAY_Error * error);
 /** Where the margin box of child `i` goes in the border box of `l`. */
 GLAY_LogicalOffset glay__math_place_of(BlockLocal * l, size_t i);
+/** @name A formula that may be broken into lines (glay__math_breaks(); math_lines.c)
+ *  @{ */
+/** Find the boxes of the formula `l` that are never broken: how many. A measure asks for the contributions of these. */
+GLAY_Result glay__math_lines_start(const GLAY_BlockModeData * data, BlockLocal * l, size_t * leaves, GLAY_Error * error);
+/** Its content size, its atoms the leaves and their inline sizes in `kids`: the min-content one first. */
+GLAY_Result glay__math_lines_measure(const GLAY_BlockModeData * data, BlockLocal * l, bool max, GLAY_Unit * out, GLAY_Error * error);
+/** Break it, laid out on one line, as `math_box` and `kids` say. `*broken` false: it stays as it is. Else `math_box` is of the lines, as wide
+    as those that are set flush with one another. `resized`: a glyph in it is of another size than was measured. */
+GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool resized, bool * broken,
+    GLAY_Error * error);
+/** Put the children on their lines, and set the baselines. */
+GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
+/** @} */
 /** An operator, in place of its text: whether it is a glyph that is drawn, which is then its whole content (`math_drawn`), or
     in a measure, how wide that may be (`*sized`). */
 GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);

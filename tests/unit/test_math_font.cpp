@@ -157,7 +157,7 @@ TEST(MathFont, AFontNeedsAFaceAndAFiniteSize) {
 
 TEST(MathFont, StixsConstantsAreItsTables) {
   const GLAY_MathConstants c = constants_of(pinned("STIXTwoMath-Regular.otf"), 1000);
-  // MathConstants as fontTools prints it, from displayOperatorMinHeight; what Core does not use is left out, by name.
+  // MathConstants as fontTools prints it, from displayOperatorMinHeight; what Core does not use is apart, by name.
   const std::map<GFNT_MathConstant, int> unused = {{GFNT_MATH_MATH_LEADING, 150}, {GFNT_MATH_FLATTENED_ACCENT_BASE_HEIGHT, 656},
       {GFNT_MATH_SKEWED_FRACTION_HORIZONTAL_GAP, 350}, {GFNT_MATH_SKEWED_FRACTION_VERTICAL_GAP, 68},
       {GFNT_MATH_OVERBAR_RULE_THICKNESS, 68}, {GFNT_MATH_UNDERBAR_RULE_THICKNESS, 68}};
@@ -165,6 +165,8 @@ TEST(MathFont, StixsConstantsAreItsTables) {
       690, 150, 300, 800, 590, 68, 68, 585, 640, 585, 640, 68, 150, 68, 68, 150, 350, 68, 175, 68, 68, 175, 68, 68, 85, 170, 68, 78,
       65, -335};
   ASSERT_EQ(std::size(table) + 4, static_cast<size_t>(GFNT_MATH_CONSTANT_COUNT));
+  // MathML 4 breaks lines and Core does not.
+  EXPECT_EQ(raw(c.math_leading), px(150));
   size_t seen = unused.size();
   for (const Member & m : members) {
     EXPECT_EQ(raw(c.*m.member), px(table[m.which - GFNT_MATH_DISPLAY_OPERATOR_MIN_HEIGHT])) << m.name;
@@ -243,6 +245,7 @@ TEST(MathFont, AFontWithoutATableHasTheTextsFallbacks) {
   EXPECT_EQ(c.script_percent_scale_down, 7100);
   EXPECT_EQ(c.script_script_percent_scale_down, 5041);
   EXPECT_EQ(c.radical_degree_bottom_raise_percent, 6000);
+  EXPECT_EQ(raw(c.math_leading), 0);
 }
 
 TEST(MathFont, AFallbackIsRoundedOnce) {

@@ -72,18 +72,9 @@ static bool reads_font(GLAY_MathElement element) {
   }
 }
 
-/* What an element reads besides its style: a length no style sheet can say of it, and its font. False: refused. */
-static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_MathElement element, bool * ok,
+/* Whether each length of `names`, which NULL ends, is one the tree can compute. False: refused. */
+static GLAY_Result lengths_readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * const * names, bool * ok,
     GLAY_Error * error) {
-  static const char * const fraction[] = {"linethickness", NULL};
-  static const char * const space[] = {"height", NULL};
-  static const char * const padded[] = {"height", "depth", "lspace", "voffset", NULL};
-  static const char * const oper[] = {"lspace", "rspace", "minsize", "maxsize", NULL};
-  const char * const * names = element == GLAY_MATH_ELEMENT_FRACTION ? fraction
-      : element == GLAY_MATH_ELEMENT_SPACE                           ? space
-      : element == GLAY_MATH_ELEMENT_PADDED                          ? padded
-      : element == GLAY_MATH_ELEMENT_OPERATOR                        ? oper
-                                                                     : NULL;
   *ok = false;
   for (; names && *names && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MATH_LENGTH); names++) {
     GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
@@ -103,9 +94,43 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
       return r;
     }
   }
+  *ok = true;
+  return GLAY_OK;
+}
+
+/* What an element reads besides its style: a length no style sheet can say of it, and its font. False: refused. */
+static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_MathElement element, bool * ok,
+    GLAY_Error * error) {
+  static const char * const fraction[] = {"linethickness", NULL};
+  static const char * const space[] = {"height", NULL};
+  static const char * const padded[] = {"height", "depth", "lspace", "voffset", NULL};
+  static const char * const oper[] = {"lspace", "rspace", "minsize", "maxsize", NULL};
+  const char * const * names = element == GLAY_MATH_ELEMENT_FRACTION ? fraction
+      : element == GLAY_MATH_ELEMENT_SPACE                           ? space
+      : element == GLAY_MATH_ELEMENT_PADDED                          ? padded
+      : element == GLAY_MATH_ELEMENT_OPERATOR                        ? oper
+                                                                     : NULL;
+  static const char * const lines[] = {"indentshift", "indentshiftfirst", "indentshiftlast", "lineleading", NULL};
+  const bool broken = (c->inl.math_extensions & GLAY_MATH_EXTENSION_LINEBREAK) &&
+                      (element == GLAY_MATH_ELEMENT_ROW || element == GLAY_MATH_ELEMENT_OPERATOR || element == GLAY_MATH_ELEMENT_SPACE);
+  GLAY_Result r;
+  if ((r = lengths_readable(c, n, style, names, ok, error)) != GLAY_OK || !*ok || (broken && ((r = lengths_readable(c, n, style, lines, ok, error)) != GLAY_OK || !*ok))) {
+    return r;
+  }
+  *ok = false;
+  if (broken && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MATH_ATTRIBUTE)) {
+    const char * value = NULL;
+    size_t length = 0;
+    if ((r = c->tree->math_attribute(c->tree->user, n, "linebreakmultchar", &value, &length, error)) != GLAY_OK) {
+      return r;
+    }
+    if (value && length && !(length == 3 && !memcmp(value, "\xE2\x81\xA2", 3))) { /* (U+2062, the default, is not drawn) */
+      return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "linebreakmultchar", "8.17c", error);
+    }
+  }
   if (reads_font(element)) {
     const GLAY_FontEntry * fe = NULL;
-    GLAY_Result r = glay__inline_fonts_for(&c->inl, style, &fe, error);
+    r = glay__inline_fonts_for(&c->inl, style, &fe, error);
     if (r != GLAY_OK || !fe) {
       return r != GLAY_OK ? r : glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, c->inl.has_fonts ? "font-family: no face matches"
                                                                                        : "a formula (no fonts given)", "-", error);

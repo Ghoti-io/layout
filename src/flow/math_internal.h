@@ -179,6 +179,16 @@ GLAY_Result glay__math_division_sign(const GLAY_MathConstruction * division, con
     bool * drawn, GLAY_MathStretched * out, bool * clamped, GLAY_Error * error);
 GLAY_Result glay__math_arrange_stack(GLAY_MathArrangement * m, GLAY_Error * error);
 
+/* ---- several lines (math_lines.c) ---- */
+
+struct GLAY_MathLines;
+
+/** Whether `box` is what is broken into lines: a formula or the row of an `mtd`, where the caller asks for it. */
+bool glay__math_breaks(const struct GLAY_InlineEnv * inl, const GLAY_Box * box);
+/** The leaf `leaf` of the formula, a box that is never broken. */
+const GLAY_Box * glay__math_lines_leaf(const struct GLAY_MathLines * ls, size_t leaf);
+void glay__math_lines_free(const GLAY_Allocator * a, struct GLAY_MathLines * ls);
+
 /** The first available font of `style`, which there must be, as text in the style is set in it: `font-size-adjust`, its axes and all.
     What it points to besides the face is in `store`, as is what is allocated through it. */
 GLAY_Result glay__math_font_of(struct GLAY_InlineEnv * inl, const GMARK_CSS_Computed_Style * style, struct GLAY_TextStore * store,
@@ -263,6 +273,8 @@ typedef struct GLAY_MathKept {
 /** `font`, `glyph`, `c` and `axis` are glay__math_construction_read()'s. */
 GLAY_Result glay__math_construction_keep(struct GLAY_InlineEnv * inl, const GLAY_MathFont * font, uint32_t glyph, uint32_t c,
     GLAY_MathAxis axis, const GLAY_MathKept ** out, bool * clamped, GLAY_Error * error);
+/** The one character that is all the text of the `mo` `core`; 0 where it has none or more. */
+uint32_t glay__math_operator_character(const GLAY_FlowProps * props, struct GLAY_InlineEnv * inl, const GLAY_Box * core, bool * clamped);
 /** Free what the calls above keep. */
 void glay__math_constructions_free(struct GLAY_InlineEnv * inl);
 

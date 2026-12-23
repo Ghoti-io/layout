@@ -518,7 +518,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: line breaking in formulas | 8.17 | `menclose`, elementary math and `maction` with `selection` are built, each where the caller asks (§20) |
+| MathML beyond Core: the lines of one formula apart in columns or on pages | 8.17b | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -555,6 +555,8 @@ Step 8 is owned in the same way:
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
 | 8.17 | line breaking in formulas |
+| 8.17b | the lines of a formula apart in columns and on pages |
+| 8.17c | `linebreakmultchar` |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7409,6 +7411,27 @@ are, on the page's left or right whatever the direction. An unknown `longdivstyl
   result with the 0.4em. The upright one is as high as the stack under `stackedrightright` and `stackedleftleft`; else it goes down to the
   rule under the divisor, or under `mediumstackedrightright` to the end of the result;
 - `left/\right`, `left)(right` and `:right=right` are drawn with those characters, spaced as the operator dictionary has them.
+
+**Lines of a formula** (`math_lines.c`, over `src/math/lines_internal.h`). MathML Core breaks no formula, and nor does Chromium. Firefox
+breaks between any two children of the `math` element and reads none of MathML 4's attributes. With `GLAY_MATH_EXTENSION_LINEBREAK` a formula is
+broken as MathML 4 has it, at its operators and spaces.
+
+- What is broken is a `math` element and the row of an `mtd`, each in its own width, and the rows in them. A row that has a box of its
+  own (margins, padding, a border, a size, a position, `overflow`, containment, another direction), that holds a positioned box, or that is an embellished
+  operator stays whole. So does every other element: the text does not require breaks in a fraction, a radical, scripts or `menclose`.
+- The formula is laid out on one line first, and the line is taken apart. So an operator is stretched to all of its row, on whichever line
+  it is. A line starts and ends at boxes, and the space beside an operator at a break goes.
+- A line ends at the last break that fits, one that is `goodbreak` before any other, and one that is `badbreak` where no other fits. An operator that
+  does not say is a place to break at where its form is infix. At U+2061 and U+2064 it is none, since nothing would show there, and at
+  U+2062 a poor one. An `mspace` is one only where its `linebreak` says so. An indent that leaves no room for the first piece of its line is dropped.
+- `auto`, which the text leaves to the renderer, sets lines flush with one another, the widest where the whole formula would be.
+  `left` and `right` are the page's, whatever the direction. `indentshift` is along the direction of the formula.
+- `indenttarget` names a leaf or a row on a line before; `id` is `auto` for one that is elsewhere, also in another formula.
+- `lineleading` is a part of the font's MathLeading, or a length. Without one it is 100%, so nothing where the font has no `MATH` table.
+- The min-content size of a formula is that of the widest piece that cannot be broken, and its max-content size that of its lines when only the
+  forced breaks are taken.
+- A row on several lines has one fragment, around all of them, and an operator that is `duplicate` has two. A formula is
+  not broken across columns or pages (8.17b), and a `linebreakmultchar` that would show is refused (8.17c).
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the

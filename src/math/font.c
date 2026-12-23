@@ -164,6 +164,7 @@ static const Constant constants[] = {
     CONSTANT(RADICAL_EXTRA_ASCENDER, radical_extra_ascender, BASIS_RULE, 1, 1),
     CONSTANT(RADICAL_KERN_BEFORE_DEGREE, radical_kern_before_degree, BASIS_EM, 5, 18),
     CONSTANT(RADICAL_KERN_AFTER_DEGREE, radical_kern_after_degree, BASIS_EM, -10, 18),
+    CONSTANT(MATH_LEADING, math_leading, BASIS_NONE, 0, 1), /* (not in the text) */
 };
 
 #undef CONSTANT

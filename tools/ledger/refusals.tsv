@@ -32,6 +32,7 @@ generated content: named strings	7.P3
 layout in pages	7.P1
 layout of a multi-column container	7.M1
 layout of a page	7.P1
+linebreakmultchar	8.17c
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a table	7.T9

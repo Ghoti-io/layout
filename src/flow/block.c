@@ -176,6 +176,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     a->free_fn(a->ctx, l->held);
     a->free_fn(a->ctx, l->kids);
     glay__math_stack_parts_free(a, l->math_parts);
+    glay__math_lines_free(a, l->math_lines);
     a->free_fn(a->ctx, l->flex_sizes);
     a->free_fn(a->ctx, l->float_sizes);
     glay_exclusions_unref(l->lead);
