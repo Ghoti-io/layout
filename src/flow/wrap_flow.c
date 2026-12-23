@@ -123,8 +123,8 @@ GLAY_Result glay__wrap_into(const GLAY_Allocator * a, const GLAY_FlowProps * pro
   GLAY_WrapTurn turn;
   GLAY_Result r;
   *out = NULL;
-  if (!wrap || !glay__wrap_through(props, box) || glay__box_math(box)) {
-    return GLAY_OK; /* a formula is drawn as one: it has no lines that could go round anything */
+  if (!wrap || !glay__wrap_through(props, box)) {
+    return GLAY_OK;
   }
   at = glay__context_from_box(frame, *rect, clamped);
   turn = turn_of(flow, box);

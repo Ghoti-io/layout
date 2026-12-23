@@ -1062,10 +1062,7 @@ static GLAY_Result parts_again(GLAY_ModeStep * step, const GLAY_BlockModeData * 
   }
   next->allocator = a;
   next->quirks = l->quirks;
-  if (glay_step_space(step)->wrap && !l->lines.bare) {
-    next->lines.bare = true;
-  }
-  else if (l->lines.found) {
+  if (l->lines.found) {
     next->lines.parts = l->lines.found;
     next->lines.part_count = l->lines.part_count;
     l->lines.found = NULL;
