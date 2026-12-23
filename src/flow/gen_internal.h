@@ -217,7 +217,12 @@ struct GLAY_Context {
   uint64_t units_version;
   GLAY_BoxTree * page_tree;
   GLAY_Box ** page_boxes;
+  struct GLAY_PageRecord * page_records; /* as many (page_internal.h) */
   size_t page_box_count;
+  /* `counter(pages)`: what the layout before found there to be, and whether this one has read it and found otherwise. */
+  uint32_t page_total;
+  bool page_total_read, page_total_off;
+  GLAY_Counters * page_counters; /* a page's or a margin box's while it is made */
   /* The positioned boxes that begin on an earlier page than the one that found them: those the pages being laid out are told of, and those that
      these found; and page 1 of these, how old the document was, and the version of its style (page.c, "what the pages before told"). */
   GLAY_PlacedBoxes * page_told, * page_found;
@@ -840,6 +845,8 @@ GLAY_Result glay__gen_first_letter_run(GLAY_Context * c, GLAY_Box * run, const P
 /* ---- gen_line.c ---- */
 
 /** The next box after `b` in a pre-order walk of the subtree of `top`, or NULL. */
+/** Free the styles of `top` and of what is in it. */
+void glay__gen_free_styles(GLAY_Box * top);
 const GLAY_Box * glay__gen_next_in(const GLAY_Box * b, const GLAY_Box * top);
 
 /** The twins of the atomic inlines in the inline content of block container `a`, whose first formatted line a

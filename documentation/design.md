@@ -552,7 +552,7 @@ by hand, in the same way.
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
-| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) but for their margin boxes |
+| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21) are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
@@ -7976,11 +7976,34 @@ container and the lines of a paragraph can depend on what came before, so a chan
 end. The token that a page hands on is made again of the boxes as they are. A page that a positioned box goes on
 from or to is laid out again in any case, since what that box's token holds is of the layout it was made in.
 
+**Margin boxes** (`page_margin.c`). Each that `content` generates (its initial `normal` "computes to `none`" there) is a box of its own
+tree, made for that page because its text is, with one anonymous block container for its content. Its sizes are of physical axes, so they are computed
+there and not by block layout: along the side the three boxes share the room by their contents, the middle one against twice the
+larger of the two at the ends; across it, the margin at the sheet's edge gives way. A maximum is applied by the text's
+rule, laying the side out again with it, where Chromium leaves most of them out. `vertical-align` moves the content always along
+the vertical axis. A CSS 2 property that the specification does not list for margin boxes (Appendix A) has no effect: no position, float or `display`.
+"Behavior for properties not included in CSS 2.1 is undefined": markup keeps those that Chromium applies, such as `writing-mode`, `box-sizing` and
+`border-radius`, and drops the others, such as transforms and opacity. `overflow` is listed, and clips at the padding box; Chromium does not clip. A blank page has its margin boxes. The defaults
+for each box (`text-align`, `vertical-align`) are declarations of the user agent's origin, so any `@page` rule for that box
+comes before them and one for the page context does not.
+
+Firefox makes no margin boxes, so Chromium is the only browser there is to compare with.
+
+**Counters of pages** (`page_counters.c`). A page context's counters go on from page to page and are kept with the page. `page` is
+incremented by 1 on each unless `counter-increment` names it. `counter-reset` makes an inner counter, for that page. What a margin box
+does to a counter is for that box alone. A counter that neither touches is read as the document has it at the start of the page, inside the
+deepest element that goes on over the break: the walk that counts leaves its clock with every box (`glay__box_point()`), so
+the values at the point the page's token names are looked up and nothing is walked again. The document's own `counter(page)` is an ordinary
+counter of that name, and its operations do not change the page's. `pages` is the number of pages the last pass had: a page that read another
+number makes `glay_context_pages_settled()` false. A margin box's quotes begin at depth 0.
+
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and two of the page box: its background, first of all and over the whole page, and
 its borders, over the canvas, which covers the border box. The list is made from
 the boxes of the whole document, so its cost grows with their number, whatever is on the page.
 What is on the page is under a clip at the page area.
+A margin box is a stacking context and `z-index` applies to it: those below 0 are between the page's background and the canvas, the others
+over the whole document, its top layer too, in the order from the top left corner clockwise where they have the same one.
 
 **Positioned boxes** (`icb_page.c`). A box is placed "ignoring any fragmentation breaks (as if the flow were continuous)" (CSS
 Positioned Layout 3), so the page areas are put end to end and the initial containing block, as large as the first of them, is at
@@ -8003,18 +8026,16 @@ browsers). One with an inset in the block axis is on those too, by a second layo
 A box in flow that a negative margin has begin before its page's start is on the page before in Chromium, and has no such margin in Firefox. The text says nothing.
 It is refused with what a transform or an inset moves off a page (7.P6).
 
-**Not built yet.** Margin boxes, which are refused, and page counters.
+**Not built yet.** `page-margin-safety`.
 A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
 (CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
 move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
 Container queries are refused in pages: a page's layout finds the containers on it
-and not whether those of other pages have changed. `counter(pages)` and
-references to later pages need pages that are not laid out yet: the context is to
-remember what it found and use it when the document is laid out again, and
-`glay_context_pages_settled()` says whether that is needed. How often to try is
-the caller's choice, because a document can be written that never settles.
+and not whether those of other pages have changed. References to later pages need
+pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
+the caller's choice, because one can be written that never settles.
 
 ## 19. Framesets
 

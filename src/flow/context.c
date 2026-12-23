@@ -627,7 +627,7 @@ static void cq_sort(CQSnap * s) {
 
 /* Release the styles of box `top`, of the boxes in it, and of their line twins' (glay__box_line_twin()), which the
    context owns. */
-static void free_styles(GLAY_Box * top) {
+void glay__gen_free_styles(GLAY_Box * top) {
   for (GLAY_Box * b = top; b;) {
     GLAY_Box * next = glay_box_first_child(b);
     gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_base_style(b)));
@@ -636,7 +636,7 @@ static void free_styles(GLAY_Box * top) {
       gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay__box_replaced(b)->content_style));
     }
     if (glay__box_line_twin(b)) {
-      free_styles(glay__box_line_twin(b));
+      glay__gen_free_styles(glay__box_line_twin(b));
     }
     while (!next && b && b != top) {
       next = glay_box_next_sibling(b);
@@ -654,11 +654,11 @@ static void free_boxes(GLAY_Context * c) {
   }
   b = glay_box_tree_root(c->boxes);
   if (b) {
-    free_styles(b);
+    glay__gen_free_styles(b);
   }
   for (size_t i = 0; i < c->regions.flow_count; i++) {
     if (c->regions.flows[i].root) {
-      free_styles(c->regions.flows[i].root);
+      glay__gen_free_styles(c->regions.flows[i].root);
     }
   }
   glay__gen_regions_free(c->a, &c->regions);
@@ -916,6 +916,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
+  glay__counters_destroy(c->page_counters);
   glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->restyled);
@@ -2679,10 +2680,11 @@ GLAY_Result glay__gen_append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, G
   init.style = made->style;
   init.style_version = made->version;
   init.content_version = made->content;
-  if ((r = glay_box_tree_append(c->boxes, parent, &init, out, error)) != GLAY_OK) {
+  if ((r = glay_box_tree_append(parent ? glay__box_tree(parent) : c->boxes, parent, &init, out, error)) != GLAY_OK) {
     gmark_css_computed_free(made->style);
     return r;
   }
+  glay__box_set_point(*out, false, glay__counters_now(c->counters));
   glay__box_set_fieldset(*out, made->fieldset, made->legend);
   if (glay__gen_style_block_dependent(c, made->style)) {
     glay__box_mark_block_dependent(*out);
@@ -2719,10 +2721,12 @@ GLAY_Result glay__gen_append_sharing(GLAY_Context * c, GLAY_Box * parent, GLAY_N
     init.mode = mode;
     init.style = m.style;
     init.style_version = version;
-    if ((r = glay_box_tree_append(c->boxes, parent, &init, out, error)) != GLAY_OK) {
+    if ((r = glay_box_tree_append(parent ? glay__box_tree(parent) : c->boxes, parent, &init, out, error)) != GLAY_OK) {
       gmark_css_computed_free(m.style);
+      return r;
     }
-    return r;
+    glay__box_set_point(*out, false, glay__counters_now(c->counters));
+    return GLAY_OK;
   }
   return glay__gen_append(c, parent, n, pseudo, &m, out, error);
 }
@@ -4633,6 +4637,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           goto fail;
         }
       }
+      if (f->kind != FRAME_CONTENTS && f->box) {
+        glay__box_set_point(f->box, true, glay__counters_now(c->counters));
+      }
       glay__counters_close(c->counters);
       if (f->group_after && fi && (r = glay__gen_scroll_group_left(c, f, error)) != GLAY_OK) {
         goto fail;
@@ -5530,6 +5537,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     return r;
   }
   glay__counters_reset(c->counters, t, &c->langs);
+  glay__box_set_point(root_box, false, 0);
   if ((r = walk(c, root, root_box, &made, error)) != GLAY_OK) {
     return r;
   }
@@ -6231,9 +6239,6 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     if (c->paging && c->cq && (c->cq_boxes || c->cq_now.n)) {
       /* A page's layout finds the containers on it, and not whether those of other pages have changed. */
       return glay__unbuilt(error, "container queries in pages", "7.P5");
-    }
-    if (c->paging && glay__counters_pages(c->counters)) {
-      return glay__unbuilt(error, "page counters", "7.P2");
     }
     if (c->paging && c->regions.on) {
       /* A chain goes through the regions of all the pages, which are laid out one at a time. */

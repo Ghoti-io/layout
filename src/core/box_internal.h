@@ -64,6 +64,12 @@ typedef struct GLAY_BoxCounts {
 #define GLAY_LAYOUT_OLDER 63
 
 void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching);
+/* A new tree will have few boxes, and there will be many such trees: it begins with room for a few. */
+void glay__box_tree_set_small(GLAY_BoxTree * tree);
+/* Where the walk of the counters (glay__counters_now()) was when the box was made, before its own counter properties; and, with
+   `end`, when all that is in an element's box had been walked, 0 for a box that is no element's or pseudo-element's with content. */
+void glay__box_set_point(GLAY_Box * box, bool end, uint64_t at);
+uint64_t glay__box_point(const GLAY_Box * box, bool end);
 /* The box's cached layout result, or NULL (always NULL when the tree does not cache). Borrowed. */
 GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box);
 /* A layout result of the box's that admits `space`, the last one or an older one, which then becomes the last; NULL for none

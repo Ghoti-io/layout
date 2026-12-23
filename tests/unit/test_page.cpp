@@ -188,6 +188,64 @@ std::string sizes(const Printed & all) {
   return std::to_string(all.pages.size()) + " of " + out;
 }
 
+// The margin boxes of a page, by their initials (`tlc`, `tl`, `tc`), in tree order: where each is, and with `text` its first line in it.
+std::string margins(const GLAY_Page & page, bool text = false) {
+  static const char * const names[] = {"tlc", "tl", "tc", "tr", "trc", "rt", "rm", "rb", "brc", "br", "bc", "bl", "blc", "lb", "lm", "lt"};
+  const GLAY_Fragment * all = glay_layout_result_fragment(page.result);
+  std::string out;
+  auto rect = [](const GLAY_Fragment * f, size_t i, double at[4]) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const bool across = glay_fragment_flow(k)->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
+    const GLAY_LogicalOffset o = glay_fragment_child_offset(f, i);
+    const GLAY_LogicalSize z = glay_fragment_size(k);
+    at[0] = glay_unit_to_px(o.inline_offset), at[1] = glay_unit_to_px(o.block_offset);
+    at[2] = glay_unit_to_px(across ? z.inline_size : z.block_size), at[3] = glay_unit_to_px(across ? z.block_size : z.inline_size);
+  };
+  for (size_t i = 0; i < glay_fragment_child_count(all); i++) {
+    const GLAY_Fragment * f = glay_fragment_child(all, i);
+    const GLAY_Box * box = glay_fragment_box(f);
+    const int area = box ? glay_box_pseudo(box) - GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER : -1;
+    double at[4], in[4];
+    if (area < 0 || area > 15) {
+      continue;
+    }
+    rect(all, i, at);
+    out += (out.empty() ? "" : " | ") + std::string(names[area]) + " " + num(at[0]) + "," + num(at[1]) + "+" + num(at[2]) + "x" + num(at[3]);
+    if (text && glay_fragment_child_count(f) == 1) {
+      rect(f, 0, in);
+      out += " at " + num(in[0]) + "," + num(in[1]) + "+" + num(in[2]) + "x" + num(in[3]);
+    }
+  }
+  return out;
+}
+
+// The text of each margin box of a page, each by itself in brackets.
+std::string words(const GLAY_Page & page) {
+  const GLAY_Fragment * all = glay_layout_result_fragment(page.result);
+  std::string out;
+  for (size_t i = 0; i < glay_fragment_child_count(all); i++) {
+    const GLAY_Box * box = glay_fragment_box(glay_fragment_child(all, i));
+    if (box && glay_box_pseudo(box) != GLAY_PSEUDO_NONE) {
+      out += "[";
+      for (const GLAY_Box * k = glay_box_first_child(glay_box_first_child(box)); k; k = glay_box_next_sibling(k)) {
+        size_t n = 0;
+        const char * t = glay_box_text(k, &n);
+        out += t ? std::string(t, n) : "";
+      }
+      out += "]";
+    }
+  }
+  return out;
+}
+
+std::string words(const Printed & all) {
+  std::string out;
+  for (const GLAY_Page & p : all.pages) {
+    out += (out.empty() ? "" : " ") + words(p);
+  }
+  return out;
+}
+
 std::string block(const char * id, const std::string & style = "", const std::string & height = "20px") {
   return std::string("<div id=") + id + " style=\"height:" + height + ";" + style + "\"></div>";
 }
@@ -228,8 +286,10 @@ TEST(Page, ItsBoxIsSizedByItsRules) {
            {"size:400px;width:200px;margin:0 0 0 auto", "400x400", "200,0+200x20"},
            {"size:400px;width:600px;height:500px", "600x500", "0,0+600x20"},
            {"size:400px;margin:10px;padding:20px;border:5px solid", "400x400", "35,35+330x20"},
-           // No page properties (CSS Paged Media 3, Appendix A): they are dropped.
-           {"size:400px;margin:10px;padding:20px;box-sizing:border-box;width:200px", "260x400", "30,30+200x20"},
+           // "Behavior for properties not included in CSS 2.1 is undefined" (CSS Paged Media 3, "Page Properties"): as Chromium. The writing
+           // mode is for the margin boxes to inherit, and for the page's logical sides.
+           {"size:400px;margin:10px;padding:20px;box-sizing:border-box;width:200px", "220x400", "30,30+160x20"},
+           {"size:400px;writing-mode:vertical-rl;margin-block-start:100px", "400x400", "0,0+300x20"},
            {"size:400px;writing-mode:vertical-rl", "400x400", "0,0+400x20"},
            // CSS Logical 1: `margin-block-start` applies to "Same as margin-top", and maps by the flow the page inherits from the root (Chromium; Firefox drops it).
            {"size:400px;margin-block-start:30px;margin-inline-start:10px", "400x400", "10,30+390x20"},
@@ -1373,6 +1433,231 @@ TEST(Page, AFixedBoxIsClippedToThePageArea) {
   glay_paint_list_destroy(list);
 }
 
+// Their sizes and places (CSS Paged Media 3, "Computing Page-margin Box Dimensions").
+TEST(Page, MarginBoxesAreSizedByTheirSide) {
+  struct Case {
+    const char * page, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"@top-left-corner{content:'XX XX';}@top-left{content:'XX XX';}@top-center{content:'XX XX';}@top-right{content:'XX XX';}@top-right-corner{content:'XX XX';}@right-top{content:'XX XX';}@right-middle{content:'XX XX';}@right-bottom{content:'XX XX';}@bottom-right-corner{content:'XX XX';}@bottom-right{content:'XX XX';}@bottom-center{content:'XX XX';}@bottom-left{content:'XX XX';}@bottom-left-corner{content:'XX XX';}@left-bottom{content:'XX XX';}@left-middle{content:'XX XX';}@left-top{content:'XX XX';}",
+               "tlc 0,0+50x50 | tl 50,0+100x50 | tc 150,0+100x50 | tr 250,0+100x50 | trc 350,0+50x50 | rt 350,50+50x100 | rm 350,150+50x100 | rb 350,250+50x100 | brc 350,350+50x50 | br 250,350+100x50 | bc 150,350+100x50 | bl 50,350+100x50 | blc 0,350+50x50 | lb 0,250+50x100 | lm 0,150+50x100 | lt 0,50+50x100"},
+           {"@top-left{content:'XX XX';}", "tl 50,0+300x50"},
+           {"@top-left{content:'XX XX';}@top-right{content:'XXXX'}", "tl 50,0+166.6562x50 | tr 216.6562,0+133.3281x50"},
+           {"@top-left{content:'XXXXXXXXXX XXXXXXXXXX XX'}@top-right{content:'XXXXXXXXXX XXXXX XXXX'}", "tl 50,0+156x50 | tr 206,0+144x50"},
+           {"@top-left{content:'XXXXXXXXXXXXXXXXXXXX'}@top-right{content:'XXXXXXXXXXXXXXXXXXXXXXXXXX'}",
+               "tl 50,0+130.4219x50 | tr 180.4219,0+169.5625x50"},
+           {"@top-center{content:'XX XX';}", "tc 50,0+300x50"},
+           {"@top-left{content:'XXXXXXXX'}@top-center{content:'XX XX';}", "tl 50,0+114.2812x50 | tc 164.2812,0+71.42188x50"},
+           {"@top-left{content:'XXXXXXXX'}@top-center{content:'XX XX';}@top-right{content:'XX XX';}",
+               "tl 50,0+114.2812x50 | tc 164.2812,0+71.42188x50 | tr 235.7031,0+114.2812x50"},
+           {"@top-left{content:'XX XX';}@top-center{content:'XX XX';width:100px}@top-right{content:'XX XX';}",
+               "tl 50,0+100x50 | tc 150,0+100x50 | tr 250,0+100x50"},
+           {"@top-left{content:'XX XX';width:100px}@top-center{content:'XX XX';}@top-right{content:'XX XX';width:20px}",
+               "tl 50,0+100x50 | tc 150,0+100x50 | tr 330,0+20x50"},
+           // (Chromium gives each a third.)
+           {"@top-left{content:''}@top-center{content:''}@top-right{content:''}", "tl 50,0+75x50 | tc 125,0+150x50 | tr 275,0+75x50"},
+           {"@top-left{content:''}@top-right{content:''}", "tl 50,0+150x50 | tr 200,0+150x50"},
+           {"@top-left{content:''}@top-center{content:'XX XX';}@top-right{content:''}", "tl 50,0+0x50 | tc 50,0+300x50 | tr 350,0+0x50"},
+           {"@top-left{content:'XX XX';margin:5px;border:3px solid;padding:7px}@top-right{content:'XX XX';margin:0 10px;padding:0 5px}",
+               "tl 55,5+140x40 | tr 210,0+130x50"},
+           {"@top-left{content:'XX XX';width:20%;height:20%;margin:10%;padding:10%}@right-middle{content:'XX XX';width:20%;height:20%;margin:10%;padding:10%}",
+               "tl 80,25+120x20 | rm 355,140+20x120"},
+           {"@top-left{content:'XX XX';box-sizing:border-box;width:100px;height:30px;padding:10px;margin:0}", "tl 50,20+100x30"},
+           // The maximum is "the computed value for 'width'" of a second turn: Chromium leaves most of them out.
+           {"@top-left{content:'XX XX';max-width:50px}@top-right{content:'XX XX';}", "tl 50,0+50x50 | tr 100,0+250x50"},
+           {"@top-left{content:'XXXXXXXXXX'}@top-right{content:'XX XX';min-width:200px}", "tl 50,0+100x50 | tr 150,0+200x50"},
+           {"@top-left{content:'XX XX';}@top-center{content:'XX XX';max-width:40px}@top-right{content:'XX XX';}",
+               "tl 50,0+130x50 | tc 180,0+40x50 | tr 220,0+130x50"},
+           {"@top-left{content:'XX XX';}@top-center{content:'XX XX';min-width:200px}@top-right{content:'XX XX';}",
+               "tl 50,0+50x50 | tc 100,0+200x50 | tr 300,0+50x50"},
+           {"@top-left{content:'XX XX';max-width:60px}@top-right{content:'XX XX';min-width:270px}", "tl 50,0+30x50 | tr 80,0+270x50"},
+           {"@top-left{content:'XX XX';margin:auto}", "tl 50,0+300x50"},
+           {"@top-left{content:'XX XX';height:20px;margin:auto}", "tl 50,15+300x20"},
+           {"@top-left{content:'XX XX';height:20px;margin:5px 0 7px}@bottom-left{content:'XX XX';height:20px;margin:5px 0 7px}",
+               "tl 50,23+300x20 | bl 50,355+300x20"},
+           {"@top-left{content:'XX XX';height:80px;margin:auto}@bottom-left{content:'XX XX';height:80px;margin:auto}",
+               "tl 50,-30+300x80 | bl 50,350+300x80"},
+           {"@top-left{content:'XX XX';height:80px}@bottom-left{content:'XX XX';height:80px}@left-middle{content:'XX XX';width:80px}@right-middle{content:'XX XX';width:80px}",
+               "tl 50,-30+300x80 | rm 350,50+80x300 | bl 50,350+300x80 | lm -30,50+80x300"},
+           {"@top-left-corner{content:'XX XX';width:20px;height:20px;margin:3px}@bottom-right-corner{content:'XX XX';width:20px;height:20px;margin:3px}",
+               "tlc 27,27+20x20 | brc 353,353+20x20"},
+           {"@top-left{content:'XX XX';min-height:70px}@bottom-left{content:'XX XX';height:10px;min-height:30px}",
+               "tl 50,-20+300x70 | bl 50,350+300x30"},
+           {"@top-left{content:'XX XX';max-height:20px}@bottom-left{content:'XX XX';max-height:20px}", "tl 50,30+300x20 | bl 50,350+300x20"},
+           {"@top-left{content:'XX XX';max-height:20px;margin:auto}", "tl 50,15+300x20"},
+           {"@left-top{content:'XX XX XX'}@left-bottom{content:'XX'}", "lb 0,250+50x100 | lt 0,50+50x200"},
+           {"@left-top{content:'XX XX XX'}@left-middle{content:'XX XX';}@left-bottom{content:'XX'}",
+               "lb 0,230+50x120 | lm 0,170+50x60 | lt 0,50+50x120"},
+           {"@left-top{content:'XXX XXX XXX XXX'}@left-bottom{content:'X X X X X X'}", "lb 0,250+50x100 | lt 0,50+50x200"},
+           {"border:10px solid;padding:20px;@top-left{content:'XX XX';}@top-right{content:'XX XX';}@left-middle{content:'XX XX';}@top-left-corner{content:'XX XX';}",
+               "tlc 0,0+50x50 | tl 50,0+150x50 | tr 200,0+150x50 | lm 0,50+50x300"},
+           {"margin:0;@top-left{content:'XX XX';}@left-middle{content:'XX XX';}@top-left-corner{content:'XX XX';}",
+               "tlc 0,0+0x0 | tl 0,0+400x0 | lm 0,0+0x400"},
+           {"margin:-10px;@top-left{content:'XX XX';}@left-middle{content:'XX XX';}", "tl -10,0+420x0 | lm 0,-10+0x420"},
+           {"@top-left{content:'XX XX';width:min-content}@top-right{content:'XX XX';width:max-content}", "tl 50,0+20x50 | tr 300,0+50x50"},
+           {"@top-left{content:'XX XX';width:fit-content}@top-right{content:'XX XX';width:stretch}", "tl 50,0+50x50 | tr 50,0+300x50"},
+           {"@top-left{writing-mode:vertical-rl;content:'XX XX XX XX'}@top-right{writing-mode:vertical-rl;content:'XX'}",
+               "tl 50,0+200x50 | tr 250,0+100x50"},
+           {"@left-top{writing-mode:vertical-rl;content:'XX XX'}@left-bottom{writing-mode:vertical-rl;content:'XXXX'}",
+               "lb 0,216.6562+50x133.3281 | lt 0,50+50x166.6562"},
+           {"@top-left{content:'XX XX';margin:0 -20px}@top-right{content:'XX XX';margin-left:-30px}", "tl 30,0+140x50 | tr 120,0+230x50"},
+           {"@top-left{content:'XX XX';width:50px;margin:0 auto}@top-right{content:'XX XX';width:50px;margin-left:auto}",
+               "tl 50,0+50x50 | tr 300,0+50x50"},
+           {"@top-left{content:'XX XX';width:10vw;height:5vh}", "tl 50,35.60938+48x14.39062"},
+           {"@top-left{content:'XX XX';aspect-ratio:1;height:20px}", "tl 50,30+300x20"},
+           // (`none` is no counter's name: the declaration is invalid. Chromium makes an empty box.)
+           {"@top-left{content:counter(page)}@top-right{content:counter(none)}", "tl 50,0+300x50"},
+           {"@top-left{content:none}@top-right{content:normal}@bottom-left{content:''}", "bl 50,350+300x50"},
+           {"@top-left{content:'XX XX';}@top-right{content:'XX XX';width:200px}", "tl 50,0+100x50 | tr 150,0+200x50"},
+           {"@top-left{content:'XX XX';width:100px}@top-right{content:'XX XX';width:100px}", "tl 50,0+100x50 | tr 250,0+100x50"},
+           {"@top-left{content:'XX XX';width:250px}@top-right{content:'XX XX';width:250px}", "tl 50,0+250x50 | tr 100,0+250x50"},
+           {"@top-left{content:'XX XX';width:100px}", "tl 50,0+100x50"},
+           {"@top-left{content:'XX XX';float:right;position:absolute;display:inline;width:50px}", "tl 50,0+50x50"},
+           {"@top-left{content:'XX XX';width:100px}@top-center{content:'XX XX';}@top-right{content:'XX XX';}",
+               "tl 50,0+100x50 | tc 150,0+100x50 | tr 250,0+100x50"},
+           {"@top-left{content:'XX XX';width:10px}@top-center{content:'XX XX';}@top-right{content:'XXXXXXXX'}",
+               "tl 50,0+10x50 | tc 164.2812,0+71.42188x50 | tr 235.7031,0+114.2812x50"},
+           {"@top-left{content:'XX XX';width:100px}@top-center{content:'XX XX';}", "tl 50,0+100x50 | tc 150,0+100x50"},
+           {"@top-left{content:'XXXXXXXXXX XXXXX'}@top-center{content:'XXXXXXXXXX XXXXX'}@top-right{content:'XX XX';}",
+               "tl 50,0+100x50 | tc 150,0+100x50 | tr 250,0+100x50"},
+           {"@top-left{content:'XXXXXXXXXXXXXXXXXXXX'}@top-center{content:'XXXXXXXXXXXXXXXXXXXX'}@top-right{content:'XX XX';}",
+               "tl 50,0+100x50 | tc 150,0+100x50 | tr 250,0+100x50"},
+           {"@top-left{content:'XX XX';max-width:100px}", "tl 50,0+100x50"},
+           {"@top-left{content:'XXXXXXXXXX';max-width:50px}@top-right{content:'XX XX';}", "tl 50,0+50x50 | tr 100,0+250x50"},
+           {"@top-left{content:'XX XX';max-width:0}@top-right{content:'XX XX';}", "tl 50,0+0x50 | tr 50,0+300x50"},
+           {"@left-top{content:'XX XX';max-height:40px}@left-bottom{content:'XX XX';}", "lb 0,90+50x260 | lt 0,50+50x40"},
+           {"@top-center{content:'XX XX';max-width:80px}", "tc 160,0+80x50"},
+           // (Chromium shares out what the minimum leaves.)
+           {"@top-left{content:'XX XX';min-width:120px;max-width:60px}@top-right{content:'XX XX';}", "tl 50,0+120x50 | tr 170,0+180x50"},
+           {"@top-left{content:'XX XX';}@top-center{content:''}@top-right{content:'XX XX';}", "tl 50,0+150x50 | tc 200,0+0x50 | tr 200,0+150x50"},
+           {"@top-left{content:''}@top-center{content:'';padding:0 10px}@top-right{content:''}", "tl 50,0+0x50 | tc 50,0+300x50 | tr 350,0+0x50"},
+           {"@top-left{content:'XX XX';width:fit-content}@top-right{content:'XX XX';}", "tl 50,0+50x50 | tr 100,0+250x50"},
+           {"@top-left{content:'XX XX';height:min-content}@bottom-left{content:'XX XX';height:max-content}", "tl 50,40+300x10 | bl 50,350+300x10"},
+           {"@top-left{content:'XX XX';height:stretch;margin:5px}", "tl 55,5+290x40"},
+           {"@top-left{content:'XX XX';width:calc(50% - 10px)}@top-right{content:'XX XX';}", "tl 50,0+140x50 | tr 190,0+160x50"},
+       }) {
+    Page p(block("i"), std::string("@page{size:400px;margin:50px;font:10px/10px Ahem;") + k.page + "}html,body{margin:0}");
+    Context cx(p);
+    Printed all = print(cx.c, 480, 288);
+    EXPECT_EQ(all.error, "") << k.page;
+    EXPECT_EQ(all.pages.empty() ? "" : margins(all.pages[0]), k.at) << k.page;
+  }
+}
+
+// "Page-Margin Box Definitions" (CSS Paged Media 3): the default alignment of each, always in the vertical axis.
+TEST(Page, MarginBoxesAlignTheirContent) {
+  struct Case {
+    const char * page, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"@top-left-corner{}@left-top{}@left-middle{}@left-bottom{}@bottom-center{}",
+               "tlc 0,0+50x50 at 0,20+50x10 | bc 50,350+300x50 at 0,20+300x10 | lb 0,250+50x100 at 0,90+50x10 | lm 0,150+50x100 at 0,45+50x10 | "
+               "lt 0,50+50x100 at 0,0+50x10"},
+           {"vertical-align:bottom;@top-left{vertical-align:top}@top-right{vertical-align:bottom;padding:5px;border:1px solid}@bottom-left{vertical-align:inherit}",
+               "tl 50,0+115.375x50 at 0,0+115.375x10 | tr 165.375,0+184.6094x50 at 6,34+172.6094x10 | bl 50,350+300x50 at 0,40+300x10"},
+           {"@top-left{vertical-align:baseline}@top-right{vertical-align:5px}", "tl 50,0+150x50 at 0,0+150x10 | tr 200,0+150x50 at 0,0+150x10"},
+           // What does not fit hangs over at the end alone, as in a table cell.
+           {"@top-left{height:4px}@bottom-left{height:4px;vertical-align:bottom}", "tl 50,46+300x4 at 0,0+300x10 | bl 50,350+300x4 at 0,0+300x10"},
+           // "It always performs alignment in the vertical dimension, regardless of writing mode": Chromium moves the lines across instead.
+           {"@top-left{writing-mode:vertical-rl}@bottom-left{writing-mode:vertical-rl;vertical-align:bottom}",
+               "tl 50,0+300x50 at 290,15+10x20 | bl 50,350+300x50 at 290,30+10x20"},
+       }) {
+    std::string css = k.page;
+    for (size_t i = 0; (i = css.find('{', i)) != std::string::npos;) {
+      css.insert(++i, "content:'XX';");
+    }
+    Page p(block("i"), "@page{size:400px;margin:50px;font:10px/10px Ahem;" + css + "}html,body{margin:0}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.error, "") << css;
+    EXPECT_EQ(margins(all.pages[0], true), k.at) << css;
+  }
+}
+
+// "Page Backgrounds and Painting Order": the document is "a single element with a z-index value of '0'" among them, and a blank page has them.
+TEST(Page, MarginBoxesArePaintedAroundTheDocument) {
+  Page p(block("i", "position:relative;z-index:9") + block("j", "break-before:right"),
+      "@page{margin:50px;background:red;@bottom-left{content:'1';z-index:-1;color:red}@top-left{content:'2'}@top-right{content:'3';z-index:3}"
+      "@left-top{content:'4';z-index:-1}@top-center{content:'5';position:fixed;opacity:0;z-index:0}@right-top{content:'6';z-index:2;visibility:hidden}}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 3u) << all.error;
+  for (size_t k = 0; k < 3; k++) {
+    GLAY_PaintList * list = nullptr;
+    ASSERT_EQ(glay_context_paint_list(cx.c, all.pages[k].result, &list, nullptr), GLAY_OK);
+    std::string order, last;
+    std::set<const GLAY_Box *> texts;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      EXPECT_TRUE(it->kind != GLAY_PAINT_TEXT || texts.insert(it->box).second) << "text painted twice, page " << k << " item " << i;
+      const GLAY_Box * top = it->box;
+      while (glay_box_parent(top)) {
+        top = glay_box_parent(top);
+      }
+      const int area = glay_box_pseudo(top) - GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER;
+      const std::string now = it->kind == GLAY_PAINT_PAGE_BACKGROUND ? "page"
+          : it->kind == GLAY_PAINT_CANVAS ? "canvas"
+          : glay_box_pseudo(top) != GLAY_PSEUDO_NONE && area >= 0 ? std::to_string(area)
+          : glay_box_node(it->box) == p.el("#i") ? "i"
+          : glay_box_node(it->box) == p.el("#j") ? "j" : last;
+      order += now == last ? "" : (order.empty() ? "" : " ") + now;
+      last = now;
+      for (size_t n = it->node; area >= 0 && now == std::to_string(area) && n; n = glay_paint_list_node(list, n)->parent) {
+        EXPECT_NE(glay_paint_list_node(list, n)->kind, GLAY_PAINT_NODE_CLIP) << now;
+      }
+    }
+    glay_paint_list_destroy(list);
+    EXPECT_EQ(order, k == 0 ? "page 11 15 canvas i 1 2 5 3" : k == 1 ? "page 11 15 canvas 1 2 5 3" : "page 11 15 canvas j 1 2 5 3") << k;
+  }
+}
+
+// "Page-based counters" (CSS Paged Media 3).
+TEST(Page, MarginBoxesCount) {
+  struct Case {
+    const char * sheet, * body, * want;
+  };
+  const char * const three = "<p id=a></p><p id=b style='break-before:page'></p><p id=c style='break-before:page'></p>";
+  for (const Case & k : std::vector<Case>{
+           {"@page{@top-left{content:counter(page)' of 'counter(pages)}}", three, "[1 of 3] [2 of 3] [3 of 3]"},
+           {"@page{counter-increment:page 2;@top-left{content:counter(page)}}", three, "[2] [4] [6]"},
+           // A reset makes a counter for that page; the one that goes on is "incremented by 1 on every page of the document".
+           {"@page{@top-left{content:counter(page)}}@page :first{counter-reset:page 40}", three, "[41] [1] [2]"},
+           {"@page{counter-increment:pages 5;counter-reset:pages 9;@top-left{counter-increment:pages 3;content:counter(pages)}}", three, "[3] [3] [3]"},
+           {"@page{@top-left{content:counter(foo)}}@page :first{counter-increment:foo 2}@page :right{counter-increment:foo 2}", three, "[2] [2] [4]"},
+           {"@page{@top-left{counter-increment:page 10;content:counter(page)}@top-right{content:counter(page)}}", three, "[11][1] [12][2] [13][3]"},
+           {"@page{@top-left{content:counters(page,'.')}}", "<p style='counter-reset:page 7'></p>", "[1]"},
+           // What a margin box resets "obscures any counters of the same name in both the page context and the document".
+           {"html{counter-reset:n 10}@page{counter-increment:n;@top-left{counter-reset:n 2;counter-increment:n;content:counters(n,'.')}}", three, "[3] [3] [3]"},
+           {"html{counter-reset:n 10}@page{counter-increment:n;@top-left{counter-increment:n;content:counters(n,'.')}}", three, "[12] [13] [14]"},
+           // A counter of the document is as it is at the start of the page, inside what goes on over the break.
+           {"p{counter-increment:n}@page{@top-left{content:counter(n)}}", three, "[0] [1] [2]"},
+           {"div{counter-reset:n 5}p{counter-increment:n}@page{@top-left{content:counters(n,'.')}}",
+               "<div><p></p><p style='break-before:page'></p></div><p style='break-before:page'></p>", "[0] [6] [7]"},
+           {"p{counter-reset:n 7}@page{@top-left{content:counters(n,'.')}}", "<p style='height:500px'></p>", "[0] [7]"},
+           {"span{counter-increment:n}body{font:100px/200px Ahem;counter-reset:n;orphans:1;widows:1}@page{@top-left{content:counter(n)}}",
+               "<span>X</span><br><span>X</span><br><span>X</span><br><span>X</span>", "[0] [2]"},
+           // One that the page touches begins with the document's value, and is the page's from there.
+           {"p{counter-increment:n}@page{counter-increment:n 10;@top-left{content:counter(n)}}", three, "[10] [20] [30]"},
+           {"div::before{content:counter(page)}@page{@top-left{content:counter(page)}}", "<div></div>", "[1]"},
+           {"@page{quotes:'<' '>';@top-left{content:open-quote}@top-right{content:open-quote 'x'}}", "", "[<][<x]"},
+           {"@page{@top-left{content:counter(page,upper-roman)}@top-right{content:none}@bottom-left{content:normal}}", three, "[I] [II] [III]"},
+           {"@page{@top-left{content:'x'}}@page :blank{@top-left{content:'blank ' counter(page)}}", "<p></p><p style='break-before:right'></p>", "[x] [blank 2] [x]"},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(words(all), k.want) << k.sheet << k.body;
+    EXPECT_TRUE(glay_context_pages_settled(cx.c));
+    // Laid out again, each page stands.
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(words(again), k.want) << k.sheet << k.body;
+    for (const GLAY_Page & page : again.pages) {
+      EXPECT_TRUE(page.stands) << k.sheet << k.body;
+    }
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
@@ -1381,11 +1666,8 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
   for (const Case & k : {Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
                "a positioned box that starts in a fragmentainer before its containing block"},
            Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
+           Case{"<div>X</div>", "@page{@top-left{content:string(x)}}", "generated content"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
-           Case{"<div>X</div>", "div::before{content:counter(page)}", "page counters"},
-           Case{"<div>X</div>", "div::before{content:counters(pages,'.')}", "page counters"},
-           Case{"<div>X</div>", "@page{@top-left{content:'x'}}", "page-margin boxes"},
-           Case{"<div>X</div>", "@page{@bottom-right-corner{content:counter(page)}}", "page-margin boxes"},
            Case{"<div style='height:380px'></div><div style='height:20px;position:relative;top:40px'></div>", "", "a box moved off its page"},
            Case{"<div style='height:380px'></div><div style='height:20px;transform:translateY(40px)'></div>", "", "a box moved off its page"},
            Case{"<div style='height:20px'></div><div style='height:20px;break-before:page;margin-top:-10px'></div>", "", "a box moved off its page"},

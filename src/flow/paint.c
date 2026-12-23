@@ -455,6 +455,11 @@ int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool *
   return style ? z_value(gmark_css_computed_root(style, props->z_index), set) : 0;
 }
 
+/* Whether `box` is a page-margin box, which is in none of the document's boxes. (What it contains is of its pseudo-element too.) */
+static bool margin_box(const GLAY_Box * box) {
+  return box && !glay_box_parent(box) && glay__pseudo_page_margin(glay_box_pseudo(box));
+}
+
 /* What `box`, the next of `scope` in tree order, is painted as, appended to the boxes. */
 static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_element) {
   const GLAY_PaintEnv * env = m->env;
@@ -489,7 +494,14 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
   /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's. A column is a box that nothing is in but
      a background, shown in cells that are not its own: neither its `opacity` nor its `position` is of any effect, in both browsers.) */
   const GLAY_TableBoxPart part = glay__box_table(box)->part;
-  if (b->styled && part != GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_COLUMN_GROUP) {
+  if (margin_box(box)) {
+    /* "'z-index' always affects page-margin boxes as if they were positioned elements", and each is a stacking context (CSS Paged Media 3,
+       "Page Backgrounds and Painting Order"). What else would make one does not apply. */
+    bool has_z;
+    b->z = z_value(gmark_css_computed_root(style, env->props->z_index), &has_z);
+    b->unit = UNIT_CONTEXT;
+  }
+  else if (b->styled && part != GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_COLUMN_GROUP) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
     while (element != NONE && !m->boxes[element].styled) {
@@ -771,7 +783,16 @@ static bool read_document(Make * m) {
   if (glay_box_mode(top) == m->env->viewport_mode) {
     element = glay_box_first_child(top);
   }
-  return read_boxes(m, scope, top, element);
+  if (!read_boxes(m, scope, top, element)) {
+    return false;
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(m->list->root); i++) {
+    const GLAY_Box * box = glay_fragment_box(glay_fragment_child(m->list->root, i));
+    if (margin_box(box) && !read_boxes(m, scope, box, NULL)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /* The scope of the flow of `root` in the region's box `around`. */
@@ -1314,7 +1335,10 @@ static bool read_fragments(Make * m) {
     }
     GLAY_PhysicalRect page;
     /* (What is fixed to a page and extends outside the page's area "will not print": CSS Positioned Layout 3, 2.1.) */
-    size_t under = at.parent == NONE ? 0 : at.fixed ? (page_of(m, &page) ? m->frags[0].content : 0) : at.unscrolled ? m->frags[at.parent].node : m->frags[at.parent].content;
+    size_t under = at.parent == NONE               ? 0
+                   : margin_box(box) || (at.unscrolled && !at.fixed) ? m->frags[at.parent].node
+                   : at.fixed                      ? (page_of(m, &page) ? m->frags[0].content : 0)
+                                                   : m->frags[at.parent].content;
     if (at.clamped && !clamp_chain(m, at.parent, &under)) {
       goto done;
     }
@@ -2208,9 +2232,48 @@ typedef struct Outer {
   size_t unit;
 } Outer;
 
+/* A margin box of a page. */
+typedef struct Margin {
+  int32_t z;
+  size_t unit;
+} Margin;
+
 static int by_outer(const void * a, const void * b) {
   uint32_t x = ((const Outer *)a)->rank, y = ((const Outer *)b)->rank;
   return (x > y) - (x < y);
+}
+
+static int by_margin(const void * a, const void * b) {
+  const Margin * x = (const Margin *)a, * y = (const Margin *)b;
+  return x->z != y->z ? (x->z < y->z ? -1 : 1) : (x->unit > y->unit) - (x->unit < y->unit);
+}
+
+/* Paint the margin boxes of a page that go under the document, or over it: "the document canvas, page borders, and all of the document
+   contents are treated as a single element with a z-index value of '0'" (CSS Paged Media 3), which is before them in tree order. Theirs is
+   "clockwise" from the top left corner, which is that of the boxes here. */
+static bool walk_margins(Make * m, bool under) {
+  Margin * list = NULL, * o;
+  size_t count = 0, cap = 0;
+  bool ok = false;
+  for (size_t i = 0; i < m->box_count; i++) {
+    if (margin_box(m->boxes[i].box) && (m->boxes[i].z < 0) == under && m->boxes[i].first_piece != NONE) {
+      PUSH(m, Margin, list, count, cap, o);
+      if (!o) {
+        goto done;
+      }
+      *o = (Margin){m->boxes[i].z, i};
+    }
+  }
+  if (count > 1) {
+    qsort(list, count, sizeof *list, by_margin);
+  }
+  ok = true;
+  for (size_t i = 0; ok && i < count; i++) {
+    ok = walk_context(m, m->boxes[list[i].unit].first_piece);
+  }
+done:
+  m->a->free_fn(m->a->ctx, list);
+  return ok;
 }
 
 /* CSS Positioned Layout 4, "paint a document": the root element's stacking context, then each element of the top layer
@@ -2252,11 +2315,13 @@ static bool walk(Make * m) {
   GLAY_PhysicalRect border;
   ok = !page_of(m, &border) ||
       page_item(m, GLAY_PAINT_PAGE_BACKGROUND, rect_of(m->frags[0].x, m->frags[0].y, m->frags[0].width, m->frags[0].height));
+  ok = ok && walk_margins(m, true);
   for (size_t i = 0; ok && i < count; i++) {
     const size_t piece = m->boxes[outer[i].unit].first_piece; /* (none is in a fragmentainer) */
     /* (Nothing of the root element is on a page that is left blank, and its background is.) */
     ok = piece != NONE ? walk_context(m, piece) : outer[i].unit != m->root_box || !page_of(m, &border) || canvas_items(m);
   }
+  ok = ok && walk_margins(m, false);
 done:
   m->a->free_fn(m->a->ctx, outer);
   return ok;

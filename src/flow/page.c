@@ -63,8 +63,10 @@ void glay__page_boxes_free(GLAY_Context * c) {
     if (c->page_boxes[i]) {
       gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(glay_box_style(c->page_boxes[i])));
     }
+    glay__page_record_free(c, &c->page_records[i]);
   }
   c->a->free_fn(c->a->ctx, c->page_boxes);
+  c->a->free_fn(c->a->ctx, c->page_records);
   glay_box_tree_destroy(c->page_tree);
   glay__placed_unref(c->page_told);
   glay__placed_unref(c->page_found);
@@ -72,6 +74,7 @@ void glay__page_boxes_free(GLAY_Context * c) {
   c->page_told = c->page_found = NULL;
   c->page_first = NULL;
   c->page_boxes = NULL;
+  c->page_records = NULL;
   c->page_box_count = 0;
   c->page_tree = NULL;
 }
@@ -85,12 +88,16 @@ static GLAY_Result page_box(GLAY_Context * c, uint32_t number, GMARK_CSS_Compute
   if (number > c->page_box_count) {
     const size_t count = c->page_box_count * 2 > number ? c->page_box_count * 2 : (size_t)number + 7;
     GLAY_Box ** grown = (GLAY_Box **)c->a->realloc_fn(c->a->ctx, c->page_boxes, count * sizeof *grown);
-    if (!grown) {
+    GLAY_PageRecord * records;
+    c->page_boxes = grown ? grown : c->page_boxes;
+    records = grown ? (GLAY_PageRecord *)c->a->realloc_fn(c->a->ctx, c->page_records, count * sizeof *records) : NULL;
+    c->page_records = records ? records : c->page_records;
+    if (!records) {
       gmark_css_computed_free(style);
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory listing the boxes of pages", NULL);
     }
     memset(grown + c->page_box_count, 0, (count - c->page_box_count) * sizeof *grown);
-    c->page_boxes = grown;
+    memset(records + c->page_box_count, 0, (count - c->page_box_count) * sizeof *records);
     c->page_box_count = count;
   }
   *out = c->page_boxes[number - 1];
@@ -241,14 +248,9 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
   return GLAY_OK;
 }
 
-/* One axis of a page box: the page, its two margins, its padding and border together, and what is left for the page area. */
-typedef struct PageAxis {
-  GLAY_Unit page, start, end, edges, content;
-} PageAxis;
-
 /* A sizing property of the axis as a size of the content box. `*is` false: `auto`, `none`, or a keyword that asks for the size of a
    content, which a page box has none of. */
-static GLAY_Result page_length(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const PageAxis * x,
+static GLAY_Result page_length(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const GLAY_PageAxis * x,
     bool border_box, bool * is, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   GLAY_SizeValue sv;
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
@@ -266,11 +268,11 @@ static GLAY_Result page_length(const GMARK_CSS_Computed_Style * style, GMARK_CSS
   return glay__calc_content(&sv, &x->page, border_box, x->edges, out, clamped, error);
 }
 
-/* The used size and margins in one axis: "calculated exactly as for blocks in normal flow", the vertical axis as the horizontal one, and
-   "if the values are over-constrained, instead of ignoring any margins, the containing block is resized to coincide with the margin
+/* The used size and margins in one axis: "calculated exactly as for a non-replaced block element in normal flow", the vertical axis as the
+   horizontal one, and "if the values are over-constrained, instead of ignoring any margins, the containing block is resized to coincide with the margin
    edges of the page box" (7.1.2). */
 static GLAY_Result page_axis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    bool across, GLAY_Margin start, GLAY_Margin end, PageAxis * x, bool * clamped, GLAY_Error * error) {
+    bool across, GLAY_Margin start, GLAY_Margin end, GLAY_PageAxis * x, bool * clamped, GLAY_Error * error) {
   const bool border_box = glay__border_box(props, style);
   GLAY_Unit most = glay_unit_zero(), least = glay_unit_zero(), rest;
   bool given, has_most, has_least;
@@ -310,7 +312,7 @@ static GLAY_Result page_axis(const GLAY_FlowProps * props, const GMARK_CSS_Compu
 
 /* The page box: `x` across it and `y` down it, and its padding by GMARK_CSS_Side. */
 static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    PageAxis * x, PageAxis * y, GLAY_Unit padding[4], GLAY_LogicalOffset * area, bool * clamped, GLAY_Error * error) {
+    GLAY_PageAxis * x, GLAY_PageAxis * y, GLAY_Unit padding[4], GLAY_LogicalOffset * area, bool * clamped, GLAY_Error * error) {
   const GLAY_Unit zero = glay_unit_zero();
   GLAY_Edges px, bx, py, by;
   GLAY_Margin left, right, top, bottom, unused[2];
@@ -592,26 +594,6 @@ static GLAY_Result moved_off(GLAY_Context * c, const GLAY_LayoutResult * on, boo
   return r;
 }
 
-/* Refuse the page where an `@page` rule gives it a margin box: "if the computed value of content is none, the margin box is not
-   generated", and `normal` computes to `none` there. */
-static GLAY_Result margin_boxes(GLAY_Context * c, const GMARK_CSS_Page_Context * page, const GLAY_Unit size[2], const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  for (int area = GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER; area <= GLAY_PSEUDO_PAGE_LEFT_TOP; area++) {
-    GMARK_CSS_Computed_Style * own = NULL;
-    uint64_t version = 0;
-    bool made = false;
-    GLAY_Result r = c->tree->page_style(c->tree->user, page, (GLAY_Pseudo)area, size, style, &own, &version, error);
-    if (r == GLAY_OK && own) {
-      const GMARK_CSS_Value * content = gmark_css_computed_root(own, c->props.content);
-      made = content && !glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal");
-    }
-    gmark_css_computed_free(own);
-    if (r != GLAY_OK || made) {
-      return r != GLAY_OK ? r : glay__unbuilt(error, "page-margin boxes", "7.P2");
-    }
-  }
-  return GLAY_OK;
-}
-
 /* Which page it is, and the style of its box. `*recto`: the side of right pages in a document that begins on one. */
 static GLAY_Result page_context(GLAY_Context * c, GLAY_Paging * p, const GLAY_Box * root, GMARK_CSS_Page_Side * recto,
     GMARK_CSS_Computed_Style ** style, uint64_t * version, GLAY_Error * error) {
@@ -635,7 +617,7 @@ GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Erro
   GMARK_CSS_Page_Side recto;
   GLAY_LogicalOffset area;
   GLAY_Unit padding[4];
-  PageAxis x, y;
+  GLAY_PageAxis x, y;
   uint64_t version = 0;
   bool clamped = false;
   GLAY_Result r = page_context(c, c->paging, icb ? glay_box_first_child(icb) : NULL, &recto, &style, &version, error);
@@ -644,6 +626,33 @@ GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Erro
     size[1] = y.content;
   }
   gmark_css_computed_free(style);
+  return r;
+}
+
+/* The page is laid out, or stands. After the last one the number of pages is known, and the pages are laid out again if they have shown
+   another (glay_context_pages_settled()). */
+static void page_done(GLAY_Context * c, const GLAY_Paging * p) {
+  if (!p->next) {
+    c->page_total_off = c->page_total_read && c->page_total != p->in->number;
+    c->page_total = p->in->number;
+  }
+}
+
+/* Whether the margin boxes of a page that stands say what they said. */
+static GLAY_Result margins_stand(GLAY_Context * c, const GLAY_Paging * p, const GMARK_CSS_Computed_Style * style, bool * out, GLAY_Error * error) {
+  const GLAY_Fragment * page = glay_layout_result_fragment(p->in->was->result);
+  const GLAY_Fragment * area = glay_fragment_child_count(page) ? glay_fragment_child(page, 0) : NULL;
+  GLAY_PageRecord * had = &c->page_records[p->in->number - 1];
+  GLAY_PageMargins now;
+  GLAY_Result r;
+  memset(&now, 0, sizeof now);
+  r = glay__page_margins_make(c, area && glay_fragment_box(area) == glay_box_tree_root(c->boxes) ? area : NULL, style, &now, error);
+  if (r == GLAY_OK && (*out = now.now.sum == had->sum)) {
+    const GLAY_PageCounters after = had->after;
+    had->after = now.now.after;
+    now.now.after = after;
+  }
+  glay__page_margins_free(c, &now);
   return r;
 }
 
@@ -663,8 +672,9 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   GLAY_LogicalOffset area;
   GLAY_LogicalRect all, content, border;
   GLAY_Unit padding[4];
-  PageAxis x, y;
+  GLAY_PageAxis x, y;
   GLAY_Box * box = NULL;
+  GLAY_PageMargins margins;
   uint64_t version = 0;
   bool clamped = false;
   GLAY_Result r;
@@ -678,13 +688,20 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     return r;
   }
   page_key(p, env, &key, &deps);
-  if (p->in->number == 1 && (r = pages_begin(c, &key, version, error)) != GLAY_OK) {
-    gmark_css_computed_free(style);
-    return r;
+  if (p->in->number == 1) {
+    c->page_total_read = c->page_total_off = false;
+    if ((r = pages_begin(c, &key, version, error)) != GLAY_OK) {
+      gmark_css_computed_free(style);
+      return r;
+    }
   }
   p->made = glay__box_serial_now();
   p->styled = version;
   p->stands = page_stands(c, p, &key, version);
+  if (p->stands && (r = margins_stand(c, p, style, &p->stands, error)) != GLAY_OK) {
+    gmark_css_computed_free(style);
+    return r;
+  }
   if (p->stands) {
     gmark_css_computed_free(style);
     p->width = p->in->was->width;
@@ -694,13 +711,13 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       return r;
     }
     *out = glay_layout_result_ref(p->in->was->result);
+    page_done(c, p);
     if (p->in->number == 1) {
       page_first(c, *out, p->made, version);
     }
     return GLAY_OK;
   }
   if ((r = page_box(c, p->in->number, style, version, &box, error)) != GLAY_OK ||
-      (r = margin_boxes(c, &p->context, (GLAY_Unit[2]){p->in->width, p->in->height}, style, error)) != GLAY_OK ||
       (r = page_edges(c, p, style, &kFlow, &x, &y, padding, &area, &clamped, error)) != GLAY_OK) {
     return r;
   }
@@ -711,6 +728,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       ((r = page_area(c, env, x.content, y.content, p->context.side == recto, p->in->after, &res, error)) != GLAY_OK)) {
     return r;
   }
+  memset(&margins, 0, sizeof margins);
   memset(&all, 0, sizeof all);
   all.size.inline_size = x.page;
   all.size.block_size = y.page;
@@ -735,7 +753,12 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     border.size.inline_size = glay_unit_sub(glay_unit_sub(x.page, x.start, &clamped), x.end, &clamped);
     border.size.block_size = glay_unit_sub(glay_unit_sub(y.page, y.start, &clamped), y.end, &clamped);
     glay__fragment_builder_set_bare(b, border);
+    if ((r = glay__page_margins_make(c, res ? glay_layout_result_fragment(res) : NULL, style, &margins, error)) == GLAY_OK) {
+      r = glay__page_margins_lay(c, env, &margins, &x, &y, b, &clamped, error);
+    }
     glay_fragment_builder_set_clamped(b, clamped);
+  }
+  if (r == GLAY_OK) {
     r = glay_fragment_builder_finish(b, &frag, error);
     b = NULL;
   }
@@ -748,11 +771,26 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       r = moved_off(c, res, p->in->number == 1, &more, &outputs.refusal_count, error);
       outputs.refusals = more ? more : outputs.refusals;
     }
+    if (margins.refusal_count) {
+      for (size_t i = 0; r == GLAY_OK && i < outputs.refusal_count; i++) {
+        const GLAY_LayoutRefusal * f = &outputs.refusals[i];
+        r = glay__block_refusal_keep(c->a, &margins.refusals, &margins.refusal_count, &margins.refusal_cap, f->box, f->feature, f->step, error);
+      }
+      outputs.refusals = margins.refusals;
+      outputs.refusal_count = margins.refusal_count;
+    }
     r = r != GLAY_OK ? r : glay_layout_result_create(c->a, frag, &outputs, &deps, &key, out, error);
     c->a->free_fn(c->a->ctx, more);
   }
   glay_fragment_unref(frag);
   glay_layout_result_unref(res);
+  if (r == GLAY_OK) {
+    const GLAY_PageRecord was = c->page_records[p->in->number - 1];
+    c->page_records[p->in->number - 1] = margins.now;
+    margins.now = was;
+    page_done(c, p);
+  }
+  glay__page_margins_free(c, &margins);
   if (r == GLAY_OK && p->in->number == 1) {
     page_first(c, *out, p->made, version);
   }
@@ -823,5 +861,5 @@ void glay_page_release(GLAY_Page * page) {
 }
 
 bool glay_context_pages_settled(const GLAY_Context * context) {
-  return !context || !context->page_found;
+  return !context || (!context->page_found && !context->page_total_off);
 }

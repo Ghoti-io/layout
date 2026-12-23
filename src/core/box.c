@@ -39,6 +39,7 @@
 #include <string.h>
 
 #define BOXES_PER_CHUNK 256
+#define BOXES_PER_SMALL_CHUNK 8
 
 /* An answer to a resume, and the token it was resumed from. */
 typedef struct Resumed {
@@ -94,6 +95,7 @@ struct GLAY_Box {
   bool fieldset;               /* the box of an HTML fieldset element (box_internal.h) */
   bool legend;                 /* a fieldset's rendered legend */
   GLAY_BoxTable table;         /* its part in a table (box_internal.h) */
+  uint64_t points[2];          /* glay__box_point() */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
   uint32_t top; /* a box of the top layer: its rank in painting it, from 1; 0 for one that is not */
   void * option_style;        /* the style of the position option in effect (box_internal.h); NULL: none */
@@ -105,8 +107,8 @@ struct GLAY_Box {
 
 typedef struct Chunk {
   struct Chunk * next;
-  size_t used;
-  GLAY_Box boxes[BOXES_PER_CHUNK];
+  size_t used, cap;
+  GLAY_Box boxes[];
 } Chunk;
 
 struct GLAY_BoxTree {
@@ -115,6 +117,7 @@ struct GLAY_BoxTree {
   uint64_t max_position_options;
   uint64_t max_position_layouts;
   size_t count;
+  size_t chunk; /* how many boxes its next chunk has room for */
   GLAY_Box * root;
   Chunk * chunks; /* newest first */
   bool caching;
@@ -185,6 +188,7 @@ GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Li
   }
   t->allocator = allocator;
   t->max_boxes = lim.max_boxes;
+  t->chunk = BOXES_PER_CHUNK;
   /* CSS Anchor Positioning 1, "Applying Position Fallback": "This limit must be at least five." */
   t->max_position_options = lim.max_position_options < 5 ? 5 : lim.max_position_options;
   t->max_position_layouts = lim.max_position_layouts;
@@ -267,15 +271,17 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     fail(error, GLAY_ERR_LIMIT, "The tree has as many boxes as the limit allows", "max_boxes");
     return GLAY_ERR_LIMIT;
   }
-  if (!tree->chunks || tree->chunks->used == BOXES_PER_CHUNK) {
-    Chunk * c = (Chunk *)tree->allocator->malloc_fn(tree->allocator->ctx, sizeof(Chunk));
+  if (!tree->chunks || tree->chunks->used == tree->chunks->cap) {
+    Chunk * c = (Chunk *)tree->allocator->malloc_fn(tree->allocator->ctx, sizeof(Chunk) + tree->chunk * sizeof(GLAY_Box));
     if (!c) {
       fail(error, GLAY_ERR_OOM, "Out of memory growing the box tree", NULL);
       return GLAY_ERR_OOM;
     }
     c->next = tree->chunks;
     c->used = 0;
+    c->cap = tree->chunk;
     tree->chunks = c;
+    tree->chunk = BOXES_PER_CHUNK;
   }
   b = &tree->chunks->boxes[tree->chunks->used++];
   memset(b, 0, sizeof(*b));
@@ -448,6 +454,18 @@ const char * glay_box_text(const GLAY_Box * box, size_t * length) {
 
 void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching) {
   tree->caching = caching;
+}
+
+void glay__box_tree_set_small(GLAY_BoxTree * tree) {
+  tree->chunk = BOXES_PER_SMALL_CHUNK;
+}
+
+void glay__box_set_point(GLAY_Box * box, bool end, uint64_t at) {
+  box->points[end] = at;
+}
+
+uint64_t glay__box_point(const GLAY_Box * box, bool end) {
+  return box->points[end];
 }
 
 GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box) {

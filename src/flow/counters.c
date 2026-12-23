@@ -75,6 +75,7 @@ typedef struct Instance {
   int64_t initial;
   size_t ops; /* its operations so far */
   uint64_t born; /* how many counters were instantiated before it, and it (a style containment boundary compares) */
+  uint64_t from, to; /* the sequence numbers it came into scope and went out of it at; `to` 0: it did not */
   bool implicit;  /* instantiated by counter-increment or counter-set finding none (4.4.2), not by counter-reset */
 } Instance;
 
@@ -123,7 +124,9 @@ struct GLAY_Counters {
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
   uint64_t births;      /* counters instantiated since the reset */
-  bool pages;           /* glay__counters_pages() */
+  bool pages;           /* `pages` is the number of pages: nothing changes it (glay__counters_seed()) */
+  bool implied;         /* `page 1` is among the increments (glay__counters_page()) */
+  char * names;         /* the names of the counters, once the walk is over: a style they were in may go */
   bool symbol_images;   /* the pseudo-element being generated reads a counter style that can make an image */
   /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before its subtree (its own
      properties' included), and the quote depth there. A counter born before the innermost one is from outside it. */
@@ -227,6 +230,7 @@ void glay__counters_destroy(GLAY_Counters * c) {
   c->a->free_fn(c->a->ctx, c->pieces);
   c->a->free_fn(c->a->ctx, c->targets);
   c->a->free_fn(c->a->ctx, c->known);
+  c->a->free_fn(c->a->ctx, c->names);
   c->a->free_fn(c->a->ctx, c);
 }
 
@@ -254,8 +258,8 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   }
 }
 
-bool glay__counters_pages(const GLAY_Counters * c) {
-  return c->pages;
+uint64_t glay__counters_now(const GLAY_Counters * c) {
+  return c->seq;
 }
 
 bool glay__counters_again(const GLAY_Counters * c) {
@@ -369,6 +373,7 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   if (i != SIZE_MAX && c->scope[i].depth == c->depth && !from_outside(c, c->scope[i].inst)) {
     /* Created by the element itself or by a preceding sibling: the new counter replaces it. A counter from outside a
        style-contained element is not replaced by one inside it, which ends with it (glay__counters_close()). */
+    c->inst[c->scope[i].inst].to = c->seq;
     memmove(&c->scope[i], &c->scope[i + 1], (c->scope_count - i - 1) * sizeof *c->scope);
     c->scope_count--;
   }
@@ -381,6 +386,8 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->inst[c->inst_count].initial = has_initial ? clamp32(initial) : 0;
   c->inst[c->inst_count].ops = 0;
   c->inst[c->inst_count].born = ++c->births;
+  c->inst[c->inst_count].from = c->seq;
+  c->inst[c->inst_count].to = 0;
   c->inst[c->inst_count].implicit = false;
   c->scope[c->scope_count].inst = c->inst_count;
   c->scope[c->scope_count].depth = c->depth;
@@ -415,6 +422,12 @@ static GLAY_Result scoped(GLAY_Counters * c, const char * name, size_t length, s
   }
   c->inst[*out].implicit = true;
   return GLAY_OK;
+}
+
+/* "While 'counter-reset' and 'counter-increment' statements that set it are valid, they have no effect" (CSS Paged Media 3, "Page-based
+   counters"). */
+static bool is_total(const GLAY_Counters * c, const GMARK_CSS_Value * name) {
+  return c->pages && name_is(name->text.data, name->text.length, "pages");
 }
 
 static GLAY_Result op(GLAY_Counters * c, size_t inst, bool set, int64_t amount, GLAY_Error * error) {
@@ -468,6 +481,20 @@ static GLAY_Result items(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** lis
   return GLAY_OK;
 }
 
+GLAY_Result glay__counters_named(const GMARK_CSS_Value * v, GLAY_CounterValueFn fn, void * user, GLAY_Error * error) {
+  const GMARK_CSS_Value * list, * name;
+  size_t count;
+  bool reversed, has_value;
+  int64_t value;
+  GLAY_Result r = items(v, &list, &count, error);
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    if ((r = item(&list[i], &name, &reversed, &has_value, &value, error)) == GLAY_OK) {
+      r = fn(user, name->text.data, name->text.length, value, error);
+    }
+  }
+  return r;
+}
+
 /* Lists 3, 4: instantiate (counter-reset), increment (counter-increment, and a list item's implicit list-item, 4.5),
    set (counter-set), in that order. */
 static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
@@ -484,6 +511,9 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
   for (size_t i = 0; i < count; i++) {
     if ((r = item(&list[i], &name, &reversed, &has_value, &value, error)) != GLAY_OK) {
       return r;
+    }
+    if (is_total(c, name)) {
+      continue;
     }
     /* A reversed counter without an integer has no starting value yet; any other defaults to 0. Of several items with
        the same name only the last is honoured (4.1): each replaces the one before, which the element itself created. */
@@ -502,6 +532,9 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     if (reversed) {
       return fail(error, GLAY_ERR_INTERNAL, "markup gave counter-increment a reversed() name", "counter-increment");
     }
+    if (is_total(c, name)) {
+      continue;
+    }
     explicit_list_item = explicit_list_item || name_is(name->text.data, name->text.length, "list-item");
     if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, has_value ? value : 1, error)) != GLAY_OK) {
@@ -515,6 +548,9 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
       return r;
     }
   }
+  if (c->implied && ((r = scoped(c, "page", 4, &inst, error)) != GLAY_OK || (r = op(c, inst, false, 1, error)) != GLAY_OK)) {
+    return r;
+  }
   if ((r = items(gmark_css_computed_root(style, props->counter_set), &list, &count, error)) != GLAY_OK) {
     return r;
   }
@@ -524,6 +560,9 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     }
     if (reversed) {
       return fail(error, GLAY_ERR_INTERNAL, "markup gave counter-set a reversed() name", "counter-set");
+    }
+    if (is_total(c, name)) {
+      continue;
     }
     if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, true, has_value ? value : 0, error)) != GLAY_OK) {
@@ -559,9 +598,10 @@ GLAY_Result glay__counters_contain(GLAY_Counters * c, GLAY_Error * error) {
 }
 
 void glay__counters_close(GLAY_Counters * c) {
+  c->seq++;
   c->depth--;
   while (c->scope_count && c->scope[c->scope_count - 1].depth > c->depth) {
-    c->scope_count--;
+    c->inst[c->scope[--c->scope_count].inst].to = c->seq;
   }
   while (c->bound_count && c->bounds[c->bound_count - 1].depth >= c->depth) {
     /* The style-contained element closes: the counters its own counter-increment and counter-set created end with it
@@ -569,9 +609,12 @@ void glay__counters_close(GLAY_Counters * c) {
     uint64_t births = c->bounds[c->bound_count - 1].births;
     size_t kept = 0;
     for (size_t i = 0; i < c->scope_count; i++) {
-      const Instance * in = &c->inst[c->scope[i].inst];
+      Instance * in = &c->inst[c->scope[i].inst];
       if (!(in->implicit && in->born > births)) {
         c->scope[kept++] = c->scope[i];
+      }
+      else {
+        in->to = c->seq;
       }
     }
     c->scope_count = kept;
@@ -721,6 +764,16 @@ static GLAY_Result counter_style(GLAY_Counters * c, const GLAY_GenContent * g, c
 }
 
 /* counter() or counters(): instantiate the counter if there is none, and read it (Lists 3, 4.6). */
+const GMARK_CSS_Value * glay__content_counter(const GMARK_CSS_Value * v) {
+  const GLAY_ContentFunction fn = glay__content_function(v);
+  const GMARK_CSS_Value * args[3] = {NULL, NULL, NULL};
+  size_t count = 0;
+  if (fn == GLAY_CONTENT_FN_COUNTER || fn == GLAY_CONTENT_FN_COUNTERS) {
+    arguments(v, args, &count, 3);
+  }
+  return count && args[0]->kind == GMARK_CSS_VAL_CUSTOM_IDENT ? args[0] : NULL;
+}
+
 static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g,
     const GMARK_CSS_Value * v, bool plural, GLAY_Error * error) {
   const GMARK_CSS_Value * args[3] = {NULL, NULL, NULL};
@@ -743,7 +796,6 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK) {
     return r;
   }
-  c->pages = c->pages || text_is(name, "page") || text_is(name, "pages");
   /* Inside a style-contained element it may be a counter from outside it: "the counter() and counters() value of the
      content property is not itself scoped, and can refer to counters established outside of the subtree" (CSS
      Containment 2, 3.4), whose value there is what the operations outside it made, since those inside act on counters of
@@ -1284,6 +1336,31 @@ static GMARK_CSS_Status piece_text(const GLAY_Counters * c, const Piece * pc, co
   return st;
 }
 
+/* The names of the counters, in memory of their own: glay__counters_at() reads them long after the walk. */
+static GLAY_Result keep_names(GLAY_Counters * c, GLAY_Error * error) {
+  size_t total = 0, at = 0;
+  char * names;
+  for (size_t i = 0; i < c->inst_count; i++) {
+    total += c->inst[i].name_length;
+  }
+  if (!total) {
+    return GLAY_OK;
+  }
+  if (!(names = (char *)c->a->malloc_fn(c->a->ctx, total))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping the names of counters", NULL);
+  }
+  for (size_t i = 0; i < c->inst_count; i++) {
+    if (c->inst[i].name_length) {
+      memcpy(names + at, c->inst[i].name, c->inst[i].name_length);
+    }
+    c->inst[i].name = names + at;
+    at += c->inst[i].name_length;
+  }
+  c->a->free_fn(c->a->ctx, c->names);
+  c->names = names;
+  return GLAY_OK;
+}
+
 GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images, void * user, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   size_t * offset = NULL, * order = NULL, * fill = NULL;
@@ -1294,6 +1371,9 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
   gmark_css_counter_text_init(&text, a);
   if (c->known && c->known_count != c->inst_count) {
     return fail(error, GLAY_ERR_INTERNAL, "Box generation instantiated other counters when it was done again", "content");
+  }
+  if (!c->unsure && (r = keep_names(c, error)) != GLAY_OK) {
+    return r;
   }
   if (c->target_count == 0 && !c->unsure) {
     return GLAY_OK;
@@ -1418,6 +1498,103 @@ GLAY_Result glay__counters_settle(GLAY_Counters * c, size_t from, GLAY_CounterIm
   gmark_css_counter_text_release(&text);
   if (r == GLAY_OK) {
     c->target_count = from; /* set: the end of the walk does not set them again */
+  }
+  return r;
+}
+
+/* ---- pages (page_counters.c) ---- */
+
+void glay__counters_begin(GLAY_Counters * c, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs) {
+  glay__counters_reset(c, tree, langs);
+  c->pages = true;
+}
+
+GLAY_Result glay__counters_seed(GLAY_Counters * c, const char * name, size_t length, int64_t value, GLAY_Error * error) {
+  size_t inst;
+  GLAY_Result r = instantiate(c, name, length, false, true, value, &inst, error);
+  c->depth++; /* the next is inside it, and does not take its place */
+  return r;
+}
+
+GLAY_Result glay__counters_page(GLAY_Counters * c, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  const GMARK_CSS_Value * list, * name;
+  size_t count;
+  bool reversed, has_value, named = false;
+  int64_t value;
+  GLAY_Result r;
+  if ((r = items(gmark_css_computed_root(style, props->counter_increment), &list, &count, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < count; i++) {
+    if ((r = item(&list[i], &name, &reversed, &has_value, &value, error)) != GLAY_OK) {
+      return r;
+    }
+    named = named || name_is(name->text.data, name->text.length, "page");
+  }
+  c->implied = !named; /* (apply() moves the clock on, so what it makes is told from what was seeded) */
+  r = apply(c, props, style, false, error);
+  c->implied = false;
+  return r;
+}
+
+/* The operations of counter `inst` up to `at`, replayed from its starting value. */
+static GLAY_Result replay(const GLAY_Counters * c, size_t inst, uint64_t at, int64_t * out, GLAY_Error * error) {
+  const Instance * in = &c->inst[inst];
+  int64_t v = in->initial;
+  if (!in->has_initial) {
+    size_t * order = (size_t *)c->a->malloc_fn(c->a->ctx, (in->ops + 1) * sizeof *order), n = 0;
+    if (!order) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory resolving counters", NULL);
+    }
+    for (size_t i = 0; i < c->op_count && n < in->ops; i++) {
+      if (c->ops[i].inst == inst) {
+        order[n++] = i;
+      }
+    }
+    v = computed_initial(c, order, n);
+    c->a->free_fn(c->a->ctx, order);
+  }
+  for (size_t i = 0; i < c->op_count && c->ops[i].seq <= at; i++) {
+    if (c->ops[i].inst == inst) {
+      v = c->ops[i].set ? clamp32(c->ops[i].amount) : clamp32(v + c->ops[i].amount);
+    }
+  }
+  *out = v;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__counters_at(const GLAY_Counters * c, uint64_t at, const char * name, size_t length, bool innermost_only, GLAY_CounterValueFn fn,
+    void * user, GLAY_Error * error) {
+  size_t last = SIZE_MAX;
+  int64_t v = 0;
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < c->inst_count && r == GLAY_OK; i++) {
+    const Instance * in = &c->inst[i];
+    if (in->name_length != length || (length && memcmp(in->name, name, length) != 0) || in->from > at || (in->to && in->to <= at)) {
+      continue;
+    }
+    last = i;
+    if (!innermost_only && (r = replay(c, i, at, &v, error)) == GLAY_OK) {
+      r = fn(user, name, length, v, error);
+    }
+  }
+  if (innermost_only && last != SIZE_MAX && (r = replay(c, last, at, &v, error)) == GLAY_OK) {
+    r = fn(user, name, length, v, error);
+  }
+  return r;
+}
+
+GLAY_Result glay__counters_values(const GLAY_Counters * c, bool seeds, GLAY_CounterValueFn fn, void * user, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < c->inst_count && r == GLAY_OK; i++) {
+    const Instance * in = &c->inst[i];
+    int64_t v = 0;
+    if (seeds ? in->from != 0 : innermost(c, in->name, in->name_length) == SIZE_MAX || c->scope[innermost(c, in->name, in->name_length)].inst != i) {
+      continue;
+    }
+    if ((r = replay(c, i, c->seq, &v, error)) == GLAY_OK) {
+      r = fn(user, in->name, in->name_length, v, error);
+    }
   }
   return r;
 }

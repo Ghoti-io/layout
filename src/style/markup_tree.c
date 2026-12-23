@@ -1141,6 +1141,37 @@ static const char * margin_name(GLAY_Pseudo area) {
   }
 }
 
+/* "User agents must behave as though the values in the following table were established by rules in the UA default style sheet" (CSS Paged
+   Media 3, table 2). */
+static const char * margin_defaults(const char * margin) {
+  static const struct {
+    const char * name, * css;
+  } table[] = {
+      {"top-left-corner", "text-align:right;vertical-align:middle"},
+      {"top-left", "text-align:left;vertical-align:middle"},
+      {"top-center", "text-align:center;vertical-align:middle"},
+      {"top-right", "text-align:right;vertical-align:middle"},
+      {"top-right-corner", "text-align:left;vertical-align:middle"},
+      {"left-top", "text-align:center;vertical-align:top"},
+      {"left-middle", "text-align:center;vertical-align:middle"},
+      {"left-bottom", "text-align:center;vertical-align:bottom"},
+      {"right-top", "text-align:center;vertical-align:top"},
+      {"right-middle", "text-align:center;vertical-align:middle"},
+      {"right-bottom", "text-align:center;vertical-align:bottom"},
+      {"bottom-left-corner", "text-align:right;vertical-align:middle"},
+      {"bottom-left", "text-align:left;vertical-align:middle"},
+      {"bottom-center", "text-align:center;vertical-align:middle"},
+      {"bottom-right", "text-align:right;vertical-align:middle"},
+      {"bottom-right-corner", "text-align:left;vertical-align:middle"},
+  };
+  for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
+    if (strcmp(table[i].name, margin) == 0) {
+      return table[i].css;
+    }
+  }
+  return NULL;
+}
+
 /* Whether `rule` is that of the margin box `margin`. */
 static bool margin_is(const GMARK_CSS_Atrule * rule, const char * margin) {
   size_t n;
@@ -1179,6 +1210,7 @@ static GLAY_Result page_rules(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set **
 static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set * set, const GMARK_CSS_Page_Match * rules, size_t count,
     const char * margin, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, bool * found, GLAY_Error * error) {
   const GLAY_Allocator * al = a->allocator;
+  const char * defaults = margin ? margin_defaults(margin) : NULL;
   GMARK_CSS_Style_Entry * entries = NULL;
   char * text = NULL;
   size_t blocks = 0, bytes = 0;
@@ -1202,7 +1234,7 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
           e->keys.origin = rules[i].origin;
           e->keys.layer = rules[i].layer;
           e->keys.specificity = gmark_css_specificity_make(rules[i].specificity.f, rules[i].specificity.g, rules[i].specificity.h);
-          e->keys.rule = (uint32_t)blocks; /* (they are in order within an origin, layer and specificity) */
+          e->keys.rule = (uint32_t)blocks + 1; /* (they are in order within an origin, layer and specificity) */
           e->text.data = text + at;
           e->text.length = length;
         }
@@ -1214,7 +1246,7 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
       break;
     }
     bytes = at;
-    entries = blocks > SIZE_MAX / sizeof *entries ? NULL : (GMARK_CSS_Style_Entry *)al->calloc_fn(al->ctx, blocks, sizeof *entries);
+    entries = blocks >= SIZE_MAX / sizeof *entries ? NULL : (GMARK_CSS_Style_Entry *)al->calloc_fn(al->ctx, blocks + 1, sizeof *entries);
     text = (char *)al->malloc_fn(al->ctx, bytes + 1);
     if (!entries || !text) {
       al->free_fn(al->ctx, entries);
@@ -1225,6 +1257,12 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
   if (blocks || !margin) {
     GMARK_CSS_Style_Options options;
     memset(&options, 0, sizeof options); /* the entries alone: a page has no attributes, and no selector matches it */
+    if (defaults) {
+      GMARK_CSS_Style_Entry * e = &entries[blocks++]; /* (its rule is 0, the first: a user-agent rule of the document's overrides it) */
+      e->keys.origin = GMARK_CSS_ORIGIN_USER_AGENT;
+      e->text.data = defaults;
+      e->text.length = strlen(defaults);
+    }
     options.layers = set ? gmark_css_atrule_set_layers(set) : NULL;
     st = gmark_css_style_compute(a->page_context, NULL, parent, entries, blocks, &options, out, NULL);
     *found = true;

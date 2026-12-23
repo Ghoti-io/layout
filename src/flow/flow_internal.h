@@ -797,6 +797,11 @@ static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
          pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER;
 }
 
+/** Whether a pseudo-element is a page-margin box of a page. */
+static inline bool glay__pseudo_page_margin(GLAY_Pseudo pseudo) {
+  return pseudo >= GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER && pseudo <= GLAY_PSEUDO_PAGE_LEFT_TOP;
+}
+
 /* Whether `pseudo` is a ::first-letter: a block's, or a details' slot's (`::details-content::first-letter`). */
 static inline bool glay__pseudo_first_letter(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_FIRST_LETTER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER;
@@ -1126,6 +1131,8 @@ typedef enum GLAY_ContentFunction {
 } GLAY_ContentFunction;
 
 GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * value);
+/** The name in a counter() or counters(), or NULL for anything else. */
+const GMARK_CSS_Value * glay__content_counter(const GMARK_CSS_Value * value);
 
 /** The counters, quote depth and generated text of one box generation (counters.c). */
 typedef struct GLAY_Counters GLAY_Counters;
@@ -1194,9 +1201,27 @@ typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const G
 /** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()); a text with images in it
     goes to `images`. */
 GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
-/** Whether any text since the reset reads the counter `page` or `pages`, which in pages is the page's (CSS Paged Media 3, "Page-based
-    Counters") and elsewhere like any other. */
-bool glay__counters_pages(const GLAY_Counters * counters);
+/** A point in the walk: what has happened so far, and nothing after it (glay__counters_at()). */
+uint64_t glay__counters_now(const GLAY_Counters * counters);
+/** A counter and a value; anything but ::GLAY_OK ends what calls it. */
+typedef GLAY_Result (*GLAY_CounterValueFn)(void * user, const char * name, size_t length, int64_t value, GLAY_Error * error);
+/** After glay__counters_finish(): the counters of a name in scope at point `at` of the walk, the outermost first or only the
+    innermost, with their values there. */
+GLAY_Result glay__counters_at(const GLAY_Counters * counters, uint64_t at, const char * name, size_t length, bool innermost_only,
+    GLAY_CounterValueFn fn, void * user, GLAY_Error * error);
+/** The counters a counter property's computed value names. */
+GLAY_Result glay__counters_named(const GMARK_CSS_Value * value, GLAY_CounterValueFn fn, void * user, GLAY_Error * error);
+
+/* The counters of a page and of its margin boxes (page_counters.c), in an instance of their own. */
+/** glay__counters_reset(), for counters that nothing but glay__counters_seed() makes `pages` one of: no property changes it. */
+void glay__counters_begin(GLAY_Counters * counters, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs);
+/** Before anything else: a counter there is, inside the ones seeded so far. */
+GLAY_Result glay__counters_seed(GLAY_Counters * counters, const char * name, size_t length, int64_t value, GLAY_Error * error);
+/** The counter properties of a page context: `page` is "incremented by 1 on every page of the document, unless the
+    'counter-increment' property in the page context explicitly specifies a different increment" (CSS Paged Media 3). */
+GLAY_Result glay__counters_page(GLAY_Counters * counters, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, GLAY_Error * error);
+/** The values now: of every counter seeded, or of the innermost of each name. */
+GLAY_Result glay__counters_values(const GLAY_Counters * counters, bool seeds, GLAY_CounterValueFn fn, void * user, GLAY_Error * error);
 /** How many boxes wait for their text: the first of the next pseudo-element's is this one. */
 size_t glay__counters_target_count(const GLAY_Counters * counters);
 /** Set now the text of the boxes from target `from` on (those of the pseudo-elements generated since
