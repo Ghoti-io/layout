@@ -285,6 +285,24 @@ TEST(FirstLine, AnInlineBoxAcrossTheFirstLinesEnd) {
   EXPECT_EQ(l.at(p.el("#t")), R(125, 20, 40, 20));
 }
 
+// A box out of the flow after the first line stands where it does without a ::first-line that changes no size; one below the
+// last line, after a forced break, too.
+TEST(FirstLine, BoxesOutOfTheFlowAfterIt) {
+  const std::string sheet = std::string(kBase) + "#a{width:60px;position:relative} i{position:absolute;width:5px;height:5px}";
+  const char * body = "<div id=a><i id=o></i>XX XX <i id=b></i>XX XX<br>XX<i id=c></i><br><i id=d></i></div>";
+  Page plain(body, sheet), first(body, sheet + "#a::first-line{color:red}");
+  Context cp(plain), cf(first);
+  Laid lp, lf;
+  ASSERT_NO_FATAL_FAILURE(lay(lp, cp));
+  ASSERT_NO_FATAL_FAILURE(lay(lf, cf));
+  EXPECT_EQ(lf.at(first.el("#o")), R(0, 0, 5, 5));
+  EXPECT_EQ(lf.at(first.el("#c")), R(40, 80, 5, 5));
+  EXPECT_EQ(lf.at(first.el("#d")), R(0, 100, 5, 5));
+  for (const char * id : {"#o", "#b", "#c", "#d"}) {
+    EXPECT_EQ(lf.at(first.el(id)), lp.at(plain.el(id))) << id;
+  }
+}
+
 // The intrinsic sizes count the first line in its own style: its max-content is the first line's, all of it, and its
 // min-content the widest unbreakable stretch, the first word at 40px.
 TEST(FirstLine, IntrinsicSizesCountTheFirstLine) {

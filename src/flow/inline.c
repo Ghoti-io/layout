@@ -4907,8 +4907,11 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (pre && (r = glay__inline_emit_letter_lines(twin ? &q : &p, flow, content_inline, origin, builder, a, &top, &em, out, clamped, error)) != GLAY_OK) {
     goto done;
   }
-  if ((laid.first && (r = glay__inline_emit_lines(laid.first, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK) ||
-      (laid.rest && (r = glay__inline_emit_lines(laid.rest, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK)) {
+  if (laid.first && (r = glay__inline_emit_lines(laid.first, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK) {
+    goto done;
+  }
+  em.rest_follows = false;
+  if (laid.rest && (r = glay__inline_emit_lines(laid.rest, flow, content_inline, origin, &room, builder, a, &top, &em, out, clamped, error)) != GLAY_OK) {
     goto done;
   }
   if (em.count.found != clamp_found) {
