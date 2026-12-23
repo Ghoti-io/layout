@@ -968,8 +968,9 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   index = glay__fragment_builder_child_count(l->builder) - 1;
   glay__physical_edges(&l->flow, fl->margins.inline_start, fl->margins.inline_end, fl->margins.block_start, fl->margins.block_end, margin);
   glay__fragment_builder_set_child_margins(l->builder, index, margin);
-  /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4). */
-  if (l->clamp.active) {
+  /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4). Not where the content is discarded:
+     there a break divides it. */
+  if (l->clamp.active && !l->clamp.breaks) {
     glay__fragment_builder_set_child_clamped(l->builder, index);
   }
   if (l->clamp_found && (r = glay_fragment_builder_suppress_child(l->builder, index, error)) != GLAY_OK) {

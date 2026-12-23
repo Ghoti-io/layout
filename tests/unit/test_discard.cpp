@@ -299,6 +299,97 @@ TEST(Discard, TheBoxIsStillABlockContainer) {
   EXPECT_EQ(Seen("<div id=a style='width:100px;height:40px;align-content:end'><p id=p>A</p><p>B</p></div>").of("p"), "0,20 100x10 A|");
 }
 
+// It is a line-clamp container that clips its floats; one whose content is discarded has them divided, and the paint list has them unclipped.
+TEST(Discard, FloatsArePainted) {
+  for (const char * style : {"", "max-lines:2", "height:20px", "columns:2;column-fill:auto;height:20px"}) {
+    Seen r("<div id=a style='width:100px;" + std::string(style) + "'><div id=f style='float:left;width:10px;height:40px;background:#080'></div>A<br>B<br>C</div>", "", false);
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error err{};
+    ASSERT_NE(r.r, nullptr) << style;
+    EXPECT_EQ(glay_context_paint_list(r.cx.c, r.r, &list, &err), GLAY_OK) << style << ": " << (err.message ? err.message : "");
+    glay_paint_list_destroy(list);
+  }
+}
+
+// What is painted of `body`: each item's kind, step, text and rectangle.
+std::string painted(const std::string & body, const std::string & sheet = "") {
+  Seen r(body, sheet, false);
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error err{};
+  std::string out;
+  if (!r.r) {
+    return "no layout";
+  }
+  for (const auto & f : r.cx.refused.features) {
+    out += "! " + f + "\n";
+  }
+  if (glay_context_paint_list(r.cx.c, r.r, &list, &err) != GLAY_OK) {
+    return out + "no list: " + (err.message ? err.message : "");
+  }
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    out += std::to_string(it->kind) + "/" + std::to_string(it->phase) + " " + std::to_string(it->node) + (it->box ? " p" + std::to_string(glay_box_pseudo(it->box)) : "");
+    for (GLAY_Unit u : {it->rect.x, it->rect.y, it->rect.width, it->rect.height}) {
+      out += " " + std::to_string(glay_unit_to_px(u));
+    }
+    out += "\n";
+  }
+  glay_paint_list_destroy(list);
+  return out;
+}
+
+// Nothing of what comes after the first region break is painted: the list is that of the content before it alone.
+TEST(Discard, WhatIsPaintedIsWhatIsBeforeTheBreak) {
+  const std::string sheet = "ul,ol{margin:0;padding:0 0 0 20px}p,li,span,i{outline:1px solid;background:#eee}table{border-spacing:0}td,th{padding:0}"
+                            "i{display:inline-block;width:10px;height:10px}.f{float:left;width:10px;height:10px;background:#080}";
+  struct One {
+    const char * style, * before, * after;
+  };
+  const One all[] = {
+      {"max-lines:2", "<ul><li>A</li><li>B</li>", "<li>C</li><li>D</li></ul>"},
+      {"max-lines:2", "<ol style='list-style-position:inside'><li>A</li><li>B</li>", "<li>C</li></ol>"},
+      {"height:20px", "<ul><li>A</li><li>B</li>", "<li>C</li></ul><ul><li>D</li></ul>"},
+      {"max-lines:2", "<p>A</p><p>B</p>", "<p>C</p><hr><p style='height:0;border-top:3px solid'></p>"},
+      {"max-lines:1", "<p>A <i></i></p>", "<p><i></i></p><table><tr><td>B</table>"},
+      {"max-lines:1", "<span>A<br></span>", "<span>B</span> <i></i><span>C</span>"},
+      {"height:20px", "<table><tr><th>A<tr><td>B", "<tr><td>C<tr><td style='outline:1px solid;background:#eee'>D</table>"},
+      {"max-lines:2", "A<br>B<br>", "<div style='display:flex'><p>C</p><p>D</p></div><div style='display:grid'><p>E</p></div>"},
+      {"columns:3;column-fill:auto;height:20px;column-gap:10px;column-rule:2px solid", "A<br>B<br>C<br>D<br>E<br>F<br>", "G<br><p>H</p><p>I</p>"},
+      {"columns:3;max-height:20px;column-gap:10px;column-rule:2px solid", "A<br>B<br>C<br>D<br>E<br>F<br>", "<p>G</p><ul><li>H</li></ul>"},
+      {"columns:3;column-fill:auto;height:20px;column-rule:2px solid;column-gap:10px", "<ul><li>A</li><li>B</li><li>C</li></ul>", ""},
+      {"max-lines:2", "A<b class=f></b><br>B<br>", "C<b class=f></b><br>D<div class=f></div>"},
+      {"height:20px", "A<b class=f></b><br><div class=f></div>B<br>", "C<b class=f></b><br><div class=f></div>D"},
+      {"columns:2;column-fill:auto;height:20px", "A<b class=f></b><br>B<br>C<br>D<b class=f></b><br>", "E<b class=f></b>"},
+  };
+  for (const One & k : all) {
+    const std::string div = "<div id=a style='width:100px;continue:discard;" + std::string(k.style) + "'>";
+    const std::string want = painted(div + k.before + "</div>", sheet);
+    EXPECT_EQ(want.find_first_of("!n"), std::string::npos) << want; /* (nothing refused, and there is a list) */
+    EXPECT_EQ(painted(div + k.before + k.after + "</div>", sheet), want) << k.style << " " << k.before << " || " << k.after;
+  }
+}
+
+// What it scrolls holds its floats, which no clamp clips.
+TEST(Discard, FloatsAreInWhatItScrolls) {
+  for (const char * inner : {"<div class=f></div>A", "A<b class=f></b>"}) {
+    std::string at[2];
+    for (int i = 0; i < 2; i++) {
+      Seen r("<div id=a style='width:100px;height:20px;padding:5px;overflow:auto;" + std::string(i ? "" : "continue:auto") + "'>" + inner + "</div>", ".f{float:left;width:150px;height:10px}", false);
+      ASSERT_NE(r.r, nullptr);
+      const GLAY_Fragment * f = glay_layout_result_fragment(r.r);
+      const void * node = r.p.el("#a");
+      while (f && !(glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == node)) {
+        f = glay_fragment_child_count(f) ? glay_fragment_child(f, glay_fragment_child_count(f) - 1) : nullptr;
+      }
+      ASSERT_NE(f, nullptr);
+      GLAY_LogicalRect all;
+      ASSERT_TRUE(glay_fragment_scrolling_area(f, &all));
+      at[i] = std::to_string(glay_unit_to_px(all.size.inline_size)) + "x" + std::to_string(glay_unit_to_px(all.size.block_size));
+    }
+    EXPECT_EQ(at[0], at[1]) << inner;
+  }
+}
+
 // `display: -webkit-box` with a vertical orientation is a block container where its content is discarded.
 TEST(Discard, ALegacyVerticalBox) {
   rows({{"width:100px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;continue:discard", "A<br>B<br>C", "0,0 100x20 A|B~|"}});

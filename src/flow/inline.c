@@ -5005,7 +5005,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if (!breaks || !breaks->broke) {
       top = glay_unit_max_of(top, glay__inline_floats_cleared(&lf)); /* (else what is cleared is before the next line, wherever that is) */
     }
-    if ((r = glay__inline_floats_emit(laid.rest ? laid.rest : laid.first, &lf, em.clamping, em.cut ? em.cut_from : SIZE_MAX, builder,
+    if ((r = glay__inline_floats_emit(laid.rest ? laid.rest : laid.first, &lf, em.clamping && !clamp->breaks, em.cut ? em.cut_from : SIZE_MAX, builder,
              error)) != GLAY_OK) {
       goto done;
     }
