@@ -494,6 +494,10 @@ bool glay_text_box_fragments(const GLAY_Fragment * fragment, const GLAY_Box * bo
   return true;
 }
 
+double glay_text_box_shift(const GLAY_Fragment * fragment, const GLAY_Box * box) {
+  return fragment && box ? glay__inline_box_shift(fragment, box) : 0.0;
+}
+
 GLAY_Result glay_context_box_element(const GLAY_Context * context, const GLAY_Box * box, GLAY_Node * element) {
   GLAY_ContextView v;
   GLAY_Node n;

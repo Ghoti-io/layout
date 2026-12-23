@@ -304,6 +304,27 @@ bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView 
   return true;
 }
 
+double glay__inline_box_shift(const GLAY_Fragment * fragment, const GLAY_Box * box) {
+  const LineRef * ref = text_ref(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l = ref ? &ref->h->layout.lines[ref->line] : NULL;
+  bool shifted = false;
+  if (!h || !h->box_of) {
+    return 0;
+  }
+  for (size_t k = 0; k < l->box_count && !shifted; k++) {
+    shifted = l->boxes[k].baseline != l->baseline;
+  }
+  for (const GLAY_Box * at = box; shifted && at; at = glay_box_parent(at)) {
+    for (size_t k = 0; k < l->box_count; k++) {
+      if (l->boxes[k].box < h->box_count && h->box_of[l->boxes[k].box] == at) {
+        return l->boxes[k].baseline - l->baseline;
+      }
+    }
+  }
+  return 0;
+}
+
 /* What is taken from the coordinates of line `l`'s paragraph to give a place in `fragment`: a line box is where the line's is
    across it, and an initial letter's paragraph begins inside the letter's box (LineRef::x, LineRef::y). */
 static void text_origin(const GLAY_Fragment * fragment, const LineRef * ref, const GLAYINLINE_Line * l, double * x, double * y) {

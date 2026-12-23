@@ -851,6 +851,28 @@ TEST(PaintText, TheFragmentsOfAnInlineBoxSayWhichIsFirstAndWhichIsLast) {
   EXPECT_FALSE(glay_text_box_fragments(lines[0], glay_box_parent(span), nullptr));
 }
 
+// What `vertical-align` moved an inline box by on its line, and the boxes in it with it; nothing moved the block.
+TEST(PaintText, AnInlineBoxSaysHowFarItsBaselineIsFromTheLines) {
+  for (const bool column : {false, true}) {
+    Page p("<p id=p>A<span id=u>B<b>C</b></span><i>D</i></p>",
+        std::string(kBase) + "p{margin:0;width:200px;height:200px}#u{vertical-align:4px}b{vertical-align:-1px}" + (column ? "p{writing-mode:vertical-rl}" : ""));
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    auto lines = d.lines();
+    ASSERT_EQ(lines.size(), 1u);
+    const double up = column ? 1 : -1, want[] = {0, 4 * up, 3 * up, 0};
+    for (size_t i = 0; i < 4; i++) {
+      GLAY_TextRun run;
+      ASSERT_TRUE(glay_text_run(lines[0], i, &run)) << i;
+      EXPECT_NEAR(glay_text_box_shift(lines[0], run.box), want[i], 0.02) << i << column;
+      EXPECT_NEAR(glay_text_box_shift(lines[0], glay_box_parent(run.box)), want[i], 0.02) << i << column;
+    }
+    EXPECT_EQ(glay_text_box_shift(lines[0], nullptr), 0.0);
+    EXPECT_EQ(glay_text_box_shift(nullptr, glay_fragment_box(lines[0])), 0.0);
+  }
+}
+
 // An initial letter has a line of its own, in its own fragment; the line beside it holds an object where it stands.
 TEST(PaintText, AnInitialLetterHasItsOwnLine) {
   Page p("<p id=p>Hello world</p>", std::string(kBase) + "p{margin:0;width:200px}p::first-letter{initial-letter:2}");

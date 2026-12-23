@@ -7211,6 +7211,8 @@ It is aligned by the size it was laid out at, which collapsed tracks make smalle
 - The walk of the percentage height quirk ends in a cell: only a child of the cell resolves
   its percentage against it (both browsers; the text leaves it to them).
 - A decoration of an inline box reaches the blocks that split it, which are not in it in the box tree (glay_box_split_inline()).
+- A decoration keeps to the baseline of the box that decorates where it crosses a raised or lowered one (glay_text_box_shift(); the text
+  and both browsers).
 - No decoration propagates into a `table` element, whatever its display is (the text and
   Firefox).
 

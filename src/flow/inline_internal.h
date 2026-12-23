@@ -779,6 +779,9 @@ typedef struct GLAY_InlineLineView {
 /** `fragment`'s line, or false for a fragment that is not a line's (`*out` zeroed). */
 bool glay__inline_line_view(const GLAY_Fragment * fragment, GLAY_InlineLineView * out);
 
+/** glay_text_box_shift() of a line's fragment; 0 for another. */
+double glay__inline_box_shift(const GLAY_Fragment * fragment, const GLAY_Box * box);
+
 /** Run `run` of a line, with its box, its rectangle in the fragment's physical px before it is moved, how far `position:
  * relative` moves it, and where the fragment's coordinates and the line's glyphs' differ (origin). */
 typedef struct GLAY_InlineRunView {

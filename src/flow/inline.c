@@ -1492,6 +1492,7 @@ void glay__inline_holder_release(void * p) {
   h->a->free_fn(h->a->ctx, h->text);
   h->a->free_fn(h->a->ctx, h->spans);
   h->a->free_fn(h->a->ctx, h->boxes);
+  h->a->free_fn(h->a->ctx, (void *)h->box_of);
   h->a->free_fn(h->a->ctx, h->objects);
   glay__text_store_free(&h->store);
   h->a->free_fn(h->a->ctx, h->decos);
@@ -3496,6 +3497,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
     return GLAY_OK;
   }
   if (!(h->boxes = (GLAYINLINE_InlineBox *)b->a->calloc_fn(b->a->ctx, n, sizeof *h->boxes)) ||
+      !(h->box_of = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->box_of)) ||
       !(b->tree_elem = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_elem)) ||
       !(b->tree_contents = (size_t *)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_contents)) ||
       !(b->tree_style = (const GMARK_CSS_Computed_Style **)b->a->calloc_fn(b->a->ctx, n, sizeof *b->tree_style))) {
@@ -3557,6 +3559,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
         }
       }
       b->tree_elem[h->box_count] = i;
+      h->box_of[h->box_count] = e->box;
       b->tree_contents[h->box_count] = SIZE_MAX;
       b->tree_style[h->box_count] = e->style;
       *(second ? &e->tree2 : &e->tree) = ++h->box_count;

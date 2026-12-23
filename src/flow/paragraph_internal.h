@@ -112,6 +112,7 @@ typedef struct Holder {
   GLAYINLINE_TextStyle strut;
   GLAYINLINE_InlineBox * boxes; /* the paragraph's inline boxes (Build::tree), in the options; NULL none */
   size_t box_count;
+  const GLAY_Box ** box_of; /* the element's box each of `boxes` is, NULL for one that is no element's; NULL with no `boxes` (glay__inline_box_shift()) */
   /* The decorating boxes of each span (glay__inline_run_decorations()): span i's are decos[deco_start[i]] up to
      decos[deco_start[i + 1]]. NULL: none at all. */
   GLAY_InlineDecoration * decos;

@@ -348,6 +348,16 @@ typedef struct GLAY_TextBoxFragments {
 GLAY_API bool glay_text_box_fragments(const GLAY_Fragment * fragment, const GLAY_Box * box, GLAY_TextBoxFragments * out);
 
 /**
+ * @brief How far the baseline of the inline box that `box` is, or else of the nearest one it is in, lies from the baseline of the line
+ * `fragment`: what its `vertical-align`, and those of the inline boxes round it, moved it by. A decoration is placed from the baseline of
+ * the box that decorates, whatever the text it crosses was moved by.
+ *
+ * @return Physical px of the line's glyph coordinates: down in a row, to the right in a column. 0 for a box that is not on the line, or
+ *   that no inline box of the line holds (a block container's), and for a fragment that is not a line's.
+ */
+GLAY_API double glay_text_box_shift(const GLAY_Fragment * fragment, const GLAY_Box * box);
+
+/**
  * @brief The element a box is of: for a text run's box, its parent element; for an element's box, the element; for a
  * pseudo-element's box, the element it is of; none for an anonymous box.
  *
