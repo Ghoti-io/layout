@@ -376,7 +376,8 @@ static bool along(const GLAY_CSSOMSnapshot * s, uint32_t scroller, int axis, Alo
   const GLAY_FragmentScroll * scroll;
   const GMARK_CSS_Flow * flow;
   GLAY_ScrollState state;
-  double range, reach;
+  GLAY_ScrollRange can;
+  double range, least;
   if (scroller == GLAY_CSSOM_NONE) {
     return false;
   }
@@ -403,17 +404,17 @@ static bool along(const GLAY_CSSOMSnapshot * s, uint32_t scroller, int axis, Alo
           out->sc->pseudo == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE, &state)) {
     memset(&state, 0, sizeof state);
   }
-  reach = glay_unit_to_raw(out->inline_axis ? scroll->inline_start_reach : scroll->block_start_reach);
-  range = out->inline_axis
-      ? (double)glay_unit_to_raw(out->area.size.inline_size) - glay_unit_to_raw(out->port.inline_size)
-      : (double)glay_unit_to_raw(out->area.size.block_size) - glay_unit_to_raw(out->port.block_size);
-  out->offset = reach + glay_unit_to_raw(out->inline_axis ? state.inline_offset : state.block_offset);
-  out->offset = out->offset > range ? range : out->offset;
-  out->offset = out->offset > 0 ? out->offset : 0;
+  if (!glay_fragment_scroll_range(out->sc->fragment, &can) || !glay_fragment_scroll_position(out->sc->fragment, &state, &state)) {
+    return false;
+  }
+  least = glay_unit_to_raw(out->inline_axis ? can.inline_min : can.block_min);
+  range = glay_unit_to_raw(out->inline_axis ? can.inline_max : can.block_max) - least;
+  out->offset = glay_unit_to_raw(out->inline_axis ? state.inline_offset : state.block_offset) - least;
   g->scrollable = true;
   g->scroll_offset = out->offset / out->zoom;
-  g->scrollable_size = glay_unit_to_raw(out->inline_axis ? out->area.size.inline_size : out->area.size.block_size) / out->zoom;
+  /* The range is what the scroll container can be scrolled, so that a timeline is at its end when the content is. */
   g->container_size = glay_unit_to_raw(out->inline_axis ? out->port.inline_size : out->port.block_size) / out->zoom;
+  g->scrollable_size = g->container_size + range / out->zoom;
   return true;
 }
 

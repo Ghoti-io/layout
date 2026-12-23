@@ -525,6 +525,66 @@ TEST(Position, StickyShiftsFollowTheScrollOffset) {
   EXPECT_TRUE(shifted(glay_layout_result_fragment(s.result), 50).empty());
 }
 
+// A scroll position is on whole device px. Chromium 159's answers for `scrollTop` and `scrollLeft`, in device px, at a
+// ratio of 1, 1.5 and 2.25: halves go to the right and the bottom, and an end of the range on the left is inside the area.
+TEST(Position, AScrollPositionIsOnWholeDevicePixels) {
+  const struct {
+    double ratio, size, wanted, block, inline_, reversed;
+  } rows[] = {
+      {1, 300, 0.49, 0, 0, 0}, {1, 300, 0.5, 1, 1, 0}, {1, 300, 15.5, 16, 16, 15}, {1, 300, 9999, 200, 200, 200},
+      {1, 300.3, 9999, 200, 200, 200}, {1, 300.7, 9999, 201, 201, 200}, {1.5, 300, 0.5, 1, 1, 0}, {1.5, 300, 0.53, 1, 1, 1},
+      {1.5, 300, 15.75, 16, 16, 16}, {1.5, 300.3, 9999, 300, 300, 300}, {1.5, 300.7, 9999, 301, 301, 301},
+      {2.25, 300, 15.5, 16, 16, 15}, {2.25, 300.3, 9999, 451, 451, 450}, {2.25, 300.7, 9999, 452, 452, 451},
+  };
+  for (const auto & row : rows) {
+    for (const bool rtl : {false, true}) {
+      SCOPED_TRACE(::testing::Message() << row.wanted << " of " << row.size << " at " << row.ratio << (rtl ? " rtl" : ""));
+      const AtRatio at(row.ratio);
+      const std::string side = std::to_string(row.size) + "px";
+      Page p("<div id=s><div id=w></div></div>", std::string(kBase) + "#s{width:100px;height:100px;overflow:hidden;direction:" +
+          (rtl ? "rtl" : "ltr") + "}#w{width:" + side + ";height:" + side + "}");
+      Context cx(p);
+      Seen s;
+      ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+      const GLAY_Fragment * f = s.fragments[p.el("#s")];
+      GLAY_ScrollState wanted{}, used{}, again{};
+      wanted.size = sizeof wanted;
+      wanted.scrolled = GMARK_CSS_EDGE_TOP;
+      wanted.inline_offset = wanted.block_offset = U(row.wanted);
+      ASSERT_TRUE(glay_fragment_scroll_position(f, &wanted, &used));
+      EXPECT_EQ(glay_unit_to_px(used.block_offset), row.block);
+      EXPECT_EQ(glay_unit_to_px(used.inline_offset), rtl ? row.reversed : row.inline_);
+      EXPECT_EQ(used.scrolled, wanted.scrolled);
+      // What a caller reads in CSS px and sets again moves nothing.
+      wanted.inline_offset = glay_unit_from_css_px(glay_unit_to_css_px(used.inline_offset, row.ratio), row.ratio, nullptr);
+      wanted.block_offset = glay_unit_from_css_px(glay_unit_to_css_px(used.block_offset, row.ratio), row.ratio, nullptr);
+      ASSERT_TRUE(glay_fragment_scroll_position(f, &wanted, &again));
+      EXPECT_EQ(glay_unit_to_raw(again.inline_offset), glay_unit_to_raw(used.inline_offset));
+      EXPECT_EQ(glay_unit_to_raw(again.block_offset), glay_unit_to_raw(used.block_offset));
+    }
+  }
+}
+
+// The ends of the range where the area reaches past the start, and what has none.
+TEST(Position, AScrollRangeReachesPastTheInitialPosition) {
+  Page p("<div id=s><div id=w></div></div>",
+      std::string(kBase) + "#s{width:100px;height:100px;overflow:hidden;align-content:end}#w{width:80px;height:120.7px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  GLAY_ScrollRange range{};
+  ASSERT_TRUE(glay_fragment_scroll_range(s.fragments[p.el("#s")], &range));
+  EXPECT_EQ(glay_unit_to_px(range.block_min), -20) << "above: inside the area";
+  EXPECT_EQ(glay_unit_to_px(range.block_max), 0);
+  EXPECT_EQ(glay_unit_to_px(range.inline_min), 0);
+  EXPECT_EQ(glay_unit_to_px(range.inline_max), 0);
+  GLAY_ScrollState used{};
+  ASSERT_TRUE(glay_fragment_scroll_position(s.fragments[p.el("#s")], nullptr, &used));
+  EXPECT_EQ(glay_unit_to_px(used.block_offset), 0);
+  EXPECT_FALSE(glay_fragment_scroll_range(s.fragments[p.el("#w")], &range));
+  EXPECT_FALSE(glay_fragment_scroll_position(s.fragments[p.el("#w")], nullptr, &used));
+}
+
 // Where content alignment starts a scroller at the far end of its content, its offsets run from -block_start_reach to
 // what is left past the initial position, and sticky boxes are resolved over that range.
 TEST(Position, StickyShiftsOfAScrollerThatStartsAtItsEnd) {

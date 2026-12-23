@@ -363,6 +363,34 @@ GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * 
  */
 GLAY_API bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
 
+/** @brief How far a scroll container can be scrolled in each of its axes, from its initial position, in device px. */
+typedef struct GLAY_ScrollRange {
+  GLAY_Unit inline_min; ///< The least inline offset: 0, or as much less as the area reaches past the start side.
+  GLAY_Unit inline_max; ///< The largest.
+  GLAY_Unit block_min;  ///< The least block offset.
+  GLAY_Unit block_max;  ///< The largest.
+} GLAY_ScrollRange;
+
+/**
+ * @brief The scroll positions a scroll container has: whole device px, as far as its scrolling area reaches past its
+ * scrollport.
+ *
+ * An end on the right or below is at the nearest whole device px, one on the left or above at the one inside the area.
+ * False, with `*out` untouched, for a fragment that is not a scroll container.
+ */
+GLAY_API bool glay_fragment_scroll_range(const GLAY_Fragment * fragment, GLAY_ScrollRange * out);
+
+/**
+ * @brief The scroll position a scroll container is at when its caller asks for `wanted` (NULL: its initial position).
+ *
+ * The position is the nearest whole device px, that nearer the right or the bottom of two equally near, held to
+ * glay_fragment_scroll_range(). Layout and painting use it wherever ::GLAY_ViewSource gives a state, and a caller that
+ * answers CSSOM View's `scrollTop` and `scrollLeft` answers from it: a position it gave is given back unchanged.
+ * `used->scrolled` is `wanted`'s. False, with `*used` untouched, for a fragment that is not a scroll container.
+ */
+GLAY_API bool glay_fragment_scroll_position(const GLAY_Fragment * fragment, const GLAY_ScrollState * wanted,
+    GLAY_ScrollState * used);
+
 /** @brief How far sticky positioning shifts one fragment, at its scroll container's offsets. */
 typedef struct GLAY_StickyShift {
   const GLAY_Fragment * fragment; ///< The sticky box's fragment, a descendant of the scroll container's.
@@ -375,7 +403,7 @@ typedef struct GLAY_StickyShift {
  * offsets, so that a scroll moves boxes with no new layout.
  *
  * `fragment` is a scroll container's (the initial containing block's, for the viewport). `scroll` is where it is
- * scrolled (::GLAY_ScrollState; offsets outside its range are taken as the nearer end; NULL: its initial position). One
+ * scrolled (as glay_fragment_scroll_position() takes it; NULL: its initial position). One
  * entry is written for each fragment below it whose sticky position is relative to its scrollport in either axis, an
  * ancestor before its descendants; the shift moves the fragment and all it holds, and is zero in an axis another scroll
  * container resolves. A fragment's whole shift is the sum of its entries in the containers above it. `*count` is how

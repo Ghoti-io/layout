@@ -1362,11 +1362,9 @@ static GLAY_Result scrolled_by(const GLAY_Allocator * a, const GLAY_ViewSource *
     size_t count, size_t index, GLAY_Error * error) {
   Moved * m = &all[index];
   const GLAY_Fragment * f = m->f;
-  const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
   const GLAY_Box * b = glay_fragment_box(f);
   const void * node = b ? glay_box_node(b) : NULL;
   GLAY_ScrollState at;
-  GLAY_LogicalRect area;
   GLAY_StickyShift * shifts;
   GLAY_Result r;
   size_t n = 0;
@@ -1378,16 +1376,10 @@ static GLAY_Result scrolled_by(const GLAY_Allocator * a, const GLAY_ViewSource *
   view_state(view, node, b && glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT
           : GLAY_PSEUDO_NONE,
       &at);
-  if (glay_fragment_scrolling_area(f, &area)) {
+  if (glay_fragment_scroll_position(f, &at, &at)) {
     const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
-    GLAY_Unit range_i = glay_unit_max_of(
-        glay_unit_sub(area.size.inline_size, sc->scrollport.size.inline_size, &clamped), glay_unit_zero());
-    GLAY_Unit range_b = glay_unit_max_of(
-        glay_unit_sub(area.size.block_size, sc->scrollport.size.block_size, &clamped), glay_unit_zero());
-    content_moves(gmark_css_flow_inline_side(flow, true),
-        glay_unit_min_of(glay_unit_max_of(at.inline_offset, glay_unit_zero()), range_i), &m->scroll_x, &m->scroll_y, &clamped);
-    content_moves(gmark_css_flow_block_side(flow, true),
-        glay_unit_min_of(glay_unit_max_of(at.block_offset, glay_unit_zero()), range_b), &m->scroll_x, &m->scroll_y, &clamped);
+    content_moves(gmark_css_flow_inline_side(flow, true), at.inline_offset, &m->scroll_x, &m->scroll_y, &clamped);
+    content_moves(gmark_css_flow_block_side(flow, true), at.block_offset, &m->scroll_x, &m->scroll_y, &clamped);
   }
   if ((r = glay_fragment_sticky_shifts(f, &at, NULL, 0, &n, error)) != GLAY_OK || !n) {
     return r;

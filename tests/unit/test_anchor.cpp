@@ -357,7 +357,8 @@ TEST(Anchor, AScrollOffsetIsTakenWhenTheBoxIsFirstPlacedAndThenRemembered) {
   EXPECT_EQ(lay(fresh), "5");
 }
 
-// A caller keeps offsets as CSS px, in a double: setting back what it read moves nothing, on whole device px and between them.
+// A caller keeps offsets as CSS px, in a double: setting back what it read moves nothing. One set between two device px is
+// at the nearer.
 TEST(Anchor, AnOffsetReadInCssPxAndSetBackMovesNothing) {
   for (double ratio : {1.25, 1.5, 2.25, 3.0}) {
     const AtRatio at(ratio);
@@ -403,15 +404,16 @@ TEST(Anchor, AnOffsetReadInCssPxAndSetBackMovesNothing) {
       glay_layout_result_unref(result);
       return y;
     };
-    for (int32_t raw : {1, 63, 64, 7 * 64, 31 * 64, 1000, 1001, 2333}) {
-      SCOPED_TRACE(::testing::Message() << raw << " units at " << ratio);
+    for (int32_t set : {1, 63, 64, 7 * 64, 31 * 64, 1000, 1001, 2333}) {
+      SCOPED_TRACE(::testing::Message() << set << " units at " << ratio);
+      const int32_t raw = (set + 32) / 64 * 64;
       kept.has = false;
-      kept.offset = glay_unit_to_css_px(U(raw / 64.0), ratio);
+      kept.offset = glay_unit_to_css_px(U(set / 64.0), ratio);
       const int32_t first = top();
       size_t n = 0;
       const GLAY_RememberedScroll * list = glay_context_remembered_scrolls(cx.c, &n);
       ASSERT_EQ(n, 1u);
-      EXPECT_EQ(glay_unit_to_raw(list[0].y), raw) << "the offset layout took is the one that was set, to the unit";
+      EXPECT_EQ(glay_unit_to_raw(list[0].y), raw);
       EXPECT_EQ(first, static_cast<int32_t>(50 * 64 * ratio) - raw);
       kept.remembered = glay_unit_to_css_px(list[0].y, ratio);
       kept.has = true;

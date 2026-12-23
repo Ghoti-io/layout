@@ -4437,6 +4437,17 @@ the style asks for one (`scroll` or `stable`); an `auto` one found only by
 laying the page out fails the layout (`GLAY_ERR_UNSUPPORTED`, naming the
 feature), as a partial layout is never offered.
 
+*Scroll positions.* A position is on whole device px: `glay_fragment_scroll_range()`
+gives the ends an axis has, and `glay_fragment_scroll_position()` the position
+used for one a caller asks for, at the nearest whole px and within them. Sticky
+shifts, anchors, scroll-state queries, scroll timelines and painting all take
+the caller's state through it, and a caller that answers `scrollTop` has its
+answer there. cssom-view-1 has the attribute as an `unrestricted double` and
+says nothing of a position's precision. This is Chromium's rule, measured at
+ratios of 1, 1.5 and 2.25: halves go toward the right and the bottom, an end of
+the range on the right or below to the nearest px, one on the left or above to
+the one inside the area. Firefox keeps the fraction.
+
 The layout does not read the scroll offset: it moves the content under the
 scrollport, which is painting's (5), and how far it moves a sticky box is a
 query on the fragments (`glay_fragment_sticky_shifts()`, "Positioning").

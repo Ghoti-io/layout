@@ -2189,6 +2189,79 @@ bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRe
   return true;
 }
 
+/* The whole device px at or under `raw`, in units. */
+static int64_t whole_px_down(int64_t raw) {
+  const int64_t rest = raw % GLAY_UNIT_PER_PX;
+  return raw - (rest < 0 ? rest + GLAY_UNIT_PER_PX : rest);
+}
+
+/* The nearest whole device px, the larger of two equally near. */
+static int64_t whole_px(int64_t raw) {
+  return whole_px_down(raw + GLAY_UNIT_PER_PX / 2);
+}
+
+/* Whether offsets grow toward the right or the bottom on an axis whose end is on side `end`. The rules for whole px are
+   about the page's directions, not the box's: Chromium's, measured with content to either side at ratios of 1, 1.5 and
+   2.25 (cssom-view-1 says nothing of a position's precision). */
+static bool grows(GMARK_CSS_Side end) {
+  return end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_BOTTOM;
+}
+
+/* The offsets one axis has, `reach` past its start and `size` in all less the scrollport's `port`. */
+static void scroll_range(GMARK_CSS_Side end, GLAY_Unit size, GLAY_Unit port, GLAY_Unit reach, GLAY_Unit * least, GLAY_Unit * most) {
+  int64_t range = (int64_t)glay_unit_to_raw(size) - glay_unit_to_raw(port);
+  int64_t lo = -(int64_t)glay_unit_to_raw(reach), hi;
+  range = range > 0 ? range : 0;
+  hi = range + lo > 0 ? range + lo : 0;
+  if (grows(end)) {
+    lo = -whole_px_down(-lo);
+    hi = whole_px(hi);
+  }
+  else {
+    /* toward the left or the top: the offset is the position's opposite */
+    lo = -whole_px(-lo);
+    hi = whole_px_down(hi);
+  }
+  *least = glay_unit_from_raw(lo, NULL);
+  *most = glay_unit_from_raw(hi, NULL);
+}
+
+bool glay_fragment_scroll_range(const GLAY_Fragment * fragment, GLAY_ScrollRange * out) {
+  const GLAY_FragmentScroll * s = glay_fragment_scroll(fragment);
+  GLAY_LogicalRect area;
+  if (!out || !glay_fragment_scrolling_area(fragment, &area)) {
+    return false;
+  }
+  scroll_range(gmark_css_flow_inline_side(&fragment->flow, true), area.size.inline_size, s->scrollport.size.inline_size,
+      s->inline_start_reach, &out->inline_min, &out->inline_max);
+  scroll_range(gmark_css_flow_block_side(&fragment->flow, true), area.size.block_size, s->scrollport.size.block_size,
+      s->block_start_reach, &out->block_min, &out->block_max);
+  return true;
+}
+
+static GLAY_Unit scroll_at(GMARK_CSS_Side end, GLAY_Unit wanted, GLAY_Unit least, GLAY_Unit most) {
+  const int64_t raw = glay_unit_to_raw(wanted);
+  const GLAY_Unit at = glay_unit_from_raw(grows(end) ? whole_px(raw) : -whole_px(-raw), NULL);
+  return glay_unit_min_of(glay_unit_max_of(at, least), most);
+}
+
+bool glay_fragment_scroll_position(const GLAY_Fragment * fragment, const GLAY_ScrollState * wanted, GLAY_ScrollState * used) {
+  GLAY_ScrollRange range;
+  GLAY_ScrollState at;
+  if (!used || !glay_fragment_scroll_range(fragment, &range)) {
+    return false;
+  }
+  memset(&at, 0, sizeof at);
+  at.size = sizeof at;
+  at.scrolled = wanted ? wanted->scrolled : 0;
+  at.inline_offset = scroll_at(gmark_css_flow_inline_side(&fragment->flow, true),
+      wanted ? wanted->inline_offset : glay_unit_zero(), range.inline_min, range.inline_max);
+  at.block_offset = scroll_at(gmark_css_flow_block_side(&fragment->flow, true),
+      wanted ? wanted->block_offset : glay_unit_zero(), range.block_min, range.block_max);
+  *used = at;
+  return true;
+}
+
 const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment) {
   return fragment->break_token;
 }
@@ -3094,7 +3167,7 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
   const StickyList * l;
   StickyAt at;
   GLAY_Unit mx = glay_unit_zero(), my = glay_unit_zero();
-  GLAY_LogicalRect area;
+  GLAY_ScrollState used;
   size_t n = 0;
   bool clamped = false;
   if (!fragment || !count || (capacity && !out) || (scroll && scroll->size < sizeof *scroll)) {
@@ -3108,19 +3181,9 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
       !sticky_port(fragment, &at.port, &clamped)) {
     return GLAY_OK;
   }
-  if (scroll && glay_fragment_scrolling_area(fragment, &area)) {
-    /* The offsets are from the initial position, which can be past the start of the scrolling area (the reaches). */
-    GLAY_Unit before = fragment->scroll.block_start_reach, before_i = fragment->scroll.inline_start_reach;
-    GLAY_Unit range_i = glay_unit_max_of(glay_unit_sub(glay_unit_sub(area.size.inline_size,
-        fragment->scroll.scrollport.size.inline_size, &clamped), before_i, &clamped), glay_unit_zero());
-    GLAY_Unit range_b = glay_unit_max_of(glay_unit_sub(glay_unit_sub(area.size.block_size,
-        fragment->scroll.scrollport.size.block_size, &clamped), before, &clamped), glay_unit_zero());
-    content_moves(gmark_css_flow_inline_side(&fragment->flow, true),
-        glay_unit_min_of(glay_unit_max_of(scroll->inline_offset, glay_unit_sub(glay_unit_zero(), before_i, &clamped)), range_i),
-        &mx, &my, &clamped);
-    content_moves(gmark_css_flow_block_side(&fragment->flow, true),
-        glay_unit_min_of(glay_unit_max_of(scroll->block_offset, glay_unit_sub(glay_unit_zero(), before, &clamped)), range_b),
-        &mx, &my, &clamped);
+  if (scroll && glay_fragment_scroll_position(fragment, scroll, &used)) {
+    content_moves(gmark_css_flow_inline_side(&fragment->flow, true), used.inline_offset, &mx, &my, &clamped);
+    content_moves(gmark_css_flow_block_side(&fragment->flow, true), used.block_offset, &mx, &my, &clamped);
   }
   /* Three arrays of the entries, one allocation. */
   at.shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *at.shift);

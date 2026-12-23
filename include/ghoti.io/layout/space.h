@@ -228,8 +228,8 @@ typedef struct GLAY_LineClamp {
  * where in that area it is. The offsets are logical, in the scroll container's own writing mode, from its initial scroll
  * position (its start edges, CSS Overflow 3, 2.2) toward its end edges, in device px as a fragment's lengths are (a caller
  * that keeps CSS px has them from glay_unit_to_css_px() and gives them back with glay_unit_from_css_px(), which moves
- * nothing): an offset outside 0 to the
- * scrolling area's size less the scrollport's is taken as the nearer of the two. Where the initial
+ * nothing). The position used is on whole device px and within what the scrolling area leaves of the scrollport
+ * (glay_fragment_scroll_position()). Where the initial
  * position is `inline_start_reach` or `block_start_reach` (GLAY_FragmentScroll) past the start of the scrolling area,
  * both ends of that offset's range are that much lower: a negative one goes back toward the start.
  */

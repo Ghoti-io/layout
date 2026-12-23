@@ -411,7 +411,7 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
   }
   if (types & GMARK_CSS_CONTAINER_TYPE_SCROLL_STATE) {
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
-    GLAY_LogicalRect area;
+    GLAY_ScrollRange range;
     out->has_state = true;
     if (sc && sc->scroll_container) {
       GLAY_ScrollState at;
@@ -423,29 +423,19 @@ static void cq_entry(const GLAY_Fragment * f, const GLAY_Box * b, const GLAY_Env
       }
       out->state.scroll_container = true;
       out->state.scrolled = at.scrolled & (GMARK_CSS_EDGE_TOP | GMARK_CSS_EDGE_RIGHT | GMARK_CSS_EDGE_BOTTOM | GMARK_CSS_EDGE_LEFT);
-      if (glay_fragment_scrolling_area(f, &area)) {
+      if (glay_fragment_scroll_range(f, &range) && glay_fragment_scroll_position(f, &at, &at)) {
         const bool user[2] = {sc->inline_axis == GLAY_OVERFLOW_AUTO || sc->inline_axis == GLAY_OVERFLOW_SCROLL,
             sc->block_axis == GLAY_OVERFLOW_AUTO || sc->block_axis == GLAY_OVERFLOW_SCROLL};
-        /* The room the area leaves on each side of the scrollport at the initial scroll position: before it, what the
-           fragment's reaches say (glay_fragment_scrolling_area()). The caller's offset is from that position, taken within
-           the room. */
-        bool clamped = false; /* a saturated difference still compares as the room it is */
-        const GLAY_Unit before[2] = {glay_unit_sub(sc->scrollport.offset.inline_offset, area.offset.inline_offset, &clamped),
-            glay_unit_sub(sc->scrollport.offset.block_offset, area.offset.block_offset, &clamped)};
-        const GLAY_Unit after[2] = {
-            glay_unit_sub(glay_unit_add(area.offset.inline_offset, area.size.inline_size, &clamped),
-                glay_unit_add(sc->scrollport.offset.inline_offset, sc->scrollport.size.inline_size, &clamped), &clamped),
-            glay_unit_sub(glay_unit_add(area.offset.block_offset, area.size.block_size, &clamped),
-                glay_unit_add(sc->scrollport.offset.block_offset, sc->scrollport.size.block_size, &clamped), &clamped)};
+        const GLAY_Unit least[2] = {range.inline_min, range.block_min}, most[2] = {range.inline_max, range.block_max};
         const GLAY_Unit offset[2] = {at.inline_offset, at.block_offset};
         for (int a = 0; a < 2; a++) {
           if (!user[a]) {
             continue;
           }
-          if (glay_unit_cmp(offset[a], after[a]) < 0) {
+          if (glay_unit_cmp(offset[a], most[a]) < 0) {
             out->state.scrollable |= 1u << (unsigned)(a == 0 ? gmark_css_flow_inline_side(flow, true) : gmark_css_flow_block_side(flow, true));
           }
-          if (glay_unit_cmp(glay_unit_add(offset[a], before[a], &clamped), glay_unit_zero()) > 0) {
+          if (glay_unit_cmp(offset[a], least[a]) > 0) {
             out->state.scrollable |= 1u << (unsigned)(a == 0 ? gmark_css_flow_inline_side(flow, false) : gmark_css_flow_block_side(flow, false));
           }
         }
