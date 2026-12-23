@@ -986,6 +986,14 @@ const Probe kAnchored[] = {
      R"x(<div id=p>X<br><span style="position:relative"><b id=a style="anchor-name:--a">X</b><br>X<br>X<br>X<br>X<br>X)x"
          R"x(<b id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:anchor(bottom, 0px);left:0"></b></span></div>)x",
      "p 0:0+100 1:0+40 | a 0:20+20 | f 0:40+10"},
+    {"above the end of an anchor that goes on",
+     R"x(<div id=p style="position:relative;height:50px"><div id=g style="position:absolute;top:20px;height:100px;width:9px;anchor-name:--a"></div>)x"
+         R"x(<div id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:calc(anchor(bottom, 0px) - 40px);left:0"></div></div>)x",
+     "p 0:0+50 1:0+0 | g 0:20+80 1:0+20 | f 0:80+10"},
+    {"in an inline box, in the fragment after the anchor's",
+     R"x(<div id=p>X<br><span style="position:relative"><b id=a style="anchor-name:--a">X</b><br>X<br>X<br>X<br>X<br>X)x"
+         R"x(<b id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:calc(anchor(bottom, 0px) + 70px);left:0"></b></span></div>)x",
+     "p 0:0+100 1:0+40 | a 0:20+20 | f 1:10+10"},
 };
 
 TEST(FragmentPositioned, SeeAnchorsWhole) {

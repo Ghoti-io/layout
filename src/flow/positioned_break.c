@@ -561,17 +561,15 @@ static void parted_breaks(BlockLocal * l, const GLAY_LayoutResult * res) {
 }
 
 /* Whether what the box's place is measured from may still change: more of the containing block's content is to come, or a positioned box, which
-   may be the anchor. (`back`: one is to be laid out again, further up, and this one is found anew with it.) */
-static bool anchors_open(const BlockLocal * l, bool * back) {
+   may be the anchor. (One that goes back to an earlier fragment changes nothing here: both are placed anew there.) */
+static bool anchors_open(const BlockLocal * l) {
   const BlockBreak * b = &l->brk;
   bool open = (glay__block_break_goes_on(l) && !b->within.discards) || waiting_left(l);
-  *back = false;
   for (size_t i = 0; i < b->later_count; i++) {
     const int state = ((const Later *)b->later)[i].state;
-    *back = *back || state == BACK;
     open = open || state == WAITS || state == GOES_ON;
   }
-  return open || *back;
+  return open;
 }
 
 /* Keep `e`, which starts at `at` of the box, for the next fragment. */
@@ -618,10 +616,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   *fate = GLAY_OOF_HERE;
   const bool earlier = b->from && !e->begun && glay_unit_cmp(top, glay_unit_min_of(own, zero)) < 0;
   if (b->anchored && !parted && !e->begun && !e->settled && glay__anchored(l->data->props, e->box)) {
-    bool back;
-    if (anchors_open(l, &back)) {
+    if (anchors_open(l)) {
       *fate = GLAY_OOF_LATER;
-      return back ? GLAY_OK : keep(l, e, position, rect->offset.block_offset, NULL, ASKS, error);
+      return keep(l, e, position, rect->offset.block_offset, NULL, ASKS, error);
     }
   }
   /* (A break that is forced in it is one where the column has no end too.) */
