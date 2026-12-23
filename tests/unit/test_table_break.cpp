@@ -617,6 +617,82 @@ TEST(TableBreak, CollapsedBordersAtABreak) {
   }
 }
 
+// The pieces of the collapsed borders as they are drawn, with what they go through of a crossing that another has: of each fragmentainer
+// in their order, the letter of the side, the cell, and the start and the end down and across.
+std::string drawn_edges(const Flow & f, const Broken & b) {
+  std::string out;
+  for (GLAY_LayoutResult * piece : b.pieces) {
+    out += out.empty() ? "" : " |";
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(piece)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * g = todo.back();
+      todo.pop_back();
+      const GLAY_FragmentTable * t = glay_fragment_table(g);
+      for (size_t k = 0; t && k < t->border_count; k++) {
+        const GLAY_TableBorderPiece & p = t->borders[k];
+        int at[4] = {glay_unit_to_raw(p.rect.offset.block_offset), glay_unit_to_raw(p.rect.size.block_size), glay_unit_to_raw(p.rect.offset.inline_offset),
+            glay_unit_to_raw(p.rect.size.inline_size)};
+        const bool across = p.side == GMARK_CSS_SIDE_TOP || p.side == GMARK_CSS_SIDE_BOTTOM;
+        const int lap = glay_unit_to_raw(p.start_lap);
+        at[across ? 2 : 0] -= lap;
+        at[across ? 3 : 1] += lap + glay_unit_to_raw(p.end_lap);
+        char cell = '?';
+        for (char n = '1'; n <= '9'; n++) {
+          const auto node = f.p.el((std::string("#c") + n).c_str());
+          cell = node && node == glay_box_node(p.box) ? n : cell;
+        }
+        char text[80];
+        std::snprintf(text, sizeof text, " %c%c %d-%d,%d-%d", "trbl"[p.side], cell, at[0] / 64, (at[0] + at[1]) / 64, at[2] / 64, (at[2] + at[3]) / 64);
+        out += text;
+      }
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back(glay_fragment_child(g, k));
+      }
+    }
+  }
+  return out;
+}
+
+// Where a table is broken at a line, what goes down is drawn as far as the break and no farther, and the border along the break leaves
+// a crossing out only for one on its own side of it. Read from Chromium's pixels.
+TEST(TableBreak, CollapsedCrossingsAtABreak) {
+  auto cell = [](int n, const std::string & style, int columns = 1) {
+    return "<td id=c" + std::to_string(n) + " colspan=" + std::to_string(columns) + " style='border:8px solid;" + style + "'>" +
+        mono(20, "", "contain:size;width:32px") + "</td>";
+  };
+  const std::string wide = "border-left-width:20px";
+  auto broken = [&](const std::string & above, const std::string & below) {
+    return mono(50) + table("<tr>" + above + "</tr><tr>" + below + "</tr>", kCollapse);
+  };
+  const struct {
+    const char * name;
+    std::string body;
+    const char * want;
+  } cases[] = {
+      {"as wide", broken(cell(1, ""), cell(2, "")),
+          " l1 0-32,0-8 t1 0-8,0-48 r1 0-32,40-48 b1 28-32,0-48 | l2 0-32,0-8 b1 0-4,0-48 r2 0-32,40-48 b2 24-32,0-48"},
+      {"wider down", broken(cell(1, "border-width:8px 12px"), cell(2, "border-width:8px 12px")),
+          " l1 0-32,0-12 t1 0-8,12-44 r1 0-32,44-56 b1 28-32,12-44 | l2 0-32,0-12 b1 0-4,12-44 r2 0-32,44-56 b2 24-32,12-44"},
+      {"wider along", broken(cell(1, "border-width:12px 8px"), cell(2, "border-width:12px 8px")),
+          " l1 12-38,0-8 t1 0-12,0-48 r1 12-38,40-48 b1 32-38,0-48 | l2 0-26,0-8 b1 0-6,0-48 r2 0-26,40-48 b2 26-38,0-48"},
+      {"wide below", broken(cell(1, "") + cell(2, ""), cell(3, wide) + cell(4, wide)),
+          " l1 0-32,6-14 t1 0-8,6-66 r1 0-32,58-66 t2 0-8,66-112 r2 0-32,104-112 b1 28-32,6-66 b2 28-32,66-112 | l3 0-32,0-20 b1 0-4,20-52 l4 0-32,52-72 b2 0-4,72-112 r4 0-32,104-112 b3 24-32,20-52 b4 24-32,72-112"},
+      {"wide above", broken(cell(1, wide) + cell(2, wide), cell(3, "") + cell(4, "")),
+          " l1 0-32,0-20 t1 0-8,20-52 l2 0-32,52-72 t2 0-8,72-112 r2 0-32,104-112 b1 28-32,20-52 b2 28-32,72-112 | l3 0-32,6-14 b1 0-4,6-66 r3 0-32,58-66 b2 0-4,66-112 r4 0-32,104-112 b3 24-32,6-66 b4 24-32,66-112"},
+      {"wide below, a span above", broken(cell(1, "", 2), cell(3, wide) + cell(4, wide)),
+          " l1 0-32,6-14 t1 0-8,6-112 r1 0-32,104-112 b1 28-32,6-62 b1 28-32,62-112 | l3 0-32,0-20 b1 0-4,20-52 l4 0-32,52-72 b1 0-4,72-112 r4 0-32,104-112 b3 24-32,20-52 b4 24-32,72-112"},
+      {"wide above, a span below", broken(cell(1, wide) + cell(2, wide), cell(3, "", 2)),
+          " l1 0-32,0-20 t1 0-8,20-52 l2 0-32,52-72 t2 0-8,72-112 r2 0-32,104-112 b1 28-32,20-52 b2 28-32,72-112 | l3 0-32,6-14 b1 0-4,6-62 b2 0-4,62-112 r3 0-32,104-112 b3 24-32,6-112"},
+  };
+  for (const auto & k : cases) {
+    Flow f(k.body, kTables);
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+    ASSERT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+    EXPECT_EQ(drawn_edges(f, b), k.want) << k.name;
+  }
+}
+
 // `box-decoration-break: clone`: a table's edges, and a cell's, have their room in every fragment.
 TEST(TableBreak, ClonedEdges) {
   const std::string clone = "box-decoration-break:clone;", edges = clone + "border:5px solid;padding:3px;";

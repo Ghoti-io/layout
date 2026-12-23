@@ -7208,6 +7208,11 @@ Where a rule is not the text's, or the text leaves it open:
   far before its line as after it if the tracks have room; over a merged column,
   which has none, all the same. That is what both browsers show nearly always; they
   differ, from each other too, where a tie or a row of no height is there.
+- **A break between two rows.** Each fragment draws the half of the border along the
+  break that is on its side. A crossing there is given anew in each, among the
+  borders that are in it: a column border on the other side of the break has no part
+  in it. A column border reaches the break in any case, over or under the half that
+  has the crossing, and no border goes past it (Chromium).
 - `border-image` is ignored on every part, and so is `border-radius` (both
   browsers), although CSS Tables 3 would have a cell with a `border-image-source`
   keep its own borders.

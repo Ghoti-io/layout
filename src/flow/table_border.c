@@ -491,18 +491,36 @@ static bool part_arms(const Arms * m, uint32_t at, Edge * piece) {
   return one;
 }
 
+/* What the four borders that meet at a crossing, those that are not NULL, have of it. */
+static void meet(Edge * left, Edge * right, Edge * up, Edge * down, Edge * winner, Arms * lying, Arms * upright) {
+  const GLAY_Unit tall = glay_unit_max_of(left ? left->width : glay_unit_zero(), right ? right->width : glay_unit_zero());
+  const GLAY_Unit wide = glay_unit_max_of(up ? up->width : glay_unit_zero(), down ? down->width : glay_unit_zero());
+  const bool left_wins = !paints(right, left), up_wins = !paints(down, up);
+  const bool row_wins = !paints(up_wins ? up : down, left_wins ? left : right);
+  *winner = row_wins ? *(left_wins ? left : right) : *(up_wins ? up : down);
+  *lying = (Arms){left, right, glay__table_half_before(wide), half_after(wide), winner, row_wins, left_wins};
+  *upright = (Arms){up, down, glay__table_half_before(tall), half_after(tall), winner, !row_wins, up_wins};
+}
+
+void glay__table_meet(GLAY_TableEdge * left, GLAY_TableEdge * right, GLAY_TableEdge * up, GLAY_TableEdge * down) {
+  Edge winner, none;
+  Arms lying, upright;
+  if (!left && !right && !up && !down) {
+    return;
+  }
+  meet(left, right, up, down, &winner, &lying, &upright);
+  part_arms(&lying, 0, &none);
+  part_arms(&upright, 0, &none);
+}
+
 /* Where the row run `row` meets a column run at `x`. `next` is the row run after it if that goes on from there. */
 static GLAY_Result cross(Work * w, Edge * row, Edge * next, uint32_t x, uint32_t up_run, uint32_t down_run) {
   Edge * left = x > row->from ? row : NULL, * right = x < row->to ? row : next;
   Edge * up = up_run == GLAY_TABLE_NONE ? NULL : &w->column_runs.at[up_run];
   Edge * down = down_run == GLAY_TABLE_NONE ? NULL : &w->column_runs.at[down_run];
-  const GLAY_Unit tall = glay_unit_max_of(left ? left->width : glay_unit_zero(), right ? right->width : glay_unit_zero());
-  const GLAY_Unit wide = glay_unit_max_of(up ? up->width : glay_unit_zero(), down ? down->width : glay_unit_zero());
-  const bool left_wins = !paints(right, left), up_wins = !paints(down, up);
-  const bool row_wins = !paints(up_wins ? up : down, left_wins ? left : right);
-  const Edge winner = row_wins ? *(left_wins ? left : right) : *(up_wins ? up : down);
-  const Arms lying = {left, right, glay__table_half_before(wide), half_after(wide), &winner, row_wins, left_wins};
-  const Arms upright = {up, down, glay__table_half_before(tall), half_after(tall), &winner, !row_wins, up_wins};
+  Edge winner;
+  Arms lying, upright;
+  meet(left, right, up, down, &winner, &lying, &upright);
   Edge piece;
   GLAY_Result r = GLAY_OK;
   if (part_arms(&upright, row->line, &piece)) {

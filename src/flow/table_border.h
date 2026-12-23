@@ -181,6 +181,10 @@ GLAY_Unit glay__table_half_before(GLAY_Unit width);
 GLAY_Result glay__table_collapse(const GLAY_Allocator * allocator, const GLAY_TableBorderInput * in,
     GLAY_TableCollapsed * out, size_t * steps, GLAY_Error * error);
 
+/** Give a crossing anew to one of the pieces that meet there, as glay__table_collapse() did: those that end at the point, `left` and
+    `up`, have their `to_offset` and `to_lap` set, and those that begin there, `right` and `down`, the other two. NULL: there is none. */
+void glay__table_meet(GLAY_TableEdge * left, GLAY_TableEdge * right, GLAY_TableEdge * up, GLAY_TableEdge * down);
+
 void glay__table_collapsed_free(const GLAY_Allocator * allocator, GLAY_TableCollapsed * collapsed);
 
 #ifdef __cplusplus

@@ -357,12 +357,79 @@ static GLAY_Unit row_line(const GLAY_TableBand * b, uint32_t n) {
   return b->from < b->to ? line_at(b->rows, b->to - b->from, n - b->from) : b->start;
 }
 
+/* Whether the table is broken at line `n` of the rows, which is in the band: a line that a row was divided at is none of it. */
+static bool cut_at_start(const GLAY_TableBand * b, uint32_t n) {
+  return b->cut_before && !b->begun && n == b->from;
+}
+
+static bool cut_at_end(const GLAY_TableBand * b, uint32_t n) {
+  return b->cut_after && !b->goes_on && n == b->to;
+}
+
+/* Of the edges from `low` to `high`, the one on `line` that ends at `at`, or that begins there; `high` if there is none. */
+static size_t edge_at(const GLAY_TableCollapsed * b, size_t low, size_t high, uint32_t line, uint32_t at, bool ends) {
+  const size_t none = high;
+  while (low < high) {
+    const size_t middle = low + (high - low) / 2;
+    const GLAY_TableEdge * e = &b->edges[middle];
+    if (e->line < line || (e->line == line && (ends ? e->to : e->from) < at)) {
+      low = middle + 1;
+    }
+    else {
+      high = middle;
+    }
+  }
+  return low < none && b->edges[low].line == line && (ends ? b->edges[low].to : b->edges[low].from) == at ? low : none;
+}
+
+/* Give the crossing of row line `y`, at which the table is broken, and column line `x` to one of the borders on this side of the
+   break: the column border on the other is not there to have it (Chromium). `e`, a copy of edge `i`, takes what it has. */
+static void meet_at_cut(const GLAY_TableCollapsed * b, uint32_t y, uint32_t x, bool above, size_t i, GLAY_TableEdge * e) {
+  const size_t found[3] = {edge_at(b, 0, b->row_edges, y, x, true), edge_at(b, 0, b->row_edges, y, x, false),
+      edge_at(b, b->row_edges, b->edge_count, x, y, above)};
+  const size_t none[3] = {b->row_edges, b->row_edges, b->edge_count};
+  GLAY_TableEdge copies[3], * arms[3];
+  for (int k = 0; k < 3; k++) {
+    arms[k] = NULL;
+    if (found[k] != none[k]) {
+      copies[k] = b->edges[found[k]];
+      arms[k] = &copies[k];
+    }
+  }
+  glay__table_meet(arms[0], arms[1], above ? arms[2] : NULL, above ? NULL : arms[2]);
+  for (int k = 0; k < 3; k++) {
+    if (arms[k] && found[k] == i) {
+      const bool ends = k == 0 || (k == 2 && above);
+      *(ends ? &e->to_offset : &e->from_offset) = ends ? copies[k].to_offset : copies[k].from_offset;
+      *(ends ? &e->to_lap : &e->from_lap) = ends ? copies[k].to_lap : copies[k].from_lap;
+    }
+  }
+}
+
 /* Make the piece of edge `i` in a band, if it has one there. */
 static void make_piece(Making * m, const GLAY_TableBand * band, size_t at_band, size_t i) {
   const GLAY_TableColumns * c = m->c;
   const GLAY_TableCollapsed * b = &c->borders;
-  const GLAY_TableEdge * e = &b->edges[i];
+  GLAY_TableEdge own = b->edges[i];
+  const GLAY_TableEdge * e = &own;
   const bool on_row = i < b->row_edges;
+  const bool first_cut = cut_at_start(band, on_row ? own.line : own.from), last_cut = cut_at_end(band, on_row ? own.line : own.to);
+  /* What only touches the break is on the other side of it. */
+  if (!on_row && (cut_at_start(band, own.to) || cut_at_end(band, own.from))) {
+    return;
+  }
+  if (on_row && (first_cut || last_cut)) {
+    meet_at_cut(b, own.line, own.from, last_cut, i, &own);
+    meet_at_cut(b, own.line, own.to, last_cut, i, &own);
+  }
+  else {
+    if (first_cut) {
+      meet_at_cut(b, own.from, own.line, false, i, &own);
+    }
+    if (last_cut) {
+      meet_at_cut(b, own.to, own.line, true, i, &own);
+    }
+  }
   bool * clamped = m->clamped;
   Stretch s = {glay_unit_zero(), glay_unit_zero(), true, true};
   GLAY_Unit start, end, at;
@@ -431,11 +498,19 @@ static void make_piece(Making * m, const GLAY_TableBand * band, size_t at_band, 
   p->rect.size.block_size = on_row ? width : length;
   p->box = owner(c, m->grid, m->groups, e);
   p->side = physical(&c->flow, e->side);
+  /* What goes down is drawn as far as the break also where it does not have the crossing there, since only a half is left of the border
+     that has it (Chromium). */
+  if (!on_row && first_cut) {
+    p->start_lap = glay_unit_sub(from, start, clamped);
+  }
   /* (They are counted from where it is drawn, which may be further from the crossing than it was cut.) */
-  if (s.from_here && glay_unit_cmp(e->from_lap, glay_unit_zero()) > 0) {
+  else if (s.from_here && glay_unit_cmp(e->from_lap, glay_unit_zero()) > 0) {
     p->start_lap = glay_unit_sub(from, glay_unit_sub(glay_unit_add(s.first, e->from_offset, clamped), e->from_lap, clamped), clamped);
   }
-  if (s.to_here && glay_unit_cmp(e->to_lap, glay_unit_zero()) > 0) {
+  if (!on_row && last_cut) {
+    p->end_lap = glay_unit_sub(end, to, clamped);
+  }
+  else if (s.to_here && glay_unit_cmp(e->to_lap, glay_unit_zero()) > 0) {
     p->end_lap = e->to_lap;
   }
 }
