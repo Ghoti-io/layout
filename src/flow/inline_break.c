@@ -130,7 +130,7 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
   }
   io->broke = io->few_widows = false;
   if (from) {
-    if (from->byte > p->b.length || (from->byte == p->b.length && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear)) {
+    if (from->byte > p->b.length || (from->byte == p->b.length && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
       return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
     }
     if (room->floats) {
@@ -423,6 +423,12 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
       stay = stay ? stay : 1;
     }
   }
+  k->sliced = io->kind == GLAY_FRAGMENTATION_PAGE && !fit && stay == 1 && glay_unit_cmp(bottom_at(k, 0, clamped), glay_unit_add(io->room, io->beyond, clamped)) > 0;
+  if (k->sliced && all && n == 1) {
+    k->settled = io->broke = true;
+    io->appeal = GLAY_BREAK_APPEAL_PERFECT;
+    return GLAY_OK;
+  }
   if (!all && stay >= n) {
     k->stop.more = k->stop.more * 2 + stay; /* what follows may be no line at all, but the empty one after a last break */
     *again = true;
@@ -514,6 +520,19 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
   const GLAYINLINE_Layout * lay = &p->h->layout;
   size_t lines = lay->line_count + (laid->rest && laid->first ? laid->first->h->layout.line_count : 0), run, last = lay->line_count;
   if (!io->broke) {
+    return GLAY_OK;
+  }
+  if (k->sliced) {
+    /* What does not fit of a line that no page holds is on the next ones (CSS Fragmentation 3, 4.4, lets a UA slice it): each has the
+       line whole, as much higher as was shown before. */
+    if (io->from) {
+      io->to = *io->from;
+    }
+    else {
+      memset(&io->to, 0, sizeof io->to);
+      io->to.set_size = -1;
+    }
+    io->to.shown = glay_unit_to_raw(glay_unit_add(io->room, io->beyond, NULL));
     return GLAY_OK;
   }
   /* Where only what the last break clears is still to come, the text has ended, and the empty line after that break is no line. */

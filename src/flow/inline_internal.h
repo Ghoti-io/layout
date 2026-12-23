@@ -570,6 +570,7 @@ typedef struct GLAY_LinesData {
   int32_t set_size;
   uint32_t set_byte, set_lines, set_hyphens, set_after_break;
   uint32_t fit[2];          ///< The bits of what `text-fit` keeps for all the lines (Room::fit); 0: nothing.
+  int32_t shown;            ///< The line at `byte` is higher than a page, and is shown in slices: how much of it earlier pages have.
 } GLAY_LinesData;
 
 /** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
@@ -578,6 +579,7 @@ typedef struct GLAY_LineBreaks {
   bool spread;                  ///< GLAY_Fragmentainer::spread.
   GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
   GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
+  GLAY_Unit beyond;             ///< GLAY_Fragmentainer::cloned_end.
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.

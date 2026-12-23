@@ -1226,6 +1226,7 @@ typedef struct LineBreaking {
   bool settled;          /* where they end is known */
   bool gap;              /* floats keep the first line off the start of its box */
   GLAY_Unit first;       /* where it is */
+  bool sliced;           /* the one line that stays is higher than the page, and goes on on the next */
   bool none;             /* no line stays, but the box does: with the floats before the first line where there is a gap */
   size_t count;          /* of the lines laid: where each ends, in the text and in the content box */
   size_t * ends;

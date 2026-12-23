@@ -1961,6 +1961,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   GLAY_InlineOut io;
   GLAY_InlineFloats floats = glay__block_text_floats(step, l);
   GLAY_LogicalOffset origin;
+  GLAY_Unit shown = glay_unit_zero();
   GLAY_Result r = glay__line_grid_lines(l, &floats, error);
   if (r != GLAY_OK) {
     return r;
@@ -1970,10 +1971,15 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
       l->child = NULL;
       return GLAY_OK;
     }
+    if (l->brk.lines.from) {
+      /* The first line may be one that earlier pages show in part. */
+      shown = glay_unit_from_raw(l->brk.lines.from->shown, NULL);
+      floats.content.offset.block_offset = glay_unit_sub(floats.content.offset.block_offset, shown, &l->clamped);
+    }
     glay__block_break_floats(l, &floats);
   }
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
-  origin.block_offset = glay__block_content_block_start(l);
+  origin.block_offset = glay_unit_sub(glay__block_content_block_start(l), shown, &l->clamped);
   data->inl->columns = l->reads_columns ? &l->columns : NULL;
   data->inl->inset_owner = glay_step_box(step);
   data->inl->inset.flow = &l->flow;
@@ -2022,6 +2028,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (!in_order) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
   }
+  io.block_size = glay_unit_max_of(glay_unit_sub(io.block_size, shown, &l->clamped), glay_unit_zero());
   /* (Text that has ended goes on without a line where its last break clears floats that do: it is as high as that takes.) */
   const bool high = io.has_lines || (l->brk.from && glay_unit_cmp(io.block_size, glay_unit_zero()) > 0);
   glay__block_text_floats_take(l, &floats, high, io.block_size);

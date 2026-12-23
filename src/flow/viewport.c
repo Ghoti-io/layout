@@ -338,6 +338,14 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   if (l->from && !glay_break_token_before(l->from)) {
     bs.value = glay_unit_neg(l->shown); /* it goes on, or a slice of it does */
   }
+  else if (l->from) {
+    /* It had no room on the page before, perhaps for its margin alone, which the break truncates; and could not begin on any page
+       where one longer than the page were kept. */
+    const GMARK_CSS_Value * v = gmark_css_computed_root(rs, props->margin_break);
+    if (!(v && glay__is_keyword(v, "keep")) || glay_unit_cmp(bs.value, l->icb.block_size) >= 0) {
+      bs.value = glay_unit_zero();
+    }
+  }
   {
     /* The root has no parent: `auto` is normal (CSS Box Alignment 3, 6.1), and any other value aligns it in the initial
        containing block. */

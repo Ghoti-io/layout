@@ -84,8 +84,8 @@ std::string num(double v) {
   return o.str();
 }
 
-// Every box of an element with an id of one letter, as `id page:x,y+widthxheight`, by id and page.
-std::string placed(const Page & p, const Printed & all) {
+// Every box of an element with an id of one letter, as `id page:x,y+widthxheight`, by id and page. `seen`: what of it the page area shows.
+std::string placed(const Page & p, const Printed & all, bool seen = false) {
   std::map<std::string, std::string> at;
   std::map<const void *, std::string> ids;
   for (char k = 'a'; k <= 'z'; k++) {
@@ -97,6 +97,7 @@ std::string placed(const Page & p, const Printed & all) {
     std::map<std::string, std::string> & at;
     std::map<const void *, std::string> & ids;
     size_t page;
+    const double * area;
     void go(const GLAY_Fragment * f, double x, double y, const void * parent) {
       const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
       const GLAY_LogicalSize own = glay_fragment_size(f);
@@ -106,8 +107,14 @@ std::string placed(const Page & p, const Printed & all) {
       const void * node = box && glay_box_pseudo(box) == GLAY_PSEUDO_NONE ? glay_box_node(box) : nullptr;
       auto it = node && node != parent ? ids.find(node) : ids.end();
       if (it != ids.end()) {
-        std::string & s = at[it->second];
-        s += (s.empty() ? "" : " ") + std::to_string(page) + ":" + num(x) + "," + num(y) + "+" + num(glay_unit_to_px(w)) + "x" + num(glay_unit_to_px(h));
+        double left = x, top = y, right = x + glay_unit_to_px(w), bottom = y + glay_unit_to_px(h);
+        if (area) {
+          left = std::max(left, area[0]), top = std::max(top, area[1]), right = std::min(right, area[2]), bottom = std::min(bottom, area[3]);
+        }
+        if (!area || (right > left && bottom > top)) {
+          std::string & s = at[it->second];
+          s += (s.empty() ? "" : " ") + std::to_string(page) + ":" + num(left) + "," + num(top) + "+" + num(right - left) + "x" + num(bottom - top);
+        }
       }
       for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
         const GLAY_Fragment * k = glay_fragment_child(f, i);
@@ -123,7 +130,19 @@ std::string placed(const Page & p, const Printed & all) {
     }
   };
   for (size_t i = 0; i < all.pages.size(); i++) {
-    Walk{at, ids, i + 1}.go(glay_layout_result_fragment(all.pages[i].result), 0, 0, nullptr);
+    const GLAY_Fragment * page = glay_layout_result_fragment(all.pages[i].result);
+    double area[4] = {0, 0, 0, 0};
+    if (glay_fragment_child_count(page)) { // (a page's logical sides are its physical ones)
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(page, 0);
+      const GLAY_Fragment * in = glay_fragment_child(page, 0);
+      const GLAY_LogicalSize z = glay_fragment_size(in);
+      const bool across = glay_fragment_flow(in)->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
+      area[0] = glay_unit_to_px(o.inline_offset);
+      area[1] = glay_unit_to_px(o.block_offset);
+      area[2] = area[0] + glay_unit_to_px(across ? z.inline_size : z.block_size);
+      area[3] = area[1] + glay_unit_to_px(across ? z.block_size : z.inline_size);
+    }
+    Walk{at, ids, i + 1, seen ? area : nullptr}.go(page, 0, 0, nullptr);
   }
   std::string out;
   for (const auto & [id, where] : at) {
@@ -266,6 +285,106 @@ TEST(Page, WhatGoesOnTakesTheSizeOfEachPage) {
     EXPECT_EQ(all.error, "") << k.sheet;
     EXPECT_EQ(sizes(all), k.pages) << k.sheet << k.body;
     EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+  }
+}
+
+// What no break may divide and no page holds is on as many as it needs, each of which shows what the ones before did not: a box, a line,
+// what overflows either. A margin that ends at a break or begins after one adds no page.
+TEST(Page, WhatOverflowsGoesOnOnTheNext) {
+  struct Case {
+    const char * what, * sheet, * body, * pages, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"o1 1: block 900", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:900px;'></div><div id=j style='height:20px'></div>",
+               "4 of 400x400", "i 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 | j 4:50,50+300x20"},
+           {"o1 2: size containment 900", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:900px;contain:size;'></div><div id=j style='height:20px'></div>",
+               "4 of 400x400", "i 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 | j 4:50,50+300x20"},
+           {"o1 3: in a block", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div><div id=k style='height:10px;'></div>",
+               "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,50+300x20 | k 4:50,70+300x10 | o 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 4:50,50+300x20"},
+           {"a flex column, and what follows the item", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='display:flex;flex-direction:column'><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div>",
+               "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,50+300x20 | o 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 4:50,50+300x20"},
+           {"a grid, and what follows the item", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='display:grid'><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div>",
+               "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,50+300x20 | o 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 4:50,50+300x20"},
+           {"a grid, over a row of a given height", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='display:grid;grid-template-rows:200px'><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div>",
+               "3 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 1:50,250+300x20 | o 1:50,50+300x220"},
+           {"o1 4: inline-block 900, br", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='display:inline-block;height:900px;width:50px;vertical-align:top'></div><br><div id=j style='height:20px'></div>",
+               "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,50+300x20"},
+           {"o1 5: inline-block 900, text", "@page{margin:50px}html,body{margin:0}body{font:10px/1 Ahem}",
+               "<div id=o><div id=i style='display:inline-block;height:900px;width:50px'></div></div><div id=j style='height:20px'></div>",
+               "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,52+300x20 | o 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 4:50,50+300x2"},
+           {"o1 6: two text lines of 900", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='font:20px/900px Ahem'><span id=i>X</span><br><span id=j>X</span></div>",
+               "6 of 400x400", "i 2:50,190+20x20 | j 5:50,190+20x20 | o 1:50,50+300x300 2:50,50+300x300 3:50,50+300x300 4:50,50+300x300 5:50,50+300x300 6:50,50+300x300"},
+           {"o1 7: inline-block with blocks", "@page{margin:50px}html,body{margin:0}body{font:10px/1 Ahem}",
+               "<div id=o style='display:inline-block;width:100px'><div id=i style='height:200px;'></div><div id=k style='height:200px;'></div><div id=l style='height:200px;'></div></div><div id=j style='height:20px'></div>",
+               "3 of 400x400", "i 1:50,50+100x200 | j 3:50,52+300x20 | k 1:50,250+100x100 2:50,50+100x100 | l 2:50,150+100x200 | o 1:50,50+100x300 2:50,50+100x300"},
+           {"o1 8: contained 500 of 900", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='contain:size;height:500px'><div id=k style='height:900px;width:50px'></div></div><div id=j style='height:20px'></div>",
+               "3 of 400x400", "i 1:50,50+300x300 2:50,50+300x200 | j 2:50,250+300x20 | k 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300"},
+           {"o1 9: contained 200 of 500", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='contain:size;height:200px'><div id=k style='height:500px;width:50px'></div></div><div id=j style='height:20px'></div>",
+               "2 of 400x400", "i 1:50,50+300x200 | j 1:50,250+300x20 | k 1:50,50+50x300 2:50,50+50x200"},
+           {"o1 10: relative, over the bottom", "@page{margin:50px}html,body{margin:0}",
+               "<div  style='height:280px;'></div><div id=i style='height:40px;position:relative;top:0;margin-top:-20px'></div><div id=j style='height:20px'></div>",
+               "2 of 400x400", "i 1:50,310+300x40 | j 2:50,50+300x20"},
+           {"o1 12: relative -40 at the start", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:20px;position:relative;top:-40px'></div><div id=j style='height:20px'></div>",
+               "1 of 400x400", "j 1:50,70+300x20"},
+           {"o1 16: overflow of a height", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='height:280px;padding-top:240px;box-sizing:border-box'><div id=i style='height:100px;'></div></div><div id=j style='height:20px'></div>",
+               "2 of 400x400", "i 1:50,290+300x60 2:50,50+300x40 | j 1:50,330+300x20 | o 1:50,50+300x280"},
+           {"o1 17: slice, then a slice that does not fit", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:840px;contain:size;width:20px'></div><div id=o style='width:50px'><div id=k style='height:150px;contain:size;'></div></div><div id=j style='height:20px'></div>",
+               "4 of 400x400", "i 1:50,50+20x300 2:50,50+20x300 3:50,50+20x240 | j 4:50,200+300x20 | k 4:50,50+50x150 | o 4:50,50+50x150"},
+           {"o1 20: slice, border under it", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='border-bottom:150px solid'><div id=i style='height:450px;contain:size;'></div></div><div id=j style='height:20px'></div>",
+               "3 of 400x400", "i 1:50,50+300x300 2:50,50+300x150 | j 3:50,50+300x20 | o 1:50,50+300x300 2:50,50+300x300"},
+           {"o1 21: root margin 900", "@page{margin:50px}html{margin-top:900px}body{margin:0}",
+               "<div id=j style='height:20px'></div>",
+               "2 of 400x400", "j 2:50,50+300x20"},
+           {"o1 22: root margin 350", "@page{margin:50px}html{margin-top:350px}body{margin:0}",
+               "<div id=j style='height:20px'></div>",
+               "2 of 400x400", "j 2:50,50+300x20"},
+           {"o1 23: root margin 280, monolith 40", "@page{margin:50px}html{margin-top:280px}body{margin:0}",
+               "<div id=i style='height:40px;contain:size;'></div>",
+               "2 of 400x400", "i 2:50,50+300x40"},
+           {"o1 25: margin 350, empty block of content", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:150px;margin-bottom:400px'></div><div id=k style='height:0px;'></div><div id=j style='height:10px;'></div>",
+               "2 of 400x400", "i 1:50,50+300x150 | j 2:50,50+300x10"},
+           {"o1 26: trailing margin 400", "@page{margin:50px}html,body{margin:0}",
+               "<div id=i style='height:150px;margin-bottom:400px'></div>",
+               "1 of 400x400", "i 1:50,50+300x150"},
+           {"o1 27: trailing margin in the body", "@page{margin:50px}html{margin:0}body{margin:0 0 400px}",
+               "<div id=i style='height:150px;'></div>",
+               "1 of 400x400", "i 1:50,50+300x150"},
+           {"o1 28: trailing padding", "@page{margin:50px}html{margin:0}body{margin:0;padding-bottom:400px}",
+               "<div id=i style='height:150px;'></div>",
+               "2 of 400x400", "i 1:50,50+300x150"},
+           {"o1 30: zoomed margins vertical", "@page{margin:0;margin-inline-start:50px}@page :first{margin-inline-start:0;margin-block-start:50px}html{writing-mode:vertical-rl}body{margin:0}",
+               "<div id=i style='inline-size:100%;block-size:30px'></div><div id=j style='inline-size:100%;block-size:30px;break-before:page'></div>",
+               "2 of 400x400", "i 1:320,0+30x400 | j 2:370,50+30x350"},
+           // A repeated header has room of its own over the rest of a slice: css-tables-3 has the UA "leave room". Chromium draws it over
+           // the rest, Firefox under it. `i` has what the page before showed behind the header.
+           {"o1 33: table: header, slice row", "@page{margin:50px}html,body{margin:0}",
+               "<div style='display:table'><div style='display:table-header-group;break-inside:avoid'><div id=h style='height:60px;width:100px'></div></div><div style='display:table-row'><div id=i style='height:270px;contain:size;'></div></div><div style='display:table-row'><div id=k style='height:50px;'></div></div></div>",
+               "2 of 400x400", "h 1:50,50+100x60 2:50,50+100x60 | i 1:50,110+100x240 2:50,50+100x90 | k 2:50,140+100x50"},
+           {"o1 34: table: header, slice row 700", "@page{margin:50px}html,body{margin:0}",
+               "<div style='display:table'><div style='display:table-header-group;break-inside:avoid'><div id=h style='height:60px;width:100px'></div></div><div style='display:table-row'><div id=i style='height:700px;contain:size;'></div></div><div style='display:table-row'><div id=k style='height:50px;'></div></div></div>",
+               "4 of 400x400", "h 1:50,50+100x60 2:50,50+100x60 3:50,50+100x60 4:50,50+100x60 | i 1:50,110+100x240 2:50,50+100x300 3:50,50+100x280 | k 3:50,330+100x20 4:50,110+100x30"},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.what;
+    EXPECT_EQ(sizes(all), k.pages) << k.what;
+    EXPECT_EQ(placed(p, all, true), k.at) << k.what;
   }
 }
 
@@ -575,7 +694,7 @@ TEST(Page, ARelayoutReachesTheFloatsThatWait) {
 }
 
 // The page's background, the canvas over the page's border box, the page's borders, then the document (CSS Paged Media 3, "Page Backgrounds
-// and Painting Order"). A blank page has all but the document.
+// and Painting Order"). A blank page has all but the document, which is drawn under a clip at the page area.
 TEST(Page, ItsPaintOrder) {
   Page p(block("i") + block("j", "break-before:right"), "@page{margin:30px 20px;border:5px solid;padding:7px;background:red}");
   Context cx(p);
@@ -763,6 +882,27 @@ TEST(Page, EveryAllocationMayFail) {
     EXPECT_EQ(counter.live, 0u) << fail;
   }
   EXPECT_LE(quiet, 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
+}
+
+// A float after a box with a break after it is after the break, on the side the break asks for, whether anything in flow follows or not;
+// and where the box is sliced, after its last slice.
+TEST(Page, AFloatIsAfterTheBreakAboveIt) {
+  struct Case3 {
+    std::string body, at;
+  };
+  const std::string f = "<div id=f style='float:left;width:50px;height:80px'></div>", c = block("c");
+  for (const Case3 & k : std::vector<Case3>{
+           {block("z", "break-after:page") + f, "f 2:0,0+50x80 | z 1:0,0+400x20"},
+           {block("z", "break-after:recto") + f, "f 3:0,0+50x80 | z 1:0,0+400x20"},
+           {block("z", "break-after:recto") + f + c, "c 3:0,0+400x20 | f 3:0,0+50x80 | z 1:0,0+400x20"},
+           {block("z", "break-after:recto") + f + block("c", "clear:left"), "c 3:0,80+400x20 | f 3:0,0+50x80 | z 1:0,0+400x20"},
+           {block("z", "contain:size;break-after:page", "500px") + f + c, "c 3:0,0+400x20 | f 3:0,0+50x80 | z 1:0,0+400x400 2:0,0+400x100"},
+           {block("z", "contain:size", "500px") + f + block("c", "break-before:page"), "c 3:0,0+400x20 | f 2:0,100+50x80 | z 1:0,0+400x400 2:0,0+400x100"},
+       }) {
+    Page p(k.body);
+    Context cx(p);
+    EXPECT_EQ(placed(p, print(cx.c), true), k.at) << k.body;
+  }
 }
 
 int main(int argc, char ** argv) {

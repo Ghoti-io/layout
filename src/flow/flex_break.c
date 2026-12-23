@@ -1291,7 +1291,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       GLAY_Unit bottom, past;
       if (!k->is.keeps) {
         /* It overflows its row, and makes it no longer. But a row that it reaches the end of, past the fragmentainer, ends there. */
-        if (k->result && !k->is.out && !spans(k) && glay_unit_cmp(b->bottom, b->room) > 0) {
+        if (k->result && !k->is.out && !spans(k) && !k->sliced && glay_unit_cmp(b->bottom, b->room) > 0) {
           bottom = glay_unit_min_of(glay_unit_add(k->top, high_of(l, k->result), &l->clamped), b->bottom);
           if (glay_unit_cmp(bottom, b->room) > 0) {
             overflows = overflows || !goes_on(k) || glay_unit_cmp(bottom, b->bottom) == 0;
@@ -1311,8 +1311,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       if (l->brk.within.endless) {
         b->part_end = glay_unit_max_of(b->part_end, bottom);
       }
-      if (glay_unit_cmp(bottom, b->room) > 0) {
-        /* The container's part is as long, whether the item ends here or goes on after something in it that did not. */
+      if (!k->sliced && glay_unit_cmp(bottom, b->room) > 0) {
+        /* The container's part is as long, whether the item ends here or goes on after something in it that did not. (Of one that is sliced
+           only the slice is here.) */
         overflows = overflows || !goes_on(k);
         over = glay_unit_max_of(over, bottom);
         done = goes_on(k) ? glay_unit_max_of(done, bottom) : done;

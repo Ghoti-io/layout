@@ -7760,7 +7760,18 @@ and `height` as those of a block in normal flow, the vertical axis as the
 horizontal one, percentages against the page in their own axis. Where they are
 all given and do not add up, the page becomes as large as they are. A page whose
 area would be empty could hold nothing, and the document would never end: it gets
-the caller's size and no edges.
+the caller's size and no edges. A `size` with a side of 0 is as `auto`, as in both
+pinned browsers. The logical margins, padding, borders and sizes of a page map by the
+flow it inherits from the root element.
+
+**What no page holds** is cut into slices, one on each page (CSS Fragmentation 3, 4.4,
+allows it): a box that is not divided, a line of text, and what overflows
+either. Each page has the whole box or line, moved up by as much as earlier pages
+have shown, and its contents are clipped at the page area. The token holds that length and not a place
+in the box. A slice also takes the room at the page's end that a box around it keeps for the edges it
+repeats there (`GLAY_Fragmentainer::cloned_end`), because it cannot be divided to leave it free.
+Where the box itself has ended and only its overflow goes on, what follows the box begins at the page's
+start, beside that overflow.
 
 **Names.** `page` applies to boxes at class A break points: block-level boxes in a
 block container, tables, their row groups and rows, and not to flex and grid
