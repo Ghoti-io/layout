@@ -456,6 +456,11 @@ TEST(LineGrid, ABoxThatNoPlaceSettlesNearAnExclusion) {
   const std::string sheet = "#a{box-snap:last-baseline} b{position:absolute;wrap-flow:both;left:200px;top:0;width:20px;height:50px}";
   EXPECT_EQ(boxes_of(sheet, both, {"#a"}), (L{10}));
   EXPECT_EQ(boxes_of(sheet, "<b></b>" + both, {"#a"}), (L{10}));
+  // One that moves on to the same place in the lines of the grid, but beside other of its lines, is not there again. The five words are two on a
+  // line, or one beside the exclusion: five lines, then four, and three, whose last is on the grid.
+  EXPECT_EQ(boxes_of("#a{box-snap:last-baseline;width:100px} b{position:absolute;wrap-flow:both;left:50px;top:0;width:50px;height:225px}",
+                "<b></b><div id=a><div class=s style='box-snap:none'>X</div><div class=s style='box-snap:none;line-snap:none'>XX XX XX XX XX</div></div>", {"#a"}),
+      (L{160}));
 }
 
 TEST(LineGrid, TheRootThatNoPlaceSettles) {
@@ -845,6 +850,10 @@ TEST(LineGrid, IsRestartedInEachFragmentainer) {
   like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 0:85+15 1:0+25 | e 1:25+30";
   EXPECT_EQ(broken("#f{display:flex;flex-direction:column}", "<div id=f>" + five("s") + "</div>", like), like);
   EXPECT_EQ(broken("#f{display:grid}", "<div id=f>" + five("s") + "</div>", like), like);
+  // One that has no room and stays whole was laid out 85 down, where the grid is 10 further on than at the top of the next.
+  like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 1:0+25 | e 1:25+30";
+  EXPECT_EQ(broken("#f{display:grid} .s{break-inside:avoid}", "<div id=f>" + five("s") + "</div>", like), like);
+  EXPECT_EQ(broken("#f{display:flex;flex-direction:column} .s{break-inside:avoid}", "<div id=f>" + five("s") + "</div>", like), like);
   // A grid from outside is where the page says.
   GLAY_LineGrid grid;
   std::memset(&grid, 0, sizeof grid);
@@ -975,6 +984,13 @@ TEST(LineGrid, LinesThatAreScaled) {
   const std::string both = "<div id=a class=s>X<br>XX<br>X</div>";
   EXPECT_EQ(lines_of(fit + "text-fit:grow per-line-all}", both), (L{19, 65, 109}));
   EXPECT_EQ(lines_of(fit + "text-fit:grow per-line-all} #a::first-line{color:red}", both), (L{19, 65, 109}));
+  EXPECT_EQ(lines_of(fit + "text-fit:grow per-line-all;line-snap:contain}", both), (L{10, 50, 70})) << "the middle of the second is 10 down";
+  // With the box at 15 its line is on the grid, at 19, and its middle is at 37. Of 16px at its end and 14 at its line, which put that at 45 and
+  // at 30, the smaller is taken: it is at 1, and 4 + 14 + 40 high.
+  const std::string one = "<div id=a class=s>X</div>", moved = fit + "box-snap:center;padding-top:4px}";
+  EXPECT_EQ(boxes_of(moved, one, {"#a"}), (L{1}));
+  EXPECT_EQ(height_of(moved, one, "#a"), 58);
+  EXPECT_EQ(lines_of(moved, one), (L{19}));
   // What moves the box moves its lines' places: 25 is on the grid's middle line, and the first line is there with the box 6 lower.
   EXPECT_EQ(lines_of(fit + "margin-top:19px}", kThree), (L{19, 79, 139}));
   EXPECT_EQ(lines_of(fit + "margin-top:20px}", kThree), (L{49, 109, 169}));

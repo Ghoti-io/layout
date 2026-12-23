@@ -231,7 +231,6 @@ typedef struct GridLocal {
   GLAY_Unit * extents;                /* of each cell, the height of its rows */
   GLAY_LayoutResult ** held;          /* each cell's layout, a reference */
   GLAY_Unit * snapped;                /* of each row, what `box-snap` made it taller by; NULL: none */
-  bool reads_grid;                    /* the line grid decided some of it */
   GLAY_Unit block;                    /* the content box's block size */
   GLAY_Unit shown;                    /* the content box's inline size, less than `content` by the collapsed columns, as
                                          far as the captions let it be */
@@ -3453,13 +3452,11 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
     }
     b->ended = glay_break_token_ended(from);
   }
-  l->reads_grid = l->reads_grid || l->lines.reads;
   if (!l->record && (r = record_make(l, from, error)) != GLAY_OK) {
     return r;
   }
   b->on = true;
   l->lines.grid = space->line_grid; /* (of this fragment, which the grid "is restarted" in) */
-  l->lines.reads = l->reads_grid;
   if ((r = open_take(l, error)) != GLAY_OK) {
     return r;
   }

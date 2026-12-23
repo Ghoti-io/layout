@@ -24,6 +24,7 @@
 #include "test_helpers.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -263,6 +264,8 @@ TEST(Rhythm, ATableTakesTheSpaceInsideItsBorder) {
   EXPECT_EQ(of("#a{margin:5px 0;block-step:100px padding-box}", "#t", caption), (At{40, 40, 0, 0, 0, 0}));
   // On top of its `height`, which holds the padding it has without: 60, with rows of 40 between 10 and 10.
   EXPECT_EQ(of("#a{box-sizing:border-box;height:60px;padding:10px 0;block-step:100px padding-box}", "#t", body), (At{30, 40, 0, 0, 0, 0}));
+  EXPECT_EQ(of("#in{height:20px} #a{box-sizing:border-box;height:80px;padding:10px 0;block-step:150px padding-box}", "#t", body), (At{45, 60, 0, 0, 0, 0}))
+      << "of 80 the rows have 60, and the 70 more are round them";
   // No padding where borders collapse.
   EXPECT_EQ(of("#a{border-collapse:collapse;block-step:100px padding-box}", "#t", body), (At{0, 100, 0, 0, 0, 0}));
   // Down, from 140 to 100; but the rows keep the 40 they need, though that is no multiple of 30.
@@ -490,6 +493,25 @@ TEST(Rhythm, EachFragmentIsStepped) {
   like = "a 0:10+90 1:0+40 | b 1:40+20";
   EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}", k + five, like), like);
   EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:content-box;orphans:1;widows:1}", k + five, like), like);
+  // What goes on has no padding of the step yet: the last of it does.
+  {
+    fragments::Flow f(k + five, "#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}");
+    const fragments::Broken b = fragments::lay(f, fragments::high_of(100 * 64));
+    std::vector<double> ends;
+    std::function<void(const GLAY_Fragment *)> walk = [&](const GLAY_Fragment * at) {
+      GLAY_Unit padding[4];
+      if (glay_fragment_box(at) && !glay_box_anonymous(glay_fragment_box(at)) && glay_box_node(glay_fragment_box(at)) == f.p.el("#a") && glay_fragment_padding(at, padding)) {
+        ends.push_back(glay_unit_to_px(padding[GMARK_CSS_SIDE_TOP]) + glay_unit_to_px(padding[GMARK_CSS_SIDE_BOTTOM]));
+      }
+      for (size_t i = 0; i < glay_fragment_child_count(at); i++) {
+        walk(glay_fragment_child(at, i));
+      }
+    };
+    for (const GLAY_LayoutResult * piece : b.pieces) {
+      walk(glay_layout_result_fragment(piece));
+    }
+    EXPECT_EQ(ends, (std::vector<double>{0, 20}));
+  }
   // The start of what goes on is behind it, whatever the alignment, and so is the margin there.
   const std::string parts = "<div id=a><div style='height:80px'></div><div id=s style='height:20px'></div></div>";
   like = "a 0:20+80 1:0+40 | s 1:0+20";
