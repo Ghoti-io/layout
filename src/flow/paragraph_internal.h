@@ -711,6 +711,8 @@ typedef struct LineFloats {
   bool put_off;
   size_t asked;
   unsigned put_sides;
+  bool shut;                       /* so is every one here: one before the paragraph is */
+  size_t gone[2];                  /* how many of its own on each side have a place and go on in the next fragmentainer */
   /* The byte from which on no line may be in this fragment, since it clears one put off (SIZE_MAX: none), and what it clears. */
   size_t barred;
   unsigned owed;

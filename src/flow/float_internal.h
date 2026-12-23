@@ -145,6 +145,15 @@ typedef struct GLAY_InlineFloat {
   GLAY_ExclusionSide side;        ///< glay__float_side().
   unsigned clear;                 ///< glay__clear_sides().
   GLAY_ShapeContour * shape;      ///< Its float area (glay__block_float_shape()), a reference; NULL: its margin box.
+  /* In a fragmentainer. It is laid out in none first; one that may be divided and does not end in it there, or that a forced break is in, is
+     asked for once more where it came out, and the lines laid again round the answer. */
+  bool breaks, forces;            ///< It may be divided; and a forced break is in it.
+  bool asked;                     ///< `fragment` is of the fragmentainer, for a margin edge at `asked_at` in the context.
+  bool late;                      ///< Then: it is to begin in the next one, for the want of `lacks`.
+  bool goes_on;                   ///< What the fragmentainer has of it is not all.
+  GLAY_Unit asked_at, lacks;
+  GLAY_Unit edge;                 ///< Where the lines put its margin edge.
+  bool wanted;                    ///< An answer: it is to be asked for at `edge`.
 } GLAY_InlineFloat;
 
 /** One float in a paragraph's text as its intrinsic sizes count it (glay__inline_measure()). */
@@ -175,13 +184,13 @@ typedef struct GLAY_InlineFloats {
   GLAY_LogicalRect content;           ///< Its content box in the context: the edges of lines and floats, and the first line's top.
   GLAY_ExclusionSpace * before;       ///< The floats before the paragraph; borrowed. NULL: none.
   GLAY_WrapContext * wrap;            ///< What its lines keep out of besides (wrap.h); borrowed. NULL: nothing.
-  const GLAY_InlineFloat * floats;    ///< Its own, in glay__inline_next_float() order.
+  GLAY_InlineFloat * floats;          ///< Its own, in glay__inline_next_float() order.
   size_t count;
   const GLAY_Limits * limits;         ///< Their `max_floats`.
   size_t first;                       ///< How many of them fragments before this one hold; only their `box` is read.
   /** The box is in a fragmentainer, which begins and ends at these block offsets of the context. A float that does not end in it
-      goes to the next one, and those after it, unless it is at its very start. */
-  bool bounded;
+      goes to the next one, and those after it, unless it is at its very start: then, on `pages`, the rest of it is on the next. */
+  bool bounded, pages;
   GLAY_Unit begin, end;
   /* What the paragraph answers. */
   GLAY_ExclusionSpace * after;        ///< Every float now: a reference, the caller's; `before` itself where none was added.

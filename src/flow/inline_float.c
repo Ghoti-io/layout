@@ -144,7 +144,8 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->ended = SIZE_MAX;
   f->under = f->under_now = SIZE_MAX;
   f->hold = f->barred = SIZE_MAX;
-  f->first = f->placed = f->above = f->met = f->lead = io->first;
+  f->first = f->placed = f->above = f->met = f->lead = f->asked = io->first;
+  f->shut = f->put_off = glay__exclusions_barred(io->before);
   f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
   if ((r = find_clears(f, p, error)) != GLAY_OK || !io->count) {
     return r;
@@ -164,8 +165,10 @@ static void take_back(LineFloats * f, size_t from) {
     glay_exclusions_unref(f->space);
     f->space = at->before;
     at->before = NULL;
+    f->io->floats[f->placed - 1].wanted = false;
+    f->gone[f->io->floats[f->placed - 1].side == GLAY_EXCLUSION_INLINE_END] -= f->io->floats[f->placed - 1].goes_on;
   }
-  f->put_off = f->put_off && from > f->placed;
+  f->put_off = f->shut || (f->put_off && from > f->placed);
   f->lead = f->lead < f->placed ? f->lead : f->placed;
 }
 
@@ -585,14 +588,52 @@ GLAY_Result glay__inline_floats_letter(LineFloats * f, GLAY_Error * error) {
   return r;
 }
 
+/* The sides with a float that has a place and is not all here, or one before the paragraph that is not. */
+static unsigned going_on(const LineFloats * f) {
+  return glay__exclusions_go_on(f->io->before) | (f->gone[0] ? GLAY_EXCLUSION_SIDE_START : 0) | (f->gone[1] ? GLAY_EXCLUSION_SIDE_END : 0);
+}
+
+/* Whether the float whose margin box would be `box` is put off to the next fragmentainer; else what of that box is here. */
+static bool bounds(const LineFloats * f, GLAY_InlineFloat * fl, GLAY_LogicalRect * box) {
+  const GLAY_Unit edge = box->offset.block_offset, bottom = f->io->end, zero = glay_unit_zero();
+  const GLAY_Unit margins = glay_unit_add(edge, box->size.block_size, f->clamped);
+  const GLAY_Unit end = glay_unit_sub(margins, glay_unit_max_of(fl->margins.block_end, zero), f->clamped);
+  const GLAY_Unit reach = glay_unit_max_of(edge, glay_unit_max_of(end, margins));
+  const bool over = glay_unit_cmp(reach, bottom) > 0; /* (its end margin needs room too) */
+  fl->edge = edge;
+  if (glay_unit_cmp(edge, bottom) >= 0 && glay_unit_cmp(edge, f->io->begin) > 0 && going_on(f)) {
+    fl->lacks = zero;
+    return true; /* below one that goes on is not here, whatever a negative margin would pull up */
+  }
+  if (fl->asked && glay_unit_cmp(edge, fl->asked_at) == 0) {
+    return fl->late;
+  }
+  fl->goes_on = false;
+  if (fl->asked || (fl->breaks && (over || fl->forces))) {
+    fl->wanted = true;
+    box->size.block_size = glay_unit_sub(glay_unit_min_of(margins, glay_unit_max_of(bottom, edge)), edge, f->clamped);
+    return false;
+  }
+  if (over && glay_unit_cmp(edge, f->io->begin) > 0) {
+    fl->lacks = glay_unit_sub(reach, bottom, f->clamped);
+    return true;
+  }
+  fl->goes_on = glay_unit_cmp(end, bottom) > 0 && f->io->pages && !fl->breaks;
+  if (fl->goes_on) {
+    fl->margins.block_end = glay_unit_min_of(fl->margins.block_end, zero);
+    box->size.block_size = glay_unit_sub(glay_unit_add(end, fl->margins.block_end, f->clamped), edge, f->clamped);
+  }
+  return false;
+}
+
 /* Float `i`, met at `top`: `beside` what is on its line, or (NULL) with nothing before it; or `under` that line. */
 static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_FlowEvent * beside, bool under, bool * placed) {
   GLAY_ExclusionSpace * with = NULL;
   GLAY_ExclusionSpace * after = NULL;
-  const GLAY_InlineFloat * fl = &f->io->floats[i];
+  GLAY_InlineFloat * fl = &f->io->floats[i];
   GLAY_FloatPlace p;
   GLAY_Exclusion put;
-  GLAY_Unit above, high, end;
+  GLAY_Unit above, high;
   GLAY_Result r;
   if (f->put_off) {
     return GLAY_OK; /* "The outer top of a floating box may not be higher than the outer top of any ... earlier" one: rule 5 of §9.5.1 */
@@ -646,14 +687,15 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   if (i != f->placed) {
     return glay__inline_fail(f->error, GLAY_ERR_INTERNAL, "A paragraph's floats were met out of order", "layout-inline");
   }
-  end = glay_unit_add(put.rect.offset.block_offset, put.rect.size.block_size, f->clamped);
-  if (f->io->bounded && glay_unit_cmp(end, f->io->end) > 0 && glay_unit_cmp(put.rect.offset.block_offset, f->io->begin) > 0) {
+  fl->wanted = false;
+  if (f->io->bounded && bounds(f, fl, &put.rect)) {
     f->put_off = true;
     f->asked = i;
     f->put_sides = 0;
-    f->io->lacks = glay_unit_sub(end, f->io->end, f->clamped);
+    f->io->lacks = fl->lacks;
     return GLAY_OK;
   }
+  f->gone[fl->side == GLAY_EXCLUSION_INLINE_END] += fl->goes_on;
   if ((r = glay__float_add(f->io->limits, f->a, f->space, &put, &after, f->error)) != GLAY_OK) {
     return r;
   }
@@ -673,10 +715,18 @@ static unsigned side_of(const GLAY_InlineFloat * fl) {
   return fl->side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END;
 }
 
-/* The line that starts at byte `end` clears the floats at `sides` that the text met by byte `met`: where one is put off, it goes with
-   it, and all after it. */
+/* The line that starts at byte `end` clears the floats at `sides` that the text met by byte `met`: where one is put off, or goes on, it goes
+   with it, and all after it. */
 static void bar(LineFloats * f, size_t met, size_t end, unsigned sides) {
-  if (!f->put_off || f->barred != SIZE_MAX) {
+  if (f->barred != SIZE_MAX) {
+    return;
+  }
+  if (sides & going_on(f)) {
+    f->barred = end;
+    f->owed = sides;
+    return;
+  }
+  if (!f->put_off) {
     return;
   }
   for (; f->asked < f->io->count && f->anchors[f->asked].offset <= met; f->asked++) {
@@ -825,7 +875,7 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
 
 GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error) {
   take_back(f, f->first);
-  f->put_off = false;
+  f->put_off = f->shut;
   f->barred = SIZE_MAX;
   f->owed = 0;
   f->io->snap.asked = f->io->snap.settled = false; /* (the lines are laid from the first) */

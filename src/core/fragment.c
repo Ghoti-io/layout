@@ -79,7 +79,7 @@ struct GLAY_BreakToken {
   size_t data_size;
   size_t child_count;
   GLAY_BreakToken * next_free;
-  bool before, finished, ended;
+  bool before, rest, finished, ended;
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;
   const GLAY_Box * page;
@@ -104,6 +104,10 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   }
   if (init->before && glay_unit_cmp(init->consumed_block_size, glay_unit_zero()) != 0) {
     fail(error, GLAY_ERR_INVALID, "A box that broke before it started has consumed nothing", "before");
+    return GLAY_ERR_INVALID;
+  }
+  if (init->rest && !init->before) {
+    fail(error, GLAY_ERR_INVALID, "Only floats that have not started wait together", "rest");
     return GLAY_ERR_INVALID;
   }
   if (init->before && init->ended) {
@@ -142,6 +146,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   t->serial = glay__box_serial(init->box);
   t->consumed = init->consumed_block_size;
   t->before = init->before;
+  t->rest = init->rest;
   t->finished = init->finished;
   t->ended = init->ended;
   t->cause = init->cause;
@@ -232,6 +237,10 @@ bool glay_break_token_before(const GLAY_BreakToken * token) {
   return token->before;
 }
 
+bool glay_break_token_rest(const GLAY_BreakToken * token) {
+  return token->rest;
+}
+
 bool glay_break_token_finished(const GLAY_BreakToken * token) {
   return token->finished;
 }
@@ -258,7 +267,7 @@ const void * glay_break_token_record(const GLAY_BreakToken * token) {
 
 /* Two tokens, all but their children. */
 static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
-  return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before &&
+  return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before && a->rest == b->rest &&
       a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
       a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record &&
       a->child_count == b->child_count && a->data_size == b->data_size &&

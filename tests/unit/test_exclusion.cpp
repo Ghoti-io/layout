@@ -436,6 +436,37 @@ TEST(Exclusion, AnInitialLetterIsNoFloat) {
   EXPECT_NE(glay__exclusions_hash(with.s), glay__exclusions_hash(same.s));
 }
 
+// The marks of floats that go on in the next fragmentainer: they add up, are kept by the floats after them, are no room taken, and
+// spaces that differ by them alone are not the same.
+TEST(Exclusion, FloatsThatGoOnAreMarked) {
+  const Space s = Space().plus(Ex(0, 0, 10, 10, kStart));
+  GLAY_ExclusionSpace * one = nullptr, * two = nullptr, * none = nullptr, * after = nullptr;
+  ASSERT_EQ(glay__exclusions_mark(nullptr, s.s, GLAY_EXCLUSION_SIDE_START, false, &one, nullptr), GLAY_OK);
+  ASSERT_EQ(glay__exclusions_mark(nullptr, one, GLAY_EXCLUSION_SIDE_END, true, &two, nullptr), GLAY_OK);
+  ASSERT_EQ(glay__exclusions_mark(nullptr, nullptr, GLAY_EXCLUSION_SIDE_END, true, &none, nullptr), GLAY_OK);
+  const GLAY_Exclusion next = Ex(0, 20, 10, 10, kStart);
+  ASSERT_EQ(glay__exclusions_add(nullptr, one, &next, &after, nullptr), GLAY_OK);
+  EXPECT_EQ(glay__exclusions_go_on(nullptr), 0u);
+  EXPECT_FALSE(glay__exclusions_barred(nullptr));
+  EXPECT_EQ(glay__exclusions_go_on(s.s), 0u);
+  EXPECT_EQ(glay__exclusions_go_on(one), unsigned(GLAY_EXCLUSION_SIDE_START));
+  EXPECT_FALSE(glay__exclusions_barred(one));
+  EXPECT_EQ(glay__exclusions_go_on(two), unsigned(GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END));
+  EXPECT_TRUE(glay__exclusions_barred(two));
+  EXPECT_EQ(glay__exclusions_go_on(none), unsigned(GLAY_EXCLUSION_SIDE_END));
+  EXPECT_TRUE(glay__exclusions_barred(none));
+  EXPECT_EQ(glay__exclusions_go_on(after), unsigned(GLAY_EXCLUSION_SIDE_START));
+  EXPECT_EQ(glay_exclusions_count(one), glay_exclusions_count(s.s));
+  EXPECT_EQ(Raw(glay__exclusions_end(two, 3)), 10);
+  EXPECT_FALSE(glay_exclusions_equal(s.s, one));
+  EXPECT_FALSE(glay_exclusions_equal(one, two));
+  EXPECT_NE(glay__exclusions_hash(s.s), glay__exclusions_hash(one));
+  EXPECT_NE(glay__exclusions_hash(one), glay__exclusions_hash(two));
+  for (GLAY_ExclusionSpace * x : {one, two, none, after}) {
+    glay_exclusions_unref(x);
+  }
+}
+
 TEST(Exclusion, AnEmptySpaceAnswers) {
   Rooms none;
   GLAY_ExclusionRoom r;

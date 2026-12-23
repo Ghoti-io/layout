@@ -7027,7 +7027,7 @@ afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
 block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
-until it is built (§9): floats and positioned boxes, flex and grid
+until it is built (§9): positioned boxes, flex and grid
 containers, and of tables what is named below. It is refused too where it fits, but
 what overflows it does not or a break is forced in it: divided, it would be another box.
 So is a box that ends in a fragmentainer and clips what it has after its end.
@@ -7209,12 +7209,42 @@ from their first.
 the box. The first fragment finds it on the whole text and the token keeps it. A line's
 factor by `per-line` is its own. Lines are fitted before a break is chosen, because it changes their heights.
 
-*Refused by name:* floats and positioned boxes. One in a child that no break divides
+*Refused by name:* positioned boxes. One in a child that no break divides
 (a scroll container, an atomic inline, columns in columns) goes up to its containing
 block, and is laid out there if that is whole and has it in this fragmentainer; the
 other fragments of that child's lines do not see it.
 Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
 say (§18): until then every page break ends a page and no spread.
+
+**Floats** (`block_float.c`, `inline_float.c`). A float is a flow of its own beside its
+parent's: it breaks where the fragmentainer ends, and its token is one of the parent's,
+before the one the parent's own flow goes on from. What is left of it is placed first in the
+next fragment, by the rules for any float ("fragments are processed following the same rules
+that apply to continuous media", CSS Fragmentation 3, 5.1), with no margin above it.
+
+*One that begins later.* A break before a float is better than one in it that is not perfect,
+unless it is at the start of the fragmentainer. From then on no float may begin there, since
+none is above one before it (CSS 2, 9.5.1, rule 5, also across fragments: 5.1), and
+the flow itself uses the room. The exclusion space carries that, and the sides on which a float
+goes on. What clears such a side begins in the next fragmentainer too, a line after a `br` that
+clears among it. All floats of one parent that wait are one token, with the first of
+them and how many are at each side, so that N of them over M fragmentainers cost N + M.
+
+*In lines.* Where the text puts a float is known only when its lines are laid. It is laid out
+as if nothing broke it first. If it has no room where the lines put it, or a forced break is in
+it, it is asked again in the fragmentainer from there, and the lines are laid again round the
+answer; a float is asked again only where its place has changed, and at most `max_restarts` times.
+A float left over when the lines have ended goes on beside what follows the paragraph.
+
+*Margins and shapes.* A float's end margin needs room as the float does, as Chromium has it: 5.2
+truncates the margins of blocks at a break and does not say whether floats are meant
+(csswg-drafts 9191). Where it has none even at the start of a fragmentainer it stays all the same, and a flow root that
+holds the float reaches over the end with it (both browsers). A start margin that takes a whole fragmentainer leaves a fragment of no
+height there and is not repeated. `shape-outside` is of each fragment's own box, its margins cut
+at the break.
+
+*Beside floats.* A box that is placed beside floats and breaks reaches the end of the
+fragmentainer wherever it starts, so the next start to try is where the room at its top changes.
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the

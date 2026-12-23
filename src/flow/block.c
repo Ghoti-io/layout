@@ -2862,6 +2862,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         return r;
       }
     }
+    else if (l->ifc && l->child && glay__block_break_float_kept(l)) {
+      return glay__block_float_ask(data, step, l, l->child, error);
+    }
     else if (l->ifc) {
       if (l->columns_found) {
         glay__block_atom_column_next(data, l, false);
@@ -2872,6 +2875,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       if (l->floats.at < l->floats.count) {
         return glay__block_float_ask(data, step, l, l->floats.text[l->floats.at].box, error);
       }
+      if (glay__block_text_float_wanted(l)) {
+        return glay__block_float_ask(data, step, l, l->floats.text[l->floats.asking - 1].box, error);
+      }
       if (l->reads_columns && !l->columns_found) {
         if ((r = glay__block_columns_find(data, step, l, l->content_inline, 0, error)) != GLAY_OK) {
           return r;
@@ -2880,6 +2886,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       }
       if ((r = glay__block_lay_inline(data, step, l, error)) != GLAY_OK) {
         return r;
+      }
+      if (l->floats.text_again) {
+        goto stopped;
       }
     }
     else if (l->child && glay__box_floats(l->child)) {
@@ -2907,7 +2916,7 @@ stopped:
     if (l->floats.stopped || l->brk.push) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !l->brk.push && !again && !l->brk.again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !l->floats.text_again && !l->brk.push && !again && !l->brk.again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
@@ -2916,7 +2925,7 @@ stopped:
       l->group_again = true;
     }
     const bool parted = l->brk.again && !l->floats.stopped && !l->brk.push;
-    if (r == GLAY_OK && (again || parted || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->counting || l->narrowing)) {
+    if (r == GLAY_OK && (again || parted || l->floats.text_again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space; or the last line before a break, which is trimmed once the break is known. */
@@ -2925,6 +2934,13 @@ stopped:
       if (parted) {
         cut = l->brk.parted;
         l->brk.parted.point = NULL; /* (it is the next pass's) */
+      }
+      BlockFloats kept;
+      memset(&kept, 0, sizeof kept);
+      if (l->floats.text_again) {
+        kept = l->floats;
+        l->floats.text = NULL;
+        l->floats.held = NULL;
       }
       bool inline_bar = l->inline_bar, block_bar = l->block_bar;
       const bool bars_known = l->bars_known;
@@ -2953,10 +2969,15 @@ stopped:
         glay__block_excl_free(a, &lost);
         *local = NULL;
         glay_break_point_unref(cut.point);
+        glay__block_text_floats_drop(a, kept.text, kept.held, kept.count);
         return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory laying a block box out again", NULL);
       }
       l->allocator = a;
       l->brk.parted = cut;
+      l->floats.text = kept.text;
+      l->floats.held = kept.held;
+      l->floats.count = kept.count;
+      l->floats.rounds = kept.text ? kept.rounds + 1 : 0;
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
       l->bars_known = bars_known;

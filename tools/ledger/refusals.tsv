@@ -1,7 +1,6 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 a box whose place in a wrapping context does not settle	7.Z9
-a float in a fragmentainer	7.B4b
 a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9

@@ -98,6 +98,7 @@ typedef struct BlockBeside {
   bool pushed;          /* it does not go where its margins put it */
   bool narrow;          /* a float reaches into the content box beside it */
   bool closed;          /* no box fits there, not one of no width either */
+  bool fills;           /* it broke, and is as high as the fragmentainer lets it be */
   GLAY_Unit y, high;    /* the start tried, in the context, and the block size it is known to have there */
   GLAY_Unit from, to;   /* the room between the floats and the content box's edges */
   GLAY_Unit lo, hi;     /* that without the content box's edges */
@@ -145,6 +146,9 @@ typedef struct BlockFloats {
   GLAY_LayoutResult ** held;
   size_t count, at;
   size_t first;                /* how many are in fragments before this one */
+  size_t asking;               /* the one, counted from 1, that is asked for again where the lines put it (GLAY_InlineFloat::wanted) */
+  bool text_again;             /* the box is laid out again for that, and `text` and `held` are kept */
+  size_t rounds;
 } BlockFloats;
 
 /** What the box's lines, and those of the boxes in its block formatting context, are held in besides the floats (shape_inside.c). */
@@ -241,7 +245,6 @@ typedef struct BlockBreak {
   BlockBreakData was;           /* the token's */
   GLAY_LinesData lines_were;    /* and its lines, where it is a box that holds some */
   GLAY_LineBreaks lines;        /* what they did in this fragment */
-  GLAY_Unit tallest_float;      /* of the monolithic floats in them */
   GLAY_Unit whole[3];           /* the height, min-height and max-height whole, of which the box's own then hold the rest */
   GLAY_Unit origin;             /* where in the fragmentainer the block offset 0 of its formatting context lies */
   GLAY_Unit end;                /* where in that context the fragmentainer ends */
@@ -264,6 +267,10 @@ typedef struct BlockBreak {
   GLAY_BreakToken * next;
   GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
   size_t beside_count, beside_cap;
+  const GLAY_Box * waits;       /* the first of the floats put off since the last of those tokens, one token for all of them; NULL: none */
+  uint32_t waiting[2];          /* how many they are, at the start and at the end side */
+  const GLAY_Box * walked;      /* of a token for more than one that the box goes on from: the one that `left` counts from */
+  uint32_t left[2];             /* how many of them have no place yet */
   GLAY_BreakToken * token;      /* the box's */
   /* Which break is best (CSS Fragmentation 3, 4.4). `index`: the current child's, counted from the fragment's first. */
   size_t index;
@@ -301,6 +308,15 @@ typedef struct BlockBreak {
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
   GLAY_Unit truncated;          /* what the margins before the break it took came to */
+  /* The float being laid out: where its margin edge was taken to be, in the context, whether it was asked for again because it
+     came out elsewhere, and the better break it is to end at. */
+  GLAY_Unit float_edge;
+  bool float_moved;
+  GLAY_BreakPoint * float_stop;
+  bool floats_open;             /* the box holds its floats, and one of them goes on */
+  unsigned marks;               /* what of the floats in its lines is told those after it: the sides on which one goes on, */
+  bool bars;                    /* and that one was put off */
+  GLAY_Unit floats_over;        /* how far down the box the whole floats reach that end past the fragmentainer's end */
 } BlockBreak;
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
@@ -884,6 +900,8 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l);
 void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
 /** What it takes that the floats before `floats->placed` are in it, and the others not. */
 GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
+/** Whether `box`, a float in the lines, may be divided, and whether a forced break is in it. */
+void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl);
 /** Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
     collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
@@ -1178,7 +1196,36 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
 bool glay__block_break_content_parted(const BlockLocal * l);
 /** What the box says of its breaks, and what of the fragmentainer was read for it; its start margins are in `out`. */
 GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps, GLAY_Error * error);
-/** An out-of-flow box or a float in a fragmentainer, which is not laid out across the breaks yet. */
+/** Whether l->child, a float, is laid out for the fragmentainer: the floats of lines are not here yet, and what follows a clamp point is not seen. */
+bool glay__block_break_float_on(const BlockLocal * l);
+/** Ask for it, `edge` being where its margin edge is in the context and `margin` its block-start margin. */
+void glay__block_break_float_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit edge, GLAY_Unit margin);
+/** How much of l->child, a float that is not divided, was on the pages before. */
+GLAY_Unit glay__block_break_float_shown(const BlockLocal * l);
+/** Whether l->child is a float that this box, or the lines in it, go on with from a fragment before. */
+bool glay__block_break_float_kept(const BlockLocal * l);
+/** What becomes of a float that answered. */
+typedef enum BlockFloatFate {
+  BLOCK_FLOAT_HERE,    /* it is placed, */
+  BLOCK_FLOAT_GOES_ON, /* and goes on in the next fragmentainer */
+  BLOCK_FLOAT_LATER,   /* it is put off to the next, and l->child is what comes next */
+  BLOCK_FLOAT_AGAIN    /* it is asked for again */
+} BlockFloatFate;
+/** The float l->child, `res`, whose margin edge would be at `edge`: its fate, and nothing more. Its block-end margin is cut at a break.
+    `*lacks`: with ::BLOCK_FLOAT_LATER, the least room more that would let more of it in. */
+BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, GLAY_Edges * margins, GLAY_Unit * lacks);
+/** What follows from that for the box, but for one that is asked for again; ::BLOCK_FLOAT_LATER moves l->child on. */
+GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, GLAY_ExclusionSide side,
+    const GLAY_Edges * margins, BlockFloatFate fate, GLAY_Error * error);
+/** The next float of the box's lines that is asked for again, `floats.asking`; false: none is. */
+bool glay__block_text_float_wanted(BlockLocal * l);
+/** Free what BlockFloats::text and `held` hold. */
+void glay__block_text_floats_drop(const GLAY_Allocator * a, GLAY_InlineFloat * text, GLAY_LayoutResult ** held, size_t count);
+/** Mark the exclusion space with what the lines left (glay__block_break_floats_placed()). */
+GLAY_Result glay__block_break_floats_mark(BlockLocal * l, GLAY_Error * error);
+/** The float is placed, or put off: l->child is what comes next. */
+GLAY_Result glay__block_break_float_next(BlockLocal * l, GLAY_Error * error);
+/** An out-of-flow box in a fragmentainer, which is not laid out across the breaks yet. */
 GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
 /** The box contains the out-of-flow `box`, and is about to lay it out: refused where it is divided itself, or `box` would be. */
 GLAY_Result glay__block_break_contains(const GLAY_ConstraintSpace * space, BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);

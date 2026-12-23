@@ -186,6 +186,21 @@ TEST(BreakToken, SaysHowItsBoxBroke) {
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "before");
   init.consumed_block_size = glay_unit_zero();
+  // Floats that wait together are not one that waits.
+  GLAY_BreakToken * one = nullptr;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &one, nullptr), GLAY_OK);
+  init.rest = true;
+  ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
+  EXPECT_TRUE(glay_break_token_rest(t));
+  EXPECT_FALSE(glay_break_token_rest(one));
+  EXPECT_FALSE(glay_break_token_equal(t, one));
+  glay_break_token_unref(one);
+  glay_break_token_unref(t);
+  init.before = false;
+  EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "rest");
+  init.before = true;
+  init.rest = false;
   init.ended = true;
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "ended");

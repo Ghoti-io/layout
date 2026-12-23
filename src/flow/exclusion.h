@@ -127,6 +127,19 @@ GLAY_Unit glay__exclusions_end(const GLAY_ExclusionSpace * space, unsigned sides
 /** The same of the initial letters on `sides` (GLAY_Exclusion::letter), which are no floats. */
 GLAY_Unit glay__exclusions_letters_end(const GLAY_ExclusionSpace * space, unsigned sides);
 
+/**
+ * `space` (NULL: the empty one) with the marks of a fragmentainer whose floats do not all end in it, as `*out`, a new reference: floats on
+ * `sides` (GLAY_EXCLUSION_SIDE_*) go on in a later one, so that nothing here is past them, and with `barred` no float may be placed any
+ * more, since one before it has been put off ("the order of floats is preserved across all fragments": CSS Fragmentation 3, 5.1). Marks
+ * are kept by glay__exclusions_add(), and spaces of other marks are not equal.
+ */
+GLAY_Result glay__exclusions_mark(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space, unsigned sides, bool barred,
+    GLAY_ExclusionSpace ** out, GLAY_Error * error);
+/** The sides so marked. */
+unsigned glay__exclusions_go_on(const GLAY_ExclusionSpace * space);
+/** Whether it is marked as barred. */
+bool glay__exclusions_barred(const GLAY_ExclusionSpace * space);
+
 /** The lowest outer top of any float, which no later float may be above (CSS 2 §9.5.1, rule 5); glay_unit_min() for none. */
 GLAY_Unit glay__exclusions_last_top(const GLAY_ExclusionSpace * space);
 

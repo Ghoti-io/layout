@@ -1479,7 +1479,10 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->ifc = true;
     l->child = NULL;
     GLAY_Result r = glay__block_atoms_find(data, step, l, error);
-    return r != GLAY_OK ? r : glay__block_text_floats_find(data, l, error);
+    if (r == GLAY_OK && (r = glay__block_text_floats_find(data, l, error)) == GLAY_OK && l->brk.from && glay_break_token_child_count(l->brk.from)) {
+      l->child = glay_break_token_box(glay_break_token_child(l->brk.from, 0)); /* the floats that go on come before the lines */
+    }
+    return r;
   }
   if (data->wrapper) {
     glay__table_wrap_next(step, l, true);
@@ -1722,6 +1725,22 @@ static GLAY_Result oof_from_atoms(const GLAY_BlockModeData * data, BlockLocal * 
   return GLAY_OK;
 }
 
+/* Whether the lines put a float where it has to be asked for again (GLAY_InlineFloat::wanted): then the box is laid out again round the answer. */
+static GLAY_Result lines_want(GLAY_ModeStep * step, BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error) {
+  BlockFloats * f = &l->floats;
+  for (size_t i = floats->first; floats->bounded && i < floats->count && !f->text_again; i++) {
+    f->text_again = f->text[i].wanted;
+  }
+  if (!f->text_again) {
+    return GLAY_OK;
+  }
+  glay_exclusions_unref(floats->after);
+  if (f->rounds >= glay_step_limits(step)->max_restarts) {
+    return glay__block_fail(error, GLAY_ERR_LIMIT, "A paragraph's floats were asked for in other places more often than the restart limit", "max_restarts");
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
@@ -1758,6 +1777,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (r != GLAY_OK) {
     return r;
   }
+  if ((r = lines_want(step, l, &floats, error)) != GLAY_OK || l->floats.text_again) {
+    return r;
+  }
   glay__line_grid_lined(l, &floats);
   if (l->brk.lines.push) {
     l->brk.push = l->brk.exact = true;
@@ -1765,15 +1787,15 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   l->brk.stopped = l->brk.stopped || l->brk.lines.broke;
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
-    return r;
+    goto fail;
   }
   for (size_t i = oofs; l->brk.on && i < l->oof.count; i++) {
     if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
-      return r;
+      goto fail;
     }
   }
   if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
-    return r;
+    goto fail;
   }
   bool in_order = true; /* as they mostly are, which one pass over neighbors tells */
   for (size_t i = oofs + 1; i < l->oof.count && in_order; i++) {
@@ -1783,6 +1805,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
   }
   glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size);
+  if ((r = glay__block_break_floats_mark(l, error)) != GLAY_OK) {
+    return r;
+  }
   if (l->floats.stopped) {
     return GLAY_OK;
   }
@@ -1823,6 +1848,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   l->child = NULL;
   return GLAY_OK;
+fail:
+  glay_exclusions_unref(floats.after);
+  return r;
 }
 
 GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, bool through, GLAY_Error * error) {

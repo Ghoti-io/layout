@@ -106,7 +106,10 @@ struct GLAY_ExclusionSpace {
   Step * steps;
   List * list;
   unsigned level;      /* the list's root's */
+  uint8_t marks;       /* glay__exclusions_mark(): the sides, and BARRED */
 };
+
+#define BARRED 4u
 
 /* A change being made: once an allocation has failed the trees may lack parts, and are only fit to be dropped. */
 typedef struct Build {
@@ -708,6 +711,7 @@ static GLAY_ExclusionSpace * space_new(Build * b, const GLAY_ExclusionSpace * fr
     s->letter[0] = from->letter[0];
     s->letter[1] = from->letter[1];
     s->level = from->level;
+    s->marks = from->marks;
     s->steps = step_ref(from->steps);
     s->list = from->list;
     if (s->list) {
@@ -782,6 +786,24 @@ GLAY_Result glay__exclusions_add(const GLAY_Allocator * allocator, const GLAY_Ex
   return space_done(&b, s, out, error);
 }
 
+GLAY_Result glay__exclusions_mark(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space, unsigned sides, bool barred,
+    GLAY_ExclusionSpace ** out, GLAY_Error * error) {
+  Build b = {space ? space->allocator : allocator ? allocator : glay_allocator_default(), false};
+  GLAY_ExclusionSpace * s = space_new(&b, space);
+  if (s) {
+    s->marks |= (uint8_t)(sides | (barred ? BARRED : 0));
+  }
+  return space_done(&b, s, out, error);
+}
+
+unsigned glay__exclusions_go_on(const GLAY_ExclusionSpace * space) {
+  return space ? space->marks & ~BARRED : 0;
+}
+
+bool glay__exclusions_barred(const GLAY_ExclusionSpace * space) {
+  return space && (space->marks & BARRED);
+}
+
 GLAY_ExclusionSpace * glay_exclusions_ref(GLAY_ExclusionSpace * space) {
   if (space) {
     gcu_atomic_size_fetch_add(&space->refs, 1);
@@ -814,7 +836,7 @@ const GLAY_Exclusion * glay_exclusions_at(const GLAY_ExclusionSpace * space, siz
 }
 
 uint64_t glay__exclusions_hash(const GLAY_ExclusionSpace * space) {
-  return space ? space->hash : 0;
+  return space ? space->hash + space->marks : 0;
 }
 
 bool glay__exclusions_same(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSpace * b, size_t * visits) {
@@ -822,7 +844,7 @@ bool glay__exclusions_same(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSp
   if (a == b) {
     return true;
   }
-  if (n != glay_exclusions_count(b) || glay__exclusions_hash(a) != glay__exclusions_hash(b)) {
+  if (n != glay_exclusions_count(b) || (a ? a->marks : 0) != (b ? b->marks : 0) || glay__exclusions_hash(a) != glay__exclusions_hash(b)) {
     return false;
   }
   return n == 0 || list_equal(a->list, b->list, a->level, n, visits);

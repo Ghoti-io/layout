@@ -507,7 +507,6 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;line-clamp:2", "X", "a line clamp of a multi-column container (7.M4)"},
       {"columns:2;height:20px", "<div class=m style='columns:2;height:50px;width:auto'><div style='height:90px'></div></div>",
           "fragmentation of a multi-column container (7.M3)"},
-      {"columns:2;height:20px", "<div style='float:left;height:90px;width:5px'></div><div style='height:90px'></div>", "a float in a fragmentainer (7.B4b)"},
       // A box that is not divided fits, and what is in it would have been.
       {"columns:2;height:100px", "<div style='display:grid;height:20px'><div style='height:150px'></div></div>", "fragmentation of a grid container (7.B6)"},
       {"columns:2;height:100px", "<div style='display:grid'><p style='margin:0'>X<p style='margin:0;break-before:column'>X</div>", "fragmentation of a grid container (7.B6)"},

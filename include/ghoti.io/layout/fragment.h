@@ -87,6 +87,9 @@ typedef struct GLAY_BreakTokenInit {
   GLAY_BreakToken * const * children;
   size_t child_count;
   bool before;        ///< The box broke before it started: it has no fragment yet, and resuming it lays it out from its start.
+  /** With `before`, of a float: so did every float after it that its parent met, up to the box of the parent's next child token or, with
+      none, to the last (CSS 2, 9.5.1, rule 5: none is above one before it). One token stands for them all, however many wait. */
+  bool rest;
   bool finished;      ///< Its own content is all laid out, and only what is in `children`, or the rest of its own block size, is left.
   /** Its own block size is all laid out, and what is left overflows it: a flow parallel to what follows the box (CSS
       Fragmentation 4, "Parallel Fragmentation Flows"), so its parent goes on past it in the same fragmentainer. */
@@ -105,7 +108,7 @@ typedef struct GLAY_BreakTokenInit {
  * @brief Make a break token. Its reference count is 1.
  *
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (no `init`, box or `out`, NULL data or children with a size, a NULL child, a
- *   negative consumed size, one that is not zero with `before`, `ended` with `before`, a cause outside the enumeration, a record without its
+ *   negative consumed size, one that is not zero with `before`, `ended` with `before`, `rest` without it, a cause outside the enumeration, a record without its
  *   two functions), or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY_BreakTokenInit * init,
@@ -122,6 +125,8 @@ GLAY_API size_t glay_break_token_child_count(const GLAY_BreakToken * token);
 GLAY_API const GLAY_BreakToken * glay_break_token_child(const GLAY_BreakToken * token, size_t index);
 /** @brief Whether the box broke before it started (::GLAY_BreakTokenInit::before). */
 GLAY_API bool glay_break_token_before(const GLAY_BreakToken * token);
+/** @brief Whether the floats after it wait with it (::GLAY_BreakTokenInit::rest). */
+GLAY_API bool glay_break_token_rest(const GLAY_BreakToken * token);
 /** @brief Whether the box's own content is all laid out (::GLAY_BreakTokenInit::finished). */
 GLAY_API bool glay_break_token_finished(const GLAY_BreakToken * token);
 /** @brief Whether the box's own block size is all laid out, and only overflow is left (::GLAY_BreakTokenInit::ended). */

@@ -809,9 +809,10 @@ TEST(FragmentLines, FloatsThatDoNotFitWaitForTheNextFragmentainer) {
   } rows[] = {
       {"", lines("abc") + fl("f", 40) + "d<br>e<br>f", "", "a,b,c,d,e | f", "f 0:60+40"},
       {"", lines("abc") + fl("f", 60) + "d<br>e<br>f", "", "a,b,c,d,e | f", "f 1:0+60"},
-      {"", lines("abc") + fl("f", 60) + "d", "", "a,b,c,d", nullptr},
+      {"", lines("abc") + fl("f", 60) + "d", "", "a,b,c,d", "f 1:0+60"},
       {"", lines("abc") + fl("f", 60) + "d<br>e<br>f<br>g<br>h", "", "a,b,c,d,e | f,g,h", "f 1:0+60"},
       {"", lines("abc") + fl("f", 60, "float:left;margin-top:10px") + "d<br>e<br>f<br>g<br>h<br>i", "", "a,b,c,d,e | f,g,h,i", "f 1:10+60"},
+      // (Its end margin needs room too.)
       {"", lines("abc") + fl("f", 40, "float:left;margin-bottom:10px") + "d<br>e<br>f<br>g", "", "a,b,c,d,e | f,g", "f 1:0+40"},
       {lead(80), fl("f", 60) + "a<br>b<br>c<br>d", "", "a | b,c,d", "s 0:0+80 | f 1:0+60"},
       // What clears it goes with it, and what clears the other side does not.
@@ -828,7 +829,7 @@ TEST(FragmentLines, FloatsThatDoNotFitWaitForTheNextFragmentainer) {
       {lead(80), fl("f", 50, "float:left", 100) + "a<br>b", "", "a | b", "s 0:0+80 | f 1:0+50"},
       {lead(20), fl("f", 40, "float:left", 100) + "a<br>b<br>c", "orphans:3", " | a,b,c", "s 0:0+20 | f 0:20+40"},
       {"", lines("abcd") + fl("f", 60, "float:left", 100) + fl("g", 60, "float:left", 100) + fl("h", 60, "float:left", 100) + "e<br>f<br>g", "",
-          "a,b,c,d,e | f,g", nullptr},
+          "a,b,c,d,e | f,g", "f 1:0+60 | g 2:0+60 | h 3:0+60"},
       {"", lines("abc") + fl("f", 60, "float:left", 100) + fl("g", 60, "float:left", 100) + "d<br style=\"clear:left\">e<br>f<br>g<br>h", "",
           "a,b,c,d |  | e,f | g,h", "f 1:0+60 | g 2:0+60"},
       // With no float before it the line has no gap above it, and the box moves whole.
@@ -843,55 +844,57 @@ TEST(FragmentLines, FloatsThatDoNotFitWaitForTheNextFragmentainer) {
     Flow f(row.before + "<div id=a style=\"orphans:1;widows:1;" + row.style + "\">" + row.body + "</div>", "#t{width:200px}");
     const Broken b = lay(f, Rooms());
     ASSERT_EQ(b.result, GLAY_OK) << b.field << row.body;
-    if (!row.want) {
-      ASSERT_EQ(b.refused.size(), 1u) << row.body; // one is left where the lines end
-      EXPECT_EQ(b.refused[0], "a float in a fragmentainer 7.B4b");
-      continue;
-    }
     EXPECT_TRUE(b.refused.empty()) << row.body;
     EXPECT_EQ(text_of(b), row.text) << row.body;
     EXPECT_EQ(shown(f, b, row.want), row.want) << row.body;
   }
 }
 
-// A float that the fragmentainer divides, and one with a forced break in it, are refused; one that has room is not.
-TEST(FragmentLines, AFloatThatBreaksIsRefused) {
+// A float in the text that the fragmentainer divides, or that a forced break is in, goes on beside the lines after it.
+TEST(FragmentLines, AFloatThatBreaks) {
   const struct {
-    const char * body;
-    bool refused;
+    const char * body, * text, * want;
   } rows[] = {
-      {"<b id=f style=\"float:left;width:10px;height:60px\"></b>", true},
-      {"<b id=f style=\"float:left;width:10px;height:40px\"></b>", false},
-      {"<b id=f style=\"float:left;break-before:column;width:10px;height:40px\"></b>", true},
-      {"<b id=f style=\"float:left\"><i style=\"display:block;height:10px\"></i><i style=\"display:block;break-before:column;height:10px\"></i></b>", true},
+      {"<b id=f style=\"float:left;width:10px;height:60px\"></b>", "a,b,c,d,e | f", "f 0:60+40 1:0+20"},
+      {"<b id=f style=\"float:left;width:10px;height:40px\"></b>", "a,b,c,d,e | f", "f 0:60+40"},
+      {"<b id=f style=\"float:left;break-before:column;width:10px;height:40px\"></b>", "a,b,c,d,e | f", "f 0:60+40"},
+      {"<b id=f style=\"float:left\"><i style=\"display:block;height:10px\"></i><i style=\"display:block;break-before:column;height:10px\"></i></b>",
+          "a,b,c,d,e | f", "f 0:60+40 1:0+10"},
       {"<b id=f style=\"float:left;overflow:hidden;contain:size;width:10px;height:20px\"><i style=\"display:block\"></i><i "
-       "style=\"display:block;break-before:column\"></i></b>", false},
+       "style=\"display:block;break-before:column\"></i></b>", "a,b,c,d,e | f", "f 0:60+20"},
   };
   for (const auto & row : rows) {
     Flow f(std::string("<div id=a style=\"orphans:1;widows:1\">a<br>b<br>c<br>") + row.body + "d<br>e<br>f</div>", "#t{width:200px}");
     const Broken b = lay(f, Rooms());
-    EXPECT_EQ(b.result, GLAY_OK);
-    EXPECT_EQ(!b.refused.empty(), row.refused) << row.body;
+    ASSERT_EQ(b.result, GLAY_OK) << b.message;
+    EXPECT_TRUE(b.refused.empty()) << row.body;
+    EXPECT_EQ(text_of(b), row.text) << row.body;
+    EXPECT_EQ(shown(f, b, row.want), row.want) << row.body;
   }
 }
 
 // Lines beside floats are others in each fragment. What holds for all of them: with room for all it is as in none; the text is
-// there once and in order; and each float is in one fragment, no earlier than the one before it, and inside it or at its start.
+// there once and in order; and each float begins no earlier than the one before it: a whole one is in one fragment, inside it or at its
+// start, and one that may be divided is all there, in fragments that follow one another.
 TEST(FragmentLines, RandomTextWithFloats) {
-  size_t refused = 0, apart = 0, checked = 0;
+  size_t apart = 0, checked = 0, divided = 0;
   Rooms none;
   none.kind = GLAY_FRAGMENTATION_NONE;
   for (unsigned seed = 0; seed < 300; seed++) {
     std::mt19937 rng(seed);
     Paragraph p = random_text(rng, true);
     size_t n = 0;
+    std::vector<int> highs; // of those that may be divided; -1: whole
     for (size_t at = 0; (at = p.body.find(' ', at)) != std::string::npos; at++) {
       if (p.body.rfind('<', at) != std::string::npos && p.body.find('>', p.body.rfind('<', at)) > at) {
         continue; // in a tag
       }
       if (rng() % 6 == 0) {
-        const std::string b = "<b id=f" + std::to_string(n++) + " style=\"contain:size;float:" + (rng() % 2 ? "left" : "right") +
-            ";width:" + std::to_string(rng() % 60) + "px;height:" + std::to_string(rng() % 120) + "px;margin:" + std::to_string(rng() % 12) + "px 0 " +
+        const int high = int(rng() % 120);
+        const bool parts = rng() % 2;
+        highs.push_back(parts ? high : -1);
+        const std::string b = "<b id=f" + std::to_string(n++) + " style=\"" + (parts ? "" : "contain:size;") + "float:" + (rng() % 2 ? "left" : "right") +
+            ";width:" + std::to_string(rng() % 60) + "px;height:" + std::to_string(high) + "px;margin:" + std::to_string(rng() % 12) + "px 0 " +
             std::to_string(int(rng() % 12) - 4) + "px;clear:" + (rng() % 5 ? "none" : "both") + "\"></b>";
         p.body.insert(at, b);
         at += b.size();
@@ -911,10 +914,7 @@ TEST(FragmentLines, RandomTextWithFloats) {
     for (int room : {100, 61, 173, 30, 1}) {
       const Broken b = lay(f, high_of(room * 64));
       ASSERT_EQ(b.result, GLAY_OK) << b.message << " " << seed << " " << room << " " << body;
-      if (!b.refused.empty()) {
-        refused++; // the last floats are left where the lines end
-        continue;
-      }
+      ASSERT_TRUE(b.refused.empty()) << b.refused[0] << " " << seed << " " << room << " " << body;
       checked++;
       std::string got;
       for (const Line & l : lines_of(b)) {
@@ -924,8 +924,21 @@ TEST(FragmentLines, RandomTextWithFloats) {
       size_t last = 0;
       for (size_t i = 0; i < n; i++) {
         const std::vector<Place> at = places(f, b, "f" + std::to_string(i));
-        ASSERT_EQ(at.size(), 1u) << i << " " << seed << " " << room << " " << body;
+        ASSERT_FALSE(at.empty()) << i << " " << seed << " " << room << " " << body;
         ASSERT_GE(at[0].piece, last) << i << " " << seed << " " << room << " " << body;
+        if (highs[i] >= 0) {
+          double sum = 0;
+          for (size_t k = 0; k < at.size(); k++) {
+            sum += at[k].high;
+            ASSERT_EQ(at[k].piece, at[0].piece + k) << i << " " << seed << " " << room << " " << body;
+          }
+          ASSERT_NEAR(sum, highs[i], 1e-6) << i << " " << seed << " " << room << " " << body;
+          divided += at.size() > 1;
+          apart += at[0].piece > last;
+          last = at[0].piece;
+          continue;
+        }
+        ASSERT_EQ(at.size(), 1u) << i << " " << seed << " " << room << " " << body;
         ASSERT_TRUE(at[0].top + at[0].high <= room + 4 || at[0].top <= 12) << i << " " << seed << " " << room << " " << body;
         apart += at[0].piece > last;
         last = at[0].piece;
@@ -934,7 +947,7 @@ TEST(FragmentLines, RandomTextWithFloats) {
   }
   EXPECT_GT(checked, 400u);
   EXPECT_GT(apart, 200u);
-  EXPECT_LT(refused, 1000u);
+  EXPECT_GT(divided, 100u);
 }
 
 } // namespace
