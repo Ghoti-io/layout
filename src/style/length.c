@@ -27,6 +27,7 @@
  * and a percentage is not.
  */
 
+#include "length_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -42,23 +43,13 @@ static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * mes
   return result;
 }
 
-static GLAY_Result from_px(double px, GLAY_Unit * out, GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
-  GLAY_Unit u;
-  if (!glay_unit_from_px(px, &u, clamped)) {
-    return fail(error, GLAY_ERR_INTERNAL, "A computed length is NaN");
-  }
-  *out = u;
-  *kind = GLAY_LENGTH_RESOLVED;
-  return GLAY_OK;
-}
-
 /* A calculation's lengths are unscaled and its percentages are of a scaled basis. Its value is resolved against the
    basis divided by the zoom, then multiplied by it: a computed calculation is a sum, product, comparison or stepping of
    lengths whose result is a length, which scales with every length in it, so the product is the calculation of the
    zoomed lengths and the basis itself. What a division leaves inexact is under the 2^-20 px a computed length is
    snapped to (glay_unit_from_px()). */
-static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, GLAY_Unit * out,
-    GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, double * out,
+    GLAY_LengthKind * kind, GLAY_Error * error) {
   GMARK_CSS_Math_Env env;
   double px = 0.0;
   bool resolved = false;
@@ -84,11 +75,13 @@ static GLAY_Result resolve_math(const GMARK_CSS_Value * value, const GLAY_Unit *
   }
   // Values 4, 10.12: a top-level calculation is range-checked where it is used (NaN is 0, an infinity the nearer bound).
   px = gmark_css_math_clamp(px, value->range_lo, value->range_hi);
-  return from_px(px * zoom, out, kind, clamped, error);
+  *out = px * zoom;
+  *kind = GLAY_LENGTH_RESOLVED;
+  return GLAY_OK;
 }
 
-GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, GLAY_Unit * out,
-    GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+GLAY_Result glay__length_px(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, double * out,
+    GLAY_LengthKind * kind, GLAY_Error * error) {
   if (!value || !out || !kind) {
     return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a value, an output and a kind");
   }
@@ -96,31 +89,54 @@ GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit *
     return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a positive finite zoom");
   }
   if (value->math) {
-    return resolve_math(value, basis, zoom, out, kind, clamped, error);
+    return resolve_math(value, basis, zoom, out, kind, error);
   }
   switch (value->kind) {
   case GMARK_CSS_VAL_ZERO:
-    *out = glay_unit_zero();
+    *out = 0;
     *kind = GLAY_LENGTH_RESOLVED;
     return GLAY_OK;
   case GMARK_CSS_VAL_DIMENSION:
     if (value->unit != GMARK_CSS_UNIT_PX) {
       return fail(error, GLAY_ERR_INTERNAL, "A computed length is not in px");
     }
-    return from_px(value->number * zoom, out, kind, clamped, error);
-  case GMARK_CSS_VAL_PERCENTAGE: {
-    double px;
+    *out = value->number * zoom;
+    *kind = GLAY_LENGTH_RESOLVED;
+    return GLAY_OK;
+  case GMARK_CSS_VAL_PERCENTAGE:
     if (!basis) {
       *kind = GLAY_LENGTH_NEEDS_BASIS;
       return GLAY_OK;
     }
-    if (!gmark_css_percentage_resolve(value, glay_unit_to_px(*basis), &px)) {
+    if (!gmark_css_percentage_resolve(value, glay_unit_to_px(*basis), out)) {
       return fail(error, GLAY_ERR_INTERNAL, "markup refused to resolve a computed percentage");
     }
-    return from_px(px, out, kind, clamped, error);
-  }
+    *kind = GLAY_LENGTH_RESOLVED;
+    return GLAY_OK;
   default:
     *kind = GLAY_LENGTH_NOT_LENGTH;
     return GLAY_OK;
   }
+}
+
+GLAY_Result glay_length_resolve(const GMARK_CSS_Value * value, const GLAY_Unit * basis, double zoom, GLAY_Unit * out,
+    GLAY_LengthKind * kind, bool * clamped, GLAY_Error * error) {
+  double px = 0;
+  GLAY_LengthKind is = GLAY_LENGTH_NOT_LENGTH;
+  GLAY_Unit u;
+  GLAY_Result r;
+  if (!value || !out || !kind) {
+    return fail(error, GLAY_ERR_INVALID, "glay_length_resolve needs a value, an output and a kind");
+  }
+  if ((r = glay__length_px(value, basis, zoom, &px, &is, error)) != GLAY_OK) {
+    return r;
+  }
+  if (is == GLAY_LENGTH_RESOLVED) {
+    if (!glay_unit_from_px(px, &u, clamped)) {
+      return fail(error, GLAY_ERR_INTERNAL, "A computed length is NaN");
+    }
+    *out = u;
+  }
+  *kind = is;
+  return GLAY_OK;
 }

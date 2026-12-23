@@ -195,6 +195,25 @@ TEST(Transform, ZoomScalesItsLengths) {
   EXPECT_EQ(e->m[11], 0.005);
 }
 
+// A length of a function is a number of the matrix, which the functions before it scale: 0.001px is not 0 (layout's unit is 1/64px).
+TEST(Transform, ALengthIsNotRoundedToLayoutsUnit) {
+  Page p("<div id=a class=k></div><div id=b class=k></div><div id=c class=k></div>",
+      kBase + " #a{transform:scale(100000) translate(0.001px) scale(0.00001)} #b{zoom:2;translate:calc(0.01px + 1%) 0.001px}"
+              " #c{transform:translate(1e30px, 0.3px)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_FragmentTransform * a = glay_fragment_transform(l.find(p.el("#a")));
+  const GLAY_FragmentTransform * b = glay_fragment_transform(l.find(p.el("#b")));
+  const GLAY_FragmentTransform * c = glay_fragment_transform(l.find(p.el("#c")));
+  ASSERT_TRUE(a && b && c);
+  EXPECT_NEAR(a->m[12], 100, 1e-6);
+  EXPECT_NEAR(b->m[12], 0.82, 1e-9);
+  EXPECT_NEAR(b->m[13], 0.002, 1e-12);
+  EXPECT_NEAR(c->m[12], (double)GLAY_UNIT_MAX_RAW * GLAY_UNIT_LEAST_PX, 1e-6);
+  EXPECT_NEAR(c->m[13], 0.3, 1e-12);
+}
+
 // The current transformation matrix (CSS Transforms 2, 6): the origin, translate, rotate, scale, then each function of
 // transform, then the origin back. Here the origin is the box's top-left, so #b's box (40 by 20) maps to x 10 + 3 * (5 +
 // [0, 40]) and y 3 * [0, 20]; with scale before translate it would start at 45.

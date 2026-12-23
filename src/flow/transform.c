@@ -31,6 +31,7 @@
 
 #include "../core/scale.h"
 #include "../core/error_internal.h"
+#include "../style/length_internal.h"
 #include <ghoti.io/layout/length.h>
 #include <ghoti.io/markup/css/css_function.h>
 #include <ghoti.io/math/basic.h>
@@ -146,10 +147,11 @@ static double px(GLAY_Unit u) {
   return glay_unit_to_px(u);
 }
 
-/* A length or percentage of `basis` (px), in px; `zoom` is the effective zoom that multiplies a length (CSS Viewport 1). */
+/* A length or percentage of `basis` (px), in px; `zoom` is the effective zoom that multiplies a length (CSS Viewport 1). It is a number
+   of a matrix, which another function of the list may scale by any amount, so it is not rounded to layout's unit; it has its range. */
 static GLAY_Result length_of(const GMARK_CSS_Value * v, GLAY_Unit basis, double zoom, double * out, bool * clamped,
     GLAY_Error * error) {
-  GLAY_Unit u;
+  const double most = (double)GLAY_UNIT_MAX_RAW * GLAY_UNIT_LEAST_PX;
   GLAY_LengthKind kind;
   GLAY_Result r;
   if (v && v->kind == GMARK_CSS_VAL_PERCENTAGE) {
@@ -157,13 +159,21 @@ static GLAY_Result length_of(const GMARK_CSS_Value * v, GLAY_Unit basis, double 
     return gmark_css_percentage_resolve(v, px(basis), out) ? GLAY_OK
                                                            : fail(error, GLAY_ERR_INTERNAL, "A transform percentage did not resolve", "transform");
   }
-  if (!v || (r = glay_length_resolve(v, &basis, zoom, &u, &kind, clamped, error)) != GLAY_OK) {
+  if (!v || (r = glay__length_px(v, &basis, zoom, out, &kind, error)) != GLAY_OK) {
     return v ? r : fail(error, GLAY_ERR_INTERNAL, "A transform length is missing", "transform");
   }
   if (kind != GLAY_LENGTH_RESOLVED) {
     return fail(error, GLAY_ERR_INTERNAL, "A computed transform length is not a length", "transform");
   }
-  *out = px(u);
+  if (*out != *out) {
+    return fail(error, GLAY_ERR_INTERNAL, "A computed length is NaN", "transform");
+  }
+  if (*out > most || *out < -most) {
+    *out = *out > 0 ? most : -most;
+    if (clamped) {
+      *clamped = true;
+    }
+  }
   return GLAY_OK;
 }
 

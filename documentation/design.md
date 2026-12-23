@@ -424,7 +424,8 @@ never multiplies a percentage or `auto`: their basis is a used size that is
 already zoomed, so a `calc()` mixing the two scales only its length (it is
 resolved against the basis unscaled, then scaled; for a sum of a length and a
 percentage that is exact, and the error of any other shape is below the 2^-20
-px snap). A `matrix()` or `matrix3d()` is conjugated by the zoom: its
+px snap). The lengths of a transform stay doubles, in the unit range: one that
+is rounded to 1/64 px would be scaled up by the functions before it. A `matrix()` or `matrix3d()` is conjugated by the zoom: its
 translations are multiplied by it and its perspective terms divided, which is
 the transform the same functions written with scaled lengths give. A replaced
 element's natural sizes, its frame size and the default object size are
