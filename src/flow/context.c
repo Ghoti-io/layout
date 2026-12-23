@@ -1722,6 +1722,12 @@ bool glay__gen_control(const GLAY_Context * c, GLAY_Node n, GLAY_HtmlInput input
          (html_named(c, n, "input") && input == GLAY_HTML_INPUT_OTHER);
 }
 
+/* Whether an element is drawn as one control. */
+static bool one_picture(const GLAY_Context * c, GLAY_Node n) {
+  return html_named(c, n, "button") || html_named(c, n, "select") || html_named(c, n, "textarea") || html_named(c, n, "input") ||
+         html_named(c, n, "meter") || html_named(c, n, "progress");
+}
+
 /* glay__gen_control(), of an element whose rendering has not been read. */
 static GLAY_Result control_found(GLAY_Context * c, GLAY_Node n, bool * is, GLAY_Error * error) {
   GLAY_HtmlRendering html;
@@ -1873,9 +1879,6 @@ static GLAY_Result columns_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   }
   glay__align_content(&c->props, style, &position, &safety);
   glay__margin_trim(&c->props, style, &start, &end);
-  if (!glay__is_keyword(gmark_css_computed_root(style, c->props.column_fill), "auto")) {
-    return glay__gen_refuse(c, n, pseudo, "balanced columns", "7.M2", error);
-  }
   if (position != GLAY_ALIGN_NORMAL) {
     return glay__gen_refuse(c, n, pseudo, "align-content of a multi-column container", "7.M4", error);
   }
@@ -4938,6 +4941,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         bh.aligned = made.html.applicable_align ? GLAY_HTML_ALIGN_NONE : f->align;
         bh.vertical_marquee = made.html.vertical_marquee;
         bh.button = np == GLAY_PSEUDO_NONE && html_named(c, n, "button");
+        bh.control = np == GLAY_PSEUDO_NONE && one_picture(c, n);
         if (c->mode == GLAY_DOCUMENT_QUIRKS && np == GLAY_PSEUDO_NONE) {
           bh.nowrap = made.html.nowrap;
           bh.table = html_named(c, n, "table");

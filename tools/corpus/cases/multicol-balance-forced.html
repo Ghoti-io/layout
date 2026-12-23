@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Forced breaks in balanced columns</title>
+<meta name="spec" content="css-break-3 #forced-breaks">
+<meta name="assert" content="Forced breaks in balanced columns: what is between them shares the other columns">
+<meta name="fragments" content="m1 x11 x21 z1 m2 x12 d2 z2 m3 d3 x13 z3 m4 d4 e4 z4 m5 d5 e5 z5 m6 d6 e6 z6 m7 x17 x27 x37 x47 z7 m8 d8 e8 f8 g8 z8 m9 x19 x29 z9 m10 x110 x210 x310 x410 z10 m11 x111 x211 x311 d11 z11 m12 d12 x112 e12 z12 m13 d13 x113 x213 e13 z13">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 130px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:2;"><div id="x11" style="contain:size;height:20px;;break-after:column"></div><div id="x21" style="contain:size;height:50px;;"></div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;"><div id="x12" style="contain:size;height:20px;;break-after:column"></div><div id="d2" style="height:90px;"></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;"><div id="d3" style="height:90px;break-after:column"></div><div id="x13" style="contain:size;height:20px;;"></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:4;"><div id="d4" style="height:60px;break-after:column"></div><div id="e4" style="height:60px;"></div></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:4;"><div id="d5" style="height:60px;break-after:column"></div><div id="e5" style="height:120px;"></div></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:3;"><div id="d6" style="height:60px;break-after:column"></div><div id="e6" style="height:60px;"></div></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:3;"><div id="x17" style="contain:size;height:20px;;break-after:column"></div><div id="x27" style="contain:size;height:30px;;break-after:column"></div><div id="x37" style="contain:size;height:10px;;break-after:column"></div><div id="x47" style="contain:size;height:40px;;"></div></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:3;"><div id="d8" style="height:100px;break-after:column"></div><div id="e8" style="height:50px;break-after:column"></div><div id="f8" style="height:10px;break-after:column"></div><div id="g8" style="height:40px;"></div></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:2;"><div id="x19" style="contain:size;height:20px;;break-after:column;margin-bottom:40px"></div><div id="x29" style="contain:size;height:50px;;"></div></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="m10" style="columns:4;"><div id="x110" style="contain:size;height:20px;;break-after:column"></div><div id="x210" style="contain:size;height:20px;;"></div><div id="x310" style="contain:size;height:20px;;break-before:avoid"></div><div id="x410" style="contain:size;height:20px;;"></div></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div class=m id="m11" style="columns:4;"><div id="x111" style="contain:size;height:10px;;break-after:column"></div><div id="x211" style="contain:size;height:50px;;"></div><div id="x311" style="contain:size;height:50px;;"></div><div id="d11" style="height:91px;"></div></div><div id="z11" style="height:5px"></div></div>
+<div class="t"><div class=m id="m12" style="columns:4;"><div id="d12" style="height:100px;"></div><div id="x112" style="contain:size;height:10px;;break-after:column"></div><div id="e12" style="height:50px;"></div></div><div id="z12" style="height:5px"></div></div>
+<div class="t"><div class=m id="m13" style="columns:3;"><div id="d13" style="height:auto;"><div id="x113" style="contain:size;height:20px;;break-after:column"></div><div id="x213" style="contain:size;height:30px;;"></div></div><div id="e13" style="height:60px;"></div></div><div id="z13" style="height:5px"></div></div>

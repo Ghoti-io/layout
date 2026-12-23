@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>No break divides a form control</title>
+<meta name="spec" content="css-break-3 #possible-breaks">
+<meta name="assert" content="No break divides a form control">
+<meta name="fragments" content="m1 d1 z1 m2 d2 z2 m3 d3 z3 m4 d4 z4 m5 d5 z5 m6 d6 z6 m7 d7 z7 m8 d8 e8 z8 m9 d9 z9">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 120px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;height:50px;column-fill:auto"><input id="d1" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></input></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;height:50px;column-fill:auto"><button id="d2" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></button></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;height:50px;column-fill:auto"><textarea id="d3" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></textarea></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:3;height:50px;column-fill:auto"><select id="d4" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></select></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:3;height:50px;column-fill:auto"><meter id="d5" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></meter></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:3;height:50px;column-fill:auto"><progress id="d6" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></progress></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:3;height:50px;column-fill:auto"><input type=checkbox id="d7" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></input type=checkbox></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:3;height:50px;column-fill:auto"><button id="d8" style="display:block;margin:0;border:0;padding:0;width:100px"><div id="e8" style="height:100px;width:9px"></div></button></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:3;"><input id="d9" style="display:block;box-sizing:border-box;margin:0;border:0;padding:0;width:100px;height:100px;"></input></div><div id="z9" style="height:5px"></div></div>

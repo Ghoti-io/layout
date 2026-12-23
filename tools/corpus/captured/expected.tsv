@@ -13,7 +13,7 @@ css-styling-floats-not-floating-001	equal	-
 css-styling-lengths-2	neither	Chromium loses 1/64 px of some of the widths; and Firefox wraps the formula's own line
 css-styling-mathvariant-auto-selection	chromium	Firefox leaves out the line that holds only an empty formula; an atomic inline makes a line box (CSS Inline 3)
 css-styling-min-max-width-001	neither	Chromium measures the letter before text-transform makes it the italic one the font lacks; Firefox gives a token its font's line and not its ink, and applies min-width and max-width to no formula
-css-styling-multi-column-layout	refused	balanced columns (7.M2)
+css-styling-multi-column-layout	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content; it sets more space around the rule of a fraction in this font
 css-styling-out-of-flow-absolutely-positioned-002	equal	-
 css-styling-out-of-flow-all-mathml-containers	equal	-
 css-styling-padding-border-margin-border-001	chromium	Firefox gives a formula in a line the ascent and descent of its font, not those of its content

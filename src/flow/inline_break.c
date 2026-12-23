@@ -29,6 +29,7 @@
 
 #include <ghoti.io/layout-inline/layout.h>
 
+#include "break_internal.h"
 #include "inline_internal.h"
 #include "paragraph_internal.h"
 
@@ -127,7 +128,7 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
   if (clamp) {
     k->clamp = *clamp;
   }
-  io->broke = false;
+  io->broke = io->few_widows = false;
   if (from) {
     if (from->byte > p->b.length || (from->byte == p->b.length && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear)) {
       return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
@@ -247,7 +248,8 @@ static GLAY_Unit height(const LineBreaking * k, size_t from, size_t to, GLAY_Uni
   return glay_unit_sub(bottom(k, to, top), bottom(k, from, top), clamped);
 }
 
-/* The tallest piece no break divides: a line, those `orphans` and `widows` hold together, or all of them where they are fewer. */
+/* The tallest piece no break divides: a line, or those `orphans` or `widows` hold together. Fewer than both ask for are not one piece:
+   `widows` is dropped. */
 static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size_t widows, bool * clamped) {
   GLAY_LineBreaks * io = k->io;
   const size_t n = k->count;
@@ -255,8 +257,8 @@ static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size
   GLAY_Unit most = glay_unit_zero();
   head = head < n ? head : n;
   tail = tail < n ? tail : n;
-  if (all && head + tail > n && begins) {
-    head = n;
+  if (all && begins && head + tail > n) {
+    tail = 0;
   }
   for (size_t i = head; i < n; i++) {
     most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, i, clamped), bottom(k, i, top), clamped));
@@ -268,6 +270,17 @@ static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size
     most = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
   }
   io->tallest = most;
+}
+
+/* The box is to begin in the next fragmentainer, for want of room for its first `lines` lines. */
+static void moves(LineBreaking * k, size_t lines, bool * clamped) {
+  GLAY_LineBreaks * io = k->io;
+  io->push = true;
+  if (k->count) {
+    lines = lines < k->count ? lines : k->count;
+    io->shortage = glay_unit_sub(bottom_at(k, lines ? lines - 1 : 0, clamped), io->room, clamped);
+    io->has_shortage = glay_unit_cmp(io->shortage, glay_unit_zero()) > 0;
+  }
 }
 
 /* No line stays: all go on as they were to, and with `floats` those before the first one stay. */
@@ -377,8 +390,10 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
       return GLAY_OK;
     }
     if (!io->stays) {
-      io->push = io->movable;
-      if (!io->push) {
+      if (io->movable) {
+        moves(k, orphans, clamped);
+      }
+      else {
         none(k, room, false, GLAY_BREAK_APPEAL_LAST_RESORT);
       }
       return GLAY_OK;
@@ -392,11 +407,11 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
       return GLAY_OK;
     }
     if (stay < orphans && io->movable) {
-      io->push = true; /* the break before the box is better, */
+      moves(k, fit < orphans ? orphans : n, clamped); /* the break before the box is better, */
       if (n > 1) { /* but where that is avoided: rule 3 is dropped first (CSS Fragmentation 3, 4.4) */
         const size_t least = orphans < fit ? orphans : fit;
         io->best = before + (stay > least ? stay : least < n ? least : n - 1);
-        io->best_appeal = GLAY_BREAK_APPEAL_ORPHANS;
+        io->best_appeal = io->best - before < orphans ? GLAY_BREAK_APPEAL_ORPHANS : GLAY_BREAK_APPEAL_WIDOWS;
       }
       return GLAY_OK;
     }
@@ -424,7 +439,7 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
     else if (fit && n > 1) {
       best = best > (orphans < fit ? orphans : fit) ? best : orphans < fit ? orphans : fit;
       best = best < n ? best : n - 1;
-      io->best_appeal = GLAY_BREAK_APPEAL_ORPHANS;
+      io->best_appeal = best < orphans ? GLAY_BREAK_APPEAL_ORPHANS : GLAY_BREAK_APPEAL_WIDOWS;
       io->best = before + best;
     }
   }
@@ -438,8 +453,14 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
   }
 broke:
   io->broke = true;
-  io->appeal = io->forced || (all && stay == n) || (stay >= orphans && (!all || n - stay >= widows)) ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_ORPHANS;
-  if (io->appeal >= io->best_appeal) {
+  if (io->forced || (all && stay == n)) {
+    io->appeal = GLAY_BREAK_APPEAL_PERFECT;
+  }
+  else {
+    io->few_widows = all && widows < k->widows && n - stay < k->widows;
+    io->appeal = stay < orphans ? GLAY_BREAK_APPEAL_ORPHANS : !all || n - stay >= widows ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_WIDOWS;
+  }
+  if (!glay__break_better(io->best_appeal, io->appeal)) {
     io->best = 0;
   }
   {

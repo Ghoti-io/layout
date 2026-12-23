@@ -134,7 +134,7 @@ typedef struct GridBreak {
   uint32_t best_row;
   bool passed;
   GLAY_BreakPoint * better;       /* what the table answers */
-  bool has_shortage;
+  bool has_shortage, cut_anywhere, avoided, few_widows;
   GLAY_Unit shortage, tallest;
   GLAY_Unit reach;                /* how far down the table and what overflows it reach, where all of it has room */
 } GridBreak;
@@ -2227,12 +2227,25 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
     return fail(error, GLAY_ERR_INTERNAL, "A cell answered with no layout");
   }
   absorb(l, glay_layout_result_deps(res));
-  hold(l, b->list[l->cell++], res);
+  const size_t cell = b->list[l->cell++];
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  hold(l, cell, res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
+  b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
+  b->avoided = b->avoided || o->avoided;
+  b->few_widows = b->few_widows || o->few_widows;
   if (o->has_shortage && (!b->has_shortage || glay_unit_cmp(o->shortage, b->shortage) < 0)) {
     b->has_shortage = true;
     b->shortage = o->shortage;
+  }
+  if (glay__multicol_flow(glay_fragment_box(f))) {
+    /* (Its columns do not go on in the next fragmentainer, and it says of no break.) */
+    const GLAY_LogicalRect over = glay_fragment_overflow(f);
+    const GLAY_Unit low = glay_unit_max_of(tall_of(l, cell), glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped));
+    if (glay_unit_cmp(glay_unit_add(cell_top(l, cell), low, &l->clamped), bottom_of(l)) > 0) {
+      return refuse(l, glay_fragment_box(f), "fragmentation of a multi-column container", "7.M3", error);
+    }
   }
   return GLAY_OK;
 }
@@ -2995,6 +3008,9 @@ static GLAY_Result break_answer(GLAY_ModeStep * step, GridLocal * l, GLAY_Layout
   out->break_appeal = b->stopped ? b->took : GLAY_BREAK_APPEAL_PERFECT;
   out->has_shortage = b->has_shortage;
   out->shortage = b->shortage;
+  out->cut_anywhere = b->cut_anywhere;
+  out->avoided = b->avoided || (b->stopped && b->took == GLAY_BREAK_APPEAL_AVOIDED);
+  out->few_widows = b->few_widows;
   out->tallest_unbreakable = b->tallest;
   /* (With a token, one offered is where to go back to. That of a table whose overflow alone goes on asks for nothing better.) */
   if (!b->push && b->passed && (b->stopped ? b->best > b->took : !b->out_count)) {

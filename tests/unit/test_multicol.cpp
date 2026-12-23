@@ -18,12 +18,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Columns of `column-fill: auto` (CSS Multi-column Layout 1; design.md section 17). What the browsers lay out is in the corpus
+// Multi-column containers (CSS Multi-column Layout 1; design.md section 17). What the browsers lay out is in the corpus
 // (`multicol-*`); here is what no page of a browser shows, and what is worked by hand from the text.
 
 #include "../../src/flow/gaps.h"
 #include "fragments.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -268,11 +271,309 @@ TEST(Multicol, LinesInManyColumnsCostWhatTheyAre) {
 }
 
 // A page whose style changes is laid out as one that was made so.
+// A height is tried anew only a bounded number of times, whatever the content.
+TEST(Multicol, BalancingCostsABoundedNumberOfPages) {
+  for (const char * kind : {"divided", "whole", "lines", "steps"}) {
+    size_t before = 0;
+    for (const int count : {60, 120, 240}) {
+      std::string inner;
+      for (int i = 0; i < count; i++) {
+        inner += *kind == 'd' ? high(17) : *kind == 'w' ? high(17, "", "contain:size") : *kind == 'l' ? "XX XX<br>" : high(10 + i, "", "contain:size");
+      }
+      Counter c;
+      size_t cost = 0;
+      {
+        const Page p(cols("columns:7;column-fill:balance", inner), kBase);
+        const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &c.a);
+        const size_t made = c.count;
+        const Laid l(cx, viewport());
+        ASSERT_EQ(l.result, GLAY_OK) << kind << ": " << l.field;
+        cost = c.count - made;
+      }
+      EXPECT_EQ(c.live, 0u) << kind;
+      if (before) {
+        EXPECT_LE(cost, before * 3) << count << " of " << kind << ", " << before << " before";
+      }
+      before = cost;
+    }
+  }
+}
+
+// Columns in columns in columns: an inner container is not balanced anew at each height the outer one tries.
+TEST(Multicol, BalancingInBalancingDoesNotMultiply) {
+  size_t before = 0;
+  std::string inner = high(20, "", "contain:size");
+  for (int depth = 1; depth <= 8; depth++) {
+    inner = "<div class=m style='columns:2;width:auto;column-fill:balance'>" + high(20, "", "contain:size") + inner + high(31) + "</div>";
+    Counter c;
+    size_t cost = 0;
+    {
+      const Page p(inner, kBase);
+      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &c.a);
+      const size_t made = c.count;
+      const Laid l(cx, viewport());
+      ASSERT_EQ(l.result, GLAY_OK) << l.field;
+      cost = c.count - made;
+    }
+    EXPECT_EQ(c.live, 0u);
+    if (depth > 2) {
+      EXPECT_LE(cost, before + before * 3 / (2 * static_cast<size_t>(depth - 1)) + 200) << depth << ", " << before << " before";
+    }
+    before = cost;
+  }
+}
+
+TEST(Multicol, BalancedColumnsAtTheLimits) {
+  const Page p(cols("columns:9;column-fill:balance", high(50, "a", "contain:size") + high(50, "b", "contain:size") + high(91, "c")), kBase);
+  const struct {
+    uint64_t columns, restarts;
+    GLAY_Result result;
+    const char * want;
+  } rows[] = {
+      {0, 0, GLAY_OK, "0,0 33.328125x50 33.328125,0 33.328125x50 66.671875,0 33.328125x50 100,0 33.328125x41"},
+      {3, 0, GLAY_OK, "0,0 33.328125x50 33.328125,0 33.328125x50 33.328125,50 33.328125x20.5 66.671875,0 33.328125x70.5"},
+      {1, 0, GLAY_OK, "0,0 33.328125x50 0,50 33.328125x50 0,100 33.328125x91"},
+      {3, 2, GLAY_ERR_LIMIT, ""},
+  };
+  for (const auto & k : rows) {
+    GLAY_Limits asked{}, limits{};
+    asked.max_columns = k.columns;
+    asked.max_restarts = k.restarts;
+    ASSERT_EQ(glay_limits_resolve(&asked, &limits, nullptr), GLAY_OK);
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.strict = true;
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    const GLAY_Environment env = viewport();
+    GLAY_LayoutResult * r = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c, &env, &r, &e), k.result) << (e.message ? e.message : "");
+    if (r) {
+      EXPECT_EQ(of(p, r, "a") + " " + of(p, r, "b") + " " + of(p, r, "c"), k.want) << k.columns;
+    }
+    else {
+      EXPECT_STREQ(e.field, "max_restarts");
+    }
+    glay_layout_result_unref(r);
+    glay_context_destroy(c);
+  }
+}
+
+// How high balanced columns are, by hand from the text; the pages the browsers have are in the corpus.
+struct Balanced {
+  const char * style;
+  std::string inner;
+  const char * want; // of the container
+};
+
+std::vector<Balanced> balanced_rows() {
+  const auto whole = [](int h, const char * style = "") { return high(h, "", std::string("contain:size;") + style); };
+  return {
+      {"columns:3", high(90), "0,0 300x30"},
+      {"columns:3", whole(30) + whole(30) + whole(30) + whole(30), "0,0 300x60"},
+      // With room for the padding and a unit the box could be cut there, 66px high, but between the two no break point is: neither browser looks for that.
+      {"columns:3", whole(60) + whole(60) + "<div style='padding:6px 0'>" + high(56) + "</div>", "0,0 300x68"},
+      {"columns:3", "<div style='padding-top:50px'>" + high(20) + "</div>", "0,0 300x70"},
+      // A box cut anywhere fits as soon as there is any more room: 50 + 20.5 and 70.5.
+      {"columns:3", whole(50) + whole(50) + high(91), "0,0 300x70.5"},
+      {"columns:3", high(91) + whole(50) + whole(50), "0,0 300x70.5"},
+      {"columns:3", "<table cellspacing=0 cellpadding=0><tr><td>" + high(91, "", "width:9px") + "</table>" + whole(50) + whole(50), "0,0 300x70.5"},
+      {"columns:3", "<i style='float:left;width:9px'>" + high(91, "") + "</i>" + whole(50, "clear:both") + whole(50), "0,0 300x70.5"},
+      {"columns:3", "<div style='display:flex'>" + high(91, "", "width:9px") + "</div>" + whole(50) + whole(50), "0,0 300x70.5"},
+      // A row of a table or a flex container is as low as the tallest thing in it, which only its columns say.
+      {"columns:3", "<div style='display:flex'><div>" + high(100, "", "width:9px") + "</div><div>" + whole(50, "width:9px") + whole(50) + whole(20) + "</div></div>", "0,0 300x50"},
+      {"columns:3", "<table cellspacing=0 cellpadding=0><tr><td>" + high(100, "", "width:9px") + "<td>" + whole(50, "width:9px") + whole(50) + whole(20) + "</table>", "0,0 300x50"},
+      // An avoided break is no way to be lower, unless the height may not be more.
+      {"columns:3", whole(20) + whole(20, "break-before:avoid") + whole(20), "0,0 300x40"},
+      {"columns:3;max-height:30px", whole(20) + whole(20, "break-before:avoid") + whole(20), "0,0 300x30"},
+      {"columns:2;orphans:3", "X<br>X<br>X<br>X", "0,0 300x60"},
+      {"columns:2;widows:3", "X<br>X<br>X<br>X", "0,0 300x60"},
+      // `widows` that cannot be had with `orphans` makes nothing higher, as in both browsers.
+      {"columns:2;orphans:2;widows:2", "X<br>X<br>X", "0,0 300x40"},
+      // Where so many have no room in a column so low it does, but not at the end of the first column.
+      {"columns:4;orphans:1;widows:2", "<p style='margin:0'>X<br>X</p><p style='margin:0'>X<br>X</p>", "0,0 300x40"},
+      {"columns:4;orphans:1;widows:2", "X<br>X", "0,0 300x20"},
+      {"columns:3;orphans:1;widows:2", "X<br>X<br>X", "0,0 300x40"},
+      // The box after an avoided break is not cut where nothing in it is before the break: the columns are as high as lets a piece of it in.
+      {"columns:2", high(25) + high(50) + high(25, "", "break-before:avoid") + high(50), "0,0 300x100"},
+      {"columns:2", high(25) + high(50, "", "break-after:avoid") + high(25) + high(50), "0,0 300x100"},
+      {"columns:2", high(25) + high(50) + "<div style='break-before:avoid;height:25px'>X</div>" + high(50), "0,0 300x95"},
+      {"columns:2", high(25) + high(50) + "<div style='break-before:avoid'>" + whole(10) + whole(15) + "</div>" + high(50), "0,0 300x85"},
+      {"columns:2", high(25) + high(50) + "<div style='break-before:avoid;padding:5px 0'>" + high(15) + "</div>" + high(50), "0,0 300x90"}, // which cuts the inner box, as at 90px set by hand
+      {"columns:2", high(25) + high(50, "", "break-before:avoid") + high(25, "", "break-before:avoid") + high(50, "", "break-before:avoid"), "0,0 300x150"},
+      {"columns:3", high(30) + high(30) + high(30, "", "break-before:avoid") + high(30) + high(30) + high(30, "", "break-before:avoid"), "0,0 300x90"},
+      {"columns:2", "<div style='display:flex;flex-wrap:wrap'>" + high(25, "", "width:150px") + high(50, "", "width:150px") + high(5, "", "width:75px") + high(25, "", "width:75px;break-before:avoid") + high(50, "", "width:150px") + "</div>", "0,0 300x100"},
+      // Where the content shared out among them divides it, it is divided.
+      {"columns:2", high(25) + high(50) + high(27, "", "break-before:avoid") + high(50), "0,0 300x76"},
+      {"columns:3", "<input style='display:block;margin:0;border:0;padding:0;width:100px;height:100px'>", "0,0 300x100"},
+      // Of heights: the container's own, and the most and the least it may be.
+      {"columns:3;height:200px", high(90), "0,0 300x200"},
+      {"columns:3;height:20px", high(90), "0,0 300x20"},
+      {"columns:3;min-height:200px", high(90), "0,0 300x200"},
+      {"columns:3", "", "0,0 300x0"},
+      {"columns:3", whole(20) + whole(90, "break-before:column"), "0,0 300x90"},
+      {"columns:3", whole(20) + high(90, "", "break-before:column"), "0,0 300x45"},
+  };
+}
+
+TEST(Multicol, BalancedColumnsAreAsLowAsTheContentLetsThem) {
+  for (const auto & k : balanced_rows()) {
+    EXPECT_EQ(places(cols(std::string("column-fill:balance;") + k.style, k.inner), "m"), k.want) << k.style << " " << k.inner;
+  }
+}
+
+// How high `#m` is, in units, and how many columns it has.
+struct Filled {
+  int32_t height = -1;
+  size_t columns = 0;
+  bool over = false; ///< Something in a column ends below it.
+  bool edge = false; ///< A box is cut after the start edges of the one it is in: such a height is not looked for where a lower one parted the two.
+  bool bare = false; ///< The edges of a box are in a column without anything that is in the box: no break point is there (CSS Fragmentation 3, 4.1).
+  std::string tree;
+};
+
+int32_t lowest(const GLAY_Fragment * f) {
+  int32_t low = glay_unit_to_raw(glay_fragment_size(f).block_size);
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    low = std::max(low, glay_unit_to_raw(glay_fragment_child_offset(f, i).block_offset) + lowest(glay_fragment_child(f, i)));
+  }
+  return low;
+}
+
+/* A box is cut in the fragment that its parent begins in, after the parent's start padding. */
+bool cut_after_edge(const GLAY_Fragment * f) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * c = glay_fragment_child(f, i);
+    const GLAY_Box * box = glay_fragment_box(c);
+    if ((!i && box && glay_box_parent(box) && glay_box_first_child(glay_box_parent(box)) == box && glay_fragment_break_token(c) &&
+            glay_unit_to_raw(glay_fragment_child_offset(f, i).block_offset) > 0) || cut_after_edge(c)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool bare_edges(const GLAY_Fragment * f) {
+  const size_t n = glay_fragment_child_count(f);
+  const GLAY_Box * box = glay_fragment_box(f);
+  if (!n && box && glay_box_first_child(box) && glay_unit_to_raw(glay_fragment_size(f).block_size) > 0) {
+    return true;
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (bare_edges(glay_fragment_child(f, i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Filled filled(const std::string & style, const std::string & inner) {
+  const Page p(cols(style, inner), kBase);
+  const RecycledContext cx(p);
+  const Laid l(cx, viewport());
+  Filled out;
+  EXPECT_EQ(l.result, GLAY_OK) << l.field << " " << style << " " << inner;
+  if (!l.r) {
+    return out;
+  }
+  const void * node = p.el("#m");
+  std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(l.r)};
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    const GLAY_Box * box = glay_fragment_box(f);
+    if (box && glay_box_node(box) == node) {
+      out.height = glay_unit_to_raw(glay_fragment_size(f).block_size);
+      out.columns = glay_fragment_child_count(f);
+      out.over = lowest(f) > out.height;
+      out.bare = bare_edges(f);
+      out.edge = cut_after_edge(f);
+      break;
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.push_back(glay_fragment_child(f, i));
+    }
+  }
+  out.tree = tree(l.r);
+  return out;
+}
+
+std::string set_to(int32_t raw) {
+  char text[64];
+  snprintf(text, sizeof text, ";column-fill:auto;height:%.6fpx", raw / 64.0);
+  return text;
+}
+
+// A height that balancing finds is one that does by the rules of columns of a set height, and the same columns.
+TEST(Multicol, AFoundHeightIsTheSameSetByHand) {
+  size_t least = 0, other = 0;
+  for (const auto & k : balanced_rows()) {
+    const std::string style = k.style;
+    if (style.find("height") != std::string::npos || !strcmp(k.want, "0,0 300x0")) {
+      continue;
+    }
+    const Filled found = filled("column-fill:balance;" + style, k.inner), set = filled(style + set_to(found.height), k.inner);
+    EXPECT_EQ(found.tree, set.tree) << k.style << " " << k.inner;
+    // One unit less, and a column more is needed, or something undivided has no room, or the edges of a box are parted from what is in it; but where a break is avoided, or `widows` is not met, that is what is wrong with it.
+    const size_t count = static_cast<size_t>(atoi(k.style + strlen("columns:")));
+    const bool rules = (style + k.inner).find("avoid") != std::string::npos || (style + k.inner).find("ws:") != std::string::npos || k.inner.find("X") != std::string::npos;
+    const Filled less = filled(style + set_to(found.height - 1), k.inner);
+    EXPECT_TRUE(rules || less.columns > count || less.over || less.bare || less.edge || k.inner.find("before:column") != std::string::npos) << k.style << " " << k.inner;
+    (less.columns > count || less.over || less.bare ? least : other)++;
+  }
+  EXPECT_GE(least, 10u);
+  EXPECT_GE(other, 5u);
+}
+
+// And so of pages made by chance: boxes divided anywhere or not at all, with padding, lines, avoided breaks.
+TEST(Multicol, FoundHeightsOfManyPagesAreTheSameSetByHand) {
+  uint32_t seed = 7;
+  const auto draw = [&seed](uint32_t below) {
+    seed = seed * 1103515245u + 12345u;
+    return (seed >> 16) % below;
+  };
+  size_t ruled = 0;
+  for (int page = 0; page < 240; page++) {
+    const bool rules = page % 2;
+    const uint32_t count = 2 + draw(3);
+    std::string inner, style = "columns:" + std::to_string(count) + ";orphans:" + std::to_string(rules ? 1 + draw(3) : 1) + ";widows:" + std::to_string(rules ? 1 + draw(3) : 1);
+    for (uint32_t n = 2 + draw(6); n; n--) {
+      const uint32_t kind = draw(rules ? 5 : 4);
+      const std::string avoid = rules && !draw(3) ? "break-before:avoid;" : "";
+      if (kind < 2) {
+        inner += high(static_cast<int>(5 + draw(90)), "", avoid + (kind ? "contain:size" : ""));
+      }
+      else if (kind == 2) {
+        inner += "<div style='" + avoid + "padding:" + std::to_string(draw(12)) + "px 0'>" + high(static_cast<int>(5 + draw(60)), "", draw(2) ? "contain:size" : "") + "</div>";
+      }
+      else if (kind == 3) {
+        inner += "<div style='" + avoid + "'>X" + (draw(2) ? "<br>X" : "") + (draw(2) ? "<br>X<br>X" : "") + "</div>";
+      }
+      else {
+        inner += "<div style='break-inside:avoid;" + avoid + "'>" + high(20) + high(static_cast<int>(5 + draw(40))) + "</div>";
+      }
+    }
+    const Filled found = filled("column-fill:balance;" + style, inner), set = filled(style + set_to(found.height), inner);
+    EXPECT_EQ(found.tree, set.tree) << style << " " << inner;
+    EXPECT_LE(found.columns, count) << style << " " << inner;
+    EXPECT_FALSE(found.over) << style << " " << inner;
+    const Filled less = filled(style + set_to(found.height - 1), inner);
+    EXPECT_TRUE(rules || less.columns > count || less.over || less.bare || less.edge) << style << " " << inner;
+    ruled += less.columns <= count && !less.over && !less.bare;
+  }
+  EXPECT_GE(ruled, 5u);
+}
+
 TEST(Multicol, AChangedStyleIsANewPage) {
   // With text in the container, and with blocks alone, where nothing but the columns asks for other boxes.
   const std::string blocks = high(90, "b") + "<div id=c style='break-before:column'>XX XX</div>", text = "<ul style='margin:0'><li id=l>XX XX XX</ul>XX XX<span id=a> XX XX</span>" + blocks;
   const std::string styles[] = {"columns:3;height:60px", "display:flow-root", "columns:3;height:60px", "columns:2;height:60px", "columns:70px;height:60px",
-      "columns:3", "columns:3;column-gap:30px;height:60px", "columns:3;max-height:40px", "columns:auto;height:60px", "columns:3;display:list-item;height:60px",
+      "columns:3", "columns:3;column-fill:balance", "columns:2;column-fill:balance", "columns:2;column-fill:balance;max-height:40px", "columns:3;column-fill:balance;height:60px",
+      "columns:3;column-fill:balance-all;orphans:2;widows:2", "columns:3;column-gap:30px;height:60px", "columns:3;max-height:40px", "columns:auto;height:60px", "columns:3;display:list-item;height:60px",
       "columns:3;display:list-item;list-style:inside;height:60px", "columns:3;justify-content:end;column-width:50px;height:60px", "columns:3;display:flex;height:60px",
       "columns:3;column-rule:4px solid;height:60px", "columns:3;direction:rtl;height:60px", "columns:3;height:60px;text-align:end;text-indent:10px", "columns:3;height:60px",
       "columns:auto;display:flow-root;height:60px;text-indent:10px",
@@ -341,44 +642,46 @@ TEST(Multicol, TheMarkerIsBesideTheColumns) {
 }
 
 TEST(Multicol, AFailedAllocationIsReportedAndLeavesNothing) {
-  const Page p(cols("columns:60px;column-gap:10px;justify-content:center;column-rule:2px solid", high(50) + "XX XX<div id=a style='break-before:column'>XX XX XX</div>" + high(70, "b")), kBase);
-  std::string want;
-  size_t total = 0;
-  {
-    Counter all;
+  for (const char * fill : {"auto", "balance"}) {
+    const Page p(cols(std::string("columns:60px;column-gap:10px;justify-content:center;column-rule:2px solid;column-fill:") + fill, high(50) + "XX XX<div id=a style='break-before:column'>XX XX XX</div>" + high(70, "b")), kBase);
+    std::string want;
+    size_t total = 0;
     {
-      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &all.a);
-      const size_t before = all.count;
-      const Laid l(cx, viewport());
-      ASSERT_EQ(l.result, GLAY_OK) << l.field;
-      want = tree(l.r);
-      total = all.count - before;
-    }
-    ASSERT_EQ(all.live, 0u);
-  }
-  ASSERT_GT(total, 50u);
-  for (size_t i = 0; i < total; i++) {
-    Counter k;
-    {
-      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &k.a);
-      k.fail = k.count + i;
+      Counter all;
       {
+        const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &all.a);
+        const size_t before = all.count;
         const Laid l(cx, viewport());
-        // (A cache that could not grow is no failure: the page is then right.)
-        if (l.result == GLAY_OK) {
-          EXPECT_EQ(tree(l.r), want) << i;
-        }
-        else {
-          EXPECT_EQ(l.result, GLAY_ERR_OOM) << i << ": " << l.field;
-        }
+        ASSERT_EQ(l.result, GLAY_OK) << l.field;
+        want = tree(l.r);
+        total = all.count - before;
       }
-      k.fail = SIZE_MAX;
-      const Laid again(cx, viewport());
-      ASSERT_EQ(again.result, GLAY_OK) << i << ": " << again.field;
-      EXPECT_EQ(tree(again.r), want) << i;
+      ASSERT_EQ(all.live, 0u);
     }
-    ASSERT_EQ(k.live, 0u) << i;
-  }
+    ASSERT_GT(total, 50u);
+    for (size_t i = 0; i < total; i++) {
+      Counter k;
+      {
+        const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &k.a);
+        k.fail = k.count + i;
+        {
+          const Laid l(cx, viewport());
+          // (A cache that could not grow is no failure: the page is then right.)
+          if (l.result == GLAY_OK) {
+            EXPECT_EQ(tree(l.r), want) << i;
+          }
+          else {
+            EXPECT_EQ(l.result, GLAY_ERR_OOM) << i << ": " << l.field;
+          }
+        }
+        k.fail = SIZE_MAX;
+        const Laid again(cx, viewport());
+        ASSERT_EQ(again.result, GLAY_OK) << i << ": " << again.field;
+        EXPECT_EQ(tree(again.r), want) << i;
+      }
+      ASSERT_EQ(k.live, 0u) << i;
+    }
+    }
 }
 
 // One gap between each two columns that exist, those that overflow too, as high as the columns.
@@ -497,7 +800,7 @@ TEST(Multicol, AMarkerGoesWithTheFirstLine) {
 
 // "When a forced break occurs there, adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2): they make no column higher.
 TEST(Multicol, AMarginBeforeAForcedBreakIsNoHeight) {
-  for (const char * fill : {"auto"}) {
+  for (const char * fill : {"auto", "balance"}) {
     EXPECT_EQ(places(cols(std::string("columns:2;column-fill:") + fill, high(20, "", "margin-bottom:30px") + high(10, "", "break-before:column")), "m"), "0,0 300x20") << fill;
   }
 }
@@ -507,12 +810,16 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
     const char * style, * inner, * want;
   };
   const Case rows[] = {
-      {"columns:2;column-fill:balance", "X", "balanced columns (7.M2)"},
-      {"columns:2;column-fill:balance-all", "X", "balanced columns (7.M2)"},
       {"columns:2;align-content:center", "X", "align-content of a multi-column container (7.M4)"},
       {"columns:2;margin-trim:block", "X", "margin-trim of a multi-column container (7.M4)"},
       {"columns:2;line-clamp:2", "X", "a line clamp of a multi-column container (7.M4)"},
       {"columns:2;height:20px", "<div class=m style='columns:2;height:50px;width:auto'><div style='height:90px'></div></div>",
+          "fragmentation of a multi-column container (7.M3)"},
+      // Columns in a cell that a break would divide.
+      {"columns:2;height:40px", "<div style='height:20px'></div><div style='display:table-cell;columns:2;width:20px'><div style='height:60px'></div></div>",
+          "fragmentation of a multi-column container (7.M3)"},
+      // Balanced columns are laid out without an end first, where nothing overflows them.
+      {"columns:2;column-fill:balance", "<div class=m style='columns:2;width:auto'><div style='position:relative'><div style='position:absolute;height:90px;width:5px'></div></div></div>",
           "fragmentation of a multi-column container (7.M3)"},
       // A box that is not divided fits, and what is in it would have been.
       {"columns:2;height:100px", "<div class=m style='columns:2;width:auto;position:relative'><div style='position:absolute;height:150px;width:5px'></div></div>",
@@ -522,6 +829,8 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;height:100px", "<table><tr><td><div style='position:relative;height:9px'><i style='position:absolute;height:150px;width:5px'></i></div></table>",
           "a positioned box in a table that breaks (7.B4b)"},
       {"columns:2;height:100px", "<table><tr><td><div style='position:relative;height:9px'><i style='position:absolute;height:150px;width:5px'></i></div><tr><td><div style='contain:size;height:95px'></div></table>",
+          "a positioned box in a table that breaks (7.B4b)"},
+      {"columns:2;height:100px", "<table><tr style='position:relative'><td style='height:50px'><i style='position:absolute;top:0;height:150px;width:5px'></i></table>",
           "a positioned box in a table that breaks (7.B4b)"},
       // A box out of the flow goes with the line its place is on, whichever column has that.
       {"columns:2;height:20px", "<i style='position:absolute'>X</i>X<br>X<br>X", "a positioned box in a fragmentainer (7.B4b)"},

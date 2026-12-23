@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Balanced columns are higher for widows, but at the end of the first</title>
+<meta name="spec" content="css-multicol-1 #filling-columns">
+<meta name="assert" content="Balanced columns are higher for widows, but at the end of the first">
+<meta name="fragments" content="m1 p1 z1 m2 p2 z2 m3 p3 x13 z3 m4 x14 p4 z4 m5 p5 q5 z5 m6 p6 q6 z6 m7 p7 q7 z7 m8 p8 q8 z8 m9 p9 q9 z9 m10 p10 q10 z10 m11 p11 q11 z11 m12 p12 z12 m13 p13 z13 m14 p14 z14 m15 p15 q15 z15">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 80px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:4;"><p id="p1" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;"><p id="p2" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:4;"><p id="p3" style="margin:0;orphans:1;widows:2;">X<br>X</p><div id="x13" style="contain:size;height:20px;;"></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:4;"><div id="x14" style="contain:size;height:20px;;"></div><p id="p4" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:5;"><p id="p5" style="margin:0;orphans:1;widows:2;">X<br>X</p><p id="q5" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:6;"><p id="p6" style="margin:0;orphans:1;widows:2;">X<br>X</p><p id="q6" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:3;"><p id="p7" style="margin:0;orphans:1;widows:2;">X<br>X</p><p id="q7" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:3;"><p id="p8" style="margin:0;orphans:1;widows:2;">X<br>X</p><p id="q8" style="margin:0;orphans:1;widows:2;">X</p></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:3;"><p id="p9" style="margin:0;orphans:1;widows:2;">X</p><p id="q9" style="margin:0;orphans:1;widows:2;">X<br>X</p></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="m10" style="columns:6;"><p id="p10" style="margin:0;orphans:1;widows:2;">X<br>X<br>X</p><p id="q10" style="margin:0;orphans:1;widows:2;">X<br>X<br>X</p></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div class=m id="m11" style="columns:4;"><p id="p11" style="margin:0;orphans:1;widows:2;">X<br>X<br>X</p><p id="q11" style="margin:0;orphans:1;widows:2;">X<br>X<br>X</p></div><div id="z11" style="height:5px"></div></div>
+<div class="t"><div class=m id="m12" style="columns:3;"><p id="p12" style="margin:0;orphans:1;widows:2;">X<br>X<br>X</p></div><div id="z12" style="height:5px"></div></div>
+<div class="t"><div class=m id="m13" style="columns:3;"><p id="p13" style="margin:0;orphans:1;widows:3;">X<br>X<br>X</p></div><div id="z13" style="height:5px"></div></div>
+<div class="t"><div class=m id="m14" style="columns:2;"><p id="p14" style="margin:0;orphans:1;widows:3;">X<br>X<br>X<br>X</p></div><div id="z14" style="height:5px"></div></div>
+<div class="t"><div class=m id="m15" style="columns:6;"><p id="p15" style="margin:0;orphans:2;widows:1;">X<br>X</p><p id="q15" style="margin:0;orphans:2;widows:1;">X<br>X</p></div><div id="z15" style="height:5px"></div></div>

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Which break is taken where orphans and widows cannot both be had</title>
+<meta name="spec" content="css-break-3 #widows-orphans">
+<meta name="assert" content="Which break is taken where orphans and widows cannot both be had">
+<meta name="fragments" content="m1 l1 z1 m2 l2 z2 m3 l3 z3 m4 l4 z4 m5 l5 z5 m6 l6 z6 m7 l7 z7 m8 l8 z8 m9 p9 q9 z9 m10 p10 q10 z10 m11 p11 q11 z11 m12 p12 x112 z12">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 130px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;orphans:1;widows:2;column-fill:auto;height:40px"><span id="l1">X<br>X<br>X</span></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;orphans:2;widows:2;column-fill:auto;height:40px"><span id="l2">X<br>X<br>X</span></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;orphans:1;widows:2;column-fill:auto;height:40px"><span id="l3">X<br>X<br>X<br>X<br>X</span></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:3;orphans:2;widows:2;column-fill:auto;height:40px"><span id="l4">X<br>X<br>X<br>X<br>X</span></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:3;orphans:2;widows:2;column-fill:auto;height:60px"><span id="l5">X<br>X<br>X<br>X<br>X</span></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:2;orphans:1;widows:3;column-fill:auto;height:60px"><span id="l6">X<br>X<br>X<br>X<br>X</span></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:2;orphans:1;widows:4;column-fill:auto;height:80px"><span id="l7">X<br>X<br>X<br>X<br>X<br>X<br>X</span></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:2;orphans:1;widows:4;column-fill:auto;height:60px"><span id="l8">X<br>X<br>X<br>X<br>X<br>X</span></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:3;column-fill:auto;height:80px"><p id="p9" style="margin:0;orphans:2;widows:2;">X<br>X<br>X</p><p id="q9" style="margin:0;orphans:2;widows:2;break-before:avoid">X<br>X<br>X</p></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="m10" style="columns:3;column-fill:auto;height:80px"><p id="p10" style="margin:0;orphans:2;widows:2;">X<br>X<br>X</p><p id="q10" style="margin:0;orphans:2;widows:1;break-before:avoid">X<br>X<br>X</p></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div class=m id="m11" style="columns:3;column-fill:auto;height:100px"><p id="p11" style="margin:0;orphans:3;widows:2;">X<br>X<br>X<br>X</p><p id="q11" style="margin:0;orphans:2;widows:1;break-before:avoid">X<br>X<br>X</p></div><div id="z11" style="height:5px"></div></div>
+<div class="t"><div class=m id="m12" style="columns:3;column-fill:auto;height:60px"><p id="p12" style="margin:0;orphans:2;widows:2;">X<br>X<br>X</p><div id="x112" style="contain:size;height:20px;;break-before:avoid"></div></div><div id="z12" style="height:5px"></div></div>

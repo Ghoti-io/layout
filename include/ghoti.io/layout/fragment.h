@@ -546,6 +546,11 @@ typedef struct GLAY_LayoutOutputs {
   /** With `has_shortage`: the least room more, in the fragmentainer, that would have let something further in before the break. */
   bool has_shortage;
   GLAY_Unit shortage;            ///< Greater than zero.
+  bool cut_anywhere;             ///< A box in it, or it itself, is cut where it is empty: any room more, less than `shortage` too, would let more of it in.
+  bool avoided;                  ///< A break it took is one that a `break-*` or `break-inside` value avoids, though `break_appeal` may say that a box
+                                 ///< around it is not to move for that.
+  bool few_widows;               ///< Fewer lines than `widows` go on, since so many have no room even alone in a fragmentainer as high as
+                                 ///< this: `break_appeal` leaves that out.
   GLAY_Unit tallest_unbreakable; ///< The block size of the tallest piece in it that no break may divide; never negative.
   bool ends_with_slice;          ///< Its block-end edge is where the last slice of a box in it that no break may divide ends: the margins after
                                  ///< that are truncated with those at the breaks before it.

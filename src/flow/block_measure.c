@@ -1041,7 +1041,7 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     /* The largest min-content contribution of a row that wraps can be more than what its items' flexibility leaves of their sum. */
     l->acc.max_content = glay_unit_max_of(l->acc.max_content, l->acc.min_content);
   }
-  if (l->column_flow && !l->contain_inline && !l->on_legend && !l->columns_measured) {
+  if (l->column_flow && (!l->contain_inline || l->empty_inline) && !l->on_legend && !l->columns_measured) {
     l->columns_measured = true; /* (once: a fieldset's legend is measured after it) */
     if ((r = glay__multicol_sizes(l, error)) != GLAY_OK) {
       return r;

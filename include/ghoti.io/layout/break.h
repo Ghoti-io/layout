@@ -75,12 +75,13 @@ typedef struct GLAY_BreakWish {
 
 /**
  * @brief How good an unforced break at a point is, by which of the four rules of CSS Fragmentation 4, #unforced-breaks,
- * it breaks. A greater one is better.
+ * it breaks. A greater one is better, but that the two of rule 3 are as good as each other.
  */
 typedef enum GLAY_BreakAppeal {
   GLAY_BREAK_APPEAL_LAST_RESORT = 0, ///< No possible break point: a break anywhere, so that no content is lost.
   GLAY_BREAK_APPEAL_AVOIDED,         ///< Against rule 1, 2 or 4: a `break-*` or `break-inside` value avoids it.
-  GLAY_BREAK_APPEAL_ORPHANS,         ///< Against rule 3 alone: fewer lines than `orphans` before it, or `widows` after.
+  GLAY_BREAK_APPEAL_ORPHANS,         ///< Against rule 3 alone: fewer lines than `orphans` before it.
+  GLAY_BREAK_APPEAL_WIDOWS,          ///< Against rule 3 alone: only fewer lines than `widows` after it. Balanced columns bear it.
   GLAY_BREAK_APPEAL_PERFECT          ///< Against no rule, or a forced break.
 } GLAY_BreakAppeal;
 

@@ -351,6 +351,7 @@ typedef struct GLAY_BoxHtml {
   bool middle_on_baseline; /* its margin box's vertical middle is its baseline */
   bool vertical_marquee;   /* its automatic block size is 200px */
   bool button;             /* a `button`: its automatic inline size is its fit-content size, as in no other block box */
+  bool control;            /* a form control, a `meter` or a `progress`: one picture, which no break divides */
   /* In a document in quirks mode, and false in any other: */
   bool nowrap; /* it has a `nowrap` attribute (a cell's least min-content width, Quirks Mode Standard, 3.9) */
   bool img;    /* an `img`, which has no soft wrap opportunity beside it in a measured cell (3.8) */

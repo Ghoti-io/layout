@@ -45,9 +45,9 @@ sticky and anchor positioning, scrolling boxes and container queries; flex
 containers, grid and subgrid with their gap decorations; floats and shapes,
 exclusions, `shape-inside` and vertical rhythm; tables; and MathML. Boxes,
 tables and lines divide between fragmentainers (§5), which a multi-column
-container whose columns are filled in turn makes (§17). Balanced columns,
-spanning elements and pages are not built. A feature that is not built is
-refused by name (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
+container makes (§17). Elements that span the columns, and pages, are not
+built. A feature that is not built is refused by name
+(::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
 
 ## 2. The length unit
 
@@ -7066,7 +7066,7 @@ in the box or before it is better. A break in what overflows a box that has ende
 is no answer to what follows the box, and does not count there.
 
 **What balancing is told.** A box reports the tallest piece in it that no break may
-divide (a monolithic box, one with `break-inside: avoid`, start or end edges) and
+divide (a monolithic box, one with `break-inside: avoid`, the lines `orphans` or `widows` keep together, start or end edges) and
 the least room more that would have let something further in. A box divided anywhere
 is short of all that is left of it.
 
@@ -7084,6 +7084,10 @@ in that text has it between the box and its container.
 **What is not there.** An inline box divided by a block in it leaves an anonymous block
 before and after that block. One whose line boxes are all phantom ones "must be treated
 as not existing" (CSS Inline 3): no break is beside it, and break values are read past it.
+
+**Form controls.** A form control, a `meter` or a `progress` is one picture, and no break
+divides it. The text leaves that to the user agent. The browsers agree for `input`, `textarea` and
+`select`; Firefox divides a `button`, and Chromium the other two.
 
 **Outside markers.** One stands beside the first line of its list item, so where that line is
 in a later fragment the token says that the marker is still to come.
@@ -7457,7 +7461,7 @@ out, and says how high a fragmentainer is and which is endless.
 
 ## 17. Multi-column containers
 
-Built for `column-fill: auto` (`multicol.c`; CSS Multi-column 1). A block container
+Built in `multicol.c` and `multicol_balance.c` (CSS Multi-column 1). A block container
 whose `column-count` or `column-width` is not `auto` is one, table cells and a
 fieldset's content below its legend included; Firefox leaves a cell one column.
 
@@ -7479,13 +7483,49 @@ among its tracks (CSS Box Alignment 3, 5.1.2). Both pinned browsers stretch them
 whatever the value; the working group has upheld the text twice (csswg-drafts 1420
 and 9614).
 
-**The columns' height** is the definite height of the content box, or a definite
+**The columns' height** under `column-fill: auto` is the definite height of the content box, or a definite
 `max-height`. `min-height` alone makes the container higher and not its columns.
 With neither, all the content is in one column, unless a break is forced: then it
 is laid out twice, first in columns without an end (`GLAY_Fragmentainer::endless`),
 where only forced breaks are taken and a divided box is as high as what it holds,
 to find the tallest; and then in columns of that height. Size containment gives an
 automatic height no limit, as in both browsers.
+
+**Balanced columns** (every other value of `column-fill`; `balance` is the initial one) are as low as the
+content lets them be in the used count. The content is laid out once in columns
+without an end, which gives how long each piece between two forced breaks is and
+the tallest thing no break divides. A margin before a forced break is truncated and adds
+nothing; one at the end of the content does. The first height tried is the least at which
+so much content has room, wherever it breaks. The columns are then laid out at
+one height after another. A height fails where content is left over, where a break
+is one that something avoids, or where a column holds an undivided thing taller than itself
+(a row of a table or a flex container says so only when it is divided). After a
+failure the least shortage any column reports is added. Below that sum every
+break would be where it was, so no height that would do is passed over, unless a box was
+cut where any room more would have let more of it in: then the search halves the
+interval down to the unit. So it does after 16 heights too, and at `max_restarts`
+it is an error. The height found is the least that will do, in one more layout
+for each bit at the most. A cap (a definite height or `max-height`, by
+`min-height` where that is larger) ends the search: content left over goes on in overflow columns, and
+avoided breaks are taken.
+
+*Avoided breaks.* Where a height failed by a break between two boxes that something avoids,
+the search goes up by the whole shortage and takes the first height that does. In between
+it would find columns that cut the second box where nothing in it comes before the cut: the
+break the author avoided, a sliver later. The columns get as high as lets a piece of
+that box in, a line or a child, or all of it where it holds nothing. Boxes 25, 50, 25 and
+50 high, with a break avoided before the third, are 100 high in two columns, not 75 and a unit. Nor is a height looked
+for that would only cut a box right after the start padding of the one it is in, where no break point is. Where the
+content shared out among the columns already cuts such a box it stays cut, as in both
+browsers. The text has columns balanced "while honoring" what
+affects breaks, and does not say this. It is Chromium's result; Firefox breaks at the avoided place.
+
+What the text does not say is done as both browsers do it: a margin or a gap that
+a break takes away does not make the columns lower again, for the first height counts
+it; and `widows` that cannot be had beside `orphans` makes no column higher. Nor does it
+where the first column ends in lines of which `widows` has no room in a column so low; at the end
+of a later column that does, as the text and Chromium have it. Chromium stops at the first height that will do. Layout
+goes on to the least, as Firefox does to within a pixel.
 
 **The driver** asks for one fragment of the flow after another (§16), and once more
 where a better break was passed. Content or forced breaks make as many columns as
@@ -7505,8 +7545,7 @@ which no soft wrap opportunity is taken. A percentage gap counts as 0.
 **Baselines.** The first is the highest first baseline of the columns, the last
 their lowest last one.
 
-*Refused by name:* `column-fill: balance` and `balance-all`, the first being the
-initial value; `column-span`; a multi-column container that a column or a page
+*Refused by name:* `column-span`; a multi-column container that a column or a page
 would divide; `align-content`, `margin-trim` and a line clamp of one; and in the
 columns what §16 refuses.
 
@@ -7519,7 +7558,8 @@ is asked for. Whatever breaks a flow ends it so, by the rules of §16: a height 
 as anywhere, or a forced break of a region or of the nearest context. There are no
 fragments of what is discarded; its text counts in the intrinsic widths, and its
 height does not where the break is forced. A multi-column container has its columns
-up to the used count, and none after. No pinned browser has any of this, so the
+up to the used count, and none after; balanced ones are as high as all of the content
+needs, or as the pieces of it that have a column where forced breaks make more. No pinned browser has any of this, so the
 text decides, and `test_discard.cpp` holds values worked by hand.
 
 - *`max-lines`* forces the break after the Nth line, whatever `orphans`, `widows` and

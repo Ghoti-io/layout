@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Repeated edges that fill a column leave a pixel of it to what is between them</title>
+<meta name="spec" content="css-break-3 #breaking-rules">
+<meta name="assert" content="Repeated edges that fill a column leave a pixel of it to what is between them">
+<meta name="fragments" content="m1 d1 z1 m2 d2 z2 m3 d3 z3 m4 d4 z4 m5 d5 z5 m6 d6 z6">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 60px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;height:0px;column-fill:auto"><div id="d1" style="height:2px;border:5px solid;box-decoration-break:clone;"></div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;height:5px;column-fill:auto"><div id="d2" style="height:2px;border:5px solid;box-decoration-break:clone;"></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;height:10px;column-fill:auto"><div id="d3" style="height:2px;border:5px solid;box-decoration-break:clone;"></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:3;height:12px;column-fill:auto"><div id="d4" style="height:2px;border:5px solid;box-decoration-break:clone;"></div></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:3;height:20px;column-fill:auto"><div id="d5" style="height:30px;border:5px solid;box-decoration-break:clone;"></div></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:3;height:0"><div id="d6" style="height:2px;border:5px solid"></div></div><div id="z6" style="height:5px"></div></div>

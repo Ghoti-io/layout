@@ -434,7 +434,7 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
     glay__block_break_took(glay_step_space(step), l, appeal, forced, inner);
   }
   else {
-    if (!forced && b->has_best && b->best > appeal) {
+    if (!forced && b->has_best && glay__break_better(b->best, appeal)) {
       /* Flows side by side break apart from each other, so each goes back to its own best point. */
       take_back(b, b->best_placed, b->best_open, b->best_rows);
       at = (FlowAt){at.flow, b->best_row, 0, 0, 0, 0};
@@ -452,8 +452,9 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
 
 /* How good a break before the current row is. Between two lines one that is avoided is taken all the same where no better one was passed
    in the container: neither pinned browser moves the container for it, as they move a column. */
-static GLAY_BreakAppeal appeal_before(const BlockLocal * l) {
+static GLAY_BreakAppeal appeal_before(BlockLocal * l) {
   const GLAY_FlexBreak * b = l->flex_break;
+  l->brk.avoided = l->brk.avoided || b->avoid;
   if (!b->avoid || (!b->single && !(l->brk.passed && l->brk.best_appeal > GLAY_BREAK_APPEAL_AVOIDED))) {
     return GLAY_BREAK_APPEAL_PERFECT;
   }
@@ -1168,6 +1169,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       glay_break_point_unref(b->back); /* (it has been answered) */
       b->back = NULL;
       l->brk.tallest = glay_unit_max_of(l->brk.tallest, o->tallest_unbreakable);
+      l->brk.cut_anywhere = l->brk.cut_anywhere || o->cut_anywhere;
+      l->brk.avoided = l->brk.avoided || o->avoided;
+      l->brk.few_widows = l->brk.few_widows || o->few_widows;
       if (o->has_shortage) {
         glay__block_break_short(l, o->shortage);
       }

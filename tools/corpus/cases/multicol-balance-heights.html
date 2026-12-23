@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A set height is the container's, and its columns are balanced in it; max-height is as high as they get, min-height is not theirs</title>
+<meta name="spec" content="css-multicol-1 #filling-columns">
+<meta name="assert" content="A set height is the container's, and its columns are balanced in it; max-height is as high as they get, min-height is not theirs">
+<meta name="fragments" content="m1 d1 z1 m2 d2 z2 m3 d3 z3 m4 d4 z4 m5 d5 z5 m6 x16 x26 x36 x46 z6 m7 x17 x27 z7 m8 d8 e8 z8 m9 d9 e9 z9 m10 d10 e10 z10 m11 d11 m12 l12 m13 d13 z13 m14 d14 z14 m15 d15 z15 m16 d16 z16 m17 d17 z17 m18 d18">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 270px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;height:200px"><div id="d1" style="height:90px;"></div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;height:20px"><div id="d2" style="height:90px;"></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;max-height:20px"><div id="d3" style="height:90px;"></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:3;max-height:200px"><div id="d4" style="height:90px;"></div></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:3;min-height:100px"><div id="d5" style="height:90px;"></div></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:2;height:60px"><div id="x16" style="contain:size;height:40px;;"></div><div id="x26" style="contain:size;height:40px;;"></div><div id="x36" style="contain:size;height:40px;;"></div><div id="x46" style="contain:size;height:40px;;"></div></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:3;height:20px"><div id="x17" style="contain:size;height:50px;;"></div><div id="x27" style="contain:size;height:50px;;"></div></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:2;"><div id="d8" style="height:40px;"></div><div id="e8" style="height:50%;"></div></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:2;height:200px"><div id="d9" style="height:40px;"></div><div id="e9" style="height:50%;"></div></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="m10" style="columns:3;height:200px"><div id="d10" style="height:60px;break-after:column"></div><div id="e10" style="height:90px;"></div></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div style="display:flex;height:50px"><div class=m id="m11" style="columns:2;width:80px"><div id="d11" style="height:160px;"></div></div></div></div>
+<div class="t"><div class=m id="m12" style="columns:2;width:min-content"><span id="l12">X<br>X<br>X<br>X</span></div></div>
+<div class="t"><div class=m id="m13" style="columns:2;min-height:30px"><div id="d13" style="height:160px;"></div></div><div id="z13" style="height:5px"></div></div>
+<div class="t"><div class=m id="m14" style="columns:3;min-height:100px;max-height:50px"><div id="d14" style="height:240px;"></div></div><div id="z14" style="height:5px"></div></div>
+<div class="t"><div class=m id="m15" style="columns:3;height:100%"><div id="d15" style="height:90px;"></div></div><div id="z15" style="height:5px"></div></div>
+<div class="t"><div class=m id="m16" style="columns:3;aspect-ratio:3"><div id="d16" style="height:90px;"></div></div><div id="z16" style="height:5px"></div></div>
+<div class="t"><div class=m id="m17" style="columns:3;contain:size"><div id="d17" style="height:90px;"></div></div><div id="z17" style="height:5px"></div></div>
+<div class="t"><div class=m id="m18" style="columns:auto 100px"><div id="d18" style="height:90px;"></div></div></div>

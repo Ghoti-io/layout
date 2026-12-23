@@ -42,6 +42,7 @@
 #include "fragment_feed.h"
 #include "gaps.h"
 #include "inline_internal.h"
+#include "multicol_balance.h"
 #include "multicol_internal.h"
 
 /* ---- the boxes ---- */
@@ -90,7 +91,13 @@ struct GLAY_Multicol {
   uint32_t lines;           /* a region break is forced after so many (UINT32_MAX: `max-lines` forces none) */
   bool marked;              /* the last column is laid out with the block overflow ellipsis on its last line, where it is to have it: */
   uint32_t marked_line;     /* the line of it, of those counted, */
-  GLAY_Unit tallest, height;
+  bool balanced;            /* `column-fill` is not `auto`: `height` is the least that the content has room at in `count` columns, */
+  bool capped;              /* and no more than `most`, */
+  bool trying;              /* and is still being looked for */
+  bool passed_avoided;      /* at this height a column passed over a break that something avoids, */
+  int64_t passed_short;     /* for want of so much, at the least; 0: of none said */
+  GLAY_Balance balance;
+  GLAY_Unit tallest, height, most;
   GLAY_Feed feed;           /* the fragments so far */
 };
 
@@ -280,7 +287,7 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, GLAY_Unit *
 
 /* The last column there may be takes everything that is left, and overflows. */
 static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
-  return m->limited && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
+  return m->limited && !m->trying && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
 }
 
 /* The flow is laid out, as far as it is rendered. */
@@ -329,10 +336,10 @@ static bool ends_with_line(const BlockLocal * l, const GLAY_Fragment * f) {
   }
 }
 
-/* The used count is of regions: whether the last of them is to be laid out once more, for its ellipsis. */
+/* The used count is of regions: whether the last of them is to be laid out once more, for its ellipsis; not while a height is looked for. */
 static bool mark_wanted(const BlockLocal * l, GLAY_Multicol * m) {
   const GLAY_LayoutResult * res = m->feed.count ? m->feed.held[m->feed.count - 1] : NULL;
-  if (!m->discards || m->marked || !flow_ended(m) || !glay__feed_token(&m->feed) || !ends_with_line(l, glay_layout_result_fragment(res))) {
+  if (!m->discards || m->marked || m->trying || (m->balanced && m->finding) || !flow_ended(m) || !glay__feed_token(&m->feed) || !ends_with_line(l, glay_layout_result_fragment(res))) {
     return false;
   }
   m->marked_line = m->lines - glay_layout_result_outputs(res)->clamp.lines;
@@ -373,8 +380,93 @@ static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lay
   GLAY_Result r;
   glay__block_absorb(l, glay_layout_result_deps(res));
   if ((r = glay__feed_take(&m->feed, res, l->allocator, &again, error)) != GLAY_OK || again) {
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+    if (again && o->avoided) {
+      /* The column breaks at a better place, before what would have had room but for the break that something avoids. */
+      const int64_t more = o->has_shortage ? glay_unit_to_raw(o->shortage) : 0;
+      m->passed_avoided = true;
+      m->passed_short = more && (!m->passed_short || more < m->passed_short) ? more : m->passed_short;
+    }
     return r;
   }
+  return GLAY_OK;
+}
+
+/* The columns are to be so high as `balance` has it, which is tried first unless `known`; no higher than the container lets them be, where
+   that is what it comes to and content is left over, for columns past the used count. */
+static void balance_try(BlockLocal * l, GLAY_Multicol * m, bool known) {
+  m->trying = !known;
+  m->passed_avoided = false;
+  m->passed_short = 0;
+  m->height = glay_unit_from_raw(m->balance.height, &l->clamped);
+  if (m->capped && glay_unit_cmp(m->height, m->most) >= 0) {
+    m->height = m->most;
+    m->trying = false;
+  }
+  m->limited = true;
+  glay__feed_drop(&m->feed);
+}
+
+/* The content is laid out in columns without an end, one for each piece of it between two forced breaks. */
+static GLAY_Result balance_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  const uint64_t most = glay_step_limits(step)->max_columns;
+  int64_t * reach = (int64_t *)a->malloc_fn(a->ctx, m->feed.count * sizeof *reach);
+  GLAY_Unit unbreakable = glay_unit_zero();
+  GLAY_Result r = reach ? GLAY_OK : multicol_oom(error);
+  for (size_t i = 0; r == GLAY_OK && i < m->feed.count; i++) {
+    GLAY_Unit one;
+    r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), &one, error);
+    reach[i] = r == GLAY_OK ? glay_unit_to_raw(one) : 0;
+    unbreakable = glay_unit_max_of(unbreakable, glay_layout_result_outputs(m->feed.held[i])->tallest_unbreakable);
+  }
+  if (r == GLAY_OK) {
+    const bool open = glay__balance_begin(&m->balance, reach, m->feed.count, m->count < most ? m->count : most, glay_unit_to_raw(unbreakable));
+    m->finding = false;
+    balance_try(l, m, !open);
+  }
+  a->free_fn(a->ctx, reach);
+  return r;
+}
+
+/* A column was laid out at a height that is tried. `*again`: the content starts anew, at another or for good. */
+static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * again, GLAY_Error * error) {
+  const uint64_t most = glay_step_limits(step)->max_columns, columns = m->count < most ? m->count : most;
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(m->feed.held[m->feed.count - 1]);
+  const bool open = glay__feed_token(&m->feed) != NULL;
+  /* "while honoring forced breaks, 'widows' and 'orphans', and other properties": but `widows` that cannot be met beside `orphans` makes no
+     column higher in either browser. Nor does it where the first column ends and it has no room in one so low; past that it does in
+     Chromium. */
+  const bool avoided = open && o->avoided;
+  const bool bad = open && (o->break_appeal < GLAY_BREAK_APPEAL_WIDOWS || avoided || (m->feed.count > 1 && o->few_widows));
+  const bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0; /* (a table's or a flex container's row was not asked before) */
+  *again = false;
+  if (open && !bad && !tall && (uint64_t)m->feed.count < columns) {
+    return GLAY_OK;
+  }
+  if (!open && !tall) {
+    if (glay__balance_fits(&m->balance)) {
+      m->trying = false;
+      return GLAY_OK;
+    }
+    balance_try(l, m, false);
+  }
+  else {
+    GLAY_BalanceLack lack = {.shortage = m->passed_short, .tallest = glay_unit_to_raw(o->tallest_unbreakable), .avoided = m->passed_avoided || avoided};
+    for (size_t i = 0; i < m->feed.count; i++) {
+      const GLAY_LayoutOutputs * of = glay_layout_result_outputs(m->feed.held[i]);
+      const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(m->feed.held[i]));
+      if (of->has_shortage && (!lack.shortage || glay_unit_to_raw(of->shortage) < lack.shortage)) {
+        lack.shortage = glay_unit_to_raw(of->shortage);
+      }
+      lack.anywhere = lack.anywhere || of->cut_anywhere || (!of->has_shortage && t && glay_break_token_cause(t) != GLAY_BREAK_CAUSE_FORCED);
+    }
+    if (m->balance.tries >= glay_step_limits(step)->max_restarts) {
+      return glay__block_fail(error, GLAY_ERR_LIMIT, "Columns were balanced more often than the restart limit", "max_restarts");
+    }
+    balance_try(l, m, glay__balance_fails(&m->balance, &lack));
+  }
+  *again = true;
   return GLAY_OK;
 }
 
@@ -467,6 +559,9 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       }
     }
   }
+  if (m->balanced) {
+    high = glay_unit_max_of(high, m->height); /* what margins and gaps lost at the breaks is left at the end of the columns */
+  }
   l->child = NULL;
   l->pos = high;
   l->placed = true;
@@ -502,7 +597,16 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
       glay__max_lines(l->data->props, glay__block_style_of(l->box), &m->lines, &automatic);
       m->lines = m->lines ? m->lines : UINT32_MAX;
     }
-    if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
+    /* (`continue: discard` alone makes no columns, which `column-fill` is of.) */
+    m->balanced = glay__multicol_on(l->data->props, glay__block_style_of(l->box)) &&
+        !glay__is_keyword(gmark_css_computed_root(glay__block_style_of(l->box), l->data->props->column_fill), "auto");
+    if (m->balanced) {
+      m->capped = m->limited;
+      m->most = m->height;
+      m->limited = false;
+      m->finding = true;
+    }
+    else if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
         (m->lines != UINT32_MAX || glay__break_forces(l->data->props, &l->flow, false, l->column_flow))) {
       /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
       m->finding = true;
@@ -512,7 +616,18 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
     m->marked = true;
     glay__feed_keep(&m->feed, m->feed.count - 1);
   }
-  if (m->finding && flow_ended(m)) {
+  if (m->balanced && m->finding && flow_ended(m)) {
+    if ((r = balance_begin(step, l, m, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (m->trying && m->feed.count && !m->feed.again) {
+    bool again;
+    if ((r = balance_judge(step, l, m, &again, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (m->finding && flow_ended(m)) {
     for (size_t i = 0; i < m->feed.count; i++) {
       GLAY_Unit reach;
       if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), &reach, error)) != GLAY_OK) {

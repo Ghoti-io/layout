@@ -600,7 +600,7 @@ TEST(FragmentLines, WhatTheBreakIsWorthAndABreakAskedFor) {
       {"orphans:1;widows:1", 3, 0, {"3", GLAY_BREAK_APPEAL_PERFECT, 2, 20, 0}}, // no break, and where one may be made
       {"orphans:3;widows:2", 7, 0, {"5", GLAY_BREAK_APPEAL_PERFECT, 0, 60, 20}},
       {"orphans:1;widows:3", 7, 0, {"4", GLAY_BREAK_APPEAL_PERFECT, 0, 60, 40}},  // all seven are what would change it
-      {"orphans:4;widows:4", 6, 0, {"4", GLAY_BREAK_APPEAL_ORPHANS, 0, 120, 20}}, // none is right: the six are one piece
+      {"orphans:4;widows:4", 6, 0, {"4", GLAY_BREAK_APPEAL_WIDOWS, 0, 80, 20}},   // none is right: `widows` is dropped
       {"orphans:1;widows:1", 7, 2, {"2", GLAY_BREAK_APPEAL_PERFECT, 0, 20, 0}},
       {"orphans:3;widows:1", 7, 2, {"2", GLAY_BREAK_APPEAL_ORPHANS, 5, 60, 0}},   // told to, where a better one is known
   };

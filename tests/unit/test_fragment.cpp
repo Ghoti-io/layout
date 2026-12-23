@@ -329,7 +329,7 @@ TEST(BreakPoint, IsAChainOfPlacesFreedWithItsLastReference) {
   };
   EXPECT_EQ(glay_break_point_create(nullptr, nullptr, GLAY_BREAK_BEFORE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_break_point_create(nullptr, Box(0), (GLAY_BreakPlace)5, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
-  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_BEFORE_ROW, 0, (GLAY_BreakAppeal)4, nullptr, &p, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_BEFORE_ROW, 0, (GLAY_BreakAppeal)5, nullptr, &p, &e), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_INSIDE_CHILD, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "inner");
   EXPECT_EQ(glay_break_point_create(nullptr, Box(0), GLAY_BREAK_AFTER_LINES, 0, GLAY_BREAK_APPEAL_PERFECT, nullptr, &p, &e), GLAY_ERR_INVALID);

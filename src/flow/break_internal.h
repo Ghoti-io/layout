@@ -55,6 +55,11 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
 /** Make the fragmentainer of `space`, just entered, one with no end (GLAY_Fragmentainer::endless). */
 void glay__fragmentainer_endless(GLAY_ConstraintSpace * space);
 
+/** Whether a break as good as `a` is better than one as good as `than`: the text drops `orphans` and `widows` together. */
+static inline bool glay__break_better(GLAY_BreakAppeal a, GLAY_BreakAppeal than) {
+  return (a == GLAY_BREAK_APPEAL_WIDOWS ? GLAY_BREAK_APPEAL_ORPHANS : a) > (than == GLAY_BREAK_APPEAL_WIDOWS ? GLAY_BREAK_APPEAL_ORPHANS : than);
+}
+
 /** Whether no break may divide `box`, in a flow of `in`: what cuts or scrolls its overflow in a column, and in either kind of
     fragmentainer what is replaced, has size containment, or has another writing mode. */
 bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box);

@@ -746,6 +746,20 @@ TEST(MathLines, LinesGoApartInColumns) {
   EXPECT_EQ(columns(200, 20, formula(sum())), "a10,0 p55,0 b80,0 q125,0 c150,0") << "one line";
 }
 
+TEST(MathLines, BalancedColumnsShareOutTheLines) {
+  const std::string five = sum() + plus("r") + letter("d") + plus("s") + letter("e") + plus("t") + letter("g");
+  const auto balanced = [](int count, const std::string & content) {
+    return columns(120, 400, content,
+        "column-fill:balance;height:auto;column-count:" + std::to_string(count) + ";width:" + std::to_string(120 * count) + "px");
+  };
+  EXPECT_EQ(balanced(3, formula(five)), columns(120, 40, formula(five))) << "two to a column and one";
+  EXPECT_EQ(balanced(2, formula(five)), columns(120, 60, formula(five)));
+  EXPECT_EQ(balanced(5, formula(five)), columns(120, 20, formula(five)));
+  EXPECT_EQ(balanced(6, formula(five)), columns(120, 20, formula(five))) << "a column more changes nothing";
+  const std::string first = "<div style='contain:size;height:30px'></div>" + formula(five);
+  EXPECT_EQ(balanced(2, first), columns(120, 70, first)) << "the first line that has no room says how much is lacking";
+}
+
 TEST(MathLines, WhatFollowsALineBrokenOffComesAfterIt) {
   const std::string after = "<div id=z style='height:3px'></div>";
   EXPECT_EQ(columns(120, 30, formula(sum()) + after), "a5,0 p50,0 b75,0 q125,0 c150,0 z120,20");

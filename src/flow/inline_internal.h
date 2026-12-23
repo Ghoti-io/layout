@@ -595,6 +595,7 @@ typedef struct GLAY_LineBreaks {
   GLAY_BreakAppeal best_appeal;
   GLAY_Unit tallest;            ///< The tallest piece that no break may divide.
   GLAY_Unit letter;             ///< How far down an initial letter that begins in it reaches; 0: none does.
+  bool few_widows;              ///< Fewer than `widows` go on: so many have no room even alone.
   bool has_shortage;
   GLAY_Unit shortage;           ///< The least room more that would have changed the break.
 } GLAY_LineBreaks;

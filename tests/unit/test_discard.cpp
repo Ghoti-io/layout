@@ -314,6 +314,17 @@ TEST(Discard, OverflowColumns) {
   EXPECT_EQ(Seen("<div id=a style='" + m + "block-ellipsis:ellipsis'>" + p + "A</p>" + p + "B</p>" + p + "C</p><p>D<br>E</p></div>").of("a"), "0,0 90x10 A|B|C~|");
 }
 
+// Columns that are balanced have room for all of it, unless they may not be so high or more breaks are forced than there are columns for.
+TEST(Discard, BalancedColumns) {
+  const std::string m = "<div id=a style='width:90px;columns:3;column-gap:0;block-ellipsis:ellipsis;", lines = "A<br>B<br>C<br>D<br>E<br>F<br>G<br>H";
+  EXPECT_EQ(Seen(m + "'>" + lines + "</div>").of("a"), "0,0 90x30 A|B|C|D|E|F|G|H|");
+  EXPECT_EQ(Seen(m + "max-height:20px'>" + lines + "</div>").of("a"), "0,0 90x20 A|B|C|D|E|F~|");
+  const std::string p = "<p style='break-after:column'>";
+  EXPECT_EQ(Seen(m + "'>" + p + "A</p><p>B<br>C<br>D<br>E</p></div>").of("a"), "0,0 90x20 A|B|C|D|E|");
+  EXPECT_EQ(Seen(m + "max-height:10px'>" + p + "A</p><p>B<br>C<br>D<br>E</p></div>").of("a"), "0,0 90x10 A|B|C~|");
+  EXPECT_EQ(Seen(m + "'>" + p + "A</p>" + p + "B</p>" + p + "C</p><p>D<br>E</p></div>").of("a"), "0,0 90x10 A|B|C~|");
+}
+
 // A change of the property, or of the text, is a layout from the start.
 TEST(Discard, AChangeIsLaidOutAnew) {
   Seen r("<div id=a style='width:100px;max-lines:2;block-ellipsis:ellipsis'>A<br>B<br>C</div>");
