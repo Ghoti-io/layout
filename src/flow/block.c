@@ -169,6 +169,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     glay__wrap_unref(l->solve.told);
     glay__block_break_free(a, l);
     glay__flex_free(a, l->flex);
+    glay__flex_break_free(a, l->flex_break);
     glay__grid_free(a, l->grid);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
       glay_layout_result_unref(l->held[i]);
@@ -993,8 +994,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       l->child_percent_block.kind = GLAY_SIZE_INDEFINITE;
       l->child_percent_block.value = glay_unit_zero();
     }
-    if (l->cell && !measuring && space->flex_block == GLAY_FLEX_BLOCK_LEAST && space->percent_block.kind == GLAY_SIZE_DEFINITE) {
-      /* A cell that breaks: its children's percentages are of all its height, as where it does not. */
+    if ((l->cell || l->flex_item) && !measuring && space->flex_block == GLAY_FLEX_BLOCK_LEAST && space->percent_block.kind == GLAY_SIZE_DEFINITE) {
+      /* A cell or a flex item that breaks: its children's percentages are of all its height, as where it does not. */
       l->child_percent_block.kind = GLAY_SIZE_DEFINITE;
       l->child_percent_block.value = glay_unit_max_of(glay_unit_sub(space->percent_block.value, pb_block, &l->clamped), glay_unit_zero());
     }
@@ -2396,7 +2397,7 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
         e.flex_static[a] |= GLAY_STATIC_SAFE;
       }
     }
-    if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
+    if ((l->brk.on && (r = glay__block_break_refuse(l, b, error)) != GLAY_OK) || (r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -2413,6 +2414,8 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   size_t first_item, last_item;
   bool first_last = false, last_last = false;
   bool placed_any = false;
+  const bool parts = l->brk.on && !data->grid; /* what of it is in its fragmentainer (flex_break.c) */
+  const GLAY_Flex * flex;
   memset(&in, 0, sizeof in);
   in.props = data->props;
   in.box = l->box;
@@ -2459,6 +2462,21 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     contained.value = glay_unit_max_of(contained.value, l->min_block);
     in.content_block = &contained;
   }
+  GLAY_Size whole = l->content_block;
+  if (parts) {
+    /* The lines are those of the whole box, whatever of its height is left. */
+    whole.value = l->brk.whole[0];
+    in.min_block = l->brk.whole[1];
+    in.max_block = l->brk.whole[2];
+    if (l->flex_item && !l->cell && glay_step_space(step)->flex_block == GLAY_FLEX_BLOCK_LEAST && l->child_percent_block.kind == GLAY_SIZE_DEFINITE) {
+      whole = l->child_percent_block; /* the size it was flexed or stretched to, which is held to the limits already */
+      in.min_block = glay_unit_zero();
+      in.has_max = false;
+    }
+    if (in.content_block == &l->content_block) {
+      in.content_block = &whole;
+    }
+  }
   *glay_step_state(step) = 20;
   if (data->grid) {
     GLAY_GridInput gin;
@@ -2479,9 +2497,15 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
   }
+  else if (parts) {
+    if ((r = glay__flex_break(step, l, &in, asked, error)) != GLAY_OK || *asked || l->brk.push) {
+      return r;
+    }
+  }
   else if ((r = glay__flex_run(&l->flex, step, &in, asked, error)) != GLAY_OK || *asked) {
     return r;
   }
+  flex = parts ? glay__flex_break_flex(l) : l->flex;
   content_inline_start = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   content_start = glay__block_content_block_start(l);
   if (data->grid) {
@@ -2490,11 +2514,11 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     last_item = glay__grid_baseline_item(l->grid, true, &last_last);
   }
   else {
-    count = glay__flex_count(l->flex);
-    glay__flex_reversed(l->flex, &l->from_end[0], &l->from_end[1]);
+    count = parts ? glay__flex_break_count(l) : glay__flex_count(flex);
+    glay__flex_reversed(flex, &l->from_end[0], &l->from_end[1]);
     /* CSS Flexbox 1, 8.5: the items the container's baselines are taken from, and which of theirs. */
-    first_item = glay__flex_baseline_item(l->flex, false, &first_last);
-    last_item = glay__flex_baseline_item(l->flex, true, &last_last);
+    first_item = parts ? glay__flex_break_baseline_item(l, false, &first_last) : glay__flex_baseline_item(flex, false, &first_last);
+    last_item = parts ? glay__flex_break_baseline_item(l, true, &last_last) : glay__flex_baseline_item(flex, true, &last_last);
   }
   if ((r = glay__block_excl_slot(l, true, error)) != GLAY_OK) {
     return r;
@@ -2504,9 +2528,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     const GLAY_Fragment * f;
     GLAY_LogicalOffset at, moved;
     GLAY_LogicalSize fs;
-    size_t index;
+    size_t index, item = i;
     if (data->grid) {
       glay__grid_item(l->grid, i, &it);
+    }
+    else if (parts) {
+      item = glay__flex_break_item(l, i, &it);
     }
     else {
       glay__flex_item(l->flex, i, &it);
@@ -2528,14 +2555,14 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     {
       GLAY_Baselines cb = it.baselines;
       GLAY_BaselineSource cs = glay__fragment_baseline_source(f);
-      if (i == first_item) {
+      if (item == first_item) {
         bool has = first_last ? cb.has_last : cb.has_first;
         l->baselines.has_first = true;
         l->baselines.first = glay_unit_add(at.block_offset, has ? (first_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
         /* (a synthesized baseline is of no text, whatever the item holds along its other axis) */
         l->baseline_source.first = !has ? NULL : first_last ? cs.last : cs.first;
       }
-      if (i == last_item) {
+      if (item == last_item) {
         bool has = last_last ? cb.has_last : cb.has_first;
         l->baselines.has_last = true;
         l->baselines.last = glay_unit_add(at.block_offset, has ? (last_last ? cb.last : cb.first) : glay__synthesized_item_baseline(&l->flow, fs.block_size, &l->clamped), &l->clamped);
@@ -2600,7 +2627,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   /* A line is as tall as its baseline groups and the struts of its collapsed items (9.4, steps 8 and 10), which the items
      placed in it need not reach. */
   /* A grid's content is its rows, whatever its items reach. */
-  end = data->grid ? glay__grid_block_extent(l->grid) : glay_unit_max_of(end, glay__flex_cross_extent(l->flex));
+  end = data->grid ? glay__grid_block_extent(l->grid) : parts ? l->pos : glay_unit_max_of(end, glay__flex_cross_extent(flex));
   l->pos = end;
   if (data->grid) {
     GLAY_FragmentTracks * tracks;
@@ -2623,7 +2650,8 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     GLAY_FragmentGaps * gaps;
     r = data->grid ? glay__grid_gaps(l->grid, l->allocator, content_inline_start, content_start,
                          glay_step_limits(step)->max_grid_cells, &gaps, error)
-                   : glay__flex_gaps(l->flex, l->allocator, content_inline_start, content_start, &gaps, error);
+        : parts    ? glay__flex_break_gaps(l, content_inline_start, content_start, &gaps, error)
+                   : glay__flex_gaps(flex, l->allocator, content_inline_start, content_start, &gaps, error);
     if (r != GLAY_OK) {
       return r;
     }
@@ -2788,6 +2816,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       bool asked = false;
       if ((r = flex_content(data, step, l, &asked, error)) != GLAY_OK || asked) {
         return r;
+      }
+      if (l->brk.push) {
+        goto stopped;
       }
     }
     else if (l->math) {

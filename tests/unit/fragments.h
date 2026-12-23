@@ -282,6 +282,51 @@ inline std::string shown(const Flow & f, const Broken & b, const std::string & l
   return out;
 }
 
+// Where each box that `like` names is, as `fragmentainer:start+height`. A table's is its wrapper box's.
+inline std::string places_of(const Flow & f, const Broken & b, const std::string & like) {
+  std::map<const void *, std::string> ids;
+  std::map<std::string, std::string> at;
+  std::vector<std::string> names;
+  std::istringstream in(like);
+  for (std::string word; in >> word;) {
+    if (names.empty() || names.back().empty()) {
+      if (names.empty()) {
+        names.emplace_back();
+      }
+      names.back() = word;
+      ids[f.p.el(("#" + word).c_str())] = word;
+    }
+    else if (word == "|") {
+      names.emplace_back();
+    }
+  }
+  for (size_t i = 0; i < b.pieces.size(); i++) {
+    struct At { const GLAY_Fragment * f; int32_t y; const void * parent; };
+    std::vector<At> todo{{glay_layout_result_fragment(b.pieces[i]), 0, nullptr}};
+    while (!todo.empty()) {
+      const At g = todo.back();
+      todo.pop_back();
+      const void * node = glay_fragment_box(g.f) ? glay_box_node(glay_fragment_box(g.f)) : nullptr;
+      auto it = node && node != g.parent ? ids.find(node) : ids.end();
+      if (it != ids.end()) {
+        std::string & s = at[it->second];
+        const GMARK_CSS_Flow * flow = glay_fragment_flow(g.f);
+        const GLAY_LogicalSize size = glay_fragment_size(g.f);
+        s += (s.empty() ? "" : " ") + std::to_string(i) + ":" + px(g.y) + "+" +
+            px(glay_unit_to_raw(flow->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB ? size.block_size : size.inline_size));
+      }
+      for (size_t k = 0; k < glay_fragment_child_count(g.f); k++) {
+        todo.push_back({glay_fragment_child(g.f, k), g.y + glay_unit_to_raw(glay_fragment_child_offset(g.f, k).block_offset), node});
+      }
+    }
+  }
+  std::string out;
+  for (const std::string & n : names) {
+    out += (out.empty() ? "" : " | ") + n + " " + at[n];
+  }
+  return out;
+}
+
 // How many boxes were laid out from a break token to lay `body` out in columns `high` px high, and in how many columns.
 struct Resumes {
   uint64_t layouts;

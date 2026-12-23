@@ -491,8 +491,8 @@ typedef struct GLAY_LayoutOutputs {
       settled there; and whether they were placed for more than one. */
   bool has_float_estimate, float_estimates_differ;
   GLAY_Unit float_estimate;
-  GLAY_BreakWish break_before; ///< What it asks of the point before it: its own value and those propagated from the start of its content.
-  GLAY_BreakWish break_after;  ///< The same of the point after it.
+  GLAY_BreakWish break_before; ///< Of a box that does not begin here for a forced break which only its layout found, as in a wrapped flex line: that break.
+  GLAY_BreakWish break_after;  ///< Of one that ends here: what the end of its content asks of the point after it, where only its layout found that.
   const GLAY_Box * start_page; ///< The box whose `page` value names the page its content starts on, or NULL for `auto`.
   const GLAY_Box * end_page;   ///< And the page its content ends on.
   GLAY_BreakAppeal break_appeal; ///< With a break token: how good the break is that it took.

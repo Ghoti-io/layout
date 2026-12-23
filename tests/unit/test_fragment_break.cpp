@@ -1936,12 +1936,12 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
   } rows[] = {
-      {"<div id=a style=\"display:flex;height:150px\"></div>", "fragmentation of a flex container 7.B5"},
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4b"},
       {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4b"},
+      {"<div id=a style=\"display:flex;position:relative\"><div style=\"position:absolute;height:10px;width:10px\"></div></div>", "a positioned box in a fragmentainer 7.B4b"},
   };
   for (const auto & row : rows) {
     Flow f(row.body);

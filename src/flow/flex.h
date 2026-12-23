@@ -37,6 +37,13 @@
 #include "flow_internal.h"
 #include "gaps.h"
 
+/** Whether an item's line was settled in an earlier fragment of another inline size. */
+typedef enum GLAY_FlexKeep {
+  GLAY_FLEX_KEEP_NONE = 0, ///< No: it is collected as any.
+  GLAY_FLEX_KEEP_STARTS,   ///< It begins such a line,
+  GLAY_FLEX_KEEP_GOES_ON   ///< or goes on in the line of the item before it.
+} GLAY_FlexKeep;
+
 /** What the container's box gives the algorithm, all in its content box. */
 typedef struct GLAY_FlexInput {
   const GLAY_FlowProps * props;
@@ -57,6 +64,7 @@ typedef struct GLAY_FlexInput {
   bool wraps;                         ///< It is a row that wraps, for glay__flex_contribution().
   bool sizes_only;                    ///< Stop once the lines' cross sizes are known (the intrinsic cross size, 9.9.2): no item is stretched or placed.
   bool * clamped;
+  const uint8_t * keeps;              ///< NULL, or a GLAY_FlexKeep for each item in order-modified order: what a break left of its line stays together.
 } GLAY_FlexInput;
 
 /** One item as the algorithm left it. */
@@ -150,6 +158,10 @@ void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * ou
  */
 GLAY_Result glay__flex_gaps(const GLAY_Flex * state, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
     GLAY_FragmentGaps ** out, GLAY_Error * error);
+/** The item of the flex container `box` that is at its block-start (`after`: block-end) edge, before layout. Of one line along the
+    inline axis all are: that is the first of them, and with `beside`, one of them, the next. NULL where there is none, or lines are
+    wrapped to, which only layout tells. */
+const GLAY_Box * glay__flex_end_box(const GLAY_FlowProps * props, const GLAY_Box * box, bool after, const GLAY_Box * beside);
 void glay__flex_free(const GLAY_Allocator * a, GLAY_Flex * state);
 
 #endif // GHOTI_IO_GLAY_FLEX_H

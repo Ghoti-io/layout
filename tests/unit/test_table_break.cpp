@@ -68,51 +68,6 @@ std::string table(const std::string & rows, const std::string & style = "") {
   return "<table id=tab style='" + style + "'>" + rows + "</table>";
 }
 
-// Where each box that `like` names is, as `fragmentainer:start+height`. A table's is its wrapper box's.
-std::string places(const Flow & f, const Broken & b, const std::string & like) {
-  std::map<const void *, std::string> ids;
-  std::map<std::string, std::string> at;
-  std::vector<std::string> names;
-  std::istringstream in(like);
-  for (std::string word; in >> word;) {
-    if (names.empty() || names.back().empty()) {
-      if (names.empty()) {
-        names.emplace_back();
-      }
-      names.back() = word;
-      ids[f.p.el(("#" + word).c_str())] = word;
-    }
-    else if (word == "|") {
-      names.emplace_back();
-    }
-  }
-  for (size_t i = 0; i < b.pieces.size(); i++) {
-    struct At { const GLAY_Fragment * f; int32_t y; const void * parent; };
-    std::vector<At> todo{{glay_layout_result_fragment(b.pieces[i]), 0, nullptr}};
-    while (!todo.empty()) {
-      const At g = todo.back();
-      todo.pop_back();
-      const void * node = glay_fragment_box(g.f) ? glay_box_node(glay_fragment_box(g.f)) : nullptr;
-      auto it = node && node != g.parent ? ids.find(node) : ids.end();
-      if (it != ids.end()) {
-        std::string & s = at[it->second];
-        const GMARK_CSS_Flow * flow = glay_fragment_flow(g.f);
-        const GLAY_LogicalSize size = glay_fragment_size(g.f);
-        s += (s.empty() ? "" : " ") + std::to_string(i) + ":" + px(g.y) + "+" +
-            px(glay_unit_to_raw(flow->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB ? size.block_size : size.inline_size));
-      }
-      for (size_t k = 0; k < glay_fragment_child_count(g.f); k++) {
-        todo.push_back({glay_fragment_child(g.f, k), g.y + glay_unit_to_raw(glay_fragment_child_offset(g.f, k).block_offset), node});
-      }
-    }
-  }
-  std::string out;
-  for (const std::string & n : names) {
-    out += (out.empty() ? "" : " | ") + n + " " + at[n];
-  }
-  return out;
-}
-
 struct Case {
   const char * name;
   std::string body;
@@ -124,7 +79,7 @@ void compare(const Case & k) {
   ASSERT_NE(f.root, nullptr) << k.name;
   const Broken b = lay(f);
   ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
-  EXPECT_EQ(places(f, b, k.want), k.want) << k.name;
+  EXPECT_EQ(places_of(f, b, k.want), k.want) << k.name;
   EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
 }
 
@@ -717,9 +672,9 @@ TEST(TableBreak, OtherWidthsLater) {
   wides("width:40px", "40 40 40 40 ");
   // Text that is taller in the narrower: 20 words of 40px are two on a line, or one.
   Flow f(table("<tr id=r1><td id=c1>" + times("XXXX ", 20) + "</td></tr>", "width:100%"), kTables);
-  EXPECT_EQ(places(f, lay(f, in), "c1"), "c1 0:0+100");
+  EXPECT_EQ(places_of(f, lay(f, in), "c1"), "c1 0:0+100");
   Flow g(table("<tr id=r1><td id=c1>" + times("XXXX ", 40) + "</td></tr>", "width:100%"), kTables);
-  EXPECT_EQ(places(g, lay(g, in), "c1"), "c1 0:0+100 1:0+100 2:0+50");
+  EXPECT_EQ(places_of(g, lay(g, in), "c1"), "c1 0:0+100 1:0+100 2:0+50");
   auto work = [&](int n, bool alternate) {
     Rooms r = in;
     r.width = alternate ? in.width : [](size_t) { return 100 * 64; };
@@ -807,18 +762,18 @@ TEST(TableBreak, FailedAllocationsLeaveTheTokenUsable) {
       "<div style='height:30px'></div></td></tr><tr id=r2><td id=c2 style='padding:0'><div style='height:70px'></div></td><td id=c3 style='padding:0'>"
       "</td></tr></table>";
   const char * want = "tab 0:50+50 1:0+50 | r1 0:50+30 | r2 0:80+20 1:0+50 | c2 0:80+20 1:0+50 | c3 0:80+20 1:0+50";
-  fail_each(body, [&](const Flow & f, const Broken & b) { return places(f, b, want); }, want);
+  fail_each(body, [&](const Flow & f, const Broken & b) { return places_of(f, b, want); }, want);
   // With a cell that spans over the break, which one of them moves back.
   const std::string spans = "<div style='height:50px'></div><table id=tab style='border-spacing:0'><tr id=r1><td id=s rowspan=2 style='padding:0'>"
       "<div style='height:70px'></div></td><td style='padding:0'><div style='height:30px'></div></td></tr><tr id=r2><td style='padding:0'>"
       "<div style='height:30px;contain:size'></div></td></tr></table>";
   const char * spanned = "tab 0:50+50 1:0+35 | r1 0:50+35 1:0+0 | s 0:50+35 1:0+35 | r2 1:0+35";
-  fail_each(spans, [&](const Flow & f, const Broken & b) { return places(f, b, spanned); }, spanned);
+  fail_each(spans, [&](const Flow & f, const Broken & b) { return places_of(f, b, spanned); }, spanned);
   // And with what is repeated.
   const std::string both = "<table id=tab style='border-spacing:0'><thead style='break-inside:avoid'><tr id=h><td style='padding:0;height:20px'></td></tr></thead>"
       "<tfoot style='break-inside:avoid'><tr id=f><td style='padding:0;height:20px'></td></tr></tfoot><tr id=r1><td style='padding:0'><div style='height:70px'></div></td></tr></table>";
   const char * repeated = "tab 0:0+100 1:0+50 | h 0:0+20 1:0+20 | f 0:80+20 1:30+20 | r1 0:20+60 1:20+10";
-  fail_each(both, [&](const Flow & f, const Broken & b) { return places(f, b, repeated); }, repeated);
+  fail_each(both, [&](const Flow & f, const Broken & b) { return places_of(f, b, repeated); }, repeated);
 }
 
 // What is not built is named, and the table is then laid out whole.
@@ -837,7 +792,7 @@ TEST(TableBreak, CellsTallerThanAPageAreSliced) {
     const Broken b = lay(f, pages);
     ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
     ASSERT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
-    EXPECT_EQ(places(f, b, k.want), k.want) << k.name;
+    EXPECT_EQ(places_of(f, b, k.want), k.want) << k.name;
   }
 }
 

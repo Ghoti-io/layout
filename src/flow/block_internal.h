@@ -270,6 +270,17 @@ typedef struct BlockBreak {
   BlockParted parted;
   bool scouts;                  /* this pass, in no fragmentainer, is to find which of its `auto` scrollbars show */
   bool ends_later;              /* its end edges are in a later fragment, and none here */
+  /* Of a flex container (flex_break.c): what its token holds after a BlockBreakData, borrowed; whether a forced break stopped it, and which; and
+     the record its tokens share. */
+  const void * mode_data;
+  size_t mode_size;
+  bool mode_forced;
+  GLAY_BreakWish mode_wish;
+  void * mode_record;
+  void (*mode_record_ref)(void * record);
+  void (*mode_record_unref)(void * record);
+  GLAY_BreakWish start_wish;    /* what forced the break before the box, where its parent could not know of it */
+  GLAY_BreakWish end_wish;      /* the same of its end; and while it lays its children out, that of the last one placed */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
 } BlockBreak;
@@ -278,6 +289,9 @@ typedef struct BlockBreak {
 enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11, BLOCK_EXCLUSION_LAID_OUT = 12 };
 /** And that math_stack_parts.c does: an out-of-flow box that a part of a stack contains. */
 enum { BLOCK_MATH_CONTAINED = 13 };
+
+/** The pass that breaks a flex container (flex_break.c). */
+typedef struct GLAY_FlexBreak GLAY_FlexBreak;
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
@@ -290,6 +304,7 @@ typedef struct BlockLocal {
   GLAY_Unit fs_border, fs_spill, fs_min, fs_growth;
   GLAY_Unit fs_legend_offset; /* the legend fragment's block offset, which align-content leaves where it is */
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
+  GLAY_FlexBreak * flex_break;      /* and in a fragmentainer what of it is there (flex_break.c) */
   GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
   bool flex_item;                   /* a flex container's child */
   /* A table cell, whose block size its table imposes as a flex container does an item's: laid out first as tall as its
@@ -1015,6 +1030,31 @@ void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * spac
 GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
 /** Read the token the box goes on from: its start edges are behind it, and of its sizes the rest is left. */
 GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** For flex_break.c, of a flex container: whether a break may divide `box` in it. Where not, `*feature` and `*at_step` name what is not
+    built yet, or are NULL for what is whole wherever it is. */
+bool glay__block_break_divides(const BlockLocal * l, const GLAY_Box * box, const char ** feature, const char ** at_step);
+/** A break point was passed: before row `row`, or `inner` in it. */
+void glay__block_break_passed(BlockLocal * l, size_t row, GLAY_BreakAppeal appeal, GLAY_BreakPoint * inner);
+/** A break was taken; `inner` is a better one that was passed in what it divides. */
+void glay__block_break_took(const GLAY_ConstraintSpace * space, BlockLocal * l, GLAY_BreakAppeal appeal, bool forced, GLAY_BreakPoint * inner);
+/** So much more room would have let something further in. */
+void glay__block_break_short(BlockLocal * l, GLAY_Unit more);
+/** Whether the box may go to the next fragmentainer whole. */
+bool glay__block_break_may_move(const GLAY_ConstraintSpace * space, BlockLocal * l);
+/** How much of the fragmentainer there is from the box's content edge on. */
+GLAY_Unit glay__block_break_left(BlockLocal * l);
+/** Add the token of a flow parallel to the others in the box. */
+GLAY_Result glay__block_break_beside(BlockLocal * l, const GLAY_BreakToken * token, GLAY_Error * error);
+/** Lay out and place what of a flex container is in its fragmentainer (flex_break.c). It is not to begin there: BlockBreak::push. */
+GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error);
+void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b);
+const GLAY_Flex * glay__flex_break_flex(const BlockLocal * l);
+size_t glay__flex_break_count(const BlockLocal * l);
+/** As glay__flex_baseline_item() and glay__flex_gaps(), of what is there. */
+size_t glay__flex_break_baseline_item(const BlockLocal * l, bool last, bool * item_last);
+GLAY_Result glay__flex_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, GLAY_FragmentGaps ** out, GLAY_Error * error);
+/** The item that lies there, of all the container's, and in `out` what of it does. */
+size_t glay__flex_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
 /** Whether the box goes on after a break, and then what its token holds: also before glay__block_break_begin(). */
 bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was);
 /** Read where the fragmentainer ends, the box's start known as far as it is (glay__block_floats_begin()). */

@@ -508,7 +508,7 @@ by hand, in the same way.
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
-| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; breaking a container across fragments waits on fragmentation (7.B5, 7.B6) |
+| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; a flex container breaks across fragments (§16), a grid not yet (7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
@@ -7099,6 +7099,52 @@ fragment, around what is repeated, and its rows have the room between them. A ce
 in each of its fragments and make its row longer. On a row the property does nothing. With
 collapsed borders the room of the table's half is kept at both sides of a break, and nothing is
 drawn in it, as in Chromium.
+
+*Refused by name:* positioned boxes.
+
+**Flex containers** (`flex_break.c`). The algorithm of `flex.c` runs once, in no fragmentainer,
+with the container's whole size: "grid, flex, and table fragmentation align globally before
+fragments are created" (csswg-drafts 6812, resolved). What it finds is the record that all the
+container's tokens share, and a second pass cuts it. That pass changes two things only: a gap
+at a break goes, and what a break makes longer moves what comes after it. An item is asked
+again only where it has no room, a break in it is forced, or a break after it may be avoided.
+
+*Rows and flows.* A container whose main axis is the inline axis is one flow, and its rows are
+its lines. One whose main axis is the block axis has a flow for each line, side by side, and
+each item is a row. Rows are taken from top to bottom as they lie, also in a reversed
+container, and the break values of an item are above and below it there, as in both pinned
+browsers. The token says for each flow which row it goes on with, how much of that is laid
+out, and what is still to come before it.
+
+*What is between rows.* `row-gap` or `column-gap` that a break touches goes, with the space
+that `space-between` and its like add to it (CSS Gap Decorations 1). Margins are no gap: they
+go on over the break, automatic ones too, and only `margin-break: discard` cuts them. The space
+that alignment leaves before the first row goes on as well.
+
+*A row that breaks.* Its items go on apart from each other, each from where it lies in the row.
+One that can place nothing here begins later alone if alignment leaves space above it, and
+otherwise its row goes, if anything precedes it. The row is as long as the longest of its
+items, and a stretched item as long as its row, unless the height of the one line is given.
+A collapsed item is in the first fragment of its line, whose height it keeps.
+
+*A container that moves.* One of lines goes to the next fragmentainer whole if nothing of its
+first line has room, also where `align-content` puts that lower. A column stays if only
+`justify-content` does that, as in both pinned browsers.
+
+*Going back.* The points a container of one flow offers are those before its rows and, where a
+row is one item, those in the item. Flows side by side each go back to their own. An avoided
+break between two lines is taken where the container has no better one before it, though one
+before the container would be better, as in both pinned browsers.
+
+*Repeated edges* of a container are in every fragment, with the rows between them. Those of an
+item make it longer, and what follows it moves. (In a column both pinned browsers let the next
+item overlap the last fragment by as much.)
+
+*Another width.* The algorithm runs again. Lines that have begun keep their items, and the
+others are collected again.
+
+*Gaps.* A fragment records the gaps that are in it, and each says which of the container's it is
+(`GLAY_Gap::number`), since one that a break takes out "still consumes a gap decoration value".
 
 *Refused by name:* positioned boxes.
 
