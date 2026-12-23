@@ -444,7 +444,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   GLAY_Dependencies deps;
   GLAY_ConstraintSpace key;
   GLAY_LogicalOffset area;
-  GLAY_LogicalRect all, content;
+  GLAY_LogicalRect all, content, border;
   GLAY_Unit padding[4];
   PageAxis x, y;
   GLAY_Box * box = NULL;
@@ -522,6 +522,12 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   if (r == GLAY_OK) {
     glay__fragment_builder_set_content(b, content);
     glay__fragment_builder_set_padding(b, padding);
+    /* (its border box: paint.c) */
+    border.offset.inline_offset = x.start;
+    border.offset.block_offset = y.start;
+    border.size.inline_size = glay_unit_sub(glay_unit_sub(x.page, x.start, &clamped), x.end, &clamped);
+    border.size.block_size = glay_unit_sub(glay_unit_sub(y.page, y.start, &clamped), y.end, &clamped);
+    glay__fragment_builder_set_bare(b, border);
     glay_fragment_builder_set_clamped(b, clamped);
     r = glay_fragment_builder_finish(b, &frag, error);
     b = NULL;

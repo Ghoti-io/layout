@@ -276,6 +276,8 @@ GLAY_BaselineSource glay__fragment_baseline_source(const GLAY_Fragment * fragmen
 /* Give a line fragment its own extent without its children's (its line box and its text), in its own logical
    coordinates: what it adds where the transformed boxes on it are mapped through the perspective of the box it is in. */
 void glay__fragment_builder_set_bare(GLAY_FragmentBuilder * builder, GLAY_LogicalRect bare);
+/* That extent, or the whole fragment where none was given. A page box has one too, its border box: its fragment is the page. */
+GLAY_LogicalRect glay__fragment_bare(const GLAY_Fragment * fragment);
 
 /* Set the fragment's untransformed overflow (glay__fragment_inflow()), for a mode that sets its overflow too. */
 void glay__fragment_builder_set_inflow(GLAY_FragmentBuilder * builder, GLAY_LogicalRect inflow);

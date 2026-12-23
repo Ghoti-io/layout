@@ -1945,6 +1945,40 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
   return used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 
+/* The page box's own items: `kind` over `rect`. It is none of the document's boxes. */
+static bool page_item(Make * m, GLAY_PaintKind kind, GLAY_PhysicalRect rect) {
+  GLAY_PaintItem * it;
+  if (!item(m, kind, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, m->list->root, 0, rect)) {
+    return false;
+  }
+  it = &m->list->items[m->list->count - 1];
+  it->box = glay_fragment_box(m->list->root);
+  it->rendering_context = NULL;
+  return true;
+}
+
+/* Whether the list is a page's, and the page's border box. */
+static bool page_of(const Make * m, GLAY_PhysicalRect * border) {
+  const GLAY_Fragment * f = m->list->root;
+  const GLAY_Box * box = glay_fragment_box(f);
+  if (!box || glay_box_pseudo(box) != GLAY_PSEUDO_PAGE) {
+    return false;
+  }
+  /* (its logical sides are its physical ones: page.c) */
+  const GLAY_LogicalRect own = glay__fragment_bare(f);
+  *border = (GLAY_PhysicalRect){own.offset.inline_offset, own.offset.block_offset, own.size.inline_size, own.size.block_size};
+  return true;
+}
+
+/* The root element's background over the canvas, and a page's borders. */
+static bool canvas_items(Make * m) {
+  const PFrag * root = &m->frags[0];
+  GLAY_PhysicalRect canvas = rect_of(root->x, root->y, root->width, root->height);
+  const bool page = page_of(m, &canvas);
+  return item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, root->f, 0, canvas) &&
+      (!page || page_item(m, GLAY_PAINT_PAGE_BORDERS, canvas));
+}
+
 /* The painting of piece `piece`, a stacking context's, and of all that is in it. */
 static bool walk_context(Make * m, size_t piece) {
   Frame * stack = NULL, * s;
@@ -1969,9 +2003,7 @@ static bool walk_context(Make * m, size_t piece) {
           goto done;
         }
         if (b->unit == m->root_box) {
-          const PFrag * root = &m->frags[0];
-          if (!item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, b->unit, root->f, 0,
-                  rect_of(root->x, root->y, root->width, root->height))) {
+          if (!canvas_items(m)) {
             goto done;
           }
         }
@@ -2105,10 +2137,13 @@ static bool walk(Make * m) {
       }
     }
   }
-  ok = true;
+  GLAY_PhysicalRect border;
+  ok = !page_of(m, &border) ||
+      page_item(m, GLAY_PAINT_PAGE_BACKGROUND, rect_of(m->frags[0].x, m->frags[0].y, m->frags[0].width, m->frags[0].height));
   for (size_t i = 0; ok && i < count; i++) {
     const size_t piece = m->boxes[outer[i].unit].first_piece; /* (none is in a fragmentainer) */
-    ok = piece == NONE || walk_context(m, piece);
+    /* (Nothing of the root element is on a page that is left blank, and its background is.) */
+    ok = piece != NONE ? walk_context(m, piece) : outer[i].unit != m->root_box || !page_of(m, &border) || canvas_items(m);
   }
 done:
   m->a->free_fn(m->a->ctx, outer);

@@ -491,6 +491,39 @@ TEST(Page, ARelayoutReachesTheFloatsThatWait) {
   }
 }
 
+// The page's background, the canvas over the page's border box, the page's borders, then the document (CSS Paged Media 3, "Page Backgrounds
+// and Painting Order"). A blank page has all but the document.
+TEST(Page, ItsPaintOrder) {
+  Page p(block("i") + block("j", "break-before:right"), "@page{margin:30px 20px;border:5px solid;padding:7px;background:red}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 3u) << all.error;
+  for (size_t k = 0; k < 3; k++) {
+    GLAY_PaintList * list = nullptr;
+    ASSERT_EQ(glay_context_paint_list(cx.c, all.pages[k].result, &list, nullptr), GLAY_OK);
+    std::string order;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      const bool own = glay_box_pseudo(it->box) == GLAY_PSEUDO_PAGE;
+      const std::string at = num(glay_unit_to_px(it->rect.x)) + "," + num(glay_unit_to_px(it->rect.y)) + "+" + num(glay_unit_to_px(it->rect.width)) +
+          "x" + num(glay_unit_to_px(it->rect.height));
+      const void * node = glay_box_node(it->box);
+      switch (it->kind) {
+        case GLAY_PAINT_PAGE_BACKGROUND: order += (own ? "page " : "? ") + at; break;
+        case GLAY_PAINT_CANVAS: order += (own ? " | ? " : " | canvas ") + at; break;
+        case GLAY_PAINT_PAGE_BORDERS: order += (own ? " | borders " : " | ? ") + at; break;
+        case GLAY_PAINT_DECORATIONS:
+          order += node == p.el("#i") ? " | i " + at : node == p.el("#j") ? " | j " + at : "";
+          break;
+        default: break;
+      }
+    }
+    glay_paint_list_destroy(list);
+    EXPECT_EQ(order, std::string("page 0,0+400x400 | canvas 20,30+360x340 | borders 20,30+360x340") +
+            (k == 0 ? " | i 32,42+336x20" : k == 2 ? " | j 32,42+336x20" : "")) << k;
+  }
+}
+
 // A layout that is not in pages is the same before and after one that is.
 TEST(Page, TheViewportsLayoutIsLeftAlone) {
   Page p(block("i", "", "900px"), "@page{margin:10px}");

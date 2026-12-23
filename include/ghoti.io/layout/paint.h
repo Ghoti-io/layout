@@ -128,11 +128,24 @@ typedef enum GLAY_PaintKind {
    * background shows in the table's cells alone, over the table's own and under theirs (CSS 2, 17.5.1), and it has no
    * borders of its own in the separated model. `rect` is its box, in which its background is positioned.
    */
-  GLAY_PAINT_TABLE_PART
+  GLAY_PAINT_TABLE_PART,
+  /**
+   * The background of a page, under everything else on it (CSS Paged Media 3, "Page Backgrounds and Painting Order"). `box`
+   * and `fragment` are the page box's, and `rect` is the whole page, its margins too, which the background covers "regardless
+   * of `background-clip`"; it is positioned in the page box's padding area, which lies in the border box that
+   * ::GLAY_PAINT_PAGE_BORDERS gives. It comes before the root element's group, and the first of a page's list.
+   */
+  GLAY_PAINT_PAGE_BACKGROUND,
+  /**
+   * The borders of a page, over its canvas and under all of the document's contents. `box` and `fragment` are the page box's
+   * and `rect` its border box. It follows ::GLAY_PAINT_CANVAS, and like that is no part of the root element, in whose group
+   * the two are.
+   */
+  GLAY_PAINT_PAGE_BORDERS
 } GLAY_PaintKind;
 
 /** @brief The last value of ::GLAY_PaintKind. */
-#define GLAY_PAINT_LAST GLAY_PAINT_TABLE_PART
+#define GLAY_PAINT_LAST GLAY_PAINT_PAGE_BORDERS
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
 typedef enum GLAY_PaintPhase {
@@ -246,7 +259,8 @@ typedef struct GLAY_PaintList GLAY_PaintList;
  * @brief The paint order of the context's latest layout.
  *
  * `result` must be the one the latest glay_context_layout() (or glay_context_layout_embedded()) of `context` gave:
- * its fragments name the context's boxes, which a later layout may make again. The list holds what it needs of the
+ * its fragments name the context's boxes, which a later layout may make again. A page's result (GLAY_Page::result) may be of
+ * any page laid out since page 1, for as long as no change was reported in between. The list holds what it needs of the
  * result's fragments, and its boxes are valid for as long as the result's are.
  *
  * @param context The context that made `result`.

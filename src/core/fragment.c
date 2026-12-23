@@ -1126,7 +1126,7 @@ static GLAY_LogicalRect flat_extent(const GLAY_Fragment * f) {
 }
 
 /* A transparent fragment's own extent: a line's line box and text, an anonymous box's border box. */
-static GLAY_LogicalRect bare_extent(const GLAY_Fragment * f) {
+GLAY_LogicalRect glay__fragment_bare(const GLAY_Fragment * f) {
   GLAY_LogicalRect r;
   if (f->has_bare) {
     return f->bare;
@@ -1184,7 +1184,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
   child_origin(k, at, flow, size, &ox, &oy, clamped);
   if (transparent(k)) {
     translated(t, b, ox, oy);
-    r = bare_extent(k);
+    r = glay__fragment_bare(k);
     project_logical(k, &r, t, acc, clamped);
     if (p) {
       /* The parent's perspective in k's coordinates: translate(-o), the perspective, translate(o). */
@@ -1982,7 +1982,7 @@ static GLAY_Result place_leave(Placing * f, GLAY_Fragment ** out, GLAY_Error * e
   /* Its scrollable overflow again: its own extent (a line's line box and text, any other's border box) and what each
      child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
      unchanged: no transform is in that. */
-  c->overflow = bare_extent(c);
+  c->overflow = glay__fragment_bare(c);
   children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
       c->preserve_3d, NULL, NULL, &c->overflow, &clamped, &oom);
   c->clamped = c->clamped || clamped;

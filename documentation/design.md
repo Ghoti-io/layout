@@ -7770,6 +7770,11 @@ page began: a block container in flow whose width comes from outside. The column
 container and the lines of a paragraph can depend on what came before, so a change in one of these is laid out to its
 end. The token that a page hands on is made again of the boxes as they are.
 
+**Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
+page, and two of the page box: its background, first of all and over the whole page, and
+its borders, over the canvas, which covers the border box. The list is made from
+the boxes of the whole document, so its cost grows with their number, whatever is on the page.
+
 **Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
 Container queries are refused in pages: a page's layout finds the containers on it
 and not whether those of other pages have changed. `counter(pages)` and
