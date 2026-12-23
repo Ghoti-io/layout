@@ -370,6 +370,31 @@ TEST(FirstLine, ABlockOnTheLineInheritsFromIt) {
   EXPECT_EQ(l.at(p.el("#d")), R(0, 120, 1280, 20));
 }
 
+// Text whose element generates no box is on the line in that element's style, made as an inline box's is: its own size
+// over the ::first-line's 40px, and what it does not set from the ::first-line. A pseudo-element's text is the same.
+TEST(FirstLine, TextOfAnElementWithNoBox) {
+  const struct {
+    const char * body;
+    const char * sheet;
+    double x;
+  } cases[] = {
+      {"<b id=c>X</b>", "#c{font-size:20px}", 20},
+      {"<b id=c>X</b>", "#c{letter-spacing:5px}", 45},
+      {"<b id=c><b id=d>X</b></b>", "#c{font-size:20px} #d{font-size:.5em}", 10},
+      {"<b id=c>X</b>", "#c{color:red}", 40},
+      {"<u id=u></u>", "#u::before{content:'X';display:contents;font-size:20px}", 20},
+  };
+  for (const auto & k : cases) {
+    Page p(std::string("<div id=a>") + k.body + "<span id=s>X</span></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} b{display:contents} " + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty());
+    EXPECT_EQ(l.at(p.el("#s")).x, px(k.x)) << k.body << k.sheet;
+  }
+}
+
 // Without style_with_parents the line's text is laid out in the ::first-line as its element has it: #c's own, and #b's,
 // a block on #a's line that sets only what the ::first-line changes (its 10px gives way to the 40px).
 TEST(FirstLine, WithoutParentedStylesTheLineIsInTheFirstLinesStyle) {
@@ -404,6 +429,9 @@ TEST(FirstLine, WithoutParentedStylesABoxOnTheLineIsRefused) {
     const char * sheet;
     const char * feature;
   } more[] = {
+      {"<div id=a><span id=s>X</span></div>", "#a::first-line{font-size:30px} #s{display:contents;letter-spacing:1px}",
+          "an inline box on the line of a ::first-line that changes its font, line height or spacing "
+          "(the styled tree has no style_with_parents to make its style there) (-)"},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{line-height:2}",
           "a block on a ::first-line's line whose font, line height or spacing, where the ::first-line does not change it, "
           "is not the ::first-line element's (the styled tree has no style_with_parents to make the line's style there) (-)"},

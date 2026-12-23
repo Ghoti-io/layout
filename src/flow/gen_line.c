@@ -187,6 +187,12 @@ static GLAY_Result float_letter_style(GLAY_Context * c, const GLAY_Box * q, cons
   return r;
 }
 
+/* Whether `q` is a text run whose style is that of an element, or a pseudo-element, that generates no box
+   (`display: contents`): it is not its parent box's, and on a first line it is made on the way as an inline box's is. */
+static bool text_of_boxless(const GLAY_Context * c, const GLAY_Box * q) {
+  return glay_box_node(q) && glay__inline_text(&c->inl, q) && glay_box_style(q) != glay_box_style(glay_box_parent(q));
+}
+
 /* The styles of what is on the first formatted line of block container `b`, whose ::first-line is `fls`, that line being
    in block container `a` (`b` or a block it reaches it through), as box generation keeps them for the first line's
    paragraph (inline.c): CSS Pseudo 4, 2.4, every inherited property but `writing-mode`, `direction` and
@@ -197,7 +203,7 @@ static GLAY_Result float_letter_style(GLAY_Context * c, const GLAY_Box * q, cons
    sequence there: `<P><DIV::first-line><P::first-line>`), so what the ::first-line does not set is inherited from `a`
    and what it sets wins over what `a` and the blocks between set (where several blocks have a ::first-line, `b` is the
    innermost of them and the others do nothing, glay__gen_first_line_check()). Then each inline-level box in `a`'s inline content is made with its parent's. An
-   anonymous box and a text run share their parent's; a `display: contents` element between a box and the box it is in
+   anonymous box and a text run share their parent's; a `display: contents` element between a box or text and the box it is in
    has its own made on the way (it generates no box, but what is in it inherits from it, style_through()); a ::first-letter is made from
    the box it is in, both ways; a marker and an atomic inline keep their own (an atomic inline's content inherits from its
    style on the line through a twin of its subtree, line_twin()). The paragraph of the first line is
@@ -231,6 +237,27 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
     if (glay__inline_outside_marker(&c->inl, q) || glay__pseudo_marker(glay_box_pseudo(q)) || glay__inline_atomic(&c->inl, q) ||
         !glay__inline_level(&c->inl, q) || !up) {
       q = next_over(q, a);
+      continue;
+    }
+    if (parents && text_of_boxless(c, q)) {
+      GLAY_Pseudo pseudo = glay_box_pseudo(q);
+      GLAY_Node node = glay_box_node(q);
+      const GLAY_Box * sb = parent;
+      while (sb && !glay_box_node(sb)) {
+        sb = glay_box_parent(sb);
+      }
+      if (pseudo == GLAY_PSEUDO_NONE && c->tree->kind(c->tree->user, node) != GLAY_NODE_ELEMENT) {
+        node = flat_parent(c, node, &pseudo);
+      }
+      if ((r = style_through(c, node, pseudo, style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up, true, &made, error)) !=
+          GLAY_OK) {
+        return r;
+      }
+      glay__box_set_line_style((GLAY_Box *)glay__mutable(q), made);
+      if ((r = line_check(c, glay_box_node(q), glay_box_pseudo(q), q, made, error)) != GLAY_OK) {
+        return r;
+      }
+      q = glay__gen_next_in(q, a);
       continue;
     }
     if (!glay_box_node(q) || glay__inline_text(&c->inl, q) || glay__inline_break(&c->inl, q)) {
@@ -599,7 +626,7 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
       }
       continue;
     }
-    if (!parents && glay_box_node(q) && !glay__inline_text(&c->inl, q) && !glay__inline_break(&c->inl, q) &&
+    if (!parents && glay_box_node(q) && (!glay__inline_text(&c->inl, q) || text_of_boxless(c, q)) && !glay__inline_break(&c->inl, q) &&
         (r = glay__gen_refuse(c, glay_box_node(q), glay_box_pseudo(q),
              "an inline box on the line of a ::first-line that changes its font, line height or spacing (the styled tree "
              "has no style_with_parents to make its style there)",
