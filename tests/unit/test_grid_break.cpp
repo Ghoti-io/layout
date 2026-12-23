@@ -339,6 +339,70 @@ TEST(GridBreak, ItemsThatOverflowAndPointsInRows) {
   }
 }
 
+// A break before a row that is avoided, against `orphans` and `widows` in it: these are dropped first (css-break-3 4.4), unless a better break
+// is further up. As Chromium, but for a better break further up in a grid (7), which it takes in a flex container only.
+TEST(GridBreak, AnAvoidedBreakIsKeptBeforeOrphans) {
+  const Case rows[] = {
+      {"g10 1: 70, then 3 lines of 10, orphans 4, grid",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10"},
+      {"g10 2: 70, then 3 lines of 10, orphans 4, flex",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=a style='width:100px;'><div style='height:75px;" M "'></div></div><div id=b style='width:100px;break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10"},
+      {"g10 3: the same, not avoided, grid",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+30 | a 0:0+75 | b 1:0+30"},
+      {"g10 5: 75, then 3 lines, widows 3, grid",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;orphans:1;widows:3;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+20 | a 0:0+75 | b 0:75+25 1:0+20"},
+      {"g10 6: 75, then 3 lines, widows 3, flex",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=a style='width:100px;'><div style='height:75px;" M "'></div></div><div id=b style='width:100px;break-before:avoid;orphans:1;widows:3;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+20 | a 0:0+75 | b 0:75+25 1:0+20"},
+      {"g10 7: a row before that, grid",
+          "<div id=f style='display:grid;'><div id=z><div style='height:20px;" M "'></div></div><div id=a><div style='height:55px;" M "'></div></div><div id=b style='break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+85 | z 0:0+20 | a 1:0+55 | b 1:55+30"},
+      {"g10 8: a row before that, flex",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=z style='width:100px;'><div style='height:20px;" M "'></div></div><div id=a style='width:100px;'><div style='height:55px;" M "'></div></div><div id=b style='width:100px;break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+85 | z 0:0+20 | a 1:0+55 | b 1:55+30"},
+      {"g10 9: no room for a line, grid",
+          "<div id=f style='display:grid;'><div id=z><div style='height:20px;" M "'></div></div><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+100 2:0+10 | z 0:0+20 | a 1:0+75 | b 1:75+25 2:0+10"},
+      {"g10 10: no room for a line, flex",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=z style='width:100px;'><div style='height:20px;" M "'></div></div><div id=a style='width:100px;'><div style='height:75px;" M "'></div></div><div id=b style='width:100px;break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+100 2:0+10 | z 0:0+20 | a 1:0+75 | b 1:75+25 2:0+10"},
+      {"g10 11: no room, nothing before, grid",
+          "<div id=f style='display:grid;'><div id=a><div style='height:95px;" M "'></div></div><div id=b style='break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+30 | a 0:0+95 | b 1:0+30"},
+      {"g10 13: a monolith, grid",
+          "<div id=f style='display:grid;'><div id=z><div style='height:20px;" M "'></div></div><div id=a><div style='height:55px;" M "'></div></div><div id=b style='break-before:avoid;'><div style='height:30px;" M "'></div></div></div>",
+          "f 0:0+100 1:0+85 | z 0:0+20 | a 1:0+55 | b 1:55+30"},
+      {"g10 15: a monolith, nothing before, grid",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;'><div style='height:30px;" M "'></div></div></div>",
+          "f 0:0+100 1:0+30 | a 0:0+75 | b 1:0+30"},
+      {"g10 17: two texts, the first avoids",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1/2/3'><div style='height:75px;" M "'></div></div><div id=b style='grid-area:2/1;break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div><div id=c style='grid-area:2/2;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10 | c 0:75+25 1:0+10"},
+      {"g10 19: an empty one avoids (036)",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1/2/3'><div style='height:75px;" M "'></div></div><div id=b style='grid-area:2/1;break-before:avoid;'></div><div id=c style='grid-area:2/2;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10 | c 0:75+25 1:0+10"},
+      {"g10 20: beside a monolith",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1/2/3'><div style='height:75px;" M "'></div></div><div id=b style='grid-area:2/1;break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div><div id=c style='grid-area:2/2;'><div style='height:40px;" M "'></div></div></div>",
+          "f 0:0+100 1:0+40 | a 0:0+75 | b 1:0+40 | c 1:0+40"},
+      {"g10 21: break-inside: avoid and orphans",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;break-inside:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10"},
+      {"g10 22: break-inside: avoid alone",
+          "<div id=f style='display:grid;'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;break-inside:avoid;orphans:1;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10"},
+      {"g10 24: a flex column",
+          "<div id=f style='display:flex;flex-direction:column'><div id=a><div style='height:75px;" M "'></div></div><div id=b style='break-before:avoid;orphans:4;widows:1;'>X<br>X<br>X</div></div>",
+          "f 0:0+100 1:0+10 | a 0:0+75 | b 0:75+25 1:0+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // Where an item is over a gap that a break takes, the next row is longer by what the gap had past the break. As Chromium, but for the end of
 // the item, which is that of its rows (4, 6, 16).
 TEST(GridBreak, AGapThatAnItemIsOver) {

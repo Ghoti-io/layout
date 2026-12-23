@@ -115,6 +115,7 @@ typedef struct RowItem {
   bool waits;                   /* it begins in a later one */
   bool sliced;                  /* no break may divide it, and it goes on on the next page */
   bool again;                   /* it was asked, and rather began in the next */
+  bool rather;                  /* ... and its row could go with it, but a break before that is avoided */
   bool back;                    /* it was asked again, to end at a better break in it */
   bool cut;                     /* it ends here, though its row's end is past the fragmentainer's */
   bool leads;                   /* it is told that nothing is before it: a break it wants there is nobody's */

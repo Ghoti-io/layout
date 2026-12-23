@@ -7648,7 +7648,10 @@ them has no room, whatever the others could place. Both are as in both pinned br
 row is one item, those in the item. Flows side by side each go back to their own, and so do the
 items of one row, which are asked again with it. An avoided break between two lines is taken
 where the container has no better one before it, though one before the container would be
-better, as in both pinned browsers.
+better, as in both pinned browsers. An item that would rather begin in the
+next fragmentainer than break against `orphans` or `widows` breaks here if a break before its row
+is avoided, unless a better break is further up: §4.4 gives up `orphans` and `widows` first
+(Chromium; in a grid it does not look further up).
 
 *Repeated edges* of a container are in every fragment, with the rows between them. Those of an
 item make it longer. In a line that moves what follows; in a column the next item begins as if

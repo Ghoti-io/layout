@@ -1340,11 +1340,19 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         /* Text that `orphans` or `widows` alone keeps together breaks rather than leave its line (both pinned browsers). */
         const GLAY_Unit left = glay_unit_sub(b->room, k->top, &l->clamped);
         if (!t || !glay_fragment_child_count(glay_layout_result_fragment(res)) || glay_unit_cmp(reach_of(l, res, true), left) > 0) {
+          if (k->rather) {
+            if (!no_room(step, l, k)) {
+              return GLAY_OK;
+            }
+            continue;
+          }
           k->waits = true;
           continue;
         }
       }
-      else if (t && glay_break_token_before(t) && spaced(step, l, k)) {
+      else if (t && glay_break_token_before(t) && (spaced(step, l, k) || (b->avoid && b->any && !b->begun))) {
+        /* Rule 3 is the first to be dropped, or one that is avoided is as good in the item as before its row (Chromium). */
+        k->rather = !spaced(step, l, k);
         k->again = true;
         ask(step, l, in, k, b->bottom);
         *asked = true;
@@ -1607,7 +1615,7 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
       const GLAY_LayoutOutputs * o = glay_layout_result_outputs(k->result);
       wish_add(&b->below, &o->break_after);
       if (t) {
-        appeal = !k->again && o->break_appeal < appeal ? o->break_appeal : appeal; /* (no better break was to be had for it) */
+        appeal = (!k->again || k->rather) && o->break_appeal < appeal ? o->break_appeal : appeal; /* (no better break was to be had for it) */
         forced = !forced && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED ? t : forced;
       }
       /* A point in one of several items side by side would have to name one in each. One that ends here, in a row that goes on, has none
