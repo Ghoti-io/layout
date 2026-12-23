@@ -322,6 +322,25 @@ static bool spaced(const BlockLocal * l, const RowItem * k) {
   return !f->column && (b->begun || glay_unit_cmp(it->within, glay_unit_zero()) > 0 || (it->m_auto[2] && glay_unit_cmp(it->m[2], glay_unit_zero()) > 0));
 }
 
+/* Whether item `k` stays with the container, whose given block size ends in this fragmentainer, and so overflows, as what begins a block
+   does. It is the very first item alone: one beside it that has no room moves the container (Chromium; the text has the container move
+   where "none of its flex items fit", and says nothing of some). */
+static GLAY_Size held(const GLAY_ConstraintSpace * space, BlockLocal * l, const RowItem * k) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_Size none = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
+  GLAY_Size h;
+  if (b->stage != ASK || b->flow || b->flows[b->flow].row || b->begun || b->any || k->from) {
+    return none;
+  }
+  for (const RowItem * i = b->here; i != k; i++) {
+    if (!glay__flex_is_out(b->record->flex, &b->record->flex->items[i->item])) {
+      return none;
+    }
+  }
+  h = glay__block_break_held(space, l);
+  return h.kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(h.value, glay_unit_zero()) >= 0 ? h : none;
+}
+
 static void ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, const RowItem * k, GLAY_Unit bottom) {
   GLAY_FlexBreak * b = l->flex_break;
   const GLAY_BreakPoint * at = glay_step_space(step)->stop_at;
@@ -332,6 +351,7 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in,
   b->space.fragmentainer.contained = l->brk.within.contained && !b->any && !b->begun && !b->flows[b->flow].row;
   b->space.fragmentainer_start = !k->from && glay_unit_cmp(b->space.fragmentainer.block_offset, glay_unit_zero()) > 0 &&
           !k->again && (may_stop(step, l) || spaced(l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+  b->space.fragmentainer_held = held(glay_step_space(step), l, k);
   if (at && b->stage == ASK && glay_break_point_place(at) == GLAY_BREAK_INSIDE_CHILD && b->flows[b->flow].row == glay_break_point_index(at)) {
     b->space.stop_at = glay_break_point_inner(at);
   }
@@ -772,7 +792,8 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
         k->waits = true;
         continue;
       }
-      if (glay_unit_cmp(bottom, b->room) > 0 && !k->from && glay_unit_cmp(glay_unit_add(b->above, top, &l->clamped), glay_unit_zero()) > 0) {
+      const bool stays = glay_unit_cmp(top, b->room) <= 0 && held(glay_step_space(step), l, k).kind == GLAY_SIZE_DEFINITE;
+      if (!stays && glay_unit_cmp(bottom, b->room) > 0 && !k->from && glay_unit_cmp(glay_unit_add(b->above, top, &l->clamped), glay_unit_zero()) > 0) {
         GLAY_Result r;
         glay__block_break_short(l, glay_unit_sub(bottom, b->room, &l->clamped));
         if (feature && (r = glay__block_refusal_add(l->allocator, l, it->box, feature, at_step, error)) != GLAY_OK) {

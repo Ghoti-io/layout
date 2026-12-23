@@ -1603,6 +1603,10 @@ bool glay__block_break_may_move(const GLAY_ConstraintSpace * space, BlockLocal *
   return may_move(space, l);
 }
 
+GLAY_Size glay__block_break_held(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+  return held(space, l);
+}
+
 GLAY_Unit glay__block_break_left(BlockLocal * l) {
   return glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped);
 }

@@ -1118,6 +1118,8 @@ void glay__block_break_took(const GLAY_ConstraintSpace * space, BlockLocal * l, 
 void glay__block_break_short(BlockLocal * l, GLAY_Unit more);
 /** Whether the box may go to the next fragmentainer whole. */
 bool glay__block_break_may_move(const GLAY_ConstraintSpace * space, BlockLocal * l);
+/** GLAY_ConstraintSpace::fragmentainer_held for what begins the box: definite where that stays with it and overflows. */
+GLAY_Size glay__block_break_held(const GLAY_ConstraintSpace * space, BlockLocal * l);
 /** How much of the fragmentainer there is from the box's content edge on. */
 GLAY_Unit glay__block_break_left(BlockLocal * l);
 /** Add the token of a flow parallel to the others in the box. */
