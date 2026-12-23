@@ -1262,8 +1262,8 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
 bool glay__block_break_float_on(const BlockLocal * l);
 /** Ask for it, `edge` being where its margin edge is in the context and `margin` its block-start margin. */
 void glay__block_break_float_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit edge, GLAY_Unit margin);
-/** How much of l->child, a float that is not divided, was on the pages before. */
-GLAY_Unit glay__block_break_float_shown(const BlockLocal * l);
+/** How much of l->child, where it is not divided, was on the pages before. */
+GLAY_Unit glay__block_break_shown(const BlockLocal * l);
 /** Whether l->child is a float that this box, or the lines in it, go on with from a fragment before. */
 bool glay__block_break_float_kept(const BlockLocal * l);
 /** What becomes of a float that answered. */

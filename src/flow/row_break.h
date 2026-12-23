@@ -126,6 +126,7 @@ typedef struct Placed {
   size_t item;
   GLAY_LayoutResult * result;
   GLAY_Unit top;
+  bool again; /* GLAY_FlexPlaced::again */
 } Placed;
 
 /* A row that has a part here, and where that is. */

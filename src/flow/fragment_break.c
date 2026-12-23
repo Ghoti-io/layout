@@ -1325,7 +1325,7 @@ void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl) {
   fl->forces = fl->breaks && glay__break_forces(l->data->props, &l->flow, l->brk.pages, fl->box);
 }
 
-GLAY_Unit glay__block_break_float_shown(const BlockLocal * l) {
+GLAY_Unit glay__block_break_shown(const BlockLocal * l) {
   const GLAY_BreakToken * t = glay__block_break_resumes(l);
   return t && !breaks(l, l->child) ? glay_break_token_consumed_block_size(t) : glay_unit_zero();
 }

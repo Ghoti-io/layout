@@ -909,7 +909,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   BlockFloats * f = &l->floats;
   GLAY_LogicalRect box;
   GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
-  const GLAY_Unit shown = glay__block_break_float_on(l) ? glay__block_break_float_shown(l) : glay_unit_zero();
+  const GLAY_Unit shown = glay__block_break_float_on(l) ? glay__block_break_shown(l) : glay_unit_zero();
   GLAY_ExclusionSpace * after = NULL;
   GLAY_Unit top;
   GLAY_Exclusion put;
@@ -966,6 +966,9 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     return r;
   }
   index = glay__fragment_builder_child_count(l->builder) - 1;
+  if (glay_unit_cmp(shown, glay_unit_zero()) > 0) {
+    glay__fragment_builder_set_child_again(l->builder, index);
+  }
   glay__physical_edges(&l->flow, fl->margins.inline_start, fl->margins.inline_end, fl->margins.block_start, fl->margins.block_end, margin);
   glay__fragment_builder_set_child_margins(l->builder, index, margin);
   /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4). Not where the content is discarded:

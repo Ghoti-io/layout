@@ -234,6 +234,11 @@ typedef struct GLAY_PaintItem {
    */
   size_t copy;
   /**
+   * Whether the pages before show it too. What no break divides and no page holds is on several pages, each of which has the whole of it, moved
+   * so that its next slice is on the page: a monolithic box and all in it, or one line. So the item is no further fragment of its box.
+   */
+  bool again;
+  /**
    * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and
    * transforms, which the chain applies.
    */

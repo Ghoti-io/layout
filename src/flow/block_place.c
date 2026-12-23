@@ -1992,6 +1992,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     return r;
   }
   glay__block_break_edges(glay_step_space(step), l);
+  const size_t lines_at = glay__fragment_builder_child_count(l->builder);
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats,
            l->brk.on ? &l->brk.lines : NULL, glay_step_allocator(step), &io, &l->clamped, error);
@@ -2047,6 +2048,15 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     if (!glay__fragment_builder_child_suppressed(l->builder, i) && !glay_fragment_box(line)) { /* (a float has a box, a line none) */
       inflow_line(l, line, at);
     }
+  }
+  if (glay_unit_cmp(shown, glay_unit_zero()) > 0) {
+    /* (The first line is the one that earlier pages show in part; a float before it has a box.) */
+    GLAY_LogicalOffset at;
+    size_t i = lines_at;
+    while (i < glay__fragment_builder_child_count(l->builder) && glay_fragment_box(glay__fragment_builder_child(l->builder, i, &at))) {
+      i++;
+    }
+    glay__fragment_builder_set_child_again(l->builder, i);
   }
   if (high) {
     if (l->leading) {
@@ -2359,6 +2369,9 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   }
   if ((r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, res, error)) != GLAY_OK) {
     return r;
+  }
+  if (glay_unit_cmp(glay__block_break_shown(l), glay_unit_zero()) > 0) {
+    glay__fragment_builder_set_child_again(l->builder, glay__fragment_builder_child_count(l->builder) - 1);
   }
   if (suppressed) {
     return glay_fragment_builder_suppress_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, error);

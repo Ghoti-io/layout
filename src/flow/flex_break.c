@@ -317,14 +317,16 @@ static bool goes_on(const RowItem * k) {
 
 /* ---- placing ---- */
 
-static GLAY_Result put(BlockLocal * l, size_t item, GLAY_LayoutResult * result, GLAY_Unit top, GLAY_Error * error) {
+/* `from`: a fragment before had some of it. */
+static GLAY_Result put(BlockLocal * l, size_t item, GLAY_LayoutResult * result, GLAY_Unit top, bool from, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
   Placed * list = (Placed *)grown(l->allocator, b->placed, b->placed_count, &b->placed_cap, sizeof *list, error);
   if (!list) {
     return GLAY_ERR_OOM;
   }
   b->placed = list;
-  list[b->placed_count++] = (Placed){item, glay_layout_result_ref(result), top};
+  list[b->placed_count++] = (Placed){item, glay_layout_result_ref(result), top,
+      from && glay_fragment_part(glay_layout_result_fragment(result)) == GLAY_FRAGMENT_FIRST};
   return GLAY_OK;
 }
 
@@ -912,7 +914,7 @@ static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * 
         return r;
       }
     }
-    if (k->result && (r = put(l, k->item, k->result, k->top, error)) != GLAY_OK) {
+    if (k->result && (r = put(l, k->item, k->result, k->top, k->from != NULL, error)) != GLAY_OK) {
       return r;
     }
     if (k->waits || k->sliced) {
@@ -1089,7 +1091,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
         r = span_add(l, k, error);
       }
       else {
-        r = put(l, k->item, k->is.result, k->top, error);
+        r = put(l, k->item, k->is.result, k->top, k->from != NULL, error);
       }
       if (r != GLAY_OK) {
         return r;
@@ -1443,7 +1445,7 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
       }
       continue;
     }
-    if (k->result && (r = put(l, k->item, k->result, k->top, error)) != GLAY_OK) {
+    if (k->result && (r = put(l, k->item, k->result, k->top, k->from != NULL, error)) != GLAY_OK) {
       return r;
     }
     if (k->waits || k->sliced) {
@@ -1533,7 +1535,7 @@ static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void 
     k.from = glay_break_token_before(t) ? NULL : t;
     if (!glay__block_break_divides(l, k.is.box, &feature, &at_step)) {
       const GLAY_Unit top = k.from ? glay_unit_neg(glay_break_token_consumed_block_size(t)) : glay_unit_zero();
-      if ((r = put(l, k.item, k.is.result, top, error)) != GLAY_OK) {
+      if ((r = put(l, k.item, k.is.result, top, k.from != NULL, error)) != GLAY_OK) {
         return r;
       }
       if (l->brk.pages && glay_unit_cmp(glay_unit_add(top, high_of(l, k.is.result), &l->clamped), b->room) > 0 &&
@@ -1555,7 +1557,7 @@ static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void 
         return r;
       }
       on = token_of(res);
-      if ((r = put(l, k.item, res, glay_unit_zero(), error)) != GLAY_OK || (on && (r = keep_open(l, k.item, on, true, error)) != GLAY_OK)) {
+      if ((r = put(l, k.item, res, glay_unit_zero(), k.from != NULL, error)) != GLAY_OK || (on && (r = keep_open(l, k.item, on, true, error)) != GLAY_OK)) {
         return r;
       }
     }
@@ -2002,6 +2004,7 @@ size_t glay__flex_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced
   const Placed * p = &l->flex_break->placed[index];
   glay__flex_item_as(flex_of(l->flex_break->record->picture), p->item, p->result, out);
   out->block_offset = p->top;
+  out->again = p->again;
   return p->item;
 }
 

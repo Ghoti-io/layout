@@ -103,6 +103,7 @@ typedef struct PFrag {
   double width, height;
   bool line;
   size_t copy;         /* GLAY_PaintItem::copy */
+  bool again;          /* GLAY_PaintItem::again */
   size_t column;       /* the innermost fragmentainer round it, a PFrag; NONE */
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
@@ -1174,6 +1175,7 @@ typedef struct Pending {
   const GLAY_UsedEdges * used;
   bool unscrolled; /* glay_fragment_child_unscrolled() */
   bool clamped;    /* glay__fragment_child_clamped() */
+  bool again;      /* glay__fragment_child_again() */
 } Pending;
 
 /* The chain of a float in a line-clamp container, whose parent is fragment `p`: CSS Overflow 4 clips it to the container's
@@ -1250,7 +1252,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -1277,6 +1279,7 @@ static bool read_fragments(Make * m) {
     f->width = glay_unit_to_px(horizontal ? size.inline_size : size.block_size);
     f->height = glay_unit_to_px(horizontal ? size.block_size : size.inline_size);
     f->line = !box && at.parent != NONE;
+    f->again = at.again || (at.parent != NONE && m->frags[at.parent].again);
     /* A repeated row in a repeated row group is of that group's copy. */
     f->copy = at.parent == NONE ? 0 : m->frags[at.parent].copy;
     if (glay_fragment_part(at.f) == GLAY_FRAGMENT_REPEATED &&
@@ -1335,7 +1338,8 @@ static bool read_fragments(Make * m) {
         goto done;
       }
       *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
-          glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k)};
+          glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k),
+          glay__fragment_child_again(at.f, k)};
     }
   }
   ok = true;
@@ -1927,6 +1931,7 @@ static bool put_entry(Make * m, const Entry * e) {
   m->list->items[m->list->count - 1].annotation = e->kind == ENTRY_ANNOTATION ? e->annotation : 0;
   m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
   m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
+  m->list->items[m->list->count - 1].again = m->frags[e->frag].again;
   return used_margins(m, m->frags[e->frag].used);
 }
 
@@ -1956,6 +1961,7 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
     return false;
   }
   m->list->items[m->list->count - 1].copy = first ? m->frags[first->frag].copy : 0;
+  m->list->items[m->list->count - 1].again = first && m->frags[first->frag].again;
   return used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 

@@ -403,6 +403,48 @@ TEST(Page, WhatOverflowsGoesOnOnTheNext) {
   }
 }
 
+// What no page holds is on each page whole, and is told from a further fragment wherever such a box can stand: so is all in it.
+TEST(Page, WhatIsShownOverSaysSo) {
+  const std::string in = ";width:50px;height:900px;contain:size'><span id=s>X<br>X</span></div>", box = "<div id=i style='" + in.substr(1);
+  const char * whole = "i 1 2a 3a | s 1 1 2a 2a 3a 3a";
+  struct Case {
+    std::string what, body, want, sheet;
+  };
+  for (const Case & k : std::vector<Case>{{"a block", box, whole, ""}, {"a float", "<div id=i style='float:left" + in, whole, ""},
+           {"a float in a line", "X <div id=i style='float:left" + in + " X", whole, ""},
+           {"a positioned box", "<div style='position:relative;height:1000px'><div id=i style='position:absolute;top:0" + in + "</div>", whole, ""},
+           {"an inline-block", "<div id=i style='display:inline-block" + in, whole, ""}, {"an item of a row", "<div style='display:flex'>" + box + "</div>", whole, ""},
+           {"an item of a column", "<div style='display:flex;flex-direction:column'>" + box + "</div>", whole, ""},
+           {"a grid item", "<div style='display:grid'>" + box + "</div>", whole, ""},
+           {"a grid item over its row", "<div style='display:grid;grid-template-rows:200px'>" + box + "</div>", whole, ""},
+           {"a cell", "<table cellspacing=0 cellpadding=0><tr><td id=i style='height:900px;writing-mode:vertical-rl'><span id=s>X<br>X</span></table>", whole, ""},
+           {"a legend", "<fieldset style='border:0;padding:0;margin:0'><legend id=i style='padding:0" + in.substr(0, in.size() - 6) + "</legend></fieldset>", whole, ""},
+           {"the root", "<span id=s>X<br>X</span>", "s 1 1 2a 2a 3a 3a", "html{contain:size;height:900px}"},
+           {"a line", "<span id=s>X<br>X<b style='display:inline-block;height:900px'></b><br>X</span>", "s 1 2 3a 4a 4", ""},
+           {"a box that breaks", "<div id=i style='height:900px'><span id=s>X<br>X</span></div>", "i 1 2 3 | s 1 1", ""},
+           {"an item that breaks", "<div style='display:flex'><div id=i style='height:900px'><span id=s>X<br>X</span></div></div>", "i 1 2 3 | s 1 1", ""},
+           {"a grid item that breaks", "<div style='display:grid'><div id=i style='height:900px'><span id=s>X<br>X</span></div></div>", "i 1 2 3 | s 1 1", ""}}) {
+    Page p(k.body, "html,body{margin:0}body{font:10px/1 Ahem}" + k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.what;
+    std::string at[2];
+    for (size_t n = 0; n < all.pages.size(); n++) {
+      GLAY_PaintList * list = nullptr;
+      ASSERT_EQ(glay_context_paint_list(cx.c, all.pages[n].result, &list, nullptr), GLAY_OK);
+      for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+        const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+        const void * node = glay_box_node(it->box);
+        if (it->kind == GLAY_PAINT_DECORATIONS && node && (node == p.el("#i") || node == p.el("#s"))) {
+          at[node == p.el("#s")] += " " + std::to_string(n + 1) + (it->again ? "a" : "");
+        }
+      }
+      glay_paint_list_destroy(list);
+    }
+    EXPECT_EQ((at[0].empty() ? "" : "i" + at[0] + " | ") + "s" + at[1], k.want) << k.what;
+  }
+}
+
 // `page` (7.1): the page of a name begins where the names of two boxes that meet differ.
 TEST(Page, ANameIsThatOfWhatBeginsOnThePage) {
   struct Case {

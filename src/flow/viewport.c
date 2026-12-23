@@ -802,6 +802,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     }
     r = glay_fragment_builder_add_child(l->builder, rf, l->root_placed, error);
     glay_fragment_unref(rf);
+    if (r == GLAY_OK && glay_unit_cmp(l->shown, glay_unit_zero()) > 0) {
+      glay__fragment_builder_set_child_again(l->builder, 0);
+    }
     if (r == GLAY_OK) {
       GLAY_InsetBasis basis = {&l->flow, l->icb.inline_size, {GLAY_SIZE_DEFINITE, l->icb.block_size}};
       GLAY_Unit inset[4];

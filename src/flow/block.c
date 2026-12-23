@@ -2681,6 +2681,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     index = glay__fragment_builder_child_count(l->builder) - 1;
+    if (parts && it.again) {
+      glay__fragment_builder_set_child_again(l->builder, index);
+    }
     if ((r = glay__block_record_used(l, index, false, false, error)) != GLAY_OK ||
         (!glay_box_anonymous(it.box) &&
             (r = glay__mark_sticky(data->props, l->allocator, glay__block_style_of(it.box), &l->flow, basis.inline_size, false,

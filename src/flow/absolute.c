@@ -1272,6 +1272,9 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   else {
     r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
   }
+  if (r == GLAY_OK && list->items[s->next].begun && glay_fragment_part(f) == GLAY_FRAGMENT_FIRST) {
+    glay__fragment_builder_set_child_again(builder, index);
+  }
   if (r == GLAY_OK) {
     record_used(s, g, size, at, margins, builder, index);
   }

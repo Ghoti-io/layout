@@ -7773,6 +7773,8 @@ either. Each page has the whole box or line, moved up by as much as earlier page
 have shown, and its contents are clipped at the page area. The token holds that length and not a place
 in the box. A slice also takes the room at the page's end that a box around it keeps for the edges it
 repeats there (`GLAY_Fragmentainer::cloned_end`), because it cannot be divided to leave it free.
+The box or line is marked in the fragment that holds it, so that the paint list tells it and what is in it from
+further fragments of their boxes (`GLAY_PaintItem::again`).
 Where the box itself has ended and only its overflow goes on, what follows the box begins at the page's
 start, beside that overflow.
 

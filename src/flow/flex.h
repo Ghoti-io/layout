@@ -75,6 +75,7 @@ typedef struct GLAY_FlexPlaced {
   GLAY_Unit block_offset;
   GLAY_Unit margin[4];              ///< its used margins: inline start, inline end, block start, block end.
   GLAY_Baselines baselines;         ///< Its own baselines from its border box's block-start edge, as the container takes them.
+  bool again;                       ///< Of one in a container that breaks: earlier pages show it too (glay__fragment_builder_set_child_again()).
 } GLAY_FlexPlaced;
 
 typedef struct GLAY_Flex GLAY_Flex;

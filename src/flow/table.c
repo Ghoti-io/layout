@@ -1531,6 +1531,9 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
     }
     if ((r = take_result(l, held(l, i), error)) == GLAY_OK) {
       r = put(props, l, p, held(l, i), at, error);
+      if (r == GLAY_OK && l->brk.on && held(l, i) == l->record->whole.held[i] && glay_unit_cmp(cell_sliced(l, i), glay_unit_zero()) > 0) {
+        glay__fragment_builder_set_child_again(p->builder, glay__fragment_builder_child_count(p->builder) - 1);
+      }
       if (r == GLAY_OK && vanished(l, i)) {
         r = glay_fragment_builder_suppress_child(p->builder, glay__fragment_builder_child_count(p->builder) - 1, error);
       }

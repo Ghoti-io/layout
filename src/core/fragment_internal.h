@@ -201,6 +201,10 @@ void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder,
    container's own fragment, from its border box's block-start edge. */
 void glay__fragment_builder_set_child_clamped(GLAY_FragmentBuilder * builder, size_t index);
 bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index);
+/* Mark child `index`, a box or a line that no break divides, as one that earlier pages show too: they had the slices before this page's, and
+   each page has the whole of it (GLAY_PaintItem::again). Every place where such a child goes on has to. */
+void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size_t index);
+bool glay__fragment_child_again(const GLAY_Fragment * fragment, size_t index);
 void glay__fragment_builder_set_clamp_edge(GLAY_FragmentBuilder * builder, GLAY_Unit edge);
 bool glay__fragment_clamp_edge(const GLAY_Fragment * fragment, GLAY_Unit * edge);
 void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset);

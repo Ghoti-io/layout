@@ -205,6 +205,7 @@ size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced
   const Placed * p = &l->flex_break->placed[index];
   glay__grid_item_as(glay__block_grid(l), l->data->props, &l->flow, p->item, p->result, out);
   out->block_offset = p->top;
+  out->again = p->again;
   return p->item;
 }
 
