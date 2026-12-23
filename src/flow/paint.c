@@ -61,6 +61,8 @@ enum { LAYER_NEGATIVE, LAYER_ZERO, LAYER_POSITIVE };
 
 typedef struct BoxInfo {
   const GLAY_Box * box;
+  size_t scope;   /* the Scope it is in */
+  size_t tree;    /* its place in tree order in its scope: its number, or that of what it is a copy of */
   size_t owner;   /* the nearest unit at or above it: itself where it is one */
   size_t context; /* the nearest stacking context at or above it */
   size_t rc;      /* the box whose 3D rendering context it is in; NONE */
@@ -94,6 +96,7 @@ typedef struct PFrag {
   size_t parent;       /* NONE: the root */
   const GLAY_UsedEdges * used; /* what the parent's layout used to place it; NULL: the root's */
   size_t box;          /* BoxInfo, NONE: a line's */
+  size_t scope;        /* the Scope its box, or the line's, is in */
   size_t node, content; /* the chain the fragment is drawn through, and the one its children are */
   double x, y;         /* px, from the root fragment's top left, as laid out */
   double width, height;
@@ -135,6 +138,17 @@ typedef struct Ptrs {
   size_t count, cap;
 } Ptrs;
 
+/* What the boxes of a box are looked up in: the document's, or those of a named flow in one of its regions. A box is one, in however
+   many regions it has fragments, but in each it is painted in that region's stacking context. So a flow's boxes are read once,
+   as a pattern that nothing is drawn of, and each region has copies of those it shows, made when they are asked for. */
+typedef struct Scope {
+  Ptrs map;              /* GLAY_Box -> BoxInfo */
+  const GLAY_Box * root; /* NULL: the document's */
+  size_t pattern;        /* the scope its boxes are copies of: itself for a pattern, and for the document */
+  size_t around;         /* the BoxInfo of the region's box it is shown in; NONE for a pattern */
+  size_t first;          /* a pattern's: the scope of the flow's first region, NONE while there is none */
+} Scope;
+
 typedef struct Make {
   const GLAY_PaintEnv * env;
   const GLAY_Allocator * a;
@@ -142,7 +156,9 @@ typedef struct Make {
   GLAY_Result result;
   BoxInfo * boxes;
   size_t box_count, box_cap;
-  Ptrs box_map;    /* GLAY_Box -> BoxInfo */
+  Scope * scopes;  /* the document's first */
+  size_t scope_count, scope_cap;
+  Ptrs patterns;   /* a flow's root box -> its pattern */
   PFrag * frags;
   size_t frag_count, frag_cap;
   bool drawn;      /* a fragment has items its mode draws */
@@ -248,12 +264,58 @@ static size_t ptrs_get(const Ptrs * t, const void * key) {
   return NONE;
 }
 
-/* The BoxInfo of `box`, or of the nearest box above it that has one. */
-static size_t info_of(const Make * m, const GLAY_Box * box) {
+/* The copy scope `scope` has of box `of` of its pattern, made where there is none; NONE when it cannot be. What it says of others is
+   still the pattern's. */
+static size_t copy_box(Make * m, size_t scope, size_t of) {
+  const GLAY_Box * box = m->boxes[of].box;
+  size_t i = ptrs_get(&m->scopes[scope].map, box);
+  BoxInfo * b;
+  if (i != NONE) {
+    return i;
+  }
+  i = m->box_count;
+  PUSH(m, BoxInfo, m->boxes, m->box_count, m->box_cap, b);
+  if (!b || !ptrs_put(m, &m->scopes[scope].map, box, i)) {
+    return NONE;
+  }
+  *b = m->boxes[of];
+  b->scope = scope;
+  b->clip_node = b->fixed_node = b->fixed_base = b->line_stamp = b->line_node = 0;
+  b->first_frag = 0;
+  b->walked = false;
+  b->fixed_link = NONE;
+  return i;
+}
+
+/* The same, and of every box it speaks of: each is above it, so this ends. */
+static size_t copy_boxes(Make * m, size_t scope, size_t of) {
+  const size_t before = m->box_count, copy = copy_box(m, scope, of), around = m->scopes[scope].around;
+  for (size_t i = before; copy != NONE && i < m->box_count; i++) {
+    const BoxInfo b = m->boxes[i];
+    /* The pattern has no unit round it: that is the region's. */
+    const size_t owner = b.owner == NONE ? m->boxes[around].owner : copy_box(m, scope, b.owner);
+    const size_t context = b.context == NONE ? m->boxes[around].context : copy_box(m, scope, b.context);
+    const size_t rc = b.rc == NONE ? NONE : copy_box(m, scope, b.rc);
+    const size_t clip = b.clip_above == NONE ? NONE : copy_box(m, scope, b.clip_above);
+    if (m->result != GLAY_OK) {
+      return NONE;
+    }
+    m->boxes[i].owner = owner;
+    m->boxes[i].context = context;
+    m->boxes[i].rc = rc;
+    m->boxes[i].clip_above = clip;
+  }
+  return copy;
+}
+
+/* The BoxInfo in `scope` of `box`, or of the nearest box above it that has one; NONE for none, and when it cannot be made. It may move
+   the boxes. */
+static size_t info_of(Make * m, size_t scope, const GLAY_Box * box) {
+  const size_t pattern = m->scopes[scope].pattern;
   for (; box; box = glay_box_parent(box)) {
-    size_t i = ptrs_get(&m->box_map, box);
+    size_t i = ptrs_get(&m->scopes[pattern].map, box);
     if (i != NONE) {
-      return i;
+      return pattern == scope ? i : copy_boxes(m, scope, i);
     }
   }
   return NONE;
@@ -263,6 +325,12 @@ static size_t info_of(const Make * m, const GLAY_Box * box) {
 static const GLAY_Box * paint_parent(const GLAY_Box * box) {
   const GLAY_Box * split = glay__box_split_in(box);
   return split ? split : glay_box_parent(box);
+}
+
+/* The BoxInfo of what box `i` is in: of the root of a flow, the region's box it is shown in. */
+static size_t info_above(Make * m, size_t i) {
+  const size_t scope = m->boxes[i].scope;
+  return m->boxes[i].box == m->scopes[scope].root ? m->scopes[scope].around : info_of(m, scope, paint_parent(m->boxes[i].box));
 }
 
 /* Whether a `mask-image` or the like, one value or a list of layers, names any image. */
@@ -339,7 +407,7 @@ bool glay__paint_stacks(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   const GLAY_Box * above = glay_box_parent(box);
   const GMARK_CSS_Computed_Style * around = above && !glay_box_anonymous(above) ? (const GMARK_CSS_Computed_Style *)glay_box_style(above) : NULL;
-  return style && effects(props, style, true, around && gmark_css_computed_used_preserve_3d(around, false), glay__box_position(props, box) != GLAY_POSITION_STATIC);
+  return glay__box_region(box) || (style && effects(props, style, true, around && gmark_css_computed_used_preserve_3d(around, false), glay__box_position(props, box) != GLAY_POSITION_STATIC));
 }
 
 int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool * set) {
@@ -348,20 +416,21 @@ int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool *
   return style ? z_value(gmark_css_computed_root(style, props->z_index), set) : 0;
 }
 
-/* What `box`, the next in tree order, is painted as, appended to the boxes. */
-static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
+/* What `box`, the next of `scope` in tree order, is painted as, appended to the boxes. */
+static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_element) {
   const GLAY_PaintEnv * env = m->env;
   const GLAY_Mode * mode = glay_box_mode(box);
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
-  size_t index = m->box_count, above = info_of(m, paint_parent(box));
+  size_t index = m->box_count, above = box == m->scopes[scope].root ? NONE : info_of(m, scope, paint_parent(box));
   BoxInfo * b;
   PUSH(m, BoxInfo, m->boxes, m->box_count, m->box_cap, b);
-  if (!b || !ptrs_put(m, &m->box_map, box, index)) {
+  if (!b || !ptrs_put(m, &m->scopes[scope].map, box, index)) {
     return false;
   }
   memset(b, 0, sizeof *b);
   b->box = box;
-  b->rank = index;
+  b->scope = scope;
+  b->rank = b->tree = index;
   m->tables = m->tables || glay__box_table(box)->part == GLAY_TABLE_BOX_GRID;
   b->ord_first = b->ord_next = NONE;
   b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
@@ -384,7 +453,7 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
     while (element != NONE && !m->boxes[element].styled) {
-      element = info_of(m, paint_parent(m->boxes[element].box));
+      element = info_above(m, element);
     }
     bool in_3d = element != NONE && m->boxes[element].preserves;
     bool inline_box = mode == &env->inl->inline_mode;
@@ -398,7 +467,8 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
     }
     /* (A box of a formula is no context, though MathML Core says that it "generates a new stacking context": it says too that its
        children are painted as blocks are, and in both pinned browsers a negative `z-index` goes behind it. design.md section 20.) */
-    if (root_element || glay__box_top(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
+    /* CSS Regions 1, 3.2: regions "create a new stacking context". */
+    if (root_element || glay__box_top(box) || glay__box_region(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
         effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
     }
@@ -415,8 +485,10 @@ static bool classify(Make * m, const GLAY_Box * box, bool root_element) {
   else if (root_element) {
     b->unit = UNIT_CONTEXT;
   }
-  b->owner = b->unit != UNIT_NONE || above == NONE ? index : m->boxes[above].owner;
-  b->context = b->unit == UNIT_CONTEXT || above == NONE ? index : m->boxes[above].context;
+  /* (What is round a flow is in no pattern: NONE.) */
+  const size_t top = m->scopes[scope].root ? NONE : index;
+  b->owner = b->unit != UNIT_NONE ? index : above == NONE ? top : m->boxes[above].owner;
+  b->context = b->unit == UNIT_CONTEXT ? index : above == NONE ? top : m->boxes[above].context;
   return true;
 }
 
@@ -433,11 +505,12 @@ static const GLAY_Box * tree_next(const GLAY_Box * b, const GLAY_Box * top) {
 
 /* The boxes of the first line's copy of `box` (glay__box_line_twin()) taken as `box`'s: a fragment of one is painted as
    the box it restyles. */
-static bool map_twins(Make * m, const GLAY_Box * box, const GLAY_Box * twin) {
+static bool map_twins(Make * m, size_t scope, const GLAY_Box * box, const GLAY_Box * twin) {
+  Ptrs * map = &m->scopes[scope].map;
   const GLAY_Box * a = box, * b = twin;
   while (a && b) {
-    size_t i = ptrs_get(&m->box_map, a);
-    if (i != NONE && !ptrs_put(m, &m->box_map, b, i)) {
+    size_t i = ptrs_get(map, a);
+    if (i != NONE && !ptrs_put(m, map, b, i)) {
       return false;
     }
     a = tree_next(a, box);
@@ -481,7 +554,7 @@ static bool link_items(Make * m, size_t c, bool * any) {
   /* A legacy box orders its items by `-webkit-box-ordinal-group` (initial 1) in place of `order`. */
   const bool legacy = glay__legacy_box(m->env->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
   for (const GLAY_Box * ch = glay_box_first_child(box); ch; ch = glay_box_next_sibling(ch)) {
-    size_t i = ptrs_get(&m->box_map, ch);
+    size_t i = ptrs_get(&m->scopes[m->boxes[c].scope].map, ch);
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(ch);
     const GMARK_CSS_Value * v = style && !glay_box_anonymous(ch)
         ? glay__value_single(gmark_css_computed_root(style, legacy ? m->env->props->box_ordinal_group : m->env->props->order))
@@ -510,22 +583,22 @@ static bool link_items(Make * m, size_t c, bool * any) {
 }
 
 /* Give the box a place, unless it has one: 0 is none, and the first is 1. */
-static void place_box(Make * m, const GLAY_Box * box, size_t * places) {
-  const size_t i = ptrs_get(&m->box_map, box);
+static void place_box(Make * m, size_t scope, const GLAY_Box * box, size_t * places) {
+  const size_t i = ptrs_get(&m->scopes[scope].map, box);
   if (i != NONE && !m->boxes[i].place) {
     m->boxes[i].place = ++*places;
   }
 }
 
 /* Place the columns under `parent`, or its rows and cells: a part and then those in it, down to the cells. */
-static void place_parts(Make * m, const GLAY_Box * parent, bool columns, size_t * places) {
+static void place_parts(Make * m, size_t scope, const GLAY_Box * parent, bool columns, size_t * places) {
   const GLAY_Box * at = glay_box_first_child(parent);
   while (at) {
     const GLAY_TableBoxPart part = glay__box_table(at)->part;
     const bool column = part == GLAY_TABLE_BOX_COLUMN_GROUP || part == GLAY_TABLE_BOX_COLUMN;
     const bool taken = part >= GLAY_TABLE_BOX_ROW_GROUP && part <= GLAY_TABLE_BOX_COLUMN && column == columns;
     if (taken) {
-      place_box(m, at, places);
+      place_box(m, scope, at, places);
     }
     if (taken && part != GLAY_TABLE_BOX_CELL && glay_box_first_child(at)) {
       at = glay_box_first_child(at);
@@ -540,23 +613,24 @@ static void place_parts(Make * m, const GLAY_Box * parent, bool columns, size_t 
 
 /* Number the boxes in paint tree order: their numbers, except below a flex container with a reordered item. And give them their
    places: a table's parts come one after the other, its columns first, before the blocks in its cells (CSS Positioned Layout 4,
-   "paint a block's decorations"). */
-static bool rank_boxes(Make * m) {
+   "paint a block's decorations"). The boxes are those of `scope`, from number `from` on. */
+static bool rank_boxes(Make * m, size_t scope, size_t from) {
+  const Ptrs * map = &m->scopes[scope].map;
   bool any = false;
-  size_t counter = 0, places = 0, cur = 0;
-  for (size_t i = 0; i < m->box_count; i++) {
+  size_t counter = 0, places = 0, cur = from;
+  for (size_t i = from; i < m->box_count; i++) {
     if (glay__box_flex_container(m->boxes[i].box) && !link_items(m, i, &any)) {
       return false;
     }
   }
   if (!any) {
-    for (size_t i = 0; i < m->box_count; i++) {
+    for (size_t i = from; i < m->box_count; i++) {
       m->boxes[i].ord_first = m->boxes[i].ord_next = NONE;
       m->boxes[i].ordered = false;
     }
   }
-  if (!m->box_count || (!any && !m->tables)) {
-    for (size_t i = 0; i < m->box_count; i++) {
+  if (from == m->box_count || (!any && !m->tables)) {
+    for (size_t i = from; i < m->box_count; i++) {
       m->boxes[i].place = i;
     }
     return true;
@@ -565,35 +639,35 @@ static bool rank_boxes(Make * m) {
     const GLAY_Box * box = m->boxes[cur].box;
     size_t next = NONE;
     m->boxes[cur].rank = counter++;
-    place_box(m, box, &places);
+    place_box(m, scope, box, &places);
     if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
-      place_parts(m, box, true, &places);
-      place_parts(m, box, false, &places);
+      place_parts(m, scope, box, true, &places);
+      place_parts(m, scope, box, false, &places);
     }
     if (m->boxes[cur].ord_first != NONE) {
       next = m->boxes[cur].ord_first;
     }
     else if (glay_box_first_child(box)) {
-      next = ptrs_get(&m->box_map, glay_box_first_child(box));
+      next = ptrs_get(map, glay_box_first_child(box));
     }
     while (next == NONE) {
       size_t up;
       if (glay__box_table(m->boxes[cur].box)->part == GLAY_TABLE_BOX_WRAPPER) {
         m->boxes[cur].end = ++places;
       }
-      if (cur == 0) {
+      if (cur == from) {
         return true;
       }
       if (m->boxes[cur].ordered) {
         next = m->boxes[cur].ord_next;
       }
       else if (glay_box_next_sibling(m->boxes[cur].box)) {
-        next = ptrs_get(&m->box_map, glay_box_next_sibling(m->boxes[cur].box));
+        next = ptrs_get(map, glay_box_next_sibling(m->boxes[cur].box));
       }
       if (next != NONE) {
         break;
       }
-      up = info_of(m, glay_box_parent(m->boxes[cur].box));
+      up = info_of(m, scope, glay_box_parent(m->boxes[cur].box));
       if (up == NONE) {
         return true;
       }
@@ -603,16 +677,28 @@ static bool rank_boxes(Make * m) {
   }
 }
 
-static bool read_boxes(Make * m) {
-  const GLAY_Box * top = m->env->root_box;
-  const GLAY_Box * element = top;
-  if (glay_box_mode(top) == m->env->viewport_mode) {
-    element = glay_box_first_child(top);
+/* A new scope, its number in `*out`; its pattern is `pattern`, NONE for itself. */
+static bool scope_put(Make * m, const GLAY_Box * root, size_t pattern, size_t around, size_t * out) {
+  Scope * s;
+  PUSH(m, Scope, m->scopes, m->scope_count, m->scope_cap, s);
+  if (!s) {
+    return false;
   }
-  m->root_box = NONE;
+  memset(s, 0, sizeof *s);
+  *out = m->scope_count - 1;
+  s->root = root;
+  s->pattern = pattern == NONE ? *out : pattern;
+  s->around = around;
+  s->first = NONE;
+  return true;
+}
+
+/* Read `top` and the boxes below it into `scope`; `element` is the root element's. */
+static bool read_boxes(Make * m, size_t scope, const GLAY_Box * top, const GLAY_Box * element) {
+  const size_t from = m->box_count;
   for (const GLAY_Box * b = top; b; b = tree_next(b, top)) {
     size_t index = m->box_count;
-    if (!classify(m, b, b == element)) {
+    if (!classify(m, scope, b, b == element)) {
       return false;
     }
     if (b == element) {
@@ -622,11 +708,78 @@ static bool read_boxes(Make * m) {
   /* After every box has its number: a twin's boxes are numbered as the originals. */
   for (const GLAY_Box * b = top; b; b = tree_next(b, top)) {
     const GLAY_Box * twin = glay__box_line_twin(b);
-    if (twin && !map_twins(m, b, twin)) {
+    if (twin && !map_twins(m, scope, b, twin)) {
       return false;
     }
   }
-  return rank_boxes(m);
+  return rank_boxes(m, scope, from);
+}
+
+static bool read_document(Make * m) {
+  const GLAY_Box * top = m->env->root_box;
+  const GLAY_Box * element = top;
+  size_t scope;
+  m->root_box = NONE;
+  if (!scope_put(m, NULL, NONE, NONE, &scope)) {
+    return false;
+  }
+  if (!top) {
+    return true;
+  }
+  if (glay_box_mode(top) == m->env->viewport_mode) {
+    element = glay_box_first_child(top);
+  }
+  return read_boxes(m, scope, top, element);
+}
+
+/* The scope of the flow of `root` in the region's box `around`. */
+static bool scope_enter(Make * m, const GLAY_Box * root, size_t around, size_t * out) {
+  size_t pattern = ptrs_get(&m->patterns, root);
+  if (pattern == NONE &&
+      (!scope_put(m, root, NONE, NONE, &pattern) || !ptrs_put(m, &m->patterns, root, pattern) || !read_boxes(m, pattern, root, NULL))) {
+    return false;
+  }
+  if (!scope_put(m, root, pattern, around, out)) {
+    return false;
+  }
+  if (m->boxes[around].box == glay_box_parent(root)) {
+    m->scopes[pattern].first = *out;
+  }
+  return true;
+}
+
+/* The scope of a fragment of `box`, NULL for a line, that is a child of fragment `parent`: its parent's, but for the root of a flow, and
+   for a box that is positioned against something outside its flow, which goes with the first region. */
+static bool scope_of(Make * m, size_t parent, const GLAY_Box * box, size_t * out) {
+  const size_t scope = parent == NONE ? 0 : m->frags[parent].scope;
+  const Ptrs * map = &m->scopes[m->scopes[scope].pattern].map;
+  const GLAY_Box * b = box;
+  *out = scope;
+  while (b && !glay__box_flow_root(b) && ptrs_get(map, b) == NONE) {
+    b = glay_box_parent(b);
+  }
+  if (!b || ptrs_get(map, b) != NONE) {
+    return true;
+  }
+  if (b == box && parent != NONE && m->frags[parent].box != NONE) {
+    return scope_enter(m, box, m->frags[parent].box, out);
+  }
+  const size_t pattern = ptrs_get(&m->patterns, b);
+  if (pattern != NONE && m->scopes[pattern].first != NONE) {
+    *out = m->scopes[pattern].first;
+    return true;
+  }
+  /* The first region shows nothing else of the flow. */
+  size_t outer = 0;
+  while (outer < m->frag_count && m->frags[outer].f && glay_fragment_box(m->frags[outer].f) != glay_box_parent(b)) {
+    outer++;
+  }
+  if (outer == m->frag_count || m->frags[outer].box == NONE) {
+    m->result = GLAY_ERR_INTERNAL;
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A box of a named flow is placed before its first region", NULL);
+    return false;
+  }
+  return scope_enter(m, b, m->frags[outer].box, out);
 }
 
 /* ---- the chains ---- */
@@ -687,10 +840,10 @@ void glay__matrix_about(double out[16], const double matrix[16], double x, doubl
    Contexts": they reach the children of the element, and a non-transformable box has neither). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
   const GLAY_Box * p = paint_parent(box);
-  while (p && glay_box_anonymous(p)) {
+  while (p && glay_box_anonymous(p) && !glay__box_flow_root(p)) {
     p = paint_parent(p);
   }
-  return p;
+  return p && glay__box_flow_root(p) ? NULL : p; /* (a region is not the parent of what is shown in it) */
 }
 
 /* The offsets of `rect()` in the order they are written, commas left out: how many there are, at most five. */
@@ -743,19 +896,24 @@ static bool clip_rect(Make * m, const PFrag * f, GLAY_PhysicalRect * out) {
   return true;
 }
 
+/* Whether box `at`, which is above a box that `within` (NONE: the viewport) is above too, is in `within`. Boxes are in tree order in a
+   scope, and a scope is all in the box its flow is shown in. */
+static bool box_within(const Make * m, size_t at, size_t within) {
+  return within == NONE || m->boxes[at].scope != m->boxes[within].scope || m->boxes[at].tree > m->boxes[within].tree;
+}
+
 /* A fixed box is clipped by the `clip` of every ancestor, though its containing block is above them. `*under` is the chain its
    containing block gives it, of the box `within` (NONE: the viewport): the clips of the ancestors between are put on it, outermost
    first, once for all the fixed boxes that have them. */
 static bool fixed_chain(Make * m, size_t box, size_t within, size_t * under) {
   const size_t base = *under;
   size_t at = m->boxes[box].clip_above, inner = NONE;
-  /* The boxes above a box are in tree order: one within `within` has a higher number. */
-  while (at != NONE && (within == NONE || at > within) && !(m->boxes[at].fixed_node && m->boxes[at].fixed_base == base)) {
+  while (at != NONE && box_within(m, at, within) && !(m->boxes[at].fixed_node && m->boxes[at].fixed_base == base)) {
     m->boxes[at].fixed_link = inner;
     inner = at;
     at = m->boxes[at].clip_above;
   }
-  if (at != NONE && (within == NONE || at > within)) {
+  if (at != NONE && box_within(m, at, within)) {
     *under = m->boxes[at].fixed_node;
   }
   for (; inner != NONE; inner = m->boxes[inner].fixed_link) {
@@ -813,7 +971,7 @@ static bool chain(Make * m, size_t i, size_t under) {
      The node is the identity. */
   bool placed = false;
   if (!t && box && f->box != NONE && m->boxes[f->box].preserves) {
-    size_t element = info_of(m, parent_element(box));
+    size_t element = info_of(m, f->scope, parent_element(box));
     bool root = element == NONE || !m->boxes[element].preserves;
     size_t p = f->parent;
     while (p != NONE && glay_fragment_box(m->frags[p].f) != parent_element(box)) {
@@ -838,7 +996,7 @@ static bool chain(Make * m, size_t i, size_t under) {
     if (p != NONE) {
       perspective = glay_fragment_perspective(m->frags[p].f);
     }
-    size_t element = info_of(m, owner);
+    size_t element = info_of(m, f->scope, owner);
     bool flat = element == NONE || !m->boxes[element].preserves;
     if (perspective) {
       if (!(n = node_put(m, GLAY_PAINT_NODE_TRANSFORM, node, m->frags[p].f, &node))) {
@@ -1060,7 +1218,13 @@ static bool read_fragments(Make * m) {
     f->height = glay_unit_to_px(horizontal ? size.block_size : size.inline_size);
     f->line = !box && at.parent != NONE;
     m->drawn = m->drawn || glay_fragment_math(at.f);
-    f->box = box ? info_of(m, box) : NONE;
+    if (!scope_of(m, at.parent, box, &f->scope)) {
+      goto done;
+    }
+    f->box = box ? info_of(m, f->scope, box) : NONE;
+    if (m->result != GLAY_OK) {
+      goto done;
+    }
     if (f->box != NONE && !m->boxes[f->box].first_frag) {
       m->boxes[f->box].first_frag = i + 1;
     }
@@ -1078,7 +1242,7 @@ static bool read_fragments(Make * m) {
         goto done;
       }
     }
-    if (!chain(m, i, under)) {
+    if (!chain(m, i, under) || m->result != GLAY_OK) {
       goto done;
     }
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(at.f);
@@ -1179,7 +1343,7 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
      browsers but for Firefox where the table is a stacking context). */
   const GLAY_FragmentTable * t = glay_fragment_table(m->frags[i].f);
   if (t && t->border_count) {
-    const size_t wrapper = info_of(m, glay_box_parent(b->box));
+    const size_t wrapper = info_of(m, b->scope, glay_box_parent(b->box));
     if (!own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_TABLE, i, order, i)) {
       return false;
     }
@@ -1206,10 +1370,10 @@ static bool part_of(const Make * m, const GLAY_Box * box, size_t unit) {
 /* The entries of box fragment `i`. */
 static bool box_entries(Make * m, size_t i) {
   const PFrag * f = &m->frags[i];
-  const BoxInfo * b = &m->boxes[f->box];
   const PFrag * parent = &m->frags[f->parent];
   size_t self = f->box;
-  size_t above = info_of(m, paint_parent(b->box));
+  size_t above = info_above(m, self); /* (it may move the boxes) */
+  const BoxInfo * b = &m->boxes[self];
   size_t host = above != NONE ? m->boxes[above].owner : b->owner;
   bool in_line = parent->line;
   /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
@@ -1255,8 +1419,8 @@ typedef struct LineText {
 
 /* The chain text of box `self` on line `i` is drawn through: that of the nearest inline box round it that has a fragment
    on the line (a sticky one moves its text with it). */
-static size_t text_node(const Make * m, size_t i, size_t self) {
-  for (size_t at = self; at != NONE; at = info_of(m, paint_parent(m->boxes[at].box))) {
+static size_t text_node(Make * m, size_t i, size_t self) {
+  for (size_t at = self; at != NONE; at = info_above(m, at)) {
     if (m->boxes[at].line_stamp == i + 1) {
       return m->boxes[at].line_node;
     }
@@ -1271,7 +1435,7 @@ static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, dou
   LineText * t = (LineText *)ctx;
   Make * m = t->m;
   const PFrag * line = &m->frags[t->line];
-  size_t self = info_of(m, box), node;
+  size_t self = info_of(m, line->scope, box), node;
   if (!t->ok || self == NONE) {
     return;
   }
@@ -1313,8 +1477,8 @@ static bool annotation_entries(Make * m, size_t i) {
         last = b;
       }
     }
-    self = info_of(m, box);
-    order = info_of(m, last);
+    self = info_of(m, line->scope, box);
+    order = info_of(m, line->scope, last);
     if (self == NONE || order == NONE) {
       continue;
     }
@@ -1379,7 +1543,7 @@ static bool read_entries(Make * m) {
       return false;
     }
   }
-  return true;
+  return m->result == GLAY_OK;
 }
 
 static int by_entry(const void * a, const void * b) {
@@ -1431,12 +1595,16 @@ static bool order(Make * m) {
     const BoxInfo * b = &m->boxes[i];
     Child * c;
     size_t above;
+    if (m->scopes[b->scope].root && m->scopes[b->scope].pattern == b->scope) {
+      continue;
+    }
     /* (A twin maps to its original and has no number of its own, so each unit is met once.) */
     /* The top layer's boxes are in no context of the document's: they are painted after it (walk()). */
     if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || i == m->root_box || glay__box_top(b->box)) {
       continue;
     }
-    above = info_of(m, paint_parent(b->box));
+    above = info_above(m, i); /* (it may move the boxes) */
+    b = &m->boxes[i];
     if (above == NONE) {
       continue;
     }
@@ -1460,7 +1628,7 @@ static bool order(Make * m) {
       b->first_child = i;
     }
   }
-  return true;
+  return m->result == GLAY_OK;
 }
 
 /* ---- the list ---- */
@@ -1724,7 +1892,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   }
   m.list->a = m.a;
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
-  if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && (!env->root_box || read_boxes(&m)) && read_fragments(&m) &&
+  if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_fragments(&m) &&
       anchor_chains(&m) &&
       (!env->root_box || (read_entries(&m) && order(&m) && walk(&m)))) {
     *out = m.list;
@@ -1732,7 +1900,11 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   }
   glay_paint_list_destroy(m.list);
   m.a->free_fn(m.a->ctx, m.boxes);
-  m.a->free_fn(m.a->ctx, m.box_map.slots);
+  for (size_t i = 0; i < m.scope_count; i++) {
+    m.a->free_fn(m.a->ctx, m.scopes[i].map.slots);
+  }
+  m.a->free_fn(m.a->ctx, m.scopes);
+  m.a->free_fn(m.a->ctx, m.patterns.slots);
   m.a->free_fn(m.a->ctx, m.frags);
   m.a->free_fn(m.a->ctx, m.sticky.slots);
   m.a->free_fn(m.a->ctx, m.entries);

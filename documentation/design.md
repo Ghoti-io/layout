@@ -7938,6 +7938,11 @@ first region round it, and a box that no box in the flow contains is placed ther
 go to the viewport. Percentage heights at the top of a flow are of the first region's content
 box, where that is definite.
 
+**Painting** (`paint.c`). Each region is a stacking context, and "each fragment of these elements
+is separately contained" in its region's: an element with `opacity` that two regions show is two
+groups. So the boxes of a flow are read once, as a pattern, and what a region shows has copies of
+them that belong to the region's context.
+
 **What a script asks.** `glay_context_regions()` lists the regions with their flows and states,
 from which a binding answers `NamedFlow` and `regionOverset`.
 

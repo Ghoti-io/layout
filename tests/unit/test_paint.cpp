@@ -82,7 +82,7 @@ struct Painted {
   void paint(Context & cx, const Page & p, const std::vector<std::string> & ids) {
     GLAY_Environment env = viewport(800, 600);
     GLAY_Error e{};
-    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
     ASSERT_EQ(glay_context_paint_list(cx.c, result, &list, &e), GLAY_OK) << (e.message ? e.message : "");
     for (const std::string & id : ids) {
       names[p.el(("#" + id).c_str())] = id;
@@ -734,12 +734,34 @@ TEST(Paint, ArgumentsAreChecked) {
   EXPECT_EQ(glay_context_paint_list(nullptr, nullptr, &list, nullptr), GLAY_ERR_INVALID);
 }
 
+// CSS Regions 1, "flow-from": "Since each CSS Region creates a new stacking context, it is clear that each fragment is rendered separately", and
+// each fragment of an element with a stacking context of its own "is separately contained in the stacking context created by the CSS Region".
+TEST(Paint, WhatARegionShowsIsPaintedInItsStackingContext) {
+  const std::string sheet = ".x{flow-into:x} .y{flow-into:y} .r{flow-from:x;width:10px} .q{flow-from:y} #r{height:20px}";
+  EXPECT_EQ(paint("<div id=a class=x><div id=o style='opacity:.5;word-break:break-all'>XXX</div><div id=n style='position:relative;z-index:-1'>Y</div></div>"
+                  "<div id=r class=r></div><div id=s class=r></div><div id=z>Z</div>", sheet, {"a", "o", "n", "r", "s", "z"}),
+      "bg-z text-z [r bg-r bg-a [o bg-o text-o text-o o] r] [s bg-s [n bg-n text-n n] bg-a [o bg-o text-o o] s]");
+  // A region in the second region's part of a flow, and in it a box whose place in its tables and items is not its tree's.
+  EXPECT_EQ(paint("<div id=a class=x style='word-break:break-all'>XX<div id=q class=q style='break-before:region'></div></div><div id=b class=y><div id=u style='position:relative'>W</div>"
+                  "<div style='display:flex;width:20px'><div id=v style='order:1'>V</div><div id=w>U</div></div></div>"
+                  "<div id=r class=r></div><div id=s class=r></div>", sheet, {"a", "b", "q", "r", "s", "u", "v", "w"}),
+      "[r bg-r bg-a text-a text-a r] [s bg-s bg-a [q bg-q bg-b (w bg-w text-w w) (v bg-v text-v v) (u bg-u text-u u) q] s]");
+  // One fixed to the viewport is painted with its flow's first region. (Whether it breaks is refused by name for now.)
+  Page p("<div id=a class=x>X<div id=f style='position:fixed;top:0'>F</div></div><div id=r class=r style='z-index:1;position:relative'></div>"
+         "<div id=p style='position:relative'></div>", std::string(kBase) + sheet);
+  Context cx(p, false);
+  Painted d;
+  d.paint(cx, p, {"a", "f", "p", "r"});
+  EXPECT_EQ(d.words(), "(p bg-p p) [r bg-r bg-a text-a [f bg-f text-f f] r]");
+}
+
 // Every allocation of a paint list failed in turn: it says so and leaves nothing behind.
 TEST(Paint, EveryAllocationFailureIsReported) {
   Page p("<div id=a><div id=b>XX <span style='position:relative'>XX</span></div></div>"
          "<div style='overflow:scroll;height:20px'><div style='position:sticky;top:0;height:5px'></div>"
-         "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>",
-      std::string(kBase) + "#a{position:relative;z-index:1}");
+         "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>"
+         "<div class=x>X <i style='opacity:.5'>X</i></div><div class=r style='width:10px;height:10px'></div><div class=r></div>",
+      std::string(kBase) + "#a{position:relative;z-index:1} .x{flow-into:x} .r{flow-from:x}");
   Budget budget;
   GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
   GLAY_ContextOptions o = glay_context_options_default();
