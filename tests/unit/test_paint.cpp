@@ -449,6 +449,28 @@ TEST(Paint, AnAtomicInlineIsPaintedWhereItIsInItsLine) {
       "bg-l text-l (ib bg-ib bg-in text-in ib) bg-s text-s");
 }
 
+// An outside marker is placed after its list item's content and painted before it (both pinned browsers).
+TEST(Paint, AnOutsideMarkerIsUnderItsItemsContent) {
+  const char * body = "<ul><li id=l>X<span id=ib>X</span></li></ul>";
+  const std::string under = paint(body, "#ib{display:inline-block}", {"l", "ib"});
+  Page p(body, std::string(kBase) + "#ib{display:inline-block}");
+  Context cx(p);
+  Painted painted;
+  ASSERT_NO_FATAL_FAILURE(painted.paint(cx, p, {"l"}));
+  size_t marker = SIZE_MAX, text = SIZE_MAX;
+  for (size_t i = 0; i < glay_paint_list_count(painted.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(painted.list, i);
+    if (it->kind == GLAY_PAINT_TEXT) {
+      const bool is_marker = it->box && glay_box_parent(it->box) && glay_box_pseudo(it->box) == GLAY_PSEUDO_MARKER;
+      size_t & at = is_marker ? marker : text;
+      at = at == SIZE_MAX ? i : at;
+    }
+  }
+  ASSERT_NE(marker, SIZE_MAX) << under;
+  ASSERT_NE(text, SIZE_MAX);
+  EXPECT_LT(marker, text);
+}
+
 // Each of the ways CSS makes a stacking context, told apart by where a negative-z descendant is painted: after the
 // box's own background when the box is a context, before it when not.
 TEST(Paint, EveryStackingContextTriggerMakesOne) {

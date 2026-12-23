@@ -5848,7 +5848,8 @@ order, each painted as one and at its place in the box it is painted with (an
 inline block, a positioned box, another float); its lines and replaced
 content, in tree order, each line's inline boxes and text in their order, a ruby
 annotation's text (`GLAY_PAINT_ANNOTATION`) at its own box's place, so over its base
-and under the text after it, or in its box's own group where that has one;
+and under the text after it, or in its box's own group where that has one and a list item's
+outside marker first of what the item holds, so under its content (both browsers; CSS Lists 3 does not say);
 its positioned boxes and contexts of `z-index` `auto` or zero, in tree order;
 those of positive `z-index`; its outlines. A box makes a stacking context when
 it is the root element; is `fixed` or `sticky`; is positioned with a `z-index`

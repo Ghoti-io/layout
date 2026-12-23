@@ -1386,6 +1386,12 @@ static bool own_fragment(const Make * m, size_t i) {
   return b->unit != UNIT_NONE && (f->parent == NONE || !m->frags[f->parent].line || b->floats || glay__inline_atomic(m->env->inl, b->box));
 }
 
+/* Whether `f`, a fragment that is in no line, is a list item's outside marker's. */
+static bool outside_marker(const GLAY_Fragment * f) {
+  const GLAY_Box * box = glay_fragment_box(f);
+  return box && glay__pseudo_marker(glay_box_pseudo(box));
+}
+
 /* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
 static bool read_fragments(Make * m) {
   Pending * stack = NULL, * s;
@@ -1485,8 +1491,15 @@ static bool read_fragments(Make * m) {
       goto done;
     }
     const bool cut = at.cut || sc;
-    for (size_t k = glay_fragment_child_count(at.f); k-- > 0;) {
+    /* An outside marker is a list item's last fragment, and its content is painted over it: it is read first (the last pushed). */
+    const size_t children = glay_fragment_child_count(at.f);
+    const size_t marker = !f->line && children && outside_marker(glay_fragment_child(at.f, children - 1)) ? children - 1 : NONE;
+    for (size_t n = children + (marker != NONE); n-- > 0;) {
+      const size_t k = marker == NONE ? n : n ? n - 1 : marker;
       double x = 0, y = 0;
+      if (n && k == marker) {
+        continue;
+      }
       if ((!i && m->sheet_count && icb_fragment(m, glay_fragment_child(at.f, k))) || (at.page != m->page && elsewhere(m, &at, k, cut))) {
         continue; /* (its page area is among the sheets) */
       }
