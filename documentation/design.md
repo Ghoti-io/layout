@@ -518,7 +518,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: line breaking in formulas, elementary math, `maction` with `selection` | 8.17, 8.19, 8.20 | |
+| MathML beyond Core: line breaking in formulas, elementary math | 8.17, 8.19 | `menclose` and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -554,7 +554,7 @@ Step 8 is owned in the same way:
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
-| 8.17, 8.19, 8.20 | line breaking in formulas; elementary math; `maction` with `selection` |
+| 8.17, 8.19 | line breaking in formulas; elementary math |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7223,6 +7223,15 @@ and Chromium gives them none. Text that stands directly in a row makes no box, a
 neither does a `br`: the text does not say, and Chromium gives none (Firefox shows the
 text). Nothing floats. A formula as a block has its content centered, from the start
 edge where it is wider than the box.
+
+**`maction`** shows its first child: the user-agent sheet gives the others
+`display: none`, and layout reads no attribute of it. MathML 4's `selection`, which
+names another child, is a matter of the cascade as well. A page asks markup for it
+(`gmark_cssom_document_set_mathml_extensions()`, with
+`GMARK_CSS_STYLE_MATHML_ACTION_SELECTION`), and the computed `display` of each child
+is then what is laid out. A changed `selection` is a style change of the children.
+MathML 4 adds nothing for spans: `rowspan` and `columnspan` are `mtd`'s, and on an
+`mtr` they do nothing, in either browser too.
 
 **Tokens** (`mi`, `mn`, `mtext`, `ms`, and `annotation` and `annotation-xml`, whose
 layout is "the same as `mtext`") are block containers whose text does not wrap.
