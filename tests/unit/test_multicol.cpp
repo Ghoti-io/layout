@@ -444,6 +444,29 @@ TEST(Multicol, WhereColumnsBreak) {
   }
 }
 
+// A positioned box from a child that no break divides is where its containing block has it, if that is whole and has it in this column.
+TEST(Multicol, APositionedBoxInAContainingBlockThatIsWhole) {
+  const struct {
+    const char * style, * inner, * want;
+  } rows[] = {
+      // The container is the containing block, which its columns do not divide: a fixed box in columns in columns.
+      {"columns:2;height:100px;width:100px;transform:translateX(0)",
+          "<div class=m style='columns:2;width:50px'><div style='position:relative'><div style='position:absolute'><div id=a style='position:fixed;height:100%;width:100%;top:-20px'></div></div></div></div>",
+          "0,-20 100x100"},
+      {"columns:2;height:100px;width:100px;transform:translateX(0)",
+          "<div class=m style='columns:2;width:50px'><div style='position:relative'><div style='position:absolute'><div id=a style='position:fixed;height:200px;width:9px;top:-20px'></div></div></div></div>",
+          "0,-20 9x200"},
+      {"columns:2;height:40px;position:relative", "X<br>X<br><b style='display:inline-block'>X<i id=a style='position:absolute;top:30%;height:50%;width:9px'></i></b>", "170,12 9x20"},
+      // An inline box of lines that are all in this column, from an atomic inline.
+      {"columns:2;height:100px", "X <span style='position:relative'>X<br><b style='display:inline-block'>X<i id=a style='position:absolute;top:0;left:0;height:50px;width:9px'></i></b></span>",
+          "40,0 9x50"},
+      {"columns:2;height:40px", "X<br>X<div style='position:relative'><b style='display:inline-block'>X<i id=a style='position:absolute;height:100%;width:9px'></i></b><br>X</div>", "170,0 9x40"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols(k.style, k.inner), "a"), k.want) << k.style << " " << k.inner;
+  }
+}
+
 // An outside marker stands beside the first line of its item, in whichever column that is.
 TEST(Multicol, AMarkerGoesWithTheFirstLine) {
   for (const int before : {80, 60}) {
@@ -502,11 +525,18 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;height:20px", "X<br>X<br>X<i style='position:absolute'>X</i>", "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:2;height:20px", "<span style='position:relative'>X <i style='position:absolute'>X</i>X X X X</span>", "a positioned box in a fragmentainer (7.B4b)"},
       // And one in a box that no break divides belongs to a containing block that a break may divide.
-      {"columns:2;height:20px", "<fieldset style='position:relative;margin:0;border:0;padding:0'><legend><i style='position:absolute;height:70%'>X</i>X<br>X<br>X</legend></fieldset>",
+      {"columns:2;height:20px", "<fieldset style='position:relative;margin:0;border:0;padding:0'><legend><i style='position:absolute;height:70%'>X</i>X<br>X<br>X</legend><div style='height:90px'></div></fieldset>",
           "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:2;height:20px", "<div style='position:relative'><div style='overflow:hidden'><i style='position:absolute;height:70%'>X</i></div>X<br>X<br>X</div>",
           "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:2;height:20px", "<div style='position:relative'><b style='display:inline-block'><i style='position:absolute;height:70%'>X</i>X</b><br>X<br>X</div>",
+          "a positioned box in a fragmentainer (7.B4b)"},
+      // Nor may one be laid out whole that a column would divide.
+      {"columns:2;height:40px", "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;height:50px;width:9px'></i></b></div>",
+          "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:40px", "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;height:9px;width:9px'><s style='display:block;height:50px'></s></i></b></div>",
+          "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:40px", "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0'><s style='display:block;break-after:column'>X</s><s style='display:block'>X</s></i></b></div>",
           "a positioned box in a fragmentainer (7.B4b)"},
       {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",
           "what a box clips after its end in a fragmentainer (7.B4b)"},
@@ -520,7 +550,7 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
     const Context cx(p, false);
     const Laid l(cx, viewport());
     EXPECT_EQ(l.result, GLAY_OK) << k.style;
-    ASSERT_FALSE(cx.refused.features.empty()) << k.style;
+    ASSERT_FALSE(cx.refused.features.empty()) << k.style << " " << k.inner;
     EXPECT_EQ(cx.refused.features[0], k.want) << k.style;
     if (std::string(k.want).find("a positioned box in a fragmentainer") == 0) {
       EXPECT_EQ(cx.refused.features.size(), 1u) << k.inner; // by the one column that has it

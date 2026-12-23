@@ -1350,7 +1350,7 @@ static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   BlockLocal * l = (BlockLocal *)user;
   GLAY_ExclusionSide side;
   GLAY_Result r = glay__block_refusals_take(l->allocator, l, res, error);
-  if (r != GLAY_OK) {
+  if (r != GLAY_OK || (l->brk.on && (r = glay__block_break_contained(l, e->box, error)) != GLAY_OK)) {
     return r;
   }
   if (e->inline_cb && glay__wrap_flow(l->data->props, e->box, &side)) {
@@ -1388,17 +1388,19 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   if (!l->oof.count) {
     return GLAY_OK;
   }
-  /* One that comes from a child that no break divides was in no fragmentainer there, and is in this one here. */
-  for (size_t i = 0; l->brk.on && i < l->oof.count; i++) {
-    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
-      return r;
-    }
-  }
   if (glay__block_styled(data, glay_step_box(step)) && !data->embedded) {
     glay__oof_contains(data->props, glay_step_box(step), false, &s->absolute, &s->fixed);
   }
   if ((r = oof_inline_cbs(data, glay_step_box(step), l, error)) != GLAY_OK) {
     return r;
+  }
+  /* One that comes from a child that no break divides was in no fragmentainer there, and is in this one here, if this box contains it. */
+  for (size_t i = 0; l->brk.on && i < l->oof.count; i++) {
+    const GLAY_Oof * e = &l->oof.items[i];
+    const bool here = e->inline_cb || (glay__box_position(data->props, e->box) == GLAY_POSITION_FIXED ? s->fixed : s->absolute);
+    if (!e->done && here && (r = glay__block_break_contains(glay_step_space(step), l, e->box, error)) != GLAY_OK) {
+      return r;
+    }
   }
   s->props = data->props;
   s->allocator = l->allocator;
@@ -1664,7 +1666,7 @@ static int box_order(const void * a, const void * b) {
 /* The out-of-flow boxes that escape the atomic inlines on the lines: their static-position rectangles go where the lines
    put the atomic inline. Those of an atomic inline's twin for the first line, or of the box it twins, that is not on a
    line are the other's. */
-static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
+static GLAY_Result oof_from_atoms(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r;
   for (size_t k = 0; k < l->atom_count; k++) {
     const GLAY_LayoutOutputs * o = l->held[k] ? glay_layout_result_outputs(l->held[k]) : NULL;
@@ -1695,6 +1697,13 @@ static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
     }
     twinned = (k && glay__box_line_twin(l->atoms[k - 1].box) == l->atoms[k].box) ||
         (k + 1 < l->atom_count && glay__box_line_twin(l->atoms[k].box) == l->atoms[k + 1].box);
+    if (!found && !twinned && l->brk.on && (l->brk.from || l->brk.lines.broke)) {
+      /* Its line is in another fragment, which takes them; or no line of any shows it, and no fragment is the one to. */
+      if (glay__ruby_in_annotation(data->inl, l->atoms[k].box) && (r = glay__block_break_refuse(l, o->out_of_flow[0].box, error)) != GLAY_OK) {
+        return r;
+      }
+      continue;
+    }
     if (!found && !twinned) {
       /* One no line shows (in a ruby annotation that is hidden, CSS Ruby 1, 2.4) has nowhere it would have stood: the
          static position is a guess (CSS 2 §10.3.7), the start of the content box. */
@@ -1763,7 +1772,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
       return r;
     }
   }
-  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
+  if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
     return r;
   }
   bool in_order = true; /* as they mostly are, which one pass over neighbors tells */

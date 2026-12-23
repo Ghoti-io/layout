@@ -1260,6 +1260,33 @@ static GLAY_Unit room(BlockLocal * l) {
   return glay_unit_sub(l->brk.end, glay__block_starts_at(l, &l->strut), &l->clamped);
 }
 
+/* In a box that is whole in this fragmentainer what it contains is as it would be anywhere, as far as that has room here too. */
+GLAY_Result glay__block_break_contains(const GLAY_ConstraintSpace * space, BlockLocal * l, const GLAY_Box * box, GLAY_Error * error) {
+  const BlockBreak * b = &l->brk;
+  return b->from || b->token || forced_within(l, &space->fragmentainer, box) ? glay__block_break_refuse(l, box, error) : GLAY_OK;
+}
+
+GLAY_Result glay__block_break_contained(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error) {
+  BlockBreak * b = &l->brk;
+  GLAY_LogicalOffset at;
+  const GLAY_Fragment * f = glay__fragment_builder_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, &at);
+  GLAY_LogicalRect over;
+  GLAY_Unit low = glay_fragment_size_in(f, &l->flow).block_size;
+  if (b->from || b->token || b->push) {
+    return GLAY_OK; /* (it is refused, or the box is laid out again in the next one) */
+  }
+  low = glay_unit_add(at.block_offset, low, &l->clamped);
+  if (glay__fragment_contribution(f, at, &l->flow, l->size, NULL, &over, &l->clamped)) {
+    low = glay_unit_max_of(low, glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped));
+  }
+  b->needed = glay_unit_max_of(b->needed, low);
+  if (glay_unit_cmp(low, room(l)) <= 0) {
+    return GLAY_OK;
+  }
+  b->exact = true;
+  return glay__block_break_refuse(l, box, error);
+}
+
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content) {
   const BlockBreak * b = &l->brk;
   const GLAY_Unit left = glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped);

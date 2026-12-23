@@ -1178,6 +1178,10 @@ bool glay__block_break_content_parted(const BlockLocal * l);
 GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps, GLAY_Error * error);
 /** An out-of-flow box or a float in a fragmentainer, which is not laid out across the breaks yet. */
 GLAY_Result glay__block_break_refuse(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
+/** The box contains the out-of-flow `box`, and is about to lay it out: refused where it is divided itself, or `box` would be. */
+GLAY_Result glay__block_break_contains(const GLAY_ConstraintSpace * space, BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
+/** That one is placed, as the last child so far: refused where it reaches past the end of the fragmentainer. */
+GLAY_Result glay__block_break_contained(BlockLocal * l, const GLAY_Box * box, GLAY_Error * error);
 
 /* ---- block_measure.c ---- */
 

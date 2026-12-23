@@ -7199,7 +7199,10 @@ from their first.
 the box. The first fragment finds it on the whole text and the token keeps it. A line's
 factor by `per-line` is its own. Lines are fitted before a break is chosen, because it changes their heights.
 
-*Refused by name:* floats and positioned boxes.
+*Refused by name:* floats and positioned boxes. One in a child that no break divides
+(a scroll container, an atomic inline, columns in columns) goes up to its containing
+block, and is laid out there if that is whole and has it in this fragmentainer; the
+other fragments of that child's lines do not see it.
 Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
 say (§18): until then every page break ends a page and no spread.
 
