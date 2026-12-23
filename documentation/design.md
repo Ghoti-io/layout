@@ -4339,7 +4339,10 @@ names (`padding-box` by default; a negative length shrinks the box), and its mar
 
 *Scrollbars.* Their thickness is the caller's: `GLAY_Environment` gives the
 thickness of a scrollbar and of a `scrollbar-width: thin` one, and `none`
-takes none (the box stays a scroll container). A box that reads it says so in
+takes none (the box stays a scroll container). What is used is the nearest whole
+number of device px, the greater of two: 15px and 10px are 23 and 15 at a ratio
+of 1.5, 19 and 13 at 1.25 and 26 and 18 at 1.75 in Chromium 159, and Firefox
+162's 6px is 8 at 1.25. A box that reads it says so in
 its dependency report. The scrollbar that scrolls the block axis sits in a
 gutter at the inline-end edge, and the one that scrolls the inline axis at the
 block-end edge, in horizontal-tb. A gutter sits between the border and the padding and comes

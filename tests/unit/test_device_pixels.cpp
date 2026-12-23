@@ -167,6 +167,26 @@ TEST(DevicePixels, LengthsAreMultipliedByTheRatio) {
   }
 }
 
+// 15 and 10 CSS px, as Chromium 159 draws its scrollbars, and Firefox 162's 6: the nearest whole device px, the greater of two.
+TEST(DevicePixels, AScrollbarIsWholeDevicePxThick) {
+  struct Row {
+    double ratio;
+    int css, thin, device, thin_device;
+  };
+  for (const Row & row : {Row{1, 15, 10, 15, 10}, Row{1.1, 15, 10, 17, 11}, Row{1.25, 15, 10, 19, 13}, Row{1.5, 15, 10, 23, 15},
+           Row{1.75, 15, 10, 26, 18}, Row{1.25, 12, 6, 15, 8}}) {
+    const AtRatio at(row.ratio);
+    Doc d("<div id=a><div id=b></div></div><div id=t><div id=u></div></div>",
+        "div{height:100%}#a,#t{overflow:scroll;width:400px;height:80px}#t{scrollbar-width:thin}");
+    d.env.scrollbar_thickness = U(row.css);
+    d.env.scrollbar_thin_thickness = U(row.thin);
+    d.lay();
+    const auto width = [&](const char * id) { return std::stod(d.read(id, "width")) * row.ratio; };
+    EXPECT_NEAR(width("#b"), 400 * row.ratio - row.device, 0.02) << row.ratio;
+    EXPECT_NEAR(width("#u"), 400 * row.ratio - row.thin_device, 0.02) << row.ratio;
+  }
+}
+
 // A computed border width is a whole number of device px at the ratio the style was computed at, so another is refused and not guessed.
 TEST(DevicePixels, StylesOfAnotherRatioAreRefused) {
   Page page("<div>X</div>", "body{font:10px Ahem}");

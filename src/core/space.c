@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/deps.h>
 #include <ghoti.io/layout/geometry.h>
 #include <ghoti.io/layout/space.h>
+#include <ghoti.io/math/basic.h>
 
 #include "../flow/exclusion.h"
 #include "../flow/subgrid.h"
@@ -123,7 +124,10 @@ GLAY_Unit glay__viewport_height(const GLAY_Environment * env) {
 
 GLAY_Unit glay__scrollbar_thickness(const GLAY_Environment * env, bool thin) {
   const GLAY_Unit css = thin ? env->scrollbar_thin_thickness : env->scrollbar_thickness;
-  return glay__device(glay_unit_max_of(css, glay_unit_zero()), glay__device_pixel_ratio(env));
+  /* A scrollbar is a whole number of device px thick, the nearest one and the greater of two, as both browsers have it. */
+  GLAY_Unit px = glay_unit_zero();
+  (void)glay_unit_from_px(gmath_floor(glay_unit_to_px(glay__device(glay_unit_max_of(css, glay_unit_zero()), glay__device_pixel_ratio(env))) + 0.5), &px, NULL);
+  return px;
 }
 
 bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b) {

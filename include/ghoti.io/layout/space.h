@@ -306,7 +306,8 @@ typedef struct GLAY_Environment {
   /**
    * The thickness of the scrollbar of a box whose `scrollbar-width` is `auto`, and so of its gutter (CSS Overflow 3,
    * `scrollbar-gutter`): the room a scroll container sets aside between its border and its padding for each scrollbar
-   * it shows. 0 for scrollbars that overlay the content and take no room. Never negative.
+   * it shows. 0 for scrollbars that overlay the content and take no room. Never negative. It is used as the nearest whole
+   * number of device px (15px is 23 device px at a ratio of 1.5), as both pinned browsers have it.
    */
   GLAY_Unit scrollbar_thickness;
   /** The same for a box whose `scrollbar-width` is `thin` (CSS Scrollbars 1); `none` takes no room. Never negative. */
