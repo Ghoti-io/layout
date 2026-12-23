@@ -1000,10 +1000,6 @@ bool glay__block_wraps(const BlockLocal * l);
 GLAY_Result glay__block_wrap_into(BlockLocal * l, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect,
     GLAY_WrapContext ** out, GLAY_Error * error);
 
-/** `box`, placed with its border box at `rect` in this box and told of nothing it wraps around: refused as `feature` where that reaches it. */
-GLAY_Result glay__block_wrap_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, const char * feature, const char * owner,
-    GLAY_Error * error);
-
 /** Tell the child in l->child_space, whose border box starts at `top` in the context if it has one of its own, what it wraps around. */
 void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top);
 
@@ -1079,6 +1075,8 @@ void glay__block_line_tell(BlockLocal * l, const GLAY_Box * box);
 /** It is laid out as `res` and its border box starts at `top` in this box: `l->excl.items_again`, at glay__block_items_end(), where it reads
     the grid and was told of another place. */
 GLAY_Result glay__block_line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_Error * error);
+/** The same of a float with its border box at `at` in this box, before any relative positioning, and of what its content wraps around. */
+GLAY_Result glay__block_float_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_LogicalOffset at, GLAY_Error * error);
 
 /** An item of a flex or grid container, laid out as `res`, is at `rect` in it: `l->excl.items_again`, at glay__block_items_end(), where that
     is not what it was told. */

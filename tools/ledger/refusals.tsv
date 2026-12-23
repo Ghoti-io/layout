@@ -4,7 +4,6 @@ a ::scroll-marker in a named flow	7.Z2b
 a box moved off its page	7.P6
 a box whose place in a wrapping context does not settle	7.Z9
 a divided region that does not end where it did undivided	7.Z2b
-a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9

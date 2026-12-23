@@ -835,10 +835,6 @@ bool glay__wrap_held(const GLAY_WrapContext * wrap, GLAY_Unit * size) {
   return true;
 }
 
-bool glay__wrap_excluded(const GLAY_WrapContext * wrap) {
-  return wrap && wrap->excluded;
-}
-
 GLAY_WrapContext * glay__wrap_outer(GLAY_WrapContext * wrap, size_t links) {
   for (; links && wrap; links--) {
     wrap = wrap->parent;
@@ -1033,9 +1029,6 @@ GLAY_Unit glay__wrap_end(const GLAY_WrapContext * wrap) {
 GLAY_Result glay__wrap_lower(const GLAY_WrapContext * wrap, GLAY_Unit from, GLAY_WrapWork * work, GLAY_Unit * next, GLAY_Error * error) {
   uint64_t steps = 1;
   *next = glay_unit_add(from, glay_unit_from_px_int(1, NULL), NULL);
-  if (!glay__wrap_excluded(wrap)) {
-    return GLAY_OK;
-  }
   for (Links l = links_of(wrap); l.at && l.at->excluded; links_next(&l), steps++) {
     const GLAY_Unit end = l.at->excludes ? glay_unit_sub(l.at->reach, l.by.block_offset, NULL) : *next;
     if (glay_unit_cmp(end, from) > 0) {
@@ -1043,39 +1036,6 @@ GLAY_Result glay__wrap_lower(const GLAY_WrapContext * wrap, GLAY_Unit from, GLAY
     }
   }
   return spend(work, steps, error);
-}
-
-bool glay__wrap_reaches(const GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect) {
-  const double left = glay_unit_to_px(rect->offset.inline_offset), right = left + glay_unit_to_px(rect->size.inline_size);
-  const double top = glay_unit_to_px(rect->offset.block_offset), bottom = top + glay_unit_to_px(rect->size.block_size);
-  for (Links l = links_of(wrap); l.at; links_next(&l)) {
-    const GLAY_LogicalOffset o = from_there(&l, l.at->origin), c = from_there(&l, l.at->rect.offset);
-    const GLAY_WrapShape * s = l.at->shape;
-    double x0, x1, y0, y1;
-    if (l.at->excludes) {
-      if (!glay__wrap_shape_end(s, &y1)) {
-        continue;
-      }
-      x0 = glay_unit_to_px(o.inline_offset) + s->left;
-      x1 = glay_unit_to_px(o.inline_offset) + s->right;
-      y0 = glay_unit_to_px(o.block_offset) + s->top;
-      y1 += glay_unit_to_px(o.block_offset);
-      if (l.at->side != GLAY_EXCLUSION_BOTH) {
-        x0 = -DBL_MAX; /* (a side of it is empty) */
-        x1 = DBL_MAX;
-      }
-    }
-    else {
-      x0 = glay_unit_to_px(c.inline_offset);
-      y0 = glay_unit_to_px(c.block_offset);
-      x1 = x0 + glay_unit_to_px(l.at->rect.size.inline_size);
-      y1 = y0 + glay_unit_to_px(l.at->rect.size.block_size);
-    }
-    if (x0 < right - NEAR && x1 > left + NEAR && y0 < bottom - NEAR && y1 > top + NEAR) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /* ---- the room over a band ---- */
@@ -1263,9 +1223,6 @@ GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, const GLAY_WrapLine *
     const double dx = glay_unit_to_px(origin.inline_offset), dy = glay_unit_to_px(origin.block_offset);
     size_t cuts = 0, n = 0;
     GLAY_WrapSpan * swap;
-    if (line->clears && !wrap->excludes) {
-      continue;
-    }
     if (!(y1 - y0 > NEAR) || (!wrap->excludes && !(right > left))) {
       continue;
     }

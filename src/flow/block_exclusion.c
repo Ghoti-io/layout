@@ -52,17 +52,6 @@ GLAY_Result glay__block_wrap_into(BlockLocal * l, const GLAY_Box * box, GLAY_Wra
   return glay__wrap_into(l->allocator, l->data->props, &l->floats.frame, &l->flow, box, wrap, rect, out, &l->clamped, error);
 }
 
-GLAY_Result glay__block_wrap_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, const char * feature, const char * owner,
-    GLAY_Error * error) {
-  GLAY_WrapContext * wrap = glay__block_wraps(l) ? glay__block_wrap_moved(l, glay__block_wrap_context(l)) : NULL;
-  GLAY_LogicalRect at;
-  if (!wrap || !glay__wrap_through(l->data->props, box)) {
-    return GLAY_OK;
-  }
-  at = glay__context_from_box(&l->floats.frame, *rect, &l->clamped);
-  return glay__wrap_reaches(wrap, &at) ? glay__block_refusal_add(l->allocator, l, box, feature, owner, error) : GLAY_OK;
-}
-
 /* ---- a block-level child ---- */
 
 void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top) {
@@ -175,6 +164,22 @@ static GLAY_Result line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_Layo
 
 GLAY_Result glay__block_line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_Error * error) {
   return line_at(l, box, res, top, NULL, error);
+}
+
+GLAY_Result glay__block_float_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_LogicalOffset at, GLAY_Error * error) {
+  BlockExclusions * e = &l->excl;
+  const GLAY_LogicalRect rect = {at, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow)};
+  GLAY_WrapContext * told = NULL;
+  GLAY_Result r = GLAY_OK;
+  if (glay__block_wraps(l)) {
+    r = glay__block_wrap_into(l, box, glay__block_wrap_moved(l, glay__block_wrap_context(l)), &rect, &told, error);
+  }
+  if (r == GLAY_OK) {
+    e->items_again = e->items_again || !glay__wrap_equal(told, glay__wrap_told(&e->told, box));
+    r = line_at(l, box, res, at.block_offset, told, error);
+  }
+  glay__wrap_unref(told);
+  return r;
 }
 
 /* ---- the items of a flex or grid container ---- */

@@ -869,6 +869,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
     l->child_space.fixed_inline.value = glay_unit_zero();
   }
   glay__block_line_tell(l, box);
+  l->child_space.wrap = glay__wrap_told(&l->excl.told, box);
   *glay_step_state(step) = BLOCK_FLOAT_LAID_OUT;
   if (glay__block_break_float_on(l)) {
     return float_ask_there(step, l, inline_size, error);
@@ -898,14 +899,6 @@ static GLAY_Result float_read(const GLAY_BlockModeData * data, const GLAY_Limits
     }
     return glay__block_refusal_add(l->allocator, l, l->child, "shape-outside: an image, with no image_alpha callback in the styled tree", "-", error);
   }
-}
-
-/* Exclusions move a float; a `shape-inside` shortens the lines in it, which is not done. */
-static GLAY_Result float_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error) {
-  GLAY_LogicalRect rect;
-  rect.offset = at;
-  rect.size = glay_fragment_size_in(f, &l->flow);
-  return glay__block_wrap_untold(l, box, &rect, "a float in a shape-inside", "7.Z9", error);
 }
 
 /* Place a float met among this box's block-level children, `goes_on` in the next fragmentainer where that is said. */
@@ -962,8 +955,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     l->trail_reach = glay_unit_max_of(l->trail_reach, end);
   }
   at = glay__float_border_offset(box.offset, &fl->margins, &l->clamped);
-  if ((r = float_untold(l, fl->box, fl->fragment, at, error)) != GLAY_OK ||
-      (r = glay__block_line_at(l, fl->box, res, at.block_offset, error)) != GLAY_OK) {
+  if ((r = glay__block_float_at(l, fl->box, res, at, error)) != GLAY_OK) {
     return r;
   }
   /* (One of the box's lines that goes on is placed here: the inline boxes it is in move it too.) */
@@ -1150,12 +1142,7 @@ GLAY_Result glay__block_text_floats_oofs(BlockLocal * l, size_t placed, GLAY_Err
   BlockFloats * f = &l->floats;
   size_t from = glay__fragment_builder_child_count(l->builder) - (placed - f->first);
   for (size_t i = f->first; i < placed; i++) {
-    GLAY_LogicalOffset at;
-    const GLAY_Fragment * one = glay__fragment_builder_child(l->builder, from + (i - f->first), &at);
-    GLAY_Result r = float_untold(l, f->text[i].box, one, at, error);
-    if (r == GLAY_OK) {
-      r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + (i - f->first), &l->clamped, error);
-    }
+    const GLAY_Result r = glay__oof_take(l->allocator, &l->oof, f->held[i], &l->flow, from + (i - f->first), &l->clamped, error);
     if (r != GLAY_OK) {
       return r;
     }

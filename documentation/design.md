@@ -4839,8 +4839,11 @@ browsers.
 `shape-inside`, so the text alone decides, and `test_shape_inside.cpp` holds
 values worked by hand. "The exclusion areas are defined by subtracting the shape
 from the element's content area": lines keep out of them, and so do the lines of
-the boxes in the element's block formatting context, while blocks and floats go
-where they went. Below the content box nothing is excluded, so what the shape has
+the boxes in the element's block formatting context, while blocks go where they
+went. A float goes into the shape, to the first place that has room for its margin
+box over its whole height, for "floats will avoid exclusion areas"
+(css-exclusions-1, "Effect of exclusions on floats"); one with no place in it goes
+below the content box. Below the content box nothing is excluded, so what the shape has
 no room for "continues outside the rectangular bounds of the element".
 
 *The geometry.* The outline is the same as a float's (`shape_outside.c`), taken as
@@ -4868,8 +4871,6 @@ shape where that is the same at every height, and is no larger than the shape:
 depends on the height, the box is laid out without it, and once more with the
 height that gave held. An image is always laid out so, for it is drawn over the
 content box.
-
-*Refused by name.* A float in a shape that reaches it (7.Z9).
 
 **Exclusions** (`wrap_flow.c`, `block_exclusion.c`; CSS Exclusions 1). No
 browser has `wrap-flow`, so the text alone decides, and `test_wrap_flow.cpp`
@@ -4943,7 +4944,7 @@ goes down a CSS px at a time, or to the end of an area where that is nearer,
 counted against `max_shape_steps`.
 
 *Refused by name.* For 7.Z9: a box that takes more rounds than the bound; an
-exclusion whose containing block is an inline box; a float in a `shape-inside`. For 7.B4: an exclusion in a fragmentainer.
+exclusion whose containing block is an inline box. For 7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

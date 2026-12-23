@@ -217,7 +217,7 @@ static bool place_at(const GLAY_ExclusionSpace * space, const GLAY_FloatPlace * 
 
 GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_ExclusionSpace * space, const GLAY_WrapContext * wrap,
     const GLAY_FloatPlace * place, GLAY_Exclusion * out, size_t * visits, GLAY_WrapWork * work, bool * clamped, GLAY_Error * error) {
-  const GLAY_WrapLine line = {glay_unit_to_px(place->inline_start), glay_unit_to_px(place->inline_end), place->mirrored, true};
+  const GLAY_WrapLine line = {glay_unit_to_px(place->inline_start), glay_unit_to_px(place->inline_end), place->mirrored};
   const GLAY_Unit end = glay__wrap_end(wrap), zero = glay_unit_zero();
   GLAY_FloatPlace below = *place;
   GLAY_WrapRoom room;
@@ -225,7 +225,7 @@ GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_Exc
   bool found = false;
   GLAY_Result r = GLAY_OK;
   glay__float_position(space, place, out, visits, clamped);
-  if (!glay__wrap_excluded(wrap) || glay_unit_cmp(place->size.inline_size, zero) <= 0 || glay_unit_cmp(place->size.block_size, zero) <= 0) {
+  if (!wrap || glay_unit_cmp(place->size.inline_size, zero) <= 0 || glay_unit_cmp(place->size.block_size, zero) <= 0) {
     return GLAY_OK;
   }
   memset(&room, 0, sizeof room);

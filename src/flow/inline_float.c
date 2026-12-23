@@ -218,7 +218,7 @@ static GLAY_ExclusionSide letter_side(const LineFloats * f) {
 static GLAYINLINE_Result wrapped(LineFloats * f, double top, double height, double from, double to) {
   GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
   const double content = glay_unit_to_px(f->io->content.offset.inline_offset);
-  const GLAY_WrapLine line = {content, content + glay_unit_to_px(f->io->content.size.inline_size), f->io->frame.mirrored, false};
+  const GLAY_WrapLine line = {content, content + glay_unit_to_px(f->io->content.size.inline_size), f->io->frame.mirrored};
   GLAY_Result r = glay__wrap_room(f->io->wrap, &line, top, height, from, to, &f->wrapped, &work, f->error);
   f->io->steps += (size_t)(work.steps - f->io->shape_steps);
   f->io->shape_steps = (size_t)work.steps;

@@ -115,12 +115,6 @@ GLAY_WrapContext * glay__wrap_outer(GLAY_WrapContext * wrap, size_t links);
 /** Where to look next below `from`, which had no room: a CSS px down, or sooner where an exclusion ends. */
 GLAY_Result glay__wrap_lower(const GLAY_WrapContext * wrap, GLAY_Unit from, GLAY_WrapWork * work, GLAY_Unit * next, GLAY_Error * error);
 
-/** Whether an exclusion is in it. */
-bool glay__wrap_excluded(const GLAY_WrapContext * wrap);
-
-/** Whether `rect` in the context is somewhere a line might not have all of. */
-bool glay__wrap_reaches(const GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect);
-
 GLAY_WrapContext * glay__wrap_ref(GLAY_WrapContext * wrap);
 void glay__wrap_unref(GLAY_WrapContext * wrap);
 
@@ -152,7 +146,6 @@ typedef struct GLAY_WrapRoom {
 typedef struct GLAY_WrapLine {
   double from, to;
   bool leftward;
-  bool clears; ///< It is no line but a float, which only exclusions move.
 } GLAY_WrapLine;
 
 /** The parts of `from` to `to` that are free over the whole band from `top`, `size` high (none: one unit), for a line in `line`. */

@@ -23,7 +23,7 @@
  * and handed to the boxes in its block formatting context (wrap.h).
  *
  * "The exclusion areas are defined by subtracting the shape from the element's content area", and they are in its wrapping
- * context, so they shorten lines alone: blocks and floats go where they went. Below the content area nothing is excluded:
+ * context, so they shorten lines and move floats, and blocks go where they went. Below the content area nothing is excluded:
  * "overflow continues outside the rectangular bounds of the element".
  *
  * A box of a definite height has its content area before its content is laid out. One of an automatic height has not:

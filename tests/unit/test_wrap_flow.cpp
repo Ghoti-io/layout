@@ -290,6 +290,16 @@ TEST(WrapFlow, FloatsAvoidThem) {
   EXPECT_EQ(Lay("<div class=s>" + x + "<i></i><span id=f style='float:left;width:50px;height:10px'></span></div>").id.at("f"), (Place{0, 20, 50, 10, nullptr}));
 }
 
+TEST(WrapFlow, TheContentOfAFloatOverOneWraps) {
+  // It takes no width, so it is at 0, on the exclusion, 50px wide: 3 boxes beside that, and then 5 under it.
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
+  for (const char * tag : {"p", "span"}) {
+    EXPECT_EQ(Lay("<div class=s>" + x + "<" + tag + " style='float:left;width:50px;margin:0 -50px 0 0'>" + Boxes(8) + "</" + tag + "></div>").at,
+        (L{{0, Row(20, 3)}, {10, Row(0, 5)}}))
+        << tag;
+  }
+}
+
 TEST(WrapFlow, AFloatIsAtItsOwnSideOfOne) {
   const std::string x = "<b class=x style='left:30px;top:0;width:40px;height:20px'></b>";
   for (const auto & [side, at] : {std::pair<std::string, double>{"left", 0}, {"right", 80}}) {
@@ -638,8 +648,6 @@ TEST(WrapFlow, ContentThatIsMovedWrapsWhereItIs) {
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
   using R = std::vector<std::string>;
   const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
-  EXPECT_EQ(Lay("<div class=s style='height:60px;shape-inside:inset(20px)'><p style='float:left'>" + Boxes(2) + "</p></div>").refused,
-      R{"a float in a shape-inside (7.Z9)"});
   EXPECT_EQ(Lay("<div class=s style='position:static'><span style='position:relative'>" + x + Boxes(2) + "</span></div>").refused,
       R{"an exclusion whose containing block is an inline box (7.Z9)"});
 }

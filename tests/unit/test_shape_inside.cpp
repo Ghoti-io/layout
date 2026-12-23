@@ -386,13 +386,39 @@ TEST(ShapeInside, WhereItAppliesAndWhereNot) {
   EXPECT_EQ(Held("shape-inside:path(\"M 20 20 q\")", 1).at, (L{{0, {0}}})) << "a path that cannot be read is no shape";
 }
 
-TEST(ShapeInside, WithFloats) {
+TEST(ShapeInside, FloatsAreInTheShape) {
+  // From 20 to 90, and from 20 to 70 down. "Floats will avoid exclusion areas" (css-exclusions-1): at the shape's edge, the lines beside it.
   const std::string shape = "<div class=s style='shape-inside:inset(20px 10px 30px 20px)'>";
-  // The float is where it would be, at the content box's edge; the lines are beside both.
-  EXPECT_EQ(Of(shape + "<b style='float:left;width:40px;height:30px'></b>" + Boxes(6) + "</div>").at, (L{{20, Row(40, 5)}, {30, {20}}}));
+  const std::string at = "'><i style='height:30px;width:40px'></i></";
+  EXPECT_EQ(Of(shape + "<b style='float:left" + at + "b>" + Boxes(6) + "</div>").at, (L{{20, {20, 60, 70, 80}}, {30, {60, 70, 80}}}));
+  EXPECT_EQ(Of(shape + "<b style='float:right" + at + "b>" + Boxes(6) + "</div>").at, (L{{20, {20, 30, 40, 50}}, {30, {20, 30, 40}}}));
+  EXPECT_EQ(Of(shape + "<p style='margin:0;float:left" + at + "p>" + Boxes(3) + "</div>").at, (L{{20, {20, 60, 70, 80}}}));
+  // The margin box is what goes in it; a second one, 40px wide, has no room beside the first, nor any below it that is 30px high.
+  EXPECT_EQ(Of(shape + "<p style='margin:5px;float:left" + at + "p></div>").at, (L{{25, {25}}}));
+  EXPECT_EQ(Of(shape + "<b style='float:left" + at + "b><b style='float:left" + at + "b></div>").at, (L{{20, {20}}, {100, {0}}}));
   // What fits beside neither goes below what is in its way.
-  EXPECT_EQ(Of(shape + "<b style='float:left;width:40px;height:33px'></b><i style='width:60px'></i></div>").at, (L{{33, {20}}}));
-  EXPECT_EQ(Of(shape + "<b style='float:left;width:40px;height:133px'></b><i style='width:80px'></i></div>").at, (L{{133, {0}}}));
+  EXPECT_EQ(Of(shape + "<b style='float:left;width:40px;height:33px'></b><i style='width:60px'></i></div>").at, (L{{53, {20}}}));
+  // One that is higher than the shape is below the content box.
+  EXPECT_EQ(Of(shape + "<b style='float:left;width:40px;height:133px'></b><i style='width:80px'></i></div>").at, (L{{233, {0}}}));
+  // In a circle of radius 50 a box 20px wide first fits 2px down, where the circle is sqrt(50^2 - 48^2) = 14 to either side.
+  EXPECT_EQ(Of("<div class=s style='shape-inside:circle(50px)'><b style='float:left'><i style='width:20px;height:20px'></i></b></div>").at, (L{{2, {36}}}));
+  // Each of two pieces: a float at the start is in the first, one at the end in the last.
+  const std::string two = "<div class=s style='shape-inside:polygon(0 0,30px 0,30px 100px,70px 100px,70px 0,100px 0,100px 100px,0 100px)'>";
+  EXPECT_EQ(Of(two + "<b style='float:left'><i></i></b><b style='float:right'><i></i></b></div>").at, (L{{0, {0, 90}}}));
+}
+
+TEST(ShapeInside, TheContentOfAFloatThatIsNotAllInTheShape) {
+  // Its margins say it has no width, so it stays where it is, 40px wide at 0: its lines are where the shape begins, 20 in and 20 down.
+  const std::string shape = "<div class=s style='shape-inside:inset(20px)'>";
+  for (const char * tag : {"p", "span"}) {
+    EXPECT_EQ(Of(shape + "<" + tag + " style='float:left;width:40px;margin:0 -40px 0 0'>" + Boxes(3) + "</" + tag + "></div>").at,
+        (L{{20, Row(20, 2)}, {30, {20}}}))
+        << tag;
+    // What overflows one that is in the shape: 20px high from 20 on, 60px of lines, of which those below 80 have no room before 100.
+    EXPECT_EQ(Of(shape + "<" + tag + " style='float:left;width:10px;height:20px;margin:0'>" + Boxes(7) + "</" + tag + "></div>").at,
+        (L{{20, {20}}, {30, {20}}, {40, {20}}, {50, {20}}, {60, {20}}, {70, {20}}, {100, {20}}}))
+        << tag;
+  }
 }
 
 TEST(ShapeInside, TheOtherWays) {
@@ -443,13 +469,6 @@ TEST(ShapeInside, AnImageIsDrawnByTheCaller) {
   g_alpha = Alpha{};
   const Lines none = Of("<div class=s style='" + image + "'>" + Boxes(1) + "</div>", false);
   EXPECT_EQ(none.refused, (std::vector<std::string>{"shape-inside: an image, with no image_alpha callback in the styled tree (-)"}));
-}
-
-TEST(ShapeInside, WhatIsNotBuiltIsRefused) {
-  const std::string shape = "<div class=s style='shape-inside:inset(20px)'>";
-  const std::vector<std::string> one = {"a float in a shape-inside (7.Z9)"};
-  EXPECT_EQ(Of(shape + "<div style='float:left'>X</div></div>").refused, one);
-  EXPECT_EQ(Of(shape + "X<span style='float:left'>X</span></div>").refused, one);
 }
 
 TEST(ShapeInside, TheSearchIsBounded) {
@@ -650,7 +669,7 @@ TEST(ShapeInside, WhatAShapeLeavesIsWhatTheTextSays) {
     room.a = a;
     for (int band = 0; band < 6; band++) {
       const double top = pick(-10, 100) + 0.37, high = pick(1, 20);
-      const GLAY_WrapLine line = {-50, 150, false, false};
+      const GLAY_WrapLine line = {-50, 150, false};
       ASSERT_EQ(glay__wrap_room(wrap, &line, top, high, -50, 150, &room, &work, nullptr), GLAY_OK);
       // A coarse look at each half px: free where all the points are in, held where one is clearly out; `slack` px of doubt at the ends.
       const double slack = 0.6;

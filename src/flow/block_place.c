@@ -1965,7 +1965,7 @@ static GLAY_Result lines_want(GLAY_ModeStep * step, BlockLocal * l, const GLAY_I
   return GLAY_OK;
 }
 
-/* Where the floats and the atomic inlines that read the line grid are, which only the lines say. */
+/* Where the floats are, and the atomic inlines that read the line grid, which only the lines say. */
 static GLAY_Result lines_from_atoms(BlockLocal * l, size_t placed, GLAY_Error * error) {
   const GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
   const BlockFloats * f = &l->floats;
@@ -1973,16 +1973,17 @@ static GLAY_Result lines_from_atoms(BlockLocal * l, size_t placed, GLAY_Error * 
   uint64_t pass = 0;
   size_t line = 0; /* where the last one is: they are mostly in order */
   GLAY_Result r = GLAY_OK;
-  if (!l->lines.meets || !glay__line_grid_in(l, glay_unit_zero()).active) {
+  const bool grid = l->lines.meets && glay__line_grid_in(l, glay_unit_zero()).active, wraps = glay__block_wraps(l);
+  if (!grid && !wraps) {
     return GLAY_OK;
   }
-  for (size_t k = 0; k < count && r == GLAY_OK; k++) {
+  for (size_t k = grid ? 0 : l->atom_count; k < count && r == GLAY_OK; k++) {
     const size_t i = k - l->atom_count; /* (of a float) */
     const GLAY_Box * box = k < l->atom_count ? l->atoms[k].box : f->text[f->first + i].box;
     const GLAY_LayoutResult * res = k < l->atom_count ? l->held[k] : f->held[f->first + i];
     GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()}, in = at, moved = at;
     bool found = k >= l->atom_count;
-    if (!res || !glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID)) {
+    if (!res || !((grid && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID)) || (found && wraps))) {
       continue;
     }
     if (found) {
@@ -1998,8 +1999,9 @@ static GLAY_Result lines_from_atoms(BlockLocal * l, size_t placed, GLAY_Error * 
     }
     pass = pass ? pass : glay__box_new_pass(box);
     if ((r = glay__relative_chain(l->data->props, l->data->inl, box, l->box, &basis, pass, &moved, &l->clamped, error)) == GLAY_OK) {
-      const GLAY_Unit top = glay_unit_add(at.block_offset, in.block_offset, &l->clamped);
-      r = glay__block_line_at(l, box, res, glay_unit_sub(top, moved.block_offset, &l->clamped), error);
+      at.block_offset = glay_unit_sub(glay_unit_add(at.block_offset, in.block_offset, &l->clamped), moved.block_offset, &l->clamped);
+      at.inline_offset = glay_unit_sub(at.inline_offset, moved.inline_offset, &l->clamped);
+      r = k >= l->atom_count ? glay__block_float_at(l, box, res, at, error) : glay__block_line_at(l, box, res, at.block_offset, error);
     }
   }
   return r;
