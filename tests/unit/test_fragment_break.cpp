@@ -1110,10 +1110,52 @@ TEST(FragmentBreak, TrimmedLinesAtABreak) {
       {"between blocks, sliced",
           "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;\"><div id=s><span id=a>aa</span><br>aa<br>aa</div><div id=e><span id=b>aa</span><br>aa<br>aa</div></div>",
           "p 0:0+100 1:0+85 | s 0:0+85 | a 0:0+20 | e 1:0+85 | b 1:5+20"},
+      {"a box without lines is the last before it: the box has no last line there",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa</div><div id=f class=m style=\"height:10px\"></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+55 | f 0:55+10 | e 1:0+50"},
+      {"and is the first after it",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=f class=m style=\"height:20px\"></div><div id=e>aa</div></div>",
+          "p 0:0+100 1:0+45 | s 0:0+80 | f 1:0+20 | e 1:20+25"},
+      {"phantom lines are before it",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><span><div id=s>aa<br>aa<br>aa</div></span><div id=e>aa<br>aa<br>aa</div></div>",
+          "p 0:0+100 1:0+80 | s 0:0+80 | e 1:0+80"},
+      {"and after it",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><span><div id=s style=\"break-after:column\">aa</div></span><div id=e>aa</div></div>",
+          "p 0:0+100 1:0+20 | s 0:0+20 | e 1:0+20"},
+      {"after it is a formatting context root",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e style=\"display:flow-root\"><div id=f>aa<br>aa<br>aa</div></div></div>",
+          "p 0:0+100 1:0+80 | s 0:0+80 | e 1:0+80 | f 1:0+80"},
+      {"after it is a box that is not divided",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e style=\"overflow:auto\"><div id=f>aa<br>aa</div></div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+80 | e 1:0+50 | f 1:0+50"},
+      {"sliced",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text\"><div id=s>aa<br>aa<br>aa</div><div id=e style=\"overflow:auto\"><div id=f>aa<br>aa</div></div></div>",
+          "p 0:0+100 1:0+55 | s 0:0+85 | e 1:0+55 | f 1:0+55"},
+      {"with an edge",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e style=\"overflow:auto;padding-top:5px\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+60 | s 0:0+80 | e 1:0+60"},
+      {"with a first box that has no line",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e style=\"overflow:auto\"><div id=f class=m style=\"height:10px\"></div><div id=g>aa</div></div></div>",
+          "p 0:0+100 1:0+35 | s 0:0+80 | e 1:0+35 | f 1:0+10 | g 1:10+25"},
+      {"before it is a box that is not divided",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s style=\"overflow:auto\"><div id=a>aa</div><div id=b>aa</div></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+50 | a 0:0+25 | b 0:25+25 | e 1:0+50"},
+      {"that, sliced",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text\"><div id=s style=\"overflow:auto\"><div id=a>aa</div><div id=b>aa</div></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+55 | s 0:0+55 | a 0:0+25 | b 0:25+30 | e 1:0+55"},
+      {"that, with an edge",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone\"><div id=s style=\"overflow:auto;padding-bottom:5px\">aa<br>aa</div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+60 | e 1:0+50"},
   };
   for (const Probe & k : rows) {
     compare(k);
   }
+  // What is left of a box that a page slices comes first on the next, so no line under it does.
+  Rooms in;
+  in.kind = GLAY_FRAGMENTATION_PAGE;
+  Flow f("<div id=p style=\"line-height:30px;text-box:trim-both text;box-decoration-break:clone\"><div id=s class=m style=\"height:130px\"></div><div id=e>aa</div></div>");
+  const char * const want = "e 1:30+25";
+  EXPECT_EQ(shown(f, lay(f, in), want), want);
 }
 
 // `text-fit: consistent` has "all lines in the container" at one factor, also those a break moves; the lines are broken as high as they
@@ -1648,6 +1690,8 @@ TEST(FragmentBreak, HiddenLinesAreLaidOut) {
 TEST(FragmentBreak, KeptTrimmedLinesAreOfTheirPlace) {
   const std::string bodies[] = {
       "<div id=p style=\"line-height:30px;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e><div id=a>aa</div></div><div id=z>aa</div></div>",
+      "<div id=p style=\"line-height:30px;text-box:trim-both text;box-decoration-break:clone\"><div id=s style=\"overflow:auto\">aa<br>aa<br>aa</div><div id=e style=\"overflow:auto\"><div id=a>aa</div></div><div id=z>aa</div></div>",
+      "<div id=p style=\"line-height:30px;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e><div id=a style=\"overflow:auto\">aa</div></div><div id=z>aa</div></div>",
   };
   for (const std::string & body : bodies) {
     Flow warm(body);

@@ -481,6 +481,10 @@ typedef struct GLAY_ConstraintSpace {
       the box starts further than this below `bfc_offset`. Content of the box that finds no room, and has nothing before it to
       break after, then overflows, as there is nowhere for it to go with. */
   GLAY_Size fragmentainer_held;
+  /** Whether nothing of the boxes round it that go on after a break comes before the box in this fragment: its first line may be
+      the first one after the break. Also of a box that is not divided, and is told no fragmentainer. Read with
+      `fragmentainer_start`. */
+  bool after_break;
   GLAY_BreakPoint * stop_at;         ///< Where the box is to break, a point in it, or NULL for where it has to. Borrowed, as `exclusions` is.
   GLAY_CellBorders cell_borders;     ///< A cell's collapsed borders (zeroed: its own).
   GLAY_LineGrid line_grid;           ///< The line grid in force (zeroed: none).

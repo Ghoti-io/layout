@@ -510,6 +510,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.settle_only = true; }, nullptr},
     {GLAY_FIELD_BFC_OFFSET, [](GLAY_ConstraintSpace * p, void *) { p->float_state.adjoining = 1; }, nullptr},
     {GLAY_FIELD_FRAGMENTAINER_START, [](GLAY_ConstraintSpace * p, void *) { p->fragmentainer_start = GLAY_FRAGMENTAINER_FIRST; }, nullptr},
+    {GLAY_FIELD_FRAGMENTAINER_START, [](GLAY_ConstraintSpace * p, void *) { p->after_break = true; }, nullptr},
     {GLAY_FIELD_STOP_AT, [](GLAY_ConstraintSpace * p, void * a) { p->stop_at = (GLAY_BreakPoint *)a; }, point},
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.collapsed = true; }, nullptr},
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.width[3] = U(1); }, nullptr},

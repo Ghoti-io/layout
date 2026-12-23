@@ -597,14 +597,18 @@ static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   return piece;
 }
 
+bool glay__inline_no_line_of(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return glay__inline_outside_marker(env, box) || without_lines(env, box);
+}
+
 /* Where the first formatted line of `box` is for `text-box-trim`: glay__inline_first_line_child(), and in a block that comes first in an
    inline box, which a ::first-line does not reach in either pinned browser. */
-static const GLAY_Box * first_trim_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+const GLAY_Box * glay__inline_first_trim_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * k = glay__inflow_first(box);
   if (glay__inline_owner(env, box)) {
     return NULL;
   }
-  while (k && (glay__inline_outside_marker(env, k) || without_lines(env, k))) {
+  while (k && glay__inline_no_line_of(env, k)) {
     k = glay__inflow_next(k);
   }
   return k && same_context_block(env, k) ? k : NULL;
@@ -623,7 +627,7 @@ const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const
 
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * parent = glay_box_parent(box), * k = glay__inflow_next(box);
-  while (k && (glay__inline_outside_marker(env, k) || without_lines(env, k))) {
+  while (k && glay__inline_no_line_of(env, k)) {
     k = glay__inflow_next(k);
   }
   return !k && parent && !glay__box_out_of_flow(box) && !without_lines(env, box) && same_context_block(env, box) &&
@@ -2674,7 +2678,7 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, bool clampe
         a = parent;
         continue;
       }
-      if (!parent || !(side == 0 ? first_trim_child(env, parent) == a : glay__inline_last_line_child(env, a))) {
+      if (!parent || !(side == 0 ? glay__inline_first_trim_child(env, parent) == a : glay__inline_last_line_child(env, a))) {
         break;
       }
       a = parent;
@@ -2703,13 +2707,17 @@ static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool 
     if (!glay_box_parent(a) || !same_context_block(env, a)) {
       return false;
     }
-    whole = whole && (end ? glay__inline_last_line_child(env, a) : first_trim_child(env, glay_box_parent(a)) == a);
+    whole = whole && (end ? glay__inline_last_line_child(env, a) : glay__inline_first_trim_child(env, glay_box_parent(a)) == a);
   }
   return false;
 }
 
 bool glay__inline_trims_before_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return trims_at_break(env, box, true, false);
+}
+
+bool glay__inline_trims_after_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  return trims_at_break(env, box, false, true);
 }
 
 Holder * glay__inline_holder_new(const GLAY_Allocator * a) {
@@ -4632,12 +4640,14 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (breaks && !begins) {
     tr.start = trims_at_break(env, box, false, false);
   }
-  else if (breaks && !tr.start && trims_at_break(env, box, false, true)) {
-    breaks->reads_first = true;
-    tr.start = breaks->first;
+  else if ((breaks || env->after_break) && !tr.start && trims_at_break(env, box, false, true)) {
+    if (breaks) {
+      breaks->reads_first = true;
+    }
+    tr.start = env->after_break;
   }
   parted = breaks && trims_at_break(env, box, true, false);
-  if (breaks && !tr.end && breaks->last) {
+  if (!tr.end && env->before_break) {
     tr.end = trims_at_break(env, box, true, true);
   }
   memset(&count, 0, sizeof count);

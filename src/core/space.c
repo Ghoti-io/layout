@@ -554,7 +554,8 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         }
         break;
       case GLAY_FIELD_FRAGMENTAINER_START:
-        if (key->fragmentainer_start != space->fragmentainer_start || !size_equal(&key->fragmentainer_held, &space->fragmentainer_held)) {
+        if (key->fragmentainer_start != space->fragmentainer_start || key->after_break != space->after_break ||
+            !size_equal(&key->fragmentainer_held, &space->fragmentainer_held)) {
           return false;
         }
         break;

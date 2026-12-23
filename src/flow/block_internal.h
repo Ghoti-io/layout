@@ -211,6 +211,7 @@ typedef struct LinesBreakData {
     out again with this, the point after the child before the break, and breaks there as it did, for want of as much room. */
 typedef struct BlockParted {
   GLAY_BreakPoint * point;
+  const GLAY_Box * next;        /* the child after the break */
   bool has_shortage;
   GLAY_Unit shortage;
 } BlockParted;
@@ -232,6 +233,7 @@ typedef struct BlockBreak {
   bool reads_start;             /* and whether what precedes the box decided a margin in it */
   bool placed;                  /* a child of its own flow is placed in this fragment, so that a break may follow it */
   const GLAY_Box * before;      /* the in-flow child before the current one, in whatever fragment */
+  const GLAY_Box * last;        /* the last child in this fragment that may hold a last line (glay__inline_no_line_of()) */
   const GLAY_Box * looked;      /* the child whose forced breaks were read */
   bool stopped;                 /* its flow goes on in the next fragmentainer, from `next` */
   bool push;                    /* the box does not begin here */
@@ -988,6 +990,10 @@ void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Ask for the child, told of the fragmentainer: to go on, where it has begun. */
 void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l);
+/** For a box in no fragmentainer, which one that is not divided is: tell its child of the breaks next to its first and last line. */
+void glay__block_break_pass(const GLAY_ConstraintSpace * space, BlockLocal * l);
+/** And tell the box's own lines (GLAY_InlineEnv::after_break). */
+void glay__block_break_edges(const GLAY_ConstraintSpace * space, BlockLocal * l);
 /** Drop the block-start margin of l->child, which is to be asked for, where it adjoins a break that truncates it. */
 void glay__block_break_cut(BlockLocal * l);
 /** Whether the margins that collapse with it, of what is in the child, are to be dropped with it: the child was not told. */

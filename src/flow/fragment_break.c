@@ -59,6 +59,7 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
   space->fragmentainer.kind = kind;
   space->fragmentainer.block_size = glay_unit_max_of(block_size, glay_unit_from_raw(GLAY_UNIT_PER_PX, NULL));
   space->fragmentainer.enclosing = enclosing;
+  space->after_break = from != NULL;
   space->fragmentainer_start = !from ? GLAY_FRAGMENTAINER_FIRST
       : glay_break_token_cause(from) == GLAY_BREAK_CAUSE_FORCED ? GLAY_FRAGMENTAINER_AFTER_FORCED : GLAY_FRAGMENTAINER_AFTER_UNFORCED;
   memset(&space->fragmentainer_held, 0, sizeof space->fragmentainer_held);
@@ -694,6 +695,13 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
       }
     }
   }
+  if (!b->last && !breaks(l, l->child) && glay__inline_trims_after_break(l->data->inl, l->child)) {
+    b->reads_start = true;
+    cs->after_break = b->from || space->after_break;
+  }
+  else if (breaks(l, l->child)) {
+    cs->after_break = !b->last && (b->from || space->after_break);
+  }
   if (space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_INSIDE_CHILD && glay_break_point_index(space->stop_at) == b->index) {
     cs->stop_at = glay_break_point_inner(space->stop_at);
   }
@@ -708,6 +716,19 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   }
   else {
     glay_step_layout(step, l->child, cs);
+  }
+}
+
+void glay__block_break_edges(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+  l->data->inl->after_break = space->after_break || l->brk.from;
+  l->data->inl->before_break = space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_BOX;
+}
+
+void glay__block_break_pass(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+  const GLAY_InlineEnv * env = l->data->inl;
+  l->child_space.after_break = space->after_break && glay__inline_first_trim_child(env, l->box) == l->child;
+  if (space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_BOX && glay__inline_last_line_child(env, l->child)) {
+    l->child_space.stop_at = space->stop_at;
   }
 }
 
@@ -733,11 +754,12 @@ static GLAY_Result stop_before(BlockLocal * l, const GLAY_MarginStrut * strut, G
   }
   l->placed = l->brk.stopped = l->brk.exact = true;
   memset(&l->strut, 0, sizeof l->strut); /* the margins before a break are truncated */
-  if (!l->brk.parted.point && l->brk.placed && l->brk.before && glay__inline_trims_before_break(l->data->inl, l->box)) {
+  if (!l->brk.parted.point && l->brk.last && glay__inline_trims_before_break(l->data->inl, l->box)) {
     l->brk.parted.has_shortage = l->brk.has_shortage;
     l->brk.parted.shortage = l->brk.shortage;
+    l->brk.parted.next = l->child;
     l->brk.again = true;
-    return glay_break_point_create(l->allocator, l->brk.before, GLAY_BREAK_AFTER_BOX, 0, GLAY_BREAK_APPEAL_PERFECT, NULL, &l->brk.parted.point, error);
+    return glay_break_point_create(l->allocator, l->brk.last, GLAY_BREAK_AFTER_BOX, 0, GLAY_BREAK_APPEAL_PERFECT, NULL, &l->brk.parted.point, error);
   }
   return GLAY_OK;
 }
@@ -847,12 +869,12 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   GLAY_MarginStrut strut = l->strut;
   const GLAY_BreakPoint * at = space->stop_at;
   const bool told = at && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == b->index;
-  const bool parted = !told && b->parted.point && glay_break_point_box(b->parted.point) == b->before;
+  const bool parted = !told && b->parted.point && b->parted.next == l->child;
   absorb_room(l, res, kind == BREAKS, glay_unit_add(l->floats.ask.at, high, &l->clamped));
   if (glay_layout_result_outputs(res)->collapsed_through && cuts(l)) {
     l->child_margin_end = glay_unit_zero(); /* it collapses with the one before it, which adjoins the break */
   }
-  if (!b->from && !b->placed && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_FRAGMENTAINER_START)) {
+  if (kind == BREAKS && !b->from && !b->last && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_FRAGMENTAINER_START)) {
     b->reads_start = true; /* the child is told what this box is */
   }
   if (!told && !parted && (kind == BREAKS ? !(t && glay_break_token_before(t)) : glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0)) {
@@ -964,11 +986,13 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
     /* Whether a break between the two is forced is read when the slice has ended. */
     b->before = was && l->child && glay__block_in_flow(glay_box_next_sibling(was)) == l->child ? was : NULL;
     b->placed = b->placed || was;
+    b->last = was ? was : b->last;
     glay__block_break_at(l);
     *moved = true;
     return GLAY_OK;
   }
   b->placed = true;
+  b->last = glay__inline_no_line_of(l->data->inl, l->child) ? b->last : l->child;
   if (glay_layout_result_outputs(res)->ends_with_slice) {
     memset(&l->strut, 0, sizeof l->strut);
     b->slice_last = true;
@@ -998,11 +1022,9 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   GLAY_LineBreaks * io = &b->lines;
   const GLAY_Unit top = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
   memset(io, 0, sizeof *io);
-  io->first = b->start == GLAY_FRAGMENTAINER_AFTER_FORCED || b->start == GLAY_FRAGMENTAINER_AFTER_UNFORCED;
   if (b->from && glay_break_token_finished(b->from)) {
     return false;
   }
-  io->last = space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_BOX;
   io->kind = space->fragmentainer.kind;
   io->room = glay_unit_sub(b->end, top, &l->clamped);
   io->full = b->within.block_size;
@@ -1303,6 +1325,8 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
   const bool placed = l->independent || l->floats.told;
   if (!b->on) {
     glay_deps_exact(deps, GLAY_FIELD_FRAGMENTAINER, glay_unit_zero()); /* what break it would make was not looked at */
+    glay_deps_exact(deps, GLAY_FIELD_FRAGMENTAINER_START, glay_unit_zero()); /* (it is told of a break only where one counts) */
+    glay_deps_exact(deps, GLAY_FIELD_STOP_AT, glay_unit_zero());
     return GLAY_OK;
   }
   glay_deps_exact(deps, GLAY_FIELD_STOP_AT, glay_unit_zero());

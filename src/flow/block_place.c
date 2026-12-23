@@ -350,6 +350,7 @@ static void ask_layout(GLAY_ModeStep * step, BlockLocal * l) {
     glay__block_break_ask(step, l);
     return;
   }
+  glay__block_break_pass(glay_step_space(step), l);
   glay_step_layout(step, l->child, &l->child_space);
 }
 
@@ -1720,10 +1721,12 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (l->cell) {
     data->inl->character_axis = content_axis(step, l);
   }
+  glay__block_break_edges(glay_step_space(step), l);
   r = glay__inline_layout(data->inl, glay_step_box(step), &l->flow, l->content_inline, &l->child_percent_block, origin, l->atoms, l->atom_count,
            l->clamp.active && !l->clamp_found ? &l->clamp : NULL, &l->group, l->builder, &l->oof, &floats,
            l->brk.on ? &l->brk.lines : NULL, glay_step_allocator(step), &io, &l->clamped, error);
   data->inl->columns = NULL;
+  data->inl->after_break = data->inl->before_break = false;
   memset(&data->inl->character_axis, 0, sizeof data->inl->character_axis);
   if (r != GLAY_OK) {
     return r;

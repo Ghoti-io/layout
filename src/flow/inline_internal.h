@@ -153,6 +153,9 @@ typedef struct GLAY_InlineEnv {
   uint64_t root_steps;  /* of them, those the roots beside floats took in this layout (GLAY_Limits::max_float_steps) */
   /* What asking for a face in a presentation failed with while a paragraph was made (presentation_face()). */
   GLAY_Result presentation_failed;
+  /* Of the lines being laid out: whether a break is right before the first line of the box, or right after its last one, as far
+     as the boxes round it go. Set by the block container, and false otherwise. */
+  bool after_break, before_break;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
   GLAY_TextGroup group;
   /* Set by the block container of a table cell alone. In a layout, where the alignment axis of its column lies, from the line-right
@@ -222,6 +225,11 @@ size_t glay__inline_first_line_props(const GLAY_InlineEnv * env, const GMARK_CSS
  * element). The one predicate box generation's checks and the layout's walk up share.
  */
 const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** The same for `text-box-trim`, which a block that comes first in an inline box has a line for. */
+const GLAY_Box * glay__inline_first_trim_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether `box`, in flow, is passed over in the search for a first or last line: an outside marker, or an anonymous block round
+    phantom line boxes. A block-level box without a line is not: where it is first, there is no first formatted line. */
+bool glay__inline_no_line_of(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /**
  * Whether `box` is that child of its parent for the last line box (CSS Inline 3, 6.1 `text-box-trim`): its last in-flow
  * child. Asked of the child, for every paragraph asks it, and no box knows its last child.
@@ -229,6 +237,8 @@ const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether the last line before a break between two children of `box` is trimmed there, by `box` or by one round it. */
 bool glay__inline_trims_before_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
+/** Whether the first line of `box`, which comes first after a break, is trimmed there by a box round it. */
+bool glay__inline_trims_after_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** Whether a style's `text-decoration-line` is not `none`: its box decorates the text it propagates to. */
 bool glay__inline_decorates(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
@@ -556,15 +566,13 @@ typedef struct GLAY_LineBreaks {
   GLAY_FragmentationKind kind;
   GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
   GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
-  bool first;                   ///< The box begins where the fragmentainer does, after a break.
-  bool last;                    ///< And a break is where it ends, if it ends here.
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
   /* What they did. */
-  bool reads_first;             ///< `first` counts for them.
+  bool reads_first;             ///< GLAY_InlineEnv::after_break counts for them.
   bool push;                    ///< The box is to begin in the next one: nothing is placed.
   bool broke;                   ///< They go on in the next one, from `to`, by a break of `appeal`; from their start where its `byte` is 0.
   GLAY_LinesData to;

@@ -6979,6 +6979,14 @@ that breaks is laid out once more, told where: `stop_at` gives the block before 
 was, also where the trimmed line leaves room for more; and a last line that would fit only
 trimmed goes on after a break in its own block.
 
+Which line is next to a break is asked as it is where nothing breaks: the first formatted
+line of a box is that of its first block-level child, and where that has none, there is none
+(CSS Pseudo-Elements 4, 2.1.1). So a box without a line between the line and the break ends
+the search, and only an anonymous box round phantom lines is passed over. A box that is not
+divided is in the search like any other. It is told of no fragmentainer, so its parent
+says by `after_break` and `stop_at` that a break is next to it, and only where a line of it is
+trimmed for that.
+
 **A shape inside.** `shape-inside` is of the whole box, as large as it is where nothing breaks
 it, and each fragment has the part of it that begins where the ones before it end.
 
