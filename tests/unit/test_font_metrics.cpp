@@ -948,6 +948,30 @@ TEST(FontMetrics, AhemsUprightAdvanceIsOneEm) {
 
 // ---- what a face's tables say to inline layout ----
 
+// CSS Inline 3 assigns the alphabetic baseline to `romn` of the BASE table, and a box is aligned by it whatever its root inline
+// box's own dominant baseline is. Ahem's with it 200 above the origin (4px at 20px and 8px at 40px): 12px and 24px under the
+// two lines' tops.
+TEST(BaseTable, ABoxIsAlignedByTheAlphabeticBaselineOfTheTable) {
+  // One axis, the row's; one tag and one script, whose values have the one coordinate.
+  const std::string base = words({1, 0, 8, 0, /* the axis */ 4, 10}) + words({1}) + "romn" + words({1}) + "DFLT" + words({8}) +
+      words({6, 0, 0}) + words({0, 1, 6}) + words({1, 200});
+  Edited f(with_table(slurp(ahem_path().c_str()), "BASE", base));
+  ASSERT_TRUE(f.face);
+  int32_t romn = 0;
+  ASSERT_TRUE(gfnt_face_baseline(f.face, GFNT_TAG('r', 'o', 'm', 'n'), 0, GFNT_TAG('l', 'a', 't', 'n'), nullptr, 0, &romn));
+  ASSERT_EQ(romn, 200);
+  for (const char * dominant : {"auto", "hanging", "central", "text-bottom"}) {
+    SCOPED_TRACE(dominant);
+    Page p("<div id=f><div id=a>X</div><div id=b>X</div></div>",
+        std::string("#f{display:flex;align-items:baseline} div{font:20px Ahem} #b{font-size:40px} #a{dominant-baseline:") + dominant + "}",
+        false, false, &f.fonts);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &f.fonts);
+    auto boxes = lay(cx);
+    EXPECT_EQ(boxes[p.el("#a")].y, px(12));
+    EXPECT_EQ(boxes[p.el("#b")].y, px(0));
+  }
+}
+
 // `font-kerning: normal` asks for the kerning of the run's direction: `kern` in a row and in sideways text, `vkrn` in upright
 // text (CSS Fonts 4). Ahem with both, each on every glyph: 100 along a row, and 200 along a column.
 TEST(FontKerning, IsTheFeatureOfTheDirection) {

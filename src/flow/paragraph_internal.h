@@ -598,8 +598,8 @@ typedef struct LineView {
   bool phantom; /* CSS 2 §9.4.2: the line is zero height, and so is every inline box on it */
   double resolution; /* the paragraph's grid step, glayinline_paragraph_resolution() */
   double scale;      /* the line's text-fit factor: 1, or the scale its text was laid again at */
-  /* How far the line's baseline is above the root inline box's alphabetic one (its layout's
-     GLAYINLINE_Layout::dominant_baseline_height): 0 under an alphabetic dominant baseline. */
+  /* How far the line's baseline is above the origin of the root inline box's glyphs (its layout's
+     GLAYINLINE_Layout::dominant_baseline_height): 0 under an alphabetic dominant baseline, but in a face that moves that one. */
   double dbh;
   /* The line's box pieces by box, so that finding one box's takes no walk over every piece: `piece_first[box]` is one
      more than the index of layout-inline box `box`'s first piece on the line, 0 none, and `piece_next[k]` the same of
@@ -1049,11 +1049,11 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
 GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GLAYINLINE_TextStyle * out,
     bool * clamped, GLAY_Error * error);
 
-/** How far the first face of style `ts` has its baseline of kind `kind` above its alphabetic baseline, px (negative below
+/** How far the first face of style `ts` has its baseline of kind `kind` above the origin of its glyphs, px (negative below
     it), in a paragraph of writing mode `wm` and text orientation `to`: layout-inline's reading of the face's baseline
     table and Appendix A.2's stand-ins (CSS Inline 3, 3.1), taken from it, not made again here. It is the
     GLAYINLINE_Layout::dominant_baseline_height of a one-character paragraph in that style with that dominant baseline,
-    which is how far a line's baseline is above the root inline box's alphabetic one. */
+    which is how far a line's baseline is above the origin of the root inline box's glyphs. */
 GLAY_Result glay__inline_baseline_height(const GLAY_Allocator * a, const GLAYINLINE_TextStyle * ts, GLAYINLINE_WritingMode wm,
     GLAYINLINE_TextOrientation to, GLAYINLINE_DominantBaseline kind, double * out, GLAY_Error * error);
 
@@ -1285,9 +1285,9 @@ double glay__inline_line_thickness(const GMARK_CSS_Flow * flow, const GLAYINLINE
     one baseline of a box, the one a parent aligns it by under `dominant-baseline: auto` in the box's own writing mode
     (atom_box(), glay__inline_atom_object()): the root inline box's alphabetic baseline in a row and in a sideways column, its central
     one in a column of mixed or upright text (CSS Inline 3, 4.1). The line's own baseline is the paragraph's dominant
-    one (glay__inline_line_axis()), which may be another: the root's alphabetic baseline is GLAYINLINE_Layout::dominant_baseline_height
+    one (glay__inline_line_axis()), which may be another: the origin of the root's glyphs is GLAYINLINE_Layout::dominant_baseline_height
     from it toward the glyphs' feet (the line-under side: down in a row, away from glay__inline_over_right()'s side in a column), and
-    its central one that far from the alphabetic one as layout-inline measures the strut's face (glay__inline_baseline_height()), kept
+    the wanted one that far from the origin as layout-inline measures the strut's face (glay__inline_baseline_height()), kept
     in `*memo` for the holder `*memo_of` (a holder is shared and not written here). */
 GLAY_Result glay__inline_export_axis(const GLAY_Allocator * a, const GMARK_CSS_Flow * flow, const Holder * h, const GLAYINLINE_Line * l,
     const Holder ** memo_of, double * memo, double * out, GLAY_Error * error);

@@ -2294,9 +2294,6 @@ GLAY_Result glay__inline_baseline_height(const GLAY_Allocator * a, const GLAYINL
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
   *out = 0;
-  if (kind == GLAYINLINE_DOMINANT_BASELINE_ALPHABETIC) {
-    return GLAY_OK;
-  }
   memset(&po, 0, sizeof po);
   memset(&span, 0, sizeof span);
   memset(&ie, 0, sizeof ie);

@@ -509,30 +509,23 @@ static double from_block_start(const GMARK_CSS_Flow * flow, const GLAYINLINE_Lin
 
 GLAY_Result glay__inline_export_axis(const GLAY_Allocator * a, const GMARK_CSS_Flow * flow, const Holder * h, const GLAYINLINE_Line * l,
     const Holder ** memo_of, double * memo, double * out, GLAY_Error * error) {
-  double dbh = h->layout.dominant_baseline_height, toward_over, alpha;
-  if (!glay__inline_vertical_flow(flow)) {
-    *out = from_block_start(flow, l, l->baseline + dbh);
-    return GLAY_OK;
-  }
-  toward_over = glay__inline_over_right(flow) ? 1 : -1;
-  alpha = l->baseline - toward_over * dbh;
-  if (!glay__inline_central_flow(flow)) {
-    *out = from_block_start(flow, l, alpha);
-    return GLAY_OK;
-  }
-  if (h->layout.dominant_baseline == GLAYINLINE_DOMINANT_BASELINE_CENTRAL) {
-    *out = glay__inline_line_axis(flow, l);
+  const GLAYINLINE_DominantBaseline wanted = glay__inline_vertical_flow(flow) && glay__inline_central_flow(flow)
+      ? GLAYINLINE_DOMINANT_BASELINE_CENTRAL : GLAYINLINE_DOMINANT_BASELINE_ALPHABETIC;
+  /* Toward the over side, in the line's own coordinate. */
+  const double toward_over = glay__inline_vertical_flow(flow) && glay__inline_over_right(flow) ? 1 : -1;
+  if (h->layout.dominant_baseline == wanted) {
+    *out = from_block_start(flow, l, l->baseline);
     return GLAY_OK;
   }
   if (*memo_of != h) {
     GLAY_Result r = glay__inline_baseline_height(a, &h->strut, glay__inline_writing_mode(flow), glay__inline_text_orientation_of(flow),
-        GLAYINLINE_DOMINANT_BASELINE_CENTRAL, memo, error);
+        wanted, memo, error);
     if (r != GLAY_OK) {
       return r;
     }
     *memo_of = h;
   }
-  *out = from_block_start(flow, l, alpha + toward_over * *memo);
+  *out = from_block_start(flow, l, l->baseline + toward_over * (*memo - h->layout.dominant_baseline_height));
   return GLAY_OK;
 }
 
