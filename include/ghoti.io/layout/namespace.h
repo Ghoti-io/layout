@@ -175,6 +175,7 @@
 #define glay_break_token_page GHOTIIO_LAYOUT(glay_break_token_page)
 #define glay_break_token_record GHOTIIO_LAYOUT(glay_break_token_record)
 #define glay_break_token_ref GHOTIIO_LAYOUT(glay_break_token_ref)
+#define glay_break_token_rest GHOTIIO_LAYOUT(glay_break_token_rest)
 #define glay_break_token_unref GHOTIIO_LAYOUT(glay_break_token_unref)
 #define glay_break_token_wish GHOTIIO_LAYOUT(glay_break_token_wish)
 #define glay_change_check GHOTIIO_LAYOUT(glay_change_check)
