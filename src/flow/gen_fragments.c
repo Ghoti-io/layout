@@ -135,6 +135,16 @@ static GLAY_Result count_grow(const GLAY_Context * c, GLAY_FragmentCount * k, ui
   return GLAY_OK;
 }
 
+/* `n` has fewer boxes than were laid out: with how many something is left over in what it is in was found with more in them. */
+static void around_forget(const GLAY_Context * c, GLAY_FragmentSearch * s, GLAY_Node n) {
+  while ((n = c->tree->parent(c->tree->user, n))) {
+    GLAY_FragmentCount * k = count_at(s, n);
+    if (k && k->node) {
+      k->few = 0;
+    }
+  }
+}
+
 GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error * error) {
   GLAY_FragmentSearch * s = &c->fragments;
   *again = false;
@@ -142,7 +152,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
     const GLAY_NamedFlow * f = &c->regions.flows[i];
     GLAY_FragmentCount * k;
     uint64_t used = 0, last = 0;
-    bool seen = false;
+    bool seen = false, end = false;
     GLAY_Result r;
     if (!f->own || !f->shown || !f->walked) {
       continue;
@@ -152,6 +162,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
     }
     for (const GLAY_RegionRecord * b = f->regions; b; b = b->next) {
       seen = seen || b->seen;
+      end = b->seen;
       last = b->number;
       used = b->held != SIZE_MAX || !used ? b->number : used; /* an element with nothing in it has one box too */
     }
@@ -159,6 +170,9 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
       continue; /* it is in something that is not laid out */
     }
     const uint64_t boxes = k->boxes;
+    if (!f->closed && f->left && f->regions && !end) {
+      continue; /* what it is in had no room for the boxes it has: that has more first */
+    }
     if (!f->closed && (f->left || !f->regions)) {
       if ((r = count_grow(c, k, boxes - last, error)) != GLAY_OK) {
         return r;
@@ -168,6 +182,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
       /* Boxes with nothing in them "would otherwise" not be there, and what is around the others may be another without them. */
       k->many = boxes;
       k->boxes = used;
+      around_forget(c, s, k->node);
     }
     *again = *again || k->boxes != boxes;
   }

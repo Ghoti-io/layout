@@ -8500,16 +8500,18 @@ every layout, and what is laid out does not depend on the layout before it. It i
 `max_restarts` and `max_fragmentainers`, which are errors by name. Where no box is generated for
 more numbers in a row than `max_restarts` the rest has no box to go into, and is not shown.
 
+**Broken, and with columns.** A box is divided by what is round it as a region is, into
+fragments of one box with its number. One with columns holds what those hold, "any content
+that would lead to the creation of overflow columns" going into the next box.
+
 **Styles that differ.** The content inherits from the box it is in, so where two boxes of one
 element give it other styles it is not one content. A box whose style changes nothing for what is
 in it is laid out; whether it does is asked of `style_with_parents`, for the text, the
 pseudo-elements and the children. Any other is refused by name.
 
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on flex, grid and multi-column
-containers, on table cells and captions, on the root, pseudo-elements, fieldsets,
-legends, run-ins and in named flows; a fragment box that is a multi-column container,
-that clamps its lines, or that is a query container or has position options; a run-in
-before an element with fragment boxes, and a fragment box that a fragmentainer would
-divide. `continue: paginate` has no text: its section says only that it is to be
-written.
+the subject of a selector; `continue: fragments` on flex and grid containers, on table
+cells and captions, on the root, pseudo-elements, fieldsets, legends, run-ins and in
+named flows; a fragment box that clamps its lines, or that is a query container or has
+position options; and a run-in before an element with fragment boxes. `continue:
+paginate` has no text: its section says only that it is to be written.

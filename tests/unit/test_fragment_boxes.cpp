@@ -250,13 +250,53 @@ TEST(FragmentBoxes, PositionedBoxes) {
   EXPECT_EQ(r.of("b"), "135,0 5x5 ");
 }
 
-// Boxes in boxes: laid out where the inner ones need not be divided by the outer, which is refused by name until it is known.
-TEST(FragmentBoxes, Nested) {
+// "Fragment boxes may themselves be broken (due to fragmentation in a fragmentation context outside of them, such as pages, columns, or other
+// fragment boxes); such breaking leads to fragments of the same fragment box": its number stays, and so does what is in it.
+TEST(FragmentBoxes, ABoxIsDividedAsAnyOther) {
   const std::string inner = "<div id=b style='continue:fragments;height:10px'>A<br>B<br>C</div>";
-  const Seen r("<div id=a style='width:100px;height:20px'>" + inner + "</div>", "", false);
-  EXPECT_EQ(r.cx.refused.features, std::vector<std::string>{"fragmentation of a fragment box (7.Z1b)"});
-  const Seen in("<div id=a style='width:100px;height:20px'><div style='break-inside:avoid;contain:size;height:20px'>" + inner + "</div>D</div>");
+  const Seen in("<div id=a style='width:100px;height:20px'>" + inner + "</div>");
+  EXPECT_EQ(in.of("a"), "0,0 100x20 A|B| 0,20 100x20 C|");
   EXPECT_EQ(in.of("b"), "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|");
+  // How many the inner has is found with more than it needs, some of which need boxes of the outer that go again.
+  for (int lines = 1; lines <= 24; lines++) {
+    std::string text, a, b;
+    for (int i = 0; i < lines; i++) {
+      const std::string line(1, static_cast<char>('A' + i));
+      text += (i ? "<br>" : "") + line;
+      a += (i % 3 ? "" : (i ? " 0," : "0,") + std::to_string(i * 10) + " 100x30 ") + line + "|";
+      b += (i ? " 0," : "0,") + std::to_string(i * 10) + " 100x10 " + line + "|";
+    }
+    const Seen r("<div id=a style='width:100px;height:30px'><div id=b style='continue:fragments;height:10px'>" + text + "</div></div>");
+    EXPECT_EQ(r.of("a"), a) << lines;
+    EXPECT_EQ(r.of("b"), b) << lines;
+    // Later boxes that are higher.
+    const Seen high("<div id=a style='width:100px;height:10px'><div id=b style='continue:fragments;height:10px'>" + text + "</div></div>",
+        "#b::nth-fragment(n+" + std::to_string(lines + 1) + "){height:90px}");
+    EXPECT_EQ(high.of("b"), b) << lines;
+    EXPECT_EQ(high.of("a"), b) << lines;
+  }
+  const std::string columns = "<div style='columns:4;column-gap:0;column-fill:auto;width:400px;height:30px'><div id=a style='height:50px'>A<br>B<br>C<br>D<br>E<br>F<br>G<br>H</div></div>";
+  // Five lines in the first, and three in the second, which has 40px left after its first line.
+  EXPECT_EQ(Seen(columns).of("a"), "0,0 100x30 A|B|C| 100,0 100x20 D|E| 100,20 100x10 F| 200,0 100x30 G|H| 300,0 100x10 ");
+  EXPECT_EQ(Seen(columns, "#a::nth-fragment(2){margin-left:5px}").of("a"), "0,0 100x30 A|B|C| 100,0 100x20 D|E| 105,20 95x10 F| 205,0 95x30 G|H| 305,0 95x10 ");
+  // Boxes of 30px that columns of 20 divide, in a box that has them.
+  EXPECT_EQ(Seen("<div style='columns:3;column-gap:0;column-fill:auto;width:300px;height:20px'><div id=a style='height:30px'>A<br>B<br>C<br>D</div></div>").of("a"),
+      "0,0 100x20 A|B| 100,0 100x10 C| 100,10 100x10 D| 200,0 100x20 ");
+}
+
+// "If the fragment box is also a multi-column box any content that would lead to the creation of overflow columns instead is flown into an
+// additional fragment box."
+TEST(FragmentBoxes, WithColumns) {
+  rows({
+      {"width:100px;height:20px;columns:2;column-gap:0", "A<br>B<br>C<br>D<br>E", "0,0 100x20 A|B|C|D| 0,20 100x20 E|"},
+      {"width:100px;height:20px;columns:2;column-gap:0", "A<br>B<br>C<br>D", "0,0 100x20 A|B|C|D|"},
+      {"width:100px;columns:2;column-gap:0", "A<br>B<br>C<br>D", "0,0 100x20 A|B|C|D|"},
+      {"width:100px;height:20px;columns:2;column-gap:0", "<p>A</p><p style='break-before:region'>B</p>", "0,0 100x20 A| 0,20 100x20 B|"},
+      {"width:100px;height:20px;columns:2;column-gap:0", "<p>A</p><p style='break-before:column'>B</p><p style='break-before:column'>C</p>", "0,0 100x20 A|B| 0,20 100x20 C|"},
+  });
+  rows({{"width:100px;height:20px", "A<br>B<br>C<br>D<br>E<br>F<br>G", "0,0 100x20 A|B| 0,20 100x20 C|D|E|F| 0,40 100x20 G|"}}, "#a::nth-fragment(2){columns:2;column-gap:0}");
+  // The last box, which does not go on, has its overflow columns.
+  rows({{"width:100px;height:20px", "A<br>B<br>C<br>D<br>E<br>F<br>G", "0,0 100x20 A|B| 0,20 100x20 C|D|E|F|G|"}}, "#a::nth-fragment(2){columns:2;column-gap:0;continue:normal}");
 }
 
 // How many boxes there are is found by laying out, from one each time: twice as many until nothing is left over, and between those.
@@ -393,11 +433,9 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} #a::before{content:'x';margin:inherit}"), inherits);
   EXPECT_EQ(refused("#a::nth-fragment(1) i{color:red}"), "::nth-fragment() before the subject of a selector (7.Z1b);");
   EXPECT_EQ(refused("#a::nth-fragment(2) i{color:red}"), "");
-  EXPECT_EQ(refused("#a::nth-fragment(1){columns:2}"), "a multi-column fragment box (7.Z1b);");
   EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
   EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
   EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
-  EXPECT_EQ(refused("#a{columns:2}"), "continue: fragments on a multi-column container (7.Z1b);");
   EXPECT_EQ(refused("#a{display:table-cell}"), "continue: fragments on a table cell or a caption (7.Z1b);");
   const std::string rest = "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow (7.Z1b);";
   EXPECT_EQ(refused("#a{flow-from:x}"), rest);

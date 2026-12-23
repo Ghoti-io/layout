@@ -12,7 +12,6 @@ a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
-a multi-column fragment box	7.Z1b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box of the initial containing block in pages	7.P8
@@ -38,7 +37,6 @@ clear of page floats	7.Z4
 columns that move in a wrapping context	7.Z9
 container queries in pages	7.P5
 continue: fragments on a flex or grid container	7.Z1b
-continue: fragments on a multi-column container	7.Z1b
 continue: fragments on a table cell or a caption	7.Z1b
 continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow	7.Z1b
 continue: paginate	7.Z1
@@ -49,7 +47,6 @@ flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
 fragmentation of a box with continue: discard	7.M3
-fragmentation of a fragment box	7.Z1b
 fragmentation of a multi-column container	7.M3
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4

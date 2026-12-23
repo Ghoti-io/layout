@@ -1898,8 +1898,7 @@ static GLAY_Result columns_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
 }
 
 /* Refuse `continue: fragments` of a box that is not divided. Before the flows are known nothing is, and the boxes are made again. */
-static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const Made * made,
-    bool flex, GLAY_Error * error) {
+static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const Made * made, bool flex, GLAY_Error * error) {
   const GLAY_RegionElement * e = pseudo == GLAY_PSEUDO_NONE ? flowed(c, n) : NULL;
   if ((e && e->own) || (!c->regions.looked && pseudo == GLAY_PSEUDO_NONE)) {
     return GLAY_OK;
@@ -1908,7 +1907,6 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
     return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
   }
   return flex ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a flex or grid container", "7.Z1b", error)
-      : glay__multicol_on(&c->props, style) ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a multi-column container", "7.Z1b", error)
       : made->part ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a table cell or a caption", "7.Z1b", error)
       : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow", "7.Z1b", error);
 }
@@ -2366,7 +2364,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (!glay__gen_tabular(out->part) && !out->math) {
     const GMARK_CSS_Value * more = gmark_css_computed_root(style, c->props.continue_);
     if ((glay__is_keyword(more, "paginate") && (r = glay__gen_refuse(c, n, pseudo, "continue: paginate", "7.Z1", error)) != GLAY_OK) ||
-        (glay__gen_fragments_on(&c->props, style) && (r = fragments_refuse(c, n, pseudo, style, out, display.flex, error)) != GLAY_OK)) {
+        (glay__gen_fragments_on(&c->props, style) && (r = fragments_refuse(c, n, pseudo, out, display.flex, error)) != GLAY_OK)) {
       goto done;
     }
   }
@@ -2392,13 +2390,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       }
     }
   }
-  if (c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE) {
-    /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
-    if (glay__multicol_on(&c->props, style) && (r = glay__gen_refuse(c, n, pseudo, "a multi-column fragment box", "7.Z1b", error)) != GLAY_OK) {
-      goto done;
-    }
-  }
-  else if ((glay__multicol_on(&c->props, style) || glay__continue_discard(&c->props, style)) && !display.flex && !out->math && !out->skips &&
+  /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
+  const bool fragment_box = c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE;
+  if ((glay__multicol_on(&c->props, style) || (glay__continue_discard(&c->props, style) && !fragment_box)) && !display.flex && !out->math && !out->skips &&
       (!out->part || out->part == GLAY_TABLE_BOX_CELL || out->part == GLAY_TABLE_BOX_CAPTION)) {
     /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. What is refused is laid out
        with no columns. */
