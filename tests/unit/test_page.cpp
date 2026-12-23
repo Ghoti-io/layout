@@ -1532,6 +1532,8 @@ TEST(Page, MarginBoxesAreSizedByTheirSide) {
            {"@top-left{content:'XX XX';max-width:100px}", "tl 50,0+100x50"},
            {"@top-left{content:'XXXXXXXXXX';max-width:50px}@top-right{content:'XX XX';}", "tl 50,0+50x50 | tr 100,0+250x50"},
            {"@top-left{content:'XX XX';max-width:0}@top-right{content:'XX XX';}", "tl 50,0+0x50 | tr 50,0+300x50"},
+           // One box's maximum gives the other what takes it over its own.
+           {"@top-left{content:'XXXX';max-width:50px}@top-right{content:'XX';max-width:120px}", "tl 50,0+50x50 | tr 230,0+120x50"},
            {"@left-top{content:'XX XX';max-height:40px}@left-bottom{content:'XX XX';}", "lb 0,90+50x260 | lt 0,50+50x40"},
            {"@top-center{content:'XX XX';max-width:80px}", "tc 160,0+80x50"},
            // (Chromium shares out what the minimum leaves.)
