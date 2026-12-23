@@ -195,3 +195,28 @@ int glay__flow_start_side(const GMARK_CSS_Flow * flow, bool block) {
     return block ? 2 : (rtl ? 1 : 0);
   }
 }
+
+static int64_t half_floor(int64_t a) {
+  return a >= 0 ? a / 2 : -((-a + 1) / 2);
+}
+
+int64_t glay__align_shift(const GLAY_FlexAlign * align, const GLAY_AlignAxis * axis, int64_t free) {
+  bool safe;
+  const GLAY_AlignWhere where = glay__align_where(align, axis, &safe);
+  if (safe && free < 0) {
+    return 0;
+  }
+  return where == GLAY_AT_END ? free : where == GLAY_AT_CENTER ? half_floor(free) : 0;
+}
+
+bool glay__align_gutters(GLAY_AlignKind kind, int64_t free, int64_t n, int64_t * lead, int64_t * between) {
+  *lead = *between = 0;
+  if ((kind != GLAY_AK_BETWEEN && kind != GLAY_AK_AROUND && kind != GLAY_AK_EVENLY) || free <= 0 ||
+      n < (kind == GLAY_AK_BETWEEN ? 2 : 1)) {
+    return false;
+  }
+  /* Each gutter takes the same whole share, and the outer two of `space-around` half of one (both pinned browsers, of a grid). */
+  *between = free / (kind == GLAY_AK_BETWEEN ? n - 1 : kind == GLAY_AK_AROUND ? n : n + 1);
+  *lead = kind == GLAY_AK_BETWEEN ? 0 : kind == GLAY_AK_AROUND ? *between / 2 : *between;
+  return true;
+}

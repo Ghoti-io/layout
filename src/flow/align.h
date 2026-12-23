@@ -79,6 +79,13 @@ typedef struct GLAY_AlignAxis {
  */
 GLAY_AlignWhere glay__align_where(const GLAY_FlexAlign * align, const GLAY_AlignAxis * axis, bool * safe);
 
+/** How far from the start of `axis` a value puts its subject in `free` space, which is negative where the subject overflows. */
+int64_t glay__align_shift(const GLAY_FlexAlign * align, const GLAY_AlignAxis * axis, int64_t free);
+
+/** Whether `kind` shares `free` space out among `n` tracks: then `*between` is what each gutter between two gets, a whole number of
+    units, and `*lead` what is before the first. Else both are 0, and its fallback alignment is glay__align_shift()'s. */
+bool glay__align_gutters(GLAY_AlignKind kind, int64_t free, int64_t n, int64_t * lead, int64_t * between);
+
 /** The extra space before item `k` of `n`, in units, of `free` (not negative) shared out by a distributing `kind`: the exact
     position, floored; or, where `up`, rounded up (what is floored is the position measured from the other edge). */
 int64_t glay__align_distribute(GLAY_AlignKind kind, int64_t free, int64_t n, int64_t k, bool up);

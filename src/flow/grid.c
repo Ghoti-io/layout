@@ -388,58 +388,38 @@ static GLAY_Result resolve_tracks(GLAY_Grid * g, const GLAY_GridInput * in, int 
   return GLAY_OK;
 }
 
-static int64_t half_floor(int64_t a) {
-  return a >= 0 ? a / 2 : -((-a + 1) / 2);
-}
-
 /* Where `align` puts a subject in `free` space of axis `x` (negative where it overflows): the offset from the start. */
 static int64_t align_shift(const GLAY_Grid * g, int x, const GLAY_FlexAlign * align, bool self_flipped, int64_t free) {
   const GLAY_AlignAxis axis = {false, g->left[x], self_flipped};
-  bool safe;
-  const GLAY_AlignWhere where = glay__align_where(align, &axis, &safe);
-  if (safe && free < 0) {
-    return 0;
-  }
-  return where == GLAY_AT_END ? free : where == GLAY_AT_CENTER ? half_floor(free) : 0;
+  return glay__align_shift(align, &axis, free);
 }
 
-/* How many of axis `x`'s tracks hold their place, and what `justify-content` or `align-content` adds to each gutter between
-   them where `free` space is left. */
-static int64_t gutter_share(const GLAY_Grid * g, int x, int64_t free, int64_t * tracks) {
-  const GLAY_AlignKind kind = g->content_align[x].kind;
+/* What `justify-content` or `align-content` adds to each gutter between those of axis `x`'s tracks that hold their place where
+   `free` space is left, and puts before the first (`*lead`). */
+static int64_t gutter_share(const GLAY_Grid * g, int x, int64_t free, int64_t * lead) {
+  int64_t between;
   int64_t n = 0;
   for (uint32_t t = 0; t < g->extent.tracks[x]; t++) {
     n += !g->tracks[x][t].collapsed;
   }
-  *tracks = n;
-  if ((kind != GLAY_AK_BETWEEN && kind != GLAY_AK_AROUND && kind != GLAY_AK_EVENLY) || free <= 0 ||
-      n < (kind == GLAY_AK_BETWEEN ? 2 : 1)) {
-    return 0;
+  if (!glay__align_gutters(g->content_align[x].kind, free, n, lead, &between)) {
+    *lead = align_shift(g, x, &g->content_align[x], false, free);
   }
-  /* Each gutter takes the same whole share, and the outer two of `space-around` half of one (both pinned browsers). */
-  return free / (kind == GLAY_AK_BETWEEN ? n - 1 : kind == GLAY_AK_AROUND ? n : n + 1);
+  return between;
 }
 
 /* Each track's place in the content box from its size. `room`, the container's size in the axis (NULL: there is none to
    align in), is where the tracks are aligned (CSS Grid 2, #grid-align). */
 static void place_tracks(GLAY_Grid * g, const GLAY_GridInput * in, int x, const GLAY_Unit * room) {
-  const GLAY_AlignKind kind = g->content_align[x].kind;
-  const bool distributed = kind == GLAY_AK_BETWEEN || kind == GLAY_AK_AROUND || kind == GLAY_AK_EVENLY;
   GLAY_Unit at = glay_unit_zero();
-  int64_t free = 0, lead = 0, between = 0, n = 0;
+  int64_t lead = 0, between = 0;
   bool first = true;
   if (given(g, x)) {
     return; /* (`align-content` and `justify-content` do not apply: subgrid_tracks()) */
   }
   if (room) {
-    free = glay_unit_to_raw(*room) - glay__grid_tracks_total(g->tracks[x], g->extent.tracks[x], glay_unit_to_raw(g->gap[x]));
-    between = gutter_share(g, x, free, &n);
-    if (!distributed || free <= 0 || n < (kind == GLAY_AK_BETWEEN ? 2 : 1)) {
-      lead = align_shift(g, x, &g->content_align[x], false, free);
-    }
-    else {
-      lead = kind == GLAY_AK_BETWEEN ? 0 : kind == GLAY_AK_AROUND ? between / 2 : between;
-    }
+    const int64_t free = glay_unit_to_raw(*room) - glay__grid_tracks_total(g->tracks[x], g->extent.tracks[x], glay_unit_to_raw(g->gap[x]));
+    between = gutter_share(g, x, free, &lead);
   }
   for (uint32_t t = 0; t < g->extent.tracks[x]; t++) {
     const GLAY_GridTrack * track = &g->tracks[x][t];
@@ -1561,7 +1541,8 @@ static GLAY_Size fixed_rows(const GLAY_Grid * g, const GLAY_GridInput * in, size
   int64_t gutter = glay_unit_to_raw(g->gap[1]);
   if (definite) {
     all += tracks > 1 ? gutter * (tracks - 1) : 0;
-    gutter += gutter_share(g, 1, glay_unit_to_raw(in->content_block->value) - all, &tracks);
+    int64_t lead;
+    gutter += gutter_share(g, 1, glay_unit_to_raw(in->content_block->value) - all, &lead);
   }
   sum += spanned > 1 ? gutter * (spanned - 1) : 0;
   out.kind = GLAY_SIZE_DEFINITE;
