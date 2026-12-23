@@ -397,6 +397,8 @@ typedef struct Declared {
   size_t baseline_count;
   const GMARK_Tree_Node ** fragments; /* the elements whose client rectangles the case asks for */
   size_t fragment_count;
+  const GMARK_Tree_Node ** paged; /* the elements whose rectangles on the pages the case asks for */
+  size_t paged_count;
   struct Resolved * resolved;   /* the resolved values the case asks for */
   size_t resolved_count;
   GMARK_CSSOM_Document * doc;   /* which answers them */
@@ -558,7 +560,28 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
       }
     }
     else if (name.value_length == 4 && memcmp(name.value, "page", 4) == 0) {
-      d.unbuilt = "pages: a document laid out on pages (7.P1)";
+      size_t at = 0;
+      while (at < content.value_length) {
+        size_t end = at;
+        char id[64];
+        while (end < content.value_length && content.value[end] != ' ') {
+          end++;
+        }
+        if (end > at) {
+          GMARK_Tree_Node * e = NULL;
+          int n = snprintf(id, sizeof id, "#%.*s", (int)(end - at), content.value + at);
+          if (n < 0 || (size_t)n >= sizeof id ||
+              gmark_tree_query_selector(gmark_tree_document_root(markup), id, (size_t)n, NULL, &e, NULL) != GMARK_TREE_OK || !e) {
+            die("a page declaration names no element", file);
+          }
+          d.paged = (const GMARK_Tree_Node **)xrealloc(d.paged, sizeof *d.paged * (d.paged_count + 1));
+          d.paged[d.paged_count++] = e;
+        }
+        at = end + 1;
+      }
+    }
+    else if (name.value_length == 9 && memcmp(name.value, "page-mark", 9) == 0) {
+      d.unbuilt = "a color on a page (7.PT4)"; /* (layout paints nothing) */
     }
     else if (name.value_length == 8 && memcmp(name.value, "resolved", 8) == 0) {
       Resolved rv;
@@ -1991,8 +2014,8 @@ static void print_baselines(const Declared * declared, const Placements * placed
 }
 
 /* The `fragments` member of an answer: [id, [[x, y, width, height], ...]] for each declared element, its client rectangles
-   in order, as getClientRects() lists them; and `pages`, which only a case that prints has and which is refused. A table without a
-   caption is one box to CSSOM View, though layout has its grid in its wrapper. */
+   in order, as getClientRects() lists them. A table without a caption is one box to CSSOM View, though layout has its grid in its
+   wrapper. */
 static void print_fragments(const Declared * declared, const Placements * placed) {
   fprintf(g_out, "\"fragments\": [");
   for (size_t i = 0; i < declared->fragment_count; i++) {
@@ -2018,7 +2041,82 @@ static void print_fragments(const Declared * declared, const Placements * placed
     }
     fprintf(g_out, "]]");
   }
-  fprintf(g_out, "], \"pages\": []");
+  fprintf(g_out, "]");
+}
+
+/* The `pages` member of an answer: each page's box as the element `(pages)`, and each declared element's rectangles, all with the page's
+   number first. Empty for a case that does not print. The first layout on pages that fails ends it, and is the case's refusal. */
+static void print_pages(GLAY_Context * context, const GLAY_Environment * env, Declared * declared, const char * file) {
+  GLAY_Page * pages = NULL;
+  Placements * placed = NULL;
+  size_t count = 0;
+  static char why[256];
+  bool more = declared->paged_count > 0;
+  while (more) {
+    GLAY_PageInput in;
+    GLAY_Error error;
+    GLAY_Result r;
+    memset(&in, 0, sizeof in);
+    memset(&error, 0, sizeof error);
+    pages = (GLAY_Page *)xrealloc(pages, sizeof *pages * (count + 1));
+    placed = (Placements *)xrealloc(placed, sizeof *placed * (count + 1));
+    memset(&pages[count], 0, sizeof pages[count]);
+    memset(&placed[count], 0, sizeof placed[count]);
+    in.size = sizeof in;
+    pages[count].size = sizeof pages[count];
+    in.number = (uint32_t)(count + 1);
+    /* A printed case gives its pages a size: this is US Letter. */
+    in.width = glay_unit_from_raw(816 * 64, NULL);
+    in.height = glay_unit_from_raw(1056 * 64, NULL);
+    in.after = count ? pages[count - 1].next : NULL;
+    r = glay_context_layout_page(context, &in, env, &pages[count], &error);
+    if (r == GLAY_ERR_UNSUPPORTED) {
+      snprintf(why, sizeof why, "%s", error.field ? error.field : error.message ? error.message : "pages");
+      declared->unbuilt = why;
+      break;
+    }
+    if (r != GLAY_OK) {
+      die(file, error.message);
+    }
+    place_all(glay_layout_result_fragment(pages[count].result), declared, &placed[count]);
+    more = pages[count++].next != NULL;
+  }
+  fprintf(g_out, "\"pages\": [");
+  if (count) {
+    fprintf(g_out, "[\"(pages)\", [");
+    for (size_t i = 0; i < count; i++) {
+      fprintf(g_out, "%s[%zu, 0, 0, %lld, %lld]", i ? ", " : "", i + 1, (long long)glay_unit_to_raw(pages[i].width),
+          (long long)glay_unit_to_raw(pages[i].height));
+    }
+    fprintf(g_out, "]]");
+  }
+  for (size_t k = 0; k < declared->paged_count; k++) {
+    GMARK_Tree_Attribute id;
+    bool first = true;
+    if (!gmark_tree_element_get_attribute(declared->paged[k], NULL, "id", &id)) {
+      die("the pages of an element with no id", NULL);
+    }
+    fprintf(g_out, ", [");
+    json_string(id.value, id.value_length);
+    fprintf(g_out, ", [");
+    for (size_t i = 0; i < count; i++) {
+      for (size_t n = 0; n < placed[i].count; n++) {
+        const Placed * p = &placed[i].items[n];
+        if (counts_toward(&placed[i], p, declared->paged[k])) {
+          fprintf(g_out, "%s[%zu, %lld, %lld, %lld, %lld]", first ? "" : ", ", i + 1, (long long)p->x, (long long)p->y, (long long)p->w, (long long)p->h);
+          first = false;
+        }
+      }
+    }
+    fprintf(g_out, "]]");
+  }
+  fprintf(g_out, "]");
+  for (size_t i = 0; i < count; i++) {
+    glay_page_release(&pages[i]);
+    free(placed[i].items);
+  }
+  free(pages);
+  free(placed);
 }
 
 /* The `hits` member of an answer: for each point the case declares, the ids of the elements there, topmost first, as
@@ -2722,6 +2820,11 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
         }
         else {
           print_measure(context, registry, results[e], markup, &embedded, &declared, vw, vh);
+          fprintf(g_out, ", ");
+          if (declared.paged_count && declared.restyle_count) {
+            die(path, "a case that restyles cannot be printed too");
+          }
+          print_pages(context, &env, &declared, path);
         }
         if (phase) {
           fprintf(g_out, "}");
@@ -2795,6 +2898,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   free(declared.resolved);
   free(declared.baselines);
   free(declared.fragments);
+  free(declared.paged);
   free(declared.restyles);
   free(declared.choices);
   free(declared.remembered);
