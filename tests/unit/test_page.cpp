@@ -496,6 +496,9 @@ TEST(Page, SidesAlternateAndABreakToOneLeavesABlankPage) {
            {block("i") + block("j", "break-before:page") + block("k", "break-before:page"), "3 of 400x400",
                "i 1:10,50+390x20 | j 2:20,0+380x20 | k 3:10,0+390x20"},
            {block("i") + block("j", "break-before:left"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
+           // CSS 2's names of them (css-break-4, "Page Break Aliases")
+           {block("i", "page-break-after:always") + block("j"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
+           {block("i") + block("j", "page-break-before:left"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
            {block("i") + block("j", "break-before:right"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
            {block("i", "break-after:recto") + block("j"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
            {block("i") + block("j", "break-before:verso"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
