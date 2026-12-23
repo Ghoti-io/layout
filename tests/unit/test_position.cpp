@@ -336,6 +336,11 @@ TEST(Position, AutoInsetsStandWhereTheBoxWouldHave) {
       // After an empty inline box's edges where it comes first in the document, and before them where it follows.
       {"<div>aa<span style='padding:0 3px'></span><span id=a class=a></span>bb</div>", R(26, 0, 4, 4)},
       {"<div>aa<span id=a class=a></span><span style='padding:0 3px'></span>bb</div>", R(20, 0, 4, 4)},
+      // In an empty one where a line is broken: with the text after it (both pinned browsers), and with a float in it before.
+      {"<div>aaaaaaa <span style='padding:0 3px'><span id=a class=a></span></span>bbbb</div>", R(3, 10, 4, 4)},
+      {"<div>aaaaaaa <span><span><span id=a class=a></span></span></span>bbbb</div>", R(0, 10, 4, 4)},
+      {"<div>aaaaaaa <span style='padding:0 3px'><i class=a></i></span><span id=a class=a></span>bbbb</div>", R(6, 10, 4, 4)},
+      {"<div>aaaaaaa <span id=a style='padding:0 3px'><i style='float:left'></i></span>bbbb</div>", R(70, 0, 6, 10)},
   };
   for (const auto & k : cases) {
     Page p(k.body, css, false, true);

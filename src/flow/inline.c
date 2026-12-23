@@ -1975,6 +1975,9 @@ GLAY_Result glay__inline_note_oof(Build * b, const GLAY_Box * box, size_t cur, G
   o->at = b->length;
   o->owner = cur;
   o->elems = b->ecount;
+  if (cur != SIZE_MAX && glay__box_abspos(box)) {
+    b->elems[cur].holds = true;
+  }
   return GLAY_OK;
 }
 
@@ -3079,6 +3082,8 @@ static GLAY_Result box_fill(Para * p, const Elem * e, GLAYINLINE_InlineBox * x, 
      (its shift, and the metrics its children are aligned against). On a line where it holds text of its own that text
      is set in its style, so the text counts all the strut would. */
   x->no_strut = !e->initial && glay__inline_quirk_applies(env, e->style);
+  /* Empty and where a line is broken, it is on the next line for what is positioned in it, as both browsers have it. */
+  x->holds_positioned = e->holds;
   /* Its margin, border and padding over and under, which `line-fit-edge` other than `leading` counts in its layout bounds
      and a ruby on it stands outside (CSS Inline 3, 4.1; CSS Ruby 1, "Block-axis Interlinear Layout"). */
   {

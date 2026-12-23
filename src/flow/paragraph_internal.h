@@ -302,6 +302,7 @@ typedef struct Elem {
   size_t first, last; /* its spans */
   bool empty;         /* empty and one of layout-inline's boxes, with no span: it stands at byte `at` of the text */
   size_t at;
+  bool holds;         /* an absolutely or fixed positioned box is directly in it */
   bool tail;          /* a pseudo-element's inline box: its text follows its children (its ::marker) */
   bool cloned;        /* box-decoration-break: clone */
   bool start_on, end_on; /* its start and end edges are drawn (not the inner side of a split under slice) */

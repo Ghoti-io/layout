@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static-in-empty-box</title>
+<meta name="spec" content="css-text-3 5.1; css-position-3 3.1">
+<meta name="assert" content="An empty inline box where a line is broken is on the line before, but with the text after it where an absolutely positioned box is in it, as are the empty boxes in it and after it there. CSS Text says only that neither is a place to break.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 60px; margin-bottom: 10px; }
+b, u { padding: 0 10px; font-weight: 400; text-decoration: none; }
+i { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=a1>aaaa <b id=a2></b><span id=a3>bbbb</span></div>
+<div id=b1>aaaa <b id=b2><i id=b3></i></b><span id=b4>bb</span></div>
+<div id=c1>aaaa <b id=c2><i id=c3></i></b><u id=c4></u><span id=c5>bb</span></div>
+<div id=d1>aaaa <b id=d2><u id=d3><i id=d4></i></u></b><span id=d5>bb</span></div>
+<div id=e1>aaaa <b id=e2><u id=e3></u><i id=e4></i></b><span id=e5>bb</span></div>
+<div id=f1>aaaa <b id=f2><i id=f3></i><u id=f4></u></b><span id=f5>bb</span></div>
+<div id=g1>aaaa<b id=g2><i id=g3></i></b> <span id=g4>bbbb</span></div>
+<div id=h1 style="white-space:pre-wrap">aaaa <b id=h2><i id=h3></i></b><span id=h4>bb</span></div>
+<div id=i1>aaaa <span id=i2><b id=i3><i id=i4></i></b>bb</span></div>
+<div id=j1><span id=j2>aaaa <b id=j3><i id=j4></i></b>bb</span></div>
+<div id=k1>aaaa <b id=k2 style="position:relative"><i id=k3 style="left:3px;top:2px"></i></b><span id=k4>bb</span></div>
+<div id=l1>aaaa<br><b id=l2><i id=l3></i></b><span id=l4>bb</span></div>
