@@ -45,7 +45,15 @@ extern "C" {
 
 /** @brief What one item of a paint list is. */
 typedef enum GLAY_PaintKind {
-  /** A stacking context begins: what follows, up to its ::GLAY_PAINT_CONTEXT_END, is drawn as one group. */
+  /**
+   * A stacking context begins: what follows, up to its ::GLAY_PAINT_CONTEXT_END, is drawn as one group.
+   *
+   * A box that is divided between fragmentainers and has an effect (`opacity`, a filter, a blend mode, a clip path, a mask, a transform,
+   * a perspective, the property `clip`) has a pair for each of its fragments, one after the other, with what is in that fragment: an
+   * effect is applied per fragment (CSS Fragmentation 3, 5.5). `fragment` and `rect` are that fragment's, also where the box had ended
+   * before it and it only holds what overflows, and `copy` tells the places of a repeated header. A context without an effect has one pair,
+   * which names its first fragment.
+   */
   GLAY_PAINT_CONTEXT_BEGIN = 1,
   GLAY_PAINT_CONTEXT_END, ///< It ends.
   /**

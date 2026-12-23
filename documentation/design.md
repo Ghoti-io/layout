@@ -5699,6 +5699,19 @@ box takes only those that apply to it. `container-type` alone makes none, since
 it applies no layout containment. After the root element's context comes each box of
 the top layer, in its order, its `::backdrop`'s first ("paint a document").
 
+*A box in several fragmentainers.* "Graphical effects ... are applied per fragment" (CSS Fragmentation 3,
+5.5). So a box with one, whose fragments are in several columns, is not one group but one for each
+fragment, in their order, and what it holds is painted in the group of the fragment it is in: a box of
+several fragments itself is painted once in each group that has some of it. A positioned box that a
+box outside the group contains goes with the group's fragment in the same fragmentainer, and with
+the first where there is none. The effects are those the painter applies to the whole of a group:
+`opacity`, the filters, `mix-blend-mode`, `clip-path`, masks, `clip`, transforms, `perspective` and
+`transform-style`. What is a stacking context for another reason (a `z-index`, `isolation`, `will-change`,
+containment) is one group for all of its fragments, painted step by step in one order, as columns are "in
+the same stacking context" (CSS Multi-column Layout 1, 3.5). The two pinned browsers disagree, each in
+all cases alike: Chromium paints one order over all fragments, with an effect too, and Firefox paints
+fragment by fragment, without one too, positioned boxes with `z-index: auto` included. So the text decides both.
+
 Each item has its rectangle before anything moves it, and a *chain* of nodes
 from the viewport: the scrollports it scrolls in, the `overflow` clips it is
 cut by, the perspective and transforms it is drawn through, and the sticky

@@ -44,6 +44,7 @@
 #include <string.h>
 
 #define NONE SIZE_MAX
+#define UNKNOWN (SIZE_MAX - 1)
 
 /* How far a clip with one edge reaches from it, px: past anything drawn. */
 #define CLAMP_FAR 1048576
@@ -71,9 +72,9 @@ typedef struct BoxInfo {
   bool styled;     /* a box of its own, with a style: not an anonymous box or a text run */
   bool preserves;  /* its used transform-style is preserve-3d */
   bool replaced;
-  /* Its own fragments that are not parts of lines, for a unit. */
-  size_t first_item, items; /* its entries, once sorted */
-  size_t first_child, children; /* a context's child units, once sorted */
+  size_t own;      /* a unit's: how many fragments of its own it has that are not parts of lines */
+  size_t split;    /* the nearest divided context at or above it, itself where it is one: NONE; UNKNOWN until split_of() */
+  size_t first_piece, last_piece, at_piece; /* a unit's Pieces, NONE: none; and the one last asked for */
   size_t line_stamp, line_node; /* 1 + the last line it had a fragment on, and that fragment's chain */
   size_t rank;      /* its place in paint tree order: its number, but for a flex item, the order-modified one */
   size_t place;     /* its place among the backgrounds and borders of blocks: its rank, but for what is in a table */
@@ -83,8 +84,8 @@ typedef struct BoxInfo {
   bool ordered;     /* it is a flex item with an `ord_next` */
   bool item;        /* it is a flex item that is not positioned */
   bool floats;      /* it is a float */
-  bool walked;      /* an atomic one: its place in the list is found */
   size_t first_frag; /* 1 + its first PFrag, 0: none */
+  bool whole;       /* a context whose style is applied to all of it at once: it has an effect, or `clips` */
   bool clips;       /* absolutely positioned, with a `clip` other than auto */
   size_t clip_above; /* the nearest box above it that `clips`; NONE */
   size_t clip_node; /* its first GLAY_PAINT_NODE_CLIP_RECT, 0: none */
@@ -102,13 +103,35 @@ typedef struct PFrag {
   double width, height;
   bool line;
   size_t copy;         /* GLAY_PaintItem::copy */
+  size_t column;       /* the innermost fragmentainer round it, a PFrag; NONE */
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
+
+/* One painting of a unit. What has an effect and is divided is painted fragment by fragment, each as a group by itself, since "such effects
+   are applied per fragment" (CSS Fragmentation 3, 5.5); a box like that is called a divided context here. Any other unit is painted once,
+   in one order for all of its fragments, as columns are in one stacking context (CSS Multi-column Layout 1, 3.5). In a divided
+   context it is painted once for each of the context's fragments that has something of it. */
+typedef struct Piece {
+  size_t unit;     /* BoxInfo */
+  size_t frag;     /* one of a divided context's: its PFrag; NONE */
+  size_t in;       /* any other's: the piece of the nearest divided context round the unit; NONE */
+  size_t host;     /* the piece it is painted in; NONE: in none */
+  size_t context;  /* the nearest one at or above it of a stacking context; NONE */
+  size_t next;     /* the unit's next one; NONE */
+  size_t first_item, items;     /* its entries, once sorted */
+  size_t first_child, children; /* a context's: the positioned boxes and contexts in it, once sorted */
+  bool walked;     /* an atomic one's: its place in the list is found */
+} Piece;
+
+/* Where a divided context has a piece. */
+typedef struct Side {
+  size_t unit, column, piece;
+} Side;
 
 typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_FIRST_LINE, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
-  size_t unit;    /* whose it is */
+  size_t piece;   /* whose it is */
   uint8_t phase;  /* GLAY_PaintPhase: ROOT, BLOCKS, FLOATS or CONTENT */
   uint8_t kind;   /* EntryKind */
   size_t carrier; /* the fragment that orders it: a line, or the fragment itself */
@@ -116,14 +139,15 @@ typedef struct Entry {
   size_t order;   /* its box's tree order */
   size_t seq;     /* and then the order it was made in */
   size_t frag;    /* PFrag */
-  size_t box;     /* BoxInfo; for ENTRY_UNIT, the unit */
+  size_t box;     /* BoxInfo */
+  size_t child;   /* ENTRY_UNIT: the unit's Piece */
   size_t node;
   size_t annotation; /* ENTRY_ANNOTATION: which of the line's; ENTRY_MODE: which of the fragment's items */
   double x, y, width, height;
 } Entry;
 
 typedef struct Child {
-  size_t context, unit;
+  size_t context, piece; /* Pieces */
   int32_t z;
   size_t rank;
   uint8_t layer;
@@ -166,6 +190,12 @@ typedef struct Make {
   bool drawn;      /* a fragment has items its mode draws */
   bool tables;     /* a box is a table */
   Ptrs sticky;     /* the fragments sticky positioning shifts */
+  Piece * pieces;
+  size_t piece_count, piece_cap;
+  Side * sides;    /* sorted */
+  size_t side_count, side_cap;
+  size_t * chain;  /* piece_at()'s */
+  size_t chain_count, chain_cap;
   Entry * entries;
   size_t entry_count, entry_cap;
   Child * children;
@@ -284,7 +314,6 @@ static size_t copy_box(Make * m, size_t scope, size_t of) {
   b->scope = scope;
   b->clip_node = b->fixed_node = b->fixed_base = b->line_stamp = b->line_node = 0;
   b->first_frag = 0;
-  b->walked = false;
   b->fixed_link = NONE;
   return i;
 }
@@ -349,6 +378,24 @@ static bool any_image(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property
   return v && !glay__is_keyword(v, "none");
 }
 
+/* Whether `style` changes how a box of it is drawn as a whole, by itself; `boxed` as for effects(). */
+static bool drawn_whole(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style, bool boxed) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, p->opacity);
+  /* CSS Color 4, "opacity": a value below 1 makes a stacking context. */
+  if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_ZERO) &&
+      v->number < 1) {
+    return true;
+  }
+  if (v && v->kind == GMARK_CSS_VAL_PERCENTAGE && v->number < 100) {
+    return true;
+  }
+  return glay__set_to_other_than(style, p->filter, "none") || glay__set_to_other_than(style, p->backdrop_filter, "none") ||
+         glay__set_to_other_than(style, p->mix_blend_mode, "normal") || glay__set_to_other_than(style, p->clip_path, "none") ||
+         any_image(style, p->mask_image) || any_image(style, p->mask_border_source) ||
+         (boxed && (glay__transform_any(p, style) || glay__set_to_other_than(style, p->perspective, "none") ||
+                       glay__set_to_other_than(style, p->transform_style, "flat")));
+}
+
 /* Whether `style` makes a stacking context by anything but its position and `z-index`: of a box that is transformable
    and may be contained (`boxed`: not a non-atomic inline box), in a 3D rendering context where `in_3d`. */
 static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style, bool boxed, bool in_3d,
@@ -364,20 +411,8 @@ static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * s
   static const char * const position[] = {"position"};
   static const char * const z_index[] = {"z-index"};
   static const char * const backface[] = {"backface-visibility", "-webkit-backface-visibility"};
-  const GMARK_CSS_Value * v = gmark_css_computed_root(style, p->opacity);
   const GMARK_CSS_Value * will = gmark_css_computed_root(style, p->will_change);
-  /* CSS Color 4, "opacity": a value below 1 makes a stacking context. */
-  if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_ZERO) &&
-      v->number < 1) {
-    return true;
-  }
-  if (v && v->kind == GMARK_CSS_VAL_PERCENTAGE && v->number < 100) {
-    return true;
-  }
-  if (glay__set_to_other_than(style, p->filter, "none") || glay__set_to_other_than(style, p->backdrop_filter, "none") ||
-      glay__set_to_other_than(style, p->mix_blend_mode, "normal") || glay__set_to_other_than(style, p->isolation, "auto") ||
-      glay__set_to_other_than(style, p->clip_path, "none") || any_image(style, p->mask_image) ||
-      any_image(style, p->mask_border_source) ||
+  if (glay__set_to_other_than(style, p->isolation, "auto") ||
       glay__will_change_names(will, always, sizeof always / sizeof always[0]) ||
       glay__will_change_names(will, position, 1) ||
       (positioned && glay__will_change_names(will, z_index, 1))) {
@@ -388,8 +423,7 @@ static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * s
   }
   GLAY_Containment c;
   glay__containment_read(p, style, &c);
-  return glay__transform_any(p, style) || glay__set_to_other_than(style, p->perspective, "none") ||
-         glay__set_to_other_than(style, p->transform_style, "flat") || c.layout || c.paint ||
+  return c.layout || c.paint ||
          (in_3d && glay__set_to_other_than(style, p->backface_visibility, "visible")) ||
          glay__will_change_names(will, transformable, sizeof transformable / sizeof transformable[0]) ||
          (in_3d && glay__will_change_names(will, backface, sizeof backface / sizeof backface[0]));
@@ -434,7 +468,8 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
   b->scope = scope;
   b->rank = b->tree = index;
   m->tables = m->tables || glay__box_table(box)->part == GLAY_TABLE_BOX_GRID;
-  b->ord_first = b->ord_next = NONE;
+  b->ord_first = b->ord_next = b->first_piece = b->last_piece = b->at_piece = NONE;
+  b->split = UNKNOWN;
   b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
   b->replaced = glay__box_replaced(box) != NULL;
   b->rc = above != NONE ? m->boxes[above].rc : NONE;
@@ -461,6 +496,7 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
     bool inline_box = mode == &env->inl->inline_mode;
     GLAY_Position position = glay__box_position(p, box);
     bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
+    const bool whole = drawn_whole(p, style, !inline_box);
     b->clips = (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) && glay__set_to_other_than(style, p->clip, "auto");
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
@@ -471,8 +507,9 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
        children are painted as blocks are, and in both pinned browsers a negative `z-index` goes behind it. design.md section 20.) */
     /* CSS Regions 1, 3.2: regions "create a new stacking context". */
     if (root_element || glay__box_top(box) || glay__box_region(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
-        effects(p, style, !inline_box, in_3d, positioned)) {
+        whole || effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
+      b->whole = whole || b->clips;
     }
     else if (positioned) {
       b->unit = UNIT_CONTAINER;
@@ -1183,6 +1220,13 @@ static bool clamp_chain(Make * m, size_t p, size_t * out) {
   return ok;
 }
 
+/* Whether fragment `i`, a box's, is a unit's own, that it is painted with: one outside a line, or an atomic inline's in one. */
+static bool own_fragment(const Make * m, size_t i) {
+  const PFrag * f = &m->frags[i];
+  const BoxInfo * b = &m->boxes[f->box];
+  return b->unit != UNIT_NONE && (f->parent == NONE || !m->frags[f->parent].line || b->floats || glay__inline_atomic(m->env->inl, b->box));
+}
+
 /* The fragments below the root in tree order, each with its place and chains. A suppressed child is not painted. */
 static bool read_fragments(Make * m) {
   Pending * stack = NULL, * s;
@@ -1233,6 +1277,14 @@ static bool read_fragments(Make * m) {
     if (m->result != GLAY_OK) {
       goto done;
     }
+    f->column = NONE;
+    if (at.parent != NONE) {
+      const GLAY_Box * around = glay_fragment_box(m->frags[at.parent].f);
+      f->column = around && glay__multicol_around(glay__mutable(around)) != around ? at.parent : m->frags[at.parent].column;
+    }
+    if (f->box != NONE && own_fragment(m, i)) {
+      m->boxes[f->box].own++;
+    }
     if (f->box != NONE && !m->boxes[f->box].first_frag) {
       m->boxes[f->box].first_frag = i + 1;
     }
@@ -1278,18 +1330,176 @@ done:
   return ok;
 }
 
+/* ---- the pieces ---- */
+
+/* The unit that unit `i` is painted in; NONE for the root element, a box of the top layer and what is in none. */
+static size_t host_of(Make * m, size_t i) {
+  if (i == m->root_box || glay__box_top(m->boxes[i].box)) {
+    return NONE;
+  }
+  const size_t above = info_above(m, i); /* (it may move the boxes) */
+  return above == NONE ? NONE : m->boxes[above].owner;
+}
+
+/* Whether unit `i` is painted fragment by fragment. */
+static bool divided(const Make * m, size_t i) {
+  return m->boxes[i].whole && m->boxes[i].own > 1;
+}
+
+/* BoxInfo::split of unit `i`. (The units round it are asked first, nearly always: this is a step or two.) */
+static size_t split_of(Make * m, size_t i) {
+  size_t found = NONE;
+  for (size_t u = i; u != NONE; u = host_of(m, u)) {
+    if (m->boxes[u].split != UNKNOWN || divided(m, u)) {
+      found = divided(m, u) ? u : m->boxes[u].split;
+      break;
+    }
+  }
+  return m->boxes[i].split = found;
+}
+
+static size_t piece_put(Make * m, size_t unit, size_t frag, size_t in, size_t host) {
+  const size_t at = m->piece_count;
+  Piece * p;
+  PUSH(m, Piece, m->pieces, m->piece_count, m->piece_cap, p);
+  if (!p) {
+    return NONE;
+  }
+  BoxInfo * b = &m->boxes[unit];
+  *p = (Piece){unit, frag, in, host, b->unit == UNIT_CONTEXT ? at : host == NONE ? NONE : m->pieces[host].context, NONE, 0, 0, 0, 0, false};
+  if (b->first_piece == NONE) {
+    b->first_piece = at;
+  }
+  else {
+    m->pieces[b->last_piece].next = at;
+  }
+  b->last_piece = b->at_piece = at;
+  return at;
+}
+
+/* The piece of `unit`, which is not divided, in piece `in` of the divided context round it; NONE when there is none yet. They are asked for
+   in the order they were made in, or nearly, so the search goes on from the last one found. */
+static size_t piece_get(Make * m, size_t unit, size_t in) {
+  BoxInfo * b = &m->boxes[unit];
+  size_t at = b->at_piece;
+  while (at != NONE && m->pieces[at].in != in) {
+    at = m->pieces[at].next == NONE ? b->first_piece : m->pieces[at].next;
+    if (at == b->at_piece) {
+      return NONE;
+    }
+  }
+  return at == NONE ? NONE : (b->at_piece = at);
+}
+
+/* The same, made where there is none yet, and those of the units round it that it is in with it. */
+static size_t piece_at(Make * m, size_t unit, size_t in) {
+  size_t host = NONE;
+  m->chain_count = 0;
+  for (size_t u = unit; u != NONE; u = host_of(m, u)) {
+    size_t * c;
+    host = in != NONE && m->pieces[in].unit == u ? in : piece_get(m, u, in);
+    if (host != NONE) {
+      break;
+    }
+    PUSH(m, size_t, m->chain, m->chain_count, m->chain_cap, c);
+    if (!c) {
+      return NONE;
+    }
+    *c = u;
+  }
+  while (m->result == GLAY_OK && m->chain_count) {
+    host = piece_put(m, m->chain[--m->chain_count], NONE, in, host);
+  }
+  return m->result == GLAY_OK ? host : NONE;
+}
+
+static int by_side(const void * a, const void * b) {
+  const Side * x = (const Side *)a, * y = (const Side *)b;
+  return x->unit != y->unit       ? (x->unit > y->unit) - (x->unit < y->unit)
+         : x->column != y->column ? (x->column > y->column) - (x->column < y->column)
+                                  : (x->piece > y->piece) - (x->piece < y->piece);
+}
+
+/* The piece of the divided context `split` that fragment `i`, or something in it, is painted in: that of the context's fragment in the same
+   fragmentainer, of which a box has one at the most, or in one round that. The context's first for what is in none of those: a box
+   that one outside the columns contains. */
+static size_t piece_beside(const Make * m, size_t split, size_t i) {
+  for (size_t column = m->frags[i].column; column != NONE; column = m->frags[column].column) {
+    size_t low = 0, high = m->side_count;
+    while (low < high) {
+      const size_t mid = low + (high - low) / 2;
+      const Side * s = &m->sides[mid];
+      if (s->unit < split || (s->unit == split && s->column < column)) {
+        low = mid + 1;
+      }
+      else {
+        high = mid;
+      }
+    }
+    if (low < m->side_count && m->sides[low].unit == split && m->sides[low].column == column) {
+      return m->sides[low].piece;
+    }
+  }
+  return m->boxes[split].first_piece;
+}
+
+/* The piece of `unit` that fragment `i`, or something in it, is painted in; NONE with a failure. */
+static size_t piece_of(Make * m, size_t unit, size_t i) {
+  const size_t split = split_of(m, unit);
+  if (m->result != GLAY_OK) {
+    return NONE;
+  }
+  const size_t in = split == NONE ? NONE : piece_beside(m, split, i);
+  return split == unit ? in : piece_at(m, unit, in);
+}
+
+/* The pieces of the divided contexts, one for each of their fragments, and then the pieces those are painted in. */
+static bool read_pieces(Make * m) {
+  for (size_t i = 0; i < m->frag_count; i++) {
+    const PFrag * f = &m->frags[i];
+    Side * s;
+    if (f->box == NONE || !divided(m, f->box) || !own_fragment(m, i)) {
+      continue;
+    }
+    const size_t piece = piece_put(m, f->box, i, NONE, NONE);
+    if (piece == NONE) {
+      return false;
+    }
+    PUSH(m, Side, m->sides, m->side_count, m->side_cap, s);
+    if (!s) {
+      return false;
+    }
+    *s = (Side){f->box, f->column, piece};
+  }
+  if (m->side_count) {
+    qsort(m->sides, m->side_count, sizeof *m->sides, by_side);
+  }
+  for (size_t k = 0, n = m->piece_count; k < n; k++) {
+    const size_t host = host_of(m, m->pieces[k].unit);
+    const size_t in = host == NONE ? NONE : piece_of(m, host, m->pieces[k].frag);
+    if (m->result != GLAY_OK) {
+      return false;
+    }
+    m->pieces[k].host = in;
+  }
+  return m->result == GLAY_OK;
+}
+
 /* ---- the entries ---- */
 
 static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, size_t carrier, size_t order, size_t frag,
     size_t box, size_t node, double x, double y, double width, double height) {
   Entry * e;
-  size_t seq = m->entry_count;
+  const size_t seq = m->entry_count, piece = piece_of(m, unit, frag);
+  if (piece == NONE) {
+    return false;
+  }
   PUSH(m, Entry, m->entries, m->entry_count, m->entry_cap, e);
   if (!e) {
     return false;
   }
-  *e = (Entry){unit, (uint8_t)phase, (uint8_t)kind, carrier, false,
-      phase == GLAY_PAINT_PHASE_CONTENT ? m->boxes[order].rank : m->boxes[order].place, seq, frag, box, node, 0, x, y, width, height};
+  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false,
+      phase == GLAY_PAINT_PHASE_CONTENT ? m->boxes[order].rank : m->boxes[order].place, seq, frag, box, NONE, node, 0, x, y, width, height};
   return true;
 }
 
@@ -1384,23 +1594,24 @@ static bool box_entries(Make * m, size_t i) {
   const BoxInfo * b = &m->boxes[self];
   size_t host = above != NONE ? m->boxes[above].owner : b->owner;
   bool in_line = parent->line;
-  /* A unit's own fragment, outside a line or an atomic inline's in one, is what it is painted with. */
-  if (b->unit != UNIT_NONE && (!in_line || b->floats || glay__inline_atomic(m->env->inl, b->box))) {
+  if (own_fragment(m, i)) {
     if (!under_entries(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
       return false;
     }
     if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
       return false;
     }
-    if (b->unit == UNIT_ATOMIC && b->floats) {
-      return entry(m, host, GLAY_PAINT_PHASE_FLOATS, ENTRY_UNIT, i, self, i, self, f->node, f->x, f->y, f->width, f->height);
+    if (b->unit != UNIT_ATOMIC || (!b->floats && !in_line && !b->item)) {
+      return true;
     }
-    if (b->unit == UNIT_ATOMIC && (in_line || b->item) &&
-        /* (Items go by their order in all of the container, which where they lie in its fragments may not be.) */
-        !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, b->item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent, self, i,
-            self, f->node, f->x, f->y, f->width, f->height)) {
+    /* (Items go by their order in all of the container, which where they lie in its fragments may not be.) */
+    const size_t carrier = b->floats ? i : b->item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent;
+    const size_t piece = piece_of(m, self, i);
+    if (piece == NONE || !entry(m, host, b->floats ? GLAY_PAINT_PHASE_FLOATS : GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, carrier, self, i, self, f->node,
+                             f->x, f->y, f->width, f->height)) {
       return false;
     }
+    m->entries[m->entry_count - 1].child = piece;
     return true;
   }
   size_t unit = b->owner;
@@ -1582,7 +1793,7 @@ static int by_entry(const void * a, const void * b) {
   if (x->field != y->field) { \
     return x->field < y->field ? -1 : 1; \
   }
-  BY(unit)
+  BY(piece)
   BY(phase)
   if (x->phase == GLAY_PAINT_PHASE_CONTENT) {
     BY(carrier)
@@ -1605,46 +1816,37 @@ static int by_child(const void * a, const void * b) {
   BY(layer)
   BY(z)
   BY(rank)
-  BY(unit)
+  BY(piece)
 #undef BY
   return 0;
 }
 
-/* Each unit's entries and each context's child units, in order. */
+/* Each piece's entries and each context's children, in order. */
 static bool order(Make * m) {
   if (m->entry_count) {
     qsort(m->entries, m->entry_count, sizeof *m->entries, by_entry);
   }
   for (size_t i = 0; i < m->entry_count; i++) {
-    BoxInfo * b = &m->boxes[m->entries[i].unit];
-    if (!b->items++) {
-      b->first_item = i;
+    Piece * p = &m->pieces[m->entries[i].piece];
+    if (!p->items++) {
+      p->first_item = i;
     }
   }
-  for (size_t i = 0; i < m->box_count; i++) {
-    const BoxInfo * b = &m->boxes[i];
+  for (size_t i = 0; i < m->piece_count; i++) {
+    const Piece * p = &m->pieces[i];
+    const BoxInfo * b = &m->boxes[p->unit];
     Child * c;
-    size_t above;
-    if (m->scopes[b->scope].root && m->scopes[b->scope].pattern == b->scope) {
-      continue;
-    }
-    /* (A twin maps to its original and has no number of its own, so each unit is met once.) */
-    /* The top layer's boxes are in no context of the document's: they are painted after it (walk()). */
-    if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || i == m->root_box || glay__box_top(b->box)) {
-      continue;
-    }
-    above = info_above(m, i); /* (it may move the boxes) */
-    b = &m->boxes[i];
-    if (above == NONE) {
+    /* (A twin maps to its original and has no number of its own, so each unit is met once. The root element and the top layer's boxes
+       are in no other's context: walk().) */
+    if ((b->unit != UNIT_CONTEXT && b->unit != UNIT_CONTAINER) || p->host == NONE) {
       continue;
     }
     PUSH(m, Child, m->children, m->child_count, m->child_cap, c);
     if (!c) {
       return false;
     }
-    /* A box in the initial containing block beside the root element is in its stacking context. */
-    c->context = m->boxes[above].context == 0 ? m->root_box : m->boxes[above].context;
-    c->unit = i;
+    c->context = m->pieces[p->host].context;
+    c->piece = i;
     c->rank = b->rank;
     c->z = b->unit == UNIT_CONTEXT ? b->z : 0;
     c->layer = c->z < 0 ? LAYER_NEGATIVE : c->z > 0 ? LAYER_POSITIVE : LAYER_ZERO;
@@ -1653,9 +1855,9 @@ static bool order(Make * m) {
     qsort(m->children, m->child_count, sizeof *m->children, by_child);
   }
   for (size_t i = 0; i < m->child_count; i++) {
-    BoxInfo * b = &m->boxes[m->children[i].context];
-    if (!b->children++) {
-      b->first_child = i;
+    Piece * p = &m->pieces[m->children[i].context];
+    if (!p->children++) {
+      p->first_child = i;
     }
   }
   return m->result == GLAY_OK;
@@ -1715,18 +1917,20 @@ static bool put_entry(Make * m, const Entry * e) {
 }
 
 typedef struct Frame {
-  size_t unit;
+  size_t piece;
   GLAY_PaintPhase phase; /* the step of the group round it that it is painted in */
   int stage;
   size_t entry, child;   /* cursors */
 } Frame;
 
-/* The begin or end item of unit `u`'s group. */
-static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
+/* The begin or end item of the group of piece `at`. */
+static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
+  const Piece * p = &m->pieces[at];
+  const size_t u = p->unit;
   const BoxInfo * b = &m->boxes[u];
   const Entry * first = NULL;
-  for (size_t i = 0; i < b->items && !first; i++) {
-    const Entry * e = &m->entries[b->first_item + i];
+  for (size_t i = 0; i < p->items && !first; i++) {
+    const Entry * e = &m->entries[p->first_item + i];
     first = e->box == u ? e : NULL;
   }
   GLAY_PhysicalRect none;
@@ -1741,7 +1945,8 @@ static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
   return used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 
-static bool walk_context(Make * m, size_t unit) {
+/* The painting of piece `piece`, a stacking context's, and of all that is in it. */
+static bool walk_context(Make * m, size_t piece) {
   Frame * stack = NULL, * s;
   size_t depth = 0, cap = 0;
   bool ok = false;
@@ -1749,10 +1954,10 @@ static bool walk_context(Make * m, size_t unit) {
   if (!s) {
     return false;
   }
-  *s = (Frame){unit, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
+  *s = (Frame){piece, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
   while (depth) {
     Frame * f = &stack[depth - 1];
-    const BoxInfo * b = &m->boxes[f->unit];
+    const Piece * b = &m->pieces[f->piece];
     size_t items = b->first_item + b->items, children = b->first_child + b->children;
     size_t child = NONE;
     GLAY_PaintPhase phase = GLAY_PAINT_PHASE_CONTENT;
@@ -1760,12 +1965,12 @@ static bool walk_context(Make * m, size_t unit) {
       case 0: /* the unit's own box */
         f->entry = b->first_item;
         f->child = b->first_child;
-        if (!group(m, f->unit, f->phase, true)) {
+        if (!group(m, f->piece, f->phase, true)) {
           goto done;
         }
-        if (f->unit == m->root_box) {
+        if (b->unit == m->root_box) {
           const PFrag * root = &m->frags[0];
-          if (!item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, f->unit, root->f, 0,
+          if (!item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, b->unit, root->f, 0,
                   rect_of(root->x, root->y, root->width, root->height))) {
             goto done;
           }
@@ -1779,7 +1984,7 @@ static bool walk_context(Make * m, size_t unit) {
         break;
       case 1: /* negative z-index */
         if (f->child < children && m->children[f->child].layer == LAYER_NEGATIVE) {
-          child = m->children[f->child++].unit;
+          child = m->children[f->child++].piece;
           phase = GLAY_PAINT_PHASE_NEGATIVE;
           break;
         }
@@ -1798,11 +2003,11 @@ static bool walk_context(Make * m, size_t unit) {
           const Entry * e = &m->entries[f->entry++];
           if (e->kind == ENTRY_UNIT) {
             /* One that breaks has an entry for each of its fragments, and is painted as one, all of them, at the first. */
-            if (m->boxes[e->box].walked) {
+            if (m->pieces[e->child].walked) {
               break;
             }
-            m->boxes[e->box].walked = true;
-            child = e->box;
+            m->pieces[e->child].walked = true;
+            child = e->child;
             phase = (GLAY_PaintPhase)e->phase;
           }
           else if (!put_entry(m, e)) {
@@ -1814,7 +2019,7 @@ static bool walk_context(Make * m, size_t unit) {
         break;
       case 4: /* positioned, z-index auto and 0 */
         if (f->child < children && m->children[f->child].layer == LAYER_ZERO) {
-          child = m->children[f->child++].unit;
+          child = m->children[f->child++].piece;
           phase = GLAY_PAINT_PHASE_POSITIONED;
           break;
         }
@@ -1822,7 +2027,7 @@ static bool walk_context(Make * m, size_t unit) {
         break;
       case 5: /* positive z-index */
         if (f->child < children) {
-          child = m->children[f->child++].unit;
+          child = m->children[f->child++].piece;
           phase = GLAY_PAINT_PHASE_POSITIVE;
           break;
         }
@@ -1831,8 +2036,8 @@ static bool walk_context(Make * m, size_t unit) {
       default: {
         GLAY_PhysicalRect none;
         memset(&none, 0, sizeof none);
-        if (!item(m, GLAY_PAINT_OUTLINES, GLAY_PAINT_PHASE_OUTLINES, 0, f->unit, NULL, 0, none) ||
-            !group(m, f->unit, f->phase, false)) {
+        if (!item(m, GLAY_PAINT_OUTLINES, GLAY_PAINT_PHASE_OUTLINES, 0, b->unit, NULL, 0, none) ||
+            !group(m, f->piece, f->phase, false)) {
           goto done;
         }
         depth--;
@@ -1902,7 +2107,8 @@ static bool walk(Make * m) {
   }
   ok = true;
   for (size_t i = 0; ok && i < count; i++) {
-    ok = walk_context(m, outer[i].unit);
+    const size_t piece = m->boxes[outer[i].unit].first_piece; /* (none is in a fragmentainer) */
+    ok = piece == NONE || walk_context(m, piece);
   }
 done:
   m->a->free_fn(m->a->ctx, outer);
@@ -1929,7 +2135,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_fragments(&m) &&
       anchor_chains(&m) &&
-      (!env->root_box || (read_entries(&m) && order(&m) && walk(&m)))) {
+      (!env->root_box || (read_pieces(&m) && read_entries(&m) && order(&m) && walk(&m)))) {
     *out = m.list;
     m.list = NULL;
   }
@@ -1942,6 +2148,9 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.a->free_fn(m.a->ctx, m.patterns.slots);
   m.a->free_fn(m.a->ctx, m.frags);
   m.a->free_fn(m.a->ctx, m.sticky.slots);
+  m.a->free_fn(m.a->ctx, m.pieces);
+  m.a->free_fn(m.a->ctx, m.sides);
+  m.a->free_fn(m.a->ctx, m.chain);
   m.a->free_fn(m.a->ctx, m.entries);
   m.a->free_fn(m.a->ctx, m.children);
   if (m.result != GLAY_OK && error) {

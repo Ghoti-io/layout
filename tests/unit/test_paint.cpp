@@ -762,6 +762,7 @@ TEST(Paint, EveryAllocationFailureIsReported) {
   Page p("<div id=a><div id=b>XX <span style='position:relative'>XX</span></div></div>"
          "<div style='overflow:scroll;height:20px'><div style='position:sticky;top:0;height:5px'></div>"
          "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>"
+         "<div style='columns:2;column-fill:auto;height:9px'><div style='opacity:.5'><div style='position:relative;height:15px'></div></div></div>"
          "<div class=x>X <i style='opacity:.5'>X</i></div><div class=r style='width:10px;height:10px'></div><div class=r></div>",
       std::string(kBase) + "#a{position:relative;z-index:1} .x{flow-into:x} .r{flow-from:x}");
   Budget budget;
@@ -849,6 +850,86 @@ TEST(Paint, AFlexItemThatBreaksIsPaintedOnce) {
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}", {"a", "b"}), "(a bg-a a) (b bg-b b)");
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}#a{order:1}", {"a", "b"}), "(b bg-b b) (a bg-a a)");
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:120px}#a{z-index:1}", {"a", "b"}), "(b bg-b bg-b b) [a bg-a bg-a a]");
+}
+
+// css-break-3, 5.5: graphical effects "are applied per fragment", so a box with one is a group for each of its fragments, with what is in it.
+// Without one it is painted once, whatever makes it a stacking context: columns are "in the same stacking context" (css-multicol-1, 3.5).
+TEST(Paint, ABoxWithAnEffectIsPaintedFragmentByFragment) {
+  const std::string open = "<div style='columns:3;column-fill:auto;height:100px;width:300px'><div id=w style='position:relative'>";
+  const std::string sheet = "#o,#a,#b,#n,#p,#q{background:red}#a{height:150px}#b{height:20px}";
+  const std::string plain = open + "<div id=o><div id=a></div><div id=b>B</div></div></div></div>";
+  const std::string whole = "[o bg-o bg-o bg-a bg-a bg-b text-b o]", parts = "[o bg-o bg-a o] [o bg-o bg-a bg-b text-b o]";
+  auto one = [&](const std::string & body, const std::string & more) { return paint(body, sheet + more, {"o", "a", "b", "n", "p", "q"}); };
+  for (const char * effect : {"opacity:.5", "opacity:50%", "filter:blur(1px)", "backdrop-filter:blur(1px)", "mix-blend-mode:multiply", "clip-path:inset(1px)",
+           "mask-image:linear-gradient(red,red)", "transform:rotate(3deg)", "translate:1px", "perspective:100px", "transform-style:preserve-3d"}) {
+    EXPECT_EQ(one(plain, std::string("#o{") + effect + "}"), parts) << effect;
+  }
+  EXPECT_EQ(one(plain, "#o{position:absolute;z-index:0;clip:rect(0,9px,99px,0)}"), parts);
+  for (const char * none : {"position:absolute;z-index:0", "position:relative;z-index:0", "isolation:isolate", "will-change:opacity"}) {
+    EXPECT_EQ(one(plain, std::string("#o{") + none + "}"), whole) << none;
+  }
+  EXPECT_EQ(one(plain, ""), "bg-o bg-o bg-a bg-a bg-b text-b");
+  // What is in it goes with the fragment it is in: a float, a positioned box, a context, each painted once in each group; and one in another.
+  EXPECT_EQ(one(open + "<div id=o><div id=q><div id=a></div><div id=b>B</div></div></div></div></div>", "#o{opacity:.5}#q{position:relative}"),
+      "[o bg-o (q bg-q bg-a q) o] [o bg-o (q bg-q bg-a bg-b text-b q) o]");
+  EXPECT_EQ(one(open + "<div id=o><div id=a></div><div id=q>Q<div id=n>N</div></div></div></div></div>", "#o{opacity:.5}#q{float:left}#n{position:relative;z-index:-1}"),
+      "[o bg-o bg-a o] [o bg-o [n bg-n text-n n] bg-a (q bg-q text-q q) o]");
+  EXPECT_EQ(one(open + "<div id=o><div id=q><div id=a></div></div><div id=b>B</div></div></div></div>", "#o,#q{opacity:.5}"),
+      "[o bg-o [q bg-q bg-a q] o] [o bg-o bg-b text-b [q bg-q bg-a q] o]");
+  // A positioned box that a box around it contains is in the group of the same column; where none is, or it is in no column, the first.
+  EXPECT_EQ(one(open + "<div id=o><div id=p style='top:110px'></div><div id=a></div></div></div></div>", "#o{opacity:.5}#p{position:absolute;width:9px;height:9px}"),
+      "[o bg-o bg-a o] [o bg-o bg-a (p bg-p p) o]");
+  EXPECT_EQ(one(open + "<div id=o><div id=p style='top:210px'></div><div id=a></div></div><div style='height:100px'></div></div></div>",
+                "#o{opacity:.5}#p{position:absolute;width:9px;height:9px}"),
+      "[o bg-o bg-a (p bg-p p) o] [o bg-o bg-a o]");
+  EXPECT_EQ(one("<div style='position:relative'>" + open + "<div id=o><div id=p style='top:110px'></div><div id=a></div></div></div></div></div>",
+                "#w{position:static !important}#o{opacity:.5}#p{position:absolute;width:9px;height:9px}"),
+      "[o bg-o bg-a (p bg-p p) o] [o bg-o bg-a o]");
+  // One fixed to the viewport is in the first, after its boxes are.
+  EXPECT_EQ(one(open + "<div id=o><div id=q><div id=a></div><div id=p style='position:fixed;top:0'></div></div></div></div></div>", "#o{opacity:.5}#q{position:relative}"),
+      "[o bg-o (q bg-q bg-a q) [p bg-p p] o] [o bg-o (q bg-q bg-a q) o]");
+  // Columns in the box, whose content is in a fragmentainer of its own.
+  EXPECT_EQ(one(open + "<div id=o><div id=a></div><div style='columns:2;height:20px'><div id=b>B</div></div></div></div></div>", "#o{opacity:.5}"),
+      "[o bg-o bg-a o] [o bg-o bg-a bg-b bg-b text-b o]");
+  // The box ends before what is in it does: there is a group for that too.
+  EXPECT_EQ(one(open + "<div id=o style='height:50px'><div id=a></div></div></div></div>", "#o{opacity:.5}"), "[o bg-o bg-a o] [o bg-o bg-a o]");
+  // An inline box is one for all of its lines.
+  EXPECT_EQ(one("<div style='columns:2;column-fill:auto;height:10px;width:60px;column-gap:0'><span id=o>O O</span></div>", "#o{opacity:.5;font-size:20px}"),
+      "[o bg-o text-o text-o bg-o text-o o]");
+  // A block that breaks it is in the group of the part before it, also where that block is divided.
+  EXPECT_EQ(one("<div><span id=o>O<div id=a></div>O</span></div>", "#o{opacity:.5}"), "[o bg-a bg-o text-o o] [o bg-o text-o o]");
+  EXPECT_EQ(one(open + "<span id=o>O<div id=a></div>O</span></div></div>", "#o{opacity:.5}"), "[o bg-a bg-a bg-o text-o o] [o bg-o text-o o]");
+}
+
+// Each group names its own fragment, and each place a header is shown over again has one.
+TEST(Paint, AGroupIsOfItsFragment) {
+  Page p("<div style='columns:3;column-fill:auto;height:100px;width:300px;column-gap:0'><table style='border-spacing:0'><thead id=h><tr><td>H</td></tr></thead>"
+         "<tbody><tr><td><div id=o><div style='height:150px'></div></div></td></tr></tbody></table></div>",
+      (std::string(kBase) + "thead{break-inside:avoid}td{padding:0}#h,#o{opacity:.5}").c_str());
+  Context cx(p);
+  Painted out;
+  ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"h", "o"}));
+  std::map<std::string, std::vector<std::vector<double>>> begins, ends;
+  std::map<std::string, std::set<size_t>> copies;
+  std::set<const GLAY_Fragment *> fragments;
+  for (size_t i = 0; i < glay_paint_list_count(out.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(out.list, i);
+    if (it->kind == GLAY_PAINT_CONTEXT_BEGIN || it->kind == GLAY_PAINT_CONTEXT_END) {
+      (it->kind == GLAY_PAINT_CONTEXT_BEGIN ? begins : ends)[out.name(it)].push_back(
+          {glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), glay_unit_to_px(it->rect.width), glay_unit_to_px(it->rect.height)});
+      copies[out.name(it)].insert(it->copy);
+      if (out.name(it) == "o") {
+        fragments.insert(it->fragment);
+      }
+    }
+  }
+  const std::vector<std::vector<double>> h = {{0, 0, 10, 10}, {100, 0, 10, 10}}, o = {{0, 10, 10, 90}, {100, 10, 10, 60}};
+  EXPECT_EQ(begins["h"], h);
+  EXPECT_EQ(ends["h"], h);
+  EXPECT_EQ(begins["o"], o);
+  EXPECT_EQ(ends["o"], o);
+  EXPECT_EQ(copies["h"], (std::set<size_t>{0, 1}));
+  EXPECT_EQ(fragments.size(), 2u);
 }
 
 // A header or footer that is shown over again is the same fragments in another place: `copy` tells the one's items from the other's, and is one
