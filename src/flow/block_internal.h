@@ -191,7 +191,8 @@ typedef struct BlockLineGrid {
   GLAY_Unit shifted;      /* how far its content goes when it is aligned: zero once it did */
   GLAY_LineTold content;  /* where its content is aligned to (`top`) and the space at the end of that, found by the laying before */
   const GLAY_Box * once;  /* a child that was moved to the same place twice, so that none settles: it is moved once */
-  GLAY_Unit kept_to, kept_end; /* one of the places it was moved to, glay__round_kept(), in the lines of the grid; and the space at its end */
+  GLAY_Unit kept_to, kept_end; /* one of the places it was moved to, glay__round_kept(); and the space at its end */
+  bool kept_free;         /* nothing reaches as far down as that, and `kept_to` is in the lines of the grid */
   const GLAY_Box * child; /* the child moved last, so many times, */
   uint32_t moves;
   GLAY_Unit child_from;   /* from here, */

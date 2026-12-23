@@ -450,6 +450,21 @@ TEST(LineGrid, ABoxOnTheGridByABaselineOfItsLines) {
   EXPECT_EQ(snapped("box-snap:baseline;padding-top:35px"), (Snapped{0, 55, 35})) << "more than a line of the grid down";
 }
 
+TEST(LineGrid, ABoxThatNoPlaceSettlesNearAnExclusion) {
+  // Moved by what its last line lacks it lacks as much again, on and on down, which is known once it is under all that is round it.
+  const std::string both = "<div id=a><div class=s style='box-snap:none'>X</div><div class=s style='box-snap:none;line-snap:none'>X</div></div>";
+  const std::string sheet = "#a{box-snap:last-baseline} b{position:absolute;wrap-flow:both;left:200px;top:0;width:20px;height:50px}";
+  EXPECT_EQ(boxes_of(sheet, both, {"#a"}), (L{10}));
+  EXPECT_EQ(boxes_of(sheet, "<b></b>" + both, {"#a"}), (L{10}));
+}
+
+TEST(LineGrid, TheRootThatNoPlaceSettles) {
+  // As the box above whose last line is 10 above the grid wherever its first is on it.
+  const std::string sheet = "html{box-snap:last-baseline} body{box-snap:none} .s{box-snap:none} .o{line-snap:none}", body = "<div class=s>X</div><div class='s o'>X</div>";
+  EXPECT_EQ(boxes_of(sheet, body, {"html"}), (L{10}));
+  EXPECT_EQ(lines_of(sheet, body), (L{35, 55}));
+}
+
 TEST(LineGrid, ABoxThatCannotGrowIsMovedAsItIs) {
   // Space at the end of a box whose height is its own changes nothing, nor does what its line is moved by. Its middle has two places in a
   // line of the grid, and its end one.

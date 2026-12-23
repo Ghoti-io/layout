@@ -711,6 +711,12 @@ bool glay__line_grid_keep(BlockLocal * l) {
   return true;
 }
 
+/* Whether a float or what the box wraps around reaches below `top`, in the context. */
+static bool reached(BlockLocal * l, GLAY_Unit top) {
+  return glay_unit_cmp(glay__exclusions_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END), top) > 0 ||
+      (glay__block_wraps(l) && glay_unit_cmp(glay__wrap_end(glay__block_wrap_moved(l, glay__block_wrap_context(l))), top) > 0);
+}
+
 /* The current child is where it is to be, `r` as it is: if that was found without the fragmentainer, it is laid out there in it. */
 static GLAY_Result placed_there(BlockLocal * l, bool * place, GLAY_Result r) {
   if (r == GLAY_OK && l->lines.trial == l->child) {
@@ -768,10 +774,10 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
     return placed_there(l, place, GLAY_OK); /* (one that does not settle is moved no more often for those round it) */
   }
   /* Where a box goes from a place, and what it takes there, follows from where the grid is from it, and is the same whole lines lower: unless
-     what is in it goes round something. */
-  const bool round = glay_exclusions_count(l->floats.space) || glay_layout_result_key(res)->wrap;
-  const GLAY_Unit in_line = round ? to : glay__line_grid_at(&grid, to).offset;
-  if (g->moves && glay_unit_cmp(in_line, g->kept_to) == 0 && glay_unit_cmp(end, g->kept_end) == 0) {
+     there is something round it. */
+  const bool free = !reached(l, to);
+  const GLAY_Unit in_line = free ? glay__line_grid_at(&grid, to).offset : to;
+  if (g->moves && free == g->kept_free && glay_unit_cmp(in_line, g->kept_to) == 0 && glay_unit_cmp(end, g->kept_end) == 0) {
     /* "take the unsnapped result of layout ... then shift the block downward": from where it was, and by what it takes there. */
     g->once = l->child;
     g->moves = 0;
@@ -786,6 +792,7 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
   }
   else if (glay__round_kept(g->moves)) {
     g->kept_to = in_line;
+    g->kept_free = free;
     g->kept_end = end;
   }
   if (g->moves > 1) {

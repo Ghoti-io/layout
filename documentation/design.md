@@ -4918,7 +4918,9 @@ and so on, and later ones are compared with it. The text does not say what such 
 box does. It is laid out from the start again, around what is where it was
 "without a wrapping context", as the text finds the places of exclusions, and
 then stands where its size puts it, which may be on one of them. That does not
-depend on the round it was found in. A box that only takes more rounds than the
+depend on the round it was found in. A box that `box-snap` moves down is compared by
+its place in the lines of the grid once nothing is round it so far down, as a whole
+line lower is then the same; and by the place itself before that. A box that only takes more rounds than the
 bound is not such a one, and is refused by name.
 
 *Another writing mode.* A context is turned for a box whose lines run another way
