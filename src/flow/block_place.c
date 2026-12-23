@@ -67,7 +67,11 @@ static void tell_child(BlockLocal * l, GLAY_ConstraintSpace * cs) {
     return;
   }
   cs->line_clamp = l->clamp;
-  cs->line_clamp.follows = glay__block_in_flow(glay_box_next_sibling(l->child)) != NULL || l->clamp.follows;
+  const GLAY_Box * next = glay__block_in_flow(glay_box_next_sibling(l->child));
+  while (next && glay__inline_without_lines(l->data->inl, next)) { /* the end of an inline box that the child splits */
+    next = glay__block_in_flow(glay_box_next_sibling(next));
+  }
+  cs->line_clamp.follows = next || l->clamp.follows;
 }
 
 /* A fieldset's overflow is its anonymous content box's (HTML, 15.3.13), so it is no scroll container to the baselines

@@ -261,6 +261,20 @@ TEST(Clamp, ExactlyNLinesHaveNoClampPoint) {
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
 }
 
+// What ends an inline box after a block that splits it makes no line, so nothing follows the block's last line; a word there does.
+TEST(Clamp, TheEndOfAnInlineBoxThatABlockSplitsIsNoContentAfterTheLastLine) {
+  for (const char * after : {" ", "x"}) {
+    Page p(std::string("<div id=a><span> <div id=b>aaaa bbbb</div>") + after + "</span> </div>", kBase + "#a{width:50px;line-clamp:2}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    Lines ls = lines_of(l.find(p.el("#b")));
+    ASSERT_EQ(ls.f.size(), 2u);
+    EXPECT_EQ(ellipsis_of(ls.f[1]).start, *after == 'x' ? 40 : -1);
+    EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
+  }
+}
+
 // ---- counting through the block formatting context ----
 
 // The lines are counted through nested blocks ("descendant in-flow line boxes"): "a" is the first, "b" the second, and
