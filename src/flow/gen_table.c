@@ -150,16 +150,8 @@ static GLAY_Result anonymous(GLAY_Context * c, GLAY_Box * parent, GLAY_TableBoxP
   GLAY_Result r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, mode, style, version, 0, out, error);
   if (r == GLAY_OK) {
     glay__box_set_table(*out, record(part));
-    r = glay__gen_table_snap(c, glay_box_node(parent), glay_box_pseudo(parent), part, style, error);
   }
   return r;
-}
-
-GLAY_Result glay__gen_table_snap(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, GLAY_TableBoxPart part,
-    const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  return part >= GLAY_TABLE_BOX_ROW_GROUP && part != GLAY_TABLE_BOX_CELL && glay__box_snaps(&c->props, style)
-      ? glay__gen_refuse(c, node, pseudo, "box-snap on a part of a table", "7.Z9", error)
-      : GLAY_OK;
 }
 
 /* An anonymous box of `part` in `parent`, a part of a table, whose style is its own. */

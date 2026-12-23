@@ -2302,9 +2302,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && (place->item || place->math)) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
     goto done;
   }
-  if ((r = glay__gen_table_snap(c, n, pseudo, out->part, style, error)) != GLAY_OK) {
-    goto done;
-  }
   if (glay__gen_tabular(out->part) && out->part != GLAY_TABLE_BOX_WRAPPER) {
     /* `overflow` does not apply to a table's tracks and groups, nor do the kinds of containment but style containment
        (CSS Containment 2, 3: they have no effect on "an internal table box"). */

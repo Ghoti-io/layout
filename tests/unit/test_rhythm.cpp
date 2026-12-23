@@ -33,6 +33,8 @@ extern "C" {
 #include "../../src/flow/flow_internal.h"
 }
 
+#include "fragments.h"
+
 namespace {
 
 struct Laid {
@@ -409,6 +411,43 @@ TEST(Rhythm, LineBoxesAreMultiplesOfTheLinesStep) {
   EXPECT_EQ(one("#a{line-height-step:1e5px}", "<div id=a>X</div>").height, 1e5);
 }
 
+// The rendered legend, 20 tall, whose fieldset's border has its margin box in it.
+TEST(Rhythm, ARenderedLegendIsStepped) {
+  const std::string sheet = "fieldset{margin:0;border:5px solid;padding:0}legend{padding:0}#a{block-step-size:50px}", body = "<fieldset id=f><legend id=a>X</legend></fieldset>";
+  EXPECT_EQ(one(sheet, body), (At{15, 20, 15, 15, 0, 0}));
+  EXPECT_EQ(one(sheet, body, "#f").height, 55);
+  EXPECT_EQ(one(sheet + "#a{block-step-insert:padding-box}", body), (At{0, 50, 0, 0, 15, 15}));
+}
+
+// "When a box fragments, step sizing is applied per fragment."
+TEST(Rhythm, EachFragmentIsStepped) {
+  const auto broken = [](const std::string & sheet, const std::string & body, const std::string & like, int32_t high = 100) {
+    fragments::Flow f(body, sheet);
+    const fragments::Broken b = fragments::lay(f, fragments::high_of(high * 64));
+    EXPECT_EQ(b.result, GLAY_OK) << b.message;
+    EXPECT_EQ(b.refused, std::vector<std::string>{});
+    return fragments::shown(f, b, like);
+  };
+  const std::string k = "<div id=z style='height:10px'></div>";
+  // Boxes that stay whole. The margins of two that follow each other collapse; the third begins a page, where its margin is truncated, and
+  // the space is all after it.
+  std::string like = "a 0:10+30 | b 0:50+30 | c 1:0+30 | d 1:50+30";
+  EXPECT_EQ(broken("#t>div{height:30px;block-step-size:50px}", "<div id=a class=m></div><div id=b class=m></div><div id=c class=m></div><div id=d class=m></div>", like), like);
+  // Lines of 20px. What goes on fills its page, and what is left of it, 20 tall, takes 40.
+  const std::string five = "<div id=a>X<br>X<br>X<br>X<br>X</div><div id=b class=m style='height:20px'></div>";
+  like = "a 0:10+90 1:0+20 | b 1:40+20";
+  EXPECT_EQ(broken("#a{block-step-size:40px;orphans:1;widows:1}", k + five, like), like) << "margins";
+  like = "a 0:10+90 1:0+40 | b 1:40+20";
+  EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}", k + five, like), like);
+  EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:content-box;orphans:1;widows:1}", k + five, like), like);
+  // One in one page is as in none.
+  like = "a 0:10+60 | s 0:20+40";
+  EXPECT_EQ(broken("#a{block-step-size:60px;block-step-insert:padding-box}", k + "<div id=a><div id=s class=m style='height:40px'></div></div>", like), like);
+  // More than a page has: the box is what it is.
+  like = "a 0:0+40";
+  EXPECT_EQ(broken("#a{block-step-size:300px;block-step-insert:padding-box}", "<div id=a><div class=m style='height:40px'></div></div>", like), like);
+}
+
 // ---- refusals ----
 
 TEST(Rhythm, WhatIsRefusedIsNamed) {
@@ -424,7 +463,7 @@ TEST(Rhythm, WhatIsRefusedIsNamed) {
   };
   EXPECT_EQ(refusal("<table id=a><tr><td>X</table>", "#a{display:table;block-step:50px padding-box}"), "block-step-insert in a table or a formula");
   EXPECT_EQ(refusal("<table id=a><tr><td>X</table>", "#a{display:table;block-step:50px}"), "laid out");
-  EXPECT_EQ(refusal("<fieldset><legend id=a>X</legend></fieldset>", "#a{block-step:50px}"), "block-step-size on a rendered legend");
+  EXPECT_EQ(refusal("<fieldset><legend id=a>X</legend></fieldset>", "#a{block-step:50px}"), "laid out");
 }
 
 int main(int argc, char ** argv) {

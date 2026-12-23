@@ -2036,10 +2036,8 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
   } rows[] = {
-      {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"line-snap:baseline\">X</div>", "line-snap: lines whose place in their line grid is not known 7.Z9"},
       {"<div id=a style=\"height:30px;box-snap:center\"></div>", "box-snap: a box whose place in its line grid is not known 7.Z9"},
-      {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
   };
   for (const auto & row : rows) {
     Flow f(row.body);

@@ -584,10 +584,6 @@ GLAY_Result glay__gen_float(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, G
 GLAY_Result glay__gen_table(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool replaced,
     const Place * place, GLAY_DisplayRead * display, Made * out);
 
-/** Refuse `box-snap` on the rows, columns, groups and captions of a table, which its table lays out: a cell has none. */
-GLAY_Result glay__gen_table_snap(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, GLAY_TableBoxPart part,
-    const GMARK_CSS_Computed_Style * style, GLAY_Error * error);
-
 /** Whether a box of `part` is laid out by its table, and what is in it are parts too: all but a cell's and a caption's. */
 static inline bool glay__gen_tabular(GLAY_TableBoxPart part) {
   return part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_CELL && part != GLAY_TABLE_BOX_CAPTION;

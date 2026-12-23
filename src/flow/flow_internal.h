@@ -284,6 +284,10 @@ GLAY_Unit glay__line_grid_shift(const GLAY_LineGrid * grid, GLAY_GridBaseline ki
     edge after it, to less than the least unit. */
 GLAY_Unit glay__line_grid_shift_center(const GLAY_LineGrid * grid, GLAY_Unit from, GLAY_Unit to);
 
+/** How far below `at` the line of `grid` is that `box-snap` puts the block-start edge of `box` on, or its block-end one (`end`); zero where
+    it puts that edge on none. */
+GLAY_Unit glay__line_grid_edge(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_LineGrid * grid, bool end, GLAY_Unit at);
+
 /** How far `box-snap` moves `box`, laid out as `f`, down from `top`, a block offset in `flow` of what `grid`'s offset is one in. */
 GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, struct GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
     const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error);

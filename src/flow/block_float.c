@@ -337,6 +337,9 @@ void glay__block_child_floats(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockAsk * ask = &f->ask;
   child_floats(l);
+  if (l->on_legend && l->lines.now.active) {
+    glay__block_line_tell(l, l->child);
+  }
   if (l->on_legend || f->stopped || !(glay__block_wraps(l) || l->lines.now.active)) {
     return;
   }

@@ -169,6 +169,7 @@ struct Rooms {
   std::function<int32_t(size_t)> width = nullptr;
   int32_t bar = 0; // the thickness of a scrollbar
   int32_t axis = -1; // GLAY_ConstraintSpace::character_axis, where it is not negative
+  GLAY_LineGrid grid{}; // the line grid each starts in, if any
 };
 
 inline GLAY_ConstraintSpace space_of(int32_t wide) {
@@ -198,6 +199,7 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
     if (const void * around = glay_box_parent(f.root) ? glay_box_style(glay_box_parent(f.root)) : nullptr) {
       s.flow = gmark_css_computed_flow(static_cast<const GMARK_CSS_Computed_Style *>(around)); // a space is in the flow of the containing block
     }
+    s.line_grid = in.grid;
     if (in.axis >= 0) {
       s.character_axis = {true, glay_unit_from_raw(in.axis, nullptr)};
     }

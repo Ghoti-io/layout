@@ -1841,15 +1841,25 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   if ((r = used_block(l, content, &block_size, error)) != GLAY_OK) {
     return r;
   }
+  stepped = glay_unit_zero();
   if (l->wrap.keeps) {
     block_size = l->wrap.keep; /* "the position and size of the exclusions are not re-processed" */
   }
   if (l->brk.on) {
     /* A fieldset's own min-height breaks as any other; what it grew the box by is in the last of what is here. */
-    GLAY_Unit plain = block_size;
+    GLAY_Unit plain;
+    const GLAY_Edges padding = l->padding;
+    if ((r = glay__rhythm_box(l, glay_step_box(step), &glay_step_space(step)->flow, &block_size, &stepped, error)) != GLAY_OK || l->step_again) {
+      return r;
+    }
+    plain = block_size;
     block_size = glay_unit_add(block_size, l->fs_growth, &l->clamped);
     if ((r = glay__block_break_size(step, l, &block_size, error)) != GLAY_OK || l->brk.push) {
       return r;
+    }
+    if (l->brk.token && !glay_break_token_ended(l->brk.token)) {
+      l->padding = padding; /* with that it goes on, and has none here */
+      stepped = glay_unit_zero();
     }
     l->fs_growth = glay_unit_min_of(l->fs_growth, glay_unit_max_of(glay_unit_sub(block_size, plain, &l->clamped), glay_unit_zero()));
     block_size = glay_unit_sub(block_size, l->fs_growth, &l->clamped);
@@ -1869,7 +1879,6 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       return r;
     }
   }
-  stepped = glay_unit_zero();
   if (!l->brk.on && ((r = glay__rhythm_box(l, glay_step_box(step), &glay_step_space(step)->flow, &block_size, &stepped, error)) != GLAY_OK ||
                         l->step_again)) {
     return r;
@@ -2275,7 +2284,7 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
 static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res,
     GLAY_Error * error) {
   const GLAY_Fragment * f = glay_layout_result_fragment(res);
-  GLAY_Unit zero = glay_unit_zero(), height, margin_box, space, spill, offset, border_offset;
+  GLAY_Unit zero = glay_unit_zero(), height, margin_box, space, spill, offset, border_offset, more[2];
   GLAY_LogicalSize size;
   GLAY_LogicalOffset at, moved;
   GLAY_FragmentFieldset fs;
@@ -2287,6 +2296,12 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   }
   size = glay_fragment_size_in(f, &l->flow);
   height = size.block_size;
+  if ((r = glay__rhythm_margins(data->props, l->child, height, glay_unit_add(l->child_margin_start, l->child_margin_end, &l->clamped), &more[0],
+           &more[1], &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  l->child_margin_start = glay_unit_add(l->child_margin_start, more[0], &l->clamped);
+  l->child_margin_end = glay_unit_add(l->child_margin_end, more[1], &l->clamped);
   margin_box = glay_unit_add(glay_unit_add(l->child_margin_start, height, &l->clamped), l->child_margin_end, &l->clamped);
   space = glay_unit_max_of(l->fs_border, margin_box);
   spill = glay_unit_sub(space, l->fs_border, &l->clamped);
@@ -2324,6 +2339,9 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   fs.legend.offset = at;
   fs.legend.size = size;
   moved = at;
+  if ((r = glay__block_line_at(l, l->child, res, offset, error)) != GLAY_OK) {
+    return r;
+  }
   {
     GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
     if ((r = glay__relative_offset(data->props, glay__block_style_of(l->child), &basis, &moved, &l->clamped, error)) != GLAY_OK) {

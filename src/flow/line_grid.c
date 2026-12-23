@@ -220,13 +220,11 @@ GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   return l->data->inl ? glay__line_grid_make(l->data->inl, style, &l->flow, &g->now, &l->clamped, error) : GLAY_OK;
 }
 
-/* The grid in the block formatting context `l`'s content is in. None in a fragmentainer, where it "is restarted on each page". */
+/* The grid in the block formatting context `l`'s content is in. It "is restarted on each page": one the box makes starts in each of
+   its fragments where that one's content does, and one from outside is where the space of the fragment says. */
 static GLAY_LineGrid grid_in_context(BlockLocal * l) {
   GLAY_LineGrid out = l->lines.now;
-  if (l->brk.on) {
-    memset(&out, 0, sizeof out);
-  }
-  else if (out.active && l->lines.own) {
+  if (out.active && l->lines.own) {
     out.offset = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
   }
   if (out.active) {
@@ -495,6 +493,13 @@ static bool over_first(const GLAY_LineGrid * grid) {
   return glay_unit_cmp(grid->baseline[GLAY_GRID_BASELINE_TEXT_OVER], grid->baseline[GLAY_GRID_BASELINE_TEXT_UNDER]) <= 0;
 }
 
+GLAY_Unit glay__line_grid_edge(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_LineGrid * grid, bool end, GLAY_Unit at) {
+  if (box_snap(props, glay__block_style_of(box)) != (end ? BOX_SNAP_END : BOX_SNAP_START)) {
+    return glay_unit_zero();
+  }
+  return glay__line_grid_shift(grid, over_first(grid) != end ? GLAY_GRID_BASELINE_TEXT_OVER : GLAY_GRID_BASELINE_TEXT_UNDER, at);
+}
+
 GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
     const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
@@ -662,6 +667,27 @@ void glay__line_grid_placed(BlockLocal * l, const GLAY_LayoutResult * res) {
   }
 }
 
+/* Whether the edge or the baseline the current child is moved by is in this fragment of it. One that goes on after a break starts
+   where its fragmentainer does, and is not moved from there. */
+static bool snaps_here(const BlockLocal * l, const GLAY_LayoutResult * res) {
+  const BoxSnap snap = box_snap(l->data->props, glay__block_style_of(l->child));
+  const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(res));
+  return !l->brk.on || (!glay__block_break_resumes(l) && !(t && glay_break_token_before(t)) &&
+      (!t || glay_break_token_ended(t) || snap == BOX_SNAP_START || snap == BOX_SNAP_BASELINE));
+}
+
+bool glay__line_grid_keep(BlockLocal * l) {
+  BlockLineGrid * g = &l->lines;
+  if (g->child != l->child || !g->moves || g->kept == l->child ||
+      glay_unit_cmp(glay_unit_add(g->child_from, l->brk.origin, &l->clamped), glay_unit_zero()) > 0) {
+    return false;
+  }
+  g->kept = l->child;
+  g->child_end = glay_unit_zero();
+  glay__block_ask_lower(l, g->child_from);
+  return true;
+}
+
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   BlockAsk * ask = &l->floats.ask;
@@ -680,6 +706,9 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
   }
   if ((glay_box_anonymous(l->child) && !glay__table_wrapper(l->child)) || o->collapsed_through ||
       box_snap(l->data->props, glay__block_style_of(l->child)) == BOX_SNAP_NONE) {
+    return GLAY_OK;
+  }
+  if (g->kept == l->child || !snaps_here(l, res)) {
     return GLAY_OK;
   }
   meet(l);

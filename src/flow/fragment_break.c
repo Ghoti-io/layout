@@ -970,6 +970,10 @@ void glay__block_break_cut(BlockLocal * l) {
   }
 }
 
+bool glay__block_break_truncates(const BlockLocal * l) {
+  return l->brk.on && (glay__block_break_resumes(l) || cuts(l));
+}
+
 bool glay__block_break_cuts_all(const BlockLocal * l) {
   /* A child told what precedes it cuts the margins in it itself, each by its own `margin-break`. */
   return l->brk.on && margin_after(l) == GLAY_FRAGMENTAINER_AFTER_UNFORCED && (l->brk.placed || !breaks(l, l->child)) && cuts(l);
@@ -1685,6 +1689,10 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
     break_taken(space, l, b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT, false, NULL);
     goto stop;
   }
+  if (glay__line_grid_keep(l)) {
+    *place = false; /* a break before it would move it down the next one as well, and so on */
+    return GLAY_OK;
+  }
   if (kind != BREAKS) {
     short_of(b, glay_unit_sub(glay_unit_max_of(top, end), b->end, &l->clamped));
   }
@@ -2021,6 +2029,10 @@ static void lines_break(const GLAY_ConstraintSpace * space, BlockLocal * l) {
 /* What is left of the fragmentainer from the box's start. */
 static GLAY_Unit room(BlockLocal * l) {
   return glay_unit_sub(l->brk.end, glay__block_starts_at(l, &l->strut), &l->clamped);
+}
+
+bool glay__block_break_takes(BlockLocal * l, GLAY_Unit size) {
+  return !l->brk.on || glay_unit_cmp(size, room(l)) <= 0 || glay_unit_cmp(own_place(l), glay_unit_zero()) > 0;
 }
 
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content) {

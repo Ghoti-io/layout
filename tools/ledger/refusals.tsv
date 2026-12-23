@@ -31,10 +31,6 @@ an exclusion whose containing block is a part of a stack of elementary math	7.Z9
 an exclusion whose containing block is a part of a table	7.Z9
 an exclusion whose containing block is an inline box	7.Z9
 block-step-insert in a table or a formula	7.Z9
-block-step-size in a fragmentainer	7.Z9
-block-step-size on a rendered legend	7.Z9
-block-step-size on the root of a document with a line grid	7.Z9
-box-snap on a part of a table	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4

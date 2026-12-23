@@ -38,6 +38,8 @@ extern "C" {
 #include "../../src/flow/flow_internal.h"
 }
 
+#include "fragments.h"
+
 namespace {
 
 // A layout, or what it was refused for.
@@ -741,6 +743,118 @@ TEST(LineGrid, WhatIsAlignedAndOnTheGridHasOneAdjustment) {
       << "either moves the other by half of what it grows by, and neither has a smallest adjustment of its own";
 }
 
+// The rectangles of `like`'s boxes in fragmentainers `high` tall (fragments.h).
+std::string broken(const std::string & sheet, const std::string & body, const std::string & like, int32_t high = 100,
+    const GLAY_LineGrid * grid = nullptr) {
+  fragments::Flow f(body, "#t{font:20px/30px Ahem;line-grid:create} .s{line-height:20px;line-snap:baseline} .k{height:10px} "
+                          ".b{height:20px;contain:size;box-snap:block-start} " + sheet);
+  fragments::Rooms in = fragments::high_of(high * 64);
+  if (grid) {
+    in.grid = *grid;
+  }
+  const fragments::Broken b = fragments::lay(f, in);
+  EXPECT_EQ(b.result, GLAY_OK) << b.message;
+  EXPECT_EQ(b.refused, std::vector<std::string>{});
+  return fragments::shown(f, b, like);
+}
+
+// "If the box is paginated, the line grid is restarted on each page": with the box's content there. The lines of 20px have a place at 5, 35, 65.
+TEST(LineGrid, IsRestartedInEachFragmentainer) {
+  const auto five = [](const char * cls) {
+    std::string out;
+    for (const char * id : {"a", "b", "c", "d", "e"}) {
+      out += std::string("<div id=") + id + " class=" + cls + ">" + (*cls == 's' ? "X" : "") + "</div>";
+    }
+    return out;
+  };
+  // (Between a box's start and its first line, which is lower, there is a gap, where a break may be: css-break-3, 4.1, class C.)
+  std::string like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 0:85+15 1:0+25 | e 1:25+30";
+  EXPECT_EQ(broken("", five("s"), like), like) << "the fourth at 95 has no room";
+  like = "a 0:7+25 | b 0:32+30 | c 0:62+30 | d 0:92+8 1:0+25 | e 1:25+30";
+  EXPECT_EQ(broken("#t{padding-top:7px}", five("s"), like), like) << "the padding is on the first page alone";
+  like = "a 0:7+25 | b 0:32+30 | c 0:62+28 1:7+25 | d 1:32+30 | e 1:62+28 2:7+25";
+  EXPECT_EQ(broken("#t{padding-top:7px;box-decoration-break:clone}", five("s"), like, 90), like) << "or on each";
+  like = "p 0:10+90 1:0+55 | a 0:10+25 | b 0:35+30 | c 0:65+30 | d 0:95+5 1:0+25 | e 1:25+30";
+  EXPECT_EQ(broken("#p{line-grid:create}", "<div class=k></div><div id=p>" + five("s") + "</div>", like), like) << "the grid of a box in it";
+  like = "s 0:0+100 1:0+25";
+  EXPECT_EQ(broken("#s{orphans:1;widows:1}", "<div id=s class=s>X<br>X<br>X<br>X</div>", like), like) << "lines of one box";
+  // Boxes that move, and one that does not break.
+  like = "a 0:5+20 | b 0:35+20 | c 0:65+20 | d 1:5+20 | e 1:35+20";
+  EXPECT_EQ(broken("", five("b"), like), like);
+  like = "a 0:0+20 | b 1:0+20 | c 2:0+20 | d 3:0+20 | e 4:0+20";
+  EXPECT_EQ(broken("", five("b"), like, 22), like) << "with no room at 5 it is where the page starts, and not on the next for ever";
+  // One that goes on is moved by what of it is in its first fragment, and from the start of a later one it is not moved.
+  like = "a 0:35+65 1:0+85";
+  EXPECT_EQ(broken("#a{height:150px;box-snap:block-start}", "<div class=k></div><div id=a></div>", like), like);
+  like = "a 0:10+90 1:0+60";
+  EXPECT_EQ(broken("#a{height:150px;box-snap:block-end}", "<div class=k></div><div id=a></div>", like), like);
+  EXPECT_EQ(broken("#a{height:150px;box-snap:center}", "<div class=k></div><div id=a></div>", like), like);
+  // The cells of a table, whose rows are elsewhere than in the table whole.
+  std::string rows = "<table cellspacing=0 cellpadding=0>";
+  for (const char * id : {"a", "b", "c", "d", "e"}) {
+    rows += std::string("<tr><td><div id=") + id + " class=s>X</div>";
+  }
+  like = "a 0:10+45 | b 0:55+30 | c 0:85+15 1:0+25 | d 1:25+30 | e 1:55+30";
+  EXPECT_EQ(broken("", "<div class=k></div>" + rows + "</table>", like), like);
+  like = "a 0:0+25 | b 1:0+25 | c 2:0+25 | d 3:0+25 | e 4:0+25";
+  EXPECT_EQ(broken("tr{break-inside:avoid}", rows + "</table>", like, 40), like);
+  EXPECT_EQ(broken("td{overflow:hidden}", rows + "</table>", like, 40), like) << "cells that do not break";
+  like = "s 0:0+100 1:0+25";
+  EXPECT_EQ(broken("#s{orphans:1;widows:1}", "<table cellspacing=0 cellpadding=0><tr><td><div id=s class=s>X<br>X<br>X<br>X</div></table>", like), like);
+  // A grid from outside is where the page says.
+  GLAY_LineGrid grid;
+  std::memset(&grid, 0, sizeof grid);
+  grid.active = true;
+  grid.pitch = glay_unit_from_raw(30 * 64, nullptr);
+  grid.baseline[GLAY_GRID_BASELINE_ALPHABETIC] = glay_unit_from_raw(21 * 64, nullptr);
+  grid.offset = glay_unit_from_raw(4 * 64, nullptr);
+  like = "a 0:0+29 | b 0:29+30 | c 0:59+30 | d 0:89+11 1:0+29 | e 1:29+30";
+  EXPECT_EQ(broken("#t{line-grid:match-parent}", five("s"), like, 100, &grid), like);
+}
+
+// The edges between rows and row groups are on the grid by the height of the row before them. Its text-over edges are at 5, 35 and 65, and its
+// text-under ones at 25, 55 and 85.
+TEST(LineGrid, RowsAreOnTheGridByTheirHeights) {
+  const std::string table = "table{border-spacing:0}td{padding:0;box-snap:none}", k = "<td><div class=k></div>";
+  const std::string three = "<table><tr id=a>" + k + "<tr id=b>" + k + "<tr id=c>" + k + "</table>";
+  const std::vector<const char *> abc = {"#a", "#b", "#c"};
+  EXPECT_EQ(boxes_of(table, three, abc), (L{0, 10, 20}));
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:block-start}", three, abc), (L{0, 35, 65})) << "not the first, whose edge is the table's";
+  EXPECT_EQ(boxes_of(table + "table{box-snap:block-start}", "<div class=k></div>" + three, abc), (L{35, 65, 95})) << "it inherits, and the table is at 35";
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:block-end}", three, abc), (L{0, 25, 55}));
+  EXPECT_EQ(height_of(table + "tr{box-snap:block-end}", three, "#c"), 10) << "nor the last";
+  EXPECT_EQ(boxes_of(table + "#a{box-snap:block-end}#b{box-snap:block-start}", three, abc), (L{0, 35, 45})) << "the later of two edges";
+  for (const char * other : {"center", "baseline", "last-baseline", "none"}) {
+    EXPECT_EQ(boxes_of(table + "tr{box-snap:" + other + "}", three, abc), (L{0, 10, 20})) << other << " is of no edge";
+  }
+  EXPECT_EQ(boxes_of(table + "col{box-snap:block-start}", "<table><col><col>" + three.substr(7), abc), (L{0, 10, 20})) << "the grid has no lines across columns";
+  EXPECT_EQ(boxes_of(table + "table{border-spacing:3px}tr{box-snap:block-start}", three, abc), (L{3, 35, 65})) << "the spacing is before the edge";
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:block-start}#b{visibility:collapse}", three, {"#a", "#c"}), (L{0, 35}));
+  const std::string groups = "<table><tbody id=x><tr id=a>" + k + "<tr id=b>" + k + "<tbody id=y><tr id=c>" + k + "</table>";
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:none}#y{box-snap:block-start}", groups, abc), (L{0, 10, 35}));
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:none}#x{box-snap:block-end}", groups, abc), (L{0, 10, 25}));
+  EXPECT_EQ(lines_of(table + "tr{box-snap:block-start}td{vertical-align:top}", "<table><tr>" + k + "<tr><td><div class=s>X</div></table>"), (L{35})) << "with what is in them";
+  EXPECT_EQ(boxes_of(table + "tr{box-snap:block-start}table{height:120px}", three, abc), (L{0, 65, 125})) << "each 40 tall before";
+  // On another page the rows are as tall as they are there.
+  std::string rows = "<table cellspacing=0 cellpadding=0>";
+  for (const char * id : {"a", "b", "c", "d", "e"}) {
+    rows += std::string("<tr id=") + id + ">" + k;
+  }
+  const std::string like = "a 0:0+35 | b 0:35+10 | c 1:0+35 | d 1:35+10 | e 2:0+10";
+  EXPECT_EQ(broken("tr{box-snap:block-start}td{box-snap:none}", rows + "</table>", like, 50), like);
+}
+
+// The rendered legend is where its fieldset's border is, and the root where its margins put it.
+TEST(LineGrid, LegendsAndTheRoot) {
+  const std::string f = "fieldset{margin:0;border:5px solid;padding:0}legend{padding:0}";
+  const std::string body = "<fieldset id=f><legend id=l><div class=s>X</div></legend><div class=s>X</div></fieldset>";
+  EXPECT_EQ(lines_of(f, body), (L{5, 35}));
+  EXPECT_EQ(lines_of(f + "#f{margin-top:7px}", body), (L{35, 65}));
+  EXPECT_EQ(lines_of(f + "#l{margin-top:7px}", body), (L{35, 65}));
+  EXPECT_EQ(lines_of(f + "#f{border-top-width:60px}", body), (L{5, 65})) << "in the middle of the border: at 20, 36, and a shift that lifts it by half would be a whole line: space of 30";
+  EXPECT_EQ(lines_of("html{block-step-size:50px}", "<div class=s>X</div>"), (L{35})) << "25 tall, and so 12.5 down: 28.5 to 51";
+}
+
 // A box told of the grid is laid out where it was first thought to be and where it is. Many of them, one in another, are not twice as many each.
 TEST(LineGrid, BoxesToldOfTheGridAreNotLaidOutTwiceForEachRoundThem) {
   for (const char * rule : {"display:flex", "display:grid", "float:left", "display:inline-block", "position:absolute", "display:table"}) {
@@ -808,9 +922,6 @@ TEST(LineGrid, WhatIsRefusedIsNamed) {
   EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed} .k{box-snap:center}", "<div id=o><div id=i><div class=k></div></div></div>"), box);
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
-  EXPECT_EQ(refusal("", "<table style='box-snap:center'><tr><td>X</table>"), "box-snap on a part of a table");
-  EXPECT_EQ(refusal("", "<div style='display:table;box-snap:center'>X</div>"), "box-snap on a part of a table") << "its anonymous row";
-  EXPECT_EQ(refusal("html{block-step-size:50px}", s), "block-step-size on the root of a document with a line grid");
   EXPECT_EQ(refusal("#a::first-letter{initial-letter:2}", kThree), "line-snap: lines beside an initial letter");
   EXPECT_EQ(refusal("#a{text-fit:grow}", kThree), "line-snap: lines that text-fit scales");
 }

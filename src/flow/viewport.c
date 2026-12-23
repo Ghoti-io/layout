@@ -94,6 +94,8 @@ typedef struct ViewportLocal {
   GLAY_LineGrid grid;
   GLAY_Unit root_end; /* the space `box-snap` puts at the root's end */
   GLAY_Unit lowered;
+  bool stepped;       /* and before that by what `block-step-size` puts in its block-start margin, which is found */
+  GLAY_Unit step;
   uint32_t moves;
 } ViewportLocal;
 
@@ -409,7 +411,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   }
   /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
   l->root_at.inline_offset = used.margin_start;
-  l->root_at.block_offset = glay_unit_add(bs.value, l->lowered, &l->clamped);
+  l->root_at.block_offset = glay_unit_add(glay_unit_add(bs.value, l->step, &l->clamped), l->lowered, &l->clamped);
   l->root_placed = l->root_at;
   {
     GLAY_InsetBasis basis = {&l->flow, l->icb.inline_size, block};
@@ -748,6 +750,18 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = viewport_ask(vd, step, l, root, NULL, &size, error)) != GLAY_OK) {
       return r;
     }
+    if (l->grid.active && !l->embedded && !l->stepped) {
+      /* What its `block-step-size` puts before it says where it is in the grid: it is told, and that stays. */
+      GLAY_Unit after;
+      l->stepped = true;
+      if ((r = glay__rhythm_margins(props, root, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
+               glay_unit_add(l->root_at.block_offset, l->root_block_end, &l->clamped), &l->step, &after, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (glay_unit_cmp(l->step, glay_unit_zero()) != 0) {
+        return viewport_ask(vd, step, l, root, NULL, NULL, error);
+      }
+    }
     if (l->grid.active && !l->embedded) {
       GLAY_Unit to = l->root_at.block_offset, end = l->root_end;
       bool settled;
@@ -783,18 +797,20 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     if (!l->embedded && !l->from && !(l->paged && glay_fragment_break_token(glay_layout_result_fragment(res)))) {
       /* Its outer block size may be rounded, by margins it is given here. */
       GLAY_Unit start, end, side[4];
+      const GLAY_Unit had = glay_unit_add(l->step, l->lowered, &l->clamped);
       if ((r = glay__rhythm_margins(props, root, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
-               glay_unit_add(l->root_at.block_offset, l->root_block_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
+               glay_unit_add(glay_unit_sub(l->root_at.block_offset, had, &l->clamped), l->root_block_end, &l->clamped), &start, &end,
+               &l->clamped, error)) != GLAY_OK) {
         return r;
       }
-      if (l->grid.active && glay_unit_cmp(start, glay_unit_zero()) != 0 &&
-          (r = viewport_refuse(l, root, "block-step-size on the root of a document with a line grid", "7.Z9", error)) != GLAY_OK) {
-        return r;
+      if (l->stepped) {
+        end = glay_unit_sub(glay_unit_add(start, end, &l->clamped), l->step, &l->clamped);
+        start = glay_unit_zero(); /* (it is there) */
       }
       l->root_at.block_offset = glay_unit_add(l->root_at.block_offset, start, &l->clamped);
       l->root_placed.block_offset = glay_unit_add(l->root_placed.block_offset, start, &l->clamped);
       l->root_block_end = glay_unit_add(l->root_block_end, end, &l->clamped);
-      glay__physical_edges(&l->flow, glay_unit_zero(), glay_unit_zero(), start, end, side);
+      glay__physical_edges(&l->flow, glay_unit_zero(), glay_unit_zero(), glay_unit_add(start, l->step, &l->clamped), end, side);
       for (int i = 0; i < 4; i++) {
         l->root_margin[i] = glay_unit_add(l->root_margin[i], side[i], &l->clamped);
       }
@@ -926,7 +942,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       /* An `auto` scrollbar shows: the root is laid out again in the narrower initial containing block. Or it is laid out around what was
          found to be wrapped around. */
       l->next = 0;
-      l->lowered = glay_unit_zero();
+      l->lowered = l->step = glay_unit_zero();
+      l->stepped = false;
       l->moves = 0;
       glay_fragment_builder_discard(l->builder);
       l->builder = NULL;

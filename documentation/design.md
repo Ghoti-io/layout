@@ -4950,8 +4950,16 @@ items of a flex or grid container.
   in and stretch to. A replaced element's object fills the content box as
   `object-fit` has it, and its aspect ratio sizes neither axis again.
 
-A table or a formula that puts the space inside, and a rendered legend, are
-refused by name.
+A rendered legend is stepped by its own margins, which the border of its fieldset
+is then as wide as.
+
+*In a fragmentainer* "step sizing is applied per fragment". One that goes on fills
+its fragmentainer and has nothing added; the last, or the only one, is stepped as
+in none. Where its start is behind it, or its block-start margin is truncated by
+the break it begins after, all of the space is after it. What the space would
+make taller than a whole fragmentainer that it starts stays as it is.
+
+A table or a formula that puts the space inside is refused by name.
 
 **Line grids** (`line_grid.c`; CSS Line Grid 1). No browser has any of it, so the
 text alone decides, and `test_line_grid.cpp` holds values worked by hand.
@@ -5040,12 +5048,29 @@ heights of the rows before it as its cells are first laid out, which is right wh
 nothing else makes a row taller or takes it away; else all is found again, with those
 rows as far apart as they were.
 
+*The rows and row groups of a table* have only their edges on the grid, `block-start`
+or `block-end`, and none that is the table's. The row before the edge is made taller,
+once the heights of all are found, and the table with it. Where an edge of each of two
+rows that follow one another is to be on the grid, the later one is. No other value has
+an edge to snap, and the grid has no lines across columns.
+
+*In a fragmentainer* the grid "is restarted": the box that makes it is laid out from
+where its content begins in each of its fragments, and so is the grid. One from outside
+the fragmented flow is where the space of each fragment says. A box that begins in an
+earlier fragmentainer is not moved by `box-snap`, and one that goes on only by an edge
+or a baseline that is there. A box that would be moved past the end of a fragmentainer
+that it starts stays at the start, as it would go on for ever. A line that is moved
+leaves a gap over it, at which its box may break (CSS Fragmentation 3, 4.1, class C).
+The cells of a table that breaks are laid out again where a row is elsewhere in the
+grid than in the table whole, and its rows are as tall as they need to be there. A
+row whose block-start edge has no place in what is left begins the next fragment. A
+header or footer that is repeated is as it was.
+
 *Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
 of its grid is not known when it is laid out, which is in an inter-character
-annotation, a fragmentainer, and a positioned box whose containing block
-is not in the grid, where no box between them makes a grid; `box-snap` on a part of a
-table; lines beside an initial letter, and lines that `text-fit` scales; a
-root with a `block-step-size`; and a box that no place in the grid settles.
+annotation, and in a positioned box whose containing block
+is not in the grid, where no box between them makes a grid; lines beside an initial
+letter, and lines that `text-fit` scales; and a box that no place in the grid settles.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or

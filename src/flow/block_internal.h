@@ -189,6 +189,7 @@ typedef struct BlockLineGrid {
   uint32_t moves;
   GLAY_Unit child_from;   /* from here, */
   GLAY_Unit child_end;    /* with so much at its end */
+  const GLAY_Box * kept;  /* the child that stays where it is, as it has no room lower */
 } BlockLineGrid;
 
 /** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
@@ -1040,6 +1041,10 @@ void glay__line_grid_size(BlockLocal * l, GLAY_Unit content, const GLAY_Unit use
 /** The child, laid out as `res`, has a place: `*place` false where `box-snap` moves it on from there, to be laid out again. */
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
 
+/** Whether the child, which has no room where `box-snap` moved it to, is laid out again where it was: that is where the fragmentainer
+    starts. */
+bool glay__line_grid_keep(BlockLocal * l);
+
 /** The box that l->child was is the fragment's last child: note it where it is an exclusion. */
 GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error);
 
@@ -1260,6 +1265,13 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
 /** The child in `l->child` is placed, and nothing broke in it: where the last of the lines that GLAY_LineClamp::breaks counts was in it,
     or before, the flow stops before the next (`*moved`). */
 GLAY_Result glay__block_break_counted(BlockLocal * l, bool * moved, GLAY_Error * error);
+
+/** Whether the box may be `size` tall: not where that is more than a fragmentainer has which it starts, as the next would have no more. */
+bool glay__block_break_takes(BlockLocal * l, GLAY_Unit size);
+
+/** Whether the block-start margin of l->child is not there: the child goes on after a break, or begins right after one that truncates it. */
+bool glay__block_break_truncates(const BlockLocal * l);
+
 /** How far down the content, which reaches `content` here, would reach with the piece after a break for want of room. */
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content);
 /** The content's block size in this fragment, that `content` is where nothing broke. */

@@ -94,7 +94,7 @@ GLAY_Result glay__rhythm_read(const GLAY_FlowProps * props, const GLAY_Box * box
   GLAY_Result r;
   memset(out, 0, sizeof *out);
   if (!style || (glay_box_anonymous(box) && part != GLAY_TABLE_BOX_WRAPPER) || glay__box_out_of_flow(box) != GLAY_IN_FLOW ||
-      glay__box_legend(box) || (parent && glay__box_flex_container(parent)) || (part && part != GLAY_TABLE_BOX_WRAPPER &&
+      (parent && glay__box_flex_container(parent)) || (part && part != GLAY_TABLE_BOX_WRAPPER &&
       part != GLAY_TABLE_BOX_CAPTION)) {
     return GLAY_OK; /* "Applies to: block-level boxes", here those of a block formatting context */
   }
@@ -158,6 +158,7 @@ bool glay__rhythm_probes(const BlockLocal * l) {
 }
 
 GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error) {
+  const GLAY_BreakToken * t;
   GLAY_Rhythm rhythm;
   GLAY_Result r;
   l->rhythm.again = false;
@@ -170,18 +171,15 @@ GLAY_Result glay__rhythm_ask(BlockLocal * l, GLAY_Error * error) {
     return GLAY_OK;
   }
   if (l->on_legend) {
-    return glay__rhythm_independent(l->data->props, glay__block_style_of(l->child))
-               ? glay__block_refusal_add(l->allocator, l, l->child, "block-step-size on a rendered legend", "7.Z9", error)
-               : GLAY_OK;
+    return GLAY_OK; /* (legend_place()) */
   }
   if ((r = glay__rhythm_read(l->data->props, l->child, &rhythm, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
-  if (rhythm.step && l->brk.on) {
-    /* A break among the boxes moves what a step counts from, and the margins that round one are cut at it. */
-    return glay__block_refusal_add(l->allocator, l, l->child, "block-step-size in a fragmentainer", "7.Z9", error);
-  }
-  l->rhythm.on = l->rhythm.probing = rhythm.step && rhythm.insert == GLAY_STEP_MARGIN;
+  /* "When a box fragments, step sizing is applied per fragment": to what goes on of it too, but not to what only overflows it. */
+  t = glay__block_break_resumes(l);
+  l->rhythm.on = rhythm.step && rhythm.insert == GLAY_STEP_MARGIN && !(t && glay_break_token_ended(t));
+  l->rhythm.probing = l->rhythm.on && !t;
   return GLAY_OK;
 }
 
@@ -193,14 +191,28 @@ void glay__rhythm_start(BlockLocal * l, GLAY_Margin * start) {
 }
 
 GLAY_Result glay__rhythm_place(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(res));
+  const bool cut = glay__block_break_truncates(l);
   GLAY_Unit start, end;
   GLAY_Result r;
   if (l->rhythm.child != l->child || !l->rhythm.on) {
     return GLAY_OK;
   }
+  if (t && !glay_break_token_ended(t)) {
+    /* What fills its fragmentainer has no other size there, and nothing before it; all that the box is alone does not say so. */
+    l->rhythm.again = !glay_break_token_before(t) && glay_unit_cmp(l->rhythm.start, glay_unit_zero()) != 0;
+    l->rhythm.start = l->rhythm.again ? glay_unit_zero() : l->rhythm.start;
+    return GLAY_OK;
+  }
   if ((r = glay__rhythm_margins(l->data->props, l->child, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
-           glay_unit_add(l->rhythm.own_start, l->child_margin_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
+           glay_unit_add(cut ? glay_unit_zero() : l->rhythm.own_start, l->child_margin_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
     return r;
+  }
+  if (cut) {
+    /* "additional spacing cannot be added to margins that are truncated or omitted due to unforced fragmentation breaks [...] all extra
+       space [...] must be inserted on the opposite side of the fragment". */
+    end = glay_unit_add(start, end, &l->clamped);
+    start = glay_unit_zero();
   }
   if (l->rhythm.probing) {
     /* What goes before it says where it starts, and so which floats it is beside: it is found from the box laid out with none
@@ -224,7 +236,7 @@ static GLAY_Result own_margins(const BlockLocal * l, const GLAY_Box * box, const
   GLAY_Result r = glay__read_margins(l->data->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box), flow, l->margin_basis, &is, &ie,
       &bs, &be, clamped, error);
   if (r == GLAY_OK) {
-    *out = glay_unit_add(bs.value, be.value, clamped);
+    *out = l->brk.from ? be.value : glay_unit_add(bs.value, be.value, clamped); /* (that before it is in its first fragment) */
   }
   return r;
 }
@@ -288,7 +300,8 @@ GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_C
   int64_t extra;
   GLAY_Result r;
   *moved = glay_unit_zero();
-  if (l->data->atomic || l->data->embedded || l->orthogonal) {
+  if (l->data->atomic || l->data->embedded || l->orthogonal ||
+      (l->brk.on && (l->brk.next || l->brk.lines.broke || (l->brk.from && glay_break_token_ended(l->brk.from))))) {
     return GLAY_OK;
   }
   if ((r = glay__rhythm_inside(l->data->props, box, &rhythm, &l->clamped, error)) != GLAY_OK || !rhythm.step ||
@@ -300,6 +313,12 @@ GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_C
     return GLAY_OK;
   }
   size = glay_unit_max_of(glay_unit_add(*block_size, glay_unit_from_raw(extra, &l->clamped), &l->clamped), glay_unit_zero());
+  if (!glay__block_break_takes(l, size)) {
+    return GLAY_OK;
+  }
+  if (l->brk.from) {
+    rhythm.align = GLAY_ALIGN_START; /* its start is behind it */
+  }
   if (rhythm.insert == GLAY_STEP_PADDING) {
     *moved = glay__rhythm_padding(&rhythm, extra, &l->padding.block_start, &l->padding.block_end, &l->clamped);
   }
