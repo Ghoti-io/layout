@@ -43,6 +43,11 @@ typedef struct GLAY_RegionRoom {
   bool endless;  ///< `height` is no limit.
   bool unforced; ///< The breaks its regions would be forced to have are none.
   bool last;     ///< What has no room in it has none anywhere.
+  uint64_t columns;  ///< It is that many columns, each `width` wide and `height` high; 0: it is none.
+  bool discards;     ///< `continue: discard`: what has no room in it is not shown at all.
+  uint32_t lines;    ///< It ends after so many lines; 0: `max-lines` says nothing.
+  GLAY_Unit before;  ///< So much of the first of them has something else in it,
+  GLAY_Unit after;   ///< and of the last.
 } GLAY_RegionRoom;
 
 /** One region. It stands at one address, since the mode of its box is in it. */
@@ -56,6 +61,10 @@ typedef struct GLAY_RegionRecord {
   bool first;         ///< Of its chain.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.
+  uint32_t reading;   ///< In which reading; its fragments in that one add up to these:
+  GLAY_Unit all;      ///< how high its content box is,
+  GLAY_Unit before, after; ///< and how much of either what stands before and after the flow takes.
+  uint64_t columns;   ///< Its used `column-count`; 0: it is no multi-column container.
   bool limited;       ///< Its height is limited, to
   GLAY_Unit limit;    ///< that much for the flow, beside its ::before and ::after.
   GLAY_Unit room;     ///< What there is for the flow.
@@ -64,7 +73,9 @@ typedef struct GLAY_RegionRecord {
   GLAY_Scrollport scrollport;
   /* What the layout of its flow found. */
   GLAY_RegionRoom asked; ///< With what `held` was laid out.
-  size_t held;        ///< Its fragment among those of the flow (GLAY_NamedFlow::feed); SIZE_MAX for none.
+  size_t held;        ///< Its fragment among those of the flow (GLAY_NamedFlow::feed), the first where it has columns; SIZE_MAX for none.
+  size_t held_end;    ///< And the one after its last.
+  bool over;          ///< Its columns do not hold what it has.
   GLAY_Unit measure;  ///< How high its box is.
   GLAY_Baselines baselines;
   GLAY_BaselineSource baseline_source;
@@ -76,6 +87,8 @@ typedef struct GLAY_RegionRecord {
 GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, GLAY_RegionRecord ** out, GLAY_Error * error);
 /** Its box is made, `node` the region's element. */
 GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * region, GLAY_Box * box, GLAY_Node node, GLAY_Error * error);
+/** Whether `box` is a region's box for its part of a flow. */
+bool glay__region_content(const GLAY_Box * box);
 void glay__region_records_free(const GLAY_Allocator * allocator, GLAY_NamedFlow * flow);
 
 /** Lay the box tree out, and the named flows in it. Each flow is laid out at most four times, however deep regions are in other flows. */

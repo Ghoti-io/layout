@@ -51,6 +51,7 @@ typedef struct GLAY_FragmentRegion {
   GLAY_Unit limit;          /* to this block size */
   GLAY_Size percent_block;  /* what a percentage height in it is of */
   GLAY_Scrollport scrollport; /* the nearest scroll container's, for what is in it */
+  uint64_t columns;           /* its used `column-count`; 0: it is no multi-column container */
 } GLAY_FragmentRegion;
 
 /* Give the fragment being built the record `region`, from the builder's allocator, which it owns from then on. */

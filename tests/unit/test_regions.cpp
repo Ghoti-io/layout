@@ -228,7 +228,6 @@ TEST(Regions, WhatIsRefused) {
   EXPECT_NE(boxes("<i id=a class=x>1<b id=c class=x></b></i><div id=r class=fx></div>").find("! flow-into inside inline content of the same named flow (7.Z2b)"),
       std::string::npos);
   EXPECT_NE(boxes("<div id=a class=x></div><fieldset id=r class=fx></fieldset>").find("! flow-from on a fieldset (7.Z2b)"), std::string::npos);
-  EXPECT_EQ(boxes("<div id=a class=x></div><div id=r class=fx style='columns:2;column-fill:auto'>1</div>"), "r('1') ! a multi-column region (7.Z2b)");
   EXPECT_NE(boxes("<div id=a class=x></div><div id=r></div>", "#r::before{content:normal;flow-from:x}").find("! flow-from on a pseudo-element (7.Z2b)"),
       std::string::npos);
 }

@@ -30,6 +30,7 @@
 #define GHOTI_IO_GLAY_PLACED_H
 
 #include <ghoti.io/layout/error.h>
+#include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/space.h>
 
@@ -49,6 +50,15 @@ GLAY_Result glay__placed_join(const GLAY_Allocator * allocator, GLAY_PlacedBoxes
 
 /** How many fragmentainers before the one that answered `placed` the first of its containing blocks begins. */
 size_t glay__placed_back(const GLAY_PlacedBoxes * placed);
+
+/** Whether some of the boxes have their places by the rows of a grid, or by anchors, as the layout that found them had those. */
+bool glay__placed_beside(const GLAY_PlacedBoxes * placed);
+
+/** Whether two tokens of one box keep the same positioned boxes for later, `*begun` of them (glay__positioned_begun()) having begun. */
+bool glay__positioned_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b, size_t * begun);
+
+/** Where positioned box `index` of those that have begun goes on, as `token` of its containing block keeps it. */
+const GLAY_BreakToken * glay__positioned_begun(const GLAY_BreakToken * token, size_t index);
 
 #ifdef __cplusplus
 }

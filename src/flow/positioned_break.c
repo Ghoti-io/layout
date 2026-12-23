@@ -176,6 +176,52 @@ static bool waiting_left(const BlockLocal * l) {
   return w && l->brk.later_from < w->count;
 }
 
+/* The next box of `*at` and those before it, which `*i` of are read; NULL: there is none. */
+static const GLAY_Box * asking_next(const Asking ** at, size_t * i) {
+  while (*at && *i == (*at)->count) {
+    *at = (*at)->before;
+    *i = 0;
+  }
+  return *at ? (*at)->items[(*at)->count - 1 - (*i)++].entry.box : NULL;
+}
+
+bool glay__positioned_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b, size_t * begun) {
+  static const Held none;
+  const Held * x = (const Held *)glay_break_token_held(a), * y = (const Held *)glay_break_token_held(b);
+  const Asking * m, * n;
+  size_t i = 0, k = 0, left;
+  x = x ? x : &none;
+  y = y ? y : &none;
+  left = x->waiting ? x->waiting->count - x->from : 0;
+  if (x->count != y->count || left != (y->waiting ? y->waiting->count - y->from : 0) || !glay__anchors_equal(x->anchors, y->anchors) ||
+      !glay__grid_rows_equal(x->rows, y->rows)) {
+    return false;
+  }
+  for (size_t w = 0; w < left; w++) {
+    if (x->waiting->items[x->from + w].entry.box != y->waiting->items[y->from + w].entry.box) {
+      return false;
+    }
+  }
+  for (size_t w = 0; w < x->count; w++) {
+    if (x->begun[w].entry.box != y->begun[w].entry.box || !x->begun[w].token != !y->begun[w].token) {
+      return false;
+    }
+  }
+  m = x->asking;
+  n = y->asking;
+  for (const GLAY_Box * box = asking_next(&m, &i); box == asking_next(&n, &k); box = asking_next(&m, &i)) {
+    if (!box) {
+      *begun = x->count;
+      return true;
+    }
+  }
+  return false;
+}
+
+const GLAY_BreakToken * glay__positioned_begun(const GLAY_BreakToken * token, size_t index) {
+  return ((const Held *)glay_break_token_held(token))->begun[index].token;
+}
+
 /* ---- what one layout of the flow tells the next (placed.h) ---- */
 
 static int by_place(const void * a, const void * b) {
@@ -244,6 +290,15 @@ size_t glay__placed_back(const GLAY_PlacedBoxes * p) {
     back = p->items[i].before > back ? p->items[i].before : back;
   }
   return back;
+}
+
+bool glay__placed_beside(const GLAY_PlacedBoxes * p) {
+  for (size_t i = 0; p && i < p->count; i++) {
+    if (p->items[i].rows || p->items[i].anchors) {
+      return true;
+    }
+  }
+  return false;
 }
 
 static GLAY_Result lists_oom(GLAY_Error * error) {

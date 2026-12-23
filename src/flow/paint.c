@@ -89,6 +89,7 @@ typedef struct BoxInfo {
   bool clips;       /* absolutely positioned, with a `clip` other than auto */
   size_t clip_above; /* the nearest box above it that `clips`; NONE */
   size_t clip_node; /* its first GLAY_PAINT_NODE_CLIP_RECT, 0: none */
+  size_t shown;     /* a region's box: 1 + the Scope of what it shows of its flow, in however many fragments; 0: none yet */
   size_t fixed_node, fixed_base, fixed_link; /* fixed_chain() */
 } BoxInfo;
 
@@ -775,6 +776,10 @@ static bool read_document(Make * m) {
 /* The scope of the flow of `root` in the region's box `around`. */
 static bool scope_enter(Make * m, const GLAY_Box * root, size_t around, size_t * out) {
   size_t pattern = ptrs_get(&m->patterns, root);
+  if (m->boxes[around].shown) {
+    *out = m->boxes[around].shown - 1;
+    return true;
+  }
   if (pattern == NONE &&
       (!scope_put(m, root, NONE, NONE, &pattern) || !ptrs_put(m, &m->patterns, root, pattern) || !read_boxes(m, pattern, root, NULL))) {
     return false;
@@ -782,6 +787,7 @@ static bool scope_enter(Make * m, const GLAY_Box * root, size_t around, size_t *
   if (!scope_put(m, root, pattern, around, out)) {
     return false;
   }
+  m->boxes[around].shown = *out + 1;
   if (m->boxes[around].box == glay_box_parent(root)) {
     m->scopes[pattern].first = *out;
   }

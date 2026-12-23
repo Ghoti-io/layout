@@ -44,6 +44,7 @@
 #include "inline_internal.h"
 #include "multicol_balance.h"
 #include "multicol_internal.h"
+#include "region.h"
 
 /* ---- the boxes ---- */
 
@@ -326,6 +327,13 @@ static bool ends_with_line(const BlockLocal * l, const GLAY_Fragment * f) {
       const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(glay__block_style_of(glay_fragment_box(f)), l->data->props->block_ellipsis));
       return glay__is_keyword(v, "ellipsis") || (v && v->kind == GMARK_CSS_VAL_STRING && v->text.length);
     }
+    if (glay__region_content(box)) { /* its one child is of the flow it shows */
+      if (!glay_fragment_child_count(last)) {
+        return false;
+      }
+      f = glay_fragment_child(last, 0);
+      continue;
+    }
     const GLAY_Mode * mode = glay_box_mode(box);
     const GLAY_BlockModeData * data = mode && mode->step == glay__block_step ? (const GLAY_BlockModeData *)mode->ctx : NULL;
     if (!data || data->independent || data->flex || data->math || glay__box_floats(box) || glay__box_replaced(box)) {
@@ -590,6 +598,7 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
     }
   }
   l->child = NULL;
+  l->columns_used = glay__multicol_on(l->data->props, style) ? m->count : 0;
   l->pos = high;
   l->placed = true;
   l->leading = false;

@@ -36,6 +36,7 @@
 #include "block_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
+#include "region.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -57,6 +58,10 @@ static void tell_child(BlockLocal * l, GLAY_ConstraintSpace * cs) {
     cs->cell_length = l->cell_length;
   }
   memset(&cs->line_clamp, 0, sizeof cs->line_clamp);
+  if (l->clamp.active && l->clamp.breaks && glay__region_content(l->child)) {
+    cs->line_clamp = l->clamp; /* (what a region shows of its flow is in the region's own formatting context) */
+    return;
+  }
   if (!l->clamp.active || l->clamp_found || l->child_orthogonal || glay__box_replaced(l->child) || !m ||
       m->step != glay__block_step || ((const GLAY_BlockModeData *)m->ctx)->independent) {
     return;

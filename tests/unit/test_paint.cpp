@@ -757,6 +757,23 @@ TEST(Paint, WhatARegionShowsIsPaintedInItsStackingContext) {
   EXPECT_EQ(d.words(), "(p bg-p p) [r bg-r bg-a text-a [f bg-f text-f f] r]");
 }
 
+// A region that columns divide, or that has columns, is painted as a stacking context of the same style that has the same content: what of a
+// box of the flow is in several of its fragments is one group.
+TEST(Paint, ARegionInSeveralColumnsIsPaintedAsADiv) {
+  const std::string in[] = {"<div id=a>X X X X</div>", "<div id=a><div id=o style='opacity:.5'>X X X</div>Y</div>",
+      "<div id=a><b id=n style='position:relative;z-index:-1'>X X</b> X X</div>", "<div id=a>X<div id=o style='position:relative;z-index:1'><p id=n>X <b style='position:relative;z-index:-1'>X</b></p><p id=u>X</p></div></div>",
+      "<div id=a>X<div id=o style='opacity:.5'><p id=n>X X</p><p id=u>X</p></div></div>"};
+  const std::string around[][2] = {{"<div style='columns:4;column-fill:auto;height:20px;width:200px'>", "width:10px"}, {"<div>", "columns:4;column-fill:auto;height:20px;width:200px;column-rule:2px solid"}};
+  for (const std::string & k : in) {
+    for (const auto & w : around) {
+      const std::string sheet = "p{margin:0} .x{flow-into:x} .r{flow-from:x}";
+      const std::string want = paint(w[0] + "<div id=r style='isolation:isolate;" + w[1] + "'>" + k + "</div></div>", sheet, {"a", "n", "o", "r", "u"});
+      EXPECT_NE(want.find("bg-a"), std::string::npos) << want;
+      EXPECT_EQ(paint("<div class=x>" + k + "</div>" + w[0] + "<div id=r class=r style='" + w[1] + "'></div></div>", sheet, {"a", "n", "o", "r", "u"}), want) << k << w[0] << w[1];
+    }
+  }
+}
+
 // Every allocation of a paint list failed in turn: it says so and leaves nothing behind.
 TEST(Paint, EveryAllocationFailureIsReported) {
   Page p("<div id=a><div id=b>XX <span style='position:relative'>XX</span></div></div>"

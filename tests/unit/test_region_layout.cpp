@@ -27,6 +27,7 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 
 #include "fragments.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -362,6 +363,12 @@ TEST(RegionLayout, WhatEachRegionSays) {
   EXPECT_EQ(states("<div class=x>aa</div>" + region("r", low) + region("s", low)), "x0-fit x1-empty");
   EXPECT_EQ(states(region("r", low)), "x0-empty");
   EXPECT_EQ(states("<div class=x>aa</div>" + region("q", low, "q") + region("r", low)), "x0-fit y0-empty");
+  const std::string two = "columns:2 40px;column-gap:0;width:80px;height:40px", cut = "width:40px;continue:discard;max-lines:2";
+  EXPECT_EQ(states("<div class=x>" + words(4) + "</div>" + region("r", two)), "x0-fit");
+  EXPECT_EQ(states("<div class=x>" + words(5) + "</div>" + region("r", two)), "x0-overset");
+  EXPECT_EQ(states("<div class=x>" + words(2) + "</div>" + region("r", cut)), "x0-fit");
+  EXPECT_EQ(states("<div class=x>" + words(3) + "</div>" + region("r", cut) + region("s", "")), "x0-overset x1-empty");
+  EXPECT_EQ(states("<div class=x>" + words(3) + "</div>" + region("r", cut + ";height:100px") + region("s", "")), "x0-overset x1-empty");
 }
 
 // A restyle of a region, of what is in the flow and of what is round either is laid out as the document that has it from the start.
@@ -393,6 +400,313 @@ TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
   restyles("<div id=a class=x style='position:relative'>" + words(6) + "<div id=b style='position:absolute;left:0;top:0;width:10px;height:10px'></div></div>",
       {{"#b", "position:absolute;left:0;top:5px;width:10px;height:10px"}, {"#a", "position:relative;height:150px"},
           {"#b", "position:absolute;left:0;bottom:0;width:10px;height:10px"}, {"#s", "width:40px"}, {"#b", "display:none"}});
+}
+
+// Where every line of `body` is, `x,y`, in the order of the boxes, and the rectangles of `ids` as in places().
+std::string lines(const std::string & body, const std::vector<std::string> & ids, const std::string & sheet = "") {
+  struct At {
+    const GLAY_Fragment * f;
+    int32_t x, y;
+  };
+  const Page p(body, kBase + sheet);
+  const RecycledContext cx(p, false);
+  const Laid l(cx, viewport(800, 600));
+  if (!l.r) {
+    return "none: " + l.field;
+  }
+  std::string out;
+  std::vector<At> todo{{glay_layout_result_fragment(l.r), 0, 0}};
+  while (!todo.empty()) {
+    const At at = todo.back();
+    todo.pop_back();
+    if (!glay_fragment_box(at.f)) {
+      out += (out.empty() ? "" : " ") + px(at.x) + "," + px(at.y);
+      continue;
+    }
+    for (size_t i = glay_fragment_child_count(at.f); i-- > 0;) {
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(at.f, i);
+      todo.push_back({glay_fragment_child(at.f, i), at.x + glay_unit_to_raw(o.inline_offset), at.y + glay_unit_to_raw(o.block_offset)});
+    }
+  }
+  for (const std::string & id : ids) {
+    out += "; " + id + ": " + of(p, l.r, id);
+  }
+  for (const std::string & f : cx.refused.features) {
+    out += " ! " + f;
+  }
+  return out;
+}
+
+std::string columns(int height, const std::string & content) {
+  return "<div style='columns:12;column-gap:0;column-fill:auto;width:720px;height:" + std::to_string(height) + "px'>" + content + "</div>";
+}
+
+// A region in columns "should break as if it were a simple div containing the fragment contents": the same content in a div, in columns of
+// every height, after nothing or after a block that puts it anywhere in a column.
+TEST(RegionLayout, ADividedRegionBreaksAsADiv) {
+  struct One {
+    const char * name;
+    std::string style, first, second; // of the region, and what of the flow is in it and in the one after it
+    std::string flow = {};            // where it is not those two together
+  };
+  const std::string p2 = "<p>aa aa</p>", tall = "<div style='height:50px'></div>";
+  const std::string at = "<i id=z style='position:absolute;left:0;width:5px;";
+  const One all[] = {
+      {"text", "height:60px", "aa aa aa", ""},
+      {"text for two", "height:60px", "aa aa aa ", "aa aa"},
+      {"text with some room left", "height:70px", "aa aa aa ", "aa aa"},
+      {"an automatic height", "", "aa aa aa aa", ""},
+      {"a forced break ends it", "", "<p>aa aa aa</p>", "<p style='break-before:region'>aa</p>"},
+      {"blocks with margins", "height:110px", "<p style='margin:0 0 10px'>aa aa</p><p style='margin:10px 0'>aa aa</p>", "<p>aa aa</p>"},
+      {"a box divided between them", "height:80px", p2 + "<p>aa aa ", "aa</p>"},
+      {"a height", "height:90px", tall + p2, p2},
+      {"edges", "height:60px;padding:5px 0;border-top:3px solid", "aa aa aa ", "aa"},
+      {"a box that is not divided", "height:70px", "<p>aa<br><i style='display:inline-block;height:35px;width:10px'></i></p>", "<p>aa</p>"},
+      {"break-inside", "height:60px;break-inside:avoid", "aa aa aa ", "aa"},
+      {"orphans", "height:80px", "<p style='orphans:2;widows:2'>aa aa aa aa ", "aa aa</p>"},
+      {"a table", "", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa<tr><td>aa</table>", ""},
+      {"a flex container", "", "<div style='display:flex'><p>aa aa aa</p></div>aa", ""},
+      {"a float", "", "<p style='float:left'>aa aa aa</p>", ""},
+      {"end edges after blocks", "height:80px;padding-bottom:15px", p2 + "<p>aa</p><p>aa</p>", "<p>aa</p>"},
+      {"end edges after a paragraph", "height:80px;border-bottom:15px solid", "<p>aa</p><p style='orphans:2;widows:2'>aa aa aa</p>", "<p>aa</p>"},
+      {"no break is to be after it", "height:60px;break-after:avoid", "<p>aa</p>" + p2, p2},
+      {"nor in its last box", "height:120px;break-after:avoid", p2 + "<p style='break-inside:avoid'>aa aa aa aa</p>", p2},
+      {"nor between its last two", "height:80px;break-after:avoid", p2 + "<p>aa</p><p style='break-before:avoid'>aa</p>", p2},
+      {"all of it avoids a break", "height:80px;break-after:avoid", "<p style='break-inside:avoid'>aa aa aa aa</p>", p2},
+      {"and it has no other place", "height:40px;break-after:avoid", "<p>aa</p><p style='break-before:avoid'>aa</p>", p2},
+      {"it has only a box that is not divided", "height:50px", "<div style='overflow:hidden;height:45px'>aa</div>", ""},
+      {"the next begins with a margin", "height:40px", p2, p2, p2 + "<p style='margin-top:10px'>aa aa</p>"},
+      {"items that each go on", "height:60px", "<div style='display:flex'><p>aa aa aa</p><p>aa aa aa</p></div>", "<div style='display:flex'><p>aa aa</p><p>aa aa</p></div>",
+          "<div style='display:flex'><p>aa aa aa aa aa</p><p>aa aa aa aa aa</p></div>"},
+      {"items that each go on, and no break is to be after it", "height:60px;break-after:avoid", "<div style='display:flex'><p>aa aa aa</p><p>aa aa aa</p></div>",
+          "<div style='display:flex'><p>aa aa</p><p>aa aa</p></div>", "<div style='display:flex'><p>aa aa aa aa aa</p><p>aa aa aa aa aa</p></div>"},
+      {"after a block, items that each go on", "height:80px;break-after:avoid", "<p>aa</p><div style='display:flex'><p>aa aa aa</p><p>aa aa aa</p></div>",
+          "<div style='display:flex'><p>aa aa</p><p>aa aa</p></div>", "<p>aa</p><div style='display:flex'><p>aa aa aa aa aa</p><p>aa aa aa aa aa</p></div>"},
+      {"a forced break in an item", "height:90px", "<div style='display:flex'><div>" + p2 + "</div></div>", "<div style='display:flex'><div>" + p2 + "</div></div>",
+          "<div style='display:flex'><div>" + p2 + "<p style='break-before:region'>aa aa</p></div></div>"},
+      {"rows of a grid", "height:80px", "<div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"rows of a grid after a block", "height:100px", "<p>aa</p><div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p></div>", "<p>aa</p><div style='display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"rows of a grid with gaps", "height:80px", "<div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"rows of a grid with gaps after a block", "height:100px", "<p>aa</p><div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p></div>", "<p>aa</p><div style='display:grid;grid-auto-rows:15px;row-gap:5px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"items of a column", "height:80px", "<div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p></div>", "<div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"items of a column after a block", "height:100px", "<p>aa</p><div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>", "<div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p></div>", "<p>aa</p><div style='display:flex;flex-direction:column'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p></div>"},
+      {"lines of a row", "height:80px", "<div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>", "<div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>", "<div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>"},
+      {"lines of a row after a block", "height:100px", "<p>aa</p><div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>", "<div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>", "<p>aa</p><div style='display:flex;flex-wrap:wrap'><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p><p style='width:40px'>aa</p></div>"},
+      {"rows of a table", "height:80px", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa</table>"},
+      {"groups of rows", "height:80px", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa<tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa</table>", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tbody><tr><td>aa</table>"},
+      {"an empty row of a grid", "height:60px", "<div style='display:grid;grid-template-rows:20px 40px'><p>aa</p></div>",
+          "<div style='display:grid;grid-template-rows:60px 20px'><p style='grid-row:2'>aa</p></div>", "<div style='display:grid;grid-template-rows:20px 100px 20px'><p>aa</p><p style='grid-row:3'>aa</p></div>"},
+      {"rows after a header", "height:80px", "<table style='border-spacing:0'><thead><tr><td>hh</thead><tr><td>aa<tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><thead><tr><td>hh</thead><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa</table>"},
+      {"it overflows its region, the last", "height:30px", "aa aa aa aa", ""},
+      {"a positioned box", "height:60px", "<div style='position:relative'>aa aa aa" + at + "top:25px;height:10px'></i></div>", ""},
+      {"one that is divided", "height:60px", "<div style='position:relative'>aa aa aa" + at + "top:5px;height:50px'></i></div>", p2},
+      {"one placed by an end that is later", "height:60px", "<div style='position:relative'>aa aa aa" + at + "bottom:35px;height:10px'></i></div>", p2},
+      {"one by the end of an inline box", "height:60px", "<p><b style='position:relative'>aa aa aa" + at + "bottom:25px;height:10px'></i></b></p>", p2},
+      {"one placed by an anchor", "height:60px", "<div style='position:relative'>aa <b style='anchor-name:--b'>aa</b> aa" + at + "top:anchor(--b top);height:10px'></i></div>", p2},
+      {"one in a row of a grid", "height:60px", "<div style='display:grid;position:relative;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p>" + at + "top:0;grid-row:2;height:10px'></i></div>", p2},
+      {"one that goes on after what contains it", "", "<div style='position:relative'>aa" + at + "top:5px;height:50px'></i></div>aa aa aa", ""},
+  };
+  for (const One & k : all) {
+    const bool two = !k.second.empty();
+    const bool parted = k.second.find("</p>") != std::string::npos && k.second.find("<p") == std::string::npos;
+    const size_t p = k.first.rfind("<p");
+    const std::string open = parted ? k.first.substr(p, k.first.find('>', p) + 1 - p) : "";
+    for (int height = 20; height <= 130; height += 10) {
+      for (int before = 0; before < height; before += 10) {
+        const std::string lead = before ? "<div style='height:" + std::to_string(before) + "px'></div>" : "";
+        const std::string style = "width:40px;" + k.style;
+        const std::string got = lines("<div class=x>" + (k.flow.empty() ? k.first + k.second : k.flow) + "</div>" + columns(height, lead + region("r", style) + (two ? region("s", "width:40px") : "")),
+            {"r", "z"}, "p{margin:0} td{padding:0}");
+        const std::string want = lines(columns(height, lead + "<div id=r style='display:flow-root;" + style + "'>" + k.first + (parted ? "</p>" : "") + "</div>" +
+                                                           (two ? "<div style='width:40px;display:flow-root'>" + open + k.second + "</div>" : "")),
+            {"r", "z"}, "p{margin:0} td{padding:0}");
+        EXPECT_EQ(got, want) << k.name << ", columns of " << height << " after " << before;
+      }
+    }
+  }
+}
+
+// The lines of a formula are in the one region or in the other, or it is refused.
+TEST(RegionLayout, AFormulaOverDividedRegions) {
+  const auto count = [](const std::string & got) { return std::count(got.begin(), got.begin() + (long)got.find(';'), ','); };
+  std::string body = "<div class=x><math display=block><mn>1</mn>";
+  for (int i = 0; i < 9; i++) {
+    body += "<mo linebreak=newline>+</mo>";
+  }
+  body += "</math></div>";
+  const long all = count(lines(body + region("r", "width:40px;height:400px"), {"r"}));
+  int parted = 0;
+  EXPECT_EQ(all, 5);
+  for (int height = 20; height <= 130; height += 10) {
+    const std::string got = lines(body + columns(height, region("r", "width:40px;height:90px") + region("s", "width:40px")), {"r"});
+    if (got.find("a divided region that does not end where it did undivided") == std::string::npos) {
+      EXPECT_EQ(count(got), all) << "columns of " << height << ": " << got;
+      parted++;
+    }
+  }
+  EXPECT_GT(parted, 3);
+}
+
+// A region that has no room for what comes next shows nothing, however it is divided itself.
+TEST(RegionLayout, ADividedRegionWithNothingInIt) {
+  const std::string flow = "<div class=x>aa<div style='overflow:hidden;height:35px'>aa</div></div>";
+  for (int height = 20; height <= 60; height += 10) {
+    const std::string cols = region("r", "width:40px;height:20px") + region("s", "width:40px;height:30px") + region("t", "width:40px");
+    const std::string plain = "<div id=r style='width:40px;height:20px'>aa</div><div id=s style='width:40px;height:30px'></div><div style='width:40px'><div style='overflow:hidden;height:35px'>aa</div></div>";
+    EXPECT_EQ(lines(flow + columns(height, cols), {"r", "s"}), lines(columns(height, plain), {"r", "s"})) << "columns of " << height;
+  }
+  // The box around both goes through it.
+  EXPECT_EQ(lines("<div class=x><div id=z>aa<div style='overflow:hidden;height:35px'>aa</div></div></div>" +
+                      columns(20, region("r", "width:40px;height:20px") + region("s", "width:40px;height:30px") + region("t", "width:40px")), {"s", "z"}),
+      "0,0 180,0; s: 60,0 40x20 120,0 40x10; z: 0,0 40x20 60,0 40x20 120,0 40x10 180,0 40x35");
+}
+
+// What of a positioned box is in a region is what was undivided, or it is refused: nothing of it is lost between two regions, or in both.
+TEST(RegionLayout, PositionedBoxesOverDividedRegions) {
+  const std::string pos = "<div id=z style='position:absolute;left:0;width:5px;";
+  int parted = 0;
+  for (const std::string & own : {std::string("top:5px;height:100px"), std::string("top:65px;height:10px"), std::string("top:85px;height:10px"), std::string("top:80px;height:10px"), std::string("top:90px;height:10px"),
+           std::string("top:100px;height:10px"), std::string("top:110px;height:10px"), std::string("bottom:5px;height:10px"),
+           std::string("bottom:45px;height:10px"), std::string("bottom:85px;height:30px")}) {
+    for (int height = 20; height <= 100; height += 10) {
+      const std::string got = lines("<div class=x><div style='position:relative'>" + words(6) + pos + own + "'></div></div></div>" +
+              columns(height, region("r", "width:40px;height:80px") + region("s", "width:40px")), {"z"});
+      if (got.find("a divided region that does not end where it did undivided") != std::string::npos) {
+        continue;
+      }
+      parted++;
+      // Its fragments add up to its height, and it has one at least.
+      const std::string of_z = got.substr(got.find("z:"));
+      int sum = 0;
+      for (size_t i = of_z.find('x'); i != std::string::npos; i = of_z.find('x', i + 1)) {
+        sum += std::atoi(of_z.c_str() + i + 1);
+      }
+      EXPECT_EQ(sum, std::atoi(own.c_str() + own.find("height:") + 7)) << own << ", columns of " << height << ": " << got;
+    }
+  }
+  EXPECT_GT(parted, 20);
+  // So has what is in a row of a grid that goes on, whose rows are known when all are; and no row is lost.
+  int refused = 0;
+  for (int row = 1; row <= 6; row++) {
+    for (int height = 20; height <= 100; height += 10) {
+      const std::string got = lines("<div class=x><div style='position:relative;display:grid;grid-auto-rows:20px'><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p>" + pos +
+              "top:0;grid-row:" + std::to_string(row) + ";height:10px'></div></div></div>" + columns(height, region("r", "width:40px;height:80px") + region("s", "width:40px")), {"z"}, "p{margin:0}");
+      if (got.find("a divided region that does not end where it did undivided") != std::string::npos) {
+        refused++;
+        EXPECT_TRUE(height < 80 || height == 100) << "row " << row << ", columns of " << height << ": " << got; // (a region is divided)
+        continue;
+      }
+      EXPECT_EQ(std::count(got.begin(), got.begin() + (long)got.find(';'), ','), 6) << "row " << row << ", columns of " << height << ": " << got;
+      // It is where the row begins that it is in.
+      const std::string at = got.substr(got.find("z:") + 3);
+      std::string from = got;
+      for (int i = 1; i < row; i++) {
+        from = from.substr(from.find(' ') + 1);
+      }
+      EXPECT_EQ(at, from.substr(0, from.find_first_of(" ;")) + " 5x10") << "row " << row << ", columns of " << height << ": " << got;
+    }
+  }
+  EXPECT_GT(refused, 0);
+  // An anchor in the region has another place in what it is divided into than the next region was told.
+  EXPECT_NE(lines("<div class=x><div style='position:relative'><b style='anchor-name:--b'>aa</b> " + words(5) + pos + "top:anchor(--b bottom);height:10px'></div></div></div>" +
+                      columns(30, region("r", "width:40px;height:80px") + region("s", "width:40px")), {"z"}).find("a divided region that does not end where it did undivided"),
+      std::string::npos);
+}
+
+// A region that is a multi-column container shows what a container of the same style shows that has the same content, and passes on what its columns
+// have no room for.
+TEST(RegionLayout, MultiColumnRegions) {
+  struct One {
+    std::string style, first, second; // of the region, and what of the flow is in it and in the one after it
+  };
+  const std::string p2 = "<p>aa aa</p>";
+  const One all[] = {
+      // The last of its chain has everything: in the columns there are, balanced or not, or in more.
+      {"height:60px", "aa aa aa", ""},
+      {"height:60px;column-fill:auto", "aa aa aa aa", ""},
+      {"height:40px", words(7), ""},
+      {"height:40px;column-fill:auto", words(9), ""},
+      {"", words(5), ""},
+      {"column-fill:auto", words(5), ""},
+      {"max-height:40px", words(3), ""},
+      {"min-height:90px", words(3), ""},
+      {"", p2 + "<p style='break-before:column'>aa aa aa</p>", ""},
+      // Its columns are full, and the rest is in the next one.
+      {"height:40px", words(4) + " ", words(3)},
+      {"height:40px;column-fill:auto", words(4) + " ", words(3)},
+      {"height:50px;padding:5px;border:1px solid", words(4) + " ", words(3)},
+      {"max-height:40px", words(4) + " ", words(3)},
+      {"height:40px", p2 + p2, p2},
+      {"height:60px", p2 + "<p style='break-inside:avoid'>aa aa</p>", "<p style='break-inside:avoid'>aa aa</p>"},
+      {"height:40px", "<p>aa</p><p style='break-before:column'>aa aa</p>", "<p style='break-before:column'>aa</p>"},
+      // A break for regions ends it before that, and its columns are balanced.
+      {"height:80px", "<p>aa aa aa aa</p>", "<p style='break-before:region'>aa</p>"},
+      {"", "<p>aa aa aa</p>", "<p style='break-before:region'>aa</p>"},
+  };
+  for (const One & k : all) {
+    const std::string style = "columns:2 40px;column-gap:10px;width:90px;" + k.style;
+    for (const char * sheet : {"p{margin:0}", "p{margin:0} #r::before{content:'';display:block;height:20px}", "p{margin:0} #r::after{content:'';display:block;height:5px}"}) {
+      const bool beside = std::string(sheet).find("#r") != std::string::npos;
+      if (beside && !k.second.empty()) {
+        continue; /* it holds less, below */
+      }
+      EXPECT_EQ(lines("<div class=x>" + k.first + k.second + "</div>" + region("r", style) + (k.second.empty() ? "" : region("s", "width:40px")), {"r"}, sheet),
+          lines("<div id=r style='" + style + "'>" + k.first + "</div>" + (k.second.empty() ? "" : "<div style='width:40px'>" + k.second + "</div>"), {"r"}, sheet))
+          << k.style << " " << k.first << " | " << k.second << " " << sheet;
+    }
+  }
+}
+
+// By hand: what stands beside the flow takes room of the first column and the last, and a region of columns may be anywhere in a chain.
+TEST(RegionLayout, MultiColumnRegionsInAChain) {
+  const std::string cols = "columns:2 40px;column-gap:10px;width:90px;height:40px";
+  EXPECT_EQ(lines("<div class=x>" + words(6) + "</div>" + region("r", cols) + region("s", "width:40px"), {"r"}, "#r::before{content:'';display:block;height:20px}"),
+      "0,20 50,0 50,20 0,40 0,60 0,80; r: 0,0 90x40");
+  EXPECT_EQ(lines("<div class=x>" + words(6) + "</div>" + region("r", cols) + region("s", "width:40px"), {"r"}, "#r::after{content:'';display:block;height:20px}"),
+      "0,0 0,20 50,0 0,40 0,60 0,80; r: 0,0 90x40");
+  EXPECT_EQ(lines("<div class=x>" + words(7) + "</div>" + region("q", "width:40px;height:20px") + region("r", cols) + region("s", "width:40px"), {"r"}),
+      "0,0 0,20 0,40 50,20 50,40 0,60 0,80; r: 0,20 90x40");
+  // "is equivalent in rendering to" regions beside each other.
+  EXPECT_EQ(lines("<div class=x>" + words(7) + "</div>" + region("r", cols) + region("s", "width:40px"), {}),
+      lines("<div class=x>" + words(7) + "</div><div style='display:flex;column-gap:10px'>" + region("r", "width:40px;height:40px") + region("t", "width:40px;height:40px") + "</div>" +
+              region("s", "width:40px"), {}));
+}
+
+// `continue: discard` on a region: what has no room in it is nowhere, whatever regions come after it.
+TEST(RegionLayout, RegionsThatDiscard) {
+  const std::string flow = "<div class=x>" + words(6) + "</div>";
+  for (const std::string & style : {std::string("height:40px"), std::string("max-height:40px"), std::string("max-lines:2"),
+           std::string("max-lines:2;max-height:100px"), std::string("height:100px"), std::string("columns:2 40px;column-gap:0;width:80px;height:40px")}) {
+    const std::string own = "width:50px;continue:discard;" + style;
+    EXPECT_EQ(lines(flow + region("r", own) + region("s", "width:40px"), {"r"}), lines("<div id=r style='" + own + "'>" + words(6) + "</div><div></div>", {"r"})) << style;
+  }
+  EXPECT_EQ(lines(flow + region("r", "width:50px;height:40px;continue:discard") + region("s", "width:40px"), {"r", "s"}), "0,0 0,20; r: 0,0 50x40; s: 0,40 40x0");
+}
+
+// The same where the regions are in columns, and have some.
+TEST(RegionLayout, RestyledDividedRegionsAreLaidOutAsFreshOnes) {
+  const std::string body = "<div id=a class=x>" + words(6) + "</div><div id=b class=x>" + words(5) + "</div><div id=c style='columns:6;column-gap:0;column-fill:auto;width:600px;height:50px'>" +
+      region("r", "width:40px;height:70px") + region("s", "columns:2;column-gap:0;width:80px;height:40px") + region("t", "width:40px") + "</div>";
+  const Page p(body, kBase);
+  const RecycledContext cx(p, false);
+  Page & live = const_cast<Page &>(p);
+  const Laid before(cx, viewport(800, 600));
+  const std::string styles[][2] = {{"#a", "height:10px"}, {"#c", "columns:6;column-gap:0;column-fill:auto;width:600px;height:70px"}, {"#r", "height:30px"}, {"#s", "width:80px;height:90px"},
+      {"#b", "break-before:region"}, {"#t", "columns:2;width:80px;height:40px"}, {"#c", ""}, {"#a", ""}, {"#r", "columns:3;width:120px;height:20px"}, {"#c", "columns:2;height:40px"},
+      {"#r", "width:40px;height:40px;continue:discard"}, {"#r", "display:none"}};
+  for (const auto & s : styles) {
+    const GLAY_Change change = {p.el(s[0].c_str()), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(live.el(s[0].c_str()), nullptr, nullptr, "style", s[1].c_str(), s[1].size()), GMARK_TREE_OK);
+    live.sync();
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    const Laid now(cx, viewport(800, 600));
+    const RecycledContext other(p, false);
+    const Laid anew(other, viewport(800, 600));
+    ASSERT_EQ(now.result, GLAY_OK) << now.field;
+    for (const char * id : {"a", "b", "c", "r", "s", "t"}) {
+      EXPECT_EQ(of(p, now.r, id), of(p, anew.r, id)) << s[0] << " " << s[1] << " " << id;
+    }
+  }
 }
 
 // Each flow is laid out four times at most, however deep it is, and one without a region in it twice.
@@ -447,10 +761,23 @@ TEST(RegionLayout, ADocumentWithoutRegionsPaysNothing) {
 }
 
 // Every allocation of a first layout failed in turn: it says so, and the next one of the same context is whole.
+void every_failure(const std::string & body, size_t regions, const std::string & want);
+
 TEST(RegionLayout, EveryAllocationFailureIsReported) {
-  const Page p("<div id=a class=x>aa aa<div id=q class=q style='break-before:region'></div></div><div class=y>aa</div>" +
-          region("r", "width:40px;height:30px") + region("s", ""),
-      kBase);
+  every_failure("<div id=a class=x>aa aa<div id=q class=q style='break-before:region'></div></div><div class=y>aa</div>" +
+          region("r", "width:40px;height:30px") + region("s", ""), 3, "0,0 40x30 0,30 800x40; 0,50 800x20; 0,30 800x40");
+}
+
+// The same of a region that a column divides, and of one that has columns.
+TEST(RegionLayout, EveryAllocationFailureIsReportedOfDividedRegions) {
+  every_failure("<div id=a class=x><p>aa aa</p><p id=q>aa aa aa</p></div>" + columns(50, region("r", "width:40px;height:70px") + region("s", "width:40px")), 2,
+      "0,0 40x50 60,0 40x20 60,20 40x30 120,0 40x20; 60,0 40x20 60,20 40x30 120,0 40x20; 60,20 40x30 120,0 40x20");
+  every_failure("<div id=a class=x><p>aa aa</p><p id=q>aa aa aa</p></div>" + region("r", "columns:2 40px;column-gap:0;width:80px;height:20px") + region("s", "width:40px"), 2,
+      "0,0 40x20 40,0 40x20 0,20 40x60; 0,20 40x60; 0,20 40x60");
+}
+
+void every_failure(const std::string & body, size_t regions, const std::string & want) {
+  const Page p(body, kBase + " p{margin:0}");
   std::string whole;
   long failures = 0;
   for (long k = -1; k < 100000; k++) {
@@ -481,7 +808,7 @@ TEST(RegionLayout, EveryAllocationFailureIsReported) {
     EXPECT_EQ(got, whole) << k;
     size_t n = 0;
     glay_context_regions(c, &n);
-    EXPECT_EQ(n, 3u) << k;
+    EXPECT_EQ(n, regions) << k;
     glay_layout_result_unref(res);
     glay_context_destroy(c);
     EXPECT_EQ(budget.live, 0) << k;
@@ -489,7 +816,7 @@ TEST(RegionLayout, EveryAllocationFailureIsReported) {
       break;
     }
   }
-  EXPECT_EQ(whole, "0,0 40x30 0,30 800x40; 0,50 800x20; 0,30 800x40");
+  EXPECT_EQ(whole, want);
   EXPECT_GT(failures, 200);
 }
 

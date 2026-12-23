@@ -364,6 +364,7 @@ typedef struct BlockLocal {
   GLAY_FlexBreak * flex_break;      /* and in a fragmentainer what of it is there (flex_break.c) */
   const GLAY_Box * column_flow;     /* a multi-column container's: the box its columns are fragments of (multicol.c), */
   GLAY_Multicol * multicol;         /* and how far it has got with them */
+  uint64_t columns_used;            /* once they are placed: the used `column-count`, 0 where the box makes no columns */
   bool columns_measured;
   GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
   bool flex_item;                   /* a flex container's child */

@@ -2157,6 +2157,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     GLAY_Unit pbb = glay_unit_add(glay_unit_add(glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped),
                                       glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped), &l->clamped),
         l->gutter_block, &l->clamped);
+    if (l->brk.ends_later) { /* (its end edges are in a later fragment) */
+      pbb = glay_unit_sub(pbb, glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), &l->clamped);
+    }
     cb.offset.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     cb.offset.block_offset = glay_unit_add(glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped),
         l->padding.block_start, &l->clamped);

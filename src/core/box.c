@@ -1042,10 +1042,8 @@ GLAY_BoxTree * glay__box_tree(const GLAY_Box * box) {
 }
 
 void glay__box_mark_region(GLAY_Box * box) {
-  if (box->parent) {
-    box->parent->region = true;
-  }
-  for (GLAY_Box * b = box->parent; b && !b->holds_region; b = b->parent) {
+  box->region = true;
+  for (GLAY_Box * b = box; b && !b->holds_region; b = b->parent) {
     b->holds_region = true;
   }
 }

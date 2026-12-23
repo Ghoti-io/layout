@@ -8294,8 +8294,49 @@ them that belong to the region's context.
 **What a script asks.** `glay_context_regions()` lists the regions with their flows and states,
 from which a binding answers `NamedFlow` and `regionOverset`.
 
-*Refused by name:* the fragmentation of a region, and one that is a multi-column container; a
-region of another writing mode than the first of its chain; an `absolute` box that would go to
-the first region from a later one, and a region in a positioned box that its flow does not
-contain; `flow-from` on a pseudo-element and on a fieldset; in one named flow, an element taken
-out of inline content of it, a run-in at its top, and a `::scroll-marker`.
+**A region that a break divides** (`region_break.c`): one in columns, on pages, or in a region
+of another flow. It "should break as if it were a simple div containing the fragment contents",
+so what it holds is what it held undivided: from where the region before it ended to where it
+ended itself. Its box takes part in the fragmentation around it as any block does, and lays its
+part of the flow out in the fragmentainers it meets; its token has the flow's token in it. Once
+the flow comes to the place where the region ended or past it, it is laid out again and told to
+break there (`GLAY_ConstraintSpace::stop_at`), with no more of the fragmentainer than the region
+has left or that content needs. Such a point cannot be in a row whose items each go on: there
+the end is found by height, as much of the region being left after a break as there was in the
+undivided one after the same place. (In such a row the first item that goes on says where that
+is, and between two rows the first box after them; in a row with nothing in it the box has the
+rest of its height.) The row, or the line of a formula, that a container goes on with is in its
+token's own data and not among its children (`GLAY_RowPlace`), so it is compared too. Whether
+the flow then ends where it did is looked at, and where it does not, the region is refused by
+name. `widows` holds for the lines that end the region, and the box says where a break could be
+in its last part, for what comes after the region. What a positioned box keeps for later
+fragments (`glay__positioned_same()`) is part of that place. One that has its place by a row of
+a grid or by an anchor, in a containing block that is in several regions, has it as the
+undivided regions had that row or anchor, so a region that is divided then is refused too. A
+region that shows nothing, since what comes next had no room in it, has the boxes around that
+place, asked as the chain asked them. While nothing is in the regions yet (steps 1 and 3) the
+box is divided wherever the fragmentainer ends, so that the fragments of a region add up to its
+height.
+
+`region` breaks that ended the region count in it, and in the last region they are none.
+`always` is a break of the nearest context, which is the one that divides the region.
+
+**A multi-column region** has the box for its part in its column flow, where it is divided as
+above. Which part that is, its columns say, each as high as the region lets them be. How high
+they come to be when balanced is found by the container itself in step 3, from the content, so
+the columns may be lower than those that found the end, which the box looks for as above. The
+last region of a chain has all the rest, in overflow columns.
+
+**`continue: discard`** on a region is `region-fragment: break` with an end of the chain:
+nothing of the flow is in a later region. `max-lines` counts the lines of the flow, and the
+ellipsis goes on the last of them, since they are in the region's own formatting context.
+
+**Painting a divided region.** What a region shows of a flow is one copy of the flow's boxes, in
+however many fragments, so an element with `opacity` in it is one group, as in a div.
+
+*Refused by name:* a divided region whose part would end elsewhere, as where a row has several
+items that each go on; a region of another writing mode than the first of its chain; an
+`absolute` box that would go to the first region from a later one, and a region in a positioned
+box that its flow does not contain; `flow-from` on a pseudo-element and on a fieldset; in one
+named flow, an element taken out of inline content of it, a run-in at its top, and a
+`::scroll-marker`.

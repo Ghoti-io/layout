@@ -765,10 +765,11 @@ const char * const kRegionBody =
 const char * const kRegionSheet =
     "body{font:10px/10px Ahem} .x{flow-into:x} .y{flow-into:y} .r{flow-from:x} .q{flow-from:y} .h{height:15px} .t{height:40px} .w{width:30px}"
     ".mx{max-height:25px} .fb{region-fragment:break} .br{break-before:region} .cl{contain:layout} .n{display:none} .op{opacity:.5}"
-    ".rel{position:relative;top:3px} .fl{float:left} .fx{display:flex} .gd{display:grid} .pl{padding:5%} .ph{height:50%}";
+    ".rel{position:relative;top:3px} .fl{float:left} .fx{display:flex} .gd{display:grid} .pl{padding:5%} .ph{height:50%}"
+    ".mc{columns:2;column-gap:2px} .cf{column-fill:auto;height:30px} .ds{continue:discard}";
 
 const char * const kRegionClasses[] = {"", "x", "y", "r", "q", "r h", "q h", "r t", "q t", "r w", "q w", "r h fb", "q h fb", "r mx", "q mx", "x br", "y br",
-    "x n", "r n", "r cl", "q cl", "op", "x op", "rel", "x rel", "fl", "r fl", "q fl w", "fx", "gd", "x fx", "r pl", "x pl", "x ph", "h", "x h"};
+    "x n", "r n", "r cl", "q cl", "op", "x op", "rel", "x rel", "fl", "r fl", "q fl w", "fx", "gd", "x fx", "r pl", "x pl", "x ph", "h", "x h", "mc", "mc cf", "r mc", "r mc cf", "q mc", "q mc cf", "r h ds", "x mc cf"};
 
 } // namespace
 

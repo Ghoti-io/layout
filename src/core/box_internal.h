@@ -87,7 +87,7 @@ void glay__box_resumed_store(const GLAY_Box * box, GLAY_LayoutResult * result, c
 GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) among the box's measure results, when the tree caches. */
 void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
-/** Make `box` a region's box for its part of a named flow: its parent is the region, and every box around it holds one. */
+/** Make `box` a region: it and every box around it holds a region's box for its part of a named flow. */
 void glay__box_mark_region(GLAY_Box * box);
 /** What is around `box`, which is among the children of no box (glay__box_tree_append_detached()), is `parent` from now on. */
 void glay__box_set_around(GLAY_Box * box, GLAY_Box * parent);

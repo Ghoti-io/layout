@@ -3,12 +3,12 @@
 a ::scroll-marker in a named flow	7.Z2b
 a box moved off its page	7.P6
 a box whose place in a wrapping context does not settle	7.Z9
+a divided region that does not end where it did undivided	7.Z2b
 a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
-a multi-column region	7.Z2b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box out of columns in columns, contained by an inline box	7.M3
@@ -39,7 +39,6 @@ box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
 container queries in pages	7.P5
-continue: discard on a region	7.Z2b
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote	7.Z5
@@ -48,7 +47,6 @@ flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
 fragmentation of a box with continue: discard	7.M3
 fragmentation of a multi-column container	7.M3
-fragmentation of a region	7.Z2b
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3

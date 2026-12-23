@@ -36,6 +36,7 @@
  * In the last step every box is as large as in the third, so nothing that was found changes.
  */
 
+#include "placed.h"
 #include "region.h"
 
 #include "../core/box_internal.h"
@@ -47,6 +48,7 @@
 #include "break_internal.h"
 #include "fragment_feed.h"
 #include "gen_internal.h"
+#include "region_break.h"
 
 #include <string.h>
 
@@ -56,16 +58,18 @@ static GLAY_Result region_oom(GLAY_Error * error) {
 
 /* ---- the box of a region's part of the flow ---- */
 
-/* What it keeps while the flow is measured: the space must outlive the step that asks. */
+/* What it keeps while the flow is measured or laid out in a fragmentainer: the space must outlive the step that asks. */
 typedef struct RegionLocal {
   const GLAY_Allocator * allocator;
   GLAY_ConstraintSpace space;
+  GLAY_RegionPart part;
 } RegionLocal;
 
 static void region_release(const GLAY_Mode * mode, void * local) {
   RegionLocal * l = (RegionLocal *)local;
   (void)mode;
   if (l) {
+    glay__region_part_free(&l->part);
     l->allocator->free_fn(l->allocator->ctx, l);
   }
 }
@@ -113,7 +117,7 @@ static GLAY_Result region_measure(const GLAY_RegionRecord * k, GLAY_ModeStep * s
 
 /* What the flow's fragment `res`, child 0 of `b`, has that a box outside the region is to place, for the region to pass on. */
 static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord * k, const GLAY_LayoutResult * res, const GLAY_FragmentBuilder * b,
-    GLAY_LayoutRefusal ** refusals, size_t * refusal_count, GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error) {
+    bool elsewhere, GLAY_LayoutRefusal ** refusals, size_t * refusal_count, GLAY_OutOfFlow ** out, size_t * count, bool * clamped, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   size_t cap = 0;
@@ -122,6 +126,9 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
   memset(&list, 0, sizeof list);
   for (size_t i = 0; i < o->refusal_count && r == GLAY_OK; i++) {
     r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error);
+  }
+  if (r == GLAY_OK && elsewhere) {
+    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "a divided region that does not end where it did undivided", "7.Z2b", error);
   }
   if (r == GLAY_OK) {
     r = glay__oof_take(a, &list, res, &glay_step_space(step)->flow, 0, clamped, error);
@@ -146,46 +153,116 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
   return r;
 }
 
-static GLAY_Result region_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  const GLAY_RegionRecord * k = (const GLAY_RegionRecord *)mode->ctx;
+/* What a region's box answers. */
+typedef struct RegionAnswer {
+  GLAY_Unit high;
+  const GLAY_LayoutResult * part; /* the flow's fragment it shows; NULL: none */
+  bool parted;                    /* it is in a fragmentainer, */
+  bool before;                    /* and does not begin here, */
+  bool goes_on;                   /* or goes on after it */
+  GLAY_BreakPoint * last;         /* where a break could be in its last fragment, as a point in the flow */
+  bool elsewhere;                 /* the part does not end where it did undivided */
+  bool empty;                     /* nothing of the flow's content is in it */
+  uint32_t parts;                 /* fragments of the box before this one that show some of the flow */
+} RegionAnswer;
+
+/* The token of an answer that is not the last. */
+static GLAY_Result region_token(GLAY_ModeStep * step, const RegionAnswer * as, GLAY_FragmentBuilder * b, GLAY_Error * error) {
+  const GLAY_BreakToken * was = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
+  const GLAY_BreakToken * t = as->part ? glay_fragment_break_token(glay_layout_result_fragment(as->part)) : NULL;
+  GLAY_BreakToken * inner = (GLAY_BreakToken *)glay__mutable(t), * token = NULL;
+  const uint32_t parts = as->parts + 1;
+  GLAY_BreakTokenInit init;
+  GLAY_Result r;
+  memset(&init, 0, sizeof init);
+  init.box = glay_step_box(step);
+  init.before = as->before;
+  if (t) {
+    init.cause = glay_break_token_cause(t);
+    init.wish = glay_break_token_wish(t);
+  }
+  if (!as->before) {
+    init.consumed_block_size = glay_unit_add(was ? glay_break_token_consumed_block_size(was) : glay_unit_zero(), as->high, NULL);
+    init.children = &inner;
+    init.child_count = t ? 1 : 0;
+    init.data = t ? &parts : NULL;
+    init.data_size = t ? sizeof parts : 0;
+  }
+  if ((r = glay_break_token_create(glay_step_allocator(step), &init, &token, error)) == GLAY_OK) {
+    glay_fragment_builder_set_break_token(b, token);
+    glay_break_token_unref(token);
+  }
+  return r;
+}
+
+static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * step, const RegionAnswer * as, GLAY_Error * error) {
   const GLAY_ConstraintSpace * s = glay_step_space(step);
   const GLAY_Allocator * a = glay_step_allocator(step);
-  const GLAY_LayoutResult * held = k->shows && k->held != SIZE_MAX ? k->flow->feed.held[k->held] : NULL;
+  const GLAY_LayoutOutputs * o = as->part && as->parted && !as->empty ? glay_layout_result_outputs(as->part) : NULL;
   GLAY_FragmentBuilder * b = NULL;
   GLAY_LayoutOutputs outputs;
   GLAY_LayoutRefusal * refusals = NULL;
   GLAY_OutOfFlow * leaving = NULL;
+  GLAY_BreakPoint * point = NULL, * best = NULL;
   GLAY_Dependencies deps;
   GLAY_LayoutResult * res = NULL;
   GLAY_Fragment * f = NULL;
   GLAY_LogicalSize size;
   bool clamped = false;
   GLAY_Result r;
-  if (glay_step_op(step) == GLAY_OP_RESUME) {
-    return glay__monolith_resume(step, error);
-  }
-  if (glay_step_op(step) == GLAY_OP_MEASURE) {
-    return region_measure(k, step, error);
-  }
   memset(&outputs, 0, sizeof outputs);
   size.inline_size = s->fixed_inline.kind == GLAY_SIZE_DEFINITE ? s->fixed_inline.value
       : s->available_inline.kind == GLAY_SIZE_DEFINITE          ? s->available_inline.value : glay_unit_zero();
-  size.block_size = s->fixed_block.kind == GLAY_SIZE_DEFINITE ? s->fixed_block.value : k->measure;
+  size.block_size = as->before ? glay_unit_zero() : as->high;
   if ((r = glay_fragment_builder_create(a, glay_step_box(step), &s->flow, &b, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = glay_fragment_builder_set_size(b, size, error)) != GLAY_OK) {
+  if ((r = glay_fragment_builder_set_size(b, size, error)) != GLAY_OK || ((as->before || as->goes_on) && (r = region_token(step, as, b, error)) != GLAY_OK)) {
     goto fail;
   }
-  glay_fragment_builder_set_baselines(b, k->baselines);
-  glay__fragment_builder_set_baseline_source(b, k->baseline_source);
-  if (held) {
+  if (as->part && as->parted) {
+    glay_fragment_builder_set_baselines(b, glay_fragment_baselines(glay_layout_result_fragment(as->part)));
+    glay__fragment_builder_set_baseline_source(b, glay__fragment_baseline_source(glay_layout_result_fragment(as->part)));
+  }
+  else {
+    glay_fragment_builder_set_baselines(b, k->baselines);
+    glay__fragment_builder_set_baseline_source(b, k->baseline_source);
+  }
+  if (as->part && !as->before) {
     const GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
-    clamped = glay_layout_result_clamped(held);
-    if ((r = glay_fragment_builder_add_child(b, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(held)), at, error)) != GLAY_OK ||
-        (r = region_leaves(step, k, held, b, &refusals, &outputs.refusal_count, &leaving, &outputs.out_of_flow_count, &clamped, error)) != GLAY_OK) {
+    clamped = glay_layout_result_clamped(as->part);
+    if ((r = glay_fragment_builder_add_child(b, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(as->part)), at, error)) != GLAY_OK ||
+        (r = region_leaves(step, k, as->part, b, as->elsewhere, &refusals, &outputs.refusal_count, &leaving, &outputs.out_of_flow_count, &clamped, error)) != GLAY_OK) {
       goto fail;
     }
+  }
+  if (o && !as->before && !as->goes_on && glay_fragment_break_token(glay_layout_result_fragment(as->part))) {
+    outputs.tallest_unbreakable = o->tallest_unbreakable; /* (its break is the region's end, and none around it) */
+    best = as->last;
+  }
+  else if (o) {
+    outputs.break_appeal = o->break_appeal;
+    outputs.has_shortage = o->has_shortage;
+    outputs.shortage = o->shortage;
+    outputs.cut_anywhere = o->cut_anywhere;
+    outputs.avoided = o->avoided;
+    outputs.few_widows = o->few_widows;
+    outputs.tallest_unbreakable = o->tallest_unbreakable;
+    best = o->best_break;
+  }
+  else if (as->goes_on) {
+    outputs.break_appeal = GLAY_BREAK_APPEAL_PERFECT;
+    outputs.cut_anywhere = true;
+  }
+  if (best) {
+    if ((r = glay_break_point_create(a, glay_step_box(step), GLAY_BREAK_INSIDE_CHILD, 0, glay_break_point_appeal(best), best, &point, error)) != GLAY_OK) {
+      goto fail;
+    }
+    outputs.best_break = point;
+  }
+  if (o) {
+    outputs.clamp = o->clamp;
+    outputs.placed = as->elsewhere ? NULL : o->placed;
   }
   outputs.refusals = refusals;
   outputs.out_of_flow = leaving;
@@ -196,6 +273,11 @@ static GLAY_Result region_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLA
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero()); /* (what the flow reads of them, whose layout is not asked for here) */
   glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER_START, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_STOP_AT, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_LINE_CLAMP, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_PLACED, glay_unit_zero());
   glay_fragment_builder_set_clamped(b, clamped);
   r = glay_fragment_builder_finish(b, &f, error);
   b = NULL;
@@ -207,9 +289,144 @@ fail:
   if (b) {
     glay_fragment_builder_discard(b);
   }
+  glay_break_point_unref(point);
   a->free_fn(a->ctx, refusals);
   a->free_fn(a->ctx, leaving);
   return r;
+}
+
+/* The box in a fragmentainer while nothing is in it: as high as its part of the flow is, and divided wherever the fragmentainer ends. */
+static GLAY_Result region_slice(const GLAY_RegionRecord * k, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * s = glay_step_space(step);
+  const GLAY_Fragmentainer * in = &s->fragmentainer;
+  const GLAY_BreakToken * was = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
+  const GLAY_Unit zero = glay_unit_zero(), left = glay_unit_sub(in->block_size, in->block_offset, NULL);
+  RegionAnswer as;
+  memset(&as, 0, sizeof as);
+  as.parted = true;
+  as.high = glay_unit_max_of(glay_unit_sub(k->measure, was ? glay_break_token_consumed_block_size(was) : zero, NULL), zero);
+  if (!in->endless && glay_unit_cmp(as.high, left) > 0) {
+    as.goes_on = true;
+    if (glay_unit_cmp(left, zero) > 0) {
+      as.high = left;
+    }
+    else if (!was && s->fragmentainer_start == GLAY_FRAGMENTAINER_NOT_START) {
+      as.before = true;
+    }
+    else {
+      as.high = glay_unit_min_of(as.high, glay__least_progress(s->environment));
+    }
+  }
+  return region_answer(k, step, &as, error);
+}
+
+static void flow_space(const GLAY_NamedFlow * f, const GLAY_RegionRecord * k, GLAY_Unit width, const GLAY_Environment * env, GLAY_ConstraintSpace * out) {
+  const GLAY_Size * percent = &f->regions->percent_block;
+  glay__child_space(&f->flow, width, percent, percent, width, env, &k->scrollport, out);
+}
+
+/* The box in a fragmentainer that may divide it (region_break.h). */
+static GLAY_Result region_part(const GLAY_RegionRecord * k, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * s = glay_step_space(step);
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const GLAY_LayoutResult * whole = k->flow->feed.held[k->held_end - 1];
+  RegionLocal * l = (RegionLocal *)*glay_step_local(step);
+  GLAY_RegionPartNext next = GLAY_REGION_PART_AGAIN;
+  RegionAnswer as;
+  GLAY_Result r;
+  memset(&as, 0, sizeof as);
+  as.parted = true;
+  if (!l) {
+    const GLAY_BreakToken * from = k->held ? glay_fragment_break_token(glay_layout_result_fragment(k->flow->feed.held[k->held - 1])) : NULL;
+    const GLAY_BreakToken * own = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
+    bool none;
+    if ((r = glay__region_same_place(a, from, glay_fragment_break_token(glay_layout_result_fragment(whole)), &none, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!own && from && !none && s->fragmentainer_start == GLAY_FRAGMENTAINER_NOT_START &&
+        glay_unit_cmp(s->fragmentainer.block_offset, s->fragmentainer.block_size) >= 0) {
+      /* No room is left after what comes before it. The flow is not asked: what goes on is at the top of a fragmentainer everywhere else, and
+         takes some of it. */
+      as.before = true;
+      return region_answer(k, step, &as, error);
+    }
+    if (!(l = (RegionLocal *)a->calloc_fn(a->ctx, 1, sizeof *l))) {
+      return region_oom(error);
+    }
+    l->allocator = a;
+    *glay_step_local(step) = l;
+    flow_space(k->flow, k, k->width, s->environment, &l->part.space);
+    glay__region_part_begin(&l->part, s, own, from, whole, &k->asked, from && none);
+    /* What the chain found of positioned boxes, and what the context around the region did. */
+    l->part.placed = glay__placed_ref(k->flow->feed.placed);
+    if ((r = glay__placed_join(a, &l->part.placed, s->placed, NULL, error)) != GLAY_OK) {
+      return r;
+    }
+    l->part.space.placed = l->part.placed;
+  }
+  else {
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if ((r = glay__region_part_take(&l->part, k->data.props, a, res, &next, error)) != GLAY_OK) {
+      return r;
+    }
+    as.part = next == GLAY_REGION_PART_WHOLE ? whole : res;
+    as.high = glay_fragment_size_in(glay_layout_result_fragment(as.part), &s->flow).block_size;
+    as.before = next == GLAY_REGION_PART_MOVES;
+    as.empty = l->part.empty;
+    as.goes_on = next == GLAY_REGION_PART_GOES_ON;
+    as.parts = l->part.parts;
+    /* (A positioned box that begins before this region, of a containing block that does, is not for the context around it.) */
+    as.elsewhere = next == GLAY_REGION_PART_ELSEWHERE ||
+        /* (A row, or an anchor, has another place in what the region is divided into than the chain had it.) */
+        ((as.goes_on || l->part.begun) && glay__placed_beside(k->flow->feed.placed)) ||
+        (next != GLAY_REGION_PART_WHOLE && glay__placed_back(glay_layout_result_outputs(res)->placed) > as.parts);
+  }
+  if (next == GLAY_REGION_PART_AGAIN) {
+    k->flow->layouts++;
+    if (l->part.from) {
+      glay_step_resume(step, k->flow->root, &l->part.space, l->part.from);
+    }
+    else {
+      glay_step_layout(step, k->flow->root, &l->part.space);
+    }
+    return GLAY_OK;
+  }
+  if (!as.empty && (next == GLAY_REGION_PART_DONE || next == GLAY_REGION_PART_WHOLE) && glay_fragment_break_token(glay_layout_result_fragment(as.part)) &&
+      (r = glay__region_part_last(&l->part, k->data.props, a, as.part, &as.last, error)) != GLAY_OK) {
+    return r;
+  }
+  r = region_answer(k, step, &as, error);
+  glay_break_point_unref(as.last);
+  if (r == GLAY_OK) {
+    region_release(NULL, l); /* a mode holds nothing when it answers */
+    *glay_step_local(step) = NULL;
+  }
+  return r;
+}
+
+static GLAY_Result region_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
+  const GLAY_RegionRecord * k = (const GLAY_RegionRecord *)mode->ctx;
+  const GLAY_ConstraintSpace * s = glay_step_space(step);
+  const bool shows = k->shows && k->held != SIZE_MAX;
+  RegionAnswer as;
+  if (glay_step_op(step) == GLAY_OP_MEASURE) {
+    return region_measure(k, step, error);
+  }
+  if (s->fragmentainer.kind != GLAY_FRAGMENTATION_NONE) {
+    return shows ? region_part(k, step, error) : region_slice(k, step, error);
+  }
+  if (glay_step_op(step) == GLAY_OP_RESUME) {
+    return glay__monolith_resume(step, error);
+  }
+  memset(&as, 0, sizeof as);
+  as.high = s->fixed_block.kind == GLAY_SIZE_DEFINITE ? s->fixed_block.value : k->measure;
+  as.part = shows ? k->flow->feed.held[k->held] : NULL;
+  return region_answer(k, step, &as, error);
+}
+
+bool glay__region_content(const GLAY_Box * box) {
+  const GLAY_Mode * mode = glay_box_mode(box);
+  return mode && mode->step == region_step;
 }
 
 GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, GLAY_RegionRecord ** out, GLAY_Error * error) {
@@ -241,7 +458,7 @@ GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * k, GLAY_Box
   const GMARK_CSS_Flow own = gmark_css_computed_flow(glay__block_style_of(box));
   k->box = box;
   k->node = node;
-  glay__box_mark_region(box);
+  glay__box_mark_region(glay__multicol_around(glay_box_parent(box)));
   if (k->first) {
     k->flow->flow = own;
     return GLAY_OK;
@@ -283,6 +500,7 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error) {
       out->limit = out->limited ? glay_unit_max_of(glay_unit_sub(l->fixed_max.value, l->gutter_block, &l->clamped), glay_unit_zero()) : glay_unit_zero();
     }
   }
+  out->columns = l->columns_used;
   out->percent_block = l->child_percent_block;
   out->scrollport = l->scrollport;
   glay__fragment_builder_set_region(l->builder, out);
@@ -326,36 +544,81 @@ static GLAY_Result taken_after(const GLAY_FlowProps * props, const GLAY_Fragment
   return GLAY_OK;
 }
 
-/* Take what region `f` says of itself into the record of its box. */
-static GLAY_Result region_read(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Error * error) {
-  const GLAY_FragmentRegion * says = glay__fragment_region(f);
-  const GLAY_Unit zero = glay_unit_zero();
-  GLAY_LogicalRect content;
-  bool clamped = false;
+/* The record of region `box`; NULL: it has no box for its flow. */
+static GLAY_RegionRecord * record_of(const GLAY_Box * box) {
+  const GLAY_Box * flow = glay__multicol_flow(box), * k = glay_box_first_child(flow ? flow : box);
+  while (k && !glay__region_content(k)) {
+    k = glay_box_next_sibling(k);
+  }
+  return k ? (GLAY_RegionRecord *)glay__mutable(glay_box_mode(k)->ctx) : NULL;
+}
+
+/* What stands before and after the box of `k` in `f`, whose content box is `content`, where a fragment of it is there. */
+static GLAY_Result beside_take(const GLAY_FlowProps * props, GLAY_RegionRecord * k, const GLAY_Fragment * f, const GLAY_LogicalRect * content,
+    bool * clamped, GLAY_Error * error) {
   for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
     const GLAY_Fragment * child = glay_fragment_child(f, i);
-    const GLAY_Box * box = glay_fragment_box(child);
-    const GLAY_Mode * mode = box ? glay_box_mode(box) : NULL;
-    if (mode && mode->step == region_step) {
-      GLAY_RegionRecord * k = (GLAY_RegionRecord *)glay__mutable(mode->ctx);
-      GLAY_Unit beside;
-      GLAY_Result r;
-      if (!glay__fragment_content(f, &content)) {
-        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A region has no content box", "flow-from");
+    if (glay_fragment_box(child) == k->box) {
+      const GLAY_BreakToken * t = glay_fragment_break_token(child);
+      GLAY_Unit after = glay_unit_zero();
+      GLAY_Result r = t ? GLAY_OK : taken_after(props, f, i, content, &after, clamped, error);
+      k->after = glay_unit_add(k->after, after, clamped);
+      if (!t || !glay_break_token_before(t)) {
+        k->before = glay_unit_add(k->before, glay_unit_sub(glay_fragment_child_offset(f, i).block_offset, content->offset.block_offset, clamped), clamped);
+        k->width = glay_fragment_size_in(child, glay_fragment_flow(f)).inline_size;
       }
-      if ((r = taken_after(&c->props, f, i, &content, &beside, &clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Take what region `f` says of itself into the record of its box. Where a break divides the region that is one of its fragments, in any
+   order: together they have the room, and the first of them, whose rest is highest, the limit. */
+static GLAY_Result region_read(GLAY_Context * c, uint32_t reading, const GLAY_Fragment * f, GLAY_Error * error) {
+  const GLAY_FragmentRegion * says = glay__fragment_region(f);
+  const GLAY_Unit zero = glay_unit_zero();
+  GLAY_RegionRecord * k = record_of(glay_fragment_box(f));
+  GLAY_LogicalRect content;
+  bool clamped = false;
+  if (!k) {
+    return GLAY_OK;
+  }
+  if (!glay__fragment_content(f, &content)) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A region has no content box", "flow-from");
+  }
+  if (!k->seen || k->reading != reading) {
+    k->seen = true;
+    k->reading = reading;
+    k->limited = says->limited;
+    k->all = k->width = k->before = k->after = zero;
+    k->percent_block = says->percent_block;
+    k->scrollport = says->scrollport;
+  }
+  k->columns = says->columns;
+  if (glay__multicol_flow(glay_fragment_box(f))) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * column = glay_fragment_child(f, i);
+      const GLAY_LogicalRect own = {{zero, zero}, glay_fragment_size_in(column, glay_fragment_flow(f))};
+      GLAY_Result r = glay_fragment_box(column) == glay_box_parent(k->box) ? beside_take(&c->props, k, column, &own, &clamped, error) : GLAY_OK;
+      if (r != GLAY_OK) {
         return r;
       }
-      beside = glay_unit_add(beside, glay_unit_sub(glay_fragment_child_offset(f, i).block_offset, content.offset.block_offset, &clamped), &clamped);
-      k->seen = true;
-      k->limited = says->limited;
-      k->limit = glay_unit_max_of(glay_unit_sub(says->limit, beside, &clamped), zero);
-      k->room = glay_unit_max_of(glay_unit_sub(content.size.block_size, beside, &clamped), zero);
-      k->width = glay_fragment_size_in(child, glay_fragment_flow(f)).inline_size;
-      k->percent_block = says->percent_block;
-      k->scrollport = says->scrollport;
-      return GLAY_OK;
     }
+  }
+  else {
+    GLAY_Result r = beside_take(&c->props, k, f, &content, &clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  k->all = glay_unit_add(k->all, content.size.block_size, &clamped);
+  k->limit = says->limit;
+  k->room = k->all;
+  if (!k->columns) {
+    const GLAY_Unit beside = glay_unit_add(k->before, k->after, &clamped);
+    k->limit = glay_unit_max_of(glay_unit_sub(says->limit, beside, &clamped), zero);
+    k->room = glay_unit_max_of(glay_unit_sub(k->all, beside, &clamped), zero);
   }
   return GLAY_OK;
 }
@@ -365,6 +628,7 @@ typedef struct RegionWalk {
   GLAY_Context * c;
   const GLAY_Fragment ** stack;
   size_t count, cap;
+  uint32_t reading; /* counts them, from 1 */
 } RegionWalk;
 
 /* Read the regions among the fragments of `top`, which has them only where glay__fragment_region_inside() says so. */
@@ -374,7 +638,7 @@ static GLAY_Result regions_read(RegionWalk * w, const GLAY_Fragment * top, GLAY_
   w->count = 0;
   while (f) {
     if (glay__fragment_region(f)) {
-      GLAY_Result r = region_read(w->c, f, error);
+      GLAY_Result r = region_read(w->c, w->reading, f, error);
       if (r != GLAY_OK) {
         return r;
       }
@@ -404,7 +668,8 @@ static GLAY_Result regions_read(RegionWalk * w, const GLAY_Fragment * top, GLAY_
 
 static bool rooms_same(const GLAY_RegionRoom * a, const GLAY_RegionRoom * b) {
   return glay_unit_cmp(a->width, b->width) == 0 && (a->endless && b->endless ? true : glay_unit_cmp(a->height, b->height) == 0) &&
-      a->endless == b->endless && a->unforced == b->unforced && a->last == b->last;
+      a->endless == b->endless && a->unforced == b->unforced && a->last == b->last && a->columns == b->columns && a->discards == b->discards && a->lines == b->lines &&
+      glay_unit_cmp(a->before, b->before) == 0 && glay_unit_cmp(a->after, b->after) == 0;
 }
 
 /* The next region with a fragment, `k` itself among them. */
@@ -415,24 +680,40 @@ static GLAY_RegionRecord * seen_from(GLAY_RegionRecord * k) {
   return k;
 }
 
-/* Lay the next fragment of the flow out in region `k`, the last of its chain where `room` says so. `spared`: as one that has something in it
-   already, so that what has no room goes on whole. */
-static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_RegionRecord * k, const GLAY_RegionRoom * room, bool spared,
+/* Lay the next fragment of the flow out in region `k`, the last of its chain where `room` says so, or in column `column` of it (SIZE_MAX: it has
+   none, or this is what they do not hold). `spared`: as one that has something in it already, so that what has no room goes on whole. */
+static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column, bool spared,
     const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   const GLAY_BreakToken * from = glay__feed_token(&f->feed);
-  const GLAY_Size * percent = &f->regions->percent_block;
   GLAY_ConstraintSpace space;
   GLAY_Result r;
-  glay__child_space(&f->flow, room->width, percent, percent, room->width, env, &k->scrollport, &space);
-  if ((r = glay__feed_enter(&f->feed, &space, GLAY_FRAGMENTATION_REGION, room->height, room->endless, 0, &c->limits, error)) != GLAY_OK) {
-    return r;
+  flow_space(f, k, room->width, env, &space);
+  if (column != SIZE_MAX) {
+    const GLAY_Unit high = (uint64_t)column + 1 == room->columns ? glay_unit_max_of(glay_unit_sub(room->height, room->after, NULL), glay_unit_zero()) : room->height;
+    if ((r = glay__feed_enter(&f->feed, &space, GLAY_FRAGMENTATION_COLUMN, high, false,
+             room->unforced ? 0 : GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION), &c->limits, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!column && glay_unit_cmp(room->before, glay_unit_zero()) > 0) {
+      space.fragmentainer.block_offset = room->before;
+      space.fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
+    }
   }
-  space.fragmentainer.unforced = room->unforced;
+  else {
+    if ((r = glay__feed_enter(&f->feed, &space, GLAY_FRAGMENTATION_REGION, room->height, room->endless || room->columns, 0, &c->limits, error)) != GLAY_OK) {
+      return r;
+    }
+    space.fragmentainer.unforced = room->unforced;
+  }
   if (spared) {
     const GLAY_Unit least = glay_unit_from_raw(1, NULL);
     space.fragmentainer.block_offset = least;
     space.fragmentainer.block_size = glay_unit_add(space.fragmentainer.block_size, least, NULL);
     space.fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
+  }
+  if (room->discards && room->lines) {
+    space.line_clamp.active = space.line_clamp.breaks = true;
+    space.line_clamp.lines = room->lines;
   }
   f->layouts++;
   return from ? glay_resume(f->root, &space, from, &c->limits, c->a, out, error) : glay_layout(f->root, &space, &c->limits, c->a, out, error);
@@ -449,15 +730,18 @@ static bool sticks_out(const GLAY_LayoutResult * res, GLAY_Unit height) {
   return glay_unit_cmp(glay_layout_result_outputs(res)->tallest_unbreakable, height) > 0 && flow_end(res, height);
 }
 
-/* Lay out the flow's part in region `k`, onto the end of the feed. */
-static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_RegionRecord * k, const GLAY_RegionRoom * room,
-    const GLAY_Environment * env, GLAY_Error * error) {
+/* Lay out one more fragment of the flow in region `k`, onto the end of the feed; `column` as for fragment_ask(). `*full`: what comes next has no room
+   in the region at all. */
+static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column,
+    const GLAY_Environment * env, bool * full, GLAY_Error * error) {
   const size_t at = f->feed.count;
+  const GLAY_Unit high = glay_unit_sub(room->height, column == SIZE_MAX || column ? glay_unit_zero() : room->before, NULL);
   GLAY_LayoutResult * res = NULL;
   bool again = true;
   GLAY_Result r = GLAY_OK;
+  *full = false;
   while (again) {
-    if ((r = fragment_ask(c, f, k, room, false, env, &res, error)) != GLAY_OK) {
+    if ((r = fragment_ask(c, f, k, room, column, false, env, &res, error)) != GLAY_OK) {
       return r;
     }
     r = glay__feed_take(&f->feed, res, c->a, &again, error);
@@ -466,33 +750,80 @@ static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Region
       return r;
     }
   }
-  k->held = at;
-  if (room->last || room->endless || !sticks_out(f->feed.held[at], room->height)) {
+  if (room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
     return GLAY_OK;
   }
   /* "The named flow fragment may be empty (for example if the region is too small to accommodate any content)": what has no room here may
      have it in the next region. */
   glay__feed_keep(&f->feed, at);
-  if ((r = fragment_ask(c, f, k, room, true, env, &res, error)) == GLAY_OK) {
+  if ((r = fragment_ask(c, f, k, room, column, true, env, &res, error)) == GLAY_OK) {
     again = false;
     f->feed.entered = false; /* this answer stands */
+    *full = true;
     r = glay__feed_take(&f->feed, res, c->a, &again, error);
     glay_layout_result_unref(res);
   }
   return r;
 }
 
+/* Lay out the flow's part in region `k`, onto the end of the feed. */
+static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_RegionRecord * k, const GLAY_RegionRoom * room,
+    const GLAY_Environment * env, GLAY_Error * error) {
+  const size_t at = f->feed.count;
+  bool full = false;
+  GLAY_Result r = GLAY_OK;
+  k->over = false;
+  if (!room->columns || room->endless) {
+    r = fragment_take(c, f, k, room, SIZE_MAX, env, &full, error);
+  }
+  else {
+    /* Its columns, as high as they can be: what they hold is the region's. (They are balanced once it is known what that is.) */
+    bool open = true;
+    for (size_t i = 0; r == GLAY_OK && open && !full && (uint64_t)i < room->columns; i++) {
+      const GLAY_BreakToken * t;
+      if ((r = fragment_take(c, f, k, room, i, env, &full, error)) == GLAY_OK) {
+        t = glay__feed_token(&f->feed);
+        open = t && !(glay_break_token_wish(t).force & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION));
+      }
+    }
+    if (r == GLAY_OK && room->unforced && glay__feed_token(&f->feed)) {
+      /* "if a multicol region is the last usable region ... then the multicol region must follow the overflow column rules": it has the rest too. */
+      k->over = true;
+      r = fragment_take(c, f, k, room, SIZE_MAX, env, &full, error);
+    }
+  }
+  k->held = at;
+  k->held_end = f->feed.count;
+  return r;
+}
+
 /* What region `k` is asked with; `last` of the chain. `whole`: its height is still to be found. */
 static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRecord * k, bool last, bool whole) {
   GLAY_RegionRoom room;
-  const bool takes_rest = last && !whole &&
-      glay__is_keyword(gmark_css_computed_root(glay__block_style_of(k->box), props->region_fragment), "auto");
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(k->box);
+  const bool discards = glay__continue_discard(props, style);
+  const bool takes_rest = last && !whole && !discards && glay__is_keyword(gmark_css_computed_root(style, props->region_fragment), "auto");
   memset(&room, 0, sizeof room);
   room.width = k->width;
+  room.discards = discards;
+  if (discards && !k->columns) {
+    bool automatic;
+    glay__max_lines(props, style, &room.lines, &automatic);
+  }
+  room.last = last;
+  if (k->columns || discards) {
+    /* It is as high as its columns come to be, so it has a limit or none; nothing found of its height changes what is in it. */
+    room.columns = k->columns;
+    room.endless = !k->limited;
+    room.height = k->limited ? (whole ? k->limit : k->room) : glay_unit_zero();
+    room.unforced = takes_rest;
+    room.before = k->limited ? k->before : glay_unit_zero();
+    room.after = k->limited ? k->after : glay_unit_zero();
+    return room;
+  }
   room.height = whole ? k->limit : k->room;
   room.endless = takes_rest || (whole && !k->limited);
   room.unforced = room.endless && last;
-  room.last = last;
   return room;
 }
 
@@ -513,14 +844,15 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
       continue;
     }
     glay__containment_read(&c->props, glay__block_style_of(k->box), &contain);
-    /* "The last region in the region chain", or one with layout containment, after which nothing of the flow is. */
-    last = contain.layout || !seen_from(next);
+    /* "The last region in the region chain", or one with layout containment or that discards what it has no room for, after which nothing
+       of the flow is. */
+    last = contain.layout || glay__continue_discard(&c->props, glay__block_style_of(k->box)) || !seen_from(next);
     room = room_of(&c->props, k, last, whole);
     if (keeps && (rooms_same(&k->asked, &room) ||
                      /* It had no end, and now ends where its content did. */
                      (!whole && k->asked.endless && !k->asked.unforced && !room.endless && glay_unit_cmp(k->asked.width, room.width) == 0 &&
                          glay_unit_cmp(k->measure, room.height) == 0))) {
-      kept = k->held == SIZE_MAX ? kept : k->held + 1;
+      kept = k->held == SIZE_MAX ? kept : k->held_end;
     }
     else {
       if (keeps) {
@@ -540,7 +872,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
     if (kept) {
       const GLAY_BreakToken * token = glay_fragment_break_token(glay_layout_result_fragment(f->feed.held[kept - 1]));
       ended = !token;
-      if (last && (token || (!whole && k->held != SIZE_MAX && flow_end(f->feed.held[k->held], k->room)))) {
+      if (last && (token || (!whole && k->held != SIZE_MAX && (k->columns ? k->over : flow_end(f->feed.held[k->held], k->room))))) {
         k->state = GLAY_REGION_OVERSET;
       }
     }
@@ -598,6 +930,7 @@ static void measures_take(GLAY_NamedFlow * f) {
 
 /* Read the regions in the flow's fragments. */
 static GLAY_Result flow_read(RegionWalk * w, const GLAY_NamedFlow * f, GLAY_Error * error) {
+  w->reading++;
   for (size_t i = 0; i < f->feed.count; i++) {
     GLAY_Result r = regions_read(w, glay_layout_result_fragment(f->feed.held[i]), error);
     if (r != GLAY_OK) {
@@ -621,6 +954,7 @@ static GLAY_Result document_read(RegionWalk * w, const GLAY_Environment * env, G
   GLAY_LayoutResult * res = NULL;
   GLAY_Result r;
   regions_unsee(&w->c->regions);
+  w->reading++;
   if ((r = glay__gen_lay_out(w->c, env, false, &res, error)) == GLAY_OK) {
     r = regions_read(w, glay_layout_result_fragment(res), error);
   }
@@ -648,6 +982,9 @@ static GLAY_Result steps(RegionWalk * w, const size_t * order, const GLAY_Enviro
       return r;
     }
     measures_take(&flows[order[i]]);
+    for (GLAY_RegionRecord * k = flows[order[i]].regions; k; k = k->next) {
+      k->shows = glay__multicol_flow(glay__multicol_around(glay_box_parent(k->box))) != NULL; /* how high columns are is found from what is in them */
+    }
   }
   if ((r = document_read(w, env, error)) != GLAY_OK) {
     return r;

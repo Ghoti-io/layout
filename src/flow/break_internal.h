@@ -138,6 +138,20 @@ GLAY_Result glay__fragmentainer_placed(const GLAY_Allocator * allocator, const G
     on each page that shows a part of it, by the box around it. */
 GLAY_Result glay__monolith_resume(GLAY_ModeStep * step, GLAY_Error * error);
 
+/** Where a box that is no flow of blocks goes on, as its token holds it: a row or a line of it. */
+typedef struct GLAY_RowPlace {
+  uint32_t flow; ///< Which of the flows it lays out side by side: a line of a column flex container.
+  uint32_t row;
+  bool begun;    ///< Some of the row is laid out,
+  int32_t done;  ///< and how much: in raw units.
+} GLAY_RowPlace;
+
+/** The place number `index` in `token`, that of a flex or grid container (flex_break.c), of a table's grid (table.c) or of a formula
+    (math_lines.c). False: there is none; it has one for each flow that goes on. */
+bool glay__flex_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out);
+bool glay__table_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out);
+bool glay__math_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -41,6 +41,7 @@
 #include "../core/fragment_internal.h"
 #include "../math/lines_internal.h"
 #include "block_internal.h"
+#include "break_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
 #include "paragraph_internal.h"
@@ -1408,4 +1409,16 @@ GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l
   l->baselines.first = glay_unit_add(content.block_offset, baseline_of(l, ls, ls->low), &l->clamped);
   l->baselines.last = glay_unit_add(content.block_offset, baseline_of(l, ls, ls->high - 1), &l->clamped);
   return GLAY_OK;
+}
+
+bool glay__math_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out) {
+  size_t size = 0;
+  const void * data = glay_break_token_data(token, &size);
+  LinesGoOn at;
+  if (index || !data || size != sizeof at) {
+    return false;
+  }
+  memcpy(&at, data, sizeof at);
+  *out = (GLAY_RowPlace){0, at.leaf, false, 0};
+  return true;
 }

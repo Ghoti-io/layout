@@ -41,6 +41,7 @@
 #include "exclusion.h"
 #include "float_internal.h"
 #include "math_internal.h"
+#include "region.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -177,9 +178,8 @@ static bool formula(const GLAY_Box * box) {
 static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_Mode * mode = glay_box_mode(box);
   const GLAY_BlockModeData * data;
-  if (glay__box_region(box)) {
-    *why = (Unbuilt){"fragmentation of a region", "7.Z2b"};
-    return LATER;
+  if (glay__region_content(box)) {
+    return BREAKS;
   }
   if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
     return BREAKS; /* (where its wrapper does, which has the same style) */

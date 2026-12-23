@@ -2105,3 +2105,20 @@ done:
   a->free_fn(a->ctx, gaps);
   return r;
 }
+
+bool glay__flex_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out) {
+  size_t size = 0;
+  const char * data = (const char *)glay_break_token_data(token, &size);
+  FlexBreakData head;
+  FlowAt at;
+  if (!data || size < sizeof head) {
+    return false;
+  }
+  memcpy(&head, data, sizeof head);
+  if (index >= head.flows) {
+    return false;
+  }
+  memcpy(&at, data + sizeof head + index * sizeof at, sizeof at);
+  *out = (GLAY_RowPlace){at.flow, at.row, at.begun != 0, at.begun ? at.at : 0};
+  return true;
+}

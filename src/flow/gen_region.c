@@ -238,14 +238,6 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
       (!made.inline_level || made.atomic) &&
       (made.part == GLAY_TABLE_BOX_NONE || made.part == GLAY_TABLE_BOX_CELL || made.part == GLAY_TABLE_BOX_CAPTION);
   gmark_css_computed_free(made.style);
-  if (*out && glay__multicol_on(&c->props, style)) {
-    *out = false;
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a multi-column region", "7.Z2b", error);
-  }
-  if (*out && glay__continue_discard(&c->props, style)) {
-    *out = false;
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "continue: discard on a region", "7.Z2b", error);
-  }
   if (*out && made.fieldset) {
     *out = false;
     return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "flow-from on a fieldset", "7.Z2b", error);

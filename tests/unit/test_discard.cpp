@@ -422,6 +422,14 @@ TEST(Discard, OverflowColumns) {
   EXPECT_EQ(Seen("<div id=a style='" + m + "block-ellipsis:ellipsis'>" + p + "A</p>" + p + "B</p>" + p + "C</p><p>D<br>E</p></div>").of("a"), "0,0 90x10 A|B|C~|");
 }
 
+// In a region the ellipsis is that of the flow's lines, and after the last of them that is there.
+TEST(Discard, ARegionHasItsEllipsis) {
+  const std::string flow = "<div style='flow-into:x;block-ellipsis:ellipsis'>A<br>B<br>C<br>D<br>E<br>F<br>G<br>H</div><div id=a style='flow-from:x;";
+  EXPECT_EQ(Seen(flow + "width:100px;height:20px'></div>").of("a"), "0,0 100x20 A|B~|");
+  EXPECT_EQ(Seen(flow + "width:100px;max-lines:3'></div>").of("a"), "0,0 100x30 A|B|C~|");
+  EXPECT_EQ(Seen(flow + "width:90px;columns:3;column-gap:0;column-fill:auto;height:20px'></div>").of("a"), "0,0 90x20 A|B|C|D|E|F~|");
+}
+
 // Columns that are balanced have room for all of it, unless they may not be so high or more breaks are forced than there are columns for.
 TEST(Discard, BalancedColumns) {
   const std::string m = "<div id=a style='width:90px;columns:3;column-gap:0;block-ellipsis:ellipsis;", lines = "A<br>B<br>C<br>D<br>E<br>F<br>G<br>H";

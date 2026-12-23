@@ -3329,3 +3329,15 @@ void glay__table_modes_init(GLAY_TableModes * modes, const GLAY_BlockModeData * 
   modes->anonymous_cell.ctx = &modes->anonymous_data;
   modes->part = (GLAY_Mode){.name = "part of a table", .step = part_step, .ctx = &modes->data};
 }
+
+bool glay__table_break_place(const GLAY_BreakToken * token, size_t index, GLAY_RowPlace * out) {
+  size_t size = 0;
+  const void * data = glay_break_token_data(token, &size);
+  TableBreakData at;
+  if (index || !data || size < sizeof at) {
+    return false;
+  }
+  memcpy(&at, data, sizeof at);
+  *out = (GLAY_RowPlace){0, at.row, at.begun != 0, at.begun ? at.done : 0};
+  return true;
+}
