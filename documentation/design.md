@@ -5806,6 +5806,18 @@ computed with no snapshot, so every timeline is inactive in it, and the one
 after sees the first's: a timeline is measured a frame behind the layout it
 is in, as Scroll-driven Animations 1 ("Frame Calculation Details") has it.
 
+**A box in several fragments has one answer.** No specification says which
+(csswg-drafts 6513, open). `width` and `height` are of the whole box, which in
+its block axis is as large as its fragments together, with the room its breaks
+leave empty: "its content box extends to fill any remaining fragmentainer
+extent" (CSS Fragmentation 4, 5.3). So a length given as its height is the
+answer again, also where `box-decoration-break: clone` repeats its edges. Its
+margin and padding at the block end are its last fragment's, the others its
+first's, and a margin that a break truncates keeps its own value, as a
+collapsed one does. A transform is of a fragment (the same, 6), so what
+`transform` and `transform-origin` are of is the first one's box. A repeated
+fragment has no part in any of it.
+
 **What the other callbacks are.** `is_rendered`, `animation_time`,
 `transitions` and their versions are the caller's (`GLAY_CSSOMOptions::host`):
 layout has no clock and runs no transition. A host with a clock and no version

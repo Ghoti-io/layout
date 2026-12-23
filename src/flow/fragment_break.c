@@ -770,6 +770,8 @@ void glay__block_break_cut(BlockLocal * l) {
     l->brk.reads_start = true;
   }
   if (cuts(l)) {
+    /* (Asked again, it is cut already.) */
+    l->child_margin_cut = glay_unit_cmp(l->child_margin_start, glay_unit_zero()) ? l->child_margin_start : l->child_margin_cut;
     l->child_margin_start = glay_unit_zero();
   }
 }

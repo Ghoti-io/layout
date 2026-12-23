@@ -63,6 +63,10 @@ typedef struct GLAY_CSSOMEntry {
   uint8_t insets; /* a bit per side */
   GLAY_Unit margin[4], inset[4], padding[4];
   GLAY_CSSOMRect rect; /* the union of its fragments' border boxes */
+  /* The border box of the first of them, and the size of the box: that, and in the block axis what the later ones of a divided box
+     add to it. Both are `rect`'s for a box that no fragmentainer divides. */
+  double first_width, first_height, width, height;
+  uint32_t pieces; /* how many fragments a divided box has, those that repeat it left out; else 1 */
   uint32_t scroller;     /* the nearest scroll container above it */
   uint32_t own_scroller; /* its own, when it is one */
 } GLAY_CSSOMEntry;
@@ -127,6 +131,9 @@ struct GLAY_CSSOM {
   uint64_t version; /* of the timelines: moves with every layout and scroll */
   GLAY_CSSOMSnapshot * snapshot; /* NULL with no layout */
 };
+
+/* The physical side at the block start of `flow`, or at its block `end`. */
+int glay__cssom_block_side(const GMARK_CSS_Flow * flow, bool end);
 
 /* The entry of `node` and `pseudo`, or NULL. */
 const GLAY_CSSOMEntry * glay__cssom_entry(const GLAY_CSSOMSnapshot * s, const void * node, int pseudo);

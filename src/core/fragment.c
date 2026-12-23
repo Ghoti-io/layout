@@ -1336,6 +1336,12 @@ void glay__fragment_builder_set_child_margins(GLAY_FragmentBuilder * builder, si
   }
 }
 
+void glay__fragment_builder_cut_child_margin(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit cut) {
+  if (index < builder->child_count) {
+    builder->children[index].used.cut = cut;
+  }
+}
+
 void glay__fragment_builder_set_child_insets(GLAY_FragmentBuilder * builder, size_t index, unsigned sides,
     const GLAY_Unit inset[4]) {
   if (index < builder->child_count) {

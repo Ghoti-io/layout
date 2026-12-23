@@ -236,6 +236,79 @@ TEST(Cssom, InsetsAreWhatMovedTheBox) {
   EXPECT_EQ(d.read("#cb", "top"), "0px");
 }
 
+// Three columns of 100x100, 50px into the first. The size of a divided box is that of all its fragments, with what its breaks leave empty
+// (CSS Fragmentation 4, 5.3); the size a transform and its origin are of is its first fragment's.
+TEST(Cssom, ADividedBoxIsAsLargeAsItsFragments) {
+  const std::string three = "<p></p><p></p><p></p>", some = "<div id=q></div>";
+  const struct {
+    const char * style;
+    std::string body;
+    const char * property, * want;
+  } rows[] = {
+      {"", "<div id=q>" + three + "</div>", "height", "260px"},
+      {"", "<div id=q>" + three + "</div>", "width", "100px"},
+      {"height:230px", some, "height", "230px"},
+      {"height:230px", some, "block-size", "230px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "height", "252px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "width", "80px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "padding-top", "5px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "padding-bottom", "5px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "margin-top", "4px"},
+      {"border:3px solid;padding:5px 7px;margin:4px 0 6px", "<div id=q>" + three + "</div>", "margin-bottom", "6px"},
+      {"border:3px solid;padding:5px;height:230px;box-sizing:border-box", some, "height", "230px"},
+      {"border:3px solid;padding:5px;box-decoration-break:clone", "<div id=q>" + three + "</div>", "height", "228px"},
+      {"border:3px solid;padding:5px;box-decoration-break:clone;height:230px", some, "height", "230px"},
+      {"border:3px solid;padding:5px;box-decoration-break:clone;height:230px;box-sizing:border-box", some, "height", "230px"},
+      {"height:20px;border:3px solid", "<div id=q>" + three + "</div>", "height", "20px"},
+      {"height:230px", "<div id=o><div id=q style='position:relative;top:10%;height:50%'></div></div>", "height", "115px"},
+      {"height:230px", "<div id=o><div id=q style='position:relative;top:10%;height:50%'></div></div>", "top", "23px"},
+      {"height:230px", "<div id=o><div id=q style='position:relative;top:10%;height:50%'></div></div>", "bottom", "-23px"},
+      {"height:230px;position:relative", "<div id=o><div id=q style='position:absolute;top:120px;bottom:20px;width:9px'></div></div>", "height", "90px"},
+      {"height:230px;position:relative", "<div id=o><div id=q style='position:absolute;top:120px;bottom:20px;width:9px'></div></div>", "bottom", "20px"},
+      {"height:230px;position:relative", "<div id=o><div id=q style='position:absolute;top:10%;height:150px;width:9px'></div></div>", "height", "150px"},
+      {"height:230px;position:relative", "<div id=o><div id=q style='position:absolute;top:10%;height:150px;width:9px'></div></div>", "top", "23px"},
+      {"height:230px;position:relative", "<div id=o><div id=q style='position:absolute;top:10%;height:150px;width:9px'></div></div>", "bottom", "57px"},
+      {"height:230px", some, "transform-origin", "50px 25px"},
+      {"height:230px", some, "perspective-origin", "50px 25px"},
+      {"height:230px;border:3px solid;padding:5px;transform-box:content-box", some, "transform-origin", "42px 21px"},
+      {"height:230px;border:3px solid;padding:5px;transform-box:content-box;box-decoration-break:clone", some, "transform-origin", "42px 17px"},
+      {"height:230px;transform:translateY(10%)", some, "transform", "matrix(1, 0, 0, 1, 0, 5)"},
+      {"display:flex", "<div id=q><div style='height:230px;width:20px'></div></div>", "height", "230px"},
+      {"display:grid", "<div id=q><div style='height:230px;width:20px'></div></div>", "height", "230px"},
+      {"display:grid", "<div id=q><div style='height:230px;width:20px'></div></div>", "grid-template-rows", "230px"},
+      {"float:left;width:20px;height:230px", some, "height", "230px"},
+      {"border-spacing:0", "<table id=q><tr><td>" + three + "</table>", "height", "260px"},
+      {"border-spacing:0", "<table style='border-spacing:0'><tr id=q><td>" + three + "</table>", "height", "260px"},
+      {"border-spacing:0", "<table style='border-spacing:0'><tr><td id=q>" + three + "</table>", "height", "260px"},
+      {"border-spacing:0", "<table style='border-spacing:0'><tbody id=q><tr><td>" + three + "</table>", "height", "260px"},
+      {"border-spacing:0", "<table id=q><caption style='height:10px'></caption><tr><td><p></p><tr><td><p></p></table>", "height", "160px"},
+      {"", "<table style='border-spacing:0'><thead id=q style='break-inside:avoid'><tr><td style='height:20px'></thead><tr><td><p></p><tr><td><p></p><tr><td><p></p></table>", "height", "20px"},
+      {"", "<table style='border-spacing:0'><thead style='break-inside:avoid'><tr id=q><td style='height:20px'></thead><tr><td><p></p><tr><td><p></p><tr><td><p></p></table>", "transform-origin", "0px 10px"},
+      {"writing-mode:vertical-rl;height:230px;width:50%;padding:0 5px 0 7px", some, "height", "230px"},
+      {"display:flex;margin:4px 0 6px", "<div id=q><div style='height:230px;width:20px'></div></div>", "margin-top", "4px"},
+      {"margin:4px 0 6px;height:230px", "<div id=o><div id=q style='margin:9px 0 7px;height:120px'></div></div>", "margin-top", "9px"},
+      {"margin:4px 0 6px;height:230px", "<div id=o><div id=q style='margin:9px 0 7px;height:120px'></div></div>", "margin-bottom", "7px"},
+      {"display:flex", "<div id=o><div id=q style='margin:9px 0 7px;height:120px;width:9px'></div></div>", "margin-top", "9px"},
+      {"display:flex", "<div id=o><div id=q style='margin:9px 0 7px;height:120px;width:9px'></div></div>", "margin-bottom", "7px"},
+      {"display:grid", "<div id=o><div id=q style='margin:9px 0 7px;height:120px;width:9px'></div></div>", "margin-top", "9px"},
+      {"display:grid", "<div id=o><div id=q style='margin:9px 0 7px;height:120px;width:9px'></div></div>", "margin-bottom", "7px"},
+      {"display:flex;flex-wrap:wrap", "<div id=o><p style='width:90px'></p><div id=q style='margin:9px 0 7px;height:20px;width:90px'></div></div>", "margin-top", "9px"},
+      {"display:grid", "<div id=o><p></p><p id=q style='margin:9px 0 7px'></p></div>", "margin-top", "9px"},
+      {"float:left;width:20px;height:120px;margin:9px 0 7px", some, "margin-top", "9px"},
+      {"float:left;width:20px;height:120px;margin:9px 0 7px", some, "margin-bottom", "7px"},
+      {"float:left;width:20px;height:60px;margin:9px 0 7px;contain:size", some, "margin-top", "9px"},
+      {"", "<table id=q style='border-spacing:0;margin:9px 0 7px'><tr><td><p></p><tr><td><p></p></table>", "margin-top", "9px"},
+      {"", "<table id=q style='border-spacing:0;margin:9px 0 7px'><tr><td><p></p><tr><td><p></p></table>", "margin-bottom", "7px"},
+  };
+  for (const auto & k : rows) {
+    Doc d("<div id=m><div style='height:50px'></div>" + k.body + "</div>",
+        "body{margin:0;font:10px/10px Ahem;orphans:1;widows:1} p,td{margin:0;padding:0} p{contain:size;height:60px} "
+        "#m{columns:3;column-gap:0;width:300px;height:100px;column-fill:auto} " + std::string(k.body.find("id=o") != std::string::npos ? "#o{" : "#q{") + k.style + "}");
+    d.lay();
+    EXPECT_EQ(d.read("#q", k.property), k.want) << k.style << " " << k.body << " " << k.property;
+  }
+}
+
 TEST(Cssom, TransformsAreMatricesOfTheReferenceBox) {
   Doc d("<div id=a></div><div id=b></div><div id=c></div><div id=n></div>",
       "div{width:100px;height:40px;padding:10px} #a{transform:translate(50%,50%)} "

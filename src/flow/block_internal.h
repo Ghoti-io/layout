@@ -411,6 +411,7 @@ typedef struct BlockLocal {
   GLAY_Unit child_inline_offset;
   GLAY_Unit child_margin_start; /* the child's block-start and block-end margins, in this box's flow */
   GLAY_Unit child_margin_end;
+  GLAY_Unit child_margin_cut; /* what a break before the child truncated of the first */
   GLAY_Unit child_used_start, child_used_end; /* the used values its inline margins answer there, `auto` ones solved */
   size_t last_inflow; /* the fragment child that is the last in-flow element box placed; SIZE_MAX for none */
   bool past_first;    /* an in-flow child was placed, so a line would not be the box's first formatted one (CSS Pseudo 4) */

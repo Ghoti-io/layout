@@ -297,6 +297,7 @@ bool glay__fragment_content(const GLAY_Fragment * fragment, GLAY_LogicalRect * o
 typedef struct GLAY_UsedEdges {
   GLAY_Unit margin[4];
   GLAY_Unit inset[4];
+  GLAY_Unit cut; /* what a break truncated of the block-start margin, which `margin` is without */
   bool has_margin;
   uint8_t insets; /* bit 1 << side: `inset[side]` is the used value of that inset */
 } GLAY_UsedEdges;
@@ -307,6 +308,8 @@ bool glay__fragment_padding(const GLAY_Fragment * fragment, GLAY_Unit out[4]);
 void glay__fragment_builder_set_child_margins(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Unit margin[4]);
 void glay__fragment_builder_set_child_insets(GLAY_FragmentBuilder * builder, size_t index, unsigned sides,
     const GLAY_Unit inset[4]);
+/* A break truncated `cut` of the child's block-start margin. */
+void glay__fragment_builder_cut_child_margin(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit cut);
 /* `margin-trim` discarded that margin. */
 void glay__fragment_builder_trim_child_margin(GLAY_FragmentBuilder * builder, size_t index, GMARK_CSS_Side side);
 /* The record of child `index`, NULL past the last. */

@@ -206,6 +206,53 @@ static GLAY_Result add_scroller(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GL
   return GLAY_OK;
 }
 
+/* Takes the border box `rect` of the fragment `f` into the entry, the first of the box's (`begins`), a later one of a divided box, or
+   another line's of an inline box. A box's extent is that of all its fragments: "When a box breaks, its content box extends to fill any
+   remaining fragmentainer extent" (CSS Fragmentation 4, 5.3). */
+static void take_rect(GLAY_CSSOMEntry * e, const GLAY_Fragment * f, const GLAY_CSSOMRect * rect, bool begins) {
+  if (begins) {
+    e->rect = *rect;
+    e->pieces = 1;
+  }
+  else {
+    e->rect.x0 = rect->x0 < e->rect.x0 ? rect->x0 : e->rect.x0;
+    e->rect.y0 = rect->y0 < e->rect.y0 ? rect->y0 : e->rect.y0;
+    e->rect.x1 = rect->x1 > e->rect.x1 ? rect->x1 : e->rect.x1;
+    e->rect.y1 = rect->y1 > e->rect.y1 ? rect->y1 : e->rect.y1;
+  }
+  if (!begins && glay_fragment_part(f) == GLAY_FRAGMENT_CONTINUED) {
+    *(glay_flow_inline_is_horizontal(glay_fragment_flow(f)) ? &e->height : &e->width) += glay_unit_to_raw(glay_fragment_size(f).block_size);
+    e->pieces++;
+  }
+  else {
+    e->first_width = e->width = e->rect.x1 - e->rect.x0;
+    e->first_height = e->height = e->rect.y1 - e->rect.y0;
+  }
+}
+
+int glay__cssom_block_side(const GMARK_CSS_Flow * flow, bool end) {
+  const GLAY_Unit zero = glay_unit_zero(), one = glay_unit_from_raw(1, NULL);
+  GLAY_Unit ends[4];
+  int side = 0;
+  glay__physical_edges(flow, zero, zero, end ? zero : one, end ? one : zero, ends);
+  while (side < 3 && glay_unit_cmp(ends[side], zero) == 0) {
+    side++;
+  }
+  return side;
+}
+
+/* Takes the block-end margin and padding from a later fragment `f` of a divided box: the last has them. */
+static void take_end(GLAY_CSSOMEntry * e, const GLAY_Fragment * f, const GLAY_UsedEdges * used) {
+  const int end = glay__cssom_block_side(glay_fragment_flow(f), true);
+  GLAY_Unit padding[4];
+  if (glay__fragment_padding(f, padding)) {
+    e->padding[end] = padding[end];
+  }
+  if (used && used->has_margin) {
+    e->margin[end] = used->margin[end];
+  }
+}
+
 /* One child fragment's part in its element's entry. */
 static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_ContextView * view, const Frame * frame, size_t i,
     Frame * child, GLAY_Error * error) {
@@ -230,15 +277,15 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
   if (element_box(view, box)) {
     const GLAY_CSSOMEntry * had = glay__cssom_entry(s, glay_box_node(box), (int)glay_box_pseudo(box));
     if (had) {
-      /* A later fragment of a box in several (an inline box on more lines): its rectangle grows. */
       e = &s->entries[had - s->entries];
     }
     else if ((r = enter(o, s, view, box, &e, error)) != GLAY_OK) {
       return r;
     }
+    const bool grid = glay__box_table(box)->part == GLAY_TABLE_BOX_GRID;
     if (!e->fragment) {
       e->fragment = f;
-      e->rect = rect;
+      take_rect(e, f, &rect, true);
       e->scroller = child->scroller;
       e->fixed = child->fixed;
       e->has_padding = glay__fragment_padding(f, e->padding);
@@ -247,21 +294,30 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
       if (used) {
         e->has_margin = used->has_margin;
         memcpy(e->margin, used->margin, sizeof e->margin);
+        /* What a break truncated is the margin's still, as what collapsed with another is (both browsers). */
+        const int start = glay__cssom_block_side(glay_fragment_flow(frame->f), false);
+        e->margin[start] = glay_unit_add(e->margin[start], used->cut, NULL);
         e->insets = used->insets;
         memcpy(e->inset, used->inset, sizeof e->inset);
       }
     }
-    else if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
+    else if (glay_fragment_part(f) == GLAY_FRAGMENT_REPEATED) {
+      /* It has no part in the box's size or its rectangle. */
+    }
+    else if (grid && !e->grid) {
       /* A table's sizes, padding and borders are its grid's; its margins and offsets, its wrapper's. */
-      e->rect = rect;
+      take_rect(e, f, &rect, true);
       e->grid = f;
       e->has_padding = glay__fragment_padding(f, e->padding);
     }
     else {
-      e->rect.x0 = rect.x0 < e->rect.x0 ? rect.x0 : e->rect.x0;
-      e->rect.y0 = rect.y0 < e->rect.y0 ? rect.y0 : e->rect.y0;
-      e->rect.x1 = rect.x1 > e->rect.x1 ? rect.x1 : e->rect.x1;
-      e->rect.y1 = rect.y1 > e->rect.y1 ? rect.y1 : e->rect.y1;
+      /* A later fragment of a box in several: an inline box on more lines, or one that fragmentainers divide. */
+      if (grid || !e->grid) {
+        take_rect(e, f, &rect, false);
+      }
+      if (glay_fragment_part(f) == GLAY_FRAGMENT_CONTINUED) {
+        take_end(e, f, used);
+      }
     }
   }
   if (scroll && scroll->scroll_container) {

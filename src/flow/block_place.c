@@ -2030,8 +2030,10 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   GLAY_Unit margin[4], inset[4];
   GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
   unsigned sides = 0;
+  const GLAY_Unit cut = l->child_margin_cut;
   GLAY_Result r;
   l->past_first = true;
+  l->child_margin_cut = glay_unit_zero();
   if (glay_box_anonymous(l->child) || glay__table_wrap_grid(l)) {
     l->last_inflow = SIZE_MAX;
     return GLAY_OK;
@@ -2039,6 +2041,7 @@ GLAY_Result glay__block_record_used(BlockLocal * l, size_t index, bool trimmed, 
   glay__physical_edges(&l->flow, l->child_used_start, l->child_used_end, trimmed ? glay_unit_zero() : l->child_margin_start,
       trimmed && through ? glay_unit_zero() : l->child_margin_end, margin);
   glay__fragment_builder_set_child_margins(l->builder, index, margin);
+  glay__fragment_builder_cut_child_margin(l->builder, index, cut);
   l->last_inflow = index;
   if ((r = glay__used_relative_insets(l->data->props, glay__block_style_of(l->child), &basis, &sides, inset, &l->clamped, error)) !=
       GLAY_OK) {

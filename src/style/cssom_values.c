@@ -255,6 +255,11 @@ typedef struct Boxes {
   double content_x, content_y, content_width, content_height;
 } Boxes;
 
+/* Of the box a used value is of: all its fragments', or its first fragment's. "Such effects are applied per fragment: for example,
+   rotation applied to a fragmented box will calculate a rotation origin for each fragment" (CSS Fragmentation 4, 6): what a transform and
+   its origin are of is a fragment, and one value can be that of the first alone. */
+typedef enum Extent { EXTENT_BOX, EXTENT_FIRST } Extent;
+
 /* Whether `e` is a row, a column or a group of either, and whether a column or a group of them. */
 static bool is_track(const GLAY_CSSOMEntry * e) {
   return e->part >= GLAY_TABLE_BOX_ROW_GROUP && e->part <= GLAY_TABLE_BOX_COLUMN && e->part != GLAY_TABLE_BOX_CELL;
@@ -271,7 +276,7 @@ static GMARK_CSS_Status unapplied(const GMARK_CSS_Value * v, double * px) {
   return !v || v->kind == GMARK_CSS_VAL_KEYWORD ? GMARK_CSS_OK : glay__cssom_length(v, 0, px);
 }
 
-static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOMEntry * e, Boxes * out) {
+static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOMEntry * e, Extent of, Boxes * out) {
   double z = glay__cssom_zoom(e->style) * GLAY_UNIT_PER_PX;
   GMARK_CSS_Flow flow = gmark_css_computed_flow(e->style);
   GLAY_Edges padding, border;
@@ -285,8 +290,8 @@ static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOME
     /* It has no padding and no borders of its own, but both browsers take the padding of a column off its size. */
     GMARK_CSS_Status st = GMARK_CSS_OK;
     memset(out, 0, sizeof *out);
-    out->width = out->content_width = (e->rect.x1 - e->rect.x0) / z;
-    out->height = out->content_height = (e->rect.y1 - e->rect.y0) / z;
+    out->width = out->content_width = (of == EXTENT_BOX ? e->width : e->first_width) / z;
+    out->height = out->content_height = (of == EXTENT_BOX ? e->height : e->first_height) / z;
     for (int i = 0; is_column(e) && i < 4 && st == GMARK_CSS_OK; i++) {
       double * size = i == GMARK_CSS_SIDE_LEFT || i == GMARK_CSS_SIDE_RIGHT ? &out->content_width : &out->content_height;
       double px;
@@ -319,8 +324,22 @@ static GMARK_CSS_Status boxes_of(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOME
       gutter[i] = glay_unit_to_raw(side[i]) / z;
     }
   }
-  out->width = (e->rect.x1 - e->rect.x0) / z;
-  out->height = (e->rect.y1 - e->rect.y0) / z;
+  out->width = (of == EXTENT_BOX ? e->width : e->first_width) / z;
+  out->height = (of == EXTENT_BOX ? e->height : e->first_height) / z;
+  if (e->pieces > 1) {
+    const bool horizontal = glay_flow_inline_is_horizontal(glay_fragment_flow(e->fragment));
+    if (glay__is_keyword(computed(e->style, s->props.box_decoration_break), "clone")) {
+      /* Each fragment has edges of its own; the box's size has them once, as `box-sizing` has it. */
+      if (of == EXTENT_BOX) {
+        *(horizontal ? &out->height : &out->width) -= (e->pieces - 1) * (horizontal ? edge[GMARK_CSS_SIDE_TOP] + pad[GMARK_CSS_SIDE_TOP] + edge[GMARK_CSS_SIDE_BOTTOM] + pad[GMARK_CSS_SIDE_BOTTOM]
+                                                                                        : edge[GMARK_CSS_SIDE_LEFT] + pad[GMARK_CSS_SIDE_LEFT] + edge[GMARK_CSS_SIDE_RIGHT] + pad[GMARK_CSS_SIDE_RIGHT]);
+      }
+    }
+    else if (of == EXTENT_FIRST) {
+      const int cut = glay__cssom_block_side(glay_fragment_flow(e->fragment), true);
+      edge[cut] = pad[cut] = 0; /* the last fragment's */
+    }
+  }
   out->content_x = edge[GMARK_CSS_SIDE_LEFT] + pad[GMARK_CSS_SIDE_LEFT] + gutter[GMARK_CSS_SIDE_LEFT];
   out->content_y = edge[GMARK_CSS_SIDE_TOP] + pad[GMARK_CSS_SIDE_TOP] + gutter[GMARK_CSS_SIDE_TOP];
   out->content_width = out->width - out->content_x -
@@ -343,7 +362,7 @@ static GMARK_CSS_Status reference(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
   if (!e || !e->fragment || e->kind == GLAY_CSSOM_BREAK) {
     return GMARK_CSS_OK;
   }
-  if ((st = boxes_of(s, e, &b)) != GMARK_CSS_OK) {
+  if ((st = boxes_of(s, e, EXTENT_FIRST, &b)) != GMARK_CSS_OK) {
     return st;
   }
   if (glay__is_keyword(v, "content-box") || glay__is_keyword(v, "fill-box")) {
@@ -508,7 +527,7 @@ static GMARK_CSS_Status box_value(const GLAY_CSSOMSnapshot * s, const GLAY_CSSOM
     if (e->kind != GLAY_CSSOM_BOX || !e->fragment) {
       return GMARK_CSS_OK;
     }
-    if ((st = boxes_of(s, e, &b)) != GMARK_CSS_OK) {
+    if ((st = boxes_of(s, e, EXTENT_BOX, &b)) != GMARK_CSS_OK) {
       return st;
     }
     /* The property's own value: the box `box-sizing` names. */
