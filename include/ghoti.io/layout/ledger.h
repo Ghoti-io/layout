@@ -29,7 +29,7 @@
  * which decides it (::GLAY_PROPERTY_INLINE); drawing only, layout-paint's (::GLAY_PROPERTY_PAINT);
  * read by neither (::GLAY_PROPERTY_NONE, whose note says whose it is); or a shorthand markup expands
  * (::GLAY_PROPERTY_SHORTHAND). An alias carries its target's entry and names it. A layout or inline
- * entry names the Build Order steps that own it, `?` when none does yet, or `out` when it is ruled out of
+ * entry names the planned steps (design.md §9) that build it, `?` when none does yet, or `out` when it is ruled out of
  * scope (refused by name for good); until it is implemented, a
  * value other than its initial one is refused by name. An implemented entry carries its saturation
  * and rounding classes (design.md §2).
@@ -80,8 +80,8 @@ typedef struct GLAY_PropertyEntry {
   const char * name;               ///< The property, lower case.
   const char * module;             ///< The pin's module it is defined in (`css-box`).
   GLAY_PropertyRole role;          ///< What layout does with it.
-  const char * steps;              ///< The owning Build Order steps (`3,6`, or a slice of step 7, `7.F2`), `?` for none yet, `out` for ruled out of scope, `-` for no step.
-  const char * paint_steps;        ///< The Build Order steps at which layout-paint draws it (`5b`, `7.PT2`), `?` or `out` as for `steps`, `-` when layout-paint
+  const char * steps;              ///< The planned steps that build it (`3,6`, or a slice of step 7, `7.F2`), `?` for none yet, `out` for ruled out of scope, `-` for no step.
+  const char * paint_steps;        ///< The planned steps at which layout-paint draws it (`5b`, `7.PT2`), `?` or `out` as for `steps`, `-` when layout-paint
                                    ///< does not read it. Set for every paint entry; for a layout or inline entry, its drawing half (opacity: 4, then 5b).
   const char * alias_of;           ///< For an alias, its target; else NULL.
   bool implemented;                ///< Whether layout implements it; false means refused by name.

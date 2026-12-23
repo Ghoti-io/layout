@@ -69,8 +69,8 @@ TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_PageModes page;
   glay__multicol_modes_init(&multicol, &base);
   glay__page_modes_init(&page, &base);
-  EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Slice 7.M1 builds this");
-  EXPECT_EQ(refusal(&page.page), "layout of a page: Slice 7.P1 builds this");
+  EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Not supported yet (planned step 7.M1)");
+  EXPECT_EQ(refusal(&page.page), "layout of a page: Not supported yet (planned step 7.P1)");
 }
 
 // The part a display value makes a box is what sends it to the table's box generation; the refusal it meets there names

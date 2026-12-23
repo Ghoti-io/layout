@@ -1,5 +1,5 @@
 Name: Ghoti.io Layout(BRANCH)
-Description: Box layout engine (a stub: no layout is implemented yet)
+Description: CSS layout of styled documents: the position and size of every box on a page
 Version: (VERSION)
 URL: https://github.com/Ghoti-io/layout
 Libs: -L(PC_LIB_DIR) -l(SUITE)-(PROJECT)(BRANCH)

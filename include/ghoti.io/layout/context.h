@@ -68,8 +68,8 @@
  * decorate each run of text are recorded with the line for the painter.
  *
  * **What is not built is refused by name.** A property the ledger refuses (refusal.h), a `display` value, a
- * kind of content or a flow a later step builds is a refusal: a ::GLAY_Refusal naming the element, the
- * feature and the Build Order step that owns it. The strict form fails the layout on the first, with
+ * kind of content or a flow that is not supported yet is a refusal: a ::GLAY_Refusal naming the element, the
+ * feature and the planned step that builds it. The strict form fails the layout on the first, with
  * ::GLAY_ERR_UNSUPPORTED and the feature in ::GLAY_Error::field. The reporting form calls back once per
  * refusal and lays out the rest, in a way that is defined for each kind: an element whose box cannot be
  * generated generates none (its subtree is neither laid out nor asked); a refused property is laid out as
@@ -123,7 +123,7 @@ typedef struct GLAY_Refusal {
   GLAY_Node node;      ///< The element (for text, its parent element, or the pseudo-element's) the refusal is about.
   GLAY_Pseudo pseudo;  ///< The pseudo-element, or ::GLAY_PSEUDO_NONE.
   const char * feature; ///< What is refused: a property's name (`float`), or a feature (`display: inline-block`, `inline content (no fonts given)`).
-  const char * step;   ///< The Build Order step that builds it (`3.9`, `7.T1`), `?` for one no step owns yet, `markup` for one that waits on what markup gives layout, or `-` for what the caller gives (fonts).
+  const char * step;   ///< The planned step that builds it, an identifier of this library's own (design.md §9: `3.9`, `7.T1`), `?` for one no step owns yet, `markup` for one that waits on what markup gives layout, or `-` for what the caller gives (fonts).
 } GLAY_Refusal;
 
 /**

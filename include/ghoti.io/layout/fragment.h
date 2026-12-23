@@ -431,13 +431,13 @@ typedef struct GLAY_ClampReport {
 } GLAY_ClampReport;
 
 /**
- * @brief A feature a layout met that a later Build Order step builds, found only once geometry was known (design.md
+ * @brief A feature a layout met that is not supported yet, found only once geometry was known (design.md
  * §9): the reporting form of a context reports it as box generation's refusals are, and its strict form fails.
  */
 typedef struct GLAY_LayoutRefusal {
   const GLAY_Box * box;  ///< The box whose style uses it.
   const char * feature;  ///< Static: what is refused.
-  const char * step;     ///< Static: the step that builds it.
+  const char * step;     ///< Static: the planned step that builds it, as in ::GLAY_Refusal.
 } GLAY_LayoutRefusal;
 
 /**

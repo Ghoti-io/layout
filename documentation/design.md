@@ -40,9 +40,13 @@ formatting contexts"): text and inline boxes set in lines through
 layout-inline, anonymous block boxes, line heights, the strut and the
 baselines a block takes from its lines; atomic inlines and the rest of the
 baseline model; markers and run-in; the first line and letter; the text
-properties; and vertical writing modes and bidi. Positioning comes next, then
-flex and grid, then floats, tables, multi-column and
-fragmentation. A feature that is not built is refused by name
+properties; and vertical writing modes and bidi. Then positioned boxes with
+sticky and anchor positioning, scrolling boxes and container queries; flex
+containers, grid and subgrid with their gap decorations; floats and shapes,
+exclusions, `shape-inside` and vertical rhythm; tables; and MathML. Boxes,
+tables and lines divide between fragmentainers (§5), but nothing makes a
+fragmentainer from a document yet: multi-column containers and pages are not
+built. A feature that is not built is refused by name
 (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
 
 ## 2. The length unit
@@ -359,9 +363,11 @@ Every property of markup's pinned CSS has an entry (`ledger.h`, listed in
 A property can be both: an opacity below 1 makes a stacking context, which
 layout reports, and its drawing is layout-paint's. Such a property is layout's,
 and the entry says what layout does with it. A layout or inline entry names the
-Build Order steps that own it (block and inline 3, positioning 4, paint 5, flex
-and grid 6, floats, tables, multi-column and fragmentation 7, MathML 8, layouts
-defined by script 9, and layout-inline's own 1b). An entry no step owns is marked `?`, and a `?` needs a decision before
+planned steps that build it. The library is built in numbered steps, and a step's
+number is what a refusal gives beside the feature's name: block and inline 3,
+positioning 4, paint 5, flex and grid 6, floats, tables, multi-column and
+fragmentation 7, MathML 8, layouts defined by script 9, and layout-inline's own
+1b. A part of a step has a second number or a letter (`3.9`, `7.T1`). An entry no step owns is marked `?`, and a `?` needs a decision before
 any work starts. An entry ruled out of scope is marked `out`, with the reason, and is
 refused by name for good. Until a property is implemented, a style that gives it a value
 other than its initial one is refused by name. An implemented entry carries its
@@ -390,8 +396,8 @@ element's effective zoom where it is painted (step 5). The lengths layout
 reports as used values are divided by it again (§13). A scrollbar's
 thickness is the platform's and is not zoomed.
 
-**Painting is scheduled in the same ledger.** Every entry also names the Build
-Order steps at which layout-paint draws it (`paint_steps`):
+**Painting is scheduled in the same ledger.** Every entry also names the
+steps at which layout-paint draws it (`paint_steps`):
 
 - every paint entry has them;
 - a layout or inline entry has them where layout-paint reads the property

@@ -269,7 +269,7 @@ static bool cq_snaps_equal(const CQSnap * a, const CQSnap * b) {
 
 /* The strict form's refusal of `feature` of `node`. */
 static GLAY_Result fail_refused(GLAY_Error * error, GLAY_Node node, const char * feature) {
-  (void)glay__gen_fail(error, GLAY_ERR_UNSUPPORTED, "The tree uses a feature a later Build Order step builds", feature);
+  (void)glay__gen_fail(error, GLAY_ERR_UNSUPPORTED, "The document uses a feature that is not supported yet", feature);
   if (error) {
     error->node = node;
   }

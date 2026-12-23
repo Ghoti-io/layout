@@ -43,10 +43,10 @@ static inline void glay__error_set(GLAY_Error * error, GLAY_Result result, const
 }
 
 /**
- * Refuse what a slice of the Build Order (design.md section 9) has still to build: ::GLAY_ERR_UNSUPPORTED, `feature` as
+ * Refuse what a planned step (design.md section 9) has still to build: ::GLAY_ERR_UNSUPPORTED, `feature` as
  * the error's field and `slice`, a string literal, in its message. tools/ledger/refusals.tsv lists every use.
  */
 #define glay__unbuilt(error, feature, slice) \
-  (glay__error_set((error), GLAY_ERR_UNSUPPORTED, "Slice " slice " builds this", (feature)), GLAY_ERR_UNSUPPORTED)
+  (glay__error_set((error), GLAY_ERR_UNSUPPORTED, "Not supported yet (planned step " slice ")", (feature)), GLAY_ERR_UNSUPPORTED)
 
 #endif // GHOTI_IO_GLAY_ERROR_INTERNAL_H

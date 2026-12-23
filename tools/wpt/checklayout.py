@@ -56,7 +56,7 @@ CALL = re.compile(r"""checkLayout\s*\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s
 # What a page may do around its checkLayout() calls without changing what they read: wait for the page or its fonts.
 WRAPPERS = (r"window\s*\.\s*(?:onload\s*=|addEventListener\s*\(\s*[\"']load[\"']\s*,)", r"document\s*\.\s*fonts\s*\.\s*ready\s*\.\s*then\s*\(",
             r"\(\s*\)\s*=>", r"function\s*\w*\s*\(\s*\)", r"setup\s*\(\s*\{\s*explicit_done\s*:\s*true\s*\}\s*\)")
-UNBUILT = "The tree uses a feature a later Build Order step builds"
+UNBUILT = "The document uses a feature that is not supported yet"
 COMMENT = re.compile(r"/\*.*?\*/|(?<![:\\])//[^\n]*", re.S)
 ASSERTIONS = {
     "data-expected-width": "offsetWidth", "data-expected-height": "offsetHeight",
