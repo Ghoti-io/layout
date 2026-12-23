@@ -39,6 +39,7 @@
 #include "block_internal.h"
 #include "break_internal.h"
 #include "flex.h"
+#include "fragment_feed.h"
 #include "gaps.h"
 #include "inline_internal.h"
 #include "multicol_internal.h"
@@ -84,29 +85,17 @@ struct GLAY_Multicol {
   bool set;                 /* those above are known */
   bool finding;             /* the content is laid out with no limit, to find its tallest column: `tallest` so far */
   bool limited;             /* the columns are `height` high; else there is one, as high as its content */
-  bool again;               /* the last one asked for is asked once more, to end at the break that `first` found better */
   GLAY_Unit tallest, height;
-  GLAY_LayoutResult * first;
-  GLAY_LayoutResult ** held; /* the fragments so far, in order */
-  size_t held_count, held_cap;
+  GLAY_Feed feed;           /* the fragments so far */
 };
 
 static GLAY_Result multicol_oom(GLAY_Error * error) {
   return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory laying a multi-column container out", NULL);
 }
 
-static void drop_held(GLAY_Multicol * m) {
-  for (size_t i = 0; i < m->held_count; i++) {
-    glay_layout_result_unref(m->held[i]);
-  }
-  m->held_count = 0;
-}
-
 void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
   if (m) {
-    drop_held(m);
-    a->free_fn(a->ctx, m->held);
-    glay_layout_result_unref(m->first);
+    glay__feed_free(&m->feed, a);
     a->free_fn(a->ctx, m);
   }
 }
@@ -279,35 +268,21 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, GLAY_Unit *
   return r;
 }
 
-/* The token the next fragment goes on from; NULL at the start and at the end. */
-static const GLAY_BreakToken * token_of(const GLAY_Multicol * m) {
-  return m->held_count ? glay_fragment_break_token(glay_layout_result_fragment(m->held[m->held_count - 1])) : NULL;
-}
-
 /* The last column there may be takes everything that is left, and overflows. */
 static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
-  return m->limited && (uint64_t)m->held_count + 1 >= glay_step_limits(step)->max_columns;
+  return m->limited && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
 }
 
 static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
-  const GLAY_BreakToken * from = token_of(m);
+  const GLAY_BreakToken * from = glay__feed_token(&m->feed);
   GLAY_Result r;
   glay__child_space(&l->flow, m->width, &l->child_percent_block, &l->child_available_block, m->width, space->environment, &l->scrollport,
       &l->child_space);
-  if (m->finding || m->limited) {
-    const uint64_t last = glay_step_limits(step)->max_fragmentainers - 1;
-    if ((r = glay__fragmentainer_enter(&l->child_space, GLAY_FRAGMENTATION_COLUMN, m->height,
-             (uint8_t)(space->fragmentainer.enclosing | GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)),
-             (uint64_t)m->held_count < last ? (uint64_t)m->held_count : last, from, glay_step_limits(step), error)) != GLAY_OK) {
-      return r;
-    }
-    if (m->finding || takes_rest(step, m)) {
-      glay__fragmentainer_endless(&l->child_space);
-    }
-  }
-  if (m->again) {
-    l->child_space.stop_at = glay__fragmentainer_better(m->first);
+  if ((m->finding || m->limited) &&
+      (r = glay__feed_enter(&m->feed, &l->child_space, GLAY_FRAGMENTATION_COLUMN, m->height, m->finding || takes_rest(step, m),
+           (uint8_t)(space->fragmentainer.enclosing | GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)), glay_step_limits(step), error)) != GLAY_OK) {
+    return r;
   }
   *glay_step_state(step) = GLAY_MULTICOL_ASKED;
   if (from) {
@@ -321,29 +296,15 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
 
 /* A fragment of the flow was laid out: it is held, or is to be asked for again. */
 static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_LayoutResult * res, GLAY_Error * error) {
-  GLAY_LayoutResult * own = (GLAY_LayoutResult *)glay__mutable(res);
+  bool again;
+  GLAY_Result r;
   glay__block_absorb(l, glay_layout_result_deps(res));
-  if (!m->again && (m->finding || m->limited) && glay__fragmentainer_better(res)) {
-    m->first = glay_layout_result_ref(own);
-    m->again = true;
-    return GLAY_OK;
+  if ((r = glay__feed_take(&m->feed, res, l->allocator, &again, error)) != GLAY_OK || again) {
+    return r;
   }
-  m->again = false;
-  glay_layout_result_unref(m->first);
-  m->first = NULL;
-  if (m->held_count == m->held_cap) {
-    const size_t cap = m->held_cap ? m->held_cap * 2 : 4;
-    GLAY_LayoutResult ** grown = (GLAY_LayoutResult **)l->allocator->realloc_fn(l->allocator->ctx, m->held, cap * sizeof *grown);
-    if (!grown) {
-      return multicol_oom(error);
-    }
-    m->held = grown;
-    m->held_cap = cap;
-  }
-  m->held[m->held_count++] = glay_layout_result_ref(own);
   if (m->finding) {
     GLAY_Unit reach;
-    GLAY_Result r = reach_of(l, glay_layout_result_fragment(res), &reach, error);
+    r = reach_of(l, glay_layout_result_fragment(res), &reach, error);
     m->tallest = glay_unit_max_of(m->tallest, reach);
     return r;
   }
@@ -378,7 +339,7 @@ static GLAY_Result columns_gaps(BlockLocal * l, const GLAY_Multicol * m, size_t 
 static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   const uint64_t most = glay_step_limits(step)->max_columns;
-  const size_t columns = (uint64_t)m->held_count < most ? m->held_count : (size_t)most;
+  const size_t columns = (uint64_t)m->feed.count < most ? m->feed.count : (size_t)most;
   const GLAY_Unit zero = glay_unit_zero();
   GLAY_LogicalOffset origin;
   GLAY_Unit high = zero, stacked = zero;
@@ -398,8 +359,8 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   }
   l->child = l->column_flow;
   l->child_used_start = l->child_used_end = l->child_margin_start = l->child_margin_end = zero;
-  for (size_t i = 0; i < m->held_count; i++) {
-    const GLAY_LayoutResult * res = m->held[i];
+  for (size_t i = 0; i < m->feed.count; i++) {
+    const GLAY_LayoutResult * res = m->feed.held[i];
     const GLAY_Fragment * f = glay_layout_result_fragment(res);
     const GLAY_LogicalSize size = glay_fragment_size_in(f, &l->flow);
     const GLAY_Baselines lines = glay_fragment_baselines(f);
@@ -472,13 +433,13 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
       m->finding = true;
     }
   }
-  if (m->finding && m->held_count && !m->again && !token_of(m)) {
+  if (m->finding && glay__feed_ended(&m->feed)) {
     m->height = m->limited ? glay_unit_min_of(m->height, m->tallest) : m->tallest;
     m->limited = true;
     m->finding = false;
-    drop_held(m);
+    glay__feed_drop(&m->feed);
   }
-  if (!m->held_count || m->again || token_of(m)) {
+  if (!glay__feed_ended(&m->feed)) {
     *asked = true;
     return column_ask(step, l, m, error);
   }

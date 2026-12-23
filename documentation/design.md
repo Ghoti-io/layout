@@ -7415,6 +7415,12 @@ by the context, so the work is linear in the content and the number of
 fragmentainers, and a level of nesting adds to it. Nothing here recurses: chains of
 children are walked, and tokens are compared and freed without the stack.
 
+**A series of fragmentainers** (`fragment_feed.c`). Laying one flow through one
+fragmentainer after another is the same whoever has them: hold the fragments, go on
+from the last one's token, and ask once more, in the same space, where an answer
+says that an earlier break was better. The caller makes each space, lays the flow
+out, and says how high a fragmentainer is and which is endless.
+
 ## 17. Multi-column containers
 
 Built for `column-fill: auto` (`multicol.c`; CSS Multi-column 1). A block container
