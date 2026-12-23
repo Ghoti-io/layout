@@ -1164,9 +1164,9 @@ Chromium adds 1/64 px to a max-content width for Firefox. Ten rulings follow
 the text against a browser: `text-autospace: normal` is `ideograph-alpha
 ideograph-numeric` (neither browser spaces it; ruled as a length), and
 `ideograph-alpha` spaces Latin letters only (Firefox, as a length);
-`text-spacing-trim: trim-both` trims the blank half of a fullwidth bracket
-whether or not the font has `halt` (neither browser does in VerticalText; a
-length); `full-width` (Firefox; Chromium does not transform); Thai breaks between
+`text-spacing-trim: trim-both` trims the blank half of a fullwidth bracket that
+the font has a `halt` form of, as VerticalText does (neither browser knows the
+keyword; a length); `full-width` (Firefox; Chromium does not transform); Thai breaks between
 dictionary words, under `keep-all` too (Chromium; Firefox keeps the words on one
 line); `inter-character` justification puts no space after a line's last unit
 (Chromium); and shaping is not broken at an inline box boundary with no edges
