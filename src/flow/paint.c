@@ -101,6 +101,7 @@ typedef struct PFrag {
   double x, y;         /* px, from the root fragment's top left, as laid out */
   double width, height;
   bool line;
+  size_t copy;         /* GLAY_PaintItem::copy */
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
@@ -160,6 +161,7 @@ typedef struct Make {
   size_t scope_count, scope_cap;
   Ptrs patterns;   /* a flow's root box -> its pattern */
   PFrag * frags;
+  size_t copies; /* how many places so far show something over again */
   size_t frag_count, frag_cap;
   bool drawn;      /* a fragment has items its mode draws */
   bool tables;     /* a box is a table */
@@ -1217,6 +1219,12 @@ static bool read_fragments(Make * m) {
     f->width = glay_unit_to_px(horizontal ? size.inline_size : size.block_size);
     f->height = glay_unit_to_px(horizontal ? size.block_size : size.inline_size);
     f->line = !box && at.parent != NONE;
+    /* A repeated row in a repeated row group is of that group's copy. */
+    f->copy = at.parent == NONE ? 0 : m->frags[at.parent].copy;
+    if (glay_fragment_part(at.f) == GLAY_FRAGMENT_REPEATED &&
+        (at.parent == NONE || glay_fragment_part(m->frags[at.parent].f) != GLAY_FRAGMENT_REPEATED)) {
+      f->copy = ++m->copies;
+    }
     m->drawn = m->drawn || glay_fragment_math(at.f);
     if (!scope_of(m, at.parent, box, &f->scope)) {
       goto done;
@@ -1679,6 +1687,7 @@ static bool put_entry(Make * m, const Entry * e) {
   }
   m->list->items[m->list->count - 1].annotation = e->kind == ENTRY_ANNOTATION ? e->annotation : 0;
   m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
+  m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
   return used_margins(m, m->frags[e->frag].used);
 }
 
@@ -1701,9 +1710,12 @@ static bool group(Make * m, size_t u, GLAY_PaintPhase phase, bool begin) {
   memset(&none, 0, sizeof none);
   GLAY_PaintKind kind = b->unit == UNIT_CONTEXT ? (begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END)
                                                 : (begin ? GLAY_PAINT_CONTAINER_BEGIN : GLAY_PAINT_CONTAINER_END);
-  return item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, first ? m->frags[first->frag].f : NULL,
-      first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none) &&
-         used_margins(m, first ? m->frags[first->frag].used : NULL);
+  if (!item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, first ? m->frags[first->frag].f : NULL,
+          first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none)) {
+    return false;
+  }
+  m->list->items[m->list->count - 1].copy = first ? m->frags[first->frag].copy : 0;
+  return used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 
 static bool walk_context(Make * m, size_t unit) {

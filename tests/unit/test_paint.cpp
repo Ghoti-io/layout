@@ -31,6 +31,7 @@ extern "C" {
 
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -847,6 +848,40 @@ TEST(Paint, AFlexItemThatBreaksIsPaintedOnce) {
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}", {"a", "b"}), "(a bg-a a) (b bg-b b)");
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}#a{order:1}", {"a", "b"}), "(b bg-b b) (a bg-a a)");
   EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:120px}#a{z-index:1}", {"a", "b"}), "(b bg-b bg-b b) [a bg-a bg-a a]");
+}
+
+// A header or footer that is shown over again is the same fragments in another place: `copy` tells the one's items from the other's, and is one
+// number for all rows of it.
+TEST(Paint, ACopyOfARepeatedHeaderHasANumber) {
+  Page p("<div style='columns:3;column-fill:auto;height:100px'><table style='border-spacing:0'><thead><tr><td id=h>H</td></tr><tr><td id=i>I</td></tr></thead>"
+         "<tfoot><tr><td id=f>F</td></tr></tfoot><tbody><tr><td id=a>A</td></tr><tr><td id=b>B</td></tr><tr><td id=c>C</td></tr></tbody></table></div>",
+      (std::string(kBase) + "thead,tfoot{break-inside:avoid}tr{break-inside:avoid}td{padding:0}thead td,tfoot td{height:7px;font-size:5px;line-height:7px}tbody td{height:60px}").c_str());
+  Context cx(p);
+  Painted out;
+  ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"h", "i", "f", "a", "b", "c"}));
+  std::map<std::string, std::vector<size_t>> text, cells;
+  for (size_t i = 0; i < glay_paint_list_count(out.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(out.list, i);
+    if (it->kind == GLAY_PAINT_TEXT) {
+      text[out.text_name(it)].push_back(it->copy);
+    }
+    else if (it->kind == GLAY_PAINT_DECORATIONS && !out.name(it).empty()) {
+      cells[out.name(it)].push_back(it->copy);
+    }
+  }
+  EXPECT_EQ(text, cells);
+  for (const char * once : {"a", "b", "c"}) {
+    EXPECT_EQ(text[once], std::vector<size_t>{0}) << once;
+  }
+  ASSERT_EQ(text["h"].size(), 3u);
+  EXPECT_EQ(text["h"], text["i"]);
+  EXPECT_EQ(text["h"][0], 0u);
+  std::set<size_t> numbers(text["h"].begin(), text["h"].end());
+  EXPECT_EQ(numbers.size(), 3u);
+  ASSERT_EQ(text["f"].size(), 3u);
+  EXPECT_EQ(text["f"][0], 0u);
+  numbers.insert(text["f"].begin(), text["f"].end());
+  EXPECT_EQ(numbers, (std::set<size_t>{0, 1, 2, 3, 4}));
 }
 
 // css-position-4, "Painting order": after the block-level boxes and before the lines, each float that is not positioned, in tree order, as

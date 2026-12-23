@@ -205,6 +205,12 @@ typedef struct GLAY_PaintItem {
   size_t index;                   ///< A ::GLAY_PAINT_MODE: its index among the items of its fragment; 0 for any other.
   size_t node;                    ///< The chain it is drawn through: an index for glay_paint_list_node().
   /**
+   * 0, or a number for the ::GLAY_FRAGMENT_REPEATED fragment it is in: a table's header or footer that a later fragmentainer
+   * shows over again. The places are numbered from 1 in tree order, all rows of one place alike. @p fragment can be the same
+   * one in all of them, so it takes both to tell a line's or a box's items in one place from those in another.
+   */
+  size_t copy;
+  /**
    * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and
    * transforms, which the chain applies.
    */

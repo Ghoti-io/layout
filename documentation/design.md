@@ -7302,6 +7302,9 @@ between them. The rows' fragmentainer is what is between the two. They are not l
 again: what the first pass found is placed again, marked as repeated. No break is offered
 after a header, since it would leave it alone. The footer comes right after the last row
 that is here. A break right before the footer leaves it to the next fragmentainer.
+What is placed again is the same fragments, so an item of the paint list says which
+copy it is of (`GLAY_PaintItem::copy`): the line of a repeated header is drawn in each
+place, and a box in one is whole in each and not a piece of one that was cut.
 
 *Collapsed borders.* Of the line between two rows that a break parts, each fragment has the
 half on its side. In a row that breaks there is no line. With a repeated header or footer
