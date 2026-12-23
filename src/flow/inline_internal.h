@@ -50,6 +50,7 @@
 typedef struct GLAY_InlineProps {
   GMARK_CSS_Property_Id font_family, font_size, font_weight, font_style, font_width, line_height;
   GMARK_CSS_Property_Id letter_spacing, word_spacing, white_space_collapse, text_wrap_mode;
+  GMARK_CSS_Property_Id content, list_style_type; /* of a marker: whether its text is a predefined symbol */
   GMARK_CSS_Property_Id color, text_shadow; /* paint only: a ::first-line that changes them still has styles on its line */
   GMARK_CSS_Property_Id text_indent, text_align_all, text_align_last;
   GMARK_CSS_Property_Id alignment_baseline, baseline_shift, box_decoration_break, unicode_bidi;

@@ -967,6 +967,31 @@ TEST(Marker, OutsideBeforeWhiteSpaceThatBeginsTheLine) {
   EXPECT_EQ(l.at(p.el("#u")), R(100, 40, 40, 20));
 }
 
+// A symbol is no text whose letters are spaced, a number is; and the item's indent is not its marker's.
+TEST(Marker, SpacingAndIndentOfTheItem) {
+  auto marker = [](const std::string & li) {
+    MPage p("<ol><li id=a>XX</ol>", "li{margin-left:200px;" + li + "}");
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_TRUE(cx.refused.features.empty());
+    return l.at(p.el("#a"), GLAY_PSEUDO_MARKER);
+  };
+  for (const char * type : {"disc", "square", "disclosure-open", "decimal"}) {
+    const std::string li = std::string("list-style:") + type + ";";
+    const Rect plain = marker(li);
+    EXPECT_GT(plain.w, 0) << type;
+    EXPECT_EQ(marker(li + "text-indent:30px"), plain) << type;
+    EXPECT_EQ(marker(li + "text-indent:30px hanging each-line"), plain) << type;
+    Rect spaced = plain;
+    if (std::string(type) == "decimal") {
+      spaced.x -= px(3 * 7 + 5);
+      spaced.w += px(3 * 7 + 5);
+    }
+    EXPECT_EQ(marker(li + "letter-spacing:7px;word-spacing:5px"), spaced) << type;
+  }
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {

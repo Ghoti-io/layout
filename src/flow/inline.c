@@ -161,6 +161,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
       {offsetof(GLAY_InlineProps, line_height), "line-height"},
       {offsetof(GLAY_InlineProps, letter_spacing), "letter-spacing"},
       {offsetof(GLAY_InlineProps, word_spacing), "word-spacing"},
+      {offsetof(GLAY_InlineProps, content), "content"}, {offsetof(GLAY_InlineProps, list_style_type), "list-style-type"},
       {offsetof(GLAY_InlineProps, white_space_collapse), "white-space-collapse"},
       {offsetof(GLAY_InlineProps, text_wrap_mode), "text-wrap-mode"},
       {offsetof(GLAY_InlineProps, color), "color"}, {offsetof(GLAY_InlineProps, text_shadow), "text-shadow"},
@@ -466,6 +467,23 @@ bool glay__inline_text(const GLAY_InlineEnv * env, const GLAY_Box * box) {
 
 bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return glay_box_mode(box) == &env->break_mode;
+}
+
+/* Whether the text of the ::marker `style` is one of the symbols of CSS Counter Styles 3, 6.3, which a browser may draw as a shape: it is
+   no text whose letters and words are spaced, as in both pinned browsers. */
+static bool symbol_marker(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
+  static const char * const kSymbols[] = {"disc", "circle", "square", "disclosure-open", "disclosure-closed"};
+  const GMARK_CSS_Value * type = glay__value_single(gmark_css_computed_root(style, env->p.list_style_type));
+  if (!glay__is_keyword(gmark_css_computed_root(style, env->p.content), "normal") || !type || type->kind == GMARK_CSS_VAL_STRING ||
+      !type->text.data) {
+    return false; /* (a counter style's name is an identifier, and these five are predefined and never the author's) */
+  }
+  for (size_t i = 0; i < sizeof kSymbols / sizeof kSymbols[0]; i++) {
+    if (type->text.length == strlen(kSymbols[i]) && memcmp(type->text.data, kSymbols[i], type->text.length) == 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box) {
@@ -3942,6 +3960,10 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
                 : si->own || si->ruby_empty || si->brk ? GLAY_INLINE_SPAN_OTHER : GLAY_INLINE_SPAN_TEXT;
       }
       *ts = base;
+      if (p->b.info[i].box && glay__pseudo_marker(glay_box_pseudo(p->b.info[i].box)) && symbol_marker(env, p->b.info[i].style)) {
+        ts->letter_spacing = 0;
+        ts->word_spacing = 0;
+      }
       letter_sized(p, ts);
       /* CSS Display 3, 2.5: a `display: contents` element's text is directly in the box the element is in, whose layout
          bounds it takes, whatever its own font, where that box's line height is not `normal` (CSS Inline 3, 4.6: there
@@ -4107,6 +4129,12 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     glay__inline_read_align(env, pl && pl->edges && pl->block ? pl->block : cs, &p->po.align, &p->po.align_last);
     p->po.justify_last = p->po.align_last == GLAYINLINE_ALIGN_LAST_JUSTIFY;
     glay__inline_read_indent(env, cs, indent_basis, &p->po.text_indent, &hanging, &each, clamped);
+    if (glay__inline_outside_marker(env, box)) {
+      /* No property but those CSS Pseudo-Elements 4 lists applies to a ::marker, and the list item's own indent, which it inherits, is of
+         the item's line: both pinned browsers have `::marker { text-indent: 0 !important }`. */
+      p->po.text_indent = 0;
+      hanging = each = false;
+    }
     p->po.hanging_indent = hanging;
     p->po.indent_each_line = each;
     /* "The first line of an anonymous block box is only affected if it is the first child of its parent element" (CSS Text 3, 8.1).
