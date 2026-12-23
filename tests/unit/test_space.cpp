@@ -15,6 +15,7 @@
 
 extern "C" {
 #include "../../src/flow/wrap.h"
+bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b); // core/box_internal.h, which C++ does not take
 }
 
 #include <cstdlib>
@@ -523,6 +524,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.pitch = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline[GLAY_GRID_BASELINE_ALPHABETIC] = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline[GLAY_GRID_BASELINE_TEXT_UNDER] = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.end = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.kind = GLAY_MATH_STRETCH_BLOCK; }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.inline_size = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.ascent = U(1); }, nullptr},
@@ -538,8 +540,10 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     EXPECT_TRUE(glay_deps_has(&d, c.field));
     GLAY_ConstraintSpace s = key;
     EXPECT_TRUE(glay_deps_admits(&d, &key, &s)) << glay_space_field_name(c.field);
+    EXPECT_TRUE(glay__space_same(&key, &s)) << glay_space_field_name(c.field);
     c.change(&s, c.arg);
     EXPECT_FALSE(glay_deps_admits(&d, &key, &s)) << glay_space_field_name(c.field);
+    EXPECT_FALSE(glay__space_same(&key, &s)) << glay_space_field_name(c.field) << " is all that differs, and a box asked for both has two answers";
     GLAY_Dependencies none;
     glay_deps_init(&none);
     EXPECT_TRUE(glay_deps_admits(&none, &key, &s)) << glay_space_field_name(c.field);

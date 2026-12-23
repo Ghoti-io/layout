@@ -209,6 +209,39 @@ TEST(LineGrid, ALineIsOnTheGridToTheUnitHoweverManyAreBeforeIt) {
   }
 }
 
+// Layout is in device px, and in 1/64 of one: at a ratio of 1.5 the grid's lines of 17.4px are 26.1 device px, 1670 units, once for the
+// whole grid, and every line of it is a whole number of those down: no line's place goes to a whole device px.
+TEST(LineGrid, AtARatioOfDevicePixelsEveryLineIsOnTheGridToTheUnit) {
+  const AtRatio ratio(1.5);
+  const std::string sheet = "html{font:10px/17.4px Ahem} .s{line-height:11.1px} .k{height:3.7px} #b{box-snap:block-start;height:5.3px} "
+                            "i{float:left;width:60px;height:60.1px;shape-outside:circle(50%)} #f{width:105px}";
+  std::string many = "<div class=s>X";
+  for (int i = 1; i < 60; i++) {
+    many += "<br>X";
+  }
+  many += "</div>";
+  const auto units = [](double px) { return (int64_t)(px * 64); };
+  // The text is 15 device px, 12 over its baseline. Half of what a line has over that is rounded down to whole device px: of the grid's lines of
+  // 26.1 it is 5, of these of 16.65 none. So the grid's baselines are at 17 and theirs at 12, and the first line is 5 down: 320 units.
+  const L lines = lines_of(sheet, many + "<div class=k></div>" + many + "<div class=k></div>" + many);
+  ASSERT_EQ(lines.size(), 180u);
+  for (size_t i = 0; i < lines.size(); i++) {
+    ASSERT_EQ(units(lines[i]), 320 + 1670 * (int64_t)i) << "line " << i;
+  }
+  // The 60 lines end 1066 under the start of the last. A box after them goes to the next over edge.
+  const L box = boxes_of(sheet, many + "<div id=b></div>", {"#b"});
+  EXPECT_EQ(units(box[0]), 320 + 1670 * 60);
+  // Beside a shape a line goes down until it has room, and from there to the grid: 30px have it beside the top of the circle, 80 under it.
+  const L beside = lines_of(sheet, "<div class=k></div><div id=f class=s><i></i>XXX XXXXXXXX XXX XXXXXXXX XXX</div>");
+  ASSERT_GE(beside.size(), 4u);
+  bool skipped = false;
+  for (size_t i = 0; i < beside.size(); i++) {
+    EXPECT_EQ((units(beside[i]) - 320) % 1670, 0) << "line " << i << " beside the shape";
+    skipped = skipped || (i > 0 && units(beside[i] - beside[i - 1]) > 1670);
+  }
+  EXPECT_TRUE(skipped) << "no line had to look for room";
+}
+
 TEST(LineGrid, ContainPutsTheMiddleOfALineBetweenTwoEdges) {
   // Middles at 15, 30, 45, 60...: 10 to 15, 35 to 45, 65 to 75.
   EXPECT_EQ(lines_of("#a{line-snap:contain}", kThree), (L{5, 35, 65}));

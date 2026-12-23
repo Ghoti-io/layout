@@ -125,6 +125,9 @@ const Form kForms[] = {
     {"right to left", "<div id=a>XX XXX<i></i></div>", "#a{direction:rtl;width:70.1px;padding:0 3.7px 0 1.1px}i{float:right;width:9.3px;height:8px}"},
     {"aspect ratio", "<div id=a></div>", "#a{aspect-ratio:7/3;width:55.5px;max-height:20.2px;box-sizing:border-box;padding:1.1px}"},
     {"clamped lines", "<div id=a>XXX XX XXXX XX X XXX XXXXX XXX XX XXXX</div>", "#a{width:80.7px;line-clamp:2}"},
+    {"line grid", "<p>XX<br>XXX XX<br>X</p><i></i><p id=b>XX XXX XX</p><i></i><div id=c>XX<br>X</div><i></i><p id=d>XX XXX XX</p>",
+        "html{font:10px/17.4px Ahem}i{display:block;height:3.7px}p{margin:1.3px;line-height:11.1px;line-snap:baseline}#b{line-snap:contain;width:51.1px}"
+        "#c{box-snap:center;border:1.4px solid}#d{line-grid:create;font-size:13.3px;line-height:19.9px;width:77.7px}"},
     {"clip margin", "<div id=a><i></i></div>", "#a{overflow:clip;overflow-clip-margin:3.7px;width:30px;height:20px}i{display:block;width:90px;height:90px}"},
 };
 
