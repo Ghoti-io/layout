@@ -1740,6 +1740,11 @@ GLAY_Result glay__block_place_marker(const GLAY_BlockModeData * data, GLAY_ModeS
     }
     at.block_offset = glay_unit_add(glay_unit_sub(l->baselines.first, mb.has_first ? mb.first : glay_unit_zero(), &l->clamped), by,
         &l->clamped);
+    /* Beside the floats that come before the item, as its lines are. CSS 2, 12.5 leaves the position there undefined, and
+       both pinned browsers move the marker by what those floats take of the item's content box, and by none of its own;
+       where the floats end above the marker of a tall line it is Chromium that leaves it at the item's edge. */
+    at.inline_offset = glay_unit_add(at.inline_offset, glay__block_marker_room(l, glay_step_space(step)->exclusions, at.block_offset,
+        size.block_size, end_side), &l->clamped);
   }
   else {
     at.block_offset = glay__block_content_block_start(l);

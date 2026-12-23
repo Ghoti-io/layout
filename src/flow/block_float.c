@@ -1235,6 +1235,27 @@ GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * star
   return line.size.inline_size;
 }
 
+GLAY_Unit glay__block_marker_room(BlockLocal * l, const GLAY_ExclusionSpace * before, GLAY_Unit at, GLAY_Unit size, bool end_side) {
+  BlockFloats * f = &l->floats;
+  GLAY_ExclusionRoom room;
+  if (l->independent || !f->settled) {
+    return glay_unit_zero();
+  }
+  band_add(l, at, glay_unit_add(at, size, &l->clamped));
+  if (!before) {
+    return glay_unit_zero();
+  }
+  const GLAY_LogicalRect content = content_in_context(l);
+  const GLAY_Unit from = content.offset.inline_offset, to = glay_unit_add(from, content.size.inline_size, &l->clamped);
+  GLAY_Unit taken;
+  glay__exclusions_line_room(before, glay_unit_add(f->top, at, &l->clamped), size, &room, NULL);
+  /* (The context's line-left and line-right edges; the box's inline start may be either.) */
+  taken = f->frame.mirrored != end_side ? glay_unit_sub(to, glay_unit_min_of(room.end, to), &l->clamped)
+                                        : glay_unit_sub(glay_unit_max_of(room.start, from), from, &l->clamped);
+  f->reads = f->reads || glay_unit_cmp(taken, glay_unit_zero()) != 0;
+  return end_side ? glay_unit_sub(glay_unit_zero(), taken, &l->clamped) : taken;
+}
+
 /* ---- the box's answer ---- */
 
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {

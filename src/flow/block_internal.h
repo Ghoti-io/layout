@@ -1223,6 +1223,11 @@ bool glay__block_has_float(const GLAY_BlockModeData * data, const GLAY_Box * box
 /** The room a line of no height has between the floats at block offset `at` of the box, which is what the static position of
     an inline-level box is found in where no paragraph is: its size, and where it starts in the box. */
 GLAY_Unit glay__block_static_room(BlockLocal * l, GLAY_Unit at, GLAY_Unit * start);
+/**
+ * How far the floats in `before`, those before a list item, reach into its content box from its inline start (`end_side`:
+ * from its end, the answer negative then) beside an outside marker `size` high at `at` in it: the marker is moved by that.
+ */
+GLAY_Unit glay__block_marker_room(BlockLocal * l, const GLAY_ExclusionSpace * before, GLAY_Unit at, GLAY_Unit size, bool end_side);
 
 /** The content's block size with the box's floats in it, where the box begins a formatting context (CSS 2 §10.6.7). */
 GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content);

@@ -1869,6 +1869,12 @@ and the answer is a place in the exclusion space.
   higher, above the content box. The room it takes begins at the content box all the
   same, by rule 4 of §9.5.1, and lines and `clear` go by that. Both browsers do
   both. A float that waits below the last line is below its trimmed edge.
+- *An outside marker* of an item with floats before it is moved by what they take
+  of the item's content box at the marker's height, so that it stands beside them
+  with the item's text; the item's own floats do not move it. CSS 2 §12.5 leaves
+  its position there undefined, and both pinned browsers place it so. Where the
+  first line is tall and the floats end above the marker, Chromium leaves the
+  marker at the item's edge, as this does, and Firefox moves it with the line.
 - *A static position* of an inline-level box is beside the floats too, where a line
   of no height would start, in a block that has no line as well
   (`glay__block_static_room()`); that of a block-level box ignores them

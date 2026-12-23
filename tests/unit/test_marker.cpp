@@ -929,6 +929,33 @@ TEST(RunIn, RestyleRebuilds) {
   EXPECT_EQ(l.at(p.el("#r")), R(0, 0, 40, 20));
 }
 
+// Floats before the item take room from its lines, and its marker moves by what they take of the content box; the
+// item's own floats do not move it, nor one that ends above it (both pinned browsers; CSS 2, 12.5 leaves it undefined).
+TEST(Marker, OutsideBesideTheFloatsBeforeItsItem) {
+  auto marker = [](const std::string & body, const std::string & li, const std::string & ol = "") {
+    MPage p("<div style='" + ol + "'>" + body + "</div>", "li{list-style:decimal;margin-inline-start:100px;" + li + "}b{float:left;width:150px;height:20px}b.r{float:right}b.i{width:40px}b.s{height:10px}");
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    EXPECT_TRUE(cx.refused.features.empty());
+    return l.at(p.el("#a"), GLAY_PSEUDO_MARKER);
+  };
+  const std::string item = "<li id=a>XX</li>";
+  EXPECT_EQ(marker(item, ""), R(40, 0, 60, 20));
+  EXPECT_EQ(marker("<b></b>" + item, ""), R(90, 0, 60, 20)) << "50px of the content box are the float's";
+  EXPECT_EQ(marker("<b></b>" + item, "padding-left:20px"), R(70, 0, 60, 20)) << "30px of it are";
+  EXPECT_EQ(marker("<b></b>" + item, "padding-left:70px"), R(40, 0, 60, 20));
+  EXPECT_EQ(marker("<b></b><li id=a><div>XX</div></li>", ""), R(90, 0, 60, 20)) << "the line of a child";
+  EXPECT_EQ(marker("<li id=a><b></b>XX</li>", ""), R(40, 0, 60, 20)) << "its own float";
+  EXPECT_EQ(marker("<b></b><li id=a><b class=i></b>XX</li>", ""), R(90, 0, 60, 20));
+  EXPECT_EQ(marker("<b class=s></b><li id=a><div style='height:10px'></div>XX</li>", ""), R(40, 10, 60, 20)) << "ends above it";
+  EXPECT_EQ(marker("<b class=s></b>" + item, ""), R(90, 0, 60, 20));
+  EXPECT_EQ(marker("<b class=r></b>" + item, "", "direction:rtl"), R(1130, 0, 60, 20));
+  EXPECT_EQ(marker("<b class=r></b>" + item, "direction:rtl;marker-side:match-parent"), R(-60, 0, 60, 20))
+      << "the side of the item's end has no float";
+  EXPECT_EQ(marker("<b></b>" + item, "direction:rtl;margin:0 0 0 100px;marker-side:match-parent"), R(90, 0, 60, 20));
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {
