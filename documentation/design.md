@@ -7282,8 +7282,9 @@ factor by `per-line` is its own. Lines are fitted before a break is chosen, beca
 A positioned box in a child that no break divides (a scroll container, an atomic inline) goes up to its containing
 block from the fragment that has that child or, of an atomic inline, its line. *Refused by name:* one in an atomic inline in a ruby
 annotation that no line of the fragment shows, which any other may.
-Which page ends a spread, for `hyphenate-limit-last: spread`, is the pages' to
-say (§18): until then every page break ends a page and no spread.
+
+*Spreads.* For `hyphenate-limit-last: spread` the end of a recto page ends a spread,
+that of a verso page only a page (§18).
 
 **Floats** (`block_float.c`, `inline_float.c`). A float is a flow of its own beside its
 parent's: it breaks where the fragmentainer ends, and its token is one of the parent's,

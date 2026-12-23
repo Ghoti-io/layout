@@ -315,7 +315,7 @@ TEST(Run, BreaksAcrossFragmentainersAndResumesFromTheToken) {
   {
     Toy toy;
     GLAY_ConstraintSpace s = Space(300);
-    s.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false};
+    s.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false, false};
     GLAY_LayoutResult * first = nullptr;
     ASSERT_EQ(glay_layout(toy.root, &s, nullptr, &kCounting, &first, nullptr), GLAY_OK);
     const GLAY_Fragment * f1 = glay_layout_result_fragment(first);
@@ -325,7 +325,7 @@ TEST(Run, BreaksAcrossFragmentainersAndResumesFromTheToken) {
     ASSERT_NE(t, nullptr);
     EXPECT_EQ(Raw(glay_break_token_consumed_block_size(t)), Raw(U(80)));
     GLAY_ConstraintSpace next = Space(200); // the next page may be narrower
-    next.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false};
+    next.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false, false};
     GLAY_LayoutResult * second = nullptr;
     ASSERT_EQ(glay_resume(toy.root, &next, t, nullptr, &kCounting, &second, nullptr), GLAY_OK);
     const GLAY_Fragment * f2 = glay_layout_result_fragment(second);

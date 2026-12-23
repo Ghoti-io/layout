@@ -371,6 +371,23 @@ TEST(Page, AnEmptyDocumentHasOnePage) {
   }
 }
 
+// A spread ends with a recto page: `hyphenate-limit-last: spread` keeps a hyphen from its end, and `page` from that of any page.
+TEST(Page, ASpreadEndsWithARectoPage) {
+  struct Case {
+    const char * limit, * first;
+    size_t pages;
+  };
+  for (const Case & k : {Case{"none", "right", 2}, Case{"spread", "right", 3}, Case{"spread", "left", 2}, Case{"page", "right", 3},
+           Case{"page", "left", 3}}) {
+    Page p("<div>aa bb\xC2\xAD" "cc dd</div>", std::string("html{break-before:") + k.first + "}div{font:20px/1 Ahem;orphans:1;widows:1;hyphenate-limit-last:" +
+            k.limit + "}@page{size:120px 20px}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "");
+    EXPECT_EQ(all.pages.size(), k.pages) << k.limit << " " << k.first;
+  }
+}
+
 // A page laid out again is the same, and a token from before a change is refused.
 TEST(Page, ATokenIsOfTheDocumentAsItIs) {
   Page p(block("i", "", "900px"), "@page{margin:10px}");

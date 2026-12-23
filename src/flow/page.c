@@ -338,8 +338,8 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
 
 /* ---- laying it out ---- */
 
-/* The document's part on this page, in a page area `width` by `height`: from `from`, NULL for its start. */
-static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, const GLAY_BreakToken * from,
+/* The document's part on this page, in a page area `width` by `height`: from `from`, NULL for its start. `spread`: a spread ends with it. */
+static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, bool spread, const GLAY_BreakToken * from,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
   const GLAY_Box * icb = glay_box_tree_root(c->boxes);
   const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
@@ -356,8 +356,11 @@ static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLA
   space.percent_inline = space.available_inline;
   space.percent_block = space.available_block;
   /* (`max_pages` bounds them, not `max_fragmentainers`.) */
-  if ((r = glay__fragmentainer_enter(&space, GLAY_FRAGMENTATION_PAGE, space.available_block.value, 0, 0, from, &c->limits, error)) != GLAY_OK ||
-      (r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error)
+  if ((r = glay__fragmentainer_enter(&space, GLAY_FRAGMENTATION_PAGE, space.available_block.value, 0, 0, from, &c->limits, error)) != GLAY_OK) {
+    return r;
+  }
+  space.fragmentainer.spread = spread;
+  if ((r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error)
                 : glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
     return r;
   }
@@ -501,7 +504,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   if (p->context.blank) {
     p->next = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(p->in->after));
   }
-  else if ((r = page_area(c, env, x.content, y.content, p->in->after, &res, error)) != GLAY_OK) {
+  else if ((r = page_area(c, env, x.content, y.content, p->context.side == recto, p->in->after, &res, error)) != GLAY_OK) {
     return r;
   }
   memset(&all, 0, sizeof all);

@@ -575,6 +575,7 @@ typedef struct GLAY_LinesData {
 /** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
 typedef struct GLAY_LineBreaks {
   GLAY_FragmentationKind kind;
+  bool spread;                  ///< GLAY_Fragmentainer::spread.
   GLAY_Unit room;               ///< How much of it is left, from the start of the content box.
   GLAY_Unit full;               ///< Its whole size, the only one known, which the next one is taken to have.
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.

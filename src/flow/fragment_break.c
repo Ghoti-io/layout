@@ -1875,6 +1875,7 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
     return false;
   }
   io->kind = space->fragmentainer.kind;
+  io->spread = space->fragmentainer.spread;
   io->room = glay_unit_sub(b->end, top, &l->clamped);
   io->full = b->within.block_size;
   io->before = glay_unit_add(top, b->origin, &l->clamped);

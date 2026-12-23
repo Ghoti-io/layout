@@ -501,7 +501,9 @@ broke:
   k->stay = stay;
   k->next = k->ends[stay - 1];
   room->stop = &k->stop;
-  room->fragment = io->kind == GLAY_FRAGMENTATION_PAGE ? GLAYINLINE_FRAGMENT_PAGE : GLAYINLINE_FRAGMENT_COLUMN;
+  room->fragment = io->kind != GLAY_FRAGMENTATION_PAGE ? GLAYINLINE_FRAGMENT_COLUMN
+      : io->spread                                      ? GLAYINLINE_FRAGMENT_SPREAD
+                                                        : GLAYINLINE_FRAGMENT_PAGE;
   k->settled = *again = true;
   return GLAY_OK;
 }
