@@ -37,6 +37,7 @@
 #include <stdlib.h>
 
 #include "block_internal.h"
+#include "break_internal.h"
 #include "flex_internal.h"
 #include "row_break.h"
 
@@ -1504,10 +1505,11 @@ static GLAY_Result begin(GLAY_ModeStep * step, BlockLocal * l, const void * in, 
   size_t size = 0;
   const char * data = from ? (const char *)glay_break_token_data(from, &size) : NULL;
   size_t n = flows_of(b);
+  const GLAY_Unit least = glay__least_progress(glay_step_space(step)->environment);
   b->room = glay__block_break_left(l);
   b->above = glay_unit_sub(l->brk.within.block_size, b->room, &l->clamped);
-  if (from && glay_unit_cmp(b->room, glay_unit_from_raw(64, NULL)) < 0 && glay_unit_cmp(b->above, l->brk.cloned.start) <= 0) {
-    b->room = glay_unit_from_raw(64, NULL); /* (its repeated edges leave none: it goes on by a pixel, as a fragmentainer is at least one high) */
+  if (from && glay_unit_cmp(b->room, least) < 0 && glay_unit_cmp(b->above, l->brk.cloned.start) <= 0) {
+    b->room = least; /* (its repeated edges leave none: it goes on by the least a fragmentainer is high) */
   }
   b->took = GLAY_BREAK_APPEAL_PERFECT;
   b->single = b->record->kind->single(b->record->picture);

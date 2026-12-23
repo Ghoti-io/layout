@@ -128,6 +128,8 @@ const Form kForms[] = {
     {"line grid", "<p>XX<br>XXX XX<br>X</p><i></i><p id=b>XX XXX XX</p><i></i><div id=c>XX<br>X</div><i></i><p id=d>XX XXX XX</p>",
         "html{font:10px/17.4px Ahem}i{display:block;height:3.7px}p{margin:1.3px;line-height:11.1px;line-snap:baseline}#b{line-snap:contain;width:51.1px}"
         "#c{box-snap:center;border:1.4px solid}#d{line-grid:create;font-size:13.3px;line-height:19.9px;width:77.7px}"},
+    {"columns", "<div id=a><i></i>XXX XX XXXX XX X XXX XXXXX XXX XX XXXX</div>",
+        "#a{columns:3;column-gap:7.3px;column-fill:auto;column-rule:1.3px solid;width:211.1px;height:47.7px;padding:1.1px}i{display:block;height:61.7px;border:1.4px solid}"},
     {"clip margin", "<div id=a><i></i></div>", "#a{overflow:clip;overflow-clip-margin:3.7px;width:30px;height:20px}i{display:block;width:90px;height:90px}"},
 };
 
@@ -221,6 +223,79 @@ TEST(DevicePixels, TheRangeIsOfDevicePx) {
       glay_layout_result_unref(result);
     }
   }
+}
+
+// A box whose repeated edges are taller than its column goes on by a CSS px in each, as a column is at least one high, at any ratio.
+TEST(DevicePixels, RepeatedEdgesWithoutRoomGoOnByACssPx) {
+  for (const char * sheet : {"", "#p{display:flex}"}) {
+    size_t at_one = 0;
+    for (double ratio : {1.0, 1.5, 2.0, 3.0}) {
+      const char * no = nullptr;
+      const size_t lines = laid("<div id=c><div id=p><div id=i></div></div></div>",
+          std::string("#c{columns:3;column-fill:auto;column-gap:0;width:300px;height:100px}#p{border:solid;border-width:60px 0;box-decoration-break:clone}#i{width:9px;height:6px}") + sheet,
+          ratio, 1, &no).size();
+      ASSERT_EQ(no, nullptr) << no;
+      if (ratio == 1.0) {
+        at_one = lines;
+        EXPECT_GT(lines, 12u) << "six pieces, in a column each";
+      }
+      EXPECT_EQ(lines, at_one) << sheet << " at " << ratio;
+    }
+  }
+}
+
+// A context whose document changes its ratio, and nothing else, lays columns out as one made at that ratio.
+TEST(DevicePixels, ColumnsFollowAChangedRatio) {
+  const std::string body = "<div id=a><i></i><b></b></div>",
+                    sheet = "body{margin:0}#a{columns:3;column-gap:10px;column-fill:auto;width:300px;height:50px}i,b{display:block;height:60px;border:1px solid}";
+  const auto lines = [](const GLAY_LayoutResult * r) {
+    struct At {
+      const GLAY_Fragment * f;
+      size_t depth;
+      GLAY_LogicalOffset o;
+    };
+    std::string out;
+    std::vector<At> todo{{glay_layout_result_fragment(r), 0, {}}};
+    while (!todo.empty()) {
+      const At a = todo.back();
+      todo.pop_back();
+      const GLAY_LogicalSize s = glay_fragment_size(a.f);
+      for (const auto v : {a.o.inline_offset, a.o.block_offset, s.inline_size, s.block_size}) {
+        out += std::to_string(glay_unit_to_raw(v)) + " ";
+      }
+      out += "at " + std::to_string(a.depth) + "\n";
+      for (size_t i = glay_fragment_child_count(a.f); i-- > 0;) {
+        todo.push_back({glay_fragment_child(a.f, i), a.depth + 1, glay_fragment_child_offset(a.f, i)});
+      }
+    }
+    return out;
+  };
+  Page page(body, sheet, false, true);
+  Context cx(page);
+  GMARK_CSS_Compute_Context * computed = nullptr;
+  GMARK_CSS_Compute_Options with = gmark_css_compute_options_default();
+  with.elements = &page.elements;
+  for (double ratio : {1.0, 1.5, 3.0, 1.0}) {
+    const AtRatio at(ratio);
+    GMARK_CSS_Environment css = gmark_css_environment_default();
+    css.device_pixel_ratio = ratio;
+    GMARK_CSS_Compute_Context * was = computed;
+    ASSERT_EQ(gmark_css_compute_context_new(registry(), &css, &with, &computed, nullptr), GMARK_CSS_OK);
+    ASSERT_EQ(gmark_cssom_document_set_compute_context(page.doc, computed), GMARK_CSS_OK);
+    gmark_css_compute_context_free(was);
+    Page fresh(body, sheet, false, true);
+    Context other(fresh);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * now = nullptr, * anew = nullptr;
+    GLAY_Error e{};
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &now, &e), GLAY_OK) << ratio << ": " << (e.message ? e.message : "");
+    ASSERT_EQ(glay_context_layout(other.c, &env, &anew, &e), GLAY_OK) << ratio << ": " << (e.message ? e.message : "");
+    EXPECT_EQ(lines(now), lines(anew)) << ratio;
+    glay_layout_result_unref(now);
+    glay_layout_result_unref(anew);
+  }
+  EXPECT_EQ(gmark_cssom_document_set_compute_context(page.doc, nullptr), GMARK_CSS_OK);
+  gmark_css_compute_context_free(computed);
 }
 
 int main(int argc, char ** argv) {
