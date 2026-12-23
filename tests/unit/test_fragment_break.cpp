@@ -1467,6 +1467,10 @@ TEST(FragmentBreak, WhatBalancingIsTold) {
       {R"(<div style="border-bottom:7px solid"><div class=m style="height:97px"></div></div>)", 97, 4, GLAY_BREAK_APPEAL_LAST_RESORT},
       {R"(<div class=m style="height:20px"></div><div style="border-bottom:7px solid"><div class=m style="height:77px"></div></div>)", 20, 4,
           GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="line-height:30px;text-box:trim-start text"><div>aa</div><div class=m style="height:90px"></div></div>)", 25, 15,
+          GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-end text;box-decoration-break:clone">aa<br>aa<br>aa<br>aa</div>)", 25, 15,
+          GLAY_BREAK_APPEAL_PERFECT},
   };
   for (const auto & k : kinds) {
     Flow f(k.body);
@@ -1586,6 +1590,14 @@ TEST(FragmentBreak, OneFragmentainerTallEnoughEqualsNoneForEveryKindOfBox) {
     ASSERT_EQ(b.result, GLAY_OK) << b.field;
     ASSERT_EQ(all_of(f, a), all_of(g, b)) << seed << " " << body;
   }
+}
+
+// What a clamp point hides is laid out all the same, also where there are more lines than the fragmentainer holds.
+TEST(FragmentBreak, HiddenLinesAreLaidOut) {
+  Rooms none;
+  none.kind = GLAY_FRAGMENTATION_NONE;
+  Flow f("<div id=p style=\"continue:collapse;max-lines:3\">" + times("aa<br>", 19) + "aa</div>");
+  EXPECT_EQ(all_of(f, lay(f, high_of(100 * 64))), all_of(f, lay(f, none)));
 }
 
 // What a box keeps from one layout to the next answers another fragmentainer only where that gives the same.
@@ -1930,9 +1942,9 @@ TEST(FragmentBreak, FailedAllocationsInEveryKindOfBox) {
   const char * const rows[] = {
       R"(<div id=a style="box-decoration-break:clone;border:5px solid"><div id=b class=m style="height:70px"></div><div id=c class=m style="height:60px"></div></div>)",
       R"(<fieldset id=a style="margin:0;padding:0;border:5px solid;height:150px"><legend id=b style="padding:0;height:20px;width:20px"></legend><div id=c class=m style="height:90px"></div></fieldset>)",
-      R"(<div id=a style="line-height:20px;continue:collapse;max-lines:7">XX XXX XX X XX XXX XX X XX XXX XX X XX XXX XX X XX XXX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>)",
-      R"(<div id=a style="line-height:20px;text-fit:grow">XX<br>XXX<br>XX<br>X<br>XX<br>XXX<br>XX</div>)",
-      R"x(<div id=a style="line-height:20px;height:180px;shape-inside:inset(10px)">XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX XX</div>)x",
+      R"(<div id=a style="line-height:40px;orphans:1;widows:1;continue:collapse;max-lines:3">XX XX XX XX XX XX XX</div>)",
+      R"(<div id=a style="line-height:40px;orphans:1;widows:1;text-fit:grow">XX<br>XXX<br>XX</div>)",
+      R"x(<div id=a style="line-height:40px;orphans:1;widows:1;height:180px;shape-inside:inset(10px)">XX XX XX</div>)x",
   };
   for (const char * body : rows) {
     Flow f(body);

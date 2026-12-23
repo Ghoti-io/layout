@@ -226,8 +226,9 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
   return GLAY_OK;
 }
 
+/* Where the first `n` lines end. (What `text-box-trim` takes off the first is above the content box, and has no room.) */
 static GLAY_Unit bottom(const LineBreaking * k, size_t n, GLAY_Unit top) {
-  return n ? k->bottoms[n - 1] : top;
+  return n ? k->bottoms[n - 1] : glay_unit_max_of(top, glay_unit_zero());
 }
 
 /* Where line `n` ends if a break is after it. */
@@ -244,7 +245,7 @@ static GLAY_Unit height(const LineBreaking * k, size_t from, size_t to, GLAY_Uni
 static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size_t widows, bool * clamped) {
   GLAY_LineBreaks * io = k->io;
   const size_t n = k->count;
-  size_t head = !begins ? 1 : k->orphans < k->beside ? k->beside : k->orphans, tail = all ? widows : 1;
+  size_t head = !begins ? 1 : k->orphans < k->beside ? k->beside : k->orphans, tail = widows;
   GLAY_Unit most = glay_unit_zero();
   head = head < n ? head : n;
   tail = tail < n ? tail : n;
@@ -254,8 +255,13 @@ static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size
   for (size_t i = head; i < n; i++) {
     most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, i, clamped), bottom(k, i, top), clamped));
   }
-  most = glay_unit_max_of(most, glay_unit_sub(bottom(k, head, top), top, clamped));
-  io->tallest = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
+  if (head) {
+    most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, head - 1, clamped), bottom(k, 0, top), clamped));
+  }
+  if (all) { /* (else more lines follow, and the last of these is one of those above) */
+    most = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
+  }
+  io->tallest = most;
 }
 
 /* No line stays: all go on as they were to, and with `floats` those before the first one stay. */
