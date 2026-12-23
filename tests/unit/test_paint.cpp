@@ -284,6 +284,29 @@ TEST(Paint, ATableIsDrawnOnceAndItsPartsAreNoDecorations) {
       "[t bg-t part-p part-c part-g part-r bg-d text-d t]");
 }
 
+// The group of a table that is a stacking context is its wrapper's, which has nothing of its own in the list: it has the wrapper's
+// fragment, the caption in it, and the chain with the table's transform, which a mask and `backface-visibility` are read by.
+TEST(Paint, ATablesGroupIsWhereItsWrapperIs) {
+  Page p("<table id=t><caption id=k></caption><tr><td id=d></table>",
+      std::string(kBase) + "#t{display:table;border-spacing:0;transform:translateX(5px);margin-left:7px}#k{display:table-caption;height:11px}"
+                           "tr{display:table-row}#d{display:table-cell;width:40px;height:20px;padding:0}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"t"}));
+  const GLAY_PaintItem * t = nullptr;
+  for (size_t i = 0; i < glay_paint_list_count(d.list) && !t; i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+    t = it->kind == GLAY_PAINT_CONTEXT_BEGIN && it->box && glay_box_node(it->box) == p.el("#t") ? it : nullptr;
+  }
+  ASSERT_NE(t, nullptr);
+  ASSERT_NE(t->fragment, nullptr);
+  EXPECT_EQ(glay_fragment_box(t->fragment), t->box);
+  EXPECT_EQ(glay_unit_to_px(t->rect.x), 7);
+  EXPECT_EQ(glay_unit_to_px(t->rect.width), 40);
+  EXPECT_EQ(glay_unit_to_px(t->rect.height), 31);
+  EXPECT_EQ(d.chain(t), "scroll transform");
+}
+
 // A ::first-letter's box holds its text itself, and is drawn under it: its background would hide the letter.
 TEST(Paint, AFirstLetterIsPaintedOverItsOwnBackground) {
   Page p("<p id=p>Hello</p><p id=q><b>World</b></p>", std::string(kBase) + "p::first-letter{background:yellow}");

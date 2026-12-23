@@ -2493,18 +2493,6 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
     const Entry * e = &m->entries[p->first_item + i];
     first = e->box == u || (b->line && e->kind == ENTRY_FIRST_LINE && e->frag == p->frag) ? e : NULL;
   }
-  GLAY_PhysicalRect none;
-  memset(&none, 0, sizeof none);
-  if (b->cut && p->frag != NONE && !first) {
-    /* The part is a block that broke the box, and has nothing of the box's own. */
-    const PFrag * f = &m->frags[p->frag];
-    if (!item(m, begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END, phase, b->z, u, f->f, f->node, rect_of(f->x, f->y, f->width, f->height))) {
-      return false;
-    }
-    m->list->items[m->list->count - 1].copy = f->copy;
-    m->list->items[m->list->count - 1].again = f->again;
-    return true;
-  }
   if (b->line) {
     const PFrag * f = &m->frags[p->frag];
     if (!item(m, begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END, phase, 0, u, f->f, f->content,
@@ -2515,18 +2503,30 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
     it->first_line = true;
     it->copy = f->copy;
     it->again = f->again;
+    it->page = f->page;
     return true;
+  }
+  GLAY_PhysicalRect where;
+  memset(&where, 0, sizeof where);
+  /* A box that is itself nothing in the list, a table's wrapper, is where its fragment is; so is a part of an inline box that is
+     a block that broke it. */
+  const PFrag * f = first ? &m->frags[first->frag] : p->frag != NONE ? &m->frags[p->frag]
+                                                       : b->first_frag ? &m->frags[b->first_frag - 1] : NULL;
+  if (first) {
+    where = rect_of(first->x, first->y, first->width, first->height);
+  }
+  else if (f) {
+    where = rect_of(f->x, f->y, f->width, f->height);
   }
   GLAY_PaintKind kind = b->unit == UNIT_CONTEXT ? (begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END)
                                                 : (begin ? GLAY_PAINT_CONTAINER_BEGIN : GLAY_PAINT_CONTAINER_END);
-  if (!item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, first ? m->frags[first->frag].f : NULL,
-          first ? first->node : 0, first ? rect_of(first->x, first->y, first->width, first->height) : none)) {
+  if (!item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, f ? f->f : NULL, first ? first->node : f ? f->node : 0, where)) {
     return false;
   }
-  m->list->items[m->list->count - 1].copy = first ? m->frags[first->frag].copy : 0;
-  m->list->items[m->list->count - 1].again = first && m->frags[first->frag].again;
-  m->list->items[m->list->count - 1].page = first ? m->frags[first->frag].page : m->page;
-  return used_margins(m, first ? m->frags[first->frag].used : NULL);
+  m->list->items[m->list->count - 1].copy = f ? f->copy : 0;
+  m->list->items[m->list->count - 1].again = f && f->again;
+  m->list->items[m->list->count - 1].page = f ? f->page : m->page;
+  return used_margins(m, f ? f->used : NULL);
 }
 
 /* The page box's own items: `kind` over `rect`. It is none of the document's boxes. */
