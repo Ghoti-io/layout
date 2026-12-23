@@ -2747,7 +2747,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
     return r;
   }
   g->asked = true;
-  g->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
+  glay__wrap_items_tell(in->wrapped, it->box, &g->space);
   if (in->breaks && !contribution) {
     const GLAY_Allocator * al = glay_step_allocator(step);
     if (!g->laid && !(g->laid = (GLAY_ConstraintSpace *)al->calloc_fn(al->ctx, g->count, sizeof *g->laid))) {
@@ -2807,7 +2807,7 @@ static GLAY_Result ask_turned_column(GLAY_Grid * g, GLAY_ModeStep * step, const 
     return r;
   }
   g->asked = true;
-  g->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
+  glay__wrap_items_tell(in->wrapped, it->box, &g->space);
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
 }

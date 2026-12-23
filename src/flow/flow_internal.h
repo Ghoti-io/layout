@@ -254,6 +254,9 @@ GLAY_LineGrid glay__line_grid_at(const GLAY_LineGrid * grid, GLAY_Unit top);
     where it is. */
 enum { GLAY_LINE_GRID_MOVES = 8 };
 
+/** Whether the grid that `box`, a positioned box, is in is that of what is in `holder` itself, which lays it out: no box between them makes one. */
+bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder);
+
 /** How far below `at` the next baseline of kind `kind` of `grid` is, zero where one is there. */
 GLAY_Unit glay__line_grid_shift(const GLAY_LineGrid * grid, GLAY_GridBaseline kind, GLAY_Unit at);
 
@@ -1277,6 +1280,8 @@ typedef struct GLAY_OofSolve {
   GLAY_OofWrapFn wrap;     ///< NULL where nothing is wrapped around.
   GLAY_OofPartFn part;     ///< NULL where the holder is in no fragmentainer. In one, `cb` is the whole containing block.
   GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.
+  GLAY_LineGrid lines;     ///< The line grid in the holder, from its border box; not `active` where none is known.
+  const GLAY_Box * lines_box; ///< The box whose grid that is for what is in it: the holder, or NULL for the initial containing block.
   uint32_t tellings;
   bool * clamped;
   /* What the solver keeps between asks. */

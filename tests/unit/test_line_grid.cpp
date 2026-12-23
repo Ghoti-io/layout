@@ -641,6 +641,22 @@ TEST(LineGrid, NestedBoxesAreNotLaidOutTwiceForEachRoundThem) {
   EXPECT_EQ(refused, 0u);
 }
 
+// The items of a flex or grid container, and positioned boxes, are where they are once they are laid out. The lines of 20px have a place at 5, 35, 65.
+TEST(LineGrid, ItemsAndPositionedBoxesAreToldWhereTheyAre) {
+  const std::string s = "<div class=s>X</div>";
+  EXPECT_EQ(lines_of("#o{display:flex}", "<div id=o>" + s + "</div>"), (L{5}));
+  EXPECT_EQ(lines_of("#o{display:flex;margin-top:7px}", "<div id=o>" + s + "</div>"), (L{35}));
+  EXPECT_EQ(lines_of("#o{display:flex;padding-top:7px;line-grid:create;margin-top:3px}", "<div id=o>" + s + "</div>"), (L{15})) << "its own grid, from its content";
+  EXPECT_EQ(lines_of("#o{display:flex;flex-direction:column}", "<div id=o>" + s + "<div style='height:11px;flex:none'></div>" + s + "</div>"), (L{5, 65}))
+      << "the second item is at 36";
+  EXPECT_EQ(lines_of("#o{display:grid;grid-row-gap:3px}", "<div id=o>" + s + s + s + "</div>"), (L{5, 35, 65})) << "at 0, 28 and 58";
+  EXPECT_EQ(lines_of("#o{display:grid} .k{margin-top:4px}", "<div id=o><div class=k><div>" + s + "</div></div></div>"), (L{5})) << "through a box in the item";
+  EXPECT_EQ(lines_of("#o{position:absolute;top:12px}", "<div id=o>" + s + "</div>"), (L{35}));
+  EXPECT_EQ(lines_of("#o{position:relative;margin-top:7px} #i{position:absolute;top:3px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{35}));
+  EXPECT_EQ(lines_of("#o{position:relative;margin-top:7px;height:90px} #i{position:absolute;bottom:2px;height:40px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{65}))
+      << "at 55, which only its height says";
+}
+
 // A box that has no place is not moved, and moves no other round it, again and again.
 TEST(LineGrid, ABoxWithoutAPlaceIsAskedOnce) {
   std::string body = "<div style='box-snap:last-baseline'><div class=s>X</div>X</div>";
@@ -685,13 +701,13 @@ TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
 TEST(LineGrid, WhatIsRefusedIsNamed) {
   const std::string lines = "line-snap: lines whose place in their line grid is not known", box = "box-snap: a box whose place in its line grid is not known";
   const std::string s = "<div class=s>X</div>";
-  EXPECT_EQ(refusal("#o{display:flex}", "<div id=o>" + s + "</div>"), lines);
-  EXPECT_EQ(refusal("#o{display:grid}", "<div id=o>" + s + "</div>"), lines);
   EXPECT_EQ(refusal("#o{display:inline-block}", "<div id=o>" + s + "</div>"), lines);
-  EXPECT_EQ(refusal("#o{position:absolute}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed}", "<div id=o><div id=i>" + s + "</div></div>"), lines) << "its containing block does not know where #o is";
+  EXPECT_EQ(refusal("#o{display:flex;height:100px;align-items:end}", "<div id=o>" + s + "</div>"), "line-grid: a box whose place in its line grid does not settle")
+      << "its line is 20 above the end wherever it is moved to";
   EXPECT_EQ(refusal("#o{float:left}", "<div id=o>" + s + "</div>"), lines);
   EXPECT_EQ(refusal("#o{display:table}", "<div id=o>" + s + "</div>"), lines);
-  EXPECT_EQ(refusal("#o{display:flex} .k{box-snap:center}", "<div id=o><div><div class=k></div></div></div>"), box);
+  EXPECT_EQ(refusal("#o{display:flex} .k{box-snap:center}", "<div id=o><table><tr><td><div class=k></div></table></div>"), box);
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
   EXPECT_EQ(refusal("", "<table style='box-snap:center'><tr><td>X</table>"), "box-snap on a part of a table");

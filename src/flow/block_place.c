@@ -1663,6 +1663,8 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   s->took = oof_took;
   s->escaped = oof_escaped;
   s->wrap = oof_wrap;
+  s->lines = glay__line_grid_in(l, zero);
+  s->lines_box = s->holder_box;
   s->clamped = &l->clamped;
   glay__positioned_solve(l, s);
   return GLAY_OK;

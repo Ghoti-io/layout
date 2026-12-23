@@ -195,7 +195,8 @@ typedef struct BlockExclusions {
   bool bare;                   /* this one is without what is outside the box: "laid out without a wrapping context" */
   bool looked;                 /* one was, and found none */
   bool again;                  /* the box is laid out again: `bare`, with a `set`, or neither */
-  bool items_again;            /* or with its items told what their new places say */
+  bool items_again;            /* or with its items told what their new places say, */
+  bool lines_again;            /* of a line grid */
   /* The exclusions laid out again round one another: the next, whether it was asked for, and whether all are. */
   size_t next;
   bool asked, done;
@@ -1006,6 +1007,13 @@ bool glay__line_grid_moves(const BlockLocal * l);
 /** Tell the child in l->child_space, whose border box starts at `top` in the context if it has one of its own, of the grid. */
 void glay__line_grid_child(BlockLocal * l, GLAY_Unit top);
 
+/** The grid from a border box whose start is `top` below that of this box, for what is in no line of block-level boxes: an item, a positioned
+    box. */
+GLAY_LineGrid glay__line_grid_in(BlockLocal * l, GLAY_Unit top);
+
+/** Whether what is in `res` asks for the grid, and so has to have been told where that is from its place, `top` below this box: `*out`. */
+bool glay__line_grid_told(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_LineGrid * out);
+
 /** What a child's report, and the box's own, say of the grid. */
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
 void glay__line_grid_answer(const BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
@@ -1046,9 +1054,10 @@ bool glay__block_excl_held(const BlockLocal * l, size_t child);
 /** The box is laid out: `l->excl.again` where it has exclusions it did not know of. */
 GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 
-/** An item of a flex or grid container is at `rect` in it: `l->excl.items_again`, at glay__block_items_end(), where that is not what it was
-    told. */
-GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_Error * error);
+/** An item of a flex or grid container, laid out as `res`, is at `rect` in it: `l->excl.items_again`, at glay__block_items_end(), where that
+    is not what it was told. */
+GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_LogicalRect * rect,
+    GLAY_Error * error);
 GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 
 /** What the box is laid out again with, taken from it; `bars`: with other scrollbars. */

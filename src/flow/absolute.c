@@ -973,6 +973,9 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
     }
   }
   s->asked = 2;
+  if (s->lines.active && glay__line_grid_from(s->props, box, s->lines_box)) {
+    s->space.line_grid = glay__line_grid_at(&s->lines, s->cb.offset.block_offset); /* (its place follows, tell()) */
+  }
   glay_step_layout(step, box, &s->space);
   return GLAY_OK;
 }
@@ -1304,28 +1307,33 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
 
 /* The box is laid out, and its place follows: what is round it there, where that is not what it was told, it is laid out around, which may
    move it again. */
-static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box * box, const GLAY_Unit size[2], const GLAY_Unit at[2], bool * again,
-    GLAY_Error * error) {
+static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_Unit size[2],
+    const GLAY_Unit at[2], bool * again, GLAY_Error * error) {
   const bool horizontal = inline_axis(&s->flow) == 0;
   const GLAY_PhysicalRect p = {at[0], at[1], size[0], size[1]};
   const GLAY_LogicalRect rect = glay__logical_in(&s->flow, horizontal ? s->holder.inline_size : s->holder.block_size,
       horizontal ? s->holder.block_size : s->holder.inline_size, &p, s->clamped);
   GLAY_WrapContext * now = NULL;
   GLAY_Result r = s->wrap(s->user, box, &rect, &now, error);
+  const GLAY_LineGrid lines = glay__line_grid_at(&s->lines, rect.offset.block_offset);
+  const bool moved = s->space.line_grid.active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID) &&
+      glay_unit_cmp(lines.offset, s->space.line_grid.offset) != 0;
   *again = false;
   if (r != GLAY_OK) {
     return r;
   }
-  if (!glay__wrap_equal(now, s->told)) {
+  if (moved || !glay__wrap_equal(now, s->told)) {
     if (++s->tellings <= TELLINGS) {
       *again = true;
       glay__wrap_unref(s->told);
       s->told = now;
       s->space.wrap = now;
+      s->space.line_grid = s->space.line_grid.active ? lines : s->space.line_grid;
       glay_step_layout(step, box, &s->space);
       return GLAY_OK;
     }
-    r = s->refuse(s->user, box, "a box whose place in a wrapping context does not settle", "7.Z9", error);
+    r = moved ? s->refuse(s->user, box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
+              : s->refuse(s->user, box, "a box whose place in a wrapping context does not settle", "7.Z9", error);
   }
   glay__wrap_unref(now);
   /* The next box, or this one with other styles, is asked for with nothing first. */
@@ -1406,7 +1414,7 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       }
       if (s->wrap && s->asked == 2) {
         bool again;
-        if ((r = tell(s, step, box, size, at, &again, error)) != GLAY_OK) {
+        if ((r = tell(s, step, box, res, size, at, &again, error)) != GLAY_OK) {
           return r;
         }
         if (again) {

@@ -121,14 +121,17 @@ typedef struct GLAY_WrapTold {
   struct GLAY_WrapToldBox {
     const GLAY_Box * box;
     GLAY_WrapContext * wrap; ///< A reference.
+    GLAY_Unit line;          ///< Where a line of the line grid of its parent is, from its border box.
   } * at;                    ///< In the order of the boxes' addresses.
   size_t count, cap;
 } GLAY_WrapTold;
 
 /** What `box` was told; NULL for nothing. */
+const struct GLAY_WrapToldBox * glay__wrap_told_box(const GLAY_WrapTold * told, const GLAY_Box * box);
 GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * box);
 /** Add a box; glay__wrap_told_sort() after the last. */
-GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Error * error);
+GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Unit line,
+    GLAY_Error * error);
 void glay__wrap_told_sort(GLAY_WrapTold * told);
 void glay__wrap_told_free(const GLAY_Allocator * a, GLAY_WrapTold * told);
 
@@ -136,7 +139,11 @@ void glay__wrap_told_free(const GLAY_Allocator * a, GLAY_WrapTold * told);
 typedef struct GLAY_WrapItems {
   const GLAY_WrapSet * set;
   const GLAY_WrapTold * told;
+  GLAY_LineGrid lines; ///< The line grid their container is in, or makes, from its content box: what one not told yet is told.
 } GLAY_WrapItems;
+
+/** Lay `box`, an item, out in `space` with what it was told. */
+void glay__wrap_items_tell(const GLAY_WrapItems * items, const GLAY_Box * box, GLAY_ConstraintSpace * space);
 
 /** Whether a flex or grid item stays out of the algorithm: it is an exclusion that is held where it was. */
 bool glay__wrap_items_skip(const GLAY_WrapItems * items, const GLAY_Box * box);

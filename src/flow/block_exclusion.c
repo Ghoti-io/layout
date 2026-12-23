@@ -116,20 +116,25 @@ GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f
 
 /* ---- the items of a flex or grid container ---- */
 
-GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_Error * error) {
+GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_LogicalRect * rect,
+    GLAY_Error * error) {
   BlockExclusions * e = &l->excl;
-  GLAY_WrapContext * wrap;
   GLAY_WrapContext * told = NULL;
+  GLAY_LineGrid lines;
+  bool reads;
   GLAY_Result r;
-  if (!glay__block_wraps(l)) {
-    return GLAY_OK;
-  }
-  wrap = glay__block_wrap_context(l);
-  if ((r = glay__block_wrap_into(l, box, wrap, rect, &told, error)) != GLAY_OK || !told) {
+  if (glay__block_wraps(l) && (r = glay__block_wrap_into(l, box, glay__block_wrap_context(l), rect, &told, error)) != GLAY_OK) {
     return r;
   }
+  reads = glay__line_grid_told(l, res, rect->offset.block_offset, &lines);
+  if (!told && !reads) {
+    return GLAY_OK;
+  }
+  if (reads && glay_unit_cmp(lines.offset, glay_layout_result_key(res)->line_grid.offset) != 0) {
+    e->items_again = e->lines_again = true;
+  }
   e->items_again = e->items_again || !glay__wrap_equal(told, glay__wrap_told(&e->told, box));
-  r = glay__wrap_told_add(l->allocator, &e->telling, box, told, error);
+  r = glay__wrap_told_add(l->allocator, &e->telling, box, told, lines.offset, error);
   glay__wrap_unref(told);
   return r;
 }
@@ -143,7 +148,8 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   }
   if (++e->rounds > most || (e->rounds > MOVES && e->rounds > e->telling.count + 2)) {
     e->items_again = false;
-    return glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
+    return e->lines_again ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
+                          : glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
   }
   glay__wrap_told_sort(&e->telling);
   return GLAY_OK;

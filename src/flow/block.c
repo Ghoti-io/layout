@@ -2497,7 +2497,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   in.scrollport = &l->scrollport;
   in.absorb = glay__block_flex_absorb;
   in.user = l;
-  const GLAY_WrapItems wrapped = {&l->excl.set, &l->excl.told};
+  const GLAY_WrapItems wrapped = {&l->excl.set, &l->excl.told, glay__line_grid_in(l, glay__block_content_block_start(l))};
   in.wrapped = &wrapped;
   in.clamped = &l->clamped;
   for (const GLAY_Box * k = glay__block_in_flow(glay_box_first_child(l->box)); !l->ortho_room_scanned && k; k = glay__block_in_flow(glay_box_next_sibling(k))) {
@@ -2696,7 +2696,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     const GLAY_LogicalRect border = {at, fs};
-    if ((r = glay__block_item_at(l, it.box, &border, error)) != GLAY_OK) {
+    if ((r = glay__block_item_at(l, it.box, it.result, &border, error)) != GLAY_OK) {
       return r;
     }
   }

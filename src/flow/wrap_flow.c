@@ -478,7 +478,7 @@ GLAY_Result glay__wrap_set_place(GLAY_WrapSet * set, size_t i, GLAY_FragmentBuil
 
 /* ---- what the others were told ---- */
 
-GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * box) {
+const struct GLAY_WrapToldBox * glay__wrap_told_box(const GLAY_WrapTold * told, const GLAY_Box * box) {
   size_t lo = 0, hi = told ? told->count : 0;
   while (lo < hi) {
     const size_t mid = lo + (hi - lo) / 2;
@@ -489,16 +489,34 @@ GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * 
       hi = mid;
     }
   }
-  return told && lo < told->count && told->at[lo].box == box ? told->at[lo].wrap : NULL;
+  return told && lo < told->count && told->at[lo].box == box ? &told->at[lo] : NULL;
 }
 
-GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Error * error) {
+GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * box) {
+  const struct GLAY_WrapToldBox * at = glay__wrap_told_box(told, box);
+  return at ? at->wrap : NULL;
+}
+
+void glay__wrap_items_tell(const GLAY_WrapItems * items, const GLAY_Box * box, GLAY_ConstraintSpace * space) {
+  const struct GLAY_WrapToldBox * at = items ? glay__wrap_told_box(items->told, box) : NULL;
+  space->wrap = at ? at->wrap : NULL;
+  if (items) {
+    space->line_grid = items->lines;
+    if (at && items->lines.active) {
+      space->line_grid.offset = at->line;
+    }
+  }
+}
+
+GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Unit line,
+    GLAY_Error * error) {
   void * list = told->at;
   if (!room_for(a, &list, &told->cap, told->count, sizeof *told->at)) {
     return oom(error);
   }
   told->at = (struct GLAY_WrapToldBox *)list;
   told->at[told->count].box = box;
+  told->at[told->count].line = line;
   told->at[told->count++].wrap = glay__wrap_ref(wrap);
   return GLAY_OK;
 }

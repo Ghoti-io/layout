@@ -5022,10 +5022,16 @@ and it is refused by name: `box-snap: baseline` over a line that `line-snap:
 contain` holds by its middle, or `last-baseline` where the last line is itself not
 on the grid and one before it is.
 
+*An item of a flex or grid container and a positioned box* are placed by their size,
+so each is laid out first as if it began where its container's content does, or its
+containing block. Where it reads the grid and is elsewhere, it is laid out again as
+from its place, by the rounds that tell such a box what exclusions are round it. One whose place its lines change each time (an item at
+the end of its line, say) is refused by name (7.Z9).
+
 *Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
-of its grid is not known when it is laid out, which is in a float, a positioned
-box, an atomic inline, a table cell, an item of a flex or grid container and a
-fragmentainer, where no box between them makes a grid; `box-snap` on a part of a
+of its grid is not known when it is laid out, which is in a float, an atomic
+inline, a table cell, a fragmentainer, and a positioned box whose containing block
+is not in the grid, where no box between them makes a grid; `box-snap` on a part of a
 table; snapped content that `align-content` or a `block-step` would move after it
 was placed; lines beside an initial letter, and lines that `text-fit` scales; a
 root with a `block-step-size`; and a box that no place in the grid settles.

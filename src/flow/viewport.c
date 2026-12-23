@@ -546,6 +546,7 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   s->absorb = viewport_absorb;
   s->took = viewport_took;
   s->wrap = viewport_wrap;
+  s->lines = l->grid; /* (its lines_box is none: the root's parent) */
   s->clamped = &l->clamped;
   l->solving = true;
   return GLAY_OK;

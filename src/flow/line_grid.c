@@ -243,6 +243,30 @@ void glay__line_grid_child(BlockLocal * l, GLAY_Unit top) {
   l->child_space.line_grid.end = l->lines.child == l->child ? l->lines.child_end : glay_unit_zero();
 }
 
+GLAY_LineGrid glay__line_grid_in(BlockLocal * l, GLAY_Unit top) {
+  const GLAY_LineGrid grid = grid_in_context(l);
+  return glay__line_grid_at(&grid, glay_unit_add(glay__block_starts_at(l, &l->strut), top, &l->clamped));
+}
+
+bool glay__line_grid_told(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_LineGrid * out) {
+  *out = glay__line_grid_in(l, top);
+  return out->active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID);
+}
+
+bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
+  const GLAY_Box * b = glay_box_parent(box);
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  for (; b && b != holder; b = glay_box_parent(b)) {
+    const GMARK_CSS_Computed_Style * s = glay__block_style_of(b);
+    const GMARK_CSS_Flow f = gmark_css_computed_flow(s);
+    if (f.writing_mode != flow.writing_mode || (!glay_box_anonymous(b) && glay__is_keyword(gmark_css_computed_root(s, props->line_grid), "create"))) {
+      return false;
+    }
+  }
+  return b == holder;
+}
+
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   if (glay_deps_has(deps, GLAY_FIELD_LINE_GRID)) {
     l->lines.meets = true;

@@ -1903,7 +1903,7 @@ static void item_layout(GLAY_Flex * f, GLAY_ModeStep * step, const GLAY_FlexInpu
     GLAY_Unit inline_size, const GLAY_Unit * block, GLAY_FlexBlock mode) {
   glay__flex_item_space(f, step, in, it, inline_size, block, mode, &f->space);
   f->asked = mode == GLAY_FLEX_BLOCK_CONTENT ? ASK_CONTENT_LAYOUT : ASK_LAYOUT;
-  f->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
+  glay__wrap_items_tell(in->wrapped, it->box, &f->space);
   glay_step_layout(step, it->box, &f->space);
 }
 
