@@ -7104,9 +7104,13 @@ drawn in it, as in Chromium.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that
-fragmentainer, place and token only. A resumed answer is not kept. So tokens are
-compared once for each fragmentainer, by the context, and the work is linear in
-the content and the number of fragmentainers. Nothing here recurses: chains of
+fragmentainer, place and token only. Of a box's answers to a resume the last few
+are kept, for the same question only: the very same token, and a space that is the
+same in every field. A cell or a flex item may be asked twice in a fragmentainer,
+and without them a nest of tables or flex containers would be laid out twice as
+often for each level. Tokens are otherwise compared once for each fragmentainer,
+by the context, so the work is linear in the content and the number of
+fragmentainers, and a level of nesting adds to it. Nothing here recurses: chains of
 children are walked, and tokens are compared and freed without the stack.
 
 ## 17. Multi-column containers

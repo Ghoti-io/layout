@@ -29,6 +29,12 @@
 
 #include "../../src/flow/break_internal.h"
 
+extern "C" { // (box_internal.h has a flexible array member, which C++ has none of)
+GLAY_BoxTree * glay__box_tree(const GLAY_Box * box);
+void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching);
+uint64_t glay__box_resumes(const GLAY_Box * box);
+}
+
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
@@ -274,6 +280,23 @@ inline std::string shown(const Flow & f, const Broken & b, const std::string & l
     first = word == "|";
   }
   return out;
+}
+
+// How many boxes were laid out from a break token to lay `body` out in columns `high` px high, and in how many columns.
+struct Resumes {
+  uint64_t layouts;
+  size_t columns;
+};
+
+inline Resumes resumes_of(const std::string & body, const std::string & css, int32_t high) {
+  Flow f(body, css);
+  Rooms in;
+  in.high = [high](size_t) { return high * 64; };
+  glay__box_tree_set_caching(glay__box_tree(f.root), true);
+  const Broken b = lay(f, in);
+  EXPECT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_TRUE(b.refused.empty()) << b.refused[0];
+  return {glay__box_resumes(f.root), b.pieces.size()};
 }
 
 inline Rooms high_of(int32_t raw) {

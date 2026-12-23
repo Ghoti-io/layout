@@ -53,6 +53,7 @@ typedef struct GLAY_BoxCounts {
   uint64_t hits;         /* layouts answered from the cache */
   uint64_t measures;     /* measures a mode computed */
   uint64_t measure_hits; /* measures answered from the cache */
+  uint64_t resumes;      /* layouts from a break token a mode computed */
 } GLAY_BoxCounts;
 
 /* How many measure results a box keeps. */
@@ -69,6 +70,18 @@ GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box);
 GLAY_LayoutResult * glay__box_cached_admitting(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) as the box's cached result, when the tree caches. */
 void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
+/* How many answers to a resume a box keeps. A container asks an item again in the same fragmentainer to stretch it, or where a
+   break in it was avoided; a nest of them would lay out what is innermost twice as often for each container round it. */
+#define GLAY_RESUMED_SLOTS 4
+/** Whether two spaces are the same in every field. */
+bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b);
+/* What the box answered when it was resumed from this very token in the same space, or NULL (always NULL when the tree does not
+   cache). Borrowed. */
+GLAY_LayoutResult * glay__box_resumed(const GLAY_Box * box, const GLAY_ConstraintSpace * space, const GLAY_BreakToken * token);
+/** How many layouts from a break token the modes of the box's tree have computed. */
+uint64_t glay__box_resumes(const GLAY_Box * box);
+/* Keep `result` as what the box answered from `token` (a reference is taken to each), when the tree caches. */
+void glay__box_resumed_store(const GLAY_Box * box, GLAY_LayoutResult * result, const GLAY_BreakToken * token);
 /* A measure result of the box's that admits `space`, or NULL (always NULL when the tree does not cache). Borrowed. */
 GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) among the box's measure results, when the tree caches. */

@@ -451,6 +451,19 @@ static bool float_state_equal(const GLAY_FloatState * a, const GLAY_FloatState *
       (!a->has_clear || glay_unit_cmp(a->clear_to, b->clear_to) == 0) && a->settle_only == b->settle_only && a->adjoining == b->adjoining;
 }
 
+bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b) {
+  GLAY_Dependencies all;
+  glay_deps_init(&all);
+  all.fields = ALL_FIELDS;
+  for (int f = 0; f < GLAY_FIELD_SIZE_COUNT; f++) {
+    const GLAY_Size * s = glay_space_size_field(a, (GLAY_SpaceField)f);
+    if (s->kind == GLAY_SIZE_DEFINITE) {
+      all.lo[f] = all.hi[f] = s->value;
+    }
+  }
+  return glay_deps_admits(&all, a, b);
+}
+
 bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
     const GLAY_ConstraintSpace * space) {
   int f;

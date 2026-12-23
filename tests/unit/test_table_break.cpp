@@ -841,6 +841,24 @@ TEST(TableBreak, CellsTallerThanAPageAreSliced) {
   }
 }
 
+// A cell is asked again in the last fragment of its row where the break made the row longer than the cell. In a nest of tables in
+// each of which that happens each table asks its cell twice, but what is inside is laid out once for each question.
+TEST(TableBreak, ANestAddsLayoutsAndDoesNotMultiplyThem) {
+  uint64_t at[3];
+  std::string body = "X";
+  for (int depth = 1; depth <= 12; depth++) {
+    body = "<table><td>" + body + "<td style='width:5px'><div style='height:60px;contain:size'></div><div style='height:" + std::to_string(41 + 2 * depth) +
+        "px;contain:size'></div></table>";
+    if (depth % 4 == 0) {
+      const Resumes r = resumes_of(body, kTables, 100);
+      EXPECT_EQ(r.columns, 2u);
+      at[depth / 4 - 1] = r.layouts;
+    }
+  }
+  EXPECT_LE(at[1], 3 * at[0]);
+  EXPECT_LE(at[2] - at[1], 2 * (at[1] - at[0]));
+}
+
 TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
   Flow f(table("<tr style='position:relative'><td><div style='position:absolute'>X</div>" + mono(60) + "</td></tr>" + row(2, 60)), kTables);
   const Broken b = lay(f);

@@ -40,6 +40,12 @@
 
 #define BOXES_PER_CHUNK 256
 
+/* An answer to a resume, and the token it was resumed from. */
+typedef struct Resumed {
+  GLAY_LayoutResult * result;
+  GLAY_BreakToken * token;
+} Resumed;
+
 struct GLAY_Box {
   GLAY_BoxTree * tree;
   GLAY_Box * parent;
@@ -61,6 +67,7 @@ struct GLAY_Box {
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
   GLAY_LayoutResult ** older; /* the results before it, most recently used first, `older_count` of them; NULL: none */
   uint16_t older_count, older_cap;
+  Resumed * resumed;          /* its last answers to a resume, most recently used first, GLAY_RESUMED_SLOTS of them; NULL: none */
   GLAY_MeasureResult * measured[GLAY_MEASURE_SLOTS]; /* its last measure results, most recent first */
   char * text;                /* a pseudo-element box's generated text, owned by the tree; NULL for none */
   size_t text_length;
@@ -131,6 +138,14 @@ static void cache_clear_layouts(const GLAY_BoxTree * tree, GLAY_Box * box) {
   tree->allocator->free_fn(tree->allocator->ctx, box->older);
   box->older = NULL;
   box->older_count = box->older_cap = 0;
+  if (box->resumed) {
+    for (size_t i = 0; i < GLAY_RESUMED_SLOTS; i++) {
+      glay_layout_result_unref(box->resumed[i].result);
+      glay_break_token_unref(box->resumed[i].token);
+    }
+    tree->allocator->free_fn(tree->allocator->ctx, box->resumed);
+    box->resumed = NULL;
+  }
 }
 
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -472,6 +487,39 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result) {
     cache_demote(b);
   }
   b->cached = result;
+}
+
+GLAY_LayoutResult * glay__box_resumed(const GLAY_Box * box, const GLAY_ConstraintSpace * space, const GLAY_BreakToken * token) {
+  Resumed * list = box->tree->caching ? box->resumed : NULL;
+  for (size_t i = 0; list && i < GLAY_RESUMED_SLOTS && list[i].result; i++) {
+    /* (The token is held, so no other can be where it is.) */
+    if (list[i].token == token && glay__space_same(glay_layout_result_key(list[i].result), space)) {
+      const Resumed hit = list[i];
+      memmove(list + 1, list, i * sizeof *list);
+      list[0] = hit;
+      return hit.result;
+    }
+  }
+  return NULL;
+}
+
+uint64_t glay__box_resumes(const GLAY_Box * box) {
+  return box->tree->counts.resumes;
+}
+
+void glay__box_resumed_store(const GLAY_Box * box, GLAY_LayoutResult * result, const GLAY_BreakToken * token) {
+  GLAY_Box * b = (GLAY_Box *)(uintptr_t)box; /* the cache is the tree's, not the mode's view of the box */
+  GLAY_BreakToken * from; /* (only its count of references changes; memcpy, so that strict aliasing has nothing to suspect) */
+  const GLAY_Allocator * a = b->tree->allocator;
+  if (!b->tree->caching || (!b->resumed && !(b->resumed = (Resumed *)a->calloc_fn(a->ctx, GLAY_RESUMED_SLOTS, sizeof *b->resumed)))) {
+    return; /* (with no room for the list the box is laid out again when that is asked) */
+  }
+  memcpy(&from, &token, sizeof from);
+  glay_layout_result_unref(b->resumed[GLAY_RESUMED_SLOTS - 1].result);
+  glay_break_token_unref(b->resumed[GLAY_RESUMED_SLOTS - 1].token);
+  memmove(b->resumed + 1, b->resumed, (GLAY_RESUMED_SLOTS - 1) * sizeof *b->resumed);
+  b->resumed[0].result = glay_layout_result_ref(result);
+  b->resumed[0].token = glay_break_token_ref(from);
 }
 
 GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space) {

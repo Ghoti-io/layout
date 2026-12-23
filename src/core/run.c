@@ -283,6 +283,15 @@ again:
         goto again;
       }
     }
+    else if (s.ask_op == GLAY_OP_RESUME) {
+      /* The same question again, of the same token in the same space. */
+      GLAY_LayoutResult * hit = glay__box_resumed(s.ask_box, s.ask_space, s.ask_token);
+      if (hit) {
+        glay__box_tree_counts(glay__box_tree(s.ask_box))->hits++;
+        frame->answer = glay_layout_result_ref(hit);
+        goto again;
+      }
+    }
     else if (s.ask_op == GLAY_OP_MEASURE) {
       /* A measure likewise, from the child's measure results (design.md §4: keyed by what the measure read). */
       GLAY_MeasureResult * hit = glay__box_measure_cached(s.ask_box, s.ask_space);
@@ -327,6 +336,10 @@ again:
   else if (frame->op == GLAY_OP_MEASURE) {
     glay__box_tree_counts(glay__box_tree(box))->measures++;
     glay__box_measure_store(box, s.answer_measure);
+  }
+  else {
+    glay__box_tree_counts(glay__box_tree(box))->resumes++;
+    glay__box_resumed_store(box, s.answer_layout, s.request->token);
   }
   out->kind = GLAY_STEP_DONE;
   out->result = s.answer_layout ? (void *)s.answer_layout : (void *)s.answer_measure;
