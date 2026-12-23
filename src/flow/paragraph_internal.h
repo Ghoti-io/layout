@@ -477,6 +477,14 @@ typedef struct OofAnchor {
   size_t elems;           /* how many of the paragraph's inline boxes (Build::elems) begin before it */
 } OofAnchor;
 
+/* What Build::letter_size is, in px, for a letter whose used size is 0: far below the 1/64px lengths are in, and set as 0. */
+#define GLAY_LETTER_NO_SIZE 1e-9
+
+/** The size text and boxes are set at in an initial letter's own paragraph whose Build::letter_size is `letter_size`. */
+static inline double glay__letter_set_size(double letter_size) {
+  return letter_size > GLAY_LETTER_NO_SIZE ? letter_size : 0;
+}
+
 typedef struct Build {
   GLAY_InlineEnv * env;
   const GLAY_Allocator * a;

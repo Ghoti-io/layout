@@ -1858,6 +1858,103 @@ TEST(InitialLetter, WrapOnTheCharacterGrid) {
   }
 }
 
+// The used size of a letter is the one that fills its lines (CSS Inline 3, Font Sizing of Initial Letters), so `font-size-adjust` on it
+// does not change that, nor on a box or a ruby annotation in it; on the containing block it changes the cap height of the first
+// line, one of the two the letter reaches between: 20px and 16px, 8, 4, 0 or 32. Chromium has these sizes for a letter whose own
+// value is `none`.
+TEST(InitialLetter, ASizeAdjustmentDoesNotShrinkTheLetter) {
+  const struct {
+    const char * block;
+    double size;
+  } cases[] = {{"none", 45}, {"0.4", 35}, {"0.2", 30}, {"0", 25}, {"1.6", 65}};
+  for (const auto & k : cases) {
+    for (const char * letter : {"none", "inherit", "0.4", "1.6", "0"}) {
+      Page p("<div id=a><span id=s>X<b id=b>X</b></span><span id=t>XXXXXX</span></div>",
+          std::string(kBase) + "#a{width:400px;font-size-adjust:" + k.block + "} #s{initial-letter:2;font-size-adjust:" + letter +
+              "} #b{font-size-adjust:0.8}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.block << ", " << letter;
+      EXPECT_EQ(l.at(p.el("#s")).w, px(2 * k.size)) << k.block << ", " << letter;
+      EXPECT_EQ(l.at(p.el("#b")).w, px(k.size)) << k.block << ", " << letter;
+      EXPECT_EQ(l.at(p.el("#t")).x, px(2 * k.size)) << k.block << ", " << letter;
+    }
+  }
+  Page p("<div id=a><span id=s><ruby>X<rt id=r>pp</rt></ruby></span><span id=t>XXXXXX</span></div>",
+      std::string(kBase) + "#a{width:400px} #s{initial-letter:2} #r{font-size-adjust:0.4}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")).w, px(90));
+  EXPECT_EQ(l.at(p.el("#r")).w, px(90));
+}
+
+// Text of no size beside a letter: the letter stands between the first and last of its lines' baselines, one of a single line has no
+// size, and neither is a failure. (`font-size: 0` on a block is common, against the spaces between inline blocks.)
+TEST(InitialLetter, BesideTextOfNoSize) {
+  const struct {
+    const char * sheet;
+    double size;
+  } cases[] = {
+      {"#a{font-size:0;line-height:20px} #s{initial-letter:1}", 0},
+      {"#a{font-size:0;line-height:20px} #s{initial-letter:2}", 25},
+      {"#a{font-size:0;line-height:20px} #s{initial-letter:3}", 50},
+      {"#a{font-size-adjust:0} #s{initial-letter:1;font-size-adjust:none}", 0},
+      {"#a{font-size-adjust:0} #s{initial-letter:3}", 50},
+      {"#a{font-size:0;line-height:20px} #s{initial-letter:1;initial-letter-align:border-box alphabetic}", 0},
+      {"#a{font-size:0;line-height:20px} #s{initial-letter:1;padding:3px}", 6},
+  };
+  for (const auto & k : cases) {
+    Page p("<div id=a><span id=s>X</span><span id=t>XXXXXX</span></div>", std::string(kBase) + "#a{width:200px}" + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#s")).w, px(k.size)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#t")).x, px(k.size)) << k.sheet;
+    EXPECT_EQ(l.at(p.el("#t")).w, 0) << k.sheet;
+  }
+  Page p("<div id=a><span id=s>X</span></div>",
+      std::string(kBase) + "#a{font-size:0;line-height:20px;writing-mode:vertical-rl} #s{initial-letter:1}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")).w, 0);
+  EXPECT_EQ(l.at(p.el("#s")).h, 0);
+  // A length beside the size that is none is in range.
+  Page q("<div id=a><span id=s>XX</span></div>",
+      std::string(kBase) + "#a{font-size:0;line-height:20px} #s{initial-letter:1;letter-spacing:20px}");
+  Context cy(q);
+  Laid m;
+  ASSERT_NO_FATAL_FAILURE(lay(m, cy));
+  EXPECT_EQ(m.at(q.el("#s")).h, 0);
+}
+
+// Every edge of text of no size is its baseline, so one line trimmed on both sides leaves nothing (CSS Inline 3, `text-box-trim`).
+TEST(TextBoxTrim, TextOfNoSizeIsTrimmedToItsBaseline) {
+  for (const char * sheet : {"font-size:0", "font-size-adjust:0"}) {
+    Page p("<div id=a>X</div><div id=b>X<br>X</div>",
+        std::string(kBase) + "div{line-height:20px;text-box:trim-both cap alphabetic;" + sheet + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << sheet;
+    EXPECT_EQ(l.at(p.el("#a")).h, 0) << sheet;
+    EXPECT_EQ(l.at(p.el("#b")).h, px(20)) << sheet;
+  }
+}
+
+// The grid's `1ic` is at the used size of the containing block's font: 5px under a fourth of the size, where the letter's cap
+// height is a line and the 4px of the first line's, 24px, so its size 30px. A grid of the font size would leave 40px.
+TEST(InitialLetter, TheCharacterGridIsAtTheUsedSize) {
+  Page p("<div id=a><span id=s>X</span><span id=t>XXXXXX</span></div>",
+      std::string(kBase) + "#a{width:200px;font-size-adjust:0.2} #s{initial-letter:2;initial-letter-wrap:grid}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")).w, px(30));
+  EXPECT_EQ(l.at(p.el("#t")).x, px(30));
+  EXPECT_EQ(l.at(p.el("#t")).w, px(30));
+}
+
 // A size need not be a whole number of lines; `drop` sinks its floor; and a letter sunk further than it is tall is put
 // by its over point on the first line's (CSS Inline 3, Block-axis Positioning), atomic or not, and has the room of its sink (Sizing
 // the Initial Letter Box). Each letter is beside

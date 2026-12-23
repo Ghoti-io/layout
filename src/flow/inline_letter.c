@@ -991,6 +991,9 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
                 &ie)) != GLAYINLINE_OK) {
     return glay__inline_to_glay(lr, &ie, error);
   }
+  /* A letter may have no size: its one line's text has none, or its edges fill its border box. Its paragraph is still a letter's,
+     which a size of 0 says it is not (Build::letter_size). */
+  ib.size = ib.size > 0 ? ib.size : GLAY_LETTER_NO_SIZE;
   for (int sizing = 0;; sizing++) {
     bool trim_start = false, trim_end = false, trial;
     const double dpr = env->dpr;
@@ -1005,7 +1008,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
       GLAYINLINE_TextStyle at_size = letter;
       double lh = 0, alphabetic = ib.baseline;
       at_size.size = ib.size;
-      if (ib.size > 0 && (r = glay__inline_baseline_height(b->a, &at_size, fr.frame.writing_mode, glay__inline_text_orientation_of(b->flow),
+      if (ib.size > GLAY_LETTER_NO_SIZE && (r = glay__inline_baseline_height(b->a, &at_size, fr.frame.writing_mode, glay__inline_text_orientation_of(b->flow),
                               fr.frame.letter_baseline, &lh, error)) != GLAY_OK) {
         return r;
       }

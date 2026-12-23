@@ -2796,7 +2796,8 @@ static GLAY_Result ann_style(Para * p, const GMARK_CSS_Computed_Style * s, GLAY_
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "Ruby annotation content whose font matches no face was generated", "font-family");
   }
   if (b->letter_size > 0) {
-    ts->size = b->letter_size; /* (in an initial letter, at its used size, as ruby_desc() sets the annotation) */
+    ts->size = glay__letter_set_size(b->letter_size); /* (in an initial letter, at its used size, as ruby_desc() sets the annotation) */
+    glay__text_size_adjust(NULL, &ts->size_adjust);
   }
   ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
   ts->line_height.value = glay__inline_line_side(fe, ts->size, b->env->dpr, true) + glay__inline_line_side(fe, ts->size, b->env->dpr, false);
@@ -3023,7 +3024,8 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   glay__inline_read_size(env, a->style, &size, clamped);
   if (b->letter_size > 0) {
     /* In an initial letter, set at its used size, as everything in it is (glay__inline_enter()). */
-    size = x->style.size = b->letter_size;
+    size = x->style.size = glay__letter_set_size(b->letter_size);
+    glay__text_size_adjust(NULL, &x->style.size_adjust);
   }
   x->style.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
   /* Inter-annotation white space takes no room across its level (ruby_verdict()). */

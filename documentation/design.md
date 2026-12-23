@@ -3586,6 +3586,11 @@ descendant's included, so a descendant's own computed font-size changes no
 glyph in the letter; it, like the letter's, still resolves the descendant's
 `em` lengths (its padding, say). Neither pinned browser makes a span an
 initial letter (corpus `initial-letter-descendant-size`, ruled against both).
+`font-size-adjust` changes no glyph there either, on the letter or in it: the
+used size is what the section calculates, and adjusted again it would not fill
+the lines. The body's own adjustment is in the cap height the letter is measured
+to. (Chromium sets a letter with a value of its own at the adjusted computed
+size, 20px where two lines need 45px, and one whose value is `none` as here.)
 
 An atomic inline there (an inline-block or a replaced element) is an *atomic
 initial letter* (Initial Letter Layout: "the sizing of the box ... and layout

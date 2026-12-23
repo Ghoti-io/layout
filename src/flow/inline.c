@@ -1826,7 +1826,7 @@ GLAY_Result glay__inline_enter(Build * b, const GLAY_Box * box, size_t parent, G
        computation of em length values", then asks "What about inheritance to descendants?" (ISSUE 4988). The reading
        built: the contents are sized at that one used size, a descendant's included whatever its own computed font-size,
        which, like the letter's, still resolves its `em` lengths. The letter's own edges are its fragment's. */
-    e->size = b->letter_size;
+    e->size = glay__letter_set_size(b->letter_size);
     if (b->ecount == 0) {
       /* The letter's own edges are its fragments'; broken into lines, its inline-axis ones take room on them. */
       if (!b->letter_edges) {
@@ -2983,10 +2983,12 @@ static bool in_tree(const GLAY_InlineEnv * env, const Elem * e) {
 }
 
 /* A style in an initial letter's own paragraph (Build::letter_size): at the letter's used size, its line height not
-   used (CSS Inline 3, 7.2), and none set off its baseline. Any other paragraph's is as it is. */
+   used (CSS Inline 3, 7.2), and none set off its baseline. That size is the one its glyphs are to have, so `font-size-adjust`
+   does not change it again. Any other paragraph's is as it is. */
 static void letter_sized(const Para * p, GLAYINLINE_TextStyle * ts) {
   if (p->b.letter_size > 0) {
-    ts->size = p->b.letter_size;
+    ts->size = glay__letter_set_size(p->b.letter_size);
+    glay__text_size_adjust(NULL, &ts->size_adjust);
     ts->line_height.kind = GLAYINLINE_LINE_HEIGHT_NORMAL;
     ts->line_height.value = 0;
   }
