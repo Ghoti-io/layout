@@ -450,6 +450,8 @@ struct GLAY_Fragment {
   GLAY_FragmentGaps * gaps;        /* its gaps (gaps.h), NULL none; owned unless `base` */
   GLAY_FragmentTable * table;      /* its table record (table.h), as `gaps` */
   GLAY_FragmentFrameset * frameset; /* its frameset record (frameset.h), as `gaps` */
+  GLAY_FragmentRegion * region;    /* a region's (fragment_internal.h), as `gaps` */
+  bool region_inside;              /* this fragment or one in it has such a record */
   GLAY_FragmentMath * math;        /* a math box's graphical items (math.h), as `gaps` */
   GLAY_FragmentTracks * tracks;    /* a grid container's (owned unless `base`) */
   GLAY_SubgridAsks * asks;         /* a subgrid's answer to its parent (counted unless `base`) */
@@ -502,6 +504,7 @@ struct GLAY_FragmentBuilder {
   GLAY_FragmentGaps * gaps;
   GLAY_FragmentTable * table;
   GLAY_FragmentFrameset * frameset;
+  GLAY_FragmentRegion * region;
   GLAY_FragmentMath * math;
   GLAY_FragmentTracks * tracks;
   GLAY_SubgridAsks * asks;
@@ -1436,6 +1439,19 @@ void glay__fragment_builder_set_frameset(GLAY_FragmentBuilder * builder, GLAY_Fr
   builder->frameset = frameset;
 }
 
+void glay__fragment_builder_set_region(GLAY_FragmentBuilder * builder, GLAY_FragmentRegion * region) {
+  builder->allocator->free_fn(builder->allocator->ctx, builder->region);
+  builder->region = region;
+}
+
+const GLAY_FragmentRegion * glay__fragment_region(const GLAY_Fragment * fragment) {
+  return fragment->region;
+}
+
+bool glay__fragment_region_inside(const GLAY_Fragment * fragment) {
+  return fragment->region_inside;
+}
+
 const GLAY_FragmentFrameset * glay_fragment_frameset(const GLAY_Fragment * fragment) {
   return fragment ? fragment->frameset : NULL;
 }
@@ -1572,6 +1588,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   builder->allocator->free_fn(builder->allocator->ctx, builder->gaps);
   builder->allocator->free_fn(builder->allocator->ctx, builder->table);
   builder->allocator->free_fn(builder->allocator->ctx, builder->frameset);
+  builder->allocator->free_fn(builder->allocator->ctx, builder->region);
   builder->allocator->free_fn(builder->allocator->ctx, builder->math);
   builder->allocator->free_fn(builder->allocator->ctx, builder->tracks);
   glay__subgrid_asks_unref(builder->asks);
@@ -1660,6 +1677,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->gaps = builder->gaps;               /* and its gaps */
   f->table = builder->table;             /* and its table record */
   f->frameset = builder->frameset;       /* and its frameset record */
+  f->region = builder->region;           /* and its region record */
   f->math = builder->math;               /* and its graphical items */
   f->asks = builder->asks;
   f->rows = builder->rows;
@@ -1669,6 +1687,10 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->judge_inside = false;
   for (size_t i = 0; i < builder->child_count; i++) {
     f->judge_inside = f->judge_inside || builder->children[i].fragment->judge || builder->children[i].fragment->judge_inside;
+  }
+  f->region_inside = f->region != NULL;
+  for (size_t i = 0; i < builder->child_count; i++) {
+    f->region_inside = f->region_inside || builder->children[i].fragment->region_inside;
   }
   f->motion_inside = false;
   for (size_t i = 0; i < builder->child_count; i++) {
@@ -2106,6 +2128,7 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       f->allocator->free_fn(f->allocator->ctx, f->gaps);
       f->allocator->free_fn(f->allocator->ctx, f->table);
       f->allocator->free_fn(f->allocator->ctx, f->frameset);
+      f->allocator->free_fn(f->allocator->ctx, f->region);
       f->allocator->free_fn(f->allocator->ctx, f->math);
       f->allocator->free_fn(f->allocator->ctx, f->tracks);
       glay__subgrid_asks_unref(f->asks);

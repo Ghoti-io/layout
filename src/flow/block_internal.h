@@ -617,7 +617,14 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
 /** The height given an atomic inline of an inter-character annotation, in px: more than any content's. */
 #define COLUMN_EXTENT (1 << 22)
 
+/** What a region tells the layout of its named flow (region.c): the fragment being made gets it. */
+GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error);
+
 /* ---- a multi-column container's columns (multicol.c) ---- */
+
+/** How high the box's content may be, where that is known before it is laid out: its content box, or as much as its `max-height` leaves that. */
+bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out);
+
 
 void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m);
 

@@ -180,10 +180,9 @@ static GLAY_Result columns_find(BlockLocal * l, GLAY_Multicol * m, GLAY_Error * 
   return GLAY_OK;
 }
 
-/* How high the columns are, where that is known before their content is laid out: the container's content box, or as much as its
-   `max-height` leaves that. A cell's is its content's, whose `height` is the least its row is; and so is that of a box with size containment
+/* The columns are as high as that. A cell's is its content's, whose `height` is the least its row is; and so is that of a box with size containment
    and an automatic height (both pinned browsers). */
-static bool height_limit(BlockLocal * l, GLAY_Unit * out) {
+bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out) {
   const GLAY_Unit most = l->has_max ? glay_unit_max_of(glay_unit_sub(glay_unit_max_of(l->max_block, l->min_block), l->gutter_block, &l->clamped), glay_unit_zero())
                                     : glay_unit_zero();
   if (l->cell) {
@@ -426,7 +425,7 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
     if ((r = columns_find(l, m, error)) != GLAY_OK) {
       return r;
     }
-    m->limited = height_limit(l, &m->height);
+    m->limited = glay__block_height_limit(l, &m->height);
     if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
         glay__break_forces(l->data->props, &l->flow, false, l->column_flow)) {
       /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */

@@ -2173,6 +2173,9 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
       glay__fragment_builder_set_table(l->builder, record);
     }
     glay__fragment_builder_set_sticky_containing(l->builder);
+    if (glay__box_region(glay_step_box(step)) && (r = glay__region_report(l, error)) != GLAY_OK) {
+      return r;
+    }
   }
   else if (data->wrapper) {
     glay__fragment_builder_set_sticky_containing(l->builder);

@@ -62,6 +62,7 @@ struct GLAY_Box {
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
   bool atomic_letter;         /* an atomic initial letter (box_internal.h) */
+  bool region, holds_region;  /* it is a region; there is a region's box below it (box_internal.h) */
   bool block_dependent;       /* it or a box below it reads a percentage or a stretch of its block size (box_internal.h) */
   uint64_t content_version;
   GLAY_LayoutResult * cached; /* the box's last layout result, when the tree caches (box_internal.h) */
@@ -1008,6 +1009,23 @@ GLAY_BoxCounts * glay__box_tree_counts(const GLAY_BoxTree * tree) {
 
 GLAY_BoxTree * glay__box_tree(const GLAY_Box * box) {
   return box->tree;
+}
+
+void glay__box_mark_region(GLAY_Box * box) {
+  if (box->parent) {
+    box->parent->region = true;
+  }
+  for (GLAY_Box * b = box->parent; b && !b->holds_region; b = b->parent) {
+    b->holds_region = true;
+  }
+}
+
+bool glay__box_region(const GLAY_Box * box) {
+  return box->region;
+}
+
+bool glay__box_holds_region(const GLAY_Box * box) {
+  return box->holds_region;
 }
 
 void glay__box_mark_block_dependent(GLAY_Box * box) {

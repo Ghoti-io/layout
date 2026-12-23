@@ -87,6 +87,12 @@ void glay__box_resumed_store(const GLAY_Box * box, GLAY_LayoutResult * result, c
 GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
 /* Keep `result` (a reference is taken) among the box's measure results, when the tree caches. */
 void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
+/** Make `box` a region's box for its part of a named flow: its parent is the region, and every box around it holds one. */
+void glay__box_mark_region(GLAY_Box * box);
+/** Whether the element of `box` is a CSS Region. */
+bool glay__box_region(const GLAY_Box * box);
+/** Whether there is a region's box in `box`. */
+bool glay__box_holds_region(const GLAY_Box * box);
 /** What `box` is now: a number given to it when it is made and again by glay__box_renew_up(), and never to another box or
     twice in the process, so that what was found of it before (a break token) can be told from what is found now, though a
     new box stands at the address of one that is gone. Never zero. */

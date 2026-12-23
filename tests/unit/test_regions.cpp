@@ -26,7 +26,9 @@
 #include <string>
 
 extern "C" { // the flow headers are only ever read as C elsewhere
+#include "../../src/core/fragment_internal.h"
 #include "../../src/flow/gen_region.h"
+bool glay__box_region(const GLAY_Box * box); // box_internal.h, which C++ does not read
 }
 
 namespace {
@@ -230,6 +232,47 @@ TEST(Regions, WhatIsRefused) {
   EXPECT_NE(boxes("<div id=a class=x></div><fieldset id=r class=fx></fieldset>").find("! flow-from on a fieldset (7.Z2b)"), std::string::npos);
   EXPECT_NE(boxes("<div id=a class=x></div><div id=r></div>", "#r::before{content:normal;flow-from:x}").find("! flow-from on a pseudo-element (7.Z2b)"),
       std::string::npos);
+}
+
+// The limits the regions in `f` say their content has, in order: "auto" or a height.
+void limits(const GLAY_Fragment * f, std::string & out) {
+  if (const GLAY_FragmentRegion * k = glay__fragment_region(f)) {
+    EXPECT_TRUE(glay__box_region(glay_fragment_box(f)));
+    out += (out.empty() ? "" : " ") + (k->limited ? std::to_string(static_cast<int>(glay_unit_to_px(k->limit))) : std::string("auto"));
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    limits(glay_fragment_child(f, i), out);
+  }
+}
+
+// What the layout of a region tells that of its flow: how high its content may be, where something other than its content says so.
+TEST(Regions, ARegionSaysHowHighItsContentMayBe) {
+  const struct {
+    const char * regions;
+    const char * want;
+  } cases[] = {
+      {"<div class=fx></div><div class=fx style='height:40px;padding:5px'></div><div class=fx style='height:40px;padding:5px;box-sizing:border-box'></div>", "auto 40 30"},
+      {"<div class=fx style='max-height:30px'></div><div class=fx style='min-height:30px'></div><div class=fx style='height:50%'></div>", "30 auto auto"},
+      // What a container gives its item is no limit, and what the item's own properties say is one.
+      {"<div style='display:flex;height:50px'><div class=fx></div><div class=fx style='height:20px'></div><div class=fx style='max-height:30px'></div></div>", "auto 20 30"},
+      {"<div style='display:grid;height:50px'><div class=fx></div></div>", "auto"},
+      // Between insets it is as high as they make it.
+      {"<div style='position:relative;height:60px'><div class=fx style='position:absolute;top:10px;bottom:15px'></div></div>", "35"},
+      {"<div>none</div>", ""},
+  };
+  for (const auto & c : cases) {
+    Page p(std::string("<div class=x></div>") + c.regions, kSheet);
+    Context cx(p, false);
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_LayoutResult * result = nullptr;
+    GLAY_Error e{};
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.message ? e.message : "");
+    std::string got;
+    limits(glay_layout_result_fragment(result), got);
+    EXPECT_EQ(got, c.want) << c.regions;
+    EXPECT_EQ(glay__fragment_region_inside(glay_layout_result_fragment(result)), !got.empty());
+    glay_layout_result_unref(result);
+  }
 }
 
 // An anonymous table is made of the parts that are next to each other in the flow, though they come from different places.

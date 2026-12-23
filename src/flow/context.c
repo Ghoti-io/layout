@@ -4462,6 +4462,7 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
              error)) != GLAY_OK) {
       return r;
     }
+    glay__box_mark_region(box);
   }
   /* The element itself is where it goes already, if it goes anywhere: only what is in it is left. */
   GLAY_RegionElement inner = *e;

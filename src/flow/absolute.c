@@ -274,7 +274,8 @@ void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool
         (in_3d && glay__will_change_names(will, backface, sizeof backface / sizeof backface[0]));
   }
   *fixed = all;
-  *absolute = all || glay__box_position(props, box) != GLAY_POSITION_STATIC ||
+  /* CSS Regions 1, 3.2: "Each CSS Region establishes a containing block for absolutely positioned elements". */
+  *absolute = all || glay__box_region(box) || glay__box_position(props, box) != GLAY_POSITION_STATIC ||
       glay__will_change_names(will, position, sizeof position / sizeof position[0]);
 }
 

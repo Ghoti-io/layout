@@ -45,6 +45,21 @@ void glay__fragment_builder_attach(GLAY_FragmentBuilder * builder, void * attach
 /* The fragment's attachment, or NULL. */
 const void * glay__fragment_attachment(const GLAY_Fragment * fragment);
 
+/* What the layout of a region (CSS Regions 1) tells the layout of its named flow (region.c): in the region's logical axes. */
+typedef struct GLAY_FragmentRegion {
+  bool limited;             /* its `height` or `max-height` limits its content box, */
+  GLAY_Unit limit;          /* to this block size */
+  GLAY_Size percent_block;  /* what a percentage height in it is of */
+  GLAY_Scrollport scrollport; /* the nearest scroll container's, for what is in it */
+} GLAY_FragmentRegion;
+
+/* Give the fragment being built the record `region`, from the builder's allocator, which it owns from then on. */
+void glay__fragment_builder_set_region(GLAY_FragmentBuilder * builder, GLAY_FragmentRegion * region);
+/* The fragment's own; NULL: it is no region's. */
+const GLAY_FragmentRegion * glay__fragment_region(const GLAY_Fragment * fragment);
+/* Whether it has one, or a fragment in it has. */
+bool glay__fragment_region_inside(const GLAY_Fragment * fragment);
+
 /* What a child fragment placed at `at` in a parent of logical size `parent` laid out in `flow` adds to the parent's
    scrollable overflow (CSS Overflow 3, 2.2), in the parent's logical axes: a scroll container's border box (what
    overflows it is inside its scrolling area), any other fragment's own overflow rectangle (its border box and what its
