@@ -340,6 +340,13 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
     io->has_shortage = true;
     return GLAY_OK;
   }
+  if (io->most && !io->stop && fit >= io->most && n > io->most) {
+    /* "The 'widows', 'orphans', and 'break-inside' properties do not affect the position of the forced region break introduced by the
+       'max-lines' property" (CSS Overflow 4). */
+    stay = io->most;
+    io->forced = true;
+    goto broke;
+  }
   left = all ? (n > widows ? n - widows : 0) : fit; /* as many may stay for `widows` */
   if (io->stop) {
     stay = io->stop > before ? io->stop - before : 1;
@@ -415,8 +422,9 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
     }
     return GLAY_OK;
   }
+broke:
   io->broke = true;
-  io->appeal = stay >= orphans && (!all || n - stay >= widows) ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_ORPHANS;
+  io->appeal = io->forced || (stay >= orphans && (!all || n - stay >= widows)) ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_ORPHANS;
   if (io->appeal >= io->best_appeal) {
     io->best = 0;
   }

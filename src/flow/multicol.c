@@ -85,6 +85,11 @@ struct GLAY_Multicol {
   bool set;                 /* those above are known */
   bool finding;             /* the content is laid out with no limit, to find its tallest column: `tallest` so far */
   bool limited;             /* the columns are `height` high; else there is one, as high as its content */
+  /* `continue: discard`: nothing of the flow is rendered after the last of the `count` columns. */
+  bool discards;
+  uint32_t lines;           /* a region break is forced after so many (UINT32_MAX: `max-lines` forces none) */
+  bool marked;              /* the last column is laid out with the block overflow ellipsis on its last line, where it is to have it: */
+  uint32_t marked_line;     /* the line of it, of those counted, */
   GLAY_Unit tallest, height;
   GLAY_Feed feed;           /* the fragments so far */
 };
@@ -160,6 +165,12 @@ static GLAY_Result columns_find(BlockLocal * l, GLAY_Multicol * m, GLAY_Error * 
     return r;
   }
   m->room = glay_unit_to_raw(l->content_inline);
+  if (!glay__multicol_on(props, style)) {
+    m->count = 1;
+    m->width = l->content_inline;
+    m->set = true;
+    return GLAY_OK;
+  }
   m->gap = glay_unit_to_raw(gap);
   if (has) {
     const int64_t fit = (m->room + m->gap) / (glay_unit_to_raw(width) + m->gap);
@@ -272,6 +283,62 @@ static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
   return m->limited && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
 }
 
+/* The flow is laid out, as far as it is rendered. */
+static bool flow_ended(const GLAY_Multicol * m) {
+  return glay__feed_ended(&m->feed) || (m->discards && !m->feed.again && (uint64_t)m->feed.count >= m->count);
+}
+
+/* Whether `f` is an anonymous block that has only line boxes "treated as not existing". */
+static bool no_line_in(const GLAY_Fragment * f, const GLAY_Box * box) {
+  const size_t n = glay_fragment_child_count(f);
+  for (size_t i = 0; i < n; i++) {
+    if (glay_fragment_box(glay_fragment_child(f, i)) || !glay__inline_line_phantom(glay_fragment_child(f, i))) {
+      return false;
+    }
+  }
+  return n && glay_box_anonymous(box);
+}
+
+/* Whether the line that ends `f`, a fragment of the column flow, is right before the break that ends it, and its block container has a block
+   overflow ellipsis: "Ignoring any intervening absolutely positioned elements or element closing boundaries, this property affects a line box
+   that immediately precedes a region break ... when both participate in the same independent formatting context" (CSS Overflow 4). */
+static bool ends_with_line(const BlockLocal * l, const GLAY_Fragment * f) {
+  for (;;) {
+    const GLAY_Fragment * last = NULL;
+    const GLAY_Box * box = NULL;
+    for (size_t i = glay_fragment_child_count(f); i-- > 0 && !last;) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      box = glay_fragment_box(k);
+      if (box ? !glay__box_out_of_flow(box) && !glay__pseudo_marker(glay_box_pseudo(box)) && !no_line_in(k, box) : !glay__inline_line_phantom(k)) {
+        last = k;
+      }
+    }
+    if (!last) {
+      return false;
+    }
+    if (!box) {
+      const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(glay__block_style_of(glay_fragment_box(f)), l->data->props->block_ellipsis));
+      return glay__is_keyword(v, "ellipsis") || (v && v->kind == GMARK_CSS_VAL_STRING && v->text.length);
+    }
+    const GLAY_Mode * mode = glay_box_mode(box);
+    const GLAY_BlockModeData * data = mode && mode->step == glay__block_step ? (const GLAY_BlockModeData *)mode->ctx : NULL;
+    if (!data || data->independent || data->flex || data->math || glay__box_floats(box) || glay__box_replaced(box)) {
+      return false;
+    }
+    f = last;
+  }
+}
+
+/* The used count is of regions: whether the last of them is to be laid out once more, for its ellipsis. */
+static bool mark_wanted(const BlockLocal * l, GLAY_Multicol * m) {
+  const GLAY_LayoutResult * res = m->feed.count ? m->feed.held[m->feed.count - 1] : NULL;
+  if (!m->discards || m->marked || !flow_ended(m) || !glay__feed_token(&m->feed) || !ends_with_line(l, glay_layout_result_fragment(res))) {
+    return false;
+  }
+  m->marked_line = m->lines - glay_layout_result_outputs(res)->clamp.lines;
+  return m->marked_line > 0;
+}
+
 static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_BreakToken * from = glay__feed_token(&m->feed);
@@ -279,9 +346,16 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
   glay__child_space(&l->flow, m->width, &l->child_percent_block, &l->child_available_block, m->width, space->environment, &l->scrollport,
       &l->child_space);
   if ((m->finding || m->limited) &&
-      (r = glay__feed_enter(&m->feed, &l->child_space, GLAY_FRAGMENTATION_COLUMN, m->height, m->finding || takes_rest(step, m),
+      (r = glay__feed_enter(&m->feed, &l->child_space, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION, m->height, m->finding || takes_rest(step, m),
            (uint8_t)(space->fragmentainer.enclosing | GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)), glay_step_limits(step), error)) != GLAY_OK) {
     return r;
+  }
+  if (m->discards && (m->finding || m->limited)) {
+    const bool marked = m->marked && (uint64_t)m->feed.count + 1 == m->count;
+    l->child_space.line_clamp.active = l->child_space.line_clamp.breaks = true;
+    l->child_space.line_clamp.lines = marked ? m->marked_line : m->lines;
+    l->child_space.line_clamp.ellipsis = marked;
+    l->child_space.line_clamp.keeps = marked && m->marked_line < m->lines;
   }
   *glay_step_state(step) = GLAY_MULTICOL_ASKED;
   if (from) {
@@ -299,12 +373,6 @@ static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lay
   GLAY_Result r;
   glay__block_absorb(l, glay_layout_result_deps(res));
   if ((r = glay__feed_take(&m->feed, res, l->allocator, &again, error)) != GLAY_OK || again) {
-    return r;
-  }
-  if (m->finding) {
-    GLAY_Unit reach;
-    r = reach_of(l, glay_layout_result_fragment(res), &reach, error);
-    m->tallest = glay_unit_max_of(m->tallest, reach);
     return r;
   }
   return GLAY_OK;
@@ -426,19 +494,45 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
       return r;
     }
     m->limited = glay__block_height_limit(l, &m->height);
+    m->discards = glay__continue_discard(l->data->props, glay__block_style_of(l->box));
+    m->lines = UINT32_MAX;
+    if (m->discards && !glay__multicol_on(l->data->props, glay__block_style_of(l->box))) {
+      /* ("'max-lines' has no effect when applied to multi-column containers".) */
+      bool automatic;
+      glay__max_lines(l->data->props, glay__block_style_of(l->box), &m->lines, &automatic);
+      m->lines = m->lines ? m->lines : UINT32_MAX;
+    }
     if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
-        glay__break_forces(l->data->props, &l->flow, false, l->column_flow)) {
+        (m->lines != UINT32_MAX || glay__break_forces(l->data->props, &l->flow, false, l->column_flow))) {
       /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
       m->finding = true;
     }
   }
-  if (m->finding && glay__feed_ended(&m->feed)) {
+  if (mark_wanted(l, m)) {
+    m->marked = true;
+    glay__feed_keep(&m->feed, m->feed.count - 1);
+  }
+  if (m->finding && flow_ended(m)) {
+    for (size_t i = 0; i < m->feed.count; i++) {
+      GLAY_Unit reach;
+      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), &reach, error)) != GLAY_OK) {
+        return r;
+      }
+      m->tallest = glay_unit_max_of(m->tallest, reach);
+    }
+    if (m->limited && glay_unit_cmp(m->height, m->tallest) < 0) {
+      m->marked = false; /* the content may end elsewhere */
+    }
     m->height = m->limited ? glay_unit_min_of(m->height, m->tallest) : m->tallest;
     m->limited = true;
     m->finding = false;
     glay__feed_drop(&m->feed);
   }
-  if (!glay__feed_ended(&m->feed)) {
+  if (mark_wanted(l, m)) {
+    m->marked = true;
+    glay__feed_keep(&m->feed, m->feed.count - 1);
+  }
+  if (!flow_ended(m)) {
     *asked = true;
     return column_ask(step, l, m, error);
   }
@@ -456,6 +550,9 @@ GLAY_Result glay__multicol_sizes(BlockLocal * l, GLAY_Error * error) {
   const GLAY_FlowProps * props = l->data->props;
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   const GLAY_Intrinsic own = l->acc;
+  if (!glay__multicol_on(props, style)) {
+    return GLAY_OK; /* "this content is taken into account": all of it (CSS Overflow 4, `continue: discard`) */
+  }
   const uint64_t given = count_of(props, style);
   const int64_t count = given ? (int64_t)given : 1;
   GLAY_Unit gap, width;

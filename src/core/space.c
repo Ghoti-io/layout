@@ -594,7 +594,9 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_LINE_CLAMP:
         if (key->line_clamp.active != space->line_clamp.active || key->line_clamp.lines != space->line_clamp.lines ||
-            key->line_clamp.skip != space->line_clamp.skip || key->line_clamp.follows != space->line_clamp.follows) {
+            key->line_clamp.skip != space->line_clamp.skip || key->line_clamp.follows != space->line_clamp.follows ||
+            key->line_clamp.breaks != space->line_clamp.breaks || key->line_clamp.ellipsis != space->line_clamp.ellipsis ||
+            key->line_clamp.keeps != space->line_clamp.keeps) {
           return false;
         }
         break;

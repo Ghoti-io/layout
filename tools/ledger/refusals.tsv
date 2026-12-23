@@ -11,6 +11,7 @@ a multi-column region	7.Z2b
 a positioned box in a fragmentainer	7.B4b
 a positioned box in a table that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
+a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
 a rendered legend in a wrapping context	7.Z9
@@ -32,13 +33,14 @@ box-snap on a part of a table	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
-continue: discard	7.R1
+continue: discard on a region	7.Z2b
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote	7.Z5
 flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
+fragmentation of a box with continue: discard	7.M3
 fragmentation of a multi-column container	7.M3
 fragmentation of a region	7.Z2b
 fragmentation of a table	7.B7

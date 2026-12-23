@@ -1790,6 +1790,10 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     return GLAY_OK;
   }
   l->brk.stopped = l->brk.stopped || l->brk.lines.broke;
+  if (l->brk.lines.in_letter &&
+      (r = glay__block_refusal_add(l->allocator, l, l->box, "a region break beside an initial letter that is several lines high", "7.Z9", error)) != GLAY_OK) {
+    goto fail;
+  }
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
     goto fail;
   }

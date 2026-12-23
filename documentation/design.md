@@ -529,7 +529,7 @@ by hand, in the same way.
 | Replaced content: natural sizes, `aspect-ratio`, `object-fit`, `object-position` | 3 | built (3.4): the caller measures replaced content, form controls included, through the styled tree's `replaced` and `image` (§12, "Replaced elements"); `object-fit` and `object-position` draw inside the box and are layout-paint's |
 | A root in a fixed containing block, as a `foreignObject`'s content has | 3 | built (§12, "A root in a fixed containing block") |
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
-| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` waits on fragmentation (7); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
+| Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` is fragmentation (§17, "Discarded content"); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
@@ -537,7 +537,7 @@ by hand, in the same way.
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
-| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases. Exclusions are built (§12, "Exclusions") |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions") and `continue: discard` (§17, "Discarded content") are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
@@ -1377,7 +1377,7 @@ the library that owes it (below, "What is refused").
 | 3.4 | replaced elements and aspect ratios: CSS 2's sizing of replaced elements, `aspect-ratio`, contain-fit sizing, `object-view-box`, `image-orientation`, `image-resolution`, `frame-sizing` and `appearance`, images in generated content, markers and counter styles, the HTML Standard's rendering rules |
 | 3.5 | intrinsic sizing: the measure operation and the intrinsic size keywords |
 | 3.6 | overflow and containment: scrollable overflow, scroll containers and scrollports, `overflow-clip-margin`, `scrollbar-gutter` and `scrollbar-width` with the thickness from the caller's environment; `contain`, `content-visibility` and `contain-intrinsic-*` with the last remembered size, style containment's scoping of counters and quotation marks; the transforms' and motion's share of scrollable overflow, `preserve-3d` and perspective |
-| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout; `continue: discard` makes a fragmentation container (7.R1) |
+| 3.7 | line clamping: `line-clamp`, `max-lines`, `continue: collapse` and `-webkit-legacy`, `block-ellipsis`, `-webkit-line-clamp`, and `text-overflow`'s share of layout; `continue: discard` makes a fragmentation container (§17) |
 | 3.8 | container queries: `container-type` and `container-name`, size, scroll-state and style queries and `cq*` units answered from the boxes, the layout done again until the answers settle, `details` and its `::details-content` |
 | 3.9 | orthogonal flows, block alignment and margin trimming, `zoom`, `calc-size()`, the initial-letter set and motion paths |
 
@@ -5005,8 +5005,8 @@ container* is a block container whose `continue` is `collapse`, or
 `gmark_css_computed_is_vertical_webkit_box()`). `line-clamp` and
 `-webkit-line-clamp` are shorthands markup expands; layout reads the longhands.
 A line-clamp container establishes an independent formatting context.
-`continue: discard` makes it a fragmentation container, which is slice 7.R1's:
-refused by name and laid out as `auto`.
+`continue: discard` makes it a fragmentation container instead (§17, "Discarded
+content").
 
 *The clamp point.* The container's content is walked in layout order, counting
 its descendant in-flow line boxes through the block containers in its own
@@ -7493,6 +7493,43 @@ their lowest last one.
 initial value; `column-span`; a multi-column container that a column or a page
 would divide; `align-content`, `margin-trim` and a line clamp of one; and in the
 columns what §16 refuses.
+
+**Discarded content** (`continue: discard`; CSS Overflow 4). A block container with
+it is a fragmentation container of one fragmentainer, and what comes after the
+first region break in it is not rendered. It is laid out as a container of one
+column is, but in a region: its content is in a column flow, of which one fragment
+is asked for. Whatever breaks a flow ends it so, by the rules of §16: a height or a
+`max-height` that its content overflows, with `orphans`, `widows` and `break-inside`
+as anywhere, or a forced break of a region or of the nearest context. There are no
+fragments of what is discarded; its text counts in the intrinsic widths, and its
+height does not where the break is forced. A multi-column container has its columns
+up to the used count, and none after. No pinned browser has any of this, so the
+text decides, and `test_discard.cpp` holds values worked by hand.
+
+- *`max-lines`* forces the break after the Nth line, whatever `orphans`, `widows` and
+  `break-inside` say. The lines are counted as a clamp's are (`GLAY_LineClamp`, with
+  `breaks`), and the flow stops after the Nth where a line, a box or a float follows
+  it. Where nothing does, there is no break: the text says that fewer than N lines
+  make none and does not speak of exactly N, of which its note on clamp points says
+  that there is none. A multi-column container has no lines of its own to count.
+- *`block-ellipsis`* goes on the last line before the break, however that came about,
+  where nothing in flow and no float is between the two and no other formatting context
+  has the line. Which line that is is known when the flow has been laid out, so the
+  last fragment is laid out once more, told how many lines it has: the ellipsis goes
+  on the last, and the break stays after it, also where a line that is lower now would
+  leave room for more. The line's block goes on after it, so `text-box-trim` does not
+  trim it as a last line.
+- *A box the break is in* has no end edges and reaches to the end of the region, as
+  at any break; a box that a clamp point is in ends there.
+  A margin before the break is truncated, and is no part of an automatic height; a
+  column's is counted there, as browsers do.
+- *Positioned boxes* are there where their static position is before the break
+  (csswg-drafts 2971 is open; `discard-multicol-017` of web-platform-tests has it so).
+  They are placed, and still refused with those of any fragmentainer (7.B4b).
+
+*Refused by name:* a box with `continue: discard` that a column or a page would
+divide, with multi-column containers' (7.M3), whose breaks discard nothing; one that
+is a region; and a break beside an initial letter that is several lines high.
 
 ## 18. Pages
 

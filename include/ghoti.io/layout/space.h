@@ -222,6 +222,15 @@ typedef struct GLAY_LineClamp {
    * line a block overflow ellipsis goes on when that opportunity is the clamp point.
    */
   bool follows;
+  /**
+   * There is no clamp point: the container is a fragmentation container (`continue: discard`), and in it a region break is
+   * forced after the last line box of `lines`, where something follows that. `skip` is not used.
+   */
+  bool breaks;
+  /** That line box holds the block overflow ellipsis (with `breaks`): it is the last before the break. */
+  bool ellipsis;
+  /** The break after it is not `max-lines`'s (with `breaks`): a positioned box between the line and the break is before the break. */
+  bool keeps;
 } GLAY_LineClamp;
 
 /**

@@ -195,7 +195,8 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
     return formula(box) ? BREAKS : WHOLE;
   }
   if (glay__multicol_flow(box)) {
-    *why = (Unbuilt){"fragmentation of a multi-column container", "7.M3"};
+    *why = glay__multicol_on(props, glay__block_style_of(box)) ? (Unbuilt){"fragmentation of a multi-column container", "7.M3"}
+                                                              : (Unbuilt){"fragmentation of a box with continue: discard", "7.M3"};
     return LATER;
   }
   return BREAKS;
@@ -318,7 +319,7 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
     const GLAY_Box * next = NULL;
     const bool own = b == box;
     /* A break between columns is the inner container's. What is out of flow asks for none here (7.B4b). */
-    const bool closed = formula(b) || (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN) ||
+    const bool closed = formula(b) || (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN && glay__multicol_on(l->data->props, glay__block_style_of(b))) ||
         (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.pages, b)));
     if (!own && !glay_box_anonymous(b) && !glay__box_floats(b) && !glay__box_out_of_flow(b)) {
       for (int after = 0; after < 2; after++) {
@@ -452,6 +453,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   }
   b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
+  b->region = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_REGION;
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
   if (b->on && !glay_box_anonymous(l->box)) {
     b->inside = glay__break_inside(l->data->props, glay__block_style_of(l->box));
@@ -1540,6 +1542,36 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
   return GLAY_OK;
 }
 
+GLAY_Result glay__block_break_counted(BlockLocal * l, bool * moved, GLAY_Error * error) {
+  const GLAY_Box * next = glay_box_next_sibling(l->child);
+  GLAY_Result r = GLAY_OK;
+  if (!l->brk.on || !l->clamp.active || !l->clamp.breaks || l->clamp.lines) {
+    return GLAY_OK;
+  }
+  if (l->clamp.keeps) {
+    r = glay__block_in_flow_noting(l, next, &next, error);
+  }
+  else {
+    const GLAY_Box * follows = glay__block_in_flow(next);
+    next = follows || l->clamp.follows ? follows : next; /* a positioned box after the last line is not there but where nothing follows */
+    if (!follows && !l->clamp.follows) {
+      return GLAY_OK;
+    }
+  }
+  if (r != GLAY_OK) {
+    return r;
+  }
+  l->child = next;
+  *moved = true;
+  if (next && glay__block_settle(l, &l->strut)) {
+    const GLAY_BreakWish wish = {.force = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION)};
+    if ((r = stop_before(l, &l->strut, GLAY_BREAK_CAUSE_FORCED, &wish, error)) == GLAY_OK) {
+      l->child = NULL;
+    }
+  }
+  return r;
+}
+
 /* ---- lines ---- */
 
 bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
@@ -1558,6 +1590,7 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   /* (That the box's own size ends here keeps a line with it only where its edges are all that is before that: both pinned browsers.) */
   io->stays = glay_unit_cmp(io->before, glay_unit_zero()) <= 0 || (glay_unit_cmp(own_place(l), glay_unit_zero()) <= 0 && holds(space, l));
   io->movable = may_move(space, l);
+  io->most = l->clamp.active && l->clamp.breaks ? l->clamp.lines : 0;
   io->from = b->from && (b->lines_were.byte || b->lines_were.met || b->lines_were.clear) ? &b->lines_were : NULL;
   if (space->stop_at && glay_break_point_box(space->stop_at) == l->box && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_LINES) {
     io->stop = glay_break_point_index(space->stop_at);
@@ -1659,7 +1692,8 @@ static void lines_break(const GLAY_ConstraintSpace * space, BlockLocal * l) {
     if (io->has_shortage) {
       short_of(b, io->shortage);
     }
-    break_taken(space, l, io->appeal, false, NULL);
+    break_taken(space, l, io->appeal, io->forced, NULL);
+    b->mode_forced = io->forced;
   }
 }
 
@@ -1718,9 +1752,10 @@ GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
   }
   if ((b->stopped || b->floats_open) && b->within.endless && l->content_block.kind != GLAY_SIZE_DEFINITE) {
     /* There is no more to fill than what it holds, its least height among that: its fragmentainer ends there. What a column needs for its
-       content is found so, and counts the margins at the end of a column flow. */
+       content is found so, and counts the margins at the end of a column flow, which browsers do; `continue: discard` has none to ask, and
+       "adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2). */
     const GLAY_Unit from = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
-    left = glay_unit_max_of(content, glay_unit_add(l->pos, l->data->columns ? b->truncated : glay_unit_zero(), &l->clamped));
+    left = glay_unit_max_of(content, glay_unit_add(l->pos, l->data->columns && !b->region ? b->truncated : glay_unit_zero(), &l->clamped));
     if (b->floats_open) {
       left = glay_unit_max_of(left, glay_unit_sub(glay__exclusions_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END), from, &l->clamped));
     }

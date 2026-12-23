@@ -97,6 +97,11 @@ const GLAYINLINE_Line * glay__inline_fragment_line(const GLAY_Fragment * fragmen
   return &ref->h->layout.lines[ref->line];
 }
 
+bool glay__inline_line_phantom(const GLAY_Fragment * line) {
+  const LineRef * ref = (const LineRef *)glay__fragment_attachment(line);
+  return ref && ref->phantom;
+}
+
 bool glay__inline_fragment_mark(const GLAY_Fragment * fragment, size_t * start, size_t * end) {
   const LineRef * ref = glay_fragment_box(fragment) ? NULL : (const LineRef *)glay__fragment_attachment(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;

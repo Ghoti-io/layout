@@ -263,7 +263,7 @@ void glay__block_clamp_snap(BlockLocal * l) {
 /* An opportunity between two of the box's in-flow children, or at a line-clamp container's start: counted as the lines of
    an inline formatting context count theirs (inline_clamp.c, glay__inline_clamp_meet()). True when it is the clamp point. */
 static bool clamp_opportunity(BlockLocal * l, size_t children) {
-  if (!l->clamp.active || l->clamp_found) {
+  if (!l->clamp.active || l->clamp_found || l->clamp.breaks) {
     return false;
   }
   if (l->clamp.lines == 0 && l->clamp.skip == 0) {
@@ -653,8 +653,8 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex || data->wrapper || data->columns) {
-    /* `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
+  if (data->flex || data->wrapper || l->column_flow || (data->columns && glay__multicol_on(data->props, style))) {
+    /* (A box whose content is discarded has it in a flow of its own, which trims it as the box would.) `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
        both pinned browsers, nor does a table. */
     l->trim_start = l->trim_end = false;
   }
@@ -2829,7 +2829,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     else if (!l->floats.again && !l->floats.stopped && !l->rhythm.again) {
     bool moved = false;
     l->child_sized = false;
-    if (l->brk.on && !whole && (r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK) {
+    if (l->brk.on && !whole && ((r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK || (!moved && (r = glay__block_break_counted(l, &moved, error)) != GLAY_OK))) {
       return r;
     }
     if (data->wrapper && !moved) {

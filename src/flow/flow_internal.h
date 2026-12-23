@@ -318,9 +318,6 @@ void glay__justify_self(const GLAY_FlowProps * props, const GMARK_CSS_Computed_S
     const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Flow * cb_flow, const GMARK_CSS_Flow * flow,
     GLAY_AlignPosition * position, GLAY_AlignSafety * safety, bool * stretch);
 
-/** Whether `style`'s `continue` is `discard`, which makes a block container a fragmentation container (7.R1). */
-bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
-
 /** CSS Overflow 4, `max-lines`: its integer (`*lines`, 0 for none; at most UINT32_MAX - 1) and whether it has `auto`. */
 void glay__max_lines(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, uint32_t * lines, bool * automatic);
 
@@ -918,8 +915,12 @@ void glay__block_release(const GLAY_Mode * mode, void * local);
 /** Whether `style` asks for columns: a `column-count` or a `column-width` that is not `auto` (CSS Multi-column 1, 3). */
 bool glay__multicol_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
-/** The column flow of `box` where that is a multi-column container, else NULL. Only its outside markers and its rendered legend are before
-    it in the box. */
+/** Whether the content of a block container of `style` is a fragmented flow whose overflow is not rendered: `continue: discard` (CSS
+    Overflow 4). Where it has no columns either, its one fragmentainer is laid out as a column is. */
+bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The column flow of `box` where that is a multi-column container, or one whose content is discarded, else NULL. Only its
+    outside markers and its rendered legend are before it in the box. */
 const GLAY_Box * glay__multicol_flow(const GLAY_Box * box);
 
 /** The container `box` is the column flow of; `box` itself where it is none. */

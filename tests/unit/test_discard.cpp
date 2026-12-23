@@ -1,0 +1,345 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// `continue: discard` (CSS Overflow 4; design.md section 17, "Discarded content"). No pinned browser has it: every length is worked by
+// hand from the text. Text is set in Ahem at 10px, every glyph a 10px square and every line 10px high.
+
+#include "test_helpers.h"
+
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::string kBase = "body{margin:0;font:10px/10px Ahem;orphans:1;widows:1} p{margin:0} #a{continue:discard}";
+
+struct Seen {
+  Page p;
+  Context cx;
+  GLAY_LayoutResult * r = nullptr;
+  explicit Seen(const std::string & body, const std::string & sheet = "", bool strict = true) : p(body, kBase + sheet), cx(p, strict) {
+    layout();
+  }
+  void layout() {
+    GLAY_Environment e = viewport();
+    GLAY_Error err{};
+    glay_layout_result_unref(r);
+    r = nullptr;
+    EXPECT_EQ(glay_context_layout(cx.c, &e, &r, &err), GLAY_OK) << (err.message ? err.message : "") << " " << (err.field ? err.field : "");
+  }
+  Seen(const Seen &) = delete;
+  Seen & operator=(const Seen &) = delete;
+  ~Seen() {
+    glay_layout_result_unref(r);
+  }
+  // What is seen of `#id`, `x,y wxh` for each of its fragments but a flow's, and the text of the lines in it, `|` after each.
+  std::string of(const std::string & id) const {
+    std::string out;
+    if (!r) {
+      return "none";
+    }
+    walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), false, out);
+    return out;
+  }
+
+private:
+  static std::string px(GLAY_Unit u) {
+    return num(glay_unit_to_px(u));
+  }
+  static void walk(const GLAY_Fragment * f, double x, double y, const void * node, bool in, std::string & out) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      const GLAY_Box * b = glay_fragment_box(k);
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(f, i);
+      const double kx = x + glay_unit_to_px(o.inline_offset), ky = y + glay_unit_to_px(o.block_offset);
+      if (glay_fragment_child_suppressed(f, i)) {
+        continue;
+      }
+      const bool self = b && !glay_box_anonymous(b) && glay_box_node(b) == node;
+      if (self) {
+        const GLAY_LogicalSize s = glay_fragment_size(k);
+        out += (out.empty() ? "" : " ") + num(kx) + "," + num(ky) + " " + px(s.inline_size) + "x" + px(s.block_size) + " ";
+      }
+      if (!b && in) {
+        const char * t = nullptr;
+        if (const GLAYINLINE_Line * l = glay__inline_fragment_line(k, &t, nullptr)) {
+          std::string text(t + l->start, l->end - l->start);
+          while (!text.empty() && (text.back() == ' ' || text.back() == '\n')) {
+            text.pop_back();
+          }
+          for (size_t at; (at = text.find("\xE2\x80\xA6")) != std::string::npos;) {
+            text.replace(at, 3, "~");
+          }
+          std::string plain;
+          for (char c : text) {
+            plain += (static_cast<unsigned char>(c) < 0x80 && c != '\n') ? std::string(1, c) : "";
+          }
+          out += plain + "|";
+        }
+      }
+      walk(k, kx, ky, node, in || self, out);
+    }
+  }
+  static std::string num(double v) {
+    std::string s = std::to_string(v);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (s.back() == '.') {
+      s.pop_back();
+    }
+    return s;
+  }
+};
+
+struct Row {
+  const char * style, * inner, * want;
+};
+
+// A positioned box in a fragmentainer is refused until what breaks it is built (7.B4b); where it goes is right already.
+const std::string kPositioned = "a positioned box in a fragmentainer (7.B4b)";
+
+void rows(const std::vector<Row> & all, const std::string & sheet = "") {
+  for (const Row & k : all) {
+    const Seen r("<div id=a style='" + std::string(k.style) + "'>" + k.inner + "</div>", sheet, !std::strstr(k.inner, "position:absolute"));
+    EXPECT_EQ(r.of("a"), k.want) << k.style << " " << k.inner;
+  }
+}
+
+} // namespace
+
+// "Content after the first region break is not rendered", and the break may be one that overflow makes. A column's worth of it is there.
+TEST(Discard, WhatOverflowsIsNotThere) {
+  rows({
+      {"width:100px;height:20px", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      {"width:100px;height:25px", "A<br>B<br>C", "0,0 100x25 A|B|"},
+      {"width:100px;height:30px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;max-height:20px", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      {"width:100px;max-height:90px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;min-height:20px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;height:20px;padding:5px;border:1px solid", "A<br>B<br>C", "0,0 112x32 A|B|"},
+      {"width:100px;height:20px", "<p>A</p><p>B</p><p>C</p>", "0,0 100x20 A|B|"},
+      {"width:100px;height:20px", "<p>A</p><p style=\"height:10px\"></p><p>C</p>", "0,0 100x20 A|"},
+      // `orphans`, `widows` and `break-inside` are as at any unforced break.
+      {"width:100px;height:30px;widows:2", "A<br>B<br>C<br>D", "0,0 100x30 A|B|"},
+      {"width:100px;height:30px", "<p>A</p><p style=\"break-inside:avoid\">B<br>C<br>D</p>", "0,0 100x30 A|"},
+  });
+}
+
+// "A region break is forced after its Nth descendant in-flow line box", whatever `widows`, `orphans` and `break-inside` say.
+TEST(Discard, MaxLinesForcesTheBreak) {
+  rows({
+      {"width:100px;max-lines:2", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:3", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;max-lines:4", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;max-lines:auto", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;max-lines:1;orphans:2", "A<br>B<br>C", "0,0 100x10 A|"},
+      {"width:100px;max-lines:2;widows:2", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2", "<p>A</p><p style=\"break-inside:avoid\">B<br>C<br>D</p>", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2", "<p>A</p><p>B</p><p>C</p>", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2", "<div><p>A</p><p>B</p></div><div><p>C</p></div>", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2", "<p>A</p><p>B</p><p style=\"height:10px\"></p>", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2", "<p>A</p><p style=\"orphans:2;widows:2\">B<br>C<br>D</p>", "0,0 100x20 A|B|"},
+      // The height ends it before.
+      {"width:100px;max-lines:2;height:10px", "A<br>B<br>C", "0,0 100x10 A|"},
+      {"width:100px;max-lines:2;max-height:10px", "A<br>B<br>C", "0,0 100x10 A|"},
+      {"width:100px;max-lines:2;height:50px", "A<br>B<br>C", "0,0 100x50 A|B|"},
+      {"width:100px;max-lines:2;max-height:50px", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      // The lines of an independent formatting context are not counted.
+      {"width:100px;max-lines:2", "<p>A</p><div style=\"display:flow-root\">X<br>Y</div><p>B</p><p>C</p>", "0,0 100x40 A|X|Y|B|"},
+      // Lines before a multi-column container's columns are none of the container's.
+      {"width:100px;max-lines:2;columns:1;column-fill:auto;height:30px", "A<br>B<br>C<br>D", "0,0 100x30 A|B|C|"},
+  });
+}
+
+// "or by another mechanism, such as the 'break-before'/'break-after' properties": of a region, or of whatever is nearest.
+TEST(Discard, ForcedBreaksEndIt) {
+  const char * const values[][2] = {{"region", "A|"}, {"always", "A|"}, {"all", "A|"}, {"column", "A|B|"}, {"page", "A|B|"}, {"avoid-region", "A|B|"}};
+  for (const auto & v : values) {
+    const std::string want = std::string(v[1]) == "A|" ? "0,0 100x10 A|" : "0,0 100x20 A|B|";
+    const Seen before("<div id=a style='width:100px'><p>A</p><p style='break-before:" + std::string(v[0]) + "'>B</p></div>");
+    EXPECT_EQ(before.of("a"), want) << v[0];
+    const Seen after("<div id=a style='width:100px'><p style='break-after:" + std::string(v[0]) + "'>A</p><p>B</p></div>");
+    EXPECT_EQ(after.of("a"), want) << v[0];
+  }
+  // At the end of all content there is none to break before.
+  rows({{"width:100px;block-ellipsis:ellipsis", "<p>A</p><p style=\"break-after:region\">B</p>", "0,0 100x20 A|B|"}});
+}
+
+// A box that goes on after the break has no end edges, and its content box extends to the end of the fragmentainer (CSS Fragmentation 3,
+// 5.1 and 5.4). A clamp point leaves them.
+TEST(Discard, ABoxThatIsCutHasNoEnd) {
+  const std::string inner = "<div id=b style='padding:3px;border:2px solid'>A<br>B<br>C</div>";
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:2'>" + inner + "</div>").of("b"), "0,0 100x25 A|B|");
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:2;height:60px'>" + inner + "</div>").of("b"), "0,0 100x60 A|B|");
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:2;box-decoration-break:clone'>" + inner + "</div>").of("a"), "0,0 100x25 A|B|");
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:2;continue:collapse'>" + inner + "</div>").of("b"), "0,0 100x30 A|B|");
+  // One that ends with the last line is not cut, though a positioned box is after that in it.
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:1'><div id=b style='padding-bottom:4px'><p>A</p><p style='position:absolute'></p></div><p>C</p></div>", "", false)
+                .of("b"),
+      "0,0 100x14 A|");
+}
+
+// Why the flow goes on is told to who reads the token.
+TEST(Discard, TheTokenSaysWhy) {
+  const struct {
+    const char * style;
+    GLAY_BreakCause want;
+  } cases[] = {{"max-lines:1", GLAY_BREAK_CAUSE_FORCED}, {"height:10px", GLAY_BREAK_CAUSE_ROOM}};
+  for (const auto & k : cases) {
+    const Seen r("<div id=a style='" + std::string(k.style) + "'>A<br>B</div>");
+    const GLAY_Fragment * f = glay_layout_result_fragment(r.r);
+    while (f && !glay_fragment_break_token(f)) {
+      f = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : nullptr;
+    }
+    ASSERT_TRUE(f) << k.style;
+    EXPECT_EQ(glay_break_token_cause(glay_fragment_break_token(f)), k.want) << k.style;
+  }
+}
+
+// "This property affects a line box that immediately precedes a region break", forced or not, "ignoring any intervening absolutely positioned
+// elements or element closing boundaries".
+TEST(Discard, TheEllipsisIsOnTheLastLine) {
+  rows({
+      {"width:100px;max-lines:2;block-ellipsis:ellipsis", "A<br>B<br>C", "0,0 100x20 A|B~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "A<br>B<br>C", "0,0 100x20 A|B~|"},
+      {"width:100px;max-height:20px;block-ellipsis:ellipsis", "A<br>B<br>C", "0,0 100x20 A|B~|"},
+      {"width:100px;max-height:10px;max-lines:2;block-ellipsis:ellipsis", "A<br>B<br>C", "0,0 100x10 A~|"},
+      {"width:100px;max-lines:2;block-ellipsis:ellipsis", "A<br>B", "0,0 100x20 A|B|"},
+      {"width:100px;max-lines:2;block-ellipsis:\"XX\"", "A<br>B<br>C", "0,0 100x20 A|BXX|"},
+      {"width:100px;max-lines:2;block-ellipsis:\"\"", "A<br>B<br>C", "0,0 100x20 A|B|"},
+      // What it displaces is not there.
+      {"width:50px;max-lines:2;block-ellipsis:ellipsis", "AAAA BB CC DD", "0,0 50x20 AAAA|BB~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><div><p>B</p></div><p>C</p>", "0,0 100x20 A|B~|"},
+      {"width:100px;max-lines:2;block-ellipsis:ellipsis", "<p>A</p><div><p>B</p></div><p>C</p>", "0,0 100x20 A|B~|"},
+      {"width:100px;block-ellipsis:ellipsis", "<p>A</p><p style=\"break-before:region\">B</p>", "0,0 100x10 A~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p>B</p><p style=\"position:absolute\"></p><p>C</p>", "0,0 100x20 A|B~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<div style=\"position:relative\"><p>A</p><p>B</p><p style=\"position:absolute\"></p><p>C</p></div>",
+          "0,0 100x20 A|B~|"},
+      // A line box with nothing in it is "treated as not existing".
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p>B<br></p><p>C</p>", "0,0 100x20 A|B~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p>B</p><span></span><p>C</p>", "0,0 100x20 A|B~|"},
+      // A block that has none is before the break, however high it is.
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p>B</p><p><span></span></p><p>C</p>", "0,0 100x20 A|B||"},
+      // A block, or a line of another formatting context, is before the break.
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p style=\"height:10px\"></p><p>C</p>", "0,0 100x20 A|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p>A</p><p style=\"display:flow-root\">B</p><p>C</p>", "0,0 100x20 A|B|"},
+      // It is the line's block container's.
+      {"width:100px;height:20px", "<p style=\"block-ellipsis:ellipsis\">A<br>B<br>C</p>", "0,0 100x20 A|B~|"},
+      {"width:100px;height:20px;block-ellipsis:ellipsis", "<p style=\"block-ellipsis:no-ellipsis\">A<br>B<br>C</p>", "0,0 100x20 A|B|"},
+  });
+}
+
+// What displaced content held may let no more in after it: "must not change which line box is the last one before the truncated content".
+TEST(Discard, TheEllipsisDoesNotMoveTheBreak) {
+  rows({
+      {"width:40px;height:30px;block-ellipsis:\"XXX\"", "A <span style=\"font-size:20px;line-height:20px\">BB</span> C D EEEE", "0,0 40x30 A|XXX|"},
+  });
+}
+
+// "similar to display: none": floats and positioned boxes after the break are not there; those before it are.
+TEST(Discard, FloatsAndPositionedBoxesGoWithTheirPlace) {
+  const std::string f = "<div id=f style='float:right;width:10px;height:10px'></div>", x = "<div id=x style='position:absolute;width:5px;height:5px'></div>";
+  const std::string in = "<div id=a style='width:100px;position:relative;", more = "<p>C</p></div>";
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p>" + f + x + "<p>B</p>" + more, "", false).of("f"), "90,10 10x10 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p>" + f + x + "<p>B</p>" + more, "", false).of("x"), "0,10 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + f + x + more, "", false).of("f"), "");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + f + x + more, "", false).of("x"), "");
+  EXPECT_EQ(Seen(in + "max-lines:2;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + f + x + more, "", false).of("x"), "");
+  EXPECT_EQ(Seen(in + "max-lines:2'><p>A</p><p>B</p>" + x + "</div>", "", false).of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'><div><p>A</p><p>B</p>" + x + "</div>" + more, "", false).of("x"), "");
+  EXPECT_EQ(Seen(in + "height:20px'><p>A</p><p>B</p>" + x + more, "", false).of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "height:20px;block-ellipsis:ellipsis'><p>A</p><p>B</p>" + x + more, "", false).of("x"), "0,20 5x5 ");
+  EXPECT_EQ(Seen(in + "max-lines:2'>A<br>B<br>C" + x + "</div>", "", false).of("x"), "");
+  const Seen refused(in + "max-lines:2'><p>A</p>" + x + "</div>", "", false);
+  EXPECT_EQ(refused.cx.refused.features, std::vector<std::string>{kPositioned});
+}
+
+// "This content is taken into account for the purpose of finding the box's min-content and max-content inline sizes"; its height is that of
+// the content up to the first forced break.
+TEST(Discard, IntrinsicSizesCountAll) {
+  rows({
+      {"float:left;max-lines:1", "A<br>BBBB", "0,0 40x10 A|"},
+      {"width:min-content;max-lines:1", "A BBBB", "0,0 40x10 A|"},
+      {"float:left;height:max-content;max-lines:1", "A<br>BBBB", "0,0 40x10 A|"},
+  });
+}
+
+// The box begins a formatting context of its own, and its style is its content's: the first line's, and the trims of its ends.
+TEST(Discard, TheBoxIsStillABlockContainer) {
+  EXPECT_EQ(Seen("<div id=a style='width:100px;max-lines:1'><p style='margin:10px 0'>A</p><p>B</p></div><div id=z>Z</div>").of("z"), "0,20 1280x10 Z|");
+  rows({
+      {"width:100px;height:20px;margin-trim:block", "<p style=\"margin-top:10px\">A</p><p>B</p>", "0,0 100x20 A|B|"},
+      {"width:100px;height:40px;align-content:end", "<p>A</p><p>B</p>", "0,0 100x40 A|B|"},
+  });
+  const std::string first = "#a::first-line{font-size:20px;line-height:20px}";
+  rows({{"width:100px;max-lines:1", "A<br>B", "0,0 100x20 A|"}}, first);
+  EXPECT_EQ(Seen("<div id=a style='width:100px;height:40px;align-content:end'><p id=p>A</p><p>B</p></div>").of("p"), "0,20 100x10 A|");
+}
+
+// `display: -webkit-box` with a vertical orientation is a block container where its content is discarded.
+TEST(Discard, ALegacyVerticalBox) {
+  rows({{"width:100px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;continue:discard", "A<br>B<br>C", "0,0 100x20 A|B~|"}});
+}
+
+// "any overflow columns are also not rendered".
+TEST(Discard, OverflowColumns) {
+  const std::string m = "width:90px;columns:3;column-gap:0;column-fill:auto;";
+  const std::string lines = "A<br>B<br>C<br>D<br>E<br>F<br>G<br>H";
+  EXPECT_EQ(Seen("<div id=a style='" + m + "height:20px'>" + lines + "</div>").of("a"), "0,0 90x20 A|B|C|D|E|F|");
+  EXPECT_EQ(Seen("<div id=a style='" + m + "height:20px;max-lines:2;block-ellipsis:ellipsis'>" + lines + "</div>").of("a"), "0,0 90x20 A|B|C|D|E|F~|");
+  const std::string p = "<p style='break-after:column'>";
+  EXPECT_EQ(Seen("<div id=a style='" + m + "block-ellipsis:ellipsis'>" + p + "A</p>" + p + "B</p>" + p + "C</p><p>D<br>E</p></div>").of("a"), "0,0 90x10 A|B|C~|");
+}
+
+// A change of the property, or of the text, is a layout from the start.
+TEST(Discard, AChangeIsLaidOutAnew) {
+  Seen r("<div id=a style='width:100px;max-lines:2;block-ellipsis:ellipsis'>A<br>B<br>C</div>");
+  const std::string styles[][2] = {{"width:100px;continue:normal;max-lines:2", "0,0 100x30 A|B|C|"}, {"width:100px;max-lines:1", "0,0 100x10 A|"},
+      {"width:100px;continue:collapse;max-lines:1", "0,0 100x10 A|"}, {"width:100px;max-lines:2;block-ellipsis:ellipsis", "0,0 100x20 A|B~|"}};
+  for (const auto & s : styles) {
+    GLAY_Change change = {r.p.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(r.p.el("#a"), nullptr, nullptr, "style", s[0].c_str(), s[0].size()), GMARK_TREE_OK);
+    r.p.sync();
+    ASSERT_EQ(glay_context_changed(r.cx.c, &change, 1, nullptr), GLAY_OK);
+    r.layout();
+    EXPECT_EQ(r.of("a"), s[1]) << s[0];
+  }
+}
+
+// What is not built of it says so.
+TEST(Discard, WhatIsRefused) {
+  Seen r("<div style='columns:2;column-fill:auto;height:20px;widows:1;orphans:1'><div id=a>A<br>B<br>C<br>D</div></div>", "", false);
+  ASSERT_EQ(r.cx.refused.features.size(), 1u);
+  EXPECT_EQ(r.cx.refused.features[0], "fragmentation of a box with continue: discard (7.M3)");
+  // Also where all of it would fit but for a break of the columns.
+  Seen q("<div style='columns:2;column-fill:auto;height:40px'><div id=a><p>A</p><p style='break-before:column'>B</p></div></div>", "", false);
+  EXPECT_EQ(q.cx.refused.features, std::vector<std::string>{"fragmentation of a box with continue: discard (7.M3)"});
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

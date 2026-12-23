@@ -258,6 +258,7 @@ typedef struct BlockBreak {
   bool stopped;                 /* its flow goes on in the next fragmentainer, from `next` */
   bool push;                    /* the box does not begin here */
   bool pages;                   /* the fragmentainer is a page: a scroll container breaks, and what may not is sliced */
+  bool region;                  /* ... or a region */
   bool sliced;                  /* a monolithic child ends in a later page than this one */
   bool slice_last;              /* nothing is placed after the last slice */
   GLAY_Unit after;              /* where the slices that began in earlier pages end: the box's own flow goes on under them */
@@ -1207,6 +1208,9 @@ GLAY_Result glay__block_break_legend(BlockLocal * l, GLAY_Unit top, GLAY_Unit hi
 GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
 /** The child was placed, or not: `*moved` where l->child is set to what comes next, and not its next sibling. */
 GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error);
+/** The child in `l->child` is placed, and nothing broke in it: where the last of the lines that GLAY_LineClamp::breaks counts was in it,
+    or before, the flow stops before the next (`*moved`). */
+GLAY_Result glay__block_break_counted(BlockLocal * l, bool * moved, GLAY_Error * error);
 /** How far down the content, which reaches `content` here, would reach with the piece after a break for want of room. */
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content);
 /** The content's block size in this fragment, that `content` is where nothing broke. */

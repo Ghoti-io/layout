@@ -581,8 +581,11 @@ typedef struct GLAY_LineBreaks {
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
+  size_t most;                  ///< A break is forced after this many of the lines still to come, where more follow; 0: none is.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
   /* What they did. */
+  bool forced;                  ///< The break is that one.
+  bool in_letter;               ///< It would be beside an initial letter that is several lines high, and is after it.
   bool reads_first;             ///< GLAY_InlineEnv::after_break counts for them.
   bool push;                    ///< The box is to begin in the next one: nothing is placed.
   bool broke;                   ///< They go on in the next one, from `to`, by a break of `appeal`; from their start where its `byte` is 0.
@@ -595,6 +598,9 @@ typedef struct GLAY_LineBreaks {
   bool has_shortage;
   GLAY_Unit shortage;           ///< The least room more that would have changed the break.
 } GLAY_LineBreaks;
+
+/** Whether `line`, a line's fragment, is of a phantom line box (CSS 2 9.4.2). */
+bool glay__inline_line_phantom(const GLAY_Fragment * line);
 
 /** `orphans` or `widows` of `style`. */
 uint32_t glay__inline_break_count(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id);

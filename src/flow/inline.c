@@ -4688,7 +4688,13 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   if (clamp && clamp->active) {
     em.clamping = true;
     em.count.lines = clamp->lines;
-    em.count.skip = clamp->skip;
+    em.count.skip = clamp->breaks ? UINT32_MAX : clamp->skip;
+    if (clamp->breaks && clamp->lines <= pre) {
+      em.count.lines = (uint32_t)pre + 1; /* (the caller refuses it) */
+      if (breaks) {
+        breaks->in_letter = true;
+      }
+    }
     /* (A point right after the last line of the fragment before was met there, where no break is taken at one.) */
     /* A multi-line initial letter's lines before its last are line boxes before these (glay__inline_emit_letter_lines()). Where the
        clamp point follows one, the line the block overflow ellipsis goes on holds only the letter's line. */
@@ -4699,6 +4705,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       }
     }
   }
+  if (breaks && em.clamping && clamp->breaks) {
+    breaks->most = count.lines;
+  }
   if (breaks) {
     GLAYINLINE_TextFitMode mode;
     GLAYINLINE_TextFitScope scope;
@@ -4706,7 +4715,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     const bool one = glay__text_fit(&env->t, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &mode, &scope, &limit) &&
         scope == GLAYINLINE_TEXT_FIT_CONSISTENT;
     lines.trim = parted ? &tr : NULL;
-    if ((r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, em.clamping ? &count : NULL, one, a, error)) != GLAY_OK) {
+    if ((r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, em.clamping && !clamp->breaks ? &count : NULL, one, a, error)) != GLAY_OK) {
       goto done;
     }
   }
@@ -4761,7 +4770,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       if ((r = glay__inline_fit_lines(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &laid, &room, error)) != GLAY_OK) {
         goto done;
       }
-      if (em.clamping) {
+      if (em.clamping && !clamp->breaks) {
         bool found;
         glay__inline_clamp_plan(&laid, count, clamp->follows, &bp, &bli, &found);
       }
@@ -4831,8 +4840,12 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   /* A line clamp (CSS Overflow 4): where its clamp point falls among these lines, and the block overflow ellipsis. */
   if (em.clamping) {
-    if (!clamp_found) {
-      glay__inline_clamp_plan(&laid, count, clamp->follows, &ep, &eli, &clamp_found);
+    /* (Before a region break it goes on the last line there is, where the count ends with that. The line is not the last of its block,
+       so the trims below are those of a break.) */
+    const bool follows = clamp->breaks || clamp->follows;
+    if (!clamp_found && !(clamp->breaks && !clamp->ellipsis)) {
+      count.skip = clamp->breaks ? 0 : count.skip;
+      glay__inline_clamp_plan(&laid, count, follows, &ep, &eli, &clamp_found);
     }
     if (pre && clamp_found && !ep) {
       /* Before the clamp point: `letter_kept` of its line boxes, or all of them where it is the opportunity after the
@@ -4876,7 +4889,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       x.top = shift + pre_height;
       x.begins = begins;
       x.relaid = false;
-      if ((r = glay__inline_ellipsis_make(&x, &p, &q, &twin, &laid, count, clamp->follows, &ep, &eli, &clamp_found, clamped, error)) != GLAY_OK) {
+      if ((r = glay__inline_ellipsis_make(&x, &p, &q, &twin, &laid, count, follows, &ep, &eli, &clamp_found, clamped, error)) != GLAY_OK) {
         goto done;
       }
       em.plan_found = clamp_found;
@@ -4887,7 +4900,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       }
     }
   }
-  if (ep) {
+  if (ep && !clamp->breaks) {
     const bool start = tr.start;
     trims_of(env, box, true, &tr);
     tr.start = start;

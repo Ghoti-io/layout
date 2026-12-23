@@ -1867,6 +1867,10 @@ static GLAY_Result columns_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   GLAY_AlignPosition position;
   GLAY_AlignSafety safety;
   bool start, end;
+  if (!glay__multicol_on(&c->props, style)) {
+    *columns = true; /* (`continue: discard` alone) */
+    return GLAY_OK;
+  }
   glay__align_content(&c->props, style, &position, &safety);
   glay__margin_trim(&c->props, style, &start, &end);
   if (!glay__is_keyword(gmark_css_computed_root(style, c->props.column_fill), "auto")) {
@@ -2323,12 +2327,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
-     above): `discard` makes the box a fragmentation container (7.R1); `collapse`, and `-webkit-legacy` on a vertical
+     above): `discard` makes the box a fragmentation container (columns_check(), below); `collapse`, and `-webkit-legacy` on a vertical
      legacy box, a line-clamp container, which "must establish an independent formatting context". */
-  if (!glay__gen_tabular(out->part) && glay__continue_discard(&c->props, style) &&
-      (r = glay__gen_refuse(c, n, pseudo, "continue: discard", "7.R1", error)) != GLAY_OK) {
-    goto done;
-  }
   independent = independent || glay__line_clamp_container(&c->props, style);
   {
     /* CSS Box Alignment 3, 5.1, block containers: "All values other than align-content: normal force the block container
@@ -2351,7 +2351,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       }
     }
   }
-  if (glay__multicol_on(&c->props, style) && !display.flex && !out->math && !out->skips &&
+  if ((glay__multicol_on(&c->props, style) || glay__continue_discard(&c->props, style)) && !display.flex && !out->math && !out->skips &&
       (!out->part || out->part == GLAY_TABLE_BOX_CELL || out->part == GLAY_TABLE_BOX_CAPTION)) {
     /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. What is refused is laid out
        with no columns. */
