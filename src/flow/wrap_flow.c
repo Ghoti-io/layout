@@ -451,6 +451,9 @@ GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextF
     GLAY_WrapContext * next = NULL;
     GLAY_LogicalOffset at = glay__context_from_box(frame, it->rect, NULL).offset;
     GLAY_Result r;
+    if (!it->area) {
+      continue; /* (of no width or height, it keeps nothing out) */
+    }
     at.inline_offset = glay_unit_sub(at.inline_offset, it->inset.inline_offset, NULL);
     at.block_offset = glay_unit_sub(at.block_offset, it->inset.block_offset, NULL);
     r = glay__wrap_exclude(set->a, made, it->area, at, it->side, &next, error);

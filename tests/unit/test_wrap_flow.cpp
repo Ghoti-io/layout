@@ -298,6 +298,16 @@ TEST(WrapFlow, AShapeInsideHoldsBoxesOfTheirOwnContexts) {
       (L{{20, Row(20, 6)}, {30, Row(20, 2)}}));
 }
 
+TEST(WrapFlow, OneOfNoWidthOrHeightKeepsNothingOut) {
+  const std::string text = Boxes(12);
+  const L plain = {{0, kFull}, {10, Row(0, 2)}};
+  for (const char * size : {"", "width:80px", "height:20px", "width:80px;shape-margin:5px", "width:0;height:0;shape-outside:border-box;shape-margin:5px"}) {
+    const std::string x = "<b class=x style='left:0;top:0;" + std::string(size) + "'></b>";
+    EXPECT_EQ(Lay("<div class=s>" + x + text + "</div>").at, plain) << size;
+    EXPECT_EQ(Lay("<div class=s>" + x + "<b class=x style='left:0;top:0;width:30px;height:10px'></b>" + text + "</div>").at, (L{{0, Row(30, 7)}, {10, Row(0, 5)}})) << size;
+  }
+}
+
 TEST(WrapFlow, OnlyBlockLevelBoxesAreExclusions) {
   EXPECT_EQ(Lay("<div class=s><span style='display:inline-block;wrap-flow:both;width:20px;height:10px'></span>" + Boxes(2) + "</div>").at, (L{{0, Row(20, 2)}}));
   // The root element is one to the boxes beside it in the initial containing block, unless it floats.
