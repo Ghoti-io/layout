@@ -1041,6 +1041,8 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
   };
   for (const Case & k : {Case{"<div style='position:absolute'>X</div>", "", "a positioned box of the initial containing block in pages"},
            Case{"<div style='position:relative;height:900px'><div style='height:850px'></div><div style='position:absolute;top:0'>X</div></div>", "", "a positioned box that begins on an earlier page"},
+           Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
+               "a positioned box that starts in a fragmentainer before its containing block"},
            Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
            Case{"<div>X</div>", "div::before{content:counter(page)}", "page counters"},

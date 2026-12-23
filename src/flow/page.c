@@ -370,6 +370,7 @@ static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLA
   if ((r = glay__fragmentainer_enter(&space, GLAY_FRAGMENTATION_PAGE, space.available_block.value, 0, 0, from, &c->limits, error)) != GLAY_OK) {
     return r;
   }
+  space.fragmentainer.later = from != NULL;
   space.fragmentainer.spread = spread;
   if ((r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error)
                 : glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
