@@ -530,6 +530,19 @@ TEST(Position, StickyShiftsFollowTheScrollOffset) {
   EXPECT_TRUE(shifted(glay_layout_result_fragment(s.result), 50).empty());
 }
 
+// A box in the second column, 10px above the end of its containing block, which it does not pass.
+TEST(Position, AStickyBoxInALaterColumnStaysInItsContainingBlock) {
+  Page p("<div id=s><div id=c><div><i style='height:110px'></i><i id=t></i><i style='height:10px'></i></div></div><div id=after></div></div>",
+      std::string(kBase) + "#s{height:100px;overflow:hidden}#c{columns:6;column-gap:0;column-fill:auto;height:100px}i{display:block}"
+                           "#after{height:200px}#t{position:sticky;top:0;height:20px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  const auto got = shifted(s.fragments[p.el("#s")], 90);
+  ASSERT_EQ(got.size(), 1u);
+  EXPECT_EQ(got.begin()->second, 10);
+}
+
 // A scroll position is on whole device px. Chromium 159's answers for `scrollTop` and `scrollLeft`, in device px, at a
 // ratio of 1, 1.5 and 2.25: halves go to the right and the bottom, and an end of the range on the left is inside the area.
 TEST(Position, AScrollPositionIsOnWholeDevicePixels) {
