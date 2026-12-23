@@ -579,7 +579,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
-| 7.P1, 7.P2, 7.P5, 7.P6, 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned boxes of the initial containing block in pages |
+| 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned boxes of the initial containing block in pages |
 | 7.P3, 7.P4 | running strings and elements; cross-references |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |

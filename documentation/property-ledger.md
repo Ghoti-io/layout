@@ -598,9 +598,9 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `padding-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `padding-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `page` | css-page | layout | 7.P1 | - | implemented (not-a-length, not-a-length) |  |  |
-| `page-break-after` | CSS | layout | 7.P1 | - | refused |  |  |
-| `page-break-before` | CSS | layout | 7.P1 | - | refused |  |  |
-| `page-break-inside` | CSS | layout | 7.P1 | - | refused |  |  |
+| `page-break-after` | CSS | layout | 7.P7 | - | refused |  |  |
+| `page-break-before` | CSS | layout | 7.P7 | - | refused |  |  |
+| `page-break-inside` | CSS | layout | 7.P7 | - | refused |  |  |
 | `paint-order` | SVG | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `path-length` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `pause` | css-speech | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
