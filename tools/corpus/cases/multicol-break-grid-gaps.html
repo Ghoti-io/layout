@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The gaps of a grid that breaks</title>
+<meta name="spec" content="css-gaps-1; css-grid-2 #gutters">
+<meta name="assert" content="A gap at a break goes, and one past the end of the column takes nothing of the next">
+<meta name="fragments" content="f-1 a-1 b-1 c-1 e-1 f-2 a-2 b-2 e-2 f-3 a-3 b-3 s-3 e-3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:grid;grid-template-rows:40px 40px 40px;row-gap:20px"><div id="a-1"></div><div id="b-1"></div><div id="c-1"></div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:grid;grid-template-rows:45px 45px;row-gap:30px"><div id="a-2"></div><div id="b-2"></div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:grid;grid-template-columns:30px 30px;row-gap:20px"><div id="a-3" style="grid-area:1/1;"><div style="height:40px;contain:size;width:20px"></div></div><div id="b-3" style="grid-area:2/1;"><div style="height:40px;contain:size;width:20px"></div></div><div id="s-3" style="grid-area:1/2/span 2;"></div></div><div id="e-3" style="height:10px;"></div></div>

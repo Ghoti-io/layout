@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Subgrids of rows in a grid that breaks</title>
+<meta name="spec" content="css-grid-2 #subgrids; css-grid-2 #pagination">
+<meta name="assert" content="A row that a subgrid shares has one break, whichever grid has the item that makes it">
+<meta name="fragments" content="f-1 s-1 a-1 b-1 c-1 x-1 e-1 f-2 s-2 a-2 b-2 c-2 e-2 f-3 s-3 a-3 b-3 c-3 x-3 e-3 f-4 s-4 a-4 b-4 x-4 e-4">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:grid;"><div id="s-1" style="display:grid;grid-row:span 3;grid-template-rows:subgrid"><div id="a-1"><div style="height:30px;contain:size;width:20px"></div></div><div id="b-1"><div style="height:30px;contain:size;width:20px"></div></div><div id="c-1"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="x-1" style="grid-area:1/2;">X<br>X<br>X<br>X</div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:grid;row-gap:20px"><div id="s-2" style="display:grid;grid-row:span 3;grid-template-rows:subgrid"><div id="a-2">X<br>X<br>X<br>X</div><div id="b-2">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="c-2"><div style="height:30px;contain:size;width:20px"></div></div></div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:10px;"></div><div id="f-3" style="display:grid;"><div id="s-3" style="display:grid;grid-row:span 3;grid-template-rows:subgrid"><div id="a-3"><div style="height:20px;contain:size;width:20px"></div></div><div id="b-3" style="break-before:column"><div style="height:20px;contain:size;width:20px"></div></div><div id="c-3"><div style="height:20px;contain:size;width:20px"></div></div></div><div id="x-3" style="grid-area:2/2;"><div style="height:20px;contain:size;width:20px"></div></div></div><div id="e-3" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-4" style="display:grid;"><div id="s-4" style="display:grid;grid-row:span 2;grid-template-rows:subgrid;border:5px solid;padding:5px 0"><div id="a-4"><div style="height:30px;contain:size;width:20px"></div></div><div id="b-4"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="x-4" style="grid-area:2/2;"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-4" style="height:10px;"></div></div>

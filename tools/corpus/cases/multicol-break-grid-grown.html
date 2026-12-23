@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A row of a grid that a break makes longer</title>
+<meta name="spec" content="css-grid-2 #pagination">
+<meta name="assert" content="A row whose size is that of its content is as long as the break makes it, and moves what is after it">
+<meta name="fragments" content="f-1 a-1 p-1 q-1 b-1 c-1 e-1 f-2 a-2 p-2 q-2 b-2 c-2 e-2 f-3 a-3 p-3 q-3 b-3 c-3 e-3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:grid;grid-template-columns:30px 30px;"><div id="a-1"><div id="p-1" style="height:30px;contain:size;width:20px"></div><div id="q-1" style="height:60px;contain:size;width:20px"></div></div><div id="b-1"></div><div id="c-1">X<br>X</div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:grid;grid-template-rows:minmax(90px,auto);grid-template-columns:30px 30px;"><div id="a-2"><div id="p-2" style="height:30px;contain:size;width:20px"></div><div id="q-2" style="height:60px;contain:size;width:20px"></div></div><div id="b-2"></div><div id="c-2">X<br>X</div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:grid;grid-template-rows:1fr;grid-template-columns:30px 30px;"><div id="a-3"><div id="p-3" style="height:30px;contain:size;width:20px"></div><div id="q-3" style="height:60px;contain:size;width:20px"></div></div><div id="b-3"></div><div id="c-3">X<br>X</div></div><div id="e-3" style="height:10px;"></div></div>
