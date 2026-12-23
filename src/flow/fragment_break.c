@@ -609,6 +609,13 @@ static bool can_grow(const BlockLocal * l) {
   return l->content_block.kind != GLAY_SIZE_DEFINITE && !(l->has_max && glay_unit_cmp(l->brk.content, l->max_block) >= 0);
 }
 
+/* Whether floats keep the child, the first of its box, off the box's start edge: "if there is a (non-zero) gap between them", a
+   break may be in that (4.1, class C). */
+static bool in_gap(BlockLocal * l) {
+  return !l->brk.placed && l->floats.ask.cleared && !glay__block_break_resumes(l) &&
+      glay_unit_cmp(l->floats.ask.top, glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped)) > 0;
+}
+
 /* The child is placed, or begins the next fragmentainer: what it says of its breaks. `top` is where it starts in this box. */
 static void child_breaks(const GLAY_ConstraintSpace * space, BlockLocal * l, const GLAY_LayoutResult * res, bool breaks_inside,
     GLAY_Unit high) {
@@ -626,6 +633,9 @@ static void child_breaks(const GLAY_ConstraintSpace * space, BlockLocal * l, con
     if (glay_unit_cmp(l->floats.ask.at, glay_unit_zero()) <= 0) {
       b->exact = true; /* which of the two depends on where the box is */
     }
+  }
+  else if (in_gap(l)) {
+    point_passed(b, GLAY_BREAK_APPEAL_PERFECT, NULL);
   }
   b->tallest = glay_unit_max_of(b->tallest, breaks_inside ? o->tallest_unbreakable : high);
   if (breaks_inside && t) {
@@ -769,6 +779,11 @@ void glay__block_break_at(BlockLocal * l) {
       : breaks(l, l->child) ? glay_unit_zero() : glay_unit_neg(glay_break_token_consumed_block_size(t));
 }
 
+/* Whether floats keep the box, which goes on, down to the fragmentainer's end: it has nothing in it, and goes on once they have ended. */
+static bool past_all(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+  return l->brk.from && l->brk.start == GLAY_FRAGMENTAINER_NOT_START && glay_unit_cmp(own_place(l), space->fragmentainer.block_size) >= 0;
+}
+
 void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_BreakToken * t = glay__block_break_resumes(l);
@@ -793,6 +808,10 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
       if (cs->fragmentainer_start ? !start_open(l) : glay_unit_cmp(at, glay_unit_zero()) <= 0) {
         cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
       }
+    }
+    if (b->from && (past_all(space, l) || ((l->floats.ask.cleared || l->floats.beside.on) &&
+                                              glay_unit_cmp(cs->fragmentainer.block_offset, b->within.block_size) >= 0))) {
+      cs->fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
     }
     if (cs->fragmentainer_start && !glay__block_shares_context(l->child)) {
       cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES; /* its own margin is this box's to cut */
@@ -1146,7 +1165,7 @@ static FloatThere float_there(BlockLocal * l, const GLAY_LayoutResult * res, GLA
       : !t.token || (!glay_break_token_before(t.token) &&
                         (t.better ? glay_break_point_appeal(t.better) : o->break_appeal) == GLAY_BREAK_APPEAL_PERFECT);
   t.reach = glay_unit_max_of(t.top, t.kind == BREAKS ? glay_unit_max_of(t.end, margins_end) : margins_end);
-  t.roomy = t.fits && (t.token || glay_unit_cmp(t.reach, l->brk.end) <= 0);
+  t.roomy = t.fits && ((t.token && !glay_break_token_ended(t.token)) || glay_unit_cmp(t.reach, l->brk.end) <= 0);
   return t;
 }
 
@@ -1391,6 +1410,10 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
     return GLAY_OK; /* it starts where the box does, and margins still to come say where that is */
   }
   if (told) {
+    if (in_gap(l)) {
+      *place = false;
+      return stop_before(l, &l->strut, GLAY_BREAK_CAUSE_ROOM, NULL, error);
+    }
     goto stop;
   }
   if (kind == LATER) {
@@ -1415,6 +1438,11 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   if (kind != BREAKS && glay_unit_cmp(glay_unit_add(top, b->origin, &l->clamped), glay_unit_zero()) <= 0) {
     child_breaks(space, l, res, false, high);
     return slice(l, kind, top, end, error); /* an empty fragmentainer takes it */
+  }
+  if (in_gap(l)) {
+    break_taken(space, l, GLAY_BREAK_APPEAL_PERFECT, false, NULL);
+    *place = false;
+    return stop_before(l, &l->strut, GLAY_BREAK_CAUSE_ROOM, NULL, error);
   }
   if (!b->placed) {
     if (kind != BREAKS && glay_unit_cmp(top, b->end) <= 0 && holds(space, l)) {
@@ -1870,7 +1898,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   b->ends_later = !edges && glay_unit_cmp(b->cloned.end, zero) == 0;
   laid = glay_unit_sub(glay_unit_sub(*block_size, start, &l->clamped), edges ? ends : zero, &l->clamped);
-  if (own && b->from && glay_unit_cmp(laid, zero) <= 0) {
+  if (own && b->from && glay_unit_cmp(laid, zero) <= 0 && !past_all(space, l)) {
     laid = glay__least_progress(space->environment); /* its repeated edges leave no room: it goes on by the least a fragmentainer is high */
   }
   memset(&data, 0, sizeof data);

@@ -1296,6 +1296,233 @@ const Probe kFloats[] = {
      R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
          R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left">XX</div>)",
      "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90"},
+    {"br-clear-all",
+     R"(<div id=f style="float:left;width:50%;height:350px"></div><div id=b style="line-height:20px"><br clear="all"><)"
+         R"(/div><div id=c style="height:50px"></div>)",
+     "f 0:0+100 1:0+100 2:0+100 3:0+50 | b 0:0+100 1:0+100 2:0+100 3:0+50 | c 3:50+50"},
+    {"class-c 000",
+     R"(<div id=a style="height:50px"></div><div id=b><div id=f style="float:left;width:100%;height:50px"></div><div i)"
+         R"(d=d style="break-inside:avoid;clear:left"><div id=g style="float:left;width:100%;height:10px"></div><div id=e )"
+         R"(style="height:10px"></div><div id=h style="height:90px"></div></div></div>)",
+     "a 0:0+50 | b 0:50+50 1:0+100 | f 0:50+50 | d 1:0+100 | g 1:0+10 | e 1:0+10 | h 1:10+90"},
+    {"class-c 001",
+     R"(<div id=a style="height:50px"></div><div id=f style="float:left;width:100%;height:50px"></div><div id=b><div i)"
+         R"(d=d style="clear:both;height:10px"><div id=g style="float:left;width:100%;height:100px"></div></div></div>)",
+     "a 0:0+50 | f 0:50+50 | b 0:50+50 1:0+10 | d 1:0+10 | g 1:0+100"},
+    {"class-c 002",
+     R"(<div id=p style="width:200%"><div id=a style="width:50%;height:50px"></div><div id=f style="float:left;width:5)"
+         R"(0%;height:40px"></div><div id=b style="clear:both;width:50%"><div id=g style="float:left;width:10px;height:10p)"
+         R"(x"></div><div id=c style="clear:both;display:flow-root;break-inside:avoid;height:100px"></div></div></div>)",
+     "p 0:0+100 1:0+100 | a 0:0+50 | f 0:50+40 | b 0:90+10 1:0+100 | g 0:90+10 | c 1:0+100"},
+    {"class-c 003",
+     R"(<div id=p style="width:200%"><div id=a style="width:50%;height:50px"></div><div id=f style="float:left;width:5)"
+         R"(0%;height:40px"></div><div id=b style="clear:both;width:50%"><div id=g style="float:left;width:100%;height:5px)"
+         R"("></div><div id=c style="display:flow-root;break-inside:avoid;width:50px;height:100px"></div></div></div>)",
+     "p 0:0+100 1:0+100 | a 0:0+50 | f 0:50+40 | b 0:90+10 1:0+100 | g 0:90+5 | c 1:0+100"},
+    {"float 005, 007, 008: 100",
+     R"(<div id=a style="height:70px"></div><div id=f style="float:left;break-inside:avoid;width:100%;height:100px"></)"
+         R"(div><div id=d style="display:flow-root;width:100%;height:230px"></div>)",
+     "a 0:0+70 | f 1:0+100 | d 0:70+30 1:100+0 2:0+100 3:0+100"},
+    {"float 005, 007, 008: 150",
+     R"(<div id=a style="height:70px"></div><div id=f style="float:left;break-inside:avoid;width:100%;height:150px"></)"
+         R"(div><div id=d style="display:flow-root;width:100%;height:180px"></div>)",
+     "a 0:0+70 | f 1:0+100 2:0+50 | d 0:70+30 1:100+0 2:50+50 3:0+100"},
+    {"float 005, 007, 008: 250",
+     R"(<div id=a style="height:70px"></div><div id=f style="float:left;break-inside:avoid;width:100%;height:250px"></)"
+         R"(div><div id=d style="display:flow-root;width:100%;height:80px"></div>)",
+     "a 0:0+70 | f 1:0+100 2:0+100 3:0+50 | d 0:70+30 1:100+0 2:100+0 3:50+50"},
+    {"float 015 (200 high)",
+     R"(<div id=a style="height:50px"></div><div id=f style="float:left;margin-bottom:1px;width:100%;height:50px"><div)"
+         R"( id=b style="height:75px"></div></div>)",
+     "a 0:0+50 | f 1:0+50 | b 1:0+75"},
+    {"inline-with-float 004",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span><div id=f sty)"
+         R"(le="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="display:inline-block;vertical-)"
+         R"(align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vertical-align:top;width:100%;he)"
+         R"(ight:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b i)"
+         R"(d=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=g style="display:inli)"
+         R"(ne-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display:inline-block;vertical-align)"
+         R"(:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-align:top;width:100%;height:)"
+         R"(25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=z s)"
+         R"(tyle="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"floats-clear-multicol 000",
+     R"(<div id=p style="width:100%"><div id=f style="float:left;width:15px;height:250px"></div><div id=g style="float)"
+         R"(:right;width:15px;height:250px"></div></div><div id=c style="border-bottom:3px solid;line-height:20px"><br cle)"
+         R"(ar="all"></div>)",
+     "p 0:0+0 1:0+0 2:0+0 | f 0:0+100 1:0+100 2:0+50 | g 0:85,0+100 1:85,0+100 2:85,0+50 | c 0:0+100 1:0+100 2:0+53"},
+    {"floats-clear-multicol 001",
+     R"(<div id=p style="width:100%;line-height:20px"><div id=f style="float:left;width:15px;height:250px"></div><div )"
+         R"(id=g style="float:right;width:15px;height:250px"></div><br clear="all"></div><div id=c style="border-bottom:3p)"
+         R"(x solid"></div>)",
+     "p 0:0+100 1:0+100 2:0+50 | f 0:0+100 1:0+100 2:0+50 | g 0:85,0+100 1:85,0+100 2:85,0+50 | c 2:50+3"},
+    {"inline-with-float 004, relative",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="position:relative;top:-10px;height:150p)"
+         R"(x"></div><span style="position:relative;top:-10px;"><div id=f style="float:left;break-inside:avoid;width:100%;)"
+         R"(height:125px"></div><b id=b style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b )"
+         R"(id=c style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=d style="display:inl)"
+         R"(ine-block;vertical-align:top;width:100%;height:25px"></b><br><b id=e style="display:inline-block;vertical-alig)"
+         R"(n:top;width:100%;height:25px"></b><br><b id=g style="display:inline-block;vertical-align:top;width:100%;height)"
+         R"(:25px"></b><br><b id=h style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=q )"
+         R"(style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=y style="display:inline-b)"
+         R"(lock;vertical-align:top;width:100%;height:25px"></b><br><b id=z style="display:inline-block;vertical-align:top)"
+         R"(;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:-10+100 1:-10+50 | f 2:-10+100 3:-10+25 | b 1:40+25 | c 1:65+25 | d 3:15+25 | e 3:40+25 | g 3:65+25 | h 4:-10+25 | q 4:15+25 | y 4:40+25 | z 4:65+25"},
+    {"inline-with-float 004, the span alone",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span style="positi)"
+         R"(on:relative;top:-10px;"><div id=f style="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b )"
+         R"(style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-b)"
+         R"(lock;vertical-align:top;width:100%;height:25px"></b><br><b id=d style="display:inline-block;vertical-align:top)"
+         R"(;width:100%;height:25px"></b><br><b id=e style="display:inline-block;vertical-align:top;width:100%;height:25px)"
+         R"("></b><br><b id=g style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style)"
+         R"(="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;)"
+         R"(vertical-align:top;width:100%;height:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;widt)"
+         R"(h:100%;height:25px"></b><br><b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b)"
+         R"(><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:-10+100 3:-10+25 | b 1:40+25 | c 1:65+25 | d 3:15+25 | e 3:40+25 | g 3:65+25 | h 4:-10+25 | q 4:15+25 | y 4:40+25 | z 4:65+25"},
+    {"inline-with-float 004, the block alone",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="position:relative;top:-10px;height:150p)"
+         R"(x"></div><span><div id=f style="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="di)"
+         R"(splay:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vert)"
+         R"(ical-align:top;width:100%;height:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:10)"
+         R"(0%;height:25px"></b><br><b id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br)"
+         R"(><b id=g style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display)"
+         R"(:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-)"
+         R"(align:top;width:100%;height:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;he)"
+         R"(ight:25px"></b><br><b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></sp)"
+         R"(an></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:-10+100 1:-10+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"a whole float in a relative span",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:50px"></div><span style="positio)"
+         R"(n:relative;top:-10px;"><b class=m id=f style="float:left;width:30px;height:60px"></b>XX<br>XX<br>XX<br>XX<br>X)"
+         R"(X</span></div>)",
+     "p 0:0+100 1:0+60 | a 0:0+50 | f 1:-10+60"},
+    {"a divided float in a relative span",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:50px"></div><span style="positio)"
+         R"(n:relative;top:-10px;"><b id=f style="float:left;width:30px;height:80px"></b>XX<br>XX<br>XX<br>XX<br>XX</span>)"
+         R"(</div>)",
+     "p 0:0+100 1:0+60 | a 0:0+50 | f 0:40+50 1:-10+30"},
+    {"align-content start",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:start"><div id=d style="height)"
+         R"(:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style="heig)"
+         R"(ht:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avoid;width)"
+         R"(:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g style=")"
+         R"(float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content center",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:center"><div id=d style="heigh)"
+         R"(t:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style="hei)"
+         R"(ght:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avoid;widt)"
+         R"(h:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g style=)"
+         R"("float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content end",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:end"><div id=d style="height:0)"
+         R"("><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style="height)"
+         R"(:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avoid;width:3)"
+         R"(0px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g style="fl)"
+         R"(oat:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content baseline",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:baseline"><div id=d style="hei)"
+         R"(ght:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style="h)"
+         R"(eight:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avoid;wi)"
+         R"(dth:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g styl)"
+         R"(e="float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content last baseline",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:last baseline"><div id=d style)"
+         R"(="height:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c sty)"
+         R"(le="height:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avo)"
+         R"(id;width:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g)"
+         R"( style="float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content unsafe center",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:unsafe center"><div id=d style)"
+         R"(="height:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c sty)"
+         R"(le="height:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avo)"
+         R"(id;width:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g)"
+         R"( style="float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content unsafe end",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:unsafe end"><div id=d style="h)"
+         R"(eight:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style=)"
+         R"("height:50px;break-inside:avoid"></div></div>X<br><div id=f style="float:right;height:50px;break-inside:avoid;)"
+         R"(width:30px"></div>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div id=q>X<br>X<br>X<div id=g st)"
+         R"(yle="float:right;height:50px;break-inside:avoid;width:30px"></div></div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | f 2:70,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20 | g 3:70,0+50"},
+    {"align-content center, no float",
+     R"(<div id=p style="height:390px;line-height:20px;orphans:1;widows:1;align-content:center"><div id=d style="heigh)"
+         R"(t:0"><div id=s style="padding:4px"><div id=b style="height:50px;break-inside:avoid"></div><div id=c style="hei)"
+         R"(ght:50px;break-inside:avoid"></div></div>X<br>X<br>X<div id=h style="border:1px solid;margin:10px"></div><div )"
+         R"(id=q>X<br>X<br>X</div>X</div></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+90 | d 0:0+0 1:0+0 2:0+0 3:0+0 | s 0:0+100 1:0+54 | b 0:4,4+50 | c 1:4,0+50 | h 2:10,30+2 | q 2:42+58 3:0+20"},
+    {"white space at the start of the span",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span> <div id=f st)"
+         R"(yle="float:left;break-inside:avoid;width:100%;height:125px"></div> <b id=b style="display:inline-block;vertica)"
+         R"(l-align:top;width:100%;height:25px"></b><br> <b id=c style="display:inline-block;vertical-align:top;width:100%)"
+         R"(;height:25px"></b><br> <b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br>)"
+         R"( <b id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> <b id=g style="displa)"
+         R"(y:inline-block;vertical-align:top;width:100%;height:25px"></b><br> <b id=h style="display:inline-block;vertica)"
+         R"(l-align:top;width:100%;height:25px"></b><br> <b id=q style="display:inline-block;vertical-align:top;width:100%)"
+         R"(;height:25px"></b><br> <b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br>)"
+         R"( <b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> </span> </div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"white space before the float",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span> <div id=f st)"
+         R"(yle="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="display:inline-block;vertical)"
+         R"(-align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vertical-align:top;width:100%;h)"
+         R"(eight:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b )"
+         R"(id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=g style="display:inl)"
+         R"(ine-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display:inline-block;vertical-alig)"
+         R"(n:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-align:top;width:100%;height)"
+         R"(:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=z )"
+         R"(style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"white space after the float",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span><div id=f sty)"
+         R"(le="float:left;break-inside:avoid;width:100%;height:125px"></div> <b id=b style="display:inline-block;vertical)"
+         R"(-align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vertical-align:top;width:100%;h)"
+         R"(eight:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b )"
+         R"(id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=g style="display:inl)"
+         R"(ine-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display:inline-block;vertical-alig)"
+         R"(n:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-align:top;width:100%;height)"
+         R"(:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=z )"
+         R"(style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"white space at the end",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span><div id=f sty)"
+         R"(le="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="display:inline-block;vertical-)"
+         R"(align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vertical-align:top;width:100%;he)"
+         R"(ight:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b i)"
+         R"(d=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=g style="display:inli)"
+         R"(ne-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display:inline-block;vertical-align)"
+         R"(:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-align:top;width:100%;height:)"
+         R"(25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=z s)"
+         R"(tyle="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> </span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"white space between lines",
+     R"(<div id=p style="orphans:1;widows:1;line-height:20px"><div id=a style="height:150px"></div><span><div id=f sty)"
+         R"(le="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="display:inline-block;vertical-)"
+         R"(align:top;width:100%;height:25px"></b><br> <b id=c style="display:inline-block;vertical-align:top;width:100%;h)"
+         R"(eight:25px"></b><br> <b id=d style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> <)"
+         R"(b id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> <b id=g style="display:)"
+         R"(inline-block;vertical-align:top;width:100%;height:25px"></b><br> <b id=h style="display:inline-block;vertical-)"
+         R"(align:top;width:100%;height:25px"></b><br> <b id=q style="display:inline-block;vertical-align:top;width:100%;h)"
+         R"(eight:25px"></b><br> <b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br> <)"
+         R"(b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"a line-height of normal",
+     R"(<div id=p style="orphans:1;widows:1;line-height:normal;font-size:16px"><div id=a style="height:150px"></div><s)"
+         R"(pan><div id=f style="float:left;break-inside:avoid;width:100%;height:125px"></div><b id=b style="display:inlin)"
+         R"(e-block;vertical-align:top;width:100%;height:25px"></b><br><b id=c style="display:inline-block;vertical-align:)"
+         R"(top;width:100%;height:25px"></b><br><b id=d style="display:inline-block;vertical-align:top;width:100%;height:2)"
+         R"(5px"></b><br><b id=e style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=g st)"
+         R"(yle="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br><b id=h style="display:inline-blo)"
+         R"(ck;vertical-align:top;width:100%;height:25px"></b><br><b id=q style="display:inline-block;vertical-align:top;w)"
+         R"(idth:100%;height:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px">)"
+         R"(</b><br><b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
+     "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
 };
 
 TEST(FragmentFloats, OfBlocksGoOnBesideTheFlow) {

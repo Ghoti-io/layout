@@ -1812,7 +1812,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (!in_order) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
   }
-  glay__block_text_floats_take(l, &floats, io.has_lines, io.block_size);
+  /* (Text that has ended goes on without a line where its last break clears floats that do: it is as high as that takes.) */
+  const bool high = io.has_lines || (l->brk.from && glay_unit_cmp(io.block_size, glay_unit_zero()) > 0);
+  glay__block_text_floats_take(l, &floats, high, io.block_size);
   if ((r = glay__block_break_floats_mark(l, error)) != GLAY_OK) {
     return r;
   }
@@ -1829,7 +1831,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
       inflow_line(l, line, at);
     }
   }
-  if (io.has_lines) {
+  if (high) {
     if (l->leading) {
       l->leading_strut = l->strut;
       l->leading = false;

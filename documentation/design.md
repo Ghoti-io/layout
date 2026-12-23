@@ -7235,6 +7235,7 @@ as if nothing broke it first. If it has no room where the lines put it, or a for
 it, it is asked again in the fragmentainer from there, and the lines are laid again round the
 answer; a float is asked again only where its place has changed, and at most `max_restarts` times.
 A float left over when the lines have ended goes on beside what follows the paragraph.
+One that goes on moves with the relative inline boxes it is in, as it did before the break.
 Where no line has room, the floats above the first line stay, and one that is on that line goes with it.
 
 *Margins and shapes.* A float's end margin needs room as the float does, as Chromium has it: 5.2
@@ -7245,6 +7246,12 @@ so that it stays with what is under its margin box's end hanging over, and leave
 border box (both browsers). A float that has begun is not put off for its end margin. A start margin that takes a whole fragmentainer leaves a fragment of no
 height there and is not repeated. `shape-outside` is of each fragment's own box, its margins cut
 at the break.
+
+*Cleared boxes.* The way down past floats to a box that clears is a gap between it and the start edge of what holds
+it, so a break may be there (4.1's class C) and is perfect. Where the floats go on past the end of the fragmentainer, a
+cleared box, and a flow root that is kept down by them, takes no height in it and begins where they have ended. After a last
+line whose break clears, no line is left but the flow goes on, with nothing in it until those floats have ended
+(both browsers).
 
 *Beside floats.* A box that is placed beside floats and breaks reaches the end of the
 fragmentainer wherever it starts, so the next start to try is where the room at its top changes.

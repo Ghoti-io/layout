@@ -960,7 +960,8 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   if ((r = float_untold(l, fl->box, fl->fragment, at, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = glay__relative_offset(l->data->props, glay__block_style_of(fl->box), &basis, &at, &l->clamped, error)) != GLAY_OK ||
+  /* (One of the box's lines that goes on is placed here: the inline boxes it is in move it too.) */
+  if ((r = glay__relative_chain(l->data->props, l->data->inl, fl->box, l->box, &basis, glay__box_new_pass(fl->box), &at, &l->clamped, error)) != GLAY_OK ||
       (r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(fl->fragment), at, error)) != GLAY_OK) {
     return r;
   }

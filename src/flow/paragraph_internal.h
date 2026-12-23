@@ -717,6 +717,7 @@ typedef struct LineFloats {
   size_t barred;
   unsigned owed;
   unsigned clear;                  /* what the lines clear before the first of them: owed by the fragment before */
+  GLAY_Unit cleared;               /* how far down the content box that is */
   size_t first;                    /* how many are in fragments before this one */
   size_t above;                    /* how many are above the lines, before a multi-line initial letter or from before the break the lines go on
                                       after, and those in fragments before: layout-inline is not told of them */
@@ -1211,10 +1212,12 @@ typedef struct LineBreaking {
   bool none;             /* no line stays, but the box does: with the floats before the first line where there is a gap */
   size_t count;          /* of the lines laid: where each ends, in the text and in the content box */
   size_t * ends;
+  size_t * places;       /* and how many are laid up to it, those that count for nothing (glay__inline_phantom()) with them */
   GLAY_Unit * bottoms;
   GLAY_Unit * cuts;      /* what each loses at its under side where a break is after it; NULL: nothing */
   const Trim * trim;     /* by this; NULL: none does */
-  size_t end_cap, bottom_cap, cut_cap;
+  size_t end_cap, place_cap, bottom_cap, cut_cap;
+  size_t stay;           /* how many stay */
   size_t next;           /* where the last one that stays ended when it was chosen */
 } LineBreaking;
 

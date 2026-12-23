@@ -830,7 +830,7 @@ GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim) {
 GLAY_Unit glay__inline_floats_cleared(const LineFloats * f) {
   return f->ended != SIZE_MAX && f->next > f->bottom
              ? glay_unit_sub(in_context(f, f->next), f->io->content.offset.block_offset, f->clamped)
-             : glay_unit_min();
+             : f->clear ? f->cleared : glay_unit_min(); /* (what the fragment before owed, where no line is left) */
 }
 
 GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clamped, size_t cut, GLAY_FragmentBuilder * builder,
@@ -915,7 +915,12 @@ double glay__inline_floats_first(LineFloats * f, double top) {
       f->owed = f->clear;
     }
   }
+  if ((f->clear & going_on(f)) && f->barred == SIZE_MAX) {
+    f->barred = f->start;
+    f->owed = f->clear;
+  }
   to = glay__exclusions_end(f->space, f->clear);
+  f->cleared = glay_unit_sub(to, f->io->content.offset.block_offset, f->clamped);
   return glay_unit_cmp(to, in_context(f, top)) > 0 ? in_flow(f, to) : top;
 }
 
