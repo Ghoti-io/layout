@@ -745,6 +745,7 @@ static double line_ended(LineFloats * f, size_t end, double top) {
   if (f->ended == end && top >= f->next) {
     return top; /* the empty line after a last break: no line here */
   }
+  f->before = (LineEnd){f->ended, f->bottom, f->next, f->sides, f->clearing, f->under};
   f->ended = end;
   f->clearing = false;
   f->bottom = f->next = top;
@@ -832,6 +833,18 @@ GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim) {
     f->next = to > f->bottom ? to : f->bottom;
   }
   return GLAY_OK;
+}
+
+void glay__inline_floats_last_phantom(LineFloats * f) {
+  if (f->ended == SIZE_MAX || f->before.at == SIZE_MAX || f->before.at == f->ended) {
+    return; /* the only line, or the empty one after a last break, which line_ended() did not take */
+  }
+  f->ended = f->before.at;
+  f->bottom = f->before.bottom;
+  f->next = f->before.next;
+  f->sides = f->before.sides;
+  f->clearing = f->before.clearing;
+  f->under = f->under < f->before.under ? f->under : f->before.under;
 }
 
 GLAY_Unit glay__inline_floats_cleared(const LineFloats * f) {

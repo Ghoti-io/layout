@@ -699,6 +699,15 @@ typedef struct BreakClear {
 
 /** The floats round a paragraph and in it, while its lines are laid (inline_float.c). Positions in px are the flow's, whose
     top is `lift` below the content box's: what `text-box-trim` takes off the first line. */
+/** How a line ended: the byte it ended at (SIZE_MAX: none has yet), its bottom, and where the next one starts. */
+typedef struct LineEnd {
+  size_t at;
+  double bottom, next;
+  unsigned sides;                  /* what a break that ended it clears */
+  bool clearing;                   /* whether one did */
+  size_t under;                    /* the first float that it sent below it, SIZE_MAX for none */
+} LineEnd;
+
 typedef struct LineFloats {
   GLAY_InlineFloats * io;
   const GLAY_Allocator * a;
@@ -735,6 +744,7 @@ typedef struct LineFloats {
   bool clearing;                   /* whether one did */
   /* The first of its own that that line sent below it, and the first that the line in progress has: SIZE_MAX for none. */
   size_t under, under_now;
+  LineEnd before;                  /* how the line before the last one ended */
   bool * clamped;
   GLAY_Error * error;
   GLAY_Result failed;              /* why glay__inline_floats_event() stopped the layout */
@@ -1162,6 +1172,9 @@ bool glay__inline_floats_below(LineFloats * f);
     where none does. */
 /** The last line's end is `trim` higher (`text-box-trim`): the floats that wait below it are below that. */
 GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim);
+
+/** The last line that ended is no line box (glay__inline_phantom()): the lines end as the one before it did. */
+void glay__inline_floats_last_phantom(LineFloats * f);
 
 GLAY_Unit glay__inline_floats_cleared(const LineFloats * f);
 

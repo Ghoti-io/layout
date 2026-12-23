@@ -2630,18 +2630,24 @@ TEST(TextBoxTrim, TheFirstAndLastLines) {
 TEST(TextBoxTrim, ABreakThatClearsIsMetByTheTrimmedEnd) {
   const struct {
     int floated;
-    double height;
-  } cases[] = {{20, 20}, {18, 18}, {16, 16}, {12, 16}, {30, 30}};
+    double trimmed, whole;
+  } cases[] = {{20, 20, 20}, {18, 18, 20}, {16, 16, 20}, {12, 16, 20}, {30, 30, 30}};
   for (const auto & k : cases) {
-    SCOPED_TRACE(k.floated);
-    Page p("<div id=f></div><div id=a>XX<br id=c></div><div id=b>X</div>",
-        std::string(kBase) + "#f{float:left;width:20px;height:" + std::to_string(k.floated) +
-            "px}#a{line-height:20px;text-box:trim-end text alphabetic}#c{clear:both}");
-    Context cx(p);
-    Laid l;
-    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
-    EXPECT_EQ(l.at(p.el("#a")).h, px(k.height));
-    EXPECT_EQ(l.at(p.el("#b")).y, px(k.height));
+    for (const bool trim : {true, false}) {
+      // The white space around the break, and after it at the text's end, is no line of its own.
+      for (const char * text : {"XX<br id=c>", "\n XX\n <br id=c>\n"}) {
+        SCOPED_TRACE(std::to_string(k.floated) + (trim ? " trimmed " : " ") + text);
+        const double height = trim ? k.trimmed : k.whole;
+        Page p(std::string("<div id=f></div><div id=a>") + text + "</div><div id=b>X</div>",
+            std::string(kBase) + "#f{float:left;width:20px;height:" + std::to_string(k.floated) +
+                "px}#a{line-height:20px" + (trim ? ";text-box:trim-end text alphabetic" : "") + "}#c{clear:both}");
+        Context cx(p);
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        EXPECT_EQ(l.at(p.el("#a")).h, px(height));
+        EXPECT_EQ(l.at(p.el("#b")).y, px(height));
+      }
+    }
   }
 }
 

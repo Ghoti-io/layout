@@ -4932,8 +4932,16 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
     goto done;
   }
-  if (room.floats && (r = glay__inline_floats_trim_end(&lf, trim_end)) != GLAY_OK) {
-    goto done;
+  if (room.floats) {
+    /* White space after a last break is on a line of its own, which is none. */
+    const Para * lp = laid.rest ? laid.rest : laid.first;
+    const size_t lines = lp ? lp->h->layout.line_count : 0;
+    if (lines && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[lines - 1])) {
+      glay__inline_floats_last_phantom(&lf);
+    }
+    if ((r = glay__inline_floats_trim_end(&lf, trim_end)) != GLAY_OK) {
+      goto done;
+    }
   }
   em.top_pre = em.prev_end = em.prev_end_pre = top;
   em.oofs = oofs;
