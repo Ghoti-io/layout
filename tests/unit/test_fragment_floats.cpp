@@ -20,6 +20,10 @@
 
 // Floats broken across fragmentainers (CSS Fragmentation 3, 5.1 and 5.2; design.md section 16).
 
+extern "C" {
+#include "../../src/core/fragment_internal.h"
+}
+
 #include "fragments.h"
 
 using namespace fragments;
@@ -955,6 +959,343 @@ const Probe kFloats[] = {
      R"(<div id=p style="display:flow-root;line-height:20px"><b class=m id=f style="height:90px;float:left;width:30px;)"
          R"(margin-bottom:20px"></b></div><div class=m id=c style="height:10px;"></div>)",
      "p 0:0+110 | f 0:0+90 | c 1:0+10"},
+    // A whole float is as high as its margin box, and one that may be divided as its border box.
+    {"whole, blocks, at 50, 80 high, -50",
+     R"(<div class=m id=z style="height:50px;"></div><div class=m id=f style="float:left;width:30px;height:80px;margin)"
+         R"(-bottom:-50px"></div><div class=m id=c style="height:10px;"></div>)",
+     "z 0:0+50 | f 0:50+80 | c 0:50+10"},
+    {"whole, lines, at 50, 80 high, -50",
+     R"(<div class=m id=z style="height:50px;"></div><div id=p style="line-height:20px"><b class=m id=f style="float:l)"
+         R"(eft;width:30px;height:80px;margin-bottom:-50px"></b>aa</div><div class=m id=c style="height:10px;"></div>)",
+     "z 0:0+50 | p 0:50+20 | f 0:50+80 | c 0:70+10"},
+    {"whole, blocks, at 0, 130 high, -50",
+     R"(<div class=m id=f style="float:left;width:30px;height:130px;margin-bottom:-50px"></div><div class=m id=c style)"
+         R"(="height:10px;"></div><div class=m id=d style="height:10px;clear:left"></div>)",
+     "f 0:0+130 | c 0:0+10 | d 0:80+10"},
+    {"whole, lines, at 0, 130 high, -50",
+     R"(<div id=p style="line-height:20px"><b class=m id=f style="float:left;width:30px;height:130px;margin-bottom:-50)"
+         R"(px"></b>aa</div><div class=m id=c style="height:10px;"></div><div class=m id=d style="height:10px;clear:left">)"
+         R"(</div>)",
+     "p 0:0+20 | f 0:0+130 | c 0:20+10 | d 0:80+10"},
+    {"divided, blocks, at 50, 80 high, -50",
+     R"(<div class=m id=z style="height:50px;"></div><div id=f style="float:left;width:30px;height:80px;margin-bottom:)"
+         R"(-50px"></div><div class=m id=c style="height:10px;"></div>)",
+     "z 0:0+50 | f 0:50+50 1:0+30 | c 0:50+10"},
+    {"divided, lines, at 50, 80 high, -50",
+     R"(<div class=m id=z style="height:50px;"></div><div id=p style="line-height:20px"><b id=f style="float:left;widt)"
+         R"(h:30px;height:80px;margin-bottom:-50px"></b>aa</div><div class=m id=c style="height:10px;"></div>)",
+     "z 0:0+50 | p 0:50+20 1:0+0 | f 0:50+50 1:0+30 | c 0:70+10"},
+    {"divided, blocks, at 0, 130 high, -50",
+     R"(<div id=f style="float:left;width:30px;height:130px;margin-bottom:-50px"></div><div class=m id=c style="height)"
+         R"(:10px;"></div><div class=m id=d style="height:10px;clear:left"></div>)",
+     "f 0:0+100 1:0+30 | c 0:0+10 | d 1:0+10"},
+    {"divided, lines, at 0, 130 high, -50",
+     R"(<div id=p style="line-height:20px"><b id=f style="float:left;width:30px;height:130px;margin-bottom:-50px"></b>)"
+         R"(aa</div><div class=m id=c style="height:10px;"></div><div class=m id=d style="height:10px;clear:left"></div>)",
+     "p 0:0+20 1:0+0 | f 0:0+100 1:0+30 | c 0:20+10 | d 1:0+10"},
+    // What goes on is beside a float that goes on there too, one wider than what holds them as well.
+    {"goes on below a float: 130 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:130px"></div></div></div>)",
+     "a 0:0+100 1:0+60 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+60 | f 0:50,0+10 | p 0:50,20+80 1:50,0+50"},
+    {"goes on below a float: 160 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:160px"></div></div></div>)",
+     "a 0:0+100 1:0+90 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+90 | f 0:50,0+10 | p 0:50,20+80 1:50,0+80"},
+    {"goes on below a float: 165 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:165px"></div></div></div>)",
+     "a 0:0+100 1:0+95 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+95 | f 0:50,0+10 | p 0:50,20+80 1:50,0+85"},
+    {"goes on below a float: 170 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:170px"></div></div></div>)",
+     "a 0:0+100 1:0+100 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+100 | f 0:50,0+10 | p 0:50,20+80 1:50,0+90"},
+    {"goes on below a float: 190 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:190px"></div></div></div>)",
+     "a 0:0+100 1:0+100 2:0+20 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+100 2:0+20 | f 0:50,0+10 | p 0:50,20+80 1:50,0+100 2:30,0+10"},
+    {"goes on below a float: 165 high, margin 0",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 0px;height:165px"></div></div></div>)",
+     "a 0:0+100 1:0+85 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+85 | f 0:50,0+10 | p 0:50,20+80 1:50,0+85"},
+    {"goes on below a float: 165 high, margin -10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 -10px;height:165px"></div></div></div>)",
+     "a 0:0+100 1:0+75 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+75 | f 0:50,0+10 | p 0:50,20+80 1:50,0+85"},
+    {"goes on below a float: 260 high, margin 10",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root"><div class=m id=f style="height:10px;">)"
+         R"(</div><div id=p style="float:right;margin:10px 0 10px;height:260px"></div></div></div>)",
+     "a 0:0+100 1:0+100 2:0+90 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+100 2:0+90 | f 0:50,0+10 | p 0:50,20+80 1:50,0+100 2:30,0+80"},
+    {"the same in text: 130 high",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root;line-height:20px"><b id=p style="float:r)"
+         R"(ight;margin:10px 0;height:130px"></b></div></div>)",
+     "a 0:0+100 1:0+50 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+50 | p 0:50,10+90 1:50,0+40"},
+    {"the same in text: 165 high",
+     R"(<div id=a style="width:30px"><div id=b style="float:left;width:30px;height:90px"></div><div id=c style="float:)"
+         R"(left;width:50px;height:30px"></div><div id=d style="display:flow-root;line-height:20px"><b id=p style="float:r)"
+         R"(ight;margin:10px 0;height:165px"></b></div></div>)",
+     "a 0:0+100 1:0+85 | b 0:0+90 | c 0:90+10 1:0+20 | d 0:50,0+100 1:50,0+85 | p 0:50,10+90 1:50,0+75"},
+    {"the float is narrower: context 40 wide, float 30",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:30px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:30,0+100 1:30,0+50 | e 0:30,0+100 1:30,0+50"},
+    {"the float is narrower: context 60 wide, float 30",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:30px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:60px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:30,0+100 1:30,0+50 | e 0:30,0+100 1:30,0+50"},
+    {"the float is narrower: context 70 wide, float 30",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:30px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:70px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:30,0+100 1:30,0+50 | e 0:30,0+100 1:30,0+50"},
+    {"the float is narrower: context 100 wide, float 30",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:30px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:100px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+80 | e 1:30+70 2:0+80"},
+    {"the float is wider: context 40 wide, float 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:60,0+100 1:60,0+50 | e 0:60,0+100 1:60,0+50"},
+    {"the float is wider: context 60 wide, float 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:60px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+80 | e 1:30+70 2:0+80"},
+    {"the float is wider: context 70 wide, float 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:70px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+80 | e 1:30+70 2:0+80"},
+    {"the float is wider: context 100 wide, float 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:100px"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+80 | e 1:30+70 2:0+80"},
+    {"auto width, float of 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:60,0+100 1:60,0+50 | e 0:60,0+100 1:60,0+50"},
+    {"auto width, lines",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;line-height:20px">XX XX XX XX XX XX XX XX XX XX XX</div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 0:60,0+100 1:60,0+100 2:0+20"},
+    {"clear on it too",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:60px;clear:right"><div id=e style="height:150px"></d)"
+         R"(iv></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+80 | e 1:30+70 2:0+80"},
+    {"what follows it",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div id=g style="float:left;clear:left;width:60px;he)"
+         R"(ight:40px"></div><div id=d style="display:flow-root;width:60px"><div id=e style="height:110px"></div></div><di)"
+         R"(v id=h style="display:flow-root;width:60px"><div class=m id=q style="height:10px;"></div></div>)",
+     "b 0:0+90 | g 0:90+10 1:0+30 | d 1:30+70 2:0+40 | e 1:30+70 2:0+40 | h 2:40+10 | q 2:40+10"},
+    // The first float leaves the line, and the second is where the line without it is: what is known of it is not of there.
+    {"a later one moved by the first: 20 high, margin -15px 0 5px",
+     R"(<div id=p style="line-height:20px;orphans:1;widows:1;"><b id=f style="float:right;margin:10px 0"><div style="h)"
+         R"(eight:90px;width:40px"></div></b>XX XX XX <b id=g style="float:right;width:90px;margin:-15px 0 5px"><div style)"
+         R"(="height:20px"></div></b>XX</div>)",
+     "p 0:0+80 1:0+0 | f 0:60,10+90 | g 0:10,95+5 1:10,0+15"},
+    {"a later one moved by the first: 40 high, margin -15px 0 5px",
+     R"(<div id=p style="line-height:20px;orphans:1;widows:1;"><b id=f style="float:right;margin:10px 0"><div style="h)"
+         R"(eight:90px;width:40px"></div></b>XX XX XX <b id=g style="float:right;width:90px;margin:-15px 0 5px"><div style)"
+         R"(="height:40px"></div></b>XX</div>)",
+     "p 0:0+80 1:0+0 | f 0:60,10+90 | g 0:10,95+5 1:10,0+35"},
+    {"one put off with the first",
+     R"(<div id=p style="line-height:20px;orphans:1;widows:1;">X<br style="clear:left">X<br><b id=f class=m style="flo)"
+         R"(at:left;width:50px;height:90px"></b>X<br style="clear:left"><b id=g style="float:left;width:30px;margin:-15px )"
+         R"(0 5px"><div style="height:50px"></div></b>XX</div>)",
+     "p 0:0+100 1:0+100 2:0+20 | f 1:0+90 | g 2:-15+50"},
+    {"context 40 wide, a pushed float of 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:60px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div><)"
+         R"(/div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:60,0+50 | e 0:30,0+100 1:60,0+50"},
+    {"context auto, a pushed float of 60",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:60px"></div><div id=d style="display:flow-root"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:60,0+50 | e 0:30,0+100 1:60,0+50"},
+    {"context 40 wide, a pushed float of 70",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div><)"
+         R"(/div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+50 | e 0:30,0+100 1:40+50"},
+    {"context auto, a pushed float of 70",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:70,0+50 | e 0:30,0+100 1:70,0+50"},
+    {"context 40 wide, a pushed float of 100",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:100px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div>)"
+         R"(</div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+50 | e 0:30,0+100 1:40+50"},
+    // A width of nothing has room beside any float, at the top as anywhere.
+    {"context auto, a pushed float of 100",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:100px"></div><div id=d style="display:flow-root"><div id=e style="height:150px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:100,0+50 | e 0:30,0+100 1:100,0+50"},
+    {"the pushed one at the right, 70",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:right;cle)"
+         R"(ar:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=e style="height:150px"></div>)"
+         R"(</div>)",
+     "b 0:0+90 | g 1:30,0+40 | d 0:30,0+100 1:40+50 | e 0:30,0+100 1:40+50"},
+    {"lines in it, a pushed float of 70",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;line-height:20px">XX XX XX XX XX XX XX XX XX XX XX)"
+         R"(</div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:70,0+100 2:0+20"},
+    {"a float in it, a pushed float of 70",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><b id=p style="float:left;width:20px;h)"
+         R"(eight:165px;margin-bottom:10px"></b></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+60 2:0+15 | p 0:30,0+100 1:40+60 2:0+5"},
+    // A float that has begun is not put off for want of room for its end margin.
+    {"a float that goes on below another: 150 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;height:150px;margin-bottom:10px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+60 | p 0:30,0+100 1:40+50"},
+    {"a float that goes on below another: 155 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;height:155px;margin-bottom:10px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+65 | p 0:30,0+100 1:40+55"},
+    {"a float that goes on below another: 160 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;height:160px;margin-bottom:10px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+70 | p 0:30,0+100 1:40+60"},
+    {"a float that goes on below another: 165 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;height:165px;margin-bottom:10px"></div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+60 2:0+15 | p 0:30,0+100 1:40+60 2:0+5"},
+    {"the same in text: 155 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px;line-height:20px"><b id=p style="float:)"
+         R"(left;width:20px;height:155px;margin-bottom:10px"></b>X</div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+65 | p 0:30,0+100 1:40+55"},
+    {"the same in text: 165 high, margin 10",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px;line-height:20px"><b id=p style="float:)"
+         R"(left;width:20px;height:165px;margin-bottom:10px"></b>X</div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+60 2:0+15 | p 0:30,0+100 1:40+60 2:0+5"},
+    {"blocks in it",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;margin-bottom:10px"><div class=m id=q style="height:100px"></div><div class=m id=y style="height:55px"></div>)"
+         R"(</div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+65 | p 0:30,0+100 1:40+55 | q 0:30,0+100 | y 1:40+55"},
+    {"blocks in it, 65",
+     R"(<div id=b style="float:left;width:30px;height:90px"></div><div class=m id=g style="height:40px;float:left;clea)"
+         R"(r:left;width:70px"></div><div id=d style="display:flow-root;width:40px"><div id=p style="float:left;width:20px)"
+         R"(;margin-bottom:10px"><div class=m id=q style="height:100px"></div><div class=m id=y style="height:65px"></div>)"
+         R"(</div></div>)",
+     "b 0:0+90 | g 1:0+40 | d 0:30,0+100 1:40+60 2:0+75 | p 0:30,0+100 1:40+60 2:0+65 | q 0:30,0+100 | y 2:0+65"},
+    {"a float at the start of a line that has no room, margin 0",
+     R"(<div class=m id=z style="height:90px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=g sty)"
+         R"(le="float:left;width:30px;margin-top:0px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+90 | p 1:0+20 | g 1:0+50"},
+    {"the same, second line, margin 0",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(g style="float:left;width:30px;margin-top:0px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:0+50"},
+    {"the same after text, margin 0",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br>X<b id)"
+         R"(=g style="float:left;width:30px;margin-top:0px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:0+50"},
+    {"a float at the start of a line that has no room, margin -15",
+     R"(<div class=m id=z style="height:90px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=g sty)"
+         R"(le="float:left;width:30px;margin-top:-15px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+90 | p 1:0+20 | g 1:-15+50"},
+    {"the same, second line, margin -15",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(g style="float:left;width:30px;margin-top:-15px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:-15+50"},
+    {"the same after text, margin -15",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br>X<b id)"
+         R"(=g style="float:left;width:30px;margin-top:-15px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:-15+50"},
+    {"a float at the start of a line that has no room, margin -5",
+     R"(<div class=m id=z style="height:90px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=g sty)"
+         R"(le="float:left;width:30px;margin-top:-5px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+90 | p 1:0+20 | g 1:-5+50"},
+    {"the same, second line, margin -5",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(g style="float:left;width:30px;margin-top:-5px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:-5+50"},
+    {"the same after text, margin -5",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br>X<b id)"
+         R"(=g style="float:left;width:30px;margin-top:-5px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+20 | g 1:-5+50"},
+    {"after a clear in a line, margin 0",
+     R"(<div class=m id=z style="height:60px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=f cla)"
+         R"(ss=m style="float:left;width:50px;height:30px"></b>X<br style="clear:left"><b id=g style="float:left;width:30p)"
+         R"(x;margin-top:0px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+60 | p 0:60+40 1:0+20 | f 0:60+30 | g 1:0+50"},
+    {"after a clear in a line, margin -15",
+     R"(<div class=m id=z style="height:60px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=f cla)"
+         R"(ss=m style="float:left;width:50px;height:30px"></b>X<br style="clear:left"><b id=g style="float:left;width:30p)"
+         R"(x;margin-top:-15px;"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+60 | p 0:60+40 1:0+20 | f 0:60+30 | g 1:-15+50"},
+    {"a cleared line that has room, its float goes on",
+     R"(<div class=m id=z style="height:50px;"></div><div id=p style="line-height:20px;orphans:1;widows:1"><b id=f cla)"
+         R"(ss=m style="float:left;width:50px;height:30px"></b>X<br style="clear:left"><b id=g style="float:left;width:30p)"
+         R"(x;margin-top:0px;"><div style="height:50px"></div></b>XX<br>XX<br>XX</div>)",
+     "z 0:0+50 | p 0:50+50 1:0+40 | f 0:50+30 | g 0:80+20 1:0+30"},
+    {"no clear",
+     R"(<div class=m id=z style="height:50px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(g style="float:left;width:30px;margin-top:0px;"><div style="height:50px"></div></b>XX<br>XX<br>XX</div>)",
+     "z 0:0+50 | p 0:50+50 1:0+40 | g 0:70+30 1:0+20"},
+    // A float on the first line goes where that line does, also when what it clears keeps the line down.
+    {"a float put off, 90 high, and one after a clear of it, margin 0",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:0px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90 | g 2:0+50"},
+    {"a float put off, 90 high, and one after a clear of it, margin -15",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:-15px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90 | g 2:-15+50"},
+    {"a float put off, 85 high, and one after a clear of it, margin 0",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:85px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:0px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+85 | g 2:0+50"},
+    {"a float put off, 85 high, and one after a clear of it, margin -15",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:85px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:-15px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+85 | g 2:-15+50"},
+    {"a float put off, 80 high, and one after a clear of it, margin 0",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:80px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:0px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+0 | f 1:0+80 | g 1:80+20 2:0+30"},
+    {"a float put off, 80 high, and one after a clear of it, margin -15",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:80px"></b>X<br style="clear:left"><b id=g style="float:left;widt)"
+         R"(h:30px;margin-top:-15px"><div style="height:50px"></div></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+0 | f 1:0+80 | g 1:65+35 2:0+15"},
+    {"a whole one after it",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left"><b id=g class=m style="float:l)"
+         R"(eft;width:30px;height:10px"></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90 | g 2:0+10"},
+    {"a whole one after it, on the other side",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left"><b id=g class=m style="float:r)"
+         R"(ight;width:30px;height:10px"></b>XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90 | g 2:70,0+10"},
+    {"nothing after it",
+     R"(<div class=m id=z style="height:70px;"></div><div id=p style="line-height:20px;orphans:1;widows:1">X<br><b id=)"
+         R"(f class=m style="float:left;width:50px;height:90px"></b>X<br style="clear:left">XX</div>)",
+     "z 0:0+70 | p 0:70+30 1:0+100 2:0+20 | f 1:0+90"},
 };
 
 TEST(FragmentFloats, OfBlocksGoOnBesideTheFlow) {
@@ -1082,6 +1423,36 @@ TEST(FragmentFloats, WholeOnesAreSlicedOnPages) {
     ASSERT_EQ(b.result, GLAY_OK) << b.message;
     EXPECT_TRUE(b.refused.empty()) << b.refused[0];
     EXPECT_EQ(places(f, b, row.want), row.want) << row.body << "\n  " << all_of(f, b);
+  }
+}
+
+// Its end margin is in its last fragment alone, whether it is in a block or in text.
+TEST(FragmentFloats, ASlicedOneHasItsEndMarginOnItsLastPage) {
+  for (const char * body : {R"(<div id=f class=m style="float:left;width:50px;height:130px;margin-bottom:20px"></div>)",
+           R"(<div id=p style="line-height:20px">XX<b id=f class=m style="float:left;width:50px;height:130px;margin-bottom:20px"></b></div>)"}) {
+    Flow f(body);
+    Rooms in;
+    in.kind = GLAY_FRAGMENTATION_PAGE;
+    const Broken b = lay(f, in);
+    ASSERT_EQ(b.result, GLAY_OK) << b.message;
+    std::string got;
+    for (const GLAY_LayoutResult * r : b.pieces) {
+      std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(r)};
+      while (!todo.empty()) {
+        const GLAY_Fragment * at = todo.back();
+        todo.pop_back();
+        for (size_t i = 0; i < glay_fragment_child_count(at); i++) {
+          const GLAY_Fragment * c = glay_fragment_child(at, i);
+          if (glay_fragment_box(c) && glay_box_node(glay_fragment_box(c)) == f.p.el("#f")) {
+            got += std::to_string(glay_unit_to_raw(glay__fragment_child_used(at, i)->margin[2]) / 64) + " ";
+          }
+          else {
+            todo.push_back(c);
+          }
+        }
+      }
+    }
+    EXPECT_EQ(got, "0 20 ") << body;
   }
 }
 

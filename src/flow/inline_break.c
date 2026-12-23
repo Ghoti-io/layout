@@ -200,6 +200,7 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
         return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
       }
       if (!n) {
+        k->first = glay_unit_add(top, gap, clamped);
         k->gap = room->floats && !room->letter && glay_unit_cmp(gap, glay_unit_zero()) > 0;
       }
       top = glay_unit_add(glay_unit_add(top, gap, clamped), high, clamped);
@@ -277,7 +278,7 @@ static void none(LineBreaking * k, Room * room, bool floats, GLAY_BreakAppeal ap
     io->to.set_size = -1;
   }
   if (room->floats) {
-    glay__inline_floats_alone(room->floats, floats);
+    glay__inline_floats_alone(room->floats, floats, glay_unit_to_px(k->first));
     io->to.floats = (uint32_t)room->floats->placed;
     io->to.met = (uint32_t)room->floats->met;
   }

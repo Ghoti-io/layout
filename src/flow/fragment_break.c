@@ -1119,7 +1119,7 @@ typedef struct FloatThere {
   const GLAY_BreakToken * token;
   GLAY_BreakPoint * better; /* a better break than the one it took */
   GLAY_Unit top, high, end, reach;
-  bool at_start, fits, roomy; /* `roomy`: and its end margin has room too */
+  bool from, at_start, fits, roomy; /* `from`: it has begun; `roomy`: and its end margin has room too */
 } FloatThere;
 
 static FloatThere float_there(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, const GLAY_Edges * margins) {
@@ -1133,16 +1133,19 @@ static FloatThere float_there(BlockLocal * l, const GLAY_LayoutResult * res, GLA
   t.token = glay_fragment_break_token(f);
   t.better = t.kind == BREAKS && t.token ? o->best_break : NULL;
   t.top = glay_unit_add(edge, margins->block_start, &l->clamped);
+  t.from = from != NULL;
   if (from && t.kind != BREAKS) {
     t.top = glay_unit_sub(t.top, glay_break_token_consumed_block_size(from), &l->clamped);
   }
   t.high = glay_fragment_size_in(f, &l->flow).block_size;
   t.end = glay_unit_add(t.top, t.high, &l->clamped);
   t.at_start = glay_unit_cmp(glay_unit_add(edge, l->brk.origin, &l->clamped), glay_unit_zero()) <= 0;
-  t.fits = t.kind != BREAKS ? glay_unit_cmp(glay_unit_max_of(t.top, t.end), l->brk.end) <= 0
+  /* A whole one is as high as its margin box, which a negative margin makes less than what is seen of it (both browsers). */
+  const GLAY_Unit margins_end = glay_unit_add(t.end, margins->block_end, &l->clamped);
+  t.fits = t.kind != BREAKS ? glay_unit_cmp(glay_unit_max_of(t.top, glay_unit_min_of(t.end, margins_end)), l->brk.end) <= 0
       : !t.token || (!glay_break_token_before(t.token) &&
                         (t.better ? glay_break_point_appeal(t.better) : o->break_appeal) == GLAY_BREAK_APPEAL_PERFECT);
-  t.reach = glay_unit_max_of(glay_unit_max_of(t.top, t.end), glay_unit_add(t.end, margins->block_end, &l->clamped));
+  t.reach = glay_unit_max_of(t.top, t.kind == BREAKS ? glay_unit_max_of(t.end, margins_end) : margins_end);
   t.roomy = t.fits && (t.token || glay_unit_cmp(t.reach, l->brk.end) <= 0);
   return t;
 }
@@ -1163,8 +1166,8 @@ BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutRe
   if (!t.at_start && glay_unit_cmp(edge, b->end) >= 0 && glay__exclusions_go_on(l->floats.space)) {
     return BLOCK_FLOAT_LATER; /* below one that goes on is not here, whatever a negative margin would pull up */
   }
-  if (!t.roomy && !t.at_start) {
-    /* A break before it is better than any in it that is not perfect. */
+  if (!t.roomy && !t.at_start && !(t.from && glay_unit_cmp(edge, b->end) < 0)) {
+    /* A break before it is better than any in it that is not perfect; one that has begun has none before it. */
     *lacks = t.kind != BREAKS || !t.token ? glay_unit_sub(t.reach, b->end, &l->clamped) : o->has_shortage ? o->shortage : zero;
     return BLOCK_FLOAT_LATER;
   }

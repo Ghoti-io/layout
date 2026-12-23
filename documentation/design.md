@@ -7235,16 +7235,21 @@ as if nothing broke it first. If it has no room where the lines put it, or a for
 it, it is asked again in the fragmentainer from there, and the lines are laid again round the
 answer; a float is asked again only where its place has changed, and at most `max_restarts` times.
 A float left over when the lines have ended goes on beside what follows the paragraph.
+Where no line has room, the floats above the first line stay, and one that is on that line goes with it.
 
 *Margins and shapes.* A float's end margin needs room as the float does, as Chromium has it: 5.2
 truncates the margins of blocks at a break and does not say whether floats are meant
 (csswg-drafts 9191). Where it has none even at the start of a fragmentainer it stays all the same, and a flow root that
-holds the float reaches over the end with it (both browsers). A start margin that takes a whole fragmentainer leaves a fragment of no
+holds the float reaches over the end with it (both browsers). A negative one makes a float that no break divides less high,
+so that it stays with what is under its margin box's end hanging over, and leaves one that may be divided as high as its
+border box (both browsers). A float that has begun is not put off for its end margin. A start margin that takes a whole fragmentainer leaves a fragment of no
 height there and is not repeated. `shape-outside` is of each fragment's own box, its margins cut
 at the break.
 
 *Beside floats.* A box that is placed beside floats and breaks reaches the end of the
 fragmentainer wherever it starts, so the next start to try is where the room at its top changes.
+A float wider than what holds it leaves a formatting context root no room at the root's own top. One that goes on
+has that behind it, and goes on beside such a float (both browsers).
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the

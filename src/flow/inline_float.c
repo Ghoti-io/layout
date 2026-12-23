@@ -597,7 +597,8 @@ static unsigned going_on(const LineFloats * f) {
 static bool bounds(const LineFloats * f, GLAY_InlineFloat * fl, GLAY_LogicalRect * box) {
   const GLAY_Unit edge = box->offset.block_offset, bottom = f->io->end, zero = glay_unit_zero();
   const GLAY_Unit margins = glay_unit_add(edge, box->size.block_size, f->clamped);
-  const GLAY_Unit end = glay_unit_sub(margins, glay_unit_max_of(fl->margins.block_end, zero), f->clamped);
+  /* One that may be divided is as high as its border box, a whole one as its margin box where that is less (both browsers). */
+  const GLAY_Unit end = glay_unit_sub(margins, fl->breaks ? fl->margins.block_end : glay_unit_max_of(fl->margins.block_end, zero), f->clamped);
   const GLAY_Unit reach = glay_unit_max_of(edge, glay_unit_max_of(end, margins));
   const bool over = glay_unit_cmp(reach, bottom) > 0; /* (its end margin needs room too) */
   fl->edge = edge;
@@ -918,7 +919,11 @@ double glay__inline_floats_first(LineFloats * f, double top) {
   return glay_unit_cmp(to, in_context(f, top)) > 0 ? in_flow(f, to) : top;
 }
 
-void glay__inline_floats_alone(LineFloats * f, bool kept) {
+void glay__inline_floats_alone(LineFloats * f, bool kept, double first) {
+  const GLAY_Unit line = in_context(f, first);
+  while (kept && f->lead > f->above && glay_unit_cmp(f->places[f->lead - 1].box.offset.block_offset, line) >= 0) {
+    f->lead--; /* (it is on that line, which something else keeps down: what a break clears) */
+  }
   take_back(f, kept ? f->lead : f->first);
   f->met = f->above > f->placed ? f->above : f->placed;
   f->put_off = f->put_off || (kept && f->placed < f->above);

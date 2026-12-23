@@ -1141,8 +1141,8 @@ void glay__inline_floats_resume(LineFloats * f, size_t met, unsigned clear);
 /** Where the first line starts, at `top` but for what it clears, once those above it have a place. */
 double glay__inline_floats_first(LineFloats * f, double top);
 
-/** No line is in this fragment. The floats stay that a gap parts the first line from (`kept`), or none. */
-void glay__inline_floats_alone(LineFloats * f, bool kept);
+/** No line is in this fragment. The floats stay that are above the first line, which would be at `first` (`kept`), or none. */
+void glay__inline_floats_alone(LineFloats * f, bool kept, double first);
 /** Place the floats before the character at byte `from`, where a multi-line initial letter's lines `height` high begin: `*down` is how far
     below the first line's place those lines go to be clear of every float. */
 GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error);
@@ -1207,6 +1207,7 @@ typedef struct LineBreaking {
   size_t set_count, set_byte;
   bool settled;          /* where they end is known */
   bool gap;              /* floats keep the first line off the start of its box */
+  GLAY_Unit first;       /* where it is */
   bool none;             /* no line stays, but the box does: with the floats before the first line where there is a gap */
   size_t count;          /* of the lines laid: where each ends, in the text and in the content box */
   size_t * ends;

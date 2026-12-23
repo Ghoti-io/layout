@@ -520,8 +520,8 @@ static void beside_room(BlockLocal * l) {
   }
   b->narrow = glay_unit_cmp(room.start, start) > 0 || glay_unit_cmp(room.end, end) < 0;
   /* Floats of the two sides that pass one another leave nothing, and one that is wider than the content box leaves nothing at
-     its own top. */
-  b->closed = glay_unit_cmp(glay_unit_min_of(at.end, end), glay_unit_max_of(at.start, start)) < 0 ||
+     the root's own top, which one that goes on has behind it (both browsers). */
+  b->closed = (!glay__block_break_resumes(l) && glay_unit_cmp(glay_unit_min_of(at.end, end), glay_unit_max_of(at.start, start)) < 0) ||
       (glay_unit_cmp(room.start, glay_unit_min()) != 0 && glay_unit_cmp(room.end, glay_unit_max()) != 0 &&
           glay_unit_cmp(room.end, room.start) < 0);
   b->lo = glay_unit_cmp(room.start, glay_unit_min()) == 0 ? room.start : glay_unit_sub(room.start, start, &l->clamped);
