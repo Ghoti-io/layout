@@ -350,6 +350,25 @@ GLAY_WrapContext * glay__block_wrap_at(BlockLocal * l, const GLAY_LogicalRect * 
   return made;
 }
 
+GLAY_WrapContext * glay__block_wrap_moved(BlockLocal * l, GLAY_WrapContext * wrap) {
+  BlockWrap * w = &l->wrap;
+  const GLAY_LogicalOffset at = {glay_unit_zero(), l->lines.shifted};
+  GLAY_Result r;
+  if (!wrap || w->shape || glay_unit_cmp(at.block_offset, glay_unit_zero()) == 0) {
+    return wrap;
+  }
+  if (w->view_of != wrap) {
+    glay__wrap_unref(w->view);
+    w->view = w->view_of = NULL;
+    if ((r = glay__wrap_from(l->allocator, wrap, at, &w->view, NULL)) != GLAY_OK) {
+      w->lost = r;
+      return wrap;
+    }
+    w->view_of = wrap;
+  }
+  return w->view;
+}
+
 GLAY_Result glay__block_wrap_end(BlockLocal * l, GLAY_Error * error) {
   return l->wrap.lost == GLAY_OK ? GLAY_OK : glay__block_fail(error, l->wrap.lost, "Out of memory building what text wraps around", "wrap-flow");
 }
@@ -374,6 +393,7 @@ bool glay__block_wrap_holds(BlockLocal * l, GLAY_Unit block_size) {
 void glay__block_wrap_free(BlockLocal * l) {
   BlockWrap * w = &l->wrap;
   glay__wrap_unref(w->now);
+  glay__wrap_unref(w->view);
   glay__wrap_unref(w->own);
   glay__wrap_unref(w->child);
   glay__wrap_shape_unref(w->shape);

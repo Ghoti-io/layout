@@ -13,22 +13,16 @@ a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box of the initial containing block in pages	7.P8
 a positioned box out of columns in columns, contained by an inline box	7.M3
-a positioned box out of the containing block of an exclusion	7.Z9
 a positioned box that begins on an earlier page	7.P8
 a positioned box that is aligned in a flex or grid container that breaks	7.B4i
 a positioned box that starts in a fragmentainer before its containing block	7.B4i
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
-a rendered legend in a wrapping context	7.Z9
-a table, a formula or another writing mode in a wrapping context	7.Z9
 align-content of a multi-column container	7.M4
 an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
-an exclusion that is a rendered legend or on a path	7.Z9
-an exclusion that is the root element	7.Z9
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9
-an exclusion whose containing block is a part of a table	7.Z9
 an exclusion whose containing block is an inline box	7.Z9
 block-step-insert in a table or a formula	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9

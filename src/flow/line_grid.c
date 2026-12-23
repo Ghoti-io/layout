@@ -37,6 +37,7 @@
 #include "flow_internal.h"
 #include "paragraph_internal.h"
 #include "text_internal.h"
+#include "wrap.h"
 
 #include <string.h>
 
@@ -44,7 +45,6 @@
    the first of a box that is told of the grid only then, as many boxes may need one. */
 #define AGAIN_STEPS 4096
 #define ONCE_STEPS 64
-#define UNSETTLED "box-snap: a box that no place in the grid settles", "7.Z9"
 
 /* layout-inline's kinds in ::GLAY_GridBaseline's order. */
 static const GLAYINLINE_DominantBaseline kinds[GLAY_GRID_BASELINES] = {
@@ -199,13 +199,13 @@ GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   BlockLineGrid * g = &l->lines;
-  if (!l->data->props->line_grids) {
-    return GLAY_OK;
-  }
   const struct GLAY_WrapToldBox * told = glay__wrap_told_box(&l->excl.told, l->box);
   if (told) {
     g->content = told->line;
     g->shifted = g->content.next;
+  }
+  if (!l->data->props->line_grids) {
+    return GLAY_OK;
   }
   g->now = space->line_grid;
   g->end = g->now.end;
@@ -314,18 +314,37 @@ GLAY_Result glay__line_grid_shifted(GLAY_ModeStep * step, BlockLocal * l, GLAY_U
   GLAY_LineTold told = g->content;
   GLAY_LineGrid grid;
   GLAY_Result r;
+  const bool wraps = glay__block_wraps(l) && !l->wrap.shape;
+  bool reads;
   g->shifted = glay_unit_zero();
-  if (!g->meets || (!told.placed && glay_unit_cmp(shift, glay_unit_zero()) == 0)) {
+  if ((!g->meets && !wraps) || (!told.placed && glay_unit_cmp(shift, glay_unit_zero()) == 0)) {
     return GLAY_OK;
   }
   grid = glay__line_grid_in(l, glay_unit_zero());
-  if (!grid.active) {
-    return GLAY_OK; /* (what met it is refused) */
+  reads = g->meets && grid.active; /* (what met one that is not is refused) */
+  if (!reads && !wraps) {
+    return GLAY_OK;
   }
-  told.placed = false; /* (how it goes up is known) */
-  told.up = up;
-  if (glay__line_grid_next(&told, &grid, glay__line_grid_at(&grid, was).offset, g->content.end, &g->plain, shift, subject, &l->clamped)) {
-    l->excl.items_again = l->excl.lines_again = true;
+  if (reads) {
+    told.placed = false; /* (how it goes up is known) */
+    told.up = up;
+    if (glay__line_grid_next(&told, &grid, glay__line_grid_at(&grid, was).offset, g->content.end, &g->plain, shift, subject, &l->clamped)) {
+      l->excl.items_again = l->excl.lines_again = true;
+    }
+  }
+  else {
+    told.placed = true;
+    told.top = told.next = shift;
+    told.high = subject;
+  }
+  if (wraps && glay_unit_cmp(shift, was) != 0) {
+    /* Unless all of it is above the content, in the one place and the other. */
+    const GLAY_LogicalRect content = {{glay_unit_zero(), glay_unit_add(glay__block_content_block_start(l), glay_unit_min_of(shift, was), &l->clamped)},
+        {l->content_inline, glay_unit_zero()}};
+    const GLAY_LogicalRect at = glay__context_from_box(&l->floats.frame, content, &l->clamped);
+    if (glay_unit_cmp(glay__wrap_end(glay__block_wrap_context(l)), at.offset.block_offset) > 0) {
+      l->excl.items_again = true;
+    }
   }
   if ((r = glay__wrap_told_add(l->allocator, &l->excl.telling, l->box, NULL, &told, error)) != GLAY_OK) {
     return r;
@@ -336,11 +355,12 @@ GLAY_Result glay__line_grid_shifted(GLAY_ModeStep * step, BlockLocal * l, GLAY_U
 /* What was moved to the grid in the box, `r`, after what was before. */
 static void found(BlockLocal * l, const GLAY_SnapReport * r) {
   GLAY_SnapReport * f = &l->lines.found;
-  const bool whole = f->whole || r->whole;
+  const bool whole = f->whole || r->whole, loose = f->loose || r->loose;
   if (!f->has) {
     *f = *r;
   }
   f->whole = whole;
+  f->loose = loose;
   f->has = true;
 }
 
@@ -658,6 +678,7 @@ void glay__line_grid_placed(BlockLocal * l, const GLAY_LayoutResult * res) {
       r.shift = by;
     }
     r.whole = in->whole || snap != BOX_SNAP_CENTER;
+    r.loose = in->loose || g->once == l->child;
     r.gap = glay_unit_zero();
     r.room = glay_unit_from_raw(GLAY_UNIT_MAX_RAW, NULL);
     r.has = true;
@@ -686,6 +707,17 @@ bool glay__line_grid_keep(BlockLocal * l) {
   g->child_end = glay_unit_zero();
   glay__block_ask_lower(l, g->child_from);
   return true;
+}
+
+/* The current child is where it is to be, `r` as it is: if that was found without the fragmentainer, it is laid out there in it. */
+static GLAY_Result placed_there(BlockLocal * l, bool * place, GLAY_Result r) {
+  if (r == GLAY_OK && l->lines.trial == l->child) {
+    l->lines.trial = NULL;
+    l->lines.tried = l->child;
+    glay__block_ask_lower(l, l->floats.ask.top);
+    *place = false;
+  }
+  return r;
 }
 
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
@@ -720,18 +752,44 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
     g->moves = 0;
     g->child_from = ask->top;
     g->child_end = glay_unit_zero();
+    g->trial = g->tried = NULL;
   }
   to = ask->top;
   end = g->child_end;
   if ((r = glay__line_grid_move(l->data->props, l->data->inl, l->child, res, &l->flow, &grid, &to, &end, &settled, &l->clamped, error)) !=
           GLAY_OK ||
       settled || o->refusal_count) {
-    return r; /* (what is refused in it has no size to go by, and one box that does not settle is moved no more often for those round it) */
+    return placed_there(l, place, r); /* (what is refused in it has no size to go by) */
   }
-  if (++g->moves > GLAY_LINE_GRID_MOVES) {
-    return glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
+  if (g->moves && (o->snap.loose || g->once == l->child)) {
+    g->once = l->child;
+    return placed_there(l, place, GLAY_OK); /* (one that does not settle is moved no more often for those round it) */
+  }
+  /* Where a box goes from a place, and what it takes there, follows from where the grid is from it, and is the same whole lines lower: unless
+     what is in it goes round something. */
+  const bool round = glay_exclusions_count(l->floats.space) || glay_layout_result_key(res)->wrap;
+  const GLAY_Unit in_line = round ? to : glay__line_grid_at(&grid, to).offset;
+  if (g->moves && glay_unit_cmp(in_line, g->kept_to) == 0 && glay_unit_cmp(end, g->kept_end) == 0) {
+    /* "take the unsnapped result of layout ... then shift the block downward": from where it was, and by what it takes there. */
+    g->once = l->child;
+    g->moves = 0;
+    end = glay_unit_zero();
+    to = g->child_from;
+    g->trial = NULL;
+    g->tried = l->child;
+  }
+  else if (++g->moves > GLAY_LINE_GRID_MOVES) {
+    g->trial = NULL;
+    return glay__block_refusal_add(l->allocator, l, l->child, "box-snap: a box that no place in the grid settles", "7.Z9", error);
+  }
+  else if (glay__round_kept(g->moves)) {
+    g->kept_to = in_line;
+    g->kept_end = end;
   }
   if (g->moves > 1) {
+    if (l->brk.on && g->tried != l->child) {
+      g->trial = l->child;
+    }
     /* What is in it is of another size where it was put. Boxes that do so in one another multiply what each of them takes, which is
        held to a budget: that of the boxes that look for a place beside floats. */
     l->floats.steps += AGAIN_STEPS;

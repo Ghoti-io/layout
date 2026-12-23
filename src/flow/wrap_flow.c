@@ -44,9 +44,9 @@ typedef struct GLAY_WrapLevel {
   uint8_t layer;
 } Level;
 
-/* Below the text of the containing block; with it; over it as positioned boxes of `z-index` 0 or auto are; over
+/* The root element, which all others are in; below the text of the containing block; with it; over it as positioned boxes of `z-index` 0 or auto are; over
    those; in the top layer. */
-enum { LAYER_NEGATIVE, LAYER_FLOW, LAYER_ZERO, LAYER_POSITIVE, LAYER_TOP };
+enum { LAYER_ROOT, LAYER_NEGATIVE, LAYER_FLOW, LAYER_ZERO, LAYER_POSITIVE, LAYER_TOP };
 
 static GLAY_Result oom(GLAY_Error * error) {
   glay__error_set(error, GLAY_ERR_OOM, "Out of memory keeping what text wraps around", "wrap-flow");
@@ -85,30 +85,66 @@ bool glay__wrap_flow_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
 }
 
 bool glay__wrap_through(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_TableBoxPart part = glay__box_table(box)->part;
   if (glay__box_replaced(box) || !glay_box_first_child(box)) {
     return false;
   }
-  return (glay_box_anonymous(box) && !glay__table_wrapper(box)) || !style_of(box) ||
+  /* "Applies to: block-level elements": a table's wrapper has it from the table, and no part of one has it. */
+  return (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (glay_box_anonymous(box) && !glay__table_wrapper(box)) || !style_of(box) ||
       !glay__is_keyword(gmark_css_computed_root(style_of(box), props->wrap_through), "none");
 }
 
+/* Where the axes of a flow are: along its lines, from line-left, and down its blocks, each to the right and down the page. */
+static void axes(GMARK_CSS_Writing_Mode mode, int along[2], int down[2]) {
+  const bool vertical = mode != GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
+  along[0] = !vertical;
+  along[1] = !vertical ? 0 : mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR ? -1 : 1;
+  down[0] = !vertical ? 0 : mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL ? -1 : 1;
+  down[1] = !vertical;
+}
+
+/* From the axes of `flow` to those of `box`. */
+static GLAY_WrapTurn turn_of(const GMARK_CSS_Flow * flow, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) && !glay__table_wrapper(box) ? NULL : style_of(box);
+  int x0[2], y0[2], x1[2], y1[2];
+  axes(flow->writing_mode, x0, y0);
+  axes(style ? gmark_css_computed_flow(style).writing_mode : flow->writing_mode, x1, y1);
+  const GLAY_WrapTurn t = {x0[0] * x1[0] + x0[1] * x1[1], y0[0] * x1[0] + y0[1] * x1[1], x0[0] * y1[0] + x0[1] * y1[1], y0[0] * y1[0] + y0[1] * y1[1]};
+  return t;
+}
+
 GLAY_Result glay__wrap_into(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_ContextFrame * frame, const GMARK_CSS_Flow * flow,
-    const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, bool * reached, bool * clamped,
-    GLAY_Error * error) {
-  const GLAY_Mode * m = glay_box_mode(box);
+    const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, bool * clamped, GLAY_Error * error) {
   GLAY_LogicalRect at;
+  GLAY_WrapTurn turn;
+  GLAY_Result r;
   *out = NULL;
-  *reached = false;
-  if (!wrap || !glay__wrap_through(props, box)) {
-    return GLAY_OK;
+  if (!wrap || !glay__wrap_through(props, box) || glay__box_math(box)) {
+    return GLAY_OK; /* a formula is drawn as one: it has no lines that could go round anything */
   }
   at = glay__context_from_box(frame, *rect, clamped);
-  if (!m || m->step != glay__block_step || glay__table_wrapper(box) || glay__box_math(box) ||
-      (!glay_box_anonymous(box) && style_of(box) && gmark_css_computed_flow(style_of(box)).writing_mode != flow->writing_mode)) {
-    *reached = glay__wrap_reaches(wrap, &at);
-    return GLAY_OK;
+  turn = turn_of(flow, box);
+  if (turn.xx == 1 && turn.yy == 1) {
+    r = glay__wrap_from(a, wrap, at.offset, out, error);
   }
-  return glay__wrap_from(a, wrap, at.offset, out, error);
+  else {
+    if (turn.xx + turn.yx < 0) {
+      at.offset.inline_offset = glay_unit_add(at.offset.inline_offset, at.size.inline_size, clamped);
+    }
+    if (turn.xy + turn.yy < 0) {
+      at.offset.block_offset = glay_unit_add(at.offset.block_offset, at.size.block_size, clamped);
+    }
+    r = glay__wrap_turn(a, wrap, &turn, at.offset, out, error);
+  }
+  if (r == GLAY_OK && glay_unit_cmp(glay__wrap_end(*out), glay_unit_zero()) <= 0) {
+    glay__wrap_unref(*out); /* all of it is before the box, wherever that is */
+    *out = NULL;
+  }
+  return r;
+}
+
+GLAY_Unit glay__wrap_block_size(const GMARK_CSS_Flow * flow, const GLAY_Box * box, GLAY_LogicalSize size) {
+  return turn_of(flow, box).xy ? size.inline_size : size.block_size;
 }
 
 /* ---- the set ---- */
@@ -190,6 +226,9 @@ static Level level_of(const GLAY_FlowProps * props, const GLAY_Box * box, bool *
     l.layer = LAYER_TOP; /* (beside the root element's box) */
     l.z = 0;
     *context = true;
+  }
+  else if (glay_box_parent(box) && !glay_box_parent(glay_box_parent(box))) {
+    l.layer = LAYER_ROOT;
   }
   return l;
 }
@@ -442,6 +481,12 @@ GLAY_WrapItem * glay__wrap_set_find(const GLAY_WrapSet * set, const GLAY_Box * b
   return i == SIZE_MAX ? NULL : &set->item[i];
 }
 
+void glay__wrap_set_have(const GLAY_WrapSet * set, GLAY_OofList * list, size_t from) {
+  for (size_t i = from; i < list->count; i++) {
+    list->items[i].done = list->items[i].done || glay__wrap_set_find(set, list->items[i].box);
+  }
+}
+
 GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer, GLAY_WrapContext ** out,
     GLAY_Error * error) {
   GLAY_WrapContext * made = glay__wrap_ref(outer);
@@ -532,6 +577,18 @@ void glay__wrap_told_sort(GLAY_WrapTold * told) {
   if (told->count) {
     qsort(told->at, told->count, sizeof *told->at, by_told);
   }
+}
+
+bool glay__wrap_told_equal(const GLAY_WrapTold * a, const GLAY_WrapTold * b) {
+  for (size_t i = 0; a->count == b->count && i < a->count; i++) {
+    const struct GLAY_WrapToldBox * x = &a->at[i];
+    const struct GLAY_WrapToldBox * y = &b->at[i];
+    if (x->box != y->box || !glay__wrap_equal(x->wrap, y->wrap) || glay_unit_cmp(x->line.line, y->line.line) != 0 || glay_unit_cmp(x->line.end, y->line.end) != 0 ||
+        glay_unit_cmp(x->line.next, y->line.next) != 0) {
+      return false;
+    }
+  }
+  return a->count == b->count;
 }
 
 void glay__wrap_told_free(const GLAY_Allocator * a, GLAY_WrapTold * told) {

@@ -97,6 +97,9 @@ GLAY_Result glay__wrap_set_ready(GLAY_WrapSet * set, const GLAY_WrapHolder * hol
 /** The item that is `box`; NULL where none is, or for a NULL set. */
 GLAY_WrapItem * glay__wrap_set_find(const GLAY_WrapSet * set, const GLAY_Box * box);
 
+/** The boxes of `list` from `from` on that are items: laid out, not to be again. */
+void glay__wrap_set_have(const GLAY_WrapSet * set, GLAY_OofList * list, size_t from);
+
 /** `outer` (NULL: nothing) and besides the exclusions, for a containing block whose place in the context `frame` says. The content of
     item `i` wraps around glay__wrap_outer(`*out`, i + 1): the exclusions painted over it. */
 GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer, GLAY_WrapContext ** out,
@@ -109,12 +112,13 @@ void glay__wrap_set_free(GLAY_WrapSet * set);
 
 /**
  * What the content of `box`, which has a formatting context of its own and its border box at `rect` in a box of `flow` that `frame` places,
- * wraps around of `wrap`: `*out` is a reference, NULL for nothing. `*reached` is set where there is something in it that such a box is not
- * laid out around: a table, a formula, another writing mode.
+ * wraps around of `wrap`: `*out` is a reference, NULL for nothing. The size of `rect` is read where the box is of another writing mode.
  */
 GLAY_Result glay__wrap_into(const GLAY_Allocator * a, const GLAY_FlowProps * props, const GLAY_ContextFrame * frame, const GMARK_CSS_Flow * flow,
-    const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, bool * reached, bool * clamped,
-    GLAY_Error * error);
+    const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, bool * clamped, GLAY_Error * error);
+
+/** The block size of `box`, in its own writing mode, of its `size` in a box of `flow`. */
+GLAY_Unit glay__wrap_block_size(const GMARK_CSS_Flow * flow, const GLAY_Box * box, GLAY_LogicalSize size);
 
 /** What boxes whose places follow from their sizes were last told they are to wrap around: zeroed for nothing. */
 typedef struct GLAY_WrapTold {
@@ -128,6 +132,8 @@ typedef struct GLAY_WrapTold {
 
 /** What `box` was told; NULL for nothing. */
 const struct GLAY_WrapToldBox * glay__wrap_told_box(const GLAY_WrapTold * told, const GLAY_Box * box);
+/** Whether two, sorted, tell the same boxes the same. */
+bool glay__wrap_told_equal(const GLAY_WrapTold * a, const GLAY_WrapTold * b);
 GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * box);
 /** Add a box; glay__wrap_told_sort() after the last. */
 GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LineTold * line,

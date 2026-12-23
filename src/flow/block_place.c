@@ -2215,7 +2215,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   }
   {
     const GLAY_LogicalOffset there = {l->child_inline_offset, l->floats.ask.at};
-    if ((r = glay__block_wrap_child_there(l, f, there, error)) != GLAY_OK) {
+    if ((r = glay__block_wrap_child_there(l, res, there, &place, error)) != GLAY_OK || !place) {
       return r;
     }
   }

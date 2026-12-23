@@ -43,9 +43,6 @@
 
 /* ---- the initial containing block ---- */
 
-/* What glay__wrap_into() does not lay out is refused as, and its owner. */
-#define UNTOLD "a table, a formula or another writing mode in a wrapping context", "7.Z9"
-
 typedef struct ViewportLocal {
   const GLAY_Allocator * allocator;
   GLAY_FragmentBuilder * builder;
@@ -94,6 +91,13 @@ typedef struct ViewportLocal {
   GLAY_LineGrid grid;
   GLAY_Unit root_end; /* the space `box-snap` puts at the root's end */
   GLAY_Unit lowered;
+  GLAY_Unit kept, kept_end; /* one of the places it was moved to, glay__round_kept(), */
+  bool once;          /* and it was again, so that none settles: it is moved once more from where it was */
+  /* Where it was, of what size, when it was told what it wraps around, so many times; and whether that did not settle. */
+  GLAY_LogicalRect there;
+  GLAY_LogicalRect there_kept;
+  uint32_t tellings;
+  bool told_once;
   bool stepped;       /* and before that by what `block-step-size` puts in its block-start margin, which is found */
   GLAY_Unit step;
   uint32_t moves;
@@ -145,8 +149,8 @@ static GLAY_Result viewport_took(void * user, const GLAY_Oof * e, const GLAY_Lay
   if (r != GLAY_OK || l->set.count || !glay__wrap_flow(l->props, e->box, &side)) {
     return r;
   }
-  if (e->inline_cb || glay__motion_any(l->props, glay__block_style_of(e->box))) {
-    return viewport_refuse(l, e->box, "an exclusion that is a rendered legend or on a path", "7.Z9", error);
+  if (e->inline_cb) {
+    return viewport_refuse(l, e->box, "an exclusion whose containing block is an inline box", "7.Z9", error);
   }
   if (l->paged) {
     return viewport_refuse(l, e->box, "an exclusion in a fragmentainer", "7.B4", error);
@@ -157,13 +161,26 @@ static GLAY_Result viewport_took(void * user, const GLAY_Oof * e, const GLAY_Lay
 /* What `box`, with its border box at `rect`, wraps around of `wrap`. */
 static GLAY_Result viewport_into(ViewportLocal * l, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect,
     GLAY_WrapContext ** out, GLAY_Error * error) {
-  bool reached;
-  GLAY_Result r = glay__wrap_into(l->allocator, l->props, &l->frame, &l->flow, box, wrap, rect, out, &reached, &l->clamped, error);
-  return r != GLAY_OK || !reached ? r : viewport_refuse(l, box, UNTOLD, error);
+  return glay__wrap_into(l->allocator, l->props, &l->frame, &l->flow, box, wrap, rect, out, &l->clamped, error);
 }
 
 static GLAY_Result viewport_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
   return viewport_into((ViewportLocal *)user, box, ((ViewportLocal *)user)->wrap, rect, out, error);
+}
+
+/* A box the initial containing block has at `offset` on its offset path, if it has one (Motion Path 1), whose containing block it is:
+   viewport_frame(). `*out` is a new reference, to the placed copy or to `f`. */
+static GLAY_Result viewport_moved(ViewportLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset offset, GLAY_Fragment ** out,
+    GLAY_Error * error) {
+  const bool horizontal = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  const GLAY_LogicalRect own = {offset, glay_fragment_size_in(f, &l->flow)};
+  GLAY_PhysicalRect at;
+  memset(&at, 0, sizeof at);
+  if (glay_logical_to_physical(&l->flow, horizontal ? l->icb.inline_size : l->icb.block_size, horizontal ? l->icb.block_size : l->icb.inline_size,
+          &own, &at, &l->clamped) != GLAY_OK) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "The viewport's flow is outside markup's enumerations", NULL);
+  }
+  return glay__fragment_place(f, glay_unit_to_px(at.x), glay_unit_to_px(at.y), glay__motion_through, glay__motion_place, &l->motion, out, error);
 }
 
 /* The exclusions kept, in the places they had; each asked for again where others are over it: `*waiting` for one. */
@@ -171,12 +188,12 @@ static GLAY_Result viewport_settle(GLAY_ModeStep * step, ViewportLocal * l, bool
   GLAY_Result r;
   *waiting = false;
   for (size_t i = 0; !l->next && !l->asked && i < l->set.count; i++) {
-    if ((r = glay__wrap_set_place(&l->set, i, l->builder, error)) != GLAY_OK) {
+    if (l->set.item[i].placed == SIZE_MAX && (r = glay__wrap_set_place(&l->set, i, l->builder, error)) != GLAY_OK) {
       return r;
     }
   }
-  for (size_t i = 0; !l->next && !l->asked && i < l->oof.count; i++) {
-    l->oof.items[i].done = l->oof.items[i].done || glay__wrap_set_find(&l->set, l->oof.items[i].box);
+  if (!l->next && !l->asked) {
+    glay__wrap_set_have(&l->set, &l->oof, 0);
   }
   for (; l->next < l->set.count; l->next++) {
     const GLAY_WrapItem * it = &l->set.item[l->next];
@@ -188,7 +205,12 @@ static GLAY_Result viewport_settle(GLAY_ModeStep * step, ViewportLocal * l, bool
       if (!res) {
         return glay__block_fail(error, GLAY_ERR_INTERNAL, "An exclusion answered with no layout", "wrap-flow");
       }
-      glay__fragment_builder_replace_child(l->builder, it->placed, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)));
+      GLAY_Fragment * moved = NULL;
+      if ((r = viewport_moved(l, glay_layout_result_fragment(res), it->rect.offset, &moved, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__fragment_builder_replace_child(l->builder, it->placed, moved);
+      glay_fragment_unref(moved);
     }
     else if ((r = viewport_into(l, it->box, glay__wrap_outer(l->wrap, l->next + 1), &it->rect, &over, error)) != GLAY_OK) {
       return r;
@@ -196,7 +218,7 @@ static GLAY_Result viewport_settle(GLAY_ModeStep * step, ViewportLocal * l, bool
     else if (over && glay_unit_cmp(glay__wrap_end(over), glay_unit_zero()) > 0) {
       glay__wrap_unref(l->told);
       l->told = NULL;
-      r = glay__wrap_hold(l->allocator, over, it->rect.size.block_size, &l->told, error);
+      r = glay__wrap_hold(l->allocator, over, glay__wrap_block_size(&l->flow, it->box, it->rect.size), &l->told, error);
       glay__wrap_unref(over);
       if (r != GLAY_OK) {
         return r;
@@ -209,10 +231,12 @@ static GLAY_Result viewport_settle(GLAY_ModeStep * step, ViewportLocal * l, bool
       return GLAY_OK;
     }
     glay__wrap_unref(over);
+    const size_t had = l->oof.count;
     if ((r = viewport_refusals(l, res, error)) != GLAY_OK ||
         (r = glay__oof_take(l->allocator, &l->oof, res, &l->flow, it->placed, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
+    glay__wrap_set_have(&l->set, &l->oof, had);
   }
   return GLAY_OK;
 }
@@ -438,7 +462,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
     l->child_space.line_grid.end = l->root_end;
   }
   if (l->wrap) {
-    const GLAY_LogicalRect rect = {l->root_at, {used.border_box, glay_unit_zero()}};
+    const GLAY_LogicalRect first = {l->root_at, {used.border_box, glay_unit_zero()}}, rect = l->tellings ? l->there : first;
     glay__wrap_unref(l->told);
     l->told = NULL;
     if ((r = viewport_into(l, root, l->wrap, &rect, &l->told, error)) != GLAY_OK) {
@@ -482,14 +506,9 @@ static GLAY_Result viewport_frame(const GLAY_ViewportData * vd, ViewportLocal * 
   return GLAY_OK;
 }
 
-/* The root box on its offset path, if it has one (Motion Path 1): its containing block is the initial containing block,
-   whose `<coord-box>` boxes are all its own rectangle, with no border-radius. `*out` is a new reference, to the placed
-   copy or to `rf`. */
+/* The root box on its offset path. */
 static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLocal * l, const GLAY_Fragment * rf,
     GLAY_Fragment ** out, GLAY_Error * error) {
-  GLAY_LogicalRect own;
-  GLAY_PhysicalRect at;
-  GLAY_Unit w, h;
   GLAY_Result r;
   if (l->embedded) {
     *out = glay_fragment_ref((GLAY_Fragment *)glay__mutable(rf));
@@ -498,22 +517,7 @@ static GLAY_Result viewport_place_root(const GLAY_ViewportData * vd, ViewportLoc
   if ((r = viewport_frame(vd, l, error)) != GLAY_OK) {
     return r;
   }
-  if (gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
-    w = l->icb.inline_size;
-    h = l->icb.block_size;
-  }
-  else {
-    w = l->icb.block_size;
-    h = l->icb.inline_size;
-  }
-  own.offset = l->root_placed;
-  own.size = glay_fragment_size_in(rf, &l->flow);
-  memset(&at, 0, sizeof at);
-  if (glay_logical_to_physical(&l->flow, w, h, &own, &at, &l->clamped) != GLAY_OK) {
-    return glay__block_fail(error, GLAY_ERR_INTERNAL, "The viewport's flow is outside markup's enumerations", NULL);
-  }
-  return glay__fragment_place(rf, glay_unit_to_px(at.x), glay_unit_to_px(at.y), glay__motion_through,
-      glay__motion_place, &l->motion, out, error);
+  return viewport_moved(l, rf, l->root_placed, out, error);
 }
 
 /* The boxes the initial containing block and the viewport contain are laid out from here: the initial containing block
@@ -769,13 +773,26 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         return r;
       }
       if (!settled) {
-        if (++l->moves <= GLAY_LINE_GRID_MOVES) {
+        if (!l->once && l->moves && glay_unit_cmp(glay__line_grid_at(&l->grid, to).offset, l->kept) == 0 && glay_unit_cmp(end, l->kept_end) == 0) {
+          l->once = true;
+          l->moves = 0;
+          l->lowered = l->root_end = glay_unit_zero();
+          return viewport_ask(vd, step, l, root, NULL, NULL, error);
+        }
+        l->moves++;
+        if (!l->once && l->moves > GLAY_LINE_GRID_MOVES) {
+          if ((r = viewport_refuse(l, root, "box-snap: a box that no place in the grid settles", "7.Z9", error)) != GLAY_OK) {
+            return r;
+          }
+        }
+        else if (!l->once || l->moves == 1) {
+          if (glay__round_kept(l->moves)) {
+            l->kept = glay__line_grid_at(&l->grid, to).offset; /* (whole lines lower all is the same) */
+            l->kept_end = end;
+          }
           l->lowered = glay_unit_add(l->lowered, glay_unit_sub(to, l->root_at.block_offset, &l->clamped), &l->clamped);
           l->root_end = end;
           return viewport_ask(vd, step, l, root, NULL, NULL, error);
-        }
-        if ((r = viewport_refuse(l, root, "box-snap: a box that no place in the grid settles", "7.Z9", error)) != GLAY_OK) {
-          return r;
         }
       }
     }
@@ -784,7 +801,21 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       const GLAY_LogicalRect rect = {l->root_at, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow)};
       GLAY_WrapContext * now = NULL;
       if ((r = viewport_into(l, root, l->wrap, &rect, &now, error)) == GLAY_OK && !glay__wrap_equal(now, l->told)) {
-        r = viewport_refuse(l, root, "a box whose place in a wrapping context does not settle", "7.Z9", error);
+        const bool same = l->tellings && !l->told_once && memcmp(&l->there_kept, &rect, sizeof rect) == 0;
+        if (same || (l->told_once ? !l->tellings : l->tellings < GLAY_LINE_GRID_MOVES)) {
+          /* It is told of where it is now; or, where it was there before, of where it was when it was told nothing. */
+          l->there = rect;
+          l->told_once = l->told_once || same;
+          l->tellings = same ? 0 : l->tellings + 1;
+          if (!same && glay__round_kept(l->tellings)) {
+            l->there_kept = rect;
+          }
+          glay__wrap_unref(now);
+          return viewport_ask(vd, step, l, root, NULL, NULL, error);
+        }
+        if (!l->told_once) {
+          r = viewport_refuse(l, root, "a box whose place in a wrapping context does not settle", "7.Z9", error);
+        }
       }
       glay__wrap_unref(now);
       if (r != GLAY_OK) {
@@ -874,6 +905,11 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       }
       l->solving = true; /* nothing waits, so the loop below only finds the overflow */
     }
+    else if (l->oof.count && !l->set.count && !l->embedded &&
+        (r = glay__wrap_set_note(a, props, &l->found, root, res, 0, error)) != GLAY_OK) {
+      /* It is itself an exclusion to the boxes that are beside it in the initial containing block. */
+      return r;
+    }
   }
   /* What the viewport scrolls over is the initial containing block itself where the root generates no box. */
   area.offset.inline_offset = zero;
@@ -944,7 +980,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->next = 0;
       l->lowered = l->step = glay_unit_zero();
       l->stepped = false;
-      l->moves = 0;
+      l->moves = l->tellings = 0;
+      l->once = l->told_once = false;
       glay_fragment_builder_discard(l->builder);
       l->builder = NULL;
       glay_layout_result_unref(l->root_res);
@@ -958,6 +995,19 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         return r;
       }
       viewport_icb(l, env);
+      for (size_t i = 0; !l->positioned_root && i < l->set.count; i++) {
+        if (l->set.item[i].box == root) {
+          /* It stays where it is, as the first child, and is laid out again if others are over it. */
+          l->root_res = glay_layout_result_ref(l->set.item[i].res);
+          if ((r = glay__wrap_set_place(&l->set, i, l->builder, error)) != GLAY_OK || (r = viewport_solving(vd, l, root, env, error)) != GLAY_OK ||
+              (r = viewport_top(l, root, error)) != GLAY_OK) {
+            return r;
+          }
+        }
+      }
+      if (l->root_res) {
+        continue;
+      }
       if (!l->positioned_root) {
         return viewport_ask(vd, step, l, root, NULL, NULL, error);
       }
@@ -968,13 +1018,6 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       continue;
     }
     break;
-  }
-  if (l->solving && !l->positioned_root && l->oof.count && root) {
-    GLAY_ExclusionSide side;
-    if (glay__wrap_flow(props, root, &side) &&
-        (r = viewport_refuse(l, root, "an exclusion that is the root element", "7.Z9", error)) != GLAY_OK) {
-      return r;
-    }
   }
   memset(&sc, 0, sizeof sc);
   sc.inline_axis = glay__overflow_inline(&l->ov, &l->flow);

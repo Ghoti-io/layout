@@ -505,6 +505,7 @@ typedef struct GLAY_MathMetrics {
  */
 typedef struct GLAY_SnapReport {
   bool has;
+  bool loose;      ///< One of them is where no place settles: it was moved once, and what holds it is to be moved no more often.
   bool whole;      ///< One of them has a place once in a line of the grid; else each has one every half line.
   GLAY_Unit shift; ///< How far the first of them was moved: a box that starts so much further down has it where it is without that.
   GLAY_Unit gap;   ///< Without that, by how much it may be moved until the box is taller: ::GLAY_UNIT_MAX_RAW for one whose height is its own.

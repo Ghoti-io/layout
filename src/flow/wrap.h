@@ -91,7 +91,18 @@ GLAY_Result glay__wrap_exclude(const GLAY_Allocator * a, GLAY_WrapContext * pare
 GLAY_Result glay__wrap_from(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, GLAY_WrapContext ** out,
     GLAY_Error * error);
 
-/** The same, for a box that is an exclusion of its own and keeps the block size `size` it had without it: "the position and size of the
+/** How the axes of one flow lie in another's: along the new line `xx` times along the old one and `xy` times down the old blocks, and down the
+    new blocks `yx` and `yy` times. Each is 1, -1 or 0. */
+typedef struct GLAY_WrapTurn {
+  int xx, xy, yx, yy;
+} GLAY_WrapTurn;
+
+/** What is turned, for a box of another writing mode whose line-left and block-start corner is at `corner` in this context. It takes a step
+    for each link; the turned shapes are kept with the shapes. NULL for NULL. */
+GLAY_Result glay__wrap_turn(const GLAY_Allocator * a, GLAY_WrapContext * wrap, const GLAY_WrapTurn * turn, GLAY_LogicalOffset corner,
+    GLAY_WrapContext ** out, GLAY_Error * error);
+
+/** A view as glay__wrap_from() gives it, for a box that is an exclusion of its own and keeps the block size `size` it had without it: "the position and size of the
     exclusions are not re-processed". What the box passes on (glay__wrap_from()) does not say so. */
 GLAY_Result glay__wrap_hold(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_Unit size, GLAY_WrapContext ** out, GLAY_Error * error);
 

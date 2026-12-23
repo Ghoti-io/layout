@@ -57,30 +57,44 @@ struct Laid {
   uint64_t layouts = 0;
 };
 
-// Lay `body` out; the lines are those of the `<i>`s in the element with id `in` ("": all).
-Laid Lay(const std::string & body, const std::string & in = "", const std::string & more = "", uint64_t steps = 0) {
-  Laid out;
-  Page page(body, kSheet + more);
-  GLAY_StyledTree table = *page.t();
+// A page and the context that lays it out, once or again.
+struct Kept {
+  Page page;
+  GLAY_StyledTree table;
   GLAY_Limits limits{};
-  limits.max_shape_steps = steps;
   Refused refused;
   GLAY_Context * c = nullptr;
-  GLAY_ContextOptions o = glay_context_options_default();
-  o.fonts = glay_test_fonts(true);
-  o.tree = &table;
-  o.registry = registry();
-  o.limits = &limits;
-  o.strict = false;
-  o.refused = &Refused::fn;
-  o.refused_user = &refused;
-  EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  Kept(const std::string & body, const std::string & more, uint64_t steps = 0) : page(body, kSheet + more), table(*page.t()) {
+    limits.max_shape_steps = steps;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = &table;
+    o.registry = registry();
+    o.limits = &limits;
+    o.strict = false;
+    o.refused = &Refused::fn;
+    o.refused_user = &refused;
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  }
+  Kept(const Kept &) = delete;
+  Kept & operator=(const Kept &) = delete;
+  ~Kept() {
+    glay_context_destroy(c);
+  }
+};
+
+// Lay a page out; the lines are those of the `<i>`s in the element with id `in` ("": all).
+Laid Lay(Kept & kept, const std::string & in, uint64_t version) {
+  Laid out;
+  GLAY_Context * c = kept.c;
+  kept.refused = {};
   GLAY_LayoutResult * res = nullptr;
   GLAY_Error e{};
   GLAY_Environment env = viewport(300, 600);
+  env.version = version;
   out.result = glay_context_layout(c, &env, &res, &e);
-  if (!steps) {
-    EXPECT_EQ(out.result, GLAY_OK) << (e.message ? e.message : "") << " " << body;
+  if (!kept.limits.max_shape_steps) {
+    EXPECT_EQ(out.result, GLAY_OK) << (e.message ? e.message : "");
   }
   out.layouts = glay_context_stats(c).layouts;
   const auto attribute = [](const GMARK_Tree_Node * n) {
@@ -117,13 +131,19 @@ Laid Lay(const std::string & body, const std::string & in = "", const std::strin
     walk(glay_layout_result_fragment(res), 0, 0);
   }
   glay_layout_result_unref(res);
-  glay_context_destroy(c);
   std::sort(found.begin(), found.end());
   for (auto [y, x] : found) {
     if (out.at.empty() || out.at.back().first != y) out.at.push_back({y, {}});
     out.at.back().second.push_back(x);
   }
-  out.refused = refused.features;
+  out.refused = kept.refused.features;
+  return out;
+}
+
+Laid Lay(const std::string & body, const std::string & in = "", const std::string & more = "", uint64_t steps = 0) {
+  Kept kept(body, more, steps);
+  const Laid out = Lay(kept, in, 1);
+  EXPECT_TRUE(steps || out.result == GLAY_OK) << body;
   return out;
 }
 
@@ -294,6 +314,7 @@ TEST(WrapFlow, AShapeInsideHoldsBoxesOfTheirOwnContexts) {
     return Lay("<div class=s style='height:60px;shape-inside:inset(20px)'>" + inner + "</div>");
   };
   EXPECT_EQ(held("<div style='display:flow-root'>" + Boxes(8) + "</div>").at, (L{{20, Row(20, 6)}, {30, Row(20, 2)}}));
+  EXPECT_EQ(held("<table style='border-spacing:0;width:100px'><tr><td style='padding:0;vertical-align:top'>" + Boxes(8) + "</table>").at, (L{{20, Row(20, 6)}, {30, Row(20, 2)}}));
   EXPECT_EQ(Lay("<div class=s style='display:flex;height:60px;shape-inside:inset(20px)'><p>" + Boxes(8) + "</p></div>").at,
       (L{{20, Row(20, 6)}, {30, Row(20, 2)}}));
 }
@@ -317,30 +338,310 @@ TEST(WrapFlow, AShapeOfNoSizeKeepsLinesOutOfItsMargin) {
 
 TEST(WrapFlow, OnlyBlockLevelBoxesAreExclusions) {
   EXPECT_EQ(Lay("<div class=s><span style='display:inline-block;wrap-flow:both;width:20px;height:10px'></span>" + Boxes(2) + "</div>").at, (L{{0, Row(20, 2)}}));
-  // The root element is one to the boxes beside it in the initial containing block, unless it floats.
-  const std::string beside = "<b style='position:absolute;left:0;top:0'><i></i></b>";
-  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both}").refused, std::vector<std::string>{"an exclusion that is the root element (7.Z9)"});
-  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;float:left}").refused, std::vector<std::string>{});
   EXPECT_EQ(Lay("<div class=s><p style='float:left;wrap-flow:clear;width:20px;height:10px'></p>" + Boxes(2) + "</div>").at, (L{{0, Row(20, 2)}}));
+}
+
+TEST(WrapFlow, TheRootElementIsOneToTheBoxesBesideIt) {
+  // Those whose containing block is the initial one: under it is the first place for text. One that floats is none.
+  const std::string beside = "<b style='position:absolute;left:0;top:0'><i></i></b>";
+  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px}").at, (L{{20, Row(0, 1)}}));
+  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px;margin-top:5px}").at, (L{{25, Row(0, 1)}}));
+  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px;float:left}").at, (L{{0, Row(0, 1)}}));
+  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px;wrap-through:none}").at, (L{{20, Row(0, 1)}}));
+  // The others are over it, whatever their `z-index`: its content goes round them, with its size and place, and once.
+  for (const char * z : {"auto", "-1"}) {
+    const Laid l = Lay("<div id=d>" + Boxes(3) + "<b class=x style='left:0;top:0;width:20px;height:10px;z-index:" + z + "'><i></i></b></div>", "d", "html{wrap-flow:both}");
+    EXPECT_EQ(l.at, (L{{0, Row(20, 3)}})) << z;
+    EXPECT_EQ(l.boxes.size(), 4u) << z;
+  }
+  // On an offset path it is the containing block of them all, and none is beside it.
+  EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px;offset-path:path('M 50 50 h 10')}").at, (L{{0, Row(0, 1)}}));
+}
+
+TEST(WrapFlow, OneInAnotherIsLaidOutOnce) {
+  // Both have the same containing block: the outer 40px wide and in flow, the inner at 60px.
+  const Laid l = Lay("<div class=s><div style='wrap-flow:both;width:40px;height:20px'><b class=x style='left:60px;top:0;width:20px;height:10px'><i></i></b></div><p id=p>" +
+                     Boxes(6) + "</p></div>", "p");
+  EXPECT_EQ(l.at, (L{{0, Join(Row(40, 2), Row(80, 2))}, {10, Row(40, 2)}}));
+  EXPECT_EQ(l.boxes.size(), 7u);
+}
+
+TEST(WrapFlow, ABoxWrapsAroundWhatItsContainingBlockDoes) {
+  // "A box inherits its containing block's wrapping context": a fixed one is in the viewport, whatever it is written in.
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
+  EXPECT_EQ(Lay("<div class=s>" + x + "<b id=f style='position:fixed;left:0;top:0'>" + Boxes(1) + "</b></div>", "f").at, (L{{0, Row(0, 1)}}));
+  EXPECT_EQ(Lay("<div class=s>" + x + "<b id=f style='position:absolute;left:0;top:0;width:30px'>" + Boxes(1) + "</b></div>", "f").at, (L{{0, Row(20, 1)}}));
+}
+
+TEST(WrapFlow, OneOnAnOffsetPathIsWhereItIsLaidOut) {
+  // An offset path is a transform, which moves nothing else.
+  const std::string path = "offset-path:path(\"M 50 50 h 10\");width:20px;height:10px";
+  EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:0;" + path + "'></b>" + Boxes(2) + "</div>").at, (L{{0, Row(20, 2)}}));
+  EXPECT_EQ(Lay("<div class=s><p style='wrap-flow:both;" + path + "'></p>" + Boxes(2) + "</div>").at, (L{{0, Row(20, 2)}}));
+  EXPECT_EQ(Lay("<b class=x style='left:0;top:0;" + path + "'></b>" + Boxes(2)).at, (L{{0, Row(20, 2)}}));
+}
+
+TEST(WrapFlow, TheCellsOfATableWrap) {
+  const std::string more = "table{border-spacing:0;width:100px} td{padding:0;width:50px;vertical-align:top} caption{text-align:left}";
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
+  const auto lay = [&](const std::string & body, const char * in = "") {
+    const Laid l = Lay("<div class=s>" + body + "</div>", in, more);
+    EXPECT_EQ(l.refused, std::vector<std::string>{}) << body;
+    return l;
+  };
+  EXPECT_EQ(lay(x + "<table><tr><td>" + Boxes(4) + "<td>" + Boxes(5) + "</table>").at, (L{{0, Join(Row(20, 3), Row(50, 5))}, {10, Row(0, 1)}}));
+  EXPECT_EQ(lay(x + "<table style='position:absolute;left:0;top:0;width:50px'><tr><td>" + Boxes(4) + "</table>").at, (L{{0, Row(20, 3)}, {10, Row(0, 1)}}));
+  // The second row is where the height of the first puts it, not its content.
+  EXPECT_EQ(lay("<b class=x style='left:0;top:30px;width:20px;height:10px'></b><table><tr style='height:30px'><td>" + Boxes(1) + "<td><tr><td>" + Boxes(4) + "<td></table>").at,
+      (L{{0, Row(0, 1)}, {30, Row(20, 3)}, {40, Row(0, 1)}}));
+  // And the table is below its caption, which wraps too.
+  EXPECT_EQ(lay("<b class=x style='left:0;top:0;width:20px;height:20px'></b><table><caption>" + Boxes(2) + "</caption><tr><td>" + Boxes(4) + "<td></table>").at,
+      (L{{0, Row(20, 2)}, {10, Row(20, 3)}, {20, Row(0, 1)}}));
+  // From right to left the first cell is the right one.
+  EXPECT_EQ(lay("<b class=x style='left:80px;top:0;width:20px;height:10px'></b><table style='direction:rtl'><tr><td id=a>" + Boxes(4) + "<td></table>", "a").at,
+      (L{{0, Row(50, 3)}, {10, Row(90, 1)}}));
+  // A collapsed column: the second cell is where the first was.
+  EXPECT_EQ(lay(x + "<table><col style='visibility:collapse'><col><tr><td><td id=a>" + Boxes(4) + "</table>", "a").at, (L{{0, Row(20, 3)}, {10, Row(0, 1)}}));
+  // The table's `wrap-through` stops it, and a cell, no block-level element, has none.
+  EXPECT_EQ(lay(x + "<table style='wrap-through:none'><tr><td>" + Boxes(4) + "<td></table>").at, (L{{0, Row(0, 4)}}));
+  EXPECT_EQ(lay(x + "<table><tr><td style='wrap-through:none'>" + Boxes(4) + "<td></table>").at, (L{{0, Row(20, 3)}, {10, Row(0, 1)}}));
+}
+
+TEST(WrapFlow, APositionedBoxInARowWraps) {
+  // Under a first row of 10px, whatever part of the table contains it; its cell is 100px wide.
+  const std::string x = "<b class=x style='left:0;top:10px;width:30px;height:10px'></b>";
+  const auto lay = [&](const std::string & group, const std::string & row) {
+    return Lay("<div class=s>" + x + "<table style='border-spacing:0;width:100px'><tbody style='" + group + "'><tr><td style='padding:0;height:10px'><tr style='" + row +
+                   "'><td style='padding:0;height:30px'><div id=a style='position:absolute;top:0;left:0;width:100px'>" + Boxes(12) + "</div></table></div>", "a");
+  };
+  const L round = {{10, Row(30, 7)}, {20, Row(0, 5)}};
+  EXPECT_EQ(lay("", "position:relative").at, round);
+  EXPECT_EQ(lay("position:relative", "").at, (L{{0, kFull}, {10, Row(30, 2)}})) << "from the group's top";
+  EXPECT_EQ(lay("", "position:relative").refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, ARowAndARowGroupHaveExclusions) {
+  const std::string more = "table{border-spacing:0;width:100px}td{padding:0;vertical-align:top}.r{position:relative}";
+  const auto lay = [&](const std::string & body) {
+    const Laid l = Lay(body, "", more);
+    EXPECT_EQ(l.refused, std::vector<std::string>{}) << body;
+    return l.at;
+  };
+  const std::string x = "<b class=x style='left:0;top:0;width:30px;height:10px'></b>";
+  // The cells of its row go round it, and no others.
+  EXPECT_EQ(lay("<table><tr><td>" + Boxes(10) + "<tr class=r><td>" + x + Boxes(12) + "<tr><td>" + Boxes(10) + "</table>"),
+      (L{{0, kFull}, {10, Row(30, 7)}, {20, Row(0, 5)}, {30, kFull}}));
+  EXPECT_EQ(lay("<table><tr class=r><td style='width:40px'>" + Boxes(2) + "<td>" + "<b class=x style='left:20px;top:0;width:30px;height:10px'></b>" + Boxes(6) + "</table>"),
+      (L{{0, Join(Row(0, 2), Row(50, 5))}, {10, {40}}})) << "whichever cell it is in";
+  // One of the group moves the rows, and the lower ones are where that puts them.
+  EXPECT_EQ(lay("<table><tbody class=r><tr><td><b class=x style='left:0;top:5px;width:30px;height:10px'></b>" + Boxes(10) + "<tr><td>" + Boxes(10) + "</table>"),
+      (L{{0, Row(30, 7)}, {10, Row(30, 3)}, {20, kFull}}));
+  // The row's, the group's and those round the table.
+  EXPECT_EQ(lay("<div class=s><b class=x style='left:80px;top:0;width:20px;height:15px'></b><table><tr class=r><td>" + x + Boxes(12) + "</table></div>"),
+      (L{{0, Row(30, 5)}, {10, Row(0, 7)}}));
+  EXPECT_EQ(lay("<table><tbody class=r><tr class=r><td><b class=x style='left:50px;top:0;width:10px;height:10px'></b>" + Boxes(6) + "<tr><td><i style='position:absolute;top:0;left:0;wrap-flow:both'></i></table>").front(),
+      (std::pair<double, P>{0, Join(Join(P{0}, Row(10, 4)), Row(60, 2))}));
+  // One under another goes round that, and stays as it was.
+  EXPECT_EQ(lay("<table><tr class=r><td><b class=x style='left:0;top:0;width:100px;height:20px'>" + Boxes(3) + "</b><b class=x style='left:0;top:0;width:10px;height:10px'></b>" + Boxes(10) + "</table>"),
+      (L{{0, Row(10, 3)}, {20, kFull}}));
+  // And a box that is none does, in the row.
+  EXPECT_EQ(lay("<table><tr class=r><td style='height:20px'>" + x + "<p style='position:absolute;top:0;left:0;width:100px'>" + Boxes(9) + "</p></table>"),
+      (L{{0, Row(30, 7)}, {10, Row(0, 2)}}));
+  // From the right, and with its lines down.
+  EXPECT_EQ(lay("<div style='direction:rtl;width:100px'><table><tr class=r><td>" + x + Boxes(12) + "</table></div>").front(), (std::pair<double, P>{0, Row(30, 7)}));
+  // Tables in one another: what is laid out grows with the depth, not as a power of it.
+  const auto nested = [&](int depth) {
+    std::string open, close;
+    for (int k = 0; k < depth; k++) {
+      open += "<table><tr class=r><td><b class=x style='left:" + std::to_string(5 * k) + "px;top:0;width:5px;height:5px'></b>";
+      close += "</table>";
+    }
+    return (double)Lay(open + Boxes(4) + close, "", more).layouts;
+  };
+  const double three = nested(3), six = nested(6), twelve = nested(12);
+  EXPECT_LT(six / three, 5) << three << " " << six;
+  EXPECT_LT(twelve / six, 5) << six << " " << twelve;
+}
+
+TEST(WrapFlow, AFormulaIsNoText) {
+  const std::string math = "<math style='display:block math'><mtext>" + Boxes(3) + "</mtext></math>";
+  const Laid l = Lay("<div class=s><b class=x style='left:0;top:0;width:60px;height:10px'></b>" + math + "</div>");
+  EXPECT_EQ(l.at, Lay("<div class=s>" + math + "</div>").at);
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, ARenderedLegendWrapsAndIsOne) {
+  const std::string more = "fieldset{border:0;padding:0;margin:0;position:relative} legend{padding:0}";
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
+  // 40px wide, 20 of them taken in its first line: two lines, and the content under them.
+  const Laid l = Lay("<div class=s>" + x + "<fieldset><legend>" + Boxes(4) + "</legend><p>" + Boxes(4) + "</p></fieldset></div>", "", more);
+  EXPECT_EQ(l.at, (L{{0, Row(20, 2)}, {10, Row(0, 2)}, {20, Row(0, 4)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One that reaches 5px into the content, which goes round it; and what is over it is in its own way. It keeps its height.
+  const auto reach = [&](const std::string & over, const char * in) {
+    return Lay("<fieldset style='width:100px'>" + over + "<legend id=l style='wrap-flow:both;width:20px;margin-bottom:-5px'>" + Boxes(2) + "</legend><p id=p>" + Boxes(4) +
+               "</p></fieldset>", in, more);
+  };
+  EXPECT_EQ(reach("", "p").at, (L{{5, Row(20, 4)}}));
+  EXPECT_EQ(reach("", "l").at, (L{{0, Row(0, 2)}}));
+  const Laid under = reach("<b class=x style='left:0;top:-5px;width:10px;height:10px'></b>", "l"); // (the padding box is under the legend)
+  EXPECT_EQ(under.at, (L{{0, Row(10, 1)}, {10, Row(0, 1)}}));
+  EXPECT_EQ(under.id.at("l"), (Place{0, 0, 20, 10, nullptr}));
+  EXPECT_EQ(under.id.at("p").y, 5);
+  EXPECT_EQ(under.boxes.size(), 6u);
+}
+
+TEST(WrapFlow, LinesOfAnotherWritingModeWrap) {
+  // 20px wide and 10 high, in the upper left corner of columns 20px high: a column in it has one box, under it, and another two.
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
+  const auto lay = [&](const std::string & body, const char * in = "") {
+    const Laid l = Lay("<div class=s>" + body + "</div>", in);
+    EXPECT_EQ(l.refused, std::vector<std::string>{}) << body;
+    return l;
+  };
+  const auto columns = [&](const std::string & mode, const std::string & more, int n) {
+    return lay(x + "<div style='width:40px;height:20px;writing-mode:" + mode + ";" + more + "'>" + Boxes(n) + "</div>").at;
+  };
+  for (const char * more : {"", "display:flow-root", "position:absolute;left:0;top:0"}) {
+    // From the left: the first two are the short ones. In one of them the last is at the bottom.
+    EXPECT_EQ(columns("vertical-lr", more, 3), (L{{0, {20}}, {10, {0, 10}}})) << more;
+    EXPECT_EQ(columns("sideways-lr", more, 3), (L{{10, {0, 10, 20}}})) << more;
+    for (const char * mode : {"vertical-rl", "sideways-rl"}) {
+      EXPECT_EQ(columns(mode, more, 5), (L{{0, {20, 30}}, {10, {10, 20, 30}}})) << mode << more;
+    }
+    // Upward, and the other way across it: the sides of an exclusion are those of the line.
+    EXPECT_EQ(columns("vertical-lr", std::string("direction:rtl;") + more, 3), (L{{10, {0, 10, 20}}})) << more;
+  }
+  // As wide as its columns, which the one it loses a box in makes one more, and so again: it is told until it stays.
+  EXPECT_EQ(lay(x + "<div style='height:20px;writing-mode:vertical-rl'>" + Boxes(2) + "</div>").at, (L{{10, {0, 10}}}));
+  EXPECT_EQ(lay(x + "<div style='height:20px;writing-mode:vertical-rl'>" + Boxes(4) + "</div>").at, (L{{0, {20}}, {10, {0, 10, 20}}}));
+  // Under it nothing is in the way, and what is after the box is under it.
+  EXPECT_EQ(lay(x + "<p style='height:10px'></p><div style='height:20px;writing-mode:vertical-lr'>" + Boxes(2) + "</div><p>" + Boxes(1) + "</p>").at,
+      (L{{10, {0}}, {20, {0}}, {30, {0}}}));
+  // An item, and a cell.
+  EXPECT_EQ(lay(x + "<div style='display:flex'><p style='writing-mode:vertical-rl;height:20px'>" + Boxes(4) + "</p></div>").at, (L{{0, {20}}, {10, {0, 10, 20}}}));
+  EXPECT_EQ(lay(x + "<table style='border-spacing:0'><tr><td style='padding:0;vertical-align:top;writing-mode:vertical-lr;width:40px;height:20px'>" + Boxes(3) + "</table>").at,
+      (L{{0, {20}}, {10, {0, 10}}}));
+  // The other way: lines across, in columns; and columns in those again.
+  const auto in = [&](const std::string & mode, const std::string & body) {
+    return Lay("<div class=s style='height:100px;writing-mode:" + mode + "'>" + x + body + "</div>").at;
+  };
+  for (const char * mode : {"vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"}) {
+    EXPECT_EQ(in(mode, "<div style='writing-mode:horizontal-tb;width:100px;height:100px'>" + Boxes(10) + "</div>"), (L{{0, Row(20, 8)}, {10, Row(0, 2)}})) << mode;
+    EXPECT_EQ(in(mode, "<div style='writing-mode:horizontal-tb;width:100px;height:100px'><div style='writing-mode:vertical-lr;height:20px;width:40px'>" + Boxes(3) + "</div></div>"),
+        (L{{0, {20}}, {10, {0, 10}}})) << mode;
+  }
+  // A shape and its margin turn with it: the lower left half of a square of 40px, whose columns are 10, 20, 30 and 40px down when they end.
+  EXPECT_EQ(lay("<b class=x style='left:0;top:0;width:40px;height:40px;shape-outside:polygon(0 0,40px 0,0 40px)'></b><div style='writing-mode:vertical-lr;height:50px;width:40px'>" +
+                Boxes(10) + "</div>").at,
+      (L{{10, {30}}, {20, {20, 30}}, {30, {10, 20, 30}}, {40, {0, 10, 20, 30}}}));
+  EXPECT_EQ(lay("<b class=x style='left:0;top:0;width:10px;height:10px;shape-outside:border-box;shape-margin:10px'></b><div style='writing-mode:vertical-lr;height:30px;width:20px'>" +
+                Boxes(3) + "</div>").at.back().first, 20);
+}
+
+TEST(WrapFlow, ABoxThatNoPlaceSettlesWrapsAsWhereItWas) {
+  // At the bottom of 40px: one line, on the exclusion; two if it goes round that, the first of which is over it and then has room for all.
+  // It is laid out round what is where its one line was, and then stands where its two put it.
+  const std::string x = "<b class=x style='left:0;top:30px;width:50px;height:10px'></b>";
+  const L two = {{20, Row(50, 5)}, {30, Row(0, 5)}};
+  for (const std::string & body : {"<div class=s style='height:40px'>" + x + "<div style='position:absolute;left:0;bottom:0;width:100px'>" + Boxes(10) + "</div></div>",
+           "<div class=s style='height:40px;display:grid;align-items:end'>" + x + "<p>" + Boxes(10) + "</p></div>",
+           "<div class=s style='height:40px;display:flex;flex-direction:column;justify-content:end'>" + x + "<p>" + Boxes(10) + "</p></div>"}) {
+    const Laid l = Lay(body);
+    EXPECT_EQ(l.at, two) << body;
+    EXPECT_EQ(l.refused, std::vector<std::string>{}) << body;
+  }
+  // The same of columns at the right, in flow: one of two boxes, or two of one, of which the left is beside it.
+  const Laid c = Lay("<div class=s style='direction:rtl'><b class=x style='left:90px;top:0;width:10px;height:10px'></b>"
+                     "<div style='direction:ltr;writing-mode:vertical-lr;height:20px'>" + Boxes(2) + "</div></div>");
+  EXPECT_EQ(c.at, (L{{0, {90}}, {10, {80}}}));
+  EXPECT_EQ(c.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, ABoxThatTakesLongToSettleIsNotTakenForOneThatDoesNot) {
+  // At the bottom of 5000px beside what leaves a line of 10 room for one box; under that a line has ten. Told where it is, the box ends lower than
+  // that by the lines it took more, so each time a tenth of the boxes under it, rounded up, gets a line of its own beside it. That goes on until
+  // there is none, 50 of them in 22 times and 400 in 41, of which 32 are allowed.
+  const auto lay = [&](int n) {
+    return Lay("<div class=s style='height:5000px'><b class=x style='left:0;top:0;width:90px;height:5000px'></b>"
+               "<div style='position:absolute;left:0;bottom:0;width:100px'>" + Boxes(n) + "</div></div>");
+  };
+  for (const int n : {6, 50}) {
+    const Laid l = lay(n);
+    EXPECT_EQ(l.refused, std::vector<std::string>{}) << n;
+    L alone;
+    for (int k = n; k > 0; k--) {
+      alone.push_back({5000.0 - 10 * k, {90}});
+    }
+    EXPECT_EQ(l.at, alone) << n;
+  }
+  EXPECT_EQ(lay(400).refused, std::vector<std::string>{"a box whose place in a wrapping context does not settle (7.Z9)"});
+}
+
+// Where a box stands that no place settles is of the page alone: not of what was laid out before, nor of what is kept from it.
+TEST(WrapFlow, ALayoutKeptFromBeforeIsTheOneMadeAnew) {
+  const std::string sheet = "#s{height:40px} .t{bottom:0;top:auto;left:0;width:100px} .a{position:absolute} .g{display:grid;align-items:end} .f{display:flex;flex-direction:column;justify-content:end}"
+                            ".m{align-content:center} .w{width:80px} .h{height:60px !important} .u{top:0;left:0;width:50px;height:10px} .v{top:30px;left:0;width:50px;height:10px}"
+                            ".l{top:20px;left:60px;width:30px;height:20px} .k{position:relative} .n{display:none} .r{writing-mode:vertical-lr;height:30px}";
+  const std::string body = "<div class=s id=s><b class='x v' id=x></b><b class='x n' id=z></b><div class='a t' id=p>" + Boxes(10) + "</div><p id=q>" + Boxes(4) +
+                           "</p><table style='border-spacing:0;width:100px'><tr id=e><td style='padding:0'><b class=n id=y></b>" + Boxes(7) + "</table></div>";
+  const std::vector<std::pair<std::string, std::vector<std::string>>> edits = {
+      {"#s", {"s", "s g", "s f", "s m", "s h", "s g h", "s w", "s f w", "s m h"}}, {"#x", {"x v", "x u", "x l", "x n", "u a"}},
+      {"#z", {"x n", "x u", "x l", "x v"}}, {"#p", {"a t", "", "w", "a t w", "r", "a t r", "n"}}, {"#q", {"", "w", "a t", "n", "r"}},
+      {"#e", {"k", "", "k"}}, {"#y", {"x u", "x l", "n"}}};
+  std::mt19937 rng(20261223);
+  int compared = 0, standing = 0;
+  for (int seq = 0; seq < 40; seq++) {
+    Kept live(body, sheet), shadow(body, sheet);
+    Lay(live, "", 1);
+    for (int step = 0; step < 20; step++) {
+      const auto & [id, to] = edits[rng() % edits.size()];
+      const std::string & cls = to[rng() % to.size()];
+      for (Kept * k : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(k->page.el(id.c_str()), nullptr, nullptr, "class", cls.c_str(), cls.size()), GMARK_TREE_OK);
+      }
+      const GLAY_Change change = {live.page.el(id.c_str()), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(live.c, &change, 1, nullptr), GLAY_OK);
+      Kept fresh(body, sheet);
+      for (const auto & e : edits) {
+        GMARK_Tree_Attribute at;
+        const std::string now = gmark_tree_element_get_attribute(shadow.page.el(e.first.c_str()), nullptr, "class", &at) ? at.value : "";
+        ASSERT_EQ(gmark_tree_element_set_attribute(fresh.page.el(e.first.c_str()), nullptr, nullptr, "class", now.c_str(), now.size()), GMARK_TREE_OK);
+      }
+      const Laid a = Lay(live, "", 2 + step), b = Lay(fresh, "", 1);
+      ASSERT_EQ(a.at, b.at) << "sequence " << seq << " step " << step;
+      ASSERT_EQ(a.id, b.id) << "sequence " << seq << " step " << step;
+      ASSERT_EQ(b.refused, std::vector<std::string>{});
+      compared++;
+      const Place & x = b.id.count("x") ? b.id.at("x") : Place{};
+      for (const Place & i : b.boxes) {
+        if (i.x < x.x + x.w && x.x < i.x + i.w && i.y < x.y + x.h && x.y < i.y + i.h) {
+          standing++;
+          break;
+        }
+      }
+    }
+  }
+  EXPECT_EQ(compared, 800);
+  EXPECT_GT(standing, 20) << "boxes that no place settles are among them";
+}
+
+TEST(WrapFlow, ContentThatIsMovedWrapsWhereItIs) {
+  const std::string x = "<b class=x style='left:0;top:0;width:50px;height:20px'></b>";
+  // In the middle of 40px: one line of 10 at 15, on the exclusion; 5 beside it and the rest under it, 10 to 30.
+  EXPECT_EQ(Lay("<div class=s style='height:40px;align-content:center'>" + x + Boxes(10) + "</div>").at, (L{{10, Row(50, 5)}, {20, Row(0, 5)}}));
+  EXPECT_EQ(Lay("<div class=s style='height:40px;align-content:end'>" + x + Boxes(10) + "</div>").at, (L{{30, kFull}}));
+  EXPECT_EQ(Lay("<div class=s>" + x + "<table style='border-spacing:0;width:100px;height:40px'><tr><td style='padding:0;vertical-align:middle'>" + Boxes(10) + "</table></div>").at,
+      (L{{10, Row(50, 5)}, {20, Row(0, 5)}}));
 }
 
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
   using R = std::vector<std::string>;
   const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
-  const R untold = {"a table, a formula or another writing mode in a wrapping context (7.Z9)"};
-  EXPECT_EQ(Lay("<div class=s>" + x + "<table><tr><td>" + Boxes(2) + "</table></div>").refused, untold);
-  EXPECT_EQ(Lay("<div class=s>" + x + "<div style='writing-mode:vertical-rl;height:20px'>" + Boxes(2) + "</div></div>").refused, untold);
-  // As a positioned box, and as an item.
-  EXPECT_EQ(Lay("<div class=s>" + x + "<table style='position:absolute;left:0;top:0'><tr><td>" + Boxes(2) + "</table></div>").refused, untold);
-  EXPECT_EQ(Lay("<div class=s>" + x + "<div style='display:flex'><p style='writing-mode:vertical-rl;height:20px'>" + Boxes(2) + "</p></div></div>").refused,
-      untold);
-  EXPECT_EQ(Lay("<div class=s>" + x + "<p style='height:10px'></p><table><tr><td>" + Boxes(2) + "</table></div>").refused, R{}); // it is not reached
   EXPECT_EQ(Lay("<div class=s style='height:60px;shape-inside:inset(20px)'><p style='float:left'>" + Boxes(2) + "</p></div>").refused,
       R{"a float in a shape-inside (7.Z9)"});
   EXPECT_EQ(Lay("<div class=s style='position:static'><span style='position:relative'>" + x + Boxes(2) + "</span></div>").refused,
       R{"an exclusion whose containing block is an inline box (7.Z9)"});
-  EXPECT_EQ(Lay("<div class=s>" + x + "<b style='position:fixed;left:0;top:0'>" + Boxes(1) + "</b></div>").refused,
-      R{"a positioned box out of the containing block of an exclusion (7.Z9)"});
 }
 
 TEST(WrapFlow, TheSearchAndTheLayingsAreBounded) {
@@ -362,10 +663,10 @@ TEST(WrapFlow, TheSearchAndTheLayingsAreBounded) {
   EXPECT_LT(sixteen / eight, 5) << eight << " " << sixteen;
 }
 
-// On pages made at random: no box of text stands on an exclusion that it is to wrap around, and laying out once more gives the same.
+// On pages made at random: no box of text stands on an exclusion that it is to wrap around, but in a box that no place settles.
 TEST(WrapFlow, NothingStandsOnWhatItWrapsAround) {
   std::mt19937 rng(7);
-  int looked = 0, clean = 0, refused = 0;
+  int looked = 0, standing = 0, refused = 0;
   for (int round = 0; round < 400; round++) {
     const auto pick = [&](int n) { return std::uniform_int_distribution<int>(0, n - 1)(rng); };
     const char * sides[] = {"both", "start", "end", "minimum", "maximum", "clear"};
@@ -390,23 +691,26 @@ TEST(WrapFlow, NothingStandsOnWhatItWrapsAround) {
     const Laid l = Lay(body);
     if (!l.refused.empty()) {
       refused++;
-      for (const std::string & r : l.refused) {
-        EXPECT_EQ(r, "a box whose place in a wrapping context does not settle (7.Z9)") << body;
-      }
+      EXPECT_EQ(l.refused, std::vector<std::string>{"a box whose place in a wrapping context does not settle (7.Z9)"}) << body;
       continue;
     }
-    clean++;
+    bool stands = false;
     for (int k = 0; k < n; k++) {
       const Place & x = l.id.at("x" + std::to_string(k));
       for (const Place & i : l.boxes) {
         looked++;
-        ASSERT_FALSE(i.x < x.x + x.w && x.x < i.x + i.w && i.y < x.y + x.h && x.y < i.y + i.h)
-            << "round " << round << ": " << i.x << "," << i.y << " on x" << k << " " << body;
+        stands = stands || (i.x < x.x + x.w && x.x < i.x + i.w && i.y < x.y + x.h && x.y < i.y + i.h);
       }
+    }
+    // Only a box at the end of something, or in the middle of it, may have no place that settles.
+    if (stands) {
+      standing++;
+      EXPECT_NE(body.find("bottom:0"), std::string::npos) << "round " << round << " " << body;
     }
   }
   EXPECT_GT(looked, 20000);
-  EXPECT_GT(clean, 350) << refused;
+  EXPECT_LT(standing, 40);
+  EXPECT_LT(refused, 10);
 }
 
 int main(int argc, char ** argv) {

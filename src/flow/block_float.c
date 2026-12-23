@@ -337,8 +337,9 @@ void glay__block_child_floats(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockAsk * ask = &f->ask;
   child_floats(l);
-  if (l->on_legend && l->lines.now.active) {
+  if (l->on_legend) {
     glay__block_line_tell(l, l->child);
+    l->child_space.wrap = glay__wrap_told(&l->excl.told, l->child);
   }
   if (l->on_legend || f->stopped || !(glay__block_wraps(l) || l->lines.now.active)) {
     return;
@@ -765,8 +766,8 @@ static GLAY_Result float_where(GLAY_ModeStep * step, BlockLocal * l, GLAY_Exclus
   place.size = size;
   place.mirrored = f->frame.mirrored;
   *top = place.top;
-  return glay__float_position_around(l->allocator, f->space, glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL, &place, put, NULL, &work,
-      &l->clamped, error);
+  return glay__float_position_around(l->allocator, f->space, glay__block_wraps(l) ? glay__block_wrap_moved(l, glay__block_wrap_context(l)) : NULL, &place, put, NULL,
+      &work, &l->clamped, error);
 }
 
 /* The side the current child floats to, what it clears, and its margins: what goes on after a break has its first one behind it. */
@@ -1136,7 +1137,7 @@ GLAY_InlineFloats glay__block_text_floats(GLAY_ModeStep * step, BlockLocal * l) 
   out.content = content_in_context(l); /* (which brings the frame up to date) */
   out.frame = f->frame;
   out.before = f->space;
-  out.wrap = glay__block_wrap_at(l, &out.content);
+  out.wrap = glay__block_wrap_moved(l, glay__block_wrap_at(l, &out.content));
   out.floats = f->text;
   out.count = out.placed = f->count;
   out.first = f->first;

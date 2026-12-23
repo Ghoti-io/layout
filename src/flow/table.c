@@ -103,7 +103,7 @@ typedef struct TableOpenCell {
 } TableOpenCell;
 
 /* How often its cells are told anew where the line grid is, however few rows it has. */
-#define LINE_ROUNDS 8
+#define LINE_ROUNDS 32
 
 /* What of a table that breaks is being asked. */
 typedef enum BreakStage {
@@ -160,7 +160,7 @@ typedef struct GridBreak {
 typedef struct GridRecord GridRecord;
 typedef struct GridKept GridKept;
 
-/* Where the cells are told that the line grid is, which is from their rows: each row's place is guessed when its cells are first laid out,
+/* Where the cells are told that the line grid is, or what they wrap around, which is from their rows: each row's place is guessed when its cells are first laid out,
    from the ones before it, and all are laid out again with better guesses where one was wrong. */
 typedef struct GridLineRow {
   GLAY_Unit at, high; /* where it is thought to begin, and how tall its cells are */
@@ -168,11 +168,35 @@ typedef struct GridLineRow {
   int is;             /* and whether that was less than its cells and the spacing are, or more: another thing gave it */
 } GridLineRow;
 
+/* The exclusions whose containing block is a row or a row group. */
+typedef struct GridExclusions {
+  GLAY_WrapSet set;
+  const GLAY_Box * lacks; /* one with an image for its shape that the caller cannot give; or NULL */
+} GridExclusions;
+
 typedef struct GridLines {
   GLAY_LineGrid grid;   /* from the table's border box; not `active` where nothing is told */
   GridLineRow * rows;
   uint32_t row, rounds; /* the row whose cells are being laid out first; and how often all were laid out again */
   bool reads;           /* a cell read the grid */
+  bool once;            /* they were told the same twice, so that none settles: from the start again, and then no more than once */
+  GLAY_LogicalRect * kept; /* where each was in one of those times, glay__round_kept() */
+  const GLAY_FlowProps * props;
+  GLAY_WrapContext * wrap; /* what the cells wrap around, from the table's border box: the space's; NULL for nothing */
+  GLAY_WrapContext * told; /* that, as the cell being laid out was told; owned */
+  GLAY_LogicalRect * was;  /* where each cell was the last time; NULL the first time */
+  /* The rows' exclusions, and after them the row groups'. A table that turns out to have some is laid out again: without what is round it,
+     where something is, to find where they are "without a wrapping context", and then with them. */
+  GridExclusions * parts;  /* those its cells wrap around; NULL: none */
+  GridExclusions * found;  /* those this layout has found; NULL: none */
+  size_t part_count;
+  bool bare;               /* it is laid out without what is round it */
+  bool fragments;          /* it is in a fragmentainer */
+  GLAY_WrapContext * view; /* what the cells of part `view_of` wrap around, from the table's border box; owned */
+  size_t view_of;
+  bool view_placed, view_has;
+  size_t settling;         /* the exclusion of the part being finished that is laid out next, */
+  bool settle_asked, settled;
 } GridLines;
 
 typedef struct GridLocal {
@@ -341,10 +365,22 @@ static void kept_unref(void * kept) {
   }
 }
 
+static void exclusions_free(const GLAY_Allocator * a, GridExclusions * e, size_t count) {
+  for (size_t i = 0; e && i < count; i++) {
+    glay__wrap_set_free(&e[i].set);
+  }
+  if (e) {
+    a->free_fn(a->ctx, e);
+  }
+}
+
 static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   if (!l) {
     return;
   }
+  exclusions_free(a, l->lines.parts, l->lines.part_count);
+  exclusions_free(a, l->lines.found, l->lines.part_count);
+  glay__wrap_unref(l->lines.view);
   part_free(a, &l->row);
   part_free(a, &l->group);
   part_free(a, &l->whole);
@@ -373,7 +409,8 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   else {
     solved_free(a, l);
   }
-  void * const own[] = {l->refusals, l->lines.rows};
+  void * const own[] = {l->refusals, l->lines.rows, l->lines.was, l->lines.kept};
+  glay__wrap_unref(l->lines.told);
   for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
     if (own[i]) {
       a->free_fn(a->ctx, own[i]);
@@ -735,7 +772,7 @@ static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const
   return r;
 }
 
-static GLAY_Result lines_begin(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error);
+static GLAY_Result lines_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error);
 
 /* The columns are known: place them. */
 static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
@@ -768,7 +805,7 @@ static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   l->cell = 0;
   l->pass = CELL_LAID_OUT;
-  return lines_begin(step, l, error);
+  return lines_begin(props, step, l, error);
 }
 
 /* Whether percentages in the cell are of the height its rows give it. */
@@ -780,14 +817,20 @@ static bool resolves(const GridLocal * l, size_t cell) {
 
 static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell);
 
-static GLAY_Result lines_begin(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+static GLAY_Result lines_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const size_t rows = l->columns.boxes.row_count;
   GridLines * g = &l->lines;
-  if (!space->line_grid.active || !rows) {
+  g->props = props;
+  g->grid = space->line_grid;
+  /* As block_exclusion.c does: were it found out anew each time, tables in one another would be asked about each choice of what is round them. */
+  g->bare = g->bare || (space->wrap && !g->parts && glay__box_excludes(glay_step_box(step)));
+  g->wrap = g->bare ? NULL : space->wrap;
+  g->part_count = rows + l->columns.boxes.group_count;
+  g->fragments = space->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
+  if ((!g->grid.active && !g->wrap && !g->parts) || !rows) {
     return GLAY_OK;
   }
-  g->grid = space->line_grid;
   if (!g->rows && !(g->rows = (GridLineRow *)take(l->allocator, rows, sizeof *g->rows))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for the rows of a table");
   }
@@ -795,12 +838,76 @@ static GLAY_Result lines_begin(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
   return GLAY_OK;
 }
 
+static bool wraps(const GridLocal * l) {
+  return l->lines.wrap || l->lines.parts;
+}
+
+static GLAY_ContextFrame table_frame(GridLocal * l) {
+  const GLAY_LogicalOffset origin = {glay_unit_zero(), glay_unit_zero()};
+  return glay__context_frame(&l->columns.flow, origin, glay_unit_add(l->pass == CELL_LAID_OUT ? l->content : l->shown, l->edges, &l->clamped));
+}
+
+static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width);
+
+/* What is in part `part` (as GridLines::parts has them) wraps around, from the table's border box: what the table does, the exclusions of the
+   row group, and those of the row. `placed`: the rows are where they will be, and not where they are thought to. Borrowed. */
+static GLAY_Result part_wrap(GridLocal * l, size_t part, bool placed, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GridLines * g = &l->lines;
+  const size_t rows = l->columns.boxes.row_count;
+  const size_t chain[2] = {part < rows ? rows + l->columns.boxes.group_of_row[part] : part, part};
+  *out = g->wrap;
+  if (!g->parts) {
+    return GLAY_OK;
+  }
+  if (!g->view_has || g->view_of != part || g->view_placed != placed) {
+    const GLAY_ContextFrame frame = table_frame(l);
+    GLAY_WrapContext * made = glay__wrap_ref(g->wrap);
+    GLAY_LogicalRect at;
+    row_extent(l, &at.offset.inline_offset, &at.size.inline_size);
+    at.size.block_size = glay_unit_zero();
+    for (size_t i = part < rows ? 0 : 1; i < 2; i++) {
+      const size_t first = chain[i] < rows ? chain[i] : l->group_first[chain[i] - rows];
+      GLAY_WrapContext * next = NULL;
+      if (!g->parts[chain[i]].set.count) {
+        continue;
+      }
+      /* (A group of no rows is being finished, or nothing is in it.) */
+      at.offset.block_offset = chain[i] >= rows && !l->groups[chain[i] - rows].rows ? l->group.at.offset.block_offset
+          : placed ? l->tracks[first].start : g->rows[first].at;
+      const GLAY_ContextFrame own = glay__context_frame(&l->columns.flow, glay__context_from_box(&frame, at, &l->clamped).offset, at.size.inline_size);
+      const GLAY_Result r = glay__wrap_set_context(&g->parts[chain[i]].set, &own, made, &next, error);
+      glay__wrap_unref(made);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      made = next;
+    }
+    glay__wrap_unref(g->view);
+    g->view = made;
+    g->view_of = part;
+    g->view_placed = placed;
+    g->view_has = true;
+  }
+  *out = g->view;
+  return GLAY_OK;
+}
+
+/* What `box`, a cell or a positioned box in part `part`, wraps around with its border box at `rect` in the table's, a reference. */
+static GLAY_Result box_wrap(GridLocal * l, const GLAY_Box * box, size_t part, bool placed, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out,
+    GLAY_Error * error) {
+  const GLAY_ContextFrame frame = table_frame(l);
+  GLAY_WrapContext * wrap;
+  const GLAY_Result r = part_wrap(l, part, placed, &wrap, error);
+  *out = NULL;
+  return r != GLAY_OK ? r : glay__wrap_into(l->allocator, l->lines.props, &frame, &l->columns.flow, box, wrap, rect, out, &l->clamped, error);
+}
+
 /* What the cell being laid out is told: its row's place is guessed with its first layout, and stays for the others. */
-static void lines_tell(GridLocal * l, GLAY_ConstraintSpace * space) {
+static GLAY_Result lines_tell(GridLocal * l, GLAY_ConstraintSpace * space, GLAY_Error * error) {
   GridLines * g = &l->lines;
   const uint32_t y = l->columns.grid.areas[l->cell].row;
-  if (!g->grid.active) {
-    return;
+  if (!g->grid.active && !wraps(l)) {
+    return GLAY_OK;
   }
   for (; l->pass == CELL_LAID_OUT && g->row < y; g->row++) {
     const GridLineRow * w = &g->rows[g->row];
@@ -808,41 +915,112 @@ static void lines_tell(GridLocal * l, GLAY_ConstraintSpace * space) {
     g->rows[g->row + 1].at = glay_unit_add(w->at, w->is < 0 ? w->step : w->is > 0 ? glay_unit_max_of(w->step, own) : own, &l->clamped);
   }
   space->line_grid = glay__line_grid_at(&g->grid, g->rows[y].at);
+  if (wraps(l) && l->pass != CELL_LAID_OUT) {
+    space->wrap = glay_layout_result_key(l->held[l->cell])->wrap; /* (which holds it until that is let go of, with its next layout) */
+  }
+  else if (wraps(l)) {
+    const GLAY_TableArea * area = &l->columns.grid.areas[l->cell];
+    GLAY_LogicalRect rect;
+    if (g->was) {
+      rect = g->was[l->cell];
+    }
+    else {
+      /* (the rows have no heights yet) */
+      glay__table_extent(l->columns.tracks, area->column, area->columns, l->columns.spacing, &rect.offset.inline_offset, &rect.size.inline_size);
+      rect.size.block_size = glay_unit_zero();
+    }
+    rect.offset.block_offset = g->rows[y].at;
+    glay__wrap_unref(g->told);
+    g->told = NULL;
+    const GLAY_Result r = box_wrap(l, l->columns.boxes.cells[l->cell], y, false, &rect, &g->told, error);
+    space->wrap = g->told;
+    return r;
+  }
+  return GLAY_OK;
 }
 
 /* The rows have their places: whether a cell that read the grid was told of another. */
-static bool lines_moved(GridLocal * l) {
+static GLAY_Result lines_moved(GridLocal * l, bool * out, GLAY_Error * error) {
   GridLines * g = &l->lines;
   bool moved = false;
-  if (!g->grid.active || !g->reads) {
-    return false;
+  for (size_t i = 0; wraps(l) && i < l->columns.grid.cells && !moved; i++) {
+    if (l->held[i]) {
+      const GLAY_LogicalRect rect = cell_rect(l, i);
+      GLAY_WrapContext * now;
+      const GLAY_Result r = box_wrap(l, l->columns.boxes.cells[i], l->columns.grid.areas[i].row, true, &rect, &now, error);
+      moved = r == GLAY_OK && !glay__wrap_equal(now, glay_layout_result_key(l->held[i])->wrap);
+      glay__wrap_unref(now);
+      if (r != GLAY_OK) {
+        return r;
+      }
+    }
   }
-  for (size_t i = 0; i < l->columns.grid.cells && !moved; i++) {
+  for (size_t i = 0; g->grid.active && g->reads && i < l->columns.grid.cells && !moved; i++) {
     if (l->held[i] && glay_deps_has(glay_layout_result_deps(l->held[i]), GLAY_FIELD_LINE_GRID)) {
       const GLAY_LineGrid at = glay__line_grid_at(&g->grid, cell_rect(l, i).offset.block_offset);
       moved = glay_unit_cmp(at.offset, glay_layout_result_key(l->held[i])->line_grid.offset) != 0;
     }
   }
-  return moved;
+  *out = moved;
+  return GLAY_OK;
 }
 
-/* Start again, with the rows' places as they were found. */
-static GLAY_Result lines_again(GLAY_ModeStep * step, const GLAY_BlockModeData * data, GridLocal ** local, GLAY_Error * error) {
+/* Whether every cell is where it was in the time that was kept. */
+static bool lines_same(const GridLocal * l) {
+  for (size_t i = 0; l->lines.kept && i < l->columns.grid.cells; i++) {
+    const GLAY_LogicalRect now = cell_rect(l, i), * was = &l->lines.kept[i];
+    if (glay_unit_cmp(now.offset.inline_offset, was->offset.inline_offset) != 0 || glay_unit_cmp(now.offset.block_offset, was->offset.block_offset) != 0 ||
+        glay_unit_cmp(now.size.inline_size, was->size.inline_size) != 0 || glay_unit_cmp(now.size.block_size, was->size.block_size) != 0) {
+      return false;
+    }
+  }
+  return l->lines.kept;
+}
+
+/* Start again, with the rows' places as they were found; `once`: as if none was, for one more time. */
+static GLAY_Result lines_again(GLAY_ModeStep * step, const GLAY_BlockModeData * data, GridLocal ** local, bool once, GLAY_Error * error) {
   GridLocal * l = *local, * next;
   const GLAY_Allocator * a = l->allocator;
   GLAY_Result r;
   if ((r = glay__line_grid_again(data->inl, glay_step_limits(step), l->lines.rounds, error)) != GLAY_OK) {
     return r;
   }
+  if (wraps(l) && !l->lines.was &&
+      !(l->lines.was = (GLAY_LogicalRect *)take(a, l->columns.grid.cells, sizeof *l->lines.was))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
+  }
+  for (size_t i = 0; wraps(l) && i < l->columns.grid.cells; i++) {
+    l->lines.was[i] = cell_rect(l, i);
+  }
+  if (wraps(l) && !once && glay__round_kept(l->lines.rounds + 1)) {
+    if (!l->lines.kept && !(l->lines.kept = (GLAY_LogicalRect *)take(a, l->columns.grid.cells, sizeof *l->lines.kept))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
+    }
+    memcpy(l->lines.kept, l->lines.was, l->columns.grid.cells * sizeof *l->lines.kept);
+  }
   if (!(next = (GridLocal *)a->calloc_fn(a->ctx, 1, sizeof *next))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
   }
   next->allocator = a;
   next->quirks = l->quirks;
-  next->lines.rounds = l->lines.rounds + 1;
+  next->lines.kept = l->lines.kept;
+  l->lines.kept = NULL;
+  next->lines.once = l->lines.once || once;
+  next->lines.bare = l->lines.bare;
+  next->lines.parts = l->lines.parts;
+  next->lines.part_count = l->lines.part_count;
+  l->lines.parts = NULL;
+  if (!once) {
+    next->lines.was = l->lines.was;
+    l->lines.was = NULL;
+    next->lines.rounds = l->lines.rounds + 1;
+  }
   next->lines.rows = l->lines.rows;
   l->lines.rows = NULL;
-  for (size_t y = 0; y < l->columns.boxes.row_count; y++) {
+  if (once) {
+    memset(next->lines.rows, 0, l->columns.boxes.row_count * sizeof *next->lines.rows);
+  }
+  for (size_t y = 0; !once && y < l->columns.boxes.row_count; y++) {
     GridLineRow * w = &next->lines.rows[y];
     if (y + 1 < l->columns.boxes.row_count) {
       w->step = glay_unit_sub(l->tracks[y + 1].start, l->tracks[y].start, &next->clamped);
@@ -855,7 +1033,35 @@ static GLAY_Result lines_again(GLAY_ModeStep * step, const GLAY_BlockModeData * 
   return grid_begin(data->props, step, next, error);
 }
 
-static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
+/* Whether the table is to be laid out again for exclusions of its rows and row groups: some were found, or it was laid out without what is
+   round it, as it had some before, and has none now. */
+static bool parts_wanted(const GridLocal * l) {
+  return l->lines.found || (l->lines.bare && !l->lines.parts);
+}
+
+static GLAY_Result parts_again(GLAY_ModeStep * step, const GLAY_BlockModeData * data, GridLocal ** local, GLAY_Error * error) {
+  GridLocal * l = *local, * next;
+  const GLAY_Allocator * a = l->allocator;
+  glay__box_note_excludes(glay_step_box(step), l->lines.found);
+  if (!(next = (GridLocal *)a->calloc_fn(a->ctx, 1, sizeof *next))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
+  }
+  next->allocator = a;
+  next->quirks = l->quirks;
+  if (glay_step_space(step)->wrap && !l->lines.bare) {
+    next->lines.bare = true;
+  }
+  else if (l->lines.found) {
+    next->lines.parts = l->lines.found;
+    next->lines.part_count = l->lines.part_count;
+    l->lines.found = NULL;
+  }
+  grid_free(a, l);
+  *local = next;
+  return grid_begin(data->props, step, next, error);
+}
+
+static GLAY_Result ask_layout(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()}, zero = {GLAY_SIZE_DEFINITE, glay_unit_zero()};
   const GLAY_TableArea * at = &l->columns.grid.areas[l->cell];
   const GLAY_Box * box = l->columns.boxes.cells[l->cell];
@@ -882,9 +1088,12 @@ static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
   }
   sp->cell_borders = glay__table_cell_borders(&l->columns, l->cell);
   sp->character_axis = glay__table_character_axis(&l->columns, l->cell);
-  lines_tell(l, sp);
-  *glay_step_state(step) = l->pass;
-  glay_step_layout(step, box, sp);
+  const GLAY_Result r = lines_tell(l, sp, error);
+  if (r == GLAY_OK) {
+    *glay_step_state(step) = l->pass;
+    glay_step_layout(step, box, sp);
+  }
+  return r;
 }
 
 /* A cell's layout: the first gives its height, and the first two its baseline. */
@@ -1318,6 +1527,11 @@ static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
   absorb((GridLocal *)user, deps);
 }
 
+/* Which of GridLines::parts is being finished. */
+static size_t part_at(const GridLocal * l) {
+  return l->row.builder ? l->row_at : l->columns.boxes.row_count + l->group_at;
+}
+
 /* What a laid out box could not do, and whether it met a limit of the numbers. */
 static GLAY_Result take_result(GridLocal * l, const GLAY_LayoutResult * res, GLAY_Error * error) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
@@ -1348,14 +1562,155 @@ static GLAY_Result break_refuse(GridLocal * l, const GLAY_Box * box, const GLAY_
 
 static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
   GridLocal * l = (GridLocal *)user;
+  GridLines * g = &l->lines;
+  const Part * p = l->row.builder ? &l->row : &l->group;
   GLAY_ExclusionSide side;
   GLAY_Result r = take_result(l, res, error);
   if (r == GLAY_OK) {
     r = break_refuse(l, e->box, res, error);
   }
-  return r == GLAY_OK && glay__wrap_flow(l->solve.props, e->box, &side)
-      ? oof_refuse(user, e->box, "an exclusion whose containing block is a part of a table", "7.Z9", error)
-      : r;
+  if (r != GLAY_OK || g->parts || !glay__wrap_flow(l->solve.props, e->box, &side)) {
+    return r;
+  }
+  if (g->fragments) {
+    return oof_refuse(user, e->box, "an exclusion in a fragmentainer", "7.B4", error);
+  }
+  if (!g->found && !(g->found = (GridExclusions *)take(l->allocator, g->part_count, sizeof *g->found))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory for the exclusions in a table");
+  }
+  return glay__wrap_set_note(l->allocator, l->solve.props, &g->found[part_at(l)].set, e->box, res,
+      glay__fragment_builder_child_count(p->builder) - 1, error);
+}
+
+/* The exclusions that part `p` was found to contain, as those the table is laid out again with: they take what is in it, and it goes on with
+   the same. */
+static GLAY_Result exclusions_ready(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GridLocal * l, Part * p, const GLAY_Box * box,
+    GLAY_Error * error) {
+  GridExclusions * e = &l->lines.found[part_at(l)];
+  GLAY_FragmentBuilder * same = NULL;
+  GLAY_WrapHolder h;
+  GLAY_Result r = glay_fragment_builder_create(l->allocator, box, &l->columns.flow, &same, error);
+  if (r == GLAY_OK) {
+    r = glay_fragment_builder_set_size(same, p->at.size, error);
+  }
+  for (size_t i = 0; r == GLAY_OK && i < glay__fragment_builder_child_count(p->builder); i++) {
+    r = glay__fragment_builder_copy_child(same, p->builder, i, error);
+  }
+  if (r == GLAY_OK) {
+    memset(&h, 0, sizeof h);
+    h.props = data->props;
+    h.tree = data->inl ? data->inl->tree : NULL;
+    h.limits = glay_step_limits(step);
+    h.box = box;
+    h.flow = l->columns.flow;
+    h.cb_inline = p->at.size.inline_size;
+    h.clamped = &l->clamped;
+    r = glay__wrap_set_ready(&e->set, &h, &p->builder, &e->lacks, error);
+    if (!p->builder) {
+      p->builder = same;
+      return r;
+    }
+  }
+  if (same) {
+    glay_fragment_builder_discard(same);
+  }
+  return r;
+}
+
+/* An exclusion of part `p` laid out, `res`: in its place, with what it says and what escapes it. */
+static GLAY_Result exclusion_settled(GridLocal * l, Part * p, const GLAY_WrapSet * set, const GLAY_WrapItem * it, const GLAY_LayoutResult * res,
+    GLAY_Error * error) {
+  const size_t had = p->oof.count;
+  GLAY_Result r;
+  absorb(l, glay_layout_result_deps(res));
+  if ((r = take_result(l, res, error)) != GLAY_OK) {
+    return r;
+  }
+  if (res != it->res) {
+    glay__fragment_builder_replace_child(p->builder, it->placed, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)));
+  }
+  r = glay__oof_take(l->allocator, &p->oof, res, &l->columns.flow, it->placed, &l->clamped, error);
+  glay__wrap_set_have(set, &p->oof, had);
+  return r;
+}
+
+/* The exclusions of part `p` where they were, those that others are painted over laid out round these. `*waiting`: for one's layout. */
+static GLAY_Result exclusions_settle(GLAY_ModeStep * step, GridLocal * l, Part * p, bool * waiting, GLAY_Error * error) {
+  GridLines * g = &l->lines;
+  GridExclusions * e = &g->parts[part_at(l)];
+  GLAY_WrapContext * wrap;
+  GLAY_Result r;
+  if (g->settle_asked) {
+    const GLAY_LayoutResult * res = glay_step_child_layout(step);
+    if (!res) {
+      return fail(error, GLAY_ERR_INTERNAL, "An exclusion answered with no layout");
+    }
+    g->settle_asked = false;
+    if ((r = exclusion_settled(l, p, &e->set, &e->set.item[g->settling++], res, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  else {
+    if (e->lacks && (r = refuse(l, e->lacks, "shape-outside: an image, with no image_alpha callback in the styled tree", "-", error)) != GLAY_OK) {
+      return r;
+    }
+    glay__wrap_set_have(&e->set, &p->oof, 0);
+    for (size_t i = 0; i < e->set.count; i++) {
+      if ((r = glay__wrap_set_place(&e->set, i, p->builder, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    g->settling = 0;
+  }
+  if ((r = part_wrap(l, part_at(l), true, &wrap, error)) != GLAY_OK) {
+    return r;
+  }
+  for (; g->settling < e->set.count; g->settling++) {
+    const GLAY_WrapItem * it = &e->set.item[g->settling];
+    const GLAY_ContextFrame frame = table_frame(l);
+    GLAY_LogicalRect at = it->rect;
+    GLAY_WrapContext * over = NULL;
+    at.offset.inline_offset = glay_unit_add(at.offset.inline_offset, p->at.offset.inline_offset, &l->clamped);
+    at.offset.block_offset = glay_unit_add(at.offset.block_offset, p->at.offset.block_offset, &l->clamped);
+    if ((r = glay__wrap_into(l->allocator, g->props, &frame, &l->columns.flow, it->box, glay__wrap_outer(wrap, g->settling + 1), &at, &over,
+             &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (over) {
+      glay__wrap_unref(g->told);
+      g->told = NULL;
+      r = glay__wrap_hold(l->allocator, over, glay__wrap_block_size(&l->columns.flow, it->box, it->rect.size), &g->told, error);
+      glay__wrap_unref(over);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      l->child_space = *glay_layout_result_key(it->res);
+      l->child_space.environment = glay_step_space(step)->environment;
+      l->child_space.wrap = g->told;
+      g->settle_asked = *waiting = true;
+      *glay_step_state(step) = PART_SOLVED;
+      glay_step_layout(step, it->box, &l->child_space);
+      return GLAY_OK;
+    }
+    if ((r = exclusion_settled(l, p, &e->set, it, it->res, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* What a positioned box in the part that is being finished wraps around, with its border box at `rect` in that. */
+static GLAY_Result oof_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GridLocal * l = (GridLocal *)user;
+  const Part * p = l->row.builder ? &l->row : &l->group;
+  GLAY_LogicalRect at = *rect;
+  *out = NULL;
+  if (!wraps(l)) {
+    return GLAY_OK;
+  }
+  at.offset.inline_offset = glay_unit_add(at.offset.inline_offset, p->at.offset.inline_offset, &l->clamped);
+  at.offset.block_offset = glay_unit_add(at.offset.block_offset, p->at.offset.block_offset, &l->clamped);
+  return box_wrap(l, box, part_at(l), true, &at, out, error);
 }
 
 /* Lay out and place the positioned boxes in part `p` that `box`, whose part it is, contains: its border box does, for want
@@ -1364,13 +1719,24 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
     bool * waiting, GLAY_Error * error) {
   GLAY_OofSolve * s = &l->solve;
   *waiting = false;
+  if (l->lines.parts && !l->brk.on && !l->lines.settled) {
+    if (l->lines.parts[part_at(l)].set.count) {
+      const GLAY_Result r = exclusions_settle(step, l, p, waiting, error);
+      if (r != GLAY_OK || *waiting) {
+        return r;
+      }
+    }
+    l->lines.settled = true;
+  }
   if (!p->oof.count || glay_box_anonymous(box)) {
+    l->lines.settled = false;
     return GLAY_OK;
   }
   if (!l->solving) {
     memset(s, 0, sizeof *s);
     glay__oof_contains(data->props, box, false, &s->absolute, &s->fixed);
     if (!s->absolute && !s->fixed) {
+      l->lines.settled = false;
       return GLAY_OK;
     }
     s->props = data->props;
@@ -1388,6 +1754,10 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
     s->refuse = oof_refuse;
     s->absorb = oof_absorb;
     s->took = oof_took;
+    s->wrap = oof_wrap;
+    s->lines_env = data->inl;
+    s->lines = glay__line_grid_at(&l->lines.grid, p->at.offset.block_offset);
+    s->lines_box = box;
     s->clamped = &l->clamped;
     l->solving = true;
     l->solving_part = p;
@@ -1402,8 +1772,8 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
     return GLAY_OK;
   }
   glay__anchor_free(s);
-  l->solving = false;
-  return GLAY_OK;
+  l->solving = l->lines.settled = false;
+  return l->lines.found && l->lines.found[part_at(l)].set.count ? exclusions_ready(data, step, l, p, box, error) : GLAY_OK;
 }
 
 /* What the offsets of what is in part `p` are percentages of, by the part's own `height`. */
@@ -3309,7 +3679,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     /* A part that sticks stays in the grid's content box, whatever row or row group it is in (both browsers). */
     glay__fragment_builder_set_sticky_containing(grid->builder);
   }
-  if ((r = make_rows(data, step, l, waiting, error)) != GLAY_OK || *waiting) {
+  if ((r = make_rows(data, step, l, waiting, error)) != GLAY_OK || *waiting || parts_wanted(l)) {
     return r;
   }
   GLAY_TableBand bands[3];
@@ -3369,6 +3739,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     if (l->reads_scrollport) {
       glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
     }
+    glay_deps_exact(&deps, GLAY_FIELD_WRAP, glay_unit_zero());
     if (l->lines.reads) {
       glay_deps_exact(&deps, GLAY_FIELD_LINE_GRID, glay_unit_zero());
     }
@@ -3472,20 +3843,31 @@ begin:
         l->cell++;
       }
       if (l->cell < l->columns.grid.cells) {
-        ask_layout(step, l);
-        return GLAY_OK;
+        return ask_layout(step, l, error);
       }
       if (l->pass == CELL_STRETCHED) {
-        if (lines_moved(l)) {
+        bool moved;
+        if ((r = lines_moved(l, &moved, error)) != GLAY_OK) {
+          return r;
+        }
+        if (moved) {
           /* A row's place follows from those before it, so that one more settles with each round at the least. */
-          if (l->lines.rounds <= LINE_ROUNDS || (l->lines.rounds <= l->columns.boxes.row_count && l->lines.rounds < glay_step_limits(step)->max_restarts)) {
-            r = lines_again(step, data, &l, error);
-            *local = l;
-            goto begin;
+          if (!l->lines.once || !l->lines.rounds) {
+            /* (Cells that read a line grid have an answer though this does not find it.) */
+            const bool same = l->lines.rounds && wraps(l) && !(l->lines.grid.active && l->lines.reads) && lines_same(l);
+            if (same || l->lines.rounds <= LINE_ROUNDS ||
+                (l->lines.rounds <= l->columns.boxes.row_count && l->lines.rounds < glay_step_limits(step)->max_restarts)) {
+              r = lines_again(step, data, &l, same, error);
+              *local = l;
+              goto begin;
+            }
+            if ((r = l->lines.grid.active && l->lines.reads
+                        ? refuse(l, glay_step_box(step), "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
+                        : refuse(l, glay_step_box(step), "a box whose place in a wrapping context does not settle", "7.Z9", error)) != GLAY_OK) {
+              return r;
+            }
           }
-          if ((r = refuse(l, glay_step_box(step), "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)) != GLAY_OK) {
-            return r;
-          }
+          /* (or its cells are told of where they were without that, wherever they are then) */
         }
         if ((r = break_begin(props, step, l, error)) != GLAY_OK) {
           return r;
@@ -3513,6 +3895,11 @@ begin:
     }
     if ((r = answer_layout(data, step, l, &asked, error)) == GLAY_OK && asked) {
       return GLAY_OK;
+    }
+    if (r == GLAY_OK && parts_wanted(l)) {
+      r = parts_again(step, data, &l, error);
+      *local = l;
+      goto begin;
     }
   }
   if (r == GLAY_OK) {

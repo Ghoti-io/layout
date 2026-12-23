@@ -34,31 +34,27 @@
 
 #include <string.h>
 
-/* What glay__wrap_into() does not lay out is refused as, and its owner. */
-#define UNTOLD "a table, a formula or another writing mode in a wrapping context", "7.Z9"
-
 /* How often a box is told again what is round it because its place moved: its place is found from its size, and that from its place. */
-#define MOVES 8
+#define MOVES 32
 #define UNSETTLED "a box whose place in a wrapping context does not settle", "7.Z9"
+
+static bool same_rect(const GLAY_LogicalRect * a, const GLAY_LogicalRect * b) {
+  return glay_unit_cmp(a->offset.inline_offset, b->offset.inline_offset) == 0 && glay_unit_cmp(a->offset.block_offset, b->offset.block_offset) == 0 &&
+      glay_unit_cmp(a->size.inline_size, b->size.inline_size) == 0 && glay_unit_cmp(a->size.block_size, b->size.block_size) == 0;
+}
 
 bool glay__block_wraps(const BlockLocal * l) {
   return l->wrap.now || l->wrap.shape || l->excl.set.count;
 }
 
-static bool same_offset(GLAY_LogicalOffset a, GLAY_LogicalOffset b) {
-  return glay_unit_cmp(a.inline_offset, b.inline_offset) == 0 && glay_unit_cmp(a.block_offset, b.block_offset) == 0;
-}
-
 GLAY_Result glay__block_wrap_into(BlockLocal * l, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect,
     GLAY_WrapContext ** out, GLAY_Error * error) {
-  bool reached;
-  GLAY_Result r = glay__wrap_into(l->allocator, l->data->props, &l->floats.frame, &l->flow, box, wrap, rect, out, &reached, &l->clamped, error);
-  return r != GLAY_OK || !reached ? r : glay__block_refusal_add(l->allocator, l, box, UNTOLD, error);
+  return glay__wrap_into(l->allocator, l->data->props, &l->floats.frame, &l->flow, box, wrap, rect, out, &l->clamped, error);
 }
 
 GLAY_Result glay__block_wrap_untold(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, const char * feature, const char * owner,
     GLAY_Error * error) {
-  GLAY_WrapContext * wrap = glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL;
+  GLAY_WrapContext * wrap = glay__block_wraps(l) ? glay__block_wrap_moved(l, glay__block_wrap_context(l)) : NULL;
   GLAY_LogicalRect at;
   if (!wrap || !glay__wrap_through(l->data->props, box)) {
     return GLAY_OK;
@@ -79,7 +75,7 @@ void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top) {
   if (!glay__block_wraps(l)) {
     return;
   }
-  wrap = glay__block_wrap_context(l);
+  wrap = glay__block_wrap_moved(l, glay__block_wrap_context(l));
   if (glay__block_shares_context(l->child)) {
     space->wrap = glay__wrap_through(l->data->props, l->child) ? wrap : NULL;
     return;
@@ -88,30 +84,60 @@ void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top) {
   rect.offset.block_offset = glay_unit_sub(top, l->floats.frame.at.block_offset, &l->clamped);
   rect.size.inline_size = space->fixed_inline.kind == GLAY_SIZE_DEFINITE ? space->fixed_inline.value : glay_unit_zero();
   rect.size.block_size = glay_unit_zero();
+  if (w->moved == l->child) {
+    /* Where it was found to be, and of what size. */
+    rect.offset.inline_offset = w->there.offset.inline_offset;
+    rect.size = w->there.size;
+  }
   glay__wrap_unref(w->child);
   w->child = NULL;
-  w->child_at = glay__context_from_box(&l->floats.frame, rect, &l->clamped).offset;
   if ((r = glay__block_wrap_into(l, l->child, wrap, &rect, &w->child, NULL)) != GLAY_OK) {
     w->lost = r;
   }
   space->wrap = w->child;
 }
 
-GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error) {
+GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_LogicalOffset at, bool * place, GLAY_Error * error) {
   BlockWrap * w = &l->wrap;
+  GLAY_WrapContext * now = NULL;
   GLAY_LogicalRect rect;
+  GLAY_Result r;
   if (!glay__block_wraps(l) || glay__block_shares_context(l->child)) {
     return GLAY_OK;
   }
-  (void)glay__block_wrap_context(l); /* (which brings the frame up to date) */
   rect.offset = at;
-  rect.size = glay_fragment_size_in(f, &l->flow);
-  if (!w->child) {
-    return glay__block_wrap_untold(l, l->child, &rect, UNTOLD, error);
+  rect.size = glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow);
+  r = glay__block_wrap_into(l, l->child, glay__block_wrap_moved(l, glay__block_wrap_context(l)), &rect, &now, error);
+  const bool same = r != GLAY_OK || glay__wrap_equal(now, glay_layout_result_key(res)->wrap);
+  glay__wrap_unref(now);
+  if (same) {
+    return r;
   }
-  return same_offset(glay__context_from_box(&l->floats.frame, rect, &l->clamped).offset, w->child_at)
-      ? GLAY_OK
-      : glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
+  if (w->moved != l->child) {
+    w->moved = l->child;
+    w->moves = 0;
+  }
+  if (w->once == l->child && w->moves) {
+    return GLAY_OK;
+  }
+  if ((r = glay__line_grid_again(l->data->inl, l->floats.limits, w->moves, error)) != GLAY_OK) {
+    return r;
+  }
+  w->there = rect;
+  if (w->moves && same_rect(&w->kept, &rect)) {
+    /* From the start, and then no more than once: what is in it goes round what is where it was without that, wherever it is then. */
+    w->once = l->child;
+    w->moved = NULL;
+  }
+  else if (++w->moves > MOVES) {
+    return glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
+  }
+  else if (glay__round_kept(w->moves)) {
+    w->kept = rect;
+  }
+  l->floats.ask.settled = l->floats.again = true;
+  *place = false;
+  return GLAY_OK;
 }
 
 /* ---- what is told where its line grid is ---- */
@@ -158,10 +184,24 @@ GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY
   BlockExclusions * e = &l->excl;
   GLAY_WrapContext * told = NULL;
   GLAY_Result r;
-  if (glay__block_wraps(l) && (r = glay__block_wrap_into(l, box, glay__block_wrap_context(l), rect, &told, error)) != GLAY_OK) {
-    return r;
+  if (glay__block_wraps(l)) {
+    /* A rendered legend that is an exclusion is laid out here again, with its height, for the border is where it is. */
+    const GLAY_WrapItem * own = glay__wrap_set_find(&e->set, box);
+    GLAY_WrapContext * wrap = glay__block_wrap_context(l);
+    if ((r = glay__block_wrap_into(l, box, own ? glay__wrap_outer(wrap, (size_t)(own - e->set.item) + 1) : wrap, rect, &told, error)) != GLAY_OK) {
+      return r;
+    }
+    if (own && told) {
+      GLAY_WrapContext * held = NULL;
+      r = glay__wrap_hold(l->allocator, told, glay__wrap_block_size(&l->flow, box, own->rect.size), &held, error);
+      glay__wrap_unref(told);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      told = held;
+    }
   }
-  e->items_again = e->items_again || (told && !glay__wrap_equal(told, glay__wrap_told(&e->told, box)));
+  e->items_again = e->items_again || !glay__wrap_equal(told, glay__wrap_told(&e->told, box));
   r = line_at(l, box, res, rect->offset.block_offset, told, error);
   glay__wrap_unref(told);
   return r;
@@ -180,10 +220,9 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
       return r;
     }
   }
-  if (++e->rounds > most || (e->rounds > MOVES && e->rounds > e->telling.count + 2)) {
-    e->items_again = false;
-    return e->lines_again ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
-                          : glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
+  if (e->once && e->rounds) {
+    e->items_again = e->lines_again = false; /* they are told of where they were without that, wherever they are then */
+    return GLAY_OK;
   }
   glay__wrap_told_sort(&e->telling);
   /* (The box's own content is placed after what is in it, which was not reached.) */
@@ -191,7 +230,32 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   if (own && !glay__wrap_told_box(&e->telling, l->box)) {
     const GLAY_Result r = glay__wrap_told_add(l->allocator, &e->telling, l->box, NULL, &own->line, error);
     glay__wrap_told_sort(&e->telling);
-    return r;
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  /* (Boxes that a line grid moves have an answer though these rounds do not find it: css-line-grid-1, "Interacting with other alignments".) */
+  e->lined = e->lined || e->lines_again;
+  if (e->rounds && !e->lined && glay__wrap_told_equal(&e->telling, &e->kept)) {
+    glay__wrap_told_free(l->allocator, &e->telling);
+    e->rounds = 0;
+    e->once = true;
+    return GLAY_OK;
+  }
+  if (++e->rounds > most || (e->rounds > MOVES && e->rounds > e->telling.count + 2)) {
+    e->items_again = false;
+    return e->lined ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
+                    : glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
+  }
+  if (glay__round_kept(e->rounds)) {
+    glay__wrap_told_free(l->allocator, &e->kept);
+    for (size_t i = 0; i < e->telling.count; i++) {
+      const struct GLAY_WrapToldBox * t = &e->telling.at[i];
+      const GLAY_Result r = glay__wrap_told_add(l->allocator, &e->kept, t->box, t->wrap, &t->line, error);
+      if (r != GLAY_OK) {
+        return r;
+      }
+    }
   }
   return GLAY_OK;
 }
@@ -202,9 +266,6 @@ GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GL
   GLAY_ExclusionSide side;
   if (l->data->wrapper || l->excl.set.count || !glay__wrap_flow(l->data->props, box, &side)) {
     return GLAY_OK;
-  }
-  if (l->on_legend || glay__motion_any(l->data->props, glay__block_style_of(box))) {
-    return glay__block_refusal_add(l->allocator, l, box, "an exclusion that is a rendered legend or on a path", "7.Z9", error);
   }
   if (l->brk.on) {
     return glay__block_refusal_add(l->allocator, l, box, "an exclusion in a fragmentainer", "7.B4", error);
@@ -222,7 +283,10 @@ static GLAY_Result settled(BlockLocal * l, const GLAY_WrapItem * it, const GLAY_
   if (res != it->res) {
     glay__fragment_builder_replace_child(l->builder, it->placed, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)));
   }
-  return glay__oof_take(l->allocator, &l->oof, res, &l->flow, it->placed, &l->clamped, error);
+  const size_t had = l->oof.count;
+  r = glay__oof_take(l->allocator, &l->oof, res, &l->flow, it->placed, &l->clamped, error);
+  glay__wrap_set_have(&l->excl.set, &l->oof, had);
+  return r;
 }
 
 GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error) {
@@ -244,9 +308,7 @@ GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool *
     }
   }
   else {
-    for (size_t i = 0; i < l->oof.count; i++) {
-      l->oof.items[i].done = l->oof.items[i].done || glay__wrap_set_find(&e->set, l->oof.items[i].box);
-    }
+    glay__wrap_set_have(&e->set, &l->oof, 0);
     for (size_t i = 0; i < e->set.count; i++) {
       if (e->set.item[i].placed == SIZE_MAX && (r = glay__wrap_set_place(&e->set, i, l->builder, error)) != GLAY_OK) {
         return r;
@@ -256,13 +318,16 @@ GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool *
   wrap = glay__block_wrap_context(l);
   for (; e->next < e->set.count; e->next++) {
     const GLAY_WrapItem * it = &e->set.item[e->next];
+    if (it->box == l->legend) {
+      continue; /* (it is) */
+    }
     GLAY_WrapContext * over = NULL;
     GLAY_WrapContext * held = NULL;
     if ((r = glay__block_wrap_into(l, it->box, glay__wrap_outer(wrap, e->next + 1), &it->rect, &over, error)) != GLAY_OK) {
       return r;
     }
     if (over && glay_unit_cmp(glay__wrap_end(over), glay_unit_zero()) > 0) {
-      r = glay__wrap_hold(l->allocator, over, it->rect.size.block_size, &held, error);
+      r = glay__wrap_hold(l->allocator, over, glay__wrap_block_size(&l->flow, it->box, it->rect.size), &held, error);
       glay__wrap_unref(over);
       if (r != GLAY_OK) {
         return r;
@@ -291,15 +356,7 @@ GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Erro
   GLAY_WrapHolder h;
   GLAY_Result r;
   if (e->set.count) {
-    /* "An element inherits its parent node's wrapping context", but a box whose containing block is further up is laid out there. */
-    for (size_t i = 0; i < l->oof.count; i++) {
-      if (!l->oof.items[i].done && glay__wrap_through(l->data->props, l->oof.items[i].box) &&
-          (r = glay__block_refusal_add(l->allocator, l, l->oof.items[i].box, "a positioned box out of the containing block of an exclusion",
-               "7.Z9", error)) != GLAY_OK) {
-        return r;
-      }
-    }
-    return GLAY_OK;
+    return GLAY_OK; /* A box whose containing block is further up is laid out there: "A box inherits its containing block's wrapping context". */
   }
   glay__box_note_excludes(l->box, e->found.count > 0);
   if (!e->found.count) {
@@ -353,6 +410,10 @@ BlockExclusions glay__block_excl_next(BlockLocal * l, bool bars) {
     next.told = *told;
     memset(told, 0, sizeof *told);
     next.rounds = e->rounds;
+    next.once = e->once;
+    next.lined = e->lined;
+    next.kept = e->kept;
+    memset(&e->kept, 0, sizeof e->kept);
   }
   return next;
 }
@@ -387,5 +448,6 @@ void glay__block_excl_free(const GLAY_Allocator * a, BlockExclusions * e) {
   glay__wrap_set_free(&e->set);
   glay__wrap_told_free(a, &e->told);
   glay__wrap_told_free(a, &e->telling);
+  glay__wrap_told_free(a, &e->kept);
   memset(e, 0, sizeof *e);
 }

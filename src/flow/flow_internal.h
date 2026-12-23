@@ -252,10 +252,16 @@ GLAY_LineGrid glay__line_grid_at(const GLAY_LineGrid * grid, GLAY_Unit top);
 
 /** How often a box is moved to a line of the grid before it is refused: once is enough unless its size, or where its baseline is, depends on
     where it is. */
-enum { GLAY_LINE_GRID_MOVES = 8 };
+enum { GLAY_LINE_GRID_MOVES = 32 };
 
 /** Whether the grid that `box`, a positioned box, is in is that of what is in `holder` itself, which lays it out: no box between them makes one. */
 bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder);
+
+/** Whether what is found again and again until it stays is to be kept at round `n`, from 1, to see whether it comes back: at each power of
+    two. What follows from itself alone and comes back does so for ever; what only takes long does not. */
+static inline bool glay__round_kept(uint32_t n) {
+  return (n & (n - 1)) == 0;
+}
 
 /** What a box is told of the line grid, which is placed only once it is laid out; zeroed at first. */
 typedef struct GLAY_LineTold {
@@ -1309,6 +1315,8 @@ typedef struct GLAY_OofSolve {
   const GLAY_Box * lines_box; ///< The box whose grid that is for what is in it: the holder, or NULL for the initial containing block.
   GLAY_LineTold line;      ///< And what it was told of `lines`.
   uint32_t tellings;
+  GLAY_LogicalRect kept;   ///< One of the places it had, glay__round_kept(),
+  bool once;               ///< and it had it again, so that none settles: it is told once more, of the place it has when it is told nothing.
   bool * clamped;
   /* What the solver keeps between asks. */
   size_t next;

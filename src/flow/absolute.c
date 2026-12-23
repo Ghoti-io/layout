@@ -1302,8 +1302,13 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
 }
 
+static bool same_rect(const GLAY_LogicalRect * a, const GLAY_LogicalRect * b) {
+  return glay_unit_cmp(a->offset.inline_offset, b->offset.inline_offset) == 0 && glay_unit_cmp(a->offset.block_offset, b->offset.block_offset) == 0 &&
+      glay_unit_cmp(a->size.inline_size, b->size.inline_size) == 0 && glay_unit_cmp(a->size.block_size, b->size.block_size) == 0;
+}
+
 /* How often a box is told what is round it. */
-#define TELLINGS 8
+#define TELLINGS 32
 
 /* The box is laid out, and its place follows: what is round it there, where that is not what it was told, it is laid out around, which may
    move it again. */
@@ -1322,12 +1327,27 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
   if (r != GLAY_OK) {
     return r;
   }
-  if (moved || !glay__wrap_equal(now, s->told)) {
+  if ((moved || !glay__wrap_equal(now, s->told)) && !(s->once && s->tellings)) {
     if (moved && (r = glay__line_grid_again(s->lines_env, glay_step_limits(step), s->tellings, error)) != GLAY_OK) {
       glay__wrap_unref(now);
       return r;
     }
+    /* (One that a line grid moves has an answer though this does not find it: css-line-grid-1, "Interacting with other alignments".) */
+    if (s->tellings && !s->line.placed && same_rect(&rect, &s->kept)) {
+      s->once = true;
+      s->tellings = 0;
+      glay__wrap_unref(now);
+      glay__wrap_unref(s->told);
+      s->told = NULL;
+      s->space.wrap = NULL;
+      *again = true;
+      glay_step_layout(step, box, &s->space);
+      return GLAY_OK;
+    }
     if (++s->tellings <= TELLINGS) {
+      if (glay__round_kept(s->tellings)) {
+        s->kept = rect;
+      }
       *again = true;
       glay__wrap_unref(s->told);
       s->told = now;
@@ -1339,8 +1359,8 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
       glay_step_layout(step, box, &s->space);
       return GLAY_OK;
     }
-    r = moved ? s->refuse(s->user, box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
-              : s->refuse(s->user, box, "a box whose place in a wrapping context does not settle", "7.Z9", error);
+    r = moved || s->line.placed ? s->refuse(s->user, box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
+                                : s->refuse(s->user, box, "a box whose place in a wrapping context does not settle", "7.Z9", error);
   }
   glay__wrap_unref(now);
   /* The next box, or this one with other styles, is asked for with nothing first. */
@@ -1348,6 +1368,7 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
   s->told = NULL;
   memset(&s->line, 0, sizeof s->line);
   s->tellings = 0;
+  s->once = false;
   return r;
 }
 

@@ -2339,8 +2339,11 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   fs.legend.offset = at;
   fs.legend.size = size;
   moved = at;
-  if ((r = glay__block_line_at(l, l->child, res, offset, error)) != GLAY_OK) {
-    return r;
+  {
+    const GLAY_LogicalRect rect = {at, size};
+    if ((r = glay__block_item_at(l, l->child, res, &rect, error)) != GLAY_OK) {
+      return r;
+    }
   }
   {
     GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
@@ -2348,16 +2351,16 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
   }
-  {
-    const GLAY_LogicalRect rect = {moved, size};
-    if ((r = glay__block_wrap_untold(l, l->child, &rect, "a rendered legend in a wrapping context", "7.Z9", error)) != GLAY_OK) {
-      return r;
-    }
-  }
   if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
     return r;
   }
   index = glay__fragment_builder_child_count(l->builder) - 1;
+  {
+    GLAY_WrapItem * own = glay__wrap_set_find(&l->excl.set, l->child);
+    if (own) {
+      own->placed = index;
+    }
+  }
   if ((r = glay__block_record_used(l, index, false, false, error)) != GLAY_OK ||
       (r = glay__mark_sticky(data->props, l->allocator, glay__block_style_of(l->child), &l->flow, l->content_inline, false, l->builder,
            index, NULL, &l->clamped, error)) != GLAY_OK ||

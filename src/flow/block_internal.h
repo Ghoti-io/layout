@@ -159,6 +159,7 @@ typedef struct BlockWrap {
   GLAY_Unit height;            /* and that box's block size: below it nothing is excluded */
   GLAY_WrapContext * own;      /* both, with the box where it was last asked for: at `at` */
   GLAY_LogicalOffset at;
+  GLAY_WrapContext * view, * view_of; /* that of the second, which it holds, for content that is moved */
   bool ends;                   /* the height is automatic, and content makes the box no higher than `end` */
   GLAY_Unit end;
   /* The shape depends on a height that is automatic: the box is laid out without it (`waits`), and then again (`again`) with its
@@ -168,10 +169,14 @@ typedef struct BlockWrap {
   GLAY_Result lost;            /* what kept `own` or `child` from being made */
   bool keeps;                  /* the box is an exclusion that keeps its block size, `keep` (glay__wrap_hold()) */
   GLAY_Unit keep;
-  /* The child with a formatting context of its own that was asked for last: what it was told, a reference, and where its border box starts
-     in this context if that is right. */
+  /* The child with a formatting context of its own that was asked for last: what it was told, a reference; and one that was elsewhere than it
+     was thought to be, or of another size, so many times: where it was the last time. */
   GLAY_WrapContext * child;
-  GLAY_LogicalOffset child_at;
+  const GLAY_Box * moved;
+  GLAY_LogicalRect there;
+  uint32_t moves;
+  GLAY_LogicalRect kept; /* one of the places before, glay__round_kept() */
+  const GLAY_Box * once; /* one that was in the same place twice: no place settles, and it is moved once */
 } BlockWrap;
 
 /** The line grid the box is in (line_grid.c). Nothing here is set unless a box of the document moves to one. */
@@ -185,11 +190,15 @@ typedef struct BlockLineGrid {
   GLAY_SnapReport plain;  /* and that of its content alone, whatever size the box is */
   GLAY_Unit shifted;      /* how far its content goes when it is aligned: zero once it did */
   GLAY_LineTold content;  /* where its content is aligned to (`top`) and the space at the end of that, found by the laying before */
+  const GLAY_Box * once;  /* a child that was moved to the same place twice, so that none settles: it is moved once */
+  GLAY_Unit kept_to, kept_end; /* one of the places it was moved to, glay__round_kept(), in the lines of the grid; and the space at its end */
   const GLAY_Box * child; /* the child moved last, so many times, */
   uint32_t moves;
   GLAY_Unit child_from;   /* from here, */
   GLAY_Unit child_end;    /* with so much at its end */
   const GLAY_Box * kept;  /* the child that stays where it is, as it has no room lower */
+  const GLAY_Box * trial; /* a child in a fragmentainer that is looked for a place without it, as one that no place settles is not where it was looked for */
+  const GLAY_Box * tried; /* and one that was */
 } BlockLineGrid;
 
 /** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
@@ -206,7 +215,10 @@ typedef struct BlockExclusions {
   bool asked, done;
   GLAY_WrapTold told;          /* what each item of a flex or grid container was told, */
   GLAY_WrapTold telling;       /* and what the next laying is to tell them, */
-  uint32_t rounds;             /* so many times */
+  uint32_t rounds;             /* so many times; */
+  GLAY_WrapTold kept;          /* what they were told in one of those, glay__round_kept(); */
+  bool lined;                  /* whether a line grid moved one; */
+  bool once;                   /* and no more than once from here, as they were told the same twice */
 } BlockExclusions;
 
 /** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
@@ -995,8 +1007,9 @@ GLAY_Result glay__block_wrap_untold(BlockLocal * l, const GLAY_Box * box, const 
 /** Tell the child in l->child_space, whose border box starts at `top` in the context if it has one of its own, what it wraps around. */
 void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top);
 
-/** The child, laid out, is placed with its border box at `at` in this box: refused where it was told what is round another place. */
-GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error);
+/** The child, laid out as `res`, is placed with its border box at `at` in this box. Where it was told what is round another place it is left for
+    another laying (`*place` false). */
+GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_LogicalOffset at, bool * place, GLAY_Error * error);
 
 /** Leave the child for another laying of it with its border box at `top` in the context, below its margins: as one that has clearance. Where
     this box starts with it, `l->strut` holds the margins that put it where it was. */
@@ -1019,7 +1032,7 @@ GLAY_LineGrid glay__line_grid_in(BlockLocal * l, GLAY_Unit top);
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
 void glay__line_grid_answer(const BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
 
-/** The box's content was moved by `shift` after it was laid out: refused where it met a grid. */
+/** The box's content was moved by `shift` after it was laid out: where it met a grid, or goes round something, it is laid out for that place. */
 GLAY_Result glay__line_grid_shifted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit shift, GLAY_Unit subject, uint8_t up, GLAY_Error * error);
 
 /** What the lines of the box are moved to, in `io`. */
@@ -1082,6 +1095,10 @@ void glay__block_excl_free(const GLAY_Allocator * a, BlockExclusions * e);
 
 /** What the box's content wraps around, where the box is now (glay__block_wrap_at()). */
 GLAY_WrapContext * glay__block_wrap_context(BlockLocal * l);
+
+/** `wrap`, which is that, as the content is told of it that is moved (BlockLineGrid::shifted) once all of it is laid out: for lines, floats and
+    in-flow children. A `shape-inside` of the box is its content's own, which is not. */
+GLAY_WrapContext * glay__block_wrap_moved(BlockLocal * l, GLAY_WrapContext * wrap);
 
 /** Read where the box starts and the floats before it from its space, once glay__block_begin() has its edges. A box asked
     only for its start may be `floats.stopped` then. */

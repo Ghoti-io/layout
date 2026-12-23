@@ -65,6 +65,7 @@ struct GLAY_WrapShape {
   Edges edge;    /* the boundary of the area. With no margin what is inside is so by the even-odd rule. */
   Edges outline; /* with a margin: what the area is within that of, or inside */
   bool even_odd; /* the rule of `outline` */
+  GLAY_WrapShape * turned[8]; /* itself as it is seen from another writing mode, once it was: glay__wrap_turn(); owned */
 };
 
 /* A link, with the `shape` of one box; or with none a view of what its parent is, from `origin` in that. */
@@ -573,6 +574,15 @@ static GLAY_Result grown(Build * b, bool even_odd, double margin) {
 
 /* ---- a shape ---- */
 
+static void extent(GLAY_WrapShape * s) {
+  for (size_t i = 0; i < s->edge.count; i++) {
+    const Edge * e = &s->edge.at[i];
+    s->left = i ? lesser(s->left, lesser(e->a.x, e->b.x)) : lesser(e->a.x, e->b.x);
+    s->top = i ? lesser(s->top, e->a.y) : e->a.y;
+    s->right = i ? greater(s->right, greater(e->a.x, e->b.x)) : greater(e->a.x, e->b.x);
+  }
+}
+
 GLAY_Result glay__wrap_shape_create(const GLAY_Allocator * a, const GLAY_ShapeEdges * edges, double margin, double padding, GLAY_WrapWork * work,
     GLAY_WrapShape ** out, GLAY_Error * error) {
   GLAY_WrapShape * s = (GLAY_WrapShape *)a->calloc_fn(a->ctx, 1, sizeof *s);
@@ -617,12 +627,7 @@ GLAY_Result glay__wrap_shape_create(const GLAY_Allocator * a, const GLAY_ShapeEd
     }
   }
   a->free_fn(a->ctx, b.cut);
-  for (size_t i = 0; i < s->edge.count; i++) {
-    const Edge * e = &s->edge.at[i];
-    s->left = i ? lesser(s->left, lesser(e->a.x, e->b.x)) : lesser(e->a.x, e->b.x);
-    s->top = i ? lesser(s->top, e->a.y) : e->a.y;
-    s->right = i ? greater(s->right, greater(e->a.x, e->b.x)) : greater(e->a.x, e->b.x);
-  }
+  extent(s);
   if (r != GLAY_OK) {
     glay__wrap_shape_unref(s);
     return r;
@@ -645,6 +650,9 @@ GLAY_WrapShape * glay__wrap_shape_ref(GLAY_WrapShape * shape) {
 void glay__wrap_shape_unref(GLAY_WrapShape * shape) {
   if (shape && gcu_atomic_size_fetch_sub(&shape->refs, 1) == 1) {
     const GLAY_Allocator * a = shape->a;
+    for (size_t i = 0; i < sizeof shape->turned / sizeof *shape->turned; i++) {
+      glay__wrap_shape_unref(shape->turned[i]);
+    }
     a->free_fn(a->ctx, shape->edge.at);
     a->free_fn(a->ctx, shape->outline.at);
     a->free_fn(a->ctx, shape);
@@ -869,6 +877,99 @@ static GLAY_LogicalOffset from_there(const Links * l, GLAY_LogicalOffset at) {
   at.inline_offset = glay_unit_sub(at.inline_offset, l->by.inline_offset, NULL);
   at.block_offset = glay_unit_sub(at.block_offset, l->by.block_offset, NULL);
   return at;
+}
+
+/* ---- another writing mode ---- */
+
+static Pt turn_point(const GLAY_WrapTurn * t, Pt p) {
+  const Pt q = {t->xx * p.x + t->xy * p.y, t->yx * p.x + t->yy * p.y};
+  return q;
+}
+
+static GLAY_Result turn_edges(const GLAY_Allocator * a, const Edges * from, const GLAY_WrapTurn * t, Edges * to, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < from->count && r == GLAY_OK; i++) {
+    r = edges_add(a, to, turn_point(t, from->at[i].a), turn_point(t, from->at[i].b), from->at[i].dir, error);
+  }
+  edges_sort(to);
+  return r;
+}
+
+/* `shape` turned: borrowed from it. */
+static GLAY_Result turn_shape(GLAY_WrapShape * shape, const GLAY_WrapTurn * t, GLAY_WrapShape ** out, GLAY_Error * error) {
+  GLAY_WrapShape ** const kept = &shape->turned[(t->xy ? 4 : 0) + (t->xx + t->xy < 0 ? 2 : 0) + (t->yx + t->yy < 0 ? 1 : 0)];
+  GLAY_WrapShape * s;
+  GLAY_Result r;
+  if (!*kept) {
+    if (!(s = (GLAY_WrapShape *)shape->a->calloc_fn(shape->a->ctx, 1, sizeof *s))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory turning a shape text flows in", "writing-mode");
+    }
+    gcu_atomic_size_init(&s->refs, 1);
+    s->a = shape->a;
+    s->padding = shape->padding;
+    s->margin = shape->margin;
+    s->even_odd = shape->even_odd;
+    if ((r = turn_edges(s->a, &shape->edge, t, &s->edge, error)) != GLAY_OK || (r = turn_edges(s->a, &shape->outline, t, &s->outline, error)) != GLAY_OK) {
+      glay__wrap_shape_unref(s);
+      return r;
+    }
+    extent(s);
+    *kept = s;
+  }
+  *out = *kept;
+  return GLAY_OK;
+}
+
+static GLAY_LogicalOffset turn_offset(const GLAY_WrapTurn * t, GLAY_LogicalOffset p, GLAY_LogicalOffset corner) {
+  const GLAY_Unit x = glay_unit_sub(p.inline_offset, corner.inline_offset, NULL), y = glay_unit_sub(p.block_offset, corner.block_offset, NULL);
+  const GLAY_Unit along = t->xy ? y : x, down = t->xy ? x : y, zero = glay_unit_zero();
+  const GLAY_LogicalOffset q = {t->xx + t->xy < 0 ? glay_unit_sub(zero, along, NULL) : along, t->yx + t->yy < 0 ? glay_unit_sub(zero, down, NULL) : down};
+  return q;
+}
+
+GLAY_Result glay__wrap_turn(const GLAY_Allocator * a, GLAY_WrapContext * wrap, const GLAY_WrapTurn * turn, GLAY_LogicalOffset corner,
+    GLAY_WrapContext ** out, GLAY_Error * error) {
+  GLAY_WrapContext * made = NULL;
+  Links * list;
+  size_t count = 0;
+  GLAY_Result r = GLAY_OK;
+  *out = NULL;
+  for (Links l = links_of(wrap); l.at; links_next(&l)) {
+    count++;
+  }
+  if (!count) {
+    return GLAY_OK;
+  }
+  if (!(list = (Links *)a->calloc_fn(a->ctx, count, sizeof *list))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory turning what text wraps around", "writing-mode");
+  }
+  count = 0;
+  for (Links l = links_of(wrap); l.at; links_next(&l)) {
+    list[count++] = l;
+  }
+  while (count && r == GLAY_OK) {
+    const Links * l = &list[--count];
+    GLAY_WrapContext * next = NULL;
+    GLAY_WrapShape * shape = NULL;
+    GLAY_LogicalOffset end = from_there(l, l->at->rect.offset);
+    GLAY_LogicalRect rect;
+    rect.offset = turn_offset(turn, end, corner);
+    end.inline_offset = glay_unit_add(end.inline_offset, l->at->rect.size.inline_size, NULL);
+    end.block_offset = glay_unit_add(end.block_offset, l->at->rect.size.block_size, NULL);
+    end = turn_offset(turn, end, corner);
+    rect.size.inline_size = glay_unit_sub(glay_unit_max_of(rect.offset.inline_offset, end.inline_offset), glay_unit_min_of(rect.offset.inline_offset, end.inline_offset), NULL);
+    rect.size.block_size = glay_unit_sub(glay_unit_max_of(rect.offset.block_offset, end.block_offset), glay_unit_min_of(rect.offset.block_offset, end.block_offset), NULL);
+    rect.offset.inline_offset = glay_unit_min_of(rect.offset.inline_offset, end.inline_offset);
+    rect.offset.block_offset = glay_unit_min_of(rect.offset.block_offset, end.block_offset);
+    if ((r = turn_shape(l->at->shape, turn, &shape, error)) == GLAY_OK) {
+      r = link(a, made, shape, turn_offset(turn, from_there(l, l->at->origin), corner), &rect, l->at->excludes ? &l->at->side : NULL, &next, error);
+    }
+    glay__wrap_unref(made);
+    made = next;
+  }
+  a->free_fn(a->ctx, list);
+  *out = made;
+  return r;
 }
 
 GLAY_WrapContext * glay__wrap_ref(GLAY_WrapContext * wrap) {

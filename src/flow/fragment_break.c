@@ -1001,7 +1001,7 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_BreakToken * t = glay__block_break_resumes(l);
   BlockBreak * b = &l->brk;
   GLAY_ConstraintSpace * cs = &l->child_space;
-  if (breaks(l, l->child)) {
+  if (breaks(l, l->child) && l->lines.trial != l->child) {
     cs->fragmentainer = b->within;
     cs->placed = space->placed;
     cs->fragmentainer.block_offset = glay_unit_add(b->origin, cs->bfc_offset.block_offset, &l->clamped);

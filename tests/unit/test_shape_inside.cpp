@@ -450,8 +450,6 @@ TEST(ShapeInside, WhatIsNotBuiltIsRefused) {
   const std::vector<std::string> one = {"a float in a shape-inside (7.Z9)"};
   EXPECT_EQ(Of(shape + "<div style='float:left'>X</div></div>").refused, one);
   EXPECT_EQ(Of(shape + "X<span style='float:left'>X</span></div>").refused, one);
-  EXPECT_EQ(Of(shape + "<table><tr><td>X</table></div>").refused,
-      (std::vector<std::string>{"a table, a formula or another writing mode in a wrapping context (7.Z9)"}));
 }
 
 TEST(ShapeInside, TheSearchIsBounded) {

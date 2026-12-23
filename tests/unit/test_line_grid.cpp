@@ -442,10 +442,11 @@ TEST(LineGrid, ABoxOnTheGridByABaselineOfItsLines) {
   EXPECT_EQ(snapped("box-snap:last-baseline", 0, "<div id=a class=s>X<br>X</div>"), (Snapped{0, 55, 5}));
   EXPECT_EQ(snapped("box-snap:baseline", 0, "<div id=a>" + none + on + "</div>"), (Snapped{5, 50, 5})) << "its first line takes the box, 16 to 21, and the second goes to 35";
   EXPECT_EQ(snapped("box-snap:last-baseline", 0, "<div id=a>" + none + on + "</div>"), (Snapped{0, 55, 0}));
-  EXPECT_EQ(refusal("#a{box-snap:last-baseline}", "<div id=a>" + on + none + "</div>"), "box-snap: a box that no place in the grid settles")
+  // Where no place settles it is where the first shift puts it, which is that of the box as it is without one.
+  EXPECT_EQ(snapped("box-snap:last-baseline", 0, "<div id=a>" + on + none + "</div>"), (Snapped{10, 65, 35}))
       << "the last line is 10 above the grid wherever the first is on it";
-  EXPECT_EQ(refusal("#a{box-snap:baseline;line-snap:contain;font:10px/20px Ahem}", "<div id=a>X</div>"), "box-snap: a box that no place in the grid settles")
-      << "the line has its middle on the grid, and then not its baseline";
+  EXPECT_EQ(snapped("box-snap:baseline;line-snap:contain;font:10px/20px Ahem", 0, "<div id=a>X</div>"), (Snapped{3, 22, 5}))
+      << "at 0 its line is at 5 and has its baseline at 18; at 3 the line has its middle on the grid at 5 again, and then not its baseline";
   EXPECT_EQ(snapped("box-snap:baseline;padding-top:35px"), (Snapped{0, 55, 35})) << "more than a line of the grid down";
 }
 
@@ -696,6 +697,8 @@ TEST(LineGrid, CellsAreToldWhereTheirRowsAre) {
   EXPECT_EQ(lines_of(table + "tr{visibility:collapse}tr+tr{visibility:visible}", "<table><tr><td><div class=k></div><tr><td>" + s + "</table>"), (L{5}))
       << "a row that is not there";
   EXPECT_EQ(lines_of("#o{display:table}", "<div id=o>" + s + "</div>"), (L{5}));
+  EXPECT_EQ(lines_of(table + "tr{position:relative}#p{position:absolute;top:0}", "<table><tr><td>" + s + "<tr><td><div class=k></div><div id=p>" + s + "</div></table>"),
+      (L{5, 35})) << "a positioned box that a row at 25 contains";
   EXPECT_EQ(refusal("#o{display:table;writing-mode:vertical-rl;margin-top:3px}", "<div id=o>" + s + "</div>"), "") << "which has a grid of its own";
   EXPECT_EQ(lines_of(table, "<div style='display:flex;margin-top:9px'><table><tr><td>" + s + "</table></div>"), (L{35}));
   EXPECT_EQ(lines_of(table, "<table><tr><td style='vertical-align:middle'>" + s + "<td style='height:90px'></table>"), (L{35})) << "20 in 90: there already";
@@ -740,7 +743,7 @@ TEST(LineGrid, WhatIsAlignedAndOnTheGridHasOneAdjustment) {
   const std::string two = "<div id=o><div>" + s + "</div><div>" + s + "</div></div>";
   EXPECT_EQ(lines_of("#o{display:flex;flex-direction:column;height:100px;justify-content:end}", two), (L{35, 65})) << "space of 15, then of 10";
   EXPECT_EQ(refusal("#o{display:flex;flex-direction:column;height:200px;justify-content:center}", two), "line-grid: a box whose place in its line grid does not settle")
-      << "either moves the other by half of what it grows by, and neither has a smallest adjustment of its own";
+      << "either moves the other by half of what it grows by, and neither has a smallest adjustment of its own: 25 under the second is the text's";
 }
 
 // The rectangles of `like`'s boxes in fragmentainers `high` tall (fragments.h).
@@ -783,6 +786,13 @@ TEST(LineGrid, IsRestartedInEachFragmentainer) {
   EXPECT_EQ(broken("", five("b"), like), like);
   like = "a 0:0+20 | b 1:0+20 | c 2:0+20 | d 3:0+20 | e 4:0+20";
   EXPECT_EQ(broken("", five("b"), like, 22), like) << "with no room at 5 it is where the page starts, and not on the next for ever";
+  // One that no place settles, on the first page and on the next: 10 down, and 35 for its line that is on the grid, as on a page of its own.
+  const std::string none = "<div id=%><div class=s>X</div><div class='s off'>X</div></div>";
+  const auto named = [&](const char * id) { return std::string(none).replace(none.find('%'), 1, id); };
+  like = "a 0:10+65";
+  EXPECT_EQ(broken(".s{box-snap:none} .off{line-snap:none} #a,#b{box-snap:last-baseline;break-inside:avoid}", named("a"), like, 200), like);
+  like = "a 0:10+65 | b 1:10+65";
+  EXPECT_EQ(broken(".s{box-snap:none} .off{line-snap:none} #a,#b{box-snap:last-baseline;break-inside:avoid}", named("a") + named("b"), like), like);
   // One that goes on is moved by what of it is in its first fragment, and from the start of a later one it is not moved.
   like = "a 0:35+65 1:0+85";
   EXPECT_EQ(broken("#a{height:150px;box-snap:block-start}", "<div class=k></div><div id=a></div>", like), like);
@@ -875,17 +885,22 @@ TEST(LineGrid, BoxesToldOfTheGridAreNotLaidOutTwiceForEachRoundThem) {
 }
 
 // A box that has no place is not moved, and moves no other round it, again and again.
-TEST(LineGrid, ABoxWithoutAPlaceIsAskedOnce) {
-  std::string body = "<div style='box-snap:last-baseline'><div class=s>X</div>X</div>";
-  for (int i = 0; i < 6; i++) {
-    body = "<div style='box-snap:center;padding-top:1px'>" + body + "</div>";
+TEST(LineGrid, ABoxWithoutAPlaceIsNotAskedAgainForEachRoundIt) {
+  const auto layouts = [](int depth) {
+    std::string body = "<div style='box-snap:last-baseline'><div class=s>X</div>X</div>";
+    for (int i = 0; i < depth; i++) {
+      body = "<div style='box-snap:center;padding-top:1px'>" + body + "</div>";
+    }
+    Page p(body, kBase);
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(l.refused, "");
+    return glay_context_stats(cx.c).layouts;
+  };
+  for (const int depth : {6, 12, 24, 48}) {
+    EXPECT_LE(layouts(depth), (uint64_t)(depth * depth)) << depth; // as those that settle
   }
-  Page p(body, kBase);
-  Context cx(p);
-  Laid l;
-  lay(cx, l);
-  EXPECT_EQ(l.refused, "box-snap: a box that no place in the grid settles");
-  EXPECT_LE(glay_context_stats(cx.c).layouts, 24u);
 }
 
 // A box whose size is another where it was put is moved again, and boxes in one another that do so are held to a budget.
@@ -909,7 +924,7 @@ TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
     glay_context_destroy(c);
     return r;
   };
-  EXPECT_EQ(laid(1 << 28), GLAY_ERR_UNSUPPORTED);
+  EXPECT_EQ(laid(1 << 28), GLAY_OK);
   EXPECT_EQ(laid(1 << 14), GLAY_ERR_LIMIT);
 }
 

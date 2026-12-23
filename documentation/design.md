@@ -4904,20 +4904,46 @@ of the exclusions are not re-processed".
 *Boxes whose place follows from their size.* What a positioned box, or an item of
 a flex or grid container, wraps around depends on where it is, and that on how
 high it became. It is laid out with nothing, then with what is round the place
-that gave, until the two agree. The rounds are bounded, and a box that does not
-settle is refused.
+that gave, until the two agree. So are an in-flow box of another writing mode,
+which grows across the lines round it, the cells of a table, whose rows are
+where the heights of the rows before them put them, and content that
+`align-content` or a cell's `vertical-align` moves.
+
+*A box that no place settles.* At the end of something, or in the middle of it, a
+box may be one line high on an exclusion, two beside it, and one again where two
+put it. Each place follows from the one before it alone, so one that comes back
+comes back for ever: a place is kept at the first, second, fourth, eighth round
+and so on, and later ones are compared with it. The text does not say what such a
+box does. It is laid out from the start again, around what is where it was
+"without a wrapping context", as the text finds the places of exclusions, and
+then stands where its size puts it, which may be on one of them. That does not
+depend on the round it was found in. A box that only takes more rounds than the
+bound is not such a one, and is refused by name.
+
+*Another writing mode.* A context is turned for a box whose lines run another way
+(`glay__wrap_turn()`): each link is mapped to the box's own axes, once for each of
+the eight ways, and the turned shape is kept with the shape. The start and the
+end of an exclusion are those of the line beside it.
+
+*Tables.* The cells wrap, and the captions; `wrap-through` applies to the table and
+not to its parts, which are no block-level elements. A row or a row group that
+contains an exclusion has a set of its own (`GridExclusions`): all are found in one
+layout of the table without what is round it, and those of a group are round the
+content of all its rows. A positioned box that a row or a group contains is told what
+is round it, and where the line grid is, from where that part is. A formula has no lines of
+text, and nothing in it goes round anything. The root element is an exclusion to
+the boxes beside it, whose containing block is the initial one, and they go over
+it. A rendered legend is one to the content of its fieldset. A positioned box
+wraps around what its containing block does, wherever in the tree it is. A
+transform or an offset path moves neither an area nor what wraps.
 
 *Floats* avoid the areas: a float goes to the highest place with room for its
 margin box between them and the other floats, from its own side on. The search
 goes down a CSS px at a time, or to the end of an area where that is nearer,
 counted against `max_shape_steps`.
 
-*Refused by name.* For 7.Z9: a table, a formula or a box of another writing mode
-that such an area reaches; a rendered legend that one reaches; a box that does
-not settle; an exclusion that is the root element, a rendered legend or on an `offset-path`, or
-whose containing block is an inline box or a part of a table; a positioned box in
-the containing block of an exclusion with a containing block further out. For
-7.B4: an exclusion in a fragmentainer.
+*Refused by name.* For 7.Z9: a box that takes more rounds than the bound; an
+exclusion whose containing block is an inline box; a float in a `shape-inside`. For 7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by
@@ -5024,11 +5050,13 @@ for each of them.
 
 It is laid out more often in one case: what is in it is of another size at the place
 it goes to, because of floats or exclusions beside its lines. Then the same is asked
-of what it is there, eight times at the most and held to `max_float_steps`. Where
-two baselines are asked for that are never on the grid together there is no answer,
-and it is refused by name: `box-snap: baseline` over a line that `line-snap:
+of what it is there, up to a bound and held to `max_float_steps`. In a fragmentainer
+it is looked for as if there were none, and laid out in the fragmentainer where it is
+found: a place that is only tried may be further down than the page goes, and a break
+there says nothing of the box. Where two baselines are asked for that are never on the
+grid together no place settles it: `box-snap: baseline` over a line that `line-snap:
 contain` holds by its middle, or `last-baseline` where the last line is itself not
-on the grid and one before it is.
+on the grid and one before it is. What is done with it is said below.
 
 *An item of a flex or grid container, a positioned box, a float and an atomic
 inline* are placed by their size, so each is laid out first as if it began where its container's content does, or its
@@ -5070,7 +5098,14 @@ header or footer that is repeated is as it was.
 of its grid is not known when it is laid out, which is in an inter-character
 annotation, and in a positioned box whose containing block
 is not in the grid, where no box between them makes a grid; lines beside an initial
-letter, and lines that `text-fit` scales; and a box that no place in the grid settles.
+letter, and lines that `text-fit` scales; and a box that is not on the grid after as
+many moves as the bound. A box that `box-snap` moves to the same place in a line of the
+grid twice, with the same space at its end, would be moved for ever, since all that is in
+it is the same whole lines lower. That one is where the text puts it: "take the unsnapped
+result of layout", "then shift the block downward", by what it is short of the grid there,
+once. No box round it is moved more than once for it either. Boxes that alignment moves
+are refused also where they come back: the text has a single adjustment for them, and that
+these rounds do not find it does not show that there is none.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or
