@@ -51,6 +51,10 @@ GLAY_Result glay__monolith_resume(GLAY_ModeStep * step, GLAY_Error * error) {
   return glay__block_fail(error, GLAY_ERR_INTERNAL, "A box that does not break was resumed after a break", NULL);
 }
 
+GLAY_Unit glay__least_progress(const GLAY_Environment * env) {
+  return glay__device(glay_unit_from_raw(GLAY_UNIT_PER_PX, NULL), glay__device_pixel_ratio(env));
+}
+
 GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_FragmentationKind kind, GLAY_Unit block_size,
     uint8_t enclosing, uint64_t index, const GLAY_BreakToken * from, const GLAY_Limits * limits, GLAY_Error * error) {
   if (index >= limits->max_fragmentainers) {
@@ -59,7 +63,7 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
   }
   memset(&space->fragmentainer, 0, sizeof space->fragmentainer);
   space->fragmentainer.kind = kind;
-  space->fragmentainer.block_size = glay_unit_max_of(block_size, glay_unit_from_raw(GLAY_UNIT_PER_PX, NULL));
+  space->fragmentainer.block_size = glay_unit_max_of(block_size, glay__least_progress(space->environment));
   space->fragmentainer.enclosing = enclosing;
   space->after_break = from != NULL;
   space->fragmentainer_start = !from ? GLAY_FRAGMENTAINER_FIRST

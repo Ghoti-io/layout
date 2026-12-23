@@ -950,6 +950,23 @@ TEST(FragmentLines, RandomTextWithFloats) {
   EXPECT_GT(divided, 100u);
 }
 
+// The least block size of a fragmentainer is a CSS px, at any device pixel ratio.
+TEST(FragmentLines, AFragmentainerIsAtLeastACssPxHigh) {
+  GLAY_Limits limits{};
+  ASSERT_EQ(glay_limits_resolve(nullptr, &limits, nullptr), GLAY_OK);
+  for (const double ratio : {1.0, 1.5, 3.0, 0.5}) {
+    const int32_t least = static_cast<int32_t>(64 * ratio);
+    for (const int32_t asked : {0, 1, least - 1, least, least + 1, 100 * 64}) {
+      GLAY_Environment env = viewport();
+      GLAY_ConstraintSpace s = space_of(100 * 64);
+      env.device_pixel_ratio = ratio;
+      s.environment = &env;
+      ASSERT_EQ(glay__fragmentainer_enter(&s, GLAY_FRAGMENTATION_COLUMN, glay_unit_from_raw(asked, nullptr), 0, 0, nullptr, &limits, nullptr), GLAY_OK);
+      EXPECT_EQ(glay_unit_to_raw(s.fragmentainer.block_size), std::max(asked, least)) << ratio << " " << asked;
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {

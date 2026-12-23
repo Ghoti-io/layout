@@ -37,10 +37,14 @@
 extern "C" {
 #endif
 
+/** The least a flow goes on by in one fragmentainer: a CSS px, in the units of layout (`env` may be NULL). */
+GLAY_Unit glay__least_progress(const GLAY_Environment * env);
+
 /**
  * Make `space` that of the root of a fragmented flow in fragmentainer `index` of its context (counted from 0), which
  * goes on from `from` (NULL in the first): the box starts where the fragmentainer does, with no float before it. One
- * less than 1px high counts as 1px (CSS Fragmentation 3, 4.4: "UAs must assume a minimum fragmentainer block size of 1px").
+ * less than 1px high counts as 1px (CSS Fragmentation 3, 4.4: "UAs must assume a minimum fragmentainer block size of 1px"):
+ * glay__least_progress() of `space->environment`, which is to be set before.
  * `enclosing` is as in ::GLAY_Fragmentainer.
  *
  * @return ::GLAY_OK, or ::GLAY_ERR_LIMIT past `max_fragmentainers`.
