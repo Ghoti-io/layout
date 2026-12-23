@@ -266,15 +266,39 @@ static GLAY_Unit reach_of(const GLAY_Flex * f, const GLAY_LayoutResult * result,
 
 /* ---- asking ---- */
 
+/* Whether what is in flow in an item, or floats in it, is longer than the item in the picture: a percentage of the item's own size, or a
+   line that its container's `max-height` cuts short. */
+static bool overfull(const FlexItem * it) {
+  const GLAY_Fragment * fr = glay_layout_result_fragment(it->result);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(fr);
+  const GLAY_Unit high = glay_fragment_size(fr).block_size;
+  const GLAY_LogicalRect all = glay_fragment_overflow(fr);
+  if (glay_unit_cmp(glay_unit_add(all.offset.block_offset, all.size.block_size, NULL), high) <= 0) {
+    return false;
+  }
+  for (size_t i = glay_fragment_child_count(fr); i-- > 0;) {
+    const GLAY_Fragment * k = glay_fragment_child(fr, i);
+    const GLAY_Box * box = glay_fragment_box(k);
+    const GLAY_UsedEdges * used = glay__fragment_child_used(fr, i);
+    if ((box && glay__box_out_of_flow(box) && !glay__box_floats(box)) || (used && used->insets)) {
+      continue; /* (one that is moved leaves its place as it was) */
+    }
+    if (glay_unit_cmp(glay_unit_add(glay_fragment_child_offset(fr, i).block_offset, glay_fragment_size_in(k, flow).block_size, NULL), high) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* Whether an item is as high as what it holds and its row make it, so that a break in it makes it longer: not one whose height is given, or
-   was flexed to less than its content. */
+   that is shorter than its content. */
 static bool gives(const GLAY_FlexBreak * b, const FlexItem * it) {
   const GLAY_Flex * f = b->record->flex;
   if (it->table || it->ortho || it->collapsed) {
     return false;
   }
   return f->column ? !it->main_pref_def && it->blk_measured && glay_unit_cmp(glay_unit_add(it->target, it->pb_main, NULL), it->blk_content) >= 0
-                   : it->stretch && !b->fixed_line;
+                   : it->stretch && !b->fixed_line && !overfull(it);
 }
 
 /* The margin below an item. */
@@ -896,8 +920,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
       }
       continue;
     }
-    if (!k->from && glay_unit_cmp(k->top, b->room) >= 0 && glay_unit_cmp(glay_unit_add(b->above, k->top, &l->clamped), glay_unit_zero()) > 0) {
-      /* It begins past the end, for its margin or by alignment. */
+    if (!k->from && glay_unit_cmp(k->top, b->room) >= 0 && glay_unit_cmp(glay_unit_add(b->above, k->top, &l->clamped), glay_unit_zero()) > 0 &&
+        glay_unit_cmp(glay_unit_add(k->top, reach_of(f, it->result, true), &l->clamped), b->room) > 0) {
+      /* It begins past the end, for its margin or by alignment, or at the end with something in it. */
       if (f->column) {
         if (!no_room(step, l, k)) {
           return GLAY_OK;

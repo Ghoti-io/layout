@@ -592,6 +592,34 @@ TEST(FlexBreak, AnItemUnderAMarginGoesOnAlone) {
   }
 }
 
+// Of web-platform-tests' css-break/flexbox, in columns 50px (021: 100px) wide.
+TEST(FlexBreak, PagesOfTheTestSuite) {
+  const std::string always = "contain:size;width:100%;break-before:always;";
+  const Laid rows[] = {
+      {"multi-line-row 046: a percentage of a stretched item", "<div style='width:50px'>" + flex("flex-wrap:wrap;min-height:200px",
+           "<div id=a style='flex:0.5;width:50px'></div><div id=b style='flex:0.5'><div style='height:200%;width:50px'></div></div>") + "</div>",
+          "f 0:0+100 1:0+100 2:0+0 3:0+0 | a 0:0+100 1:0+100 | b 0:0+100 1:0+100 2:0+0 3:0+0"},
+      {"single-line-row 026: the same in one line", "<div style='width:50px'>" + flex("min-height:200px", "<div id=a style='flex:1'><div style='height:200%'></div></div>") + "</div>",
+          "f 0:0+100 1:0+100 2:0+0 3:0+0 | a 0:0+100 1:0+100 2:0+0 3:0+0"},
+      {"f11 18: 50% of it", "<div style='width:50px'>" + flex("min-height:200px", "<div id=a style='flex:1'><div id=c style='height:50%'></div></div>") + "</div>",
+          "f 0:0+100 1:0+100 | a 0:0+100 1:0+100 | c 0:0+100"},
+      {"f11 20: 200% of an item that ends with the fragmentainer", "<div style='width:50px'>" + flex("min-height:100px", "<div id=a style='flex:1'><div id=c style='height:200%'></div></div>") + "</div>",
+          "f 0:0+100 1:0+0 | a 0:0+100 1:0+0 | c 0:0+100 1:0+100"},
+      // The line is no longer than the container's `max-height` (CSS Flexbox 1, 9.4, step 8), and the item is as long as the line (step 11).
+      {"f11 21: 300 in a line of at most 120", flex("max-height:120px", "<div id=a style='flex:1'><div id=c style='height:300px'></div></div>"),
+          "f 0:0+100 1:0+20 2:0+0 | a 0:0+100 1:0+20 2:0+0 | c 0:0+100 1:0+100 2:0+100"},
+      {"single-line-row 021: nothing at the end", box(100) + flex("", "<div id=a></div>"), "f 0:100+0 | a 0:100+0"},
+      {"single-line-column 002: an item that overflows", flex("flex-direction:column;height:200px;width:50px",
+           "<div id=a style='height:10px'><div style='height:10px'></div><div style='height:10px'></div><div style='height:180px'></div></div><div id=b style='height:10px'><div style='height:10px'></div></div>"),
+          "f 0:0+100 1:0+100 | a 0:0+10 1:0+0 | b 0:10+10"},
+      {"multi-line-row 067: forced breaks and a gap", flex("flex-wrap:wrap;row-gap:100px", box(50, "a", always) + box(50, "b", always + "break-after:avoid;") + box(50, "c", always) + box(50, "d", always)),
+          "f 0:0+100 1:0+100 2:0+100 3:0+50 | a 0:0+50 | b 1:0+50 | c 2:0+50 | d 3:0+50"},
+  };
+  for (const Laid & k : rows) {
+    check(k);
+  }
+}
+
 // The break values of the items at the container's ends are the container's, where only layout finds which they are too.
 TEST(FlexBreak, BreakValuesAtTheEnds) {
   const std::string w = "width:100%;contain:size;", b = "break-before:column;", a = "break-after:column;";
