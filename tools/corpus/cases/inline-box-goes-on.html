@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-box-goes-on</title>
+<meta name="spec" content="css-text-3 5.1; css-break-3 5.4">
+<meta name="assert" content="An inline box whose text ends where a line is broken, with an empty box after it that holds an absolutely positioned one, goes on to the next line for the empty box and its own end edge, with both edges where it is cloned. CSS Text does not say which line that is.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 70px; margin-bottom: 10px; }
+b { font-weight: 400; }
+s, u { text-decoration: none; border: solid; border-width: 0 10px; }
+.p { padding: 0 10px; }
+i { position: absolute; width: 4px; height: 4px; }
+</style>
+<div id=a1><s id=a2 style="border:0">aaaa <b id=a3><i id=a4></i></b></s><span id=a5>bbbb</span></div>
+<div id=b1><s id=b2>aaaa <b id=b3 class=p><i id=b4></i></b></s><span id=b5>bbbb</span></div>
+<div id=c1 style="width:80px"><s id=c2 style="box-decoration-break:clone;-webkit-box-decoration-break:clone">aaaa <b id=c3 class=p><i id=c4></i></b></s><span id=c5>bbbb</span></div>
+<div id=d1><s id=d2><u id=d3>aaa <b id=d4><i id=d5></i></b></u></s><span id=d6>bbbb</span></div>
+<div id=e1><s id=e2><u id=e3>aaa <b id=e4><i id=e5></i></b></u><span id=e6>bbbb</span></s></div>
+<div id=f1><s id=f2>aaaa <b id=f3><i id=f4></i></b><b id=f5 class=p></b></s><span id=f6>bbbb</span></div>
+<div id=g1><s id=g2>aaaa <b id=g3><i id=g4></i></b></s><u id=g5><b id=g6><i id=g7></i></b></u><span id=g8>bbbb</span></div>
+<div id=h1 style="direction:rtl"><s id=h2 style="border-width:0 10px 0 20px">aaaa <b id=h3><i id=h4 style="width:0"></i></b></s><span id=h5>bbbb</span></div>
+<div id=j1><s id=j2 style="font-size:20px;line-height:30px">aa <b id=j3><i id=j4></i></b></s><span id=j5>bbbb</span></div>
+<div id=k1><s id=k2 style="vertical-align:3px">aaaa <b id=k3><i id=k4></i></b></s><span id=k5>bbbb</span></div>
+<div id=l1 style="text-align:justify"><s id=l2>a a <b id=l3><i id=l4></i></b></s><span id=l5>bbbb</span></div>
+<div id=m1 style="text-align:center"><s id=m2>aaaa <b id=m3><i id=m4></i></b></s><span id=m5>bbbb</span></div>
+<div id=n1 style="width:50px"><s id=n2>aaaa <b id=n3><i id=n4></i></b></s><span id=n5>bb</span></div>
+<div id=o1><s id=o2>aaaa<b id=o3><i id=o4></i></b></s> <span id=o5>bbbb</span></div>
+<div id=p1 style="width:200px"><s id=p2>aaaa <b id=p3><i id=p4></i></b></s><span id=p5>bbbb</span></div>
+<div id=q1 style="width:min-content"><s id=q2>aaaa <b id=q3 class=p><i id=q4></i></b></s><span id=q5>bbbb</span></div>
+<div id=r1 style="width:90px"><s id=r2>aaaa <b id=r3><span id=r4 style="float:left;width:20px;height:5px"></span><i id=r5></i></b></s><span id=r6>bbbb</span></div>

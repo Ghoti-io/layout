@@ -2010,6 +2010,56 @@ TEST(Inline, AMultiLineInitialLetterIsTrimmedOnEveryLine) {
   }
 }
 
+// An inline box whose text ends where a line is broken, with an empty box in it after that text that holds a positioned one, has a
+// fragment on the next line too: the empty box and its own end edge, which the fragment before is without; with `clone` both
+// have both edges. (Both pinned browsers' client rectangles, and what they answer for a point; CSS Text does not say.)
+TEST(Inline, ABoxGoesOnToTheNextLineWithAnEmptyOneThatHoldsAPositionedBox) {
+  const struct {
+    const char * name;
+    const char * body;
+    const char * sheet;
+    std::vector<Rect> s, u, b, i;
+  } cases[] = {
+      {"no edges", "<s>aaaa <b><i></i></b></s>bbbb", "", {R(0, 0, 40, 10), R(0, 10, 0, 10)}, {}, {R(0, 10, 0, 10)}, {R(0, 10, 4, 4)}},
+      {"edges", "<s>aaaa <b><i></i></b></s>bbbb", "s{border:solid;border-width:0 10px} b{padding:0 10px}",
+          {R(0, 0, 50, 10), R(0, 10, 30, 10)}, {}, {R(0, 10, 20, 10)}, {R(10, 10, 4, 4)}},
+      {"cloned", "<s>aaaa <b><i></i></b></s>bbbb",
+          "div{width:80px} s{border:solid;border-width:0 10px;box-decoration-break:clone} b{padding:0 10px}",
+          {R(0, 0, 60, 10), R(0, 10, 40, 10)}, {}, {R(10, 10, 20, 10)}, {R(20, 10, 4, 4)}},
+      {"two that end", "<s><u>aaa <b><i></i></b></u></s>bbbb", "s,u{border:solid;border-width:0 10px}",
+          {R(0, 0, 50, 10), R(0, 10, 20, 10)}, {R(10, 0, 40, 10), R(0, 10, 10, 10)}, {R(0, 10, 0, 10)}, {R(0, 10, 4, 4)}},
+      {"the outer goes on", "<s><u>aaa <b><i></i></b></u>bbbb</s>", "s,u{border:solid;border-width:0 10px}",
+          {R(0, 0, 50, 10), R(0, 10, 60, 10)}, {R(10, 0, 40, 10), R(0, 10, 10, 10)}, {R(0, 10, 0, 10)}, {R(0, 10, 4, 4)}},
+      {"right to left", "<s>aaaa <b><i></i></b></s>bbbb",
+          "div{direction:rtl} s{border:solid;border-width:0 10px 0 20px} i{width:0}", {R(20, 0, 50, 10), R(10, 10, 20, 10)}, {},
+          {R(30, 10, 0, 10)}, {R(30, 10, 0, 4)}},
+      {"relative, and its containing block", "<s>aaaa <b><i></i></b></s>bbbb",
+          "s{border:solid;border-width:0 10px;position:relative} i{inset:0;width:auto;height:auto}",
+          {R(0, 0, 50, 10), R(0, 10, 10, 10)}, {}, {R(0, 10, 0, 10)}, {R(10, 0, 0, 20)}},
+      {"on one line", "<s>aaaa <b><i></i></b></s>bbbb", "div{width:200px} s{border:solid;border-width:0 10px}",
+          {R(0, 0, 70, 10)}, {}, {R(60, 0, 0, 10)}, {R(60, 0, 4, 4)}},
+      {"no positioned box", "<s>aaaa <b></b></s>bbbb", "s{border:solid;border-width:0 10px}", {R(0, 0, 60, 10)}, {},
+          {R(50, 0, 0, 10)}, {}},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.name);
+    Page p(std::string("<div>") + k.body + "</div>", std::string("body{font:10px/10px Ahem} div{width:70px;position:relative} s,u{text-decoration:none}"
+        "b{font-weight:400} i{position:absolute;width:4px;height:4px}") + k.sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    EXPECT_EQ(l.rects[p.el("s")], k.s);
+    if (!k.u.empty()) {
+      EXPECT_EQ(l.rects[p.el("u")], k.u);
+    }
+    EXPECT_EQ(l.rects[p.el("b")], k.b);
+    if (!k.i.empty()) {
+      EXPECT_EQ(l.rects[p.el("i")], k.i);
+    }
+  }
+}
+
 // Eight times the paragraph is eight times the work, of layout's and of layout-inline's (`make check-work` counts both), however
 // it is broken and whatever is in it. (All its ruby on one line is not here: each annotation is placed by a look at what the
 // line holds, which is little where the lines are as wide as a page.)
