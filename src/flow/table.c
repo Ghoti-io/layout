@@ -456,7 +456,7 @@ static GLAY_Result try_across(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_Allocator * a = l->allocator;
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   const GMARK_CSS_Flow flow = glay__table_cell_flow(cell, &l->columns.flow);
-  GLAY_Unit room, length;
+  GLAY_Unit room = glay_unit_zero(), length;
   bool needs = false;
   GLAY_Result r;
   if (!l->lengths && !(l->lengths = (GLAY_Unit *)a->calloc_fn(a->ctx, l->columns.boxes.cell_count, sizeof *l->lengths))) {
