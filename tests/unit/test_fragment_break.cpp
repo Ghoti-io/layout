@@ -796,6 +796,14 @@ TEST(FragmentBreak, WhatIsTallerThanItsPageIsSliced) {
       R"(<div id=p style="margin-bottom:30px"><div id=b style="contain:size;height:700px"></div></div><div id=e
       style="height:50px"></div>)",
           "p 0:0+600 1:0+100 | b 0:0+700 1:-600+700 | e 1:100+50"},
+      {"a break forced after it, and a float before the next one",
+      R"(<div id=b style="contain:size;height:700px;break-after:page"></div><div id=f style="float:left;width:30px;height:80px"></div><div id=e
+      style="height:50px"></div>)",
+          "b 0:0+700 1:-600+700 | f 2:0+80 | e 2:0+50"},
+      {"a float after it, and a break forced before the next one",
+      R"(<div id=b style="contain:size;height:700px"></div><div id=f style="float:left;width:30px;height:80px"></div><div id=e
+      style="height:50px;break-before:page"></div>)",
+          "b 0:0+700 1:-600+700 | f 1:100+80 | e 2:0+50"},
       {"a forced break after it",
       R"(<div id=b style="contain:size;height:700px"></div><div id=e style="height:50px;break-before:page"></div>)",
           "b 0:0+700 1:-600+700 | e 2:0+50"},

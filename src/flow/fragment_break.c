@@ -345,6 +345,9 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
    different sides, that of the latest in the flow counts. */
 static GLAY_BreakWish wish_between(const BlockLocal * l, const GLAY_Box * before, const GLAY_Box * after) {
   GLAY_BreakWish all = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, before, true);
+  if (l->brk.end_taken && before == l->brk.before) {
+    memset(&all, 0, sizeof all);
+  }
   const GLAY_BreakWish w = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, after, false);
   all.force |= w.force;
   all.avoid |= w.avoid;
@@ -782,7 +785,7 @@ const GLAY_BreakToken * glay__block_break_resumes(const BlockLocal * l) {
 
 void glay__block_break_at(BlockLocal * l) {
   const GLAY_BreakToken * t = l->child ? glay__block_break_resumes(l) : NULL;
-  l->pos = l->child && glay__box_floats(l->child) ? glay_unit_zero() : !t || !glay_break_token_ended(t) ? l->brk.after
+  l->pos = t && glay__box_floats(l->child) ? glay_unit_zero() : !t || !glay_break_token_ended(t) ? l->brk.after
       : breaks(l, l->child) ? glay_unit_zero() : glay_unit_neg(glay_break_token_consumed_block_size(t));
 }
 
@@ -1012,8 +1015,11 @@ static GLAY_Result waits_end(BlockLocal * l, GLAY_Error * error) {
   init.before = init.rest = true;
   init.data = b->waiting;
   init.data_size = sizeof b->waiting;
+  init.cause = b->waits_wish.force ? GLAY_BREAK_CAUSE_FORCED : GLAY_BREAK_CAUSE_ROOM;
+  init.wish = b->waits_wish;
   if ((r = glay_break_token_create(l->allocator, &init, &made, error)) == GLAY_OK) {
     b->waits = NULL;
+    memset(&b->waits_wish, 0, sizeof b->waits_wish);
     memset(b->waiting, 0, sizeof b->waiting);
     r = beside_add(l, made, error);
     glay_break_token_unref(made);
@@ -1039,8 +1045,8 @@ static GLAY_Result mark(BlockLocal * l, unsigned sides, bool barred, GLAY_Error 
   return r;
 }
 
-/* The current child, a float on `side`, is in the next fragmentainer, and so is every float after it. */
-static GLAY_Result float_off(BlockLocal * l, GLAY_ExclusionSide side, GLAY_Error * error) {
+/* The current child, a float on `side`, is in the next fragmentainer, and so is every float after it. `wish`: it is for a forced break. */
+static GLAY_Result float_off(BlockLocal * l, GLAY_ExclusionSide side, const GLAY_BreakWish * wish, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   const GLAY_BreakToken * t = glay__block_break_resumes(l), * all = waits_at(l);
   unsigned sides = side_bit(side);
@@ -1064,24 +1070,50 @@ static GLAY_Result float_off(BlockLocal * l, GLAY_ExclusionSide side, GLAY_Error
     return r;
   }
   l->floats.reads = b->exact = true;
-  if (b->inside) {
+  if (wish) {
+    b->waits_wish = b->waits ? *wish : b->waits_wish;
+  }
+  else if (b->inside) {
     b->took = worse_of(b->took, GLAY_BREAK_APPEAL_AVOIDED);
   }
   return glay__block_break_float_next(l, error);
 }
 
-/* Put off the floats that come next and may not be here: after one that was, or to be clear of one that goes on. */
-static GLAY_Result floats_barred(BlockLocal * l, GLAY_Error * error) {
+/* Whether the last box placed ends on a later page: a slice of it is here. */
+static bool slice_open(BlockLocal * l) {
+  return l->brk.sliced && glay_unit_cmp(glay_unit_add(glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l),
+      &l->clamped), l->pos, &l->clamped), l->brk.end) > 0;
+}
+
+/* Whether a break is forced after the in-flow box before the current child, a float: it is after the break then, as what is in flow is.
+   (A `break-before` of its own is not one between boxes in flow, and does nothing.) */
+static bool forced_above(BlockLocal * l, const GLAY_Fragmentainer * f, GLAY_BreakWish * w) {
+  const BlockBreak * b = &l->brk;
+  if (!b->before || b->end_taken) {
+    return false;
+  }
+  *w = glay__break_wish_at(l->data->props, &l->flow, b->pages, b->before, true);
+  w->force |= b->end_wish.force;
+  w->side = w->side ? w->side : b->end_wish.side;
+  return glay__break_wish_here(f, w);
+}
+
+/* Put off the floats that come next and may not be here: after one that was, to be clear of one that goes on, or after a forced break. */
+static GLAY_Result floats_barred(BlockLocal * l, const GLAY_Fragmentainer * within, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   while (r == GLAY_OK && l->child && glay__box_floats(l->child)) {
     GLAY_ExclusionSide side;
+    GLAY_BreakWish wish;
+    bool forced;
     if (!float_side_of(l, l->child, &side)) {
       break; /* (which fails where it is laid out) */
     }
-    if (!glay__exclusions_barred(l->floats.space)) {
+    forced = forced_above(l, within, &wish);
+    if (!forced && !glay__exclusions_barred(l->floats.space)) {
       break;
     }
-    r = float_off(l, side, error);
+    /* (After a sliced box the break is after its last slice.) */
+    r = float_off(l, side, forced && !slice_open(l) ? &wish : NULL, error);
   }
   return r;
 }
@@ -1238,7 +1270,7 @@ GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * re
     if (t.kind != BREAKS || !t.token) {
       short_of(b, glay_unit_sub(t.reach, b->end, &l->clamped));
     }
-    return float_off(l, side, error);
+    return float_off(l, side, NULL, error);
   }
   if (token || !t.fits || glay_unit_cmp(reach, b->end) >= 0 || glay_deps_has(deps, GLAY_FIELD_FRAGMENTAINER_START) ||
       (t.kind == BREAKS && !(deps->loose & (1u << GLAY_FIELD_FRAGMENTAINER)))) {
@@ -1272,12 +1304,6 @@ GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * re
   return r;
 }
 
-/* Whether the last box placed ends on a later page: a slice of it is here. */
-static bool slice_open(BlockLocal * l) {
-  return l->brk.sliced && glay_unit_cmp(glay_unit_add(glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l),
-      &l->clamped), l->pos, &l->clamped), l->brk.end) > 0;
-}
-
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_Fragmentainer * f = &glay_step_space(step)->fragmentainer;
   BlockBreak * b = &l->brk;
@@ -1286,7 +1312,7 @@ GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_
   if (b->looked == l->child) {
     return GLAY_OK;
   }
-  if (!l->clamp_found && (r = floats_barred(l, error)) != GLAY_OK) {
+  if (!l->clamp_found && (r = floats_barred(l, f, error)) != GLAY_OK) {
     return r;
   }
   b->looked = l->child;
@@ -1297,7 +1323,8 @@ GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_
   if (!glay__block_break_resumes(l) && !glay_box_anonymous(l->child) && glay__exclusions_go_on(l->floats.space)) {
     unsigned sides = 0;
     (void)glay__clear_sides(gmark_css_computed_root(glay__block_style_of(l->child), l->data->props->clear), &l->flow, &sides);
-    if (sides & glay__exclusions_go_on(l->floats.space)) {
+    GLAY_BreakWish above;
+    if ((sides & glay__exclusions_go_on(l->floats.space)) && !forced_above(l, f, &above)) {
       /* Below those floats is not in this fragmentainer. */
       l->floats.reads = true;
       if (!glay__block_settle(l, &l->strut)) {
@@ -1520,6 +1547,27 @@ static GLAY_Result beside_add(BlockLocal * l, const GLAY_BreakToken * t, GLAY_Er
   return GLAY_OK;
 }
 
+/* Whether a box that went on from `t`, or one it ends in, had its break after its last child in flow before that: only the floats after the
+   break were left of it. */
+static bool end_taken(const GLAY_BreakToken * t) {
+  while (t && glay_break_token_finished(t) && !glay_break_token_before(t) && glay_break_token_child_count(t)) {
+    t = glay_break_token_child(t, glay_break_token_child_count(t) - 1);
+    if (glay_break_token_rest(t)) {
+      return glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED;
+    }
+  }
+  return false;
+}
+
+/* Whether only floats are between the sibling `was` and `box`, or what is out of the flow. */
+static bool was_before(const GLAY_Box * was, const GLAY_Box * box) {
+  const GLAY_Box * k = glay_box_next_sibling(was);
+  while (k && k != box && glay__block_in_flow(k) != k) {
+    k = glay_box_next_sibling(k);
+  }
+  return k == box;
+}
+
 GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(res));
@@ -1540,6 +1588,7 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
   }
   b->before = l->child;
   b->end_wish = glay_layout_result_outputs(res)->break_after;
+  b->end_taken = end_taken(from);
   b->index++;
   if (t && glay_break_token_ended(t)) {
     if ((r = beside_add(l, t, error)) != GLAY_OK) {
@@ -1561,7 +1610,7 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
     b->at++;
     l->child = b->at < n ? glay_break_token_box(glay_break_token_child(b->from, b->at)) : NULL;
     /* Whether a break between the two is forced is read when the slice has ended. */
-    b->before = was && l->child && glay__block_in_flow(glay_box_next_sibling(was)) == l->child ? was : NULL;
+    b->before = was && l->child && was_before(was, l->child) ? was : NULL;
     b->placed = b->placed || was;
     b->last = was ? was : b->last;
     glay__block_break_at(l);
@@ -1996,7 +2045,10 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     *block_size = init.ended || (own && glay_unit_cmp(limit, least) == 0) || glay_unit_cmp(with, most) <= 0 ? with : glay_unit_max_of(*block_size, most);
   }
   /* Why its flow goes on is why its child's does. */
-  last = b->next ? b->next : own || !b->beside_count || b->mode_data ? NULL : b->beside[0];
+  last = b->next ? b->next : (own && !b->floats_open) || !b->beside_count || b->mode_data ? NULL : b->beside[0];
+  for (size_t i = 1; last && last != b->next && i < b->beside_count; i++) {
+    last = glay_break_token_cause(last) != GLAY_BREAK_CAUSE_FORCED && glay_break_token_cause(b->beside[i]) == GLAY_BREAK_CAUSE_FORCED ? b->beside[i] : last;
+  }
   if (b->mode_forced) {
     init.cause = GLAY_BREAK_CAUSE_FORCED;
     init.wish = b->mode_wish;

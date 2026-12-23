@@ -253,6 +253,7 @@ typedef struct BlockBreak {
   bool reads_start;             /* and whether what precedes the box decided a margin in it */
   bool placed;                  /* a child of its own flow is placed in this fragment, so that a break may follow it */
   const GLAY_Box * before;      /* the in-flow child before the current one, in whatever fragment */
+  bool end_taken;               /* what is forced after it was broken before the floats at its end */
   const GLAY_Box * last;        /* the last child in this fragment that may hold a last line (glay__inline_no_line_of()) */
   const GLAY_Box * looked;      /* the child whose forced breaks were read */
   bool stopped;                 /* its flow goes on in the next fragmentainer, from `next` */
@@ -269,6 +270,7 @@ typedef struct BlockBreak {
   GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
   size_t beside_count, beside_cap;
   const GLAY_Box * waits;       /* the first of the floats put off since the last of those tokens, one token for all of them; NULL: none */
+  GLAY_BreakWish waits_wish;    /* what forced the break they are after, if one was */
   uint32_t waiting[2];          /* how many they are, at the start and at the end side */
   const GLAY_Box * walked;      /* of a token for more than one that the box goes on from: the one that `left` counts from */
   uint32_t left[2];             /* how many of them have no place yet */

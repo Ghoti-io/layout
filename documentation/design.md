@@ -7265,6 +7265,13 @@ goes on. What clears such a side begins in the next fragmentainer too, a line af
 clears among it. All floats of one parent that wait are one token, with the first of
 them and how many are at each side, so that N of them over M fragmentainers cost N + M.
 
+*After a forced break.* A float whose nearest box in flow above it has a break forced after it is after
+that break, as what is in flow is (Chromium; Firefox forces none in columns, and the text speaks of
+boxes in flow alone). It waits like the others, and its token says that the break was forced, and the
+side of the page it asked for. The break is taken once: a flow root that goes on for such a float only
+has none after it for the same box. Where that box is sliced, the break is after its last slice. A
+`break-before` or `break-after` of a float itself does nothing.
+
 *In lines.* Where the text puts a float is known only when its lines are laid. It is laid out
 as if nothing broke it first. If it has no room where the lines put it, or a forced break is in
 it, it is asked again in the fragmentainer from there, and the lines are laid again round the
