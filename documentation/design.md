@@ -651,8 +651,11 @@ it. Comments and processing instructions are not nodes here. `display:
 contents` and `display: none` belong to the style, not the tree. Every style
 is markup's computed style (§1). The `style` callback hands layout a retained
 reference, which layout releases. Its version changes exactly when the value
-does, which is what makes it part of the cache key (§4). A pseudo-element's
-style is asked of its originating element. A `::before`, `::after`,
+does, which is what makes it part of the cache key (§4). Markup compares
+styles by a hash, so that is up to a collision, which would show an old layout.
+The bound, which holds for styles that a page's author chooses, is in its
+`css-cssom.md`, "What an equal version proves". A pseudo-element's style is
+asked of its originating element. A `::before`, `::after`,
 `::first-line` or `::first-letter` that nothing declares for may have no style:
 the first two would make no box, their `content` being `normal`, and the others
 would change nothing. The adapter asks markup whether anything declares for one
