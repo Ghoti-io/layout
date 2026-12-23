@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-line-aligned-base</title>
+<meta name="spec" content="css-ruby-1 3.6">
+<meta name="assert" content="A box in a ruby base that is aligned to the top or bottom of the line is aligned as if there were no annotation, and the leading for the annotation is added to that, so that the annotation is in the line and what else is at the line's top is moved with it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rt { font-size: 10px; line-height: 1; }
+i { display: inline-block; width: 30px; height: 75px; vertical-align: top; }
+.b { vertical-align: bottom; }
+.t { height: 100px; }
+.u { ruby-position: under; }
+</style>
+<div id="a"><ruby><i id="a1"></i><rt>pp</rt></ruby></div>
+<div id="b"><ruby class="u"><i id="b1"></i><rt>pp</rt></ruby></div>
+<div id="c"><ruby><i class="b" id="c1"></i><rt>pp</rt></ruby></div>
+<div id="d"><ruby><i id="d1"></i><rt>pp</rt></ruby><i class="t" id="d2"></i></div>
+<div id="e"><ruby class="u"><i id="e1"></i><rt>pp</rt></ruby><i class="t" id="e2"></i></div>
+<div id="f"><ruby><i class="b" id="f1"></i><rt>pp</rt></ruby><i class="b t" id="f2"></i></div>
+<div id="g"><ruby><i id="g1"></i><rt>pp</rt></ruby><ruby class="u"><i id="g2"></i><rt>pp</rt></ruby></div>
+<div id="z">X</div>

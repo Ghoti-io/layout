@@ -2794,7 +2794,10 @@ position is its annotations', and theirs is the stacking's, so its own
 with none. Issue 4987 leaves this open too; this is the reading the sizing text
 gives. `vertical-align: top` and `bottom` on a ruby container, base
 or annotation "must be ignored (treated as zero)" there, and are: no shift is
-passed for them.
+passed for them. On what is in a base (an inline block, an image, a
+box) they are not ignored: it is aligned to the line as it is without what its
+annotations add, and they stand in the line, in the room they added ("Line
+Spacing"; corpus case `ruby-line-aligned-base`).
 
 **Nested ruby.** A ruby container inside an annotation, and the internal ruby
 boxes an annotation or annotation container does not hold properly (any in an
