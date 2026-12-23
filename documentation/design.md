@@ -7391,14 +7391,16 @@ that has no room moves the row it begins in. Its `break-before` is at its first 
 over is an avoided one.
 
 *Subgrids of rows.* A row that a subgrid shares has one break, whichever of the two has the item
-that breaks, makes it longer or forces it: the break values of an item are "propagated to their
-grid row" (CSS Grid 2), and the row is the parent's. Chromium breaks a subgrid on its own, so its
-rows and the parent's stand apart after a break; Firefox has one break, but not a forced one. The
-subgrid runs the same pass over the rows it was given. It is asked at the first of them that is
-here, and says in its fragment which it placed and where they end (`GLAY_SubgridRows`). The parent
-places its rows by that. Where a row is longer in the parent than in the subgrid, it says so in the
-constraint space and asks again. Rows grow at a break only, so that is seldom, and a nest of
-subgrids multiplies nothing.
+that breaks or makes it longer, as in Firefox; Chromium breaks a subgrid on its own, so its rows
+and the parent's stand apart after a break. A break that is forced in a subgrid is the subgrid's
+alone, in both: the parent's rows stay where they are. The break values of an item are
+"propagated to their grid row" (CSS Grid 2), and whether that is also the parent's the text does
+not say. So a subgrid that a break is forced in breaks by itself, as any item over those rows
+does. Any other subgrid runs the same pass over the rows it was given. It is asked at the first
+of them that is here, and says in its fragment which it placed and where they end
+(`GLAY_SubgridRows`). The parent places its rows by that. Where a row is longer in the parent
+than in the subgrid, it says so in the constraint space and asks again. Rows grow at a break
+only, so that is seldom, and a nest of subgrids multiplies nothing.
 
 *Refused by name:* positioned boxes.
 

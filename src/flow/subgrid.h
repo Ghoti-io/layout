@@ -119,8 +119,6 @@ typedef struct GLAY_SubgridRows {
   uint32_t from, count;
   bool on;     ///< The last of them goes on in the next fragment.
   bool ends;   ///< Those after them are in later fragments. Down, where it is false, they are the subgrid's to place.
-  bool forced; ///< A forced break did that, of
-  GLAY_BreakWish wish; ///< this kind.
   GLAY_SubgridRow * at; ///< In the same block of memory. The first one's start is 0 where the row began in an earlier fragment.
 } GLAY_SubgridRows;
 

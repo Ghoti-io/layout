@@ -689,8 +689,6 @@ GLAY_Result glay__rows_shared_here(BlockLocal * l, GLAY_SubgridRows ** out, GLAY
     r->on = at->on;
   }
   r->ends = b->later_count != 0;
-  r->forced = b->forced;
-  r->wish = b->wish;
   *out = r;
   return GLAY_OK;
 }
@@ -918,10 +916,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     const GLAY_SubgridRows * said = said_of(k);
     if (said && said->ends && at->row < k->is.row + k->is.rows && at->row >= k->is.row + said->from + said->count) {
       b->at = stops_before(l);
-      if (said->forced) {
-        b->wish = said->wish;
-      }
-      stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, glay_layout_result_outputs(k->result)->break_appeal, said->forced, NULL);
+      stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, glay_layout_result_outputs(k->result)->break_appeal, false, NULL);
       return GLAY_OK;
     }
     as_is = as_is && !(k->is.shares && at->row < k->is.row + k->is.rows);

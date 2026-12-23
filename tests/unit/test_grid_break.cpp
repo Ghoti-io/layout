@@ -168,7 +168,9 @@ TEST(GridBreak, RowsGapsGrowthAndAlignment) {
 }
 
 // As Chromium, but for the end of an item over several rows (2, 5, 6, 7): it fills its rows in each fragment, as it does its area, and a gap
-// that a break took is in neither; and but for subgrids (20, 21, 22): a row they share with the grid has one break, a forced one too.
+// that a break took is in neither; and but for subgrids (20, 21): a row they share with the grid has one break, though one that is forced
+// in a subgrid (22) is its own in both browsers. The subgrid still fills the rows it is over, so what follows the grid comes after those, as in
+// Firefox on pages; Chromium has the subgrid grow and the rest begin after it.
 TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
   const Case rows[] = {
       {"g2 1: 14 lines over two rows of 40+",
@@ -236,7 +238,7 @@ TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
           "f 0:50+50 1:0+100 2:0+30 | s 0:50+50 1:0+100 2:0+30 | a 0:50+40 | b 1:0+80 | c 2:0+30 | e 2:30+10"},
       {"g2 22: forced break in a subgrid",
           "<div style='height:10px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='break-before:column'><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
-          "f 0:10+90 1:0+40 | s 0:10+90 1:0+40 | a 0:10+20 | b 1:0+20 | c 1:20+20 | x 1:0+20 | e 1:40+10"},
+          "f 0:10+60 1:0+0 | s 0:10+60 1:0+0 | a 0:10+20 | b 1:0+20 | c 1:20+20 | x 0:30+20 | e 0:70+10"},
       {"g2 23: subgrid with edges",
           "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 2;grid-template-rows:subgrid;border:5px solid;padding:5px 0'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:50+50 1:0+40 | s 0:50+50 1:0+40 | a 0:60+30 | b 1:0+30 | x 1:0+40 | e 1:40+10"},
@@ -392,7 +394,8 @@ TEST(GridBreak, AsAFlexItem) {
   }
 }
 
-// As Chromium, but for 10, where it makes a row higher by a part of the gap that went and Firefox does not, and for the shared rows of 20.
+// As Chromium, but for 10, where it makes a row higher by a part of the gap that went and Firefox does not, and
+// for 20, a break forced in a subgrid: see above.
 TEST(GridBreak, OnPages) {
   const Case rows[] = {
       {"p1 1: rows 160 160 160",
@@ -454,7 +457,7 @@ TEST(GridBreak, OnPages) {
           "f 0:40+360 1:0+160 | a 0:40+360 1:0+80 | p 0:40+80 | q 1:0+80 | b 0:40+360 1:0+80 | c 1:80+80 | e 1:160+10"},
       {"p1 20: forced break in a subgrid",
           "<div style='height:40px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:80px;" M "'></div></div><div id=b style='break-before:page'><div style='height:80px;" M "'></div></div><div id=c><div style='height:80px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
-          "f 0:40+360 1:0+160 | s 0:40+360 1:0+160 | a 0:40+80 | b 1:0+80 | c 1:80+80 | x 1:0+80 | e 1:160+10"},
+          "f 0:40+240 1:0+0 | s 0:40+240 1:0+0 | a 0:40+80 | b 1:0+80 | c 1:80+80 | x 0:120+80 | e 0:280+10"},
       {"p1 21: padding 12, border 20, clone, break between rows",
           "<div style='height:200px;'></div><div id=f style='display:grid;border:20px solid;padding:12px;box-decoration-break:clone'><div id=a><div style='height:120px;" M "'></div></div><div id=b><div style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:200+200 1:0+184 | a 0:232+120 | b 1:32+120 | e 1:184+10"},
@@ -502,7 +505,8 @@ TEST(GridBreak, OverSeveralRows) {
   }
 }
 
-// A row that a grid and its subgrid share has one break, whichever of them has the item that breaks, grows or forces it.
+// A row that a grid and its subgrid share has one break, whichever of them has the item that breaks or grows, and also one that
+// an item of the grid forces.
 TEST(GridBreak, SharedRows) {
   const std::string two = "grid-template-columns:30px 30px;", m = M, sub = "display:grid;grid-template-rows:subgrid;";
   const std::string grows = box(30, "", m) + box(60, "", m), small = box(10, "", m);

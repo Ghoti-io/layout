@@ -37,6 +37,7 @@ typedef struct GridPicture {
   bool definite;   /* the container's block size is given */
   size_t * by[2];  /* the items by the row they begin in, and by the one they end in; in item order in each */
   size_t * at[2];  /* where those of each row are in that */
+  bool * apart;    /* the subgrids that a break is forced in: each breaks by itself, as both pinned browsers have it; NULL: none */
 } GridPicture;
 
 static const GLAY_Grid * grid_of(const void * picture) {
@@ -46,6 +47,7 @@ static const GLAY_Grid * grid_of(const void * picture) {
 static void grid_free(const GLAY_Allocator * a, void * picture) {
   GridPicture * p = (GridPicture *)picture;
   glay__grid_free(a, p->grid);
+  a->free_fn(a->ctx, p->apart);
   for (int i = 0; i < 2; i++) {
     a->free_fn(a->ctx, p->by[i]);
     a->free_fn(a->ctx, p->at[i]);
@@ -107,7 +109,7 @@ static void grid_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->above = is.margin[2];
   out->below = is.margin[3];
   out->row = glay__grid_item_rows(p->grid, item, &out->rows);
-  out->shares = glay__grid_item_shares(p->grid, item);
+  out->shares = glay__grid_item_shares(p->grid, item) && !(p->apart && p->apart[item]);
   out->keeps = glay__grid_row(p->grid, out->row, p->definite, &start, &end) && out->rows == 1 && !out->shares;
   out->stretches = space->fixed_block.kind == GLAY_SIZE_DEFINITE && space->flex_block == GLAY_FLEX_BLOCK_NONE && !glay__box_replaced(is.box);
   out->gives = out->stretches && out->keeps && !glay__table_wrapper(is.box) && !glay__row_item_overfull(out->result);
@@ -162,6 +164,18 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
       size_t n, row = glay__grid_item_rows(p->grid, i - 1, &n);
       p->by[k][--p->at[k][row + (k ? n - 1 : 0)]] = i - 1;
     }
+  }
+  for (size_t i = 0; i < count; i++) {
+    GLAY_FlexPlaced is;
+    glay__grid_item(p->grid, i, &is);
+    if (!glay__grid_item_shares(p->grid, i) || !glay__break_forces(l->data->props, &l->flow, l->brk.pages, is.box)) {
+      continue;
+    }
+    if (!p->apart && !(p->apart = (bool *)a->calloc_fn(a->ctx, count, sizeof *p->apart))) {
+      grid_free(a, p);
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
+    }
+    p->apart[i] = true;
   }
   *picture = p;
   return GLAY_OK;
