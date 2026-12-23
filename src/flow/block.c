@@ -971,7 +971,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   }
   {
     /* A computed block size of `auto` (a refused value reads as its initial value, `auto`). */
-    bool computed_auto = size.kind == GLAY_SV_AUTO;
+    const bool computed_auto = size.kind == GLAY_SV_AUTO && !size.calc; /* calc-size(auto, ...) computes to itself */
     l->child_percent_block = l->content_block;
     l->child_available_block = l->content_block;
     if (l->content_block.kind != GLAY_SIZE_DEFINITE && data->quirks && computed_auto && !l->orthogonal && !out_of_flow &&

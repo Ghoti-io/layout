@@ -1589,6 +1589,10 @@ TEST(Quirks, TheFillIsAFloorOverTheNormalSize) {
       {"#a{height:900px}", {px(900), px(900), px(900)}},
       {"html{height:300px;padding:6px} body{margin:8px} #a{height:10px}", {px(312), px(284), px(10)}},
       {"body{height:50px} #a{height:10px}", {px(800), px(50), px(10)}},
+      // calc-size(auto, ...) is not `auto`: such a box does not fill, and a percentage's containing block does not skip it (3.5).
+      {"body{height:calc-size(auto,size)} #a{height:10px}", {px(800), px(10), px(10)}},
+      {"html{height:calc-size(auto,size)} #a{height:10px}", {px(10), px(10), px(10)}},
+      {"body{height:calc-size(auto,size + 3px)} #a{height:50%}", {px(800), px(3), px(0)}},
       {"body{float:left;width:50px} #a{height:10px}", {px(800), px(10), px(10)}}, // (§3.7: a floated body does not fill)
   };
   for (const Case & k : cases) {
