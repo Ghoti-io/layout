@@ -30,6 +30,8 @@
 
 #include <ghoti.io/layout/macros.h>
 
+#include <ghoti.io/layout/context.h>
+
 #include "flow_internal.h"
 
 #ifdef __cplusplus
@@ -44,6 +46,27 @@ typedef struct GLAY_PageModes {
 
 /** Set the mode up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__page_modes_init(GLAY_PageModes * modes, const GLAY_BlockModeData * base);
+
+/** One page being laid out: what was asked, and what the layout found beside its result. */
+typedef struct GLAY_Paging {
+  const GLAY_PageInput * in;
+  GMARK_CSS_Page_Context context;
+  GLAY_Unit width, height; /**< The page box's, before it is turned. */
+  int32_t rotation;
+  GLAY_BreakToken * next;  /**< A reference. */
+} GLAY_Paging;
+
+/**
+ * Lay out the page `c` is laying out (its `paging`), once its boxes are made. `*out`: a result whose fragment is the page box's.
+ */
+GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error);
+
+/** Free the boxes of pages, which are no part of the document's tree, with their styles. */
+void glay__page_boxes_free(GLAY_Context * c);
+
+/** glay_context_layout() of one page (context.c). */
+GLAY_Result glay__context_page(GLAY_Context * c, GLAY_Paging * paging, const GLAY_Environment * env, GLAY_LayoutResult ** out,
+    GLAY_Error * error);
 
 #ifdef __cplusplus
 }

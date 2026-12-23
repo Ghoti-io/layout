@@ -605,7 +605,7 @@ typedef struct GLAY_StyledTree {
   /**
    * The computed style of a box of a page: the cascade of the `@page` rules that match `page` (CSS Paged Media 3, 4.4).
    * `area` is ::GLAY_PSEUDO_PAGE for the page context, one of its margin boxes, or ::GLAY_PSEUDO_PAGE_FOOTNOTES. `parent`
-   * is the style it inherits from: the root element's for the page context, and the page context's for the others. On
+   * is the style it inherits from: the root element's for the page context (NULL in a tree with no root), and the page context's for the others. On
    * ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); a page context always has a
    * style, and NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
    * refused naming `page_style` without it.
@@ -615,11 +615,13 @@ typedef struct GLAY_StyledTree {
   /**
    * The cascaded value of an `@page` descriptor for `page`, which is no property and so in no style: `size`,
    * `page-orientation`, `marks`, `bleed` or `page-margin-safety`, by its `name` (NUL-terminated). `*found` false: no rule
-   * that matches has it. What `out` points to stays valid until the layout call returns. Without the callback no
-   * descriptor is set, and the page has the size the caller gives.
+   * that matches has it. What `out` points to stays valid until the layout call returns. For a value of one or two lengths
+   * (`size: 20em 30em`) `lengths`, two of them, receives what they compute to with `style`, that of the page context: "Values in
+   * units of em and ex refer to the page context's font" (CSS Paged Media 3, 7.1). One length is given twice, and for another
+   * value they are left alone. Without the callback no descriptor is set, and the page has the size the caller gives.
    */
-  GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, const char * name,
-      GMARK_CSS_Atrule_Descriptor * out, bool * found, GLAY_Error * error);
+  GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style,
+      const char * name, GMARK_CSS_Atrule_Descriptor * out, GLAY_Unit lengths[2], bool * found, GLAY_Error * error);
   /**
    * The element of this tree that a link leads to, for `target-counter()`, `target-counters()` and `target-text()` (CSS
    * Generated Content 3): `url` is the function's computed first argument, in the `content` of `element` or of one of its

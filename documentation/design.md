@@ -549,7 +549,7 @@ by hand, in the same way.
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
-| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
+| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P5 | pages are built (§18) but for their margin boxes |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions") and `continue: discard` (§17, "Discarded content") are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
@@ -576,7 +576,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
-| 7.P1, 7.P2 | pages, `@page`, named pages; margin boxes, page counters |
+| 7.P1, 7.P2, 7.P5 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages |
 | 7.P3, 7.P4 | running strings and elements; cross-references |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
@@ -642,14 +642,16 @@ spans, from HTML's attributes or MathML's; without it each spans one.
 without it such a shape is refused (`-`). `page_style` cascades the `@page`
 rules for a page, one of its margin boxes or its footnote area, and
 `page_descriptor` gives the descriptors of those rules, which are no
-properties. `link_target` finds the element a link leads to, for
+properties, with the lengths in them computed for the page's font. `link_target` finds the element a link leads to, for
 `target-counter()` and its like. MathML's attributes have a pair:
 `math_attribute` gives one as written, and `math_length` one that is a
 `<length-percentage>`, computed as a declaration of the element would be, since
 only the caller has the font and the containers its units are of. Without them a
 formula has no attributes. The adapter over markup answers the spans and the
-pair itself and the image through its options; it has no `page_style`,
-`page_descriptor` or `link_target` yet.
+pair itself, the pages from the document's rules, and the image through its
+options; it has no `link_target` yet. A page's style is a cascade of its own,
+since no selector matches a page: each `@page` block that matches it is one
+entry, with the origin, the layer and the specificity of its rule.
 
 The tree is the **flat tree**, of elements and text only. A shadow host's
 children are its shadow tree, and a slot's children are the nodes assigned to
@@ -7718,16 +7720,51 @@ is a region; and a break beside an initial letter that is several lines high.
 ## 18. Pages
 
 `glay_context_layout_page()` lays out one page and gives the token the next one
-starts from, so a caller may stop after any page. A page is a box
-(`GLAY_PSEUDO_PAGE`) whose fragment holds the page area, which is a fragment of
-the document, and the margin boxes. Their styles come from the tree's
-`page_style` and `page_descriptor` (§10): they are no element's.
+starts from, so a caller may stop after any page (`page.c`). A page is a box
+(`GLAY_PSEUDO_PAGE`) whose fragment is the whole page and holds the page area, a
+fragment of the document, and the margin boxes. Its style comes from the tree's
+`page_style` and `page_descriptor` (§10): it is no element's. The boxes of pages
+are in a tree of their own, one for each page number, so that a page laid out
+again is the same box.
 
-`counter(pages)` and references to later pages need pages that are not laid out
-yet. The context remembers what it found and uses it when the document is laid
-out again; `glay_context_pages_settled()` says whether that is needed. How often
-to try is the caller's choice, because a document can be written that never
-settles. Not built yet: the entry checks its input and refuses.
+**The page area** is the initial containing block of what is on the page
+(`viewport.c`), so percentages and automatic widths are of the page a box is on,
+and a box that goes on is as wide as each page makes it (CSS Fragmentation 4,
+5.1). It is laid out with a fragmentainer of kind page: from nothing on page 1,
+from the token after that, and once more when a better break was passed (§16).
+In pages it has no scrollbars and takes no `overflow` from the root. Viewport
+units and media queries read the environment's viewport, not the page. Its token
+holds the root's.
+
+**The size.** `size` is resolved first, then margins, padding, borders, `width`
+and `height` as those of a block in normal flow, the vertical axis as the
+horizontal one, percentages against the page in their own axis. Where they are
+all given and do not add up, the page becomes as large as they are. A page whose
+area would be empty could hold nothing, and the document would never end: it gets
+the caller's size and no edges.
+
+**Names.** `page` applies to boxes at class A break points: block-level boxes in a
+block container, tables, their row groups and rows, and not to flex and grid
+items, cells, floats or inline-level boxes. Where the names of two boxes that meet
+differ, a break is forced, and no `avoid` prevents it. A box has the name of its
+first or last such child at that end, those of a box that may not be divided
+too. The next page's name is not kept in the token but read from it: the name of
+the box that begins there, or of the innermost one that goes on.
+
+**Sides.** Page 1 is a right page where the principal writing mode progresses from
+left to right and a left one otherwise, unless a `break-before` that reaches the
+root names a side; no page comes before it for that. Where a token was made by a
+break to a side and the page asked for is on the other, that page is blank: a
+page box with no page area, `:blank` and without a name, whose next token is the
+one it was given. So the number and the token say it all, and no state is kept.
+
+**Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
+Container queries are refused in pages: a page's layout finds the containers on it
+and not whether those of other pages have changed. `counter(pages)` and
+references to later pages need pages that are not laid out yet: the context is to
+remember what it found and use it when the document is laid out again, and
+`glay_context_pages_settled()` says whether that is needed. How often to try is
+the caller's choice, because a document can be written that never settles.
 
 ## 19. Framesets
 

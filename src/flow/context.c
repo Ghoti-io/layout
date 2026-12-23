@@ -648,6 +648,7 @@ static void free_styles(GLAY_Box * top) {
 
 static void free_boxes(GLAY_Context * c) {
   GLAY_Box * b;
+  glay__page_boxes_free(c);
   if (!c->boxes) {
     return;
   }
@@ -5603,6 +5604,9 @@ GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bo
   GLAY_Box * icb = glay_box_tree_root(c->boxes);
   GLAY_Unit width = c->embedded ? c->embed_width : glay__viewport_width(env);
   GLAY_Unit height = c->embedded ? c->embed_height : glay__viewport_height(env);
+  if (c->paging) {
+    return glay__page_lay_out(c, env, out, error);
+  }
   glay_space_init(&space);
   space.flow = c->icb_flow;
   space.environment = env;
@@ -6070,6 +6074,17 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       c->rebuild = true;
       return r;
     }
+    if (c->paging && c->cq && (c->cq_boxes || c->cq_now.n)) {
+      /* A page's layout finds the containers on it, and not whether those of other pages have changed. */
+      return glay__unbuilt(error, "container queries in pages", "7.P5");
+    }
+    if (c->paging && glay__counters_pages(c->counters)) {
+      return glay__unbuilt(error, "page counters", "7.P2");
+    }
+    if (c->paging && c->regions.on) {
+      /* A chain goes through the regions of all the pages, which are laid out one at a time. */
+      return glay__unbuilt(error, "regions in pages", "7.Z2b");
+    }
     if ((r = c->regions.on ? glay__regions_lay_out(c, env, &res, error) : glay__gen_lay_out(c, env, false, &res, error)) != GLAY_OK) {
       return r;
     }
@@ -6233,6 +6248,15 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
 GLAY_Result glay_context_layout(GLAY_Context * context, const GLAY_Environment * environment, GLAY_LayoutResult ** out,
     GLAY_Error * error) {
   return context_layout(context, NULL, environment, out, error);
+}
+
+GLAY_Result glay__context_page(GLAY_Context * c, GLAY_Paging * paging, const GLAY_Environment * env, GLAY_LayoutResult ** out,
+    GLAY_Error * error) {
+  GLAY_Result r;
+  c->paging = paging;
+  r = context_layout(c, NULL, env, out, error);
+  c->paging = NULL;
+  return r;
 }
 
 GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_ContainingBlock * block,

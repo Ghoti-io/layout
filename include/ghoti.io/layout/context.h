@@ -477,8 +477,8 @@ typedef struct GLAY_Page {
  *
  * @return ::GLAY_OK, `*out` filled; ::GLAY_ERR_INVALID naming the field (a missing argument, a size too small, a page size
  *   not above 0, a `number` that does not go with `after`); ::GLAY_ERR_UNSUPPORTED (a tree without `page_style`);
- *   ::GLAY_ERR_LIMIT (`max_pages` among the others); and as glay_context_layout(). On failure `*out` is untouched. Pages are
- *   not built yet: every other call is refused with ::GLAY_ERR_UNSUPPORTED.
+ *   ::GLAY_ERR_LIMIT (`max_pages` among the others); and as glay_context_layout(), with two refusals more: container queries
+ *   and regions are not answered in pages yet. On failure `*out` is untouched.
  */
 GLAY_API GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInput * input,
     const GLAY_Environment * environment, GLAY_Page * out, GLAY_Error * error);

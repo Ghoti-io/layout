@@ -433,6 +433,10 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
           return true;
         }
       }
+      if (l->brk.pages && f->kind == GLAY_FRAGMENTATION_PAGE && glay__inflow_next(b) && !holds_lines(glay_box_parent(b)) &&
+          !glay__box_flex_container(glay_box_parent(b)) && glay__page_changes(l->data->props, b, glay__inflow_next(b))) {
+        return true;
+      }
     }
     next = closed ? NULL : glay_box_first_child(b);
     while (!next && b != box) {

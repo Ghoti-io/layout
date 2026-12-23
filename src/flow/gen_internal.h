@@ -202,6 +202,12 @@ struct GLAY_Context {
   size_t inherited_count;
 
   GLAY_BoxTree * boxes; /* NULL until built, and after a failed build */
+  /* The page being laid out, NULL for a layout that is not in pages; and the boxes of pages, by number less 1 (NULL: not laid out
+     since the boxes were made): a page's is kept, so that a page laid out again is the same box. */
+  GLAY_Paging * paging;
+  GLAY_BoxTree * page_tree;
+  GLAY_Box ** page_boxes;
+  size_t page_box_count;
   bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
   GLAY_Node body;       /* the document's body element, in quirks mode (§3.7 fills it); NULL for none */
   GMARK_CSS_Flow icb_flow;

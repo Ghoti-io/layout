@@ -670,6 +670,7 @@ bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * nam
 /** Whether `style` gives property `id` a value other than the keyword `initial`. */
 bool glay__set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial);
 
+
 /** One inset of `style`, property `id`: `*set` false for `auto`, and for a percentage of an indefinite size (`basis`
     NULL). */
 GLAY_Result glay__inset(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const GLAY_Unit * basis, bool * set,
@@ -1149,6 +1150,9 @@ typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const G
 /** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()); a text with images in it
     goes to `images`. */
 GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
+/** Whether any text since the reset reads the counter `page` or `pages`, which in pages is the page's (CSS Paged Media 3, "Page-based
+    Counters") and elsewhere like any other. */
+bool glay__counters_pages(const GLAY_Counters * counters);
 /** How many boxes wait for their text: the first of the next pseudo-element's is this one. */
 size_t glay__counters_target_count(const GLAY_Counters * counters);
 /** Set now the text of the boxes from target `from` on (those of the pseudo-elements generated since

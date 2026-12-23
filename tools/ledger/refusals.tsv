@@ -11,6 +11,8 @@ a multi-column region	7.Z2b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box out of columns in columns, contained by an inline box	7.M3
+a positioned box of the initial containing block in pages	7.P8
+a positioned box that begins on an earlier page	7.P8
 a positioned box out of the containing block of an exclusion	7.Z9
 a positioned box that is aligned in a flex or grid container that breaks	7.B4i
 a positioned box that starts in a fragmentainer before its containing block	7.B4i
@@ -35,6 +37,7 @@ box-snap on a part of a table	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
+container queries in pages	7.P5
 continue: discard on a region	7.Z2b
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
@@ -48,15 +51,16 @@ fragmentation of a region	7.Z2b
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
-layout in pages	7.P1
-layout of a page	7.P1
 line-grid: content that is aligned in its box and to a line grid	7.Z9
 line-snap: lines beside an initial letter	7.Z9
 line-snap: lines that text-fit scales	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 margin-trim of a multi-column container	7.M4
 offset-path on a frameset or a frame	7.T9
+page counters	7.P2
+page-margin boxes	7.P2
 position: running()	7.P3
+regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M4
 scroll buttons or a marker group of a root element that is a table	7.T9
 what a box clips after its end in a fragmentainer	7.B4b

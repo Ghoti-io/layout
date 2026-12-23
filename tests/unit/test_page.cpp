@@ -1,0 +1,538 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+// Documents laid out in pages (CSS Paged Media 3): the boxes of pages, their names and sides, and what is on each. The numbers of the
+// tables are Chromium 159's where nothing else is said.
+
+#include "fragments.h"
+
+using namespace fragments;
+
+namespace {
+
+const char * const kNames = "@page a{margin-left:10px}@page b{margin-left:20px}@page c{margin-left:30px}";
+
+std::string said(const GLAY_Error & e) {
+  return std::string(e.field ? e.field : "") + ": " + (e.message ? e.message : "");
+}
+
+struct Printed {
+  std::vector<GLAY_Page> pages;
+  std::string error;
+  Printed() = default;
+  Printed(const Printed &) = delete;
+  Printed(Printed && o) noexcept : pages(std::move(o.pages)), error(std::move(o.error)) {
+    o.pages.clear();
+  }
+  ~Printed() {
+    for (GLAY_Page & p : pages) {
+      glay_page_release(&p);
+    }
+  }
+};
+
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40) {
+  GLAY_Environment env = viewport(480, 288);
+  Printed out;
+  while (out.pages.size() < most) {
+    GLAY_PageInput in{};
+    GLAY_Page page{};
+    GLAY_Error e{};
+    in.size = sizeof in;
+    page.size = sizeof page;
+    in.number = static_cast<uint32_t>(out.pages.size() + 1);
+    in.width = U(width);
+    in.height = U(height);
+    in.after = out.pages.empty() ? nullptr : out.pages.back().next;
+    if (glay_context_layout_page(c, &in, &env, &page, &e) != GLAY_OK) {
+      out.error = said(e);
+      return out;
+    }
+    out.pages.push_back(page);
+    if (!page.next) {
+      return out;
+    }
+  }
+  out.error = "no end";
+  return out;
+}
+
+std::string num(double v) {
+  std::ostringstream o;
+  o.precision(7);
+  o << v;
+  return o.str();
+}
+
+// Every box of an element with an id of one letter, as `id page:x,y+widthxheight`, by id and page.
+std::string placed(const Page & p, const Printed & all) {
+  std::map<std::string, std::string> at;
+  std::map<const void *, std::string> ids;
+  for (char k = 'a'; k <= 'z'; k++) {
+    if (const void * el = p.el((std::string("#") + k).c_str())) {
+      ids[el] = std::string(1, k);
+    }
+  }
+  struct Walk {
+    std::map<std::string, std::string> & at;
+    std::map<const void *, std::string> & ids;
+    size_t page;
+    void go(const GLAY_Fragment * f, double x, double y, const void * parent) {
+      const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
+      const GLAY_LogicalSize own = glay_fragment_size(f);
+      const bool across = flow->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB;
+      const GLAY_Unit w = across ? own.inline_size : own.block_size, h = across ? own.block_size : own.inline_size;
+      const GLAY_Box * box = glay_fragment_box(f);
+      const void * node = box && glay_box_pseudo(box) == GLAY_PSEUDO_NONE ? glay_box_node(box) : nullptr;
+      auto it = node && node != parent ? ids.find(node) : ids.end();
+      if (it != ids.end()) {
+        std::string & s = at[it->second];
+        s += (s.empty() ? "" : " ") + std::to_string(page) + ":" + num(x) + "," + num(y) + "+" + num(glay_unit_to_px(w)) + "x" + num(glay_unit_to_px(h));
+      }
+      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+        const GLAY_Fragment * k = glay_fragment_child(f, i);
+        const GMARK_CSS_Flow * kf = glay_fragment_flow(k);
+        GLAY_LogicalRect r{glay_fragment_child_offset(f, i), glay_fragment_size(k)};
+        if ((kf->writing_mode == GMARK_CSS_WRITING_MODE_HORIZONTAL_TB) != across) {
+          std::swap(r.size.inline_size, r.size.block_size);
+        }
+        GLAY_PhysicalRect q{};
+        EXPECT_EQ(glay_logical_to_physical(flow, w, h, &r, &q, nullptr), GLAY_OK);
+        go(k, x + glay_unit_to_px(q.x), y + glay_unit_to_px(q.y), node ? node : parent);
+      }
+    }
+  };
+  for (size_t i = 0; i < all.pages.size(); i++) {
+    Walk{at, ids, i + 1}.go(glay_layout_result_fragment(all.pages[i].result), 0, 0, nullptr);
+  }
+  std::string out;
+  for (const auto & [id, where] : at) {
+    out += (out.empty() ? "" : " | ") + id + " " + where;
+  }
+  return out;
+}
+
+// The pages' sizes, once for pages that follow each other with the same one.
+std::string sizes(const Printed & all) {
+  std::string out, last;
+  for (const GLAY_Page & p : all.pages) {
+    const std::string s = num(glay_unit_to_px(p.width)) + "x" + num(glay_unit_to_px(p.height));
+    out += s == last ? "" : (out.empty() ? "" : " ") + s;
+    last = s;
+  }
+  return std::to_string(all.pages.size()) + " of " + out;
+}
+
+std::string block(const char * id, const std::string & style = "", const std::string & height = "20px") {
+  return std::string("<div id=") + id + " style=\"height:" + height + ";" + style + "\"></div>";
+}
+
+} // namespace
+
+// Its size, margins, padding and border, and what is over-constrained (CSS Paged Media 3, 7.1).
+TEST(Page, ItsBoxIsSizedByItsRules) {
+  struct Case {
+    const char * page, * size, * at; // the first page's box, and `i` on it, which is 20px high
+    const char * more = "";
+  };
+  for (const Case & k : std::vector<Case>{
+           {"", "480x288", "0,0+480x20"},
+           {"size:auto", "480x288", "0,0+480x20"},
+           {"size:portrait", "288x480", "0,0+288x20"},
+           {"size:landscape", "480x288", "0,0+480x20"},
+           {"size:A5", "559.3594x793.6875", "0,0+559.3594x20"},
+           {"size:A4 landscape", "1122.516x793.6875", "0,0+1122.516x20"},
+           {"size:landscape A5", "793.6875x559.3594", "0,0+793.6875x20"},
+           {"size:JIS-B5", "687.8594x971.3281", "0,0+687.8594x20"},
+           {"size:ledger", "1056x1632", "0,0+1056x20"},
+           {"size:letter portrait", "816x1056", "0,0+816x20"},
+           {"size:ledger landscape", "1632x1056", "0,0+1632x20"},
+           {"size:300px", "300x300", "0,0+300x20"},
+           {"size:300px 200px", "300x200", "0,0+300x20"},
+           {"size:20em 10em", "320x160", "0,0+320x20"},
+           {"size:20em 10em;font-size:20px", "400x200", "0,0+400x20"},
+           {"size:calc(100px + 5em) 200px", "180x200", "0,0+180x20"},
+           {"size:0 0", "480x288", "0,0+480x20"}, // "no page area": the caller's page, without edges
+           {"size:300px 200px;margin:10%", "300x200", "30,20+240x20"},
+           {"size:400px;margin:10% 20px 30px 40px", "400x400", "40,40+340x20"},
+           {"size:400px;margin:auto;width:200px;height:100px", "400x400", "100,150+200x20"},
+           {"size:400px;width:200px;height:100px", "200x100", "0,0+200x20"},
+           {"size:400px;width:200px;margin:0 0 0 auto", "400x400", "200,0+200x20"},
+           {"size:400px;width:600px;height:500px", "600x500", "0,0+600x20"},
+           {"size:400px;margin:10px;padding:20px;border:5px solid", "400x400", "35,35+330x20"},
+           // No page properties (CSS Paged Media 3, Appendix A): they are dropped.
+           {"size:400px;margin:10px;padding:20px;box-sizing:border-box;width:200px", "260x400", "30,30+200x20"},
+           {"size:400px;writing-mode:vertical-rl", "400x400", "0,0+400x20"},
+           // CSS Logical 1: `margin-block-start` applies to "Same as margin-top", and maps by the flow the page inherits from the root (Chromium; Firefox drops it).
+           {"size:400px;margin-block-start:30px;margin-inline-start:10px", "400x400", "10,30+390x20"},
+           {"size:400px;margin-inline-start:30px", "400x400", "0,0+370x20", "html{direction:rtl}"},
+           {"size:400px;width:100px;min-width:300px", "300x400", "0,0+300x20"},
+           {"size:400px;max-height:100px", "400x100", "0,0+400x20"},
+           {"size:400px;margin:300px", "480x288", "0,0+480x20"},
+           {"size:400px;font-size:20px;margin:1em", "400x400", "20,20+360x20"},
+           {"size:400px;margin:1em", "400x400", "30,30+340x20", "html{font-size:30px}"},
+           {"size:400px;margin:1rem;font-size:7px", "400x400", "30,30+340x20", "html{font-size:30px}"},
+           {"size:400px;margin:10vw", "400x400", "128,128+144x20"},
+           {"size:400px;--m:12px;margin:var(--m)", "400x400", "12,12+376x20"},
+           {"size:400px;margin:10px !important}@page{margin:20px", "400x400", "10,10+380x20"},
+           {"size:400px;width:anchor-size(width)", "400x400", "0,0+400x20"},
+       }) {
+    Page p(block("i"), std::string("@page{") + k.page + "}" + k.more);
+    Context cx(p);
+    Printed all = print(cx.c, 480, 288);
+    EXPECT_EQ(all.error, "") << k.page;
+    ASSERT_FALSE(all.pages.empty()) << k.page;
+    EXPECT_EQ(sizes(all), std::string("1 of ") + k.size) << k.page;
+    EXPECT_EQ(placed(p, all), std::string("i 1:") + k.at) << k.page;
+    EXPECT_EQ(all.pages[0].rotation, 0);
+  }
+}
+
+// Every page is the initial containing block of what is on it.
+TEST(Page, WhatGoesOnTakesTheSizeOfEachPage) {
+  struct Case {
+    const char * sheet;
+    std::string body;
+    const char * pages, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"html,body{height:100%}@page{margin:50px}", "<div id=i style='width:50%;height:50%'></div>", "1 of 400x400", "i 1:50,50+150x150"},
+           // Viewport units are the document's, whose environment has a viewport of 1280 by 800, whatever the page.
+           {"@page{margin:50px}", "<div id=i style='width:50vw;height:50vh'></div>", "2 of 400x400", "i 1:50,50+640x300 2:50,50+640x100"},
+           {"@page :first{margin-right:100px}", block("i", "", "500px"), "2 of 400x400", "i 1:0,0+300x400 2:0,0+400x100"},
+           {"@page :first{size:300px 200px}", block("i", "", "500px"), "2 of 300x200 400x400", "i 1:0,0+300x200 2:0,0+400x300"},
+           {"@page a{size:300px 200px}", block("i") + block("j", "page:a", "250px") + block("k"), "4 of 400x400 300x200 400x400",
+               "i 1:0,0+400x20 | j 2:0,0+300x200 3:0,0+300x50 | k 4:0,0+400x20"},
+           {"@page{margin:50px}", block("i", "margin-top:30px") + block("j", "margin-top:30px;break-before:page"), "2 of 400x400",
+               "i 1:50,80+300x20 | j 2:50,80+300x20"},
+           {"body{margin:8px}", block("i", "", "500px"), "2 of 400x400", "i 1:8,8+384x392 2:8,0+384x108"},
+           {"html{padding:10px;border:3px solid}", block("i", "", "500px"), "2 of 400x400", "i 1:13,13+374x387 2:13,0+374x113"},
+           {"@page{max-height:100px}", block("i", "", "250px"), "3 of 400x100", "i 1:0,0+400x100 2:0,0+400x100 3:0,0+400x50"},
+           {"html{writing-mode:vertical-rl}", "<div id=i style='width:500px'></div>", "2 of 400x400", "i 1:0,0+400x400 2:300,0+100x400"},
+           {"body{font:20px/1 Ahem}", "<div id=i style='width:100px;orphans:1;widows:1'>" + std::string(60, 'X') + "</div>", "1 of 400x400", "i 1:0,0+100x20"},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(sizes(all), k.pages) << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+  }
+}
+
+// `page` (7.1): the page of a name begins where the names of two boxes that meet differ.
+TEST(Page, ANameIsThatOfWhatBeginsOnThePage) {
+  struct Case {
+    std::string body;
+    const char * at;
+    const char * more = "";
+  };
+  for (const Case & k : std::vector<Case>{
+           {block("i", "page:a") + block("j", "page:b"), "i 1:10,0+390x20 | j 2:20,0+380x20"},
+           {block("i") + block("j", "page:a") + block("k"), "i 1:0,0+400x20 | j 2:10,0+390x20 | k 3:0,0+400x20"},
+           {"<div id=f style='page:a'>" + block("i", "page:b") + block("j") + "</div>" + block("k"),
+               "f 1:20,0+380x400 2:10,0+390x20 | i 1:20,0+380x20 | j 2:10,0+390x20 | k 3:0,0+400x20"},
+           {block("i") + block("j", "page:b") + block("k"), "i 1:10,0+390x20 | j 2:20,0+380x20 | k 3:10,0+390x20", "body{page:a}"},
+           {block("h") + block("i", "page:a", "900px") + block("k"),
+               "h 1:0,0+400x20 | i 2:10,0+390x400 3:10,0+390x400 4:10,0+390x100 | k 5:0,0+400x20"},
+           {"<div id=f style='page:a'>" + block("i", "", "500px") + block("j", "page:b") + block("k", "", "500px") + "</div>" + block("l"),
+               "f 1:10,0+390x400 2:10,0+390x400 3:20,0+380x400 4:10,0+390x400 5:10,0+390x100 | i 1:10,0+390x400 2:10,0+390x100 | "
+               "j 3:20,0+380x20 | k 4:10,0+390x400 5:10,0+390x100 | l 6:0,0+400x20"},
+           {block("h") + "<table id=f style='page:a;border-spacing:0'><tr style='page:b'><td style='padding:0'>" + block("i", "width:10px") +
+                   "<tr><td style='padding:0'>" + block("j", "width:10px") + "</table>" + block("k"),
+               "f 2:20,0+10x400 3:10,0+10x20 | h 1:0,0+400x20 | i 2:20,0+10x20 | j 3:10,0+10x20 | k 4:0,0+400x20"},
+           {block("i", "page:a") + block("j", "page:b") + block("k", "page:a"), "i 1:10,70+390x20 | j 2:20,0+380x20 | k 3:10,0+390x20",
+               "@page :first{margin-top:50px}@page a:first{margin-top:70px}"},
+           {block("i", "page:A") + block("j", "page:a"), "i 1:0,0+400x20 | j 2:10,0+390x20"},
+       }) {
+    Page p(k.body, std::string(kNames) + k.more);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.body;
+  }
+}
+
+// Left and right pages, and the blank ones between them (3.3, 4.2). Neither browser makes a blank page; the text asks for it.
+TEST(Page, SidesAlternateAndABreakToOneLeavesABlankPage) {
+  const std::string sheet = "@page :right{margin-left:10px}@page :left{margin-left:20px}@page :blank{size:300px 200px}@page :first{margin-top:50px}";
+  struct Case {
+    std::string body;
+    const char * pages, * at;
+    const char * more = "";
+  };
+  for (const Case & k : std::vector<Case>{
+           {block("i") + block("j", "break-before:page") + block("k", "break-before:page"), "3 of 400x400",
+               "i 1:10,50+390x20 | j 2:20,0+380x20 | k 3:10,0+390x20"},
+           {block("i") + block("j", "break-before:left"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
+           {block("i") + block("j", "break-before:right"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
+           {block("i", "break-after:recto") + block("j"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
+           {block("i") + block("j", "break-before:verso"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
+           // Nothing is before the first box, so its side is page 1's.
+           {block("i", "break-before:left") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20"},
+           {block("i") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20", "html{break-before:left}"},
+           {block("i") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20", "html{direction:rtl}"},
+           {block("i") + block("j", "break-before:recto"), "3 of 400x400 300x200 400x400", "i 1:20,50+380x20 | j 3:20,0+380x20", "html{direction:rtl}"},
+           {"<div id=i style='width:20px'></div><div id=j style='width:20px;break-before:page'></div>", "2 of 400x400",
+               "i 1:380,50+20x350 | j 2:380,0+20x400", "html{writing-mode:vertical-rl}"},
+           {"<div id=i style='width:20px'></div><div id=j style='width:20px;break-before:page'></div>", "2 of 400x400",
+               "i 1:10,50+20x350 | j 2:20,0+20x400", "html{writing-mode:vertical-lr}"},
+           // The name of the page after the blank one, which has none itself.
+           {block("i") + block("j", "page:a;break-before:right"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:90,0+310x20",
+               "@page a{margin-left:90px;size:400px 400px}"},
+           {block("i") + block("j", "break-after:left"), "1 of 400x400", "i 1:10,50+390x20 | j 1:10,70+390x20"},
+       }) {
+    Page p(k.body, sheet + k.more);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.body;
+    EXPECT_EQ(sizes(all), k.pages) << k.more << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.more << k.body;
+    for (size_t i = 0; i < all.pages.size(); i++) {
+      EXPECT_EQ(all.pages[i].context.first, i == 0);
+      EXPECT_EQ(all.pages[i].context.blank, glay_fragment_child_count(glay_layout_result_fragment(all.pages[i].result)) == 0) << k.body;
+    }
+  }
+}
+
+TEST(Page, ItsOrientationIsForDisplay) {
+  Page p(block("i") + block("j", "page:a") + block("k", "page:b"), "@page a{page-orientation:rotate-left}@page b{page-orientation:rotate-right}");
+  Context cx(p);
+  Printed all = print(cx.c, 300, 400);
+  ASSERT_EQ(all.pages.size(), 3u) << all.error;
+  EXPECT_EQ(all.pages[0].rotation, 0);
+  EXPECT_EQ(all.pages[1].rotation, -90);
+  EXPECT_EQ(all.pages[2].rotation, 90);
+  EXPECT_EQ(sizes(all), "3 of 300x400");
+}
+
+// The page's fragment is its box's, with the page area where its margins, border and padding leave it.
+TEST(Page, ItsFragmentIsThePageBoxs) {
+  Page p(block("i"), "@page{margin:10px;padding:1px 2px 3px 4px;border:5px solid}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 1u) << all.error;
+  const GLAY_Fragment * f = glay_layout_result_fragment(all.pages[0].result);
+  EXPECT_EQ(glay_box_pseudo(glay_fragment_box(f)), GLAY_PSEUDO_PAGE);
+  EXPECT_EQ(glay_box_node(glay_fragment_box(f)), p.el("html"));
+  ASSERT_EQ(glay_fragment_child_count(f), 1u);
+  EXPECT_EQ(num(glay_unit_to_px(glay_fragment_child_offset(f, 0).inline_offset)), "19");
+  EXPECT_EQ(num(glay_unit_to_px(glay_fragment_child_offset(f, 0).block_offset)), "16");
+}
+
+// A document without a box, or without a root's, has one page.
+TEST(Page, AnEmptyDocumentHasOnePage) {
+  for (const char * sheet : {"", "html{display:none}", "body{display:none}"}) {
+    Page p("", std::string(sheet) + "@page{margin:10px}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << sheet;
+    EXPECT_EQ(sizes(all), "1 of 400x400") << sheet;
+  }
+}
+
+// A page laid out again is the same, and a token from before a change is refused.
+TEST(Page, ATokenIsOfTheDocumentAsItIs) {
+  Page p(block("i", "", "900px"), "@page{margin:10px}");
+  Context cx(p);
+  Printed all = print(cx.c), again = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 3u) << all.error;
+  EXPECT_EQ(placed(p, all), placed(p, again));
+  EXPECT_EQ(glay_fragment_box(glay_layout_result_fragment(all.pages[1].result)), glay_fragment_box(glay_layout_result_fragment(again.pages[1].result)));
+  const GLAY_Change change = {p.el("#i"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport(480, 288);
+  GLAY_PageInput in{};
+  GLAY_Page page{};
+  GLAY_Error e{};
+  in.size = sizeof in;
+  page.size = sizeof page;
+  in.number = 2;
+  in.width = in.height = U(400);
+  in.after = all.pages[0].next;
+  EXPECT_EQ(glay_context_layout_page(cx.c, &in, &env, &page, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "after");
+  EXPECT_EQ(page.result, nullptr);
+  EXPECT_EQ(sizes(print(cx.c)), "3 of 400x400");
+}
+
+// A layout that is not in pages is the same before and after one that is.
+TEST(Page, TheViewportsLayoutIsLeftAlone) {
+  Page p(block("i", "", "900px"), "@page{margin:10px}");
+  Context cx(p);
+  GLAY_Environment env = viewport(480, 288);
+  std::string was;
+  for (int i = 0; i < 2; i++) {
+    GLAY_LayoutResult * r = nullptr;
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &r, nullptr), GLAY_OK);
+    Printed one;
+    GLAY_Page page{};
+    page.result = r;
+    one.pages.push_back(page);
+    const std::string now = placed(p, one);
+    EXPECT_EQ(now, "i 1:0,0+480x900");
+    EXPECT_EQ(print(cx.c).pages.size(), 3u);
+  }
+}
+
+// The entry holds its caller to the contract it documents.
+TEST(Page, TheEntryChecksItsInput) {
+  Page p(block("i", "", "900px"));
+  GLAY_StyledTree bare = *p.t();
+  EXPECT_TRUE(glay_styled_tree_has(&bare, GLAY_STYLED_CB_PAGE_STYLE));
+  EXPECT_TRUE(glay_styled_tree_has(&bare, GLAY_STYLED_CB_PAGE_DESCRIPTOR));
+  Context cx(p);
+  bare.page_style = nullptr;
+  p.tree = &bare;
+  Context plain(p);
+  GLAY_Environment env = viewport();
+  GLAY_PageInput in{};
+  GLAY_Page page{};
+  in.size = sizeof in;
+  page.size = sizeof page;
+  in.number = 1;
+  in.width = U(600);
+  in.height = U(800);
+  auto fails = [&](GLAY_Context * c, const GLAY_PageInput & input, GLAY_Result want) {
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout_page(c, &input, &env, &page, &e), want);
+    EXPECT_EQ(page.result, nullptr);
+    return std::string(e.field ? e.field : "");
+  };
+  EXPECT_EQ(fails(plain.c, in, GLAY_ERR_UNSUPPORTED), "page_style");
+  EXPECT_EQ(fails(nullptr, in, GLAY_ERR_INVALID), "context");
+  GLAY_PageInput bad = in;
+  bad.size = 1;
+  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "size");
+  bad = in;
+  bad.width = glay_unit_zero();
+  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "width");
+  bad = in;
+  bad.height = glay_unit_from_raw(-1, nullptr);
+  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "height");
+  for (uint32_t number : {0u, 2u}) {
+    bad = in;
+    bad.number = number;
+    EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "number") << number << " without a token";
+  }
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout_page(cx.c, nullptr, &env, &page, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "input");
+  EXPECT_EQ(glay_context_layout_page(cx.c, &in, nullptr, &page, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "environment");
+  EXPECT_EQ(glay_context_layout_page(cx.c, &in, &env, nullptr, &e), GLAY_ERR_INVALID);
+  EXPECT_STREQ(e.field, "out");
+  EXPECT_TRUE(glay_context_pages_settled(cx.c));
+  glay_page_release(&page);
+  glay_page_release(nullptr);
+}
+
+TEST(Page, ThePagesOfADocumentAreLimited) {
+  Page p(block("i", "", "5000px"));
+  GLAY_ContextOptions o = glay_context_options_default();
+  GLAY_Limits limits{};
+  GLAY_Context * c = nullptr;
+  limits.max_pages = 3;
+  o.limits = &limits;
+  o.tree = p.t();
+  o.registry = registry();
+  o.strict = true;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  {
+    Printed all = print(c);
+    EXPECT_EQ(all.pages.size(), 3u);
+    EXPECT_EQ(all.error, "max_pages: The document has more pages than the limit");
+  }
+  glay_context_destroy(c);
+}
+
+// A root element that floats breaks as any other, at its side on each page.
+TEST(Page, ARootThatFloatsGoesOn) {
+  Page p("<div id=i style='width:100px;height:500px'></div>", "html{float:right}");
+  Context cx(p);
+  EXPECT_EQ(placed(p, print(cx.c)), "i 1:300,0+100x400 2:300,0+100x100");
+}
+
+// One in an atomic inline breaks at its containing block's pages, not with the inline that holds it, which no page divides.
+TEST(Page, APositionedBoxInAnAtomicInlineHasPageNames) {
+  const std::string head = "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;width:50px'>", tail = "</i></b></div>";
+  Page two(head + block("i", "page:a") + block("j", "page:b") + tail), one(head + block("i", "page:a") + block("j", "page:a") + tail);
+  Context c2(two), c1(one);
+  EXPECT_EQ(placed(two, print(c2.c)), "i 1:16,0+50x20 | j 2:16,0+50x20");
+  EXPECT_EQ(placed(one, print(c1.c)), "i 1:16,0+50x20 | j 1:16,20+50x20");
+}
+
+// What cannot be paged yet is refused by the slice that builds it.
+TEST(Page, WhatIsNotBuiltIsRefused) {
+  struct Case {
+    const char * body, * sheet, * want;
+  };
+  for (const Case & k : {Case{"<div style='position:absolute'>X</div>", "", "a positioned box of the initial containing block in pages"},
+           Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
+           Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
+           Case{"<div>X</div>", "div::before{content:counter(page)}", "page counters"},
+           Case{"<div>X</div>", "div::before{content:counters(pages,'.')}", "page counters"},
+           Case{"<div>X</div>", "@page{@top-left{content:'x'}}", "page-margin boxes"},
+           Case{"<div>X</div>", "@page{@bottom-right-corner{content:counter(page)}}", "page-margin boxes"}}) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error.substr(0, all.error.find(':')), k.want) << k.body << k.sheet;
+  }
+  // A margin box without content is none.
+  Page p(block("i"), "@page{@top-left{color:red}@top-center{content:none}@left-top{content:normal}}@page :left{@top-right{content:'x'}}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(all.pages.size(), 1u);
+}
+
+// Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
+TEST(Page, EveryAllocationMayFail) {
+  Page p(block("i") + block("j", "page:a;break-before:right", "450px"), "@page a{size:20em 300px;margin:1em}");
+  size_t total = 0, quiet = 0;
+  std::string whole;
+  for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
+    Counter counter;
+    {
+      Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &counter.a);
+      counter.fail = fail == SIZE_MAX ? SIZE_MAX : counter.count + fail;
+      Printed all = print(cx.c);
+      if (fail == SIZE_MAX) {
+        total = counter.count;
+        EXPECT_EQ(all.pages.size(), 4u) << all.error;
+        whole = placed(p, all);
+      }
+      else if (counter.count > counter.fail && all.error.empty()) {
+        quiet++;
+        EXPECT_EQ(placed(p, all), whole) << fail;
+      }
+      counter.fail = SIZE_MAX;
+    }
+    EXPECT_EQ(counter.live, 0u) << fail;
+  }
+  EXPECT_LE(quiet, 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

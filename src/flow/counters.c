@@ -123,6 +123,7 @@ struct GLAY_Counters {
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
   uint64_t births;      /* counters instantiated since the reset */
+  bool pages;           /* glay__counters_pages() */
   bool symbol_images;   /* the pseudo-element being generated reads a counter style that can make an image */
   /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before its subtree (its own
      properties' included), and the quote depth there. A counter born before the innermost one is from outside it. */
@@ -233,6 +234,7 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   free_owned(c);
   c->tree = tree;
   c->langs = langs;
+  c->pages = false;
   c->styles_read = false;
   c->styles_version = 0;
   c->depth = 0;
@@ -250,6 +252,10 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
     c->known = NULL;
     c->known_count = 0;
   }
+}
+
+bool glay__counters_pages(const GLAY_Counters * c) {
+  return c->pages;
 }
 
 bool glay__counters_again(const GLAY_Counters * c) {
@@ -737,6 +743,7 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   if ((r = existing(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK) {
     return r;
   }
+  c->pages = c->pages || text_is(name, "page") || text_is(name, "pages");
   /* Inside a style-contained element it may be a counter from outside it: "the counter() and counters() value of the
      content property is not itself scoped, and can refer to counters established outside of the subtree" (CSS
      Containment 2, 3.4), whose value there is what the operations outside it made, since those inside act on counters of

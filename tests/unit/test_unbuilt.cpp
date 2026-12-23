@@ -18,8 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// What a later slice builds has its files, its modes and its entry already, and each refuses by the slice's name: nothing
-// is laid out as something else. A slice that builds one of these takes its line out.
+// What a later slice builds is known by its name already, and nothing is laid out as something else.
 
 #include "../test_helpers.h"
 
@@ -30,43 +29,7 @@
 extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/flow/break_internal.h"
 #include "../../src/flow/math_internal.h"
-#include "../../src/flow/page_internal.h"
 #include "../../src/flow/table_internal.h"
-}
-
-namespace {
-
-// What laying a box of `mode` out fails with, as "feature: message".
-std::string refusal(const GLAY_Mode * mode) {
-  GLAY_BoxTree * tree = nullptr;
-  GLAY_Box * box = nullptr;
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  GLAY_BoxInit init{};
-  init.anonymous = true;
-  init.mode = mode;
-  GLAY_ConstraintSpace s;
-  glay_space_init(&s);
-  s.available_inline = {GLAY_SIZE_DEFINITE, glay_unit_from_raw(6400, nullptr)};
-  EXPECT_EQ(glay_box_tree_create(nullptr, nullptr, &tree, nullptr), GLAY_OK);
-  EXPECT_EQ(glay_box_tree_append(tree, nullptr, &init, &box, nullptr), GLAY_OK);
-  EXPECT_EQ(glay_layout(box, &s, nullptr, nullptr, &res, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_EQ(res, nullptr);
-  glay_box_tree_destroy(tree);
-  return std::string(e.field ? e.field : "") + ": " + (e.message ? e.message : "");
-}
-
-std::string said(const GLAY_Error & e) {
-  return std::string(e.field ? e.field : "") + ": " + (e.message ? e.message : "");
-}
-
-} // namespace
-
-TEST(Unbuilt, EveryModeRefusesByItsSlice) {
-  GLAY_BlockModeData base{};
-  GLAY_PageModes page;
-  glay__page_modes_init(&page, &base);
-  EXPECT_EQ(refusal(&page.page), "layout of a page: Not supported yet (planned step 7.P1)");
 }
 
 // The part a display value makes a box is what sends it to the table's box generation; the refusal it meets there names
@@ -136,63 +99,6 @@ TEST(Unbuilt, MathMLIsRead) {
 TEST(Unbuilt, ABoxThatDoesNotBreakIsNeverResumed) {
   GLAY_Error e{};
   EXPECT_EQ(glay__monolith_resume(nullptr, &e), GLAY_ERR_INTERNAL);
-}
-
-// The entry for pages holds its caller to the contract it documents, and then refuses.
-TEST(Unbuilt, PagesCheckTheirInputAndAreRefused) {
-  Page p("<div>X</div>");
-  GLAY_StyledTree paged = *p.t();
-  Context plain(p);
-  EXPECT_FALSE(glay_styled_tree_has(&paged, GLAY_STYLED_CB_PAGE_STYLE));
-  paged.page_style = [](void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, const GMARK_CSS_Computed_Style *,
-                         GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error *) {
-    *out = nullptr;
-    *version = 0;
-    return GLAY_OK;
-  };
-  p.tree = &paged;
-  Context cx(p);
-  GLAY_Environment env = viewport();
-  GLAY_PageInput in{};
-  GLAY_Page page{};
-  in.size = sizeof in;
-  page.size = sizeof page;
-  in.number = 1;
-  in.width = glay_unit_from_raw(64 * 600, nullptr);
-  in.height = glay_unit_from_raw(64 * 800, nullptr);
-  auto fails = [&](GLAY_Context * c, const GLAY_PageInput & input, GLAY_Result want) {
-    GLAY_Error e{};
-    EXPECT_EQ(glay_context_layout_page(c, &input, &env, &page, &e), want);
-    EXPECT_EQ(page.result, nullptr);
-    return std::string(e.field ? e.field : "");
-  };
-  EXPECT_EQ(fails(cx.c, in, GLAY_ERR_UNSUPPORTED), "layout in pages");
-  EXPECT_EQ(fails(plain.c, in, GLAY_ERR_UNSUPPORTED), "page_style");
-  EXPECT_EQ(fails(nullptr, in, GLAY_ERR_INVALID), "context");
-  GLAY_PageInput bad = in;
-  bad.size = 1;
-  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "size");
-  bad = in;
-  bad.width = glay_unit_zero();
-  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "width");
-  bad = in;
-  bad.height = glay_unit_from_raw(-1, nullptr);
-  EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "height");
-  for (uint32_t number : {0u, 2u}) {
-    bad = in;
-    bad.number = number;
-    EXPECT_EQ(fails(cx.c, bad, GLAY_ERR_INVALID), "number") << number << " without a token";
-  }
-  GLAY_Error e{};
-  EXPECT_EQ(glay_context_layout_page(cx.c, nullptr, &env, &page, &e), GLAY_ERR_INVALID);
-  EXPECT_STREQ(e.field, "input");
-  EXPECT_EQ(glay_context_layout_page(cx.c, &in, nullptr, &page, &e), GLAY_ERR_INVALID);
-  EXPECT_STREQ(e.field, "environment");
-  EXPECT_EQ(glay_context_layout_page(cx.c, &in, &env, nullptr, &e), GLAY_ERR_INVALID);
-  EXPECT_STREQ(e.field, "out");
-  EXPECT_TRUE(glay_context_pages_settled(cx.c));
-  glay_page_release(&page);
-  glay_page_release(nullptr);
 }
 
 int main(int argc, char ** argv) {
