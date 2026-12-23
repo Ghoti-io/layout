@@ -7128,7 +7128,8 @@ alone. A box that breaks fills the fragmentainer, unless its height ends.
 after one are dropped; those after a forced break are kept. `margin-break` (CSS
 Fragmentation 4, 5.2) changes that for the box it is on: `keep` keeps its start margin
 after any break, and `discard` drops it after a forced one and at the start of the
-context too. Neither pinned browser has it. Only margins that adjoin the break are
+context too. Neither pinned browser has it. What goes on of a grid container and is of no height
+is nothing between the break and the margins after it, so they are dropped. Only margins that adjoin the break are
 meant: one inside a box with a start border or padding, or with a formatting context of
 its own, is kept though the box starts where the fragmentainer does
 (`GLAY_FRAGMENTAINER_AFTER_EDGES`).

@@ -494,6 +494,32 @@ TEST(GridBreak, ARowAfterAForcedBreakInAnItem) {
 // The answers are Chromium's, but for two. An item pushed longer makes its row longer, and the next row begins after it, as in Firefox:
 // Chromium has the two overlap. And its rows are aligned once, before they are broken, where Chromium stretches them again after a
 // forced break in them (Firefox reads none there).
+// A row of no height whose lines have no room begins the next column, and all that goes on of the grid is as high as the row. As Chromium
+// (Firefox leaves the row where it is), but for the margin after a break that is forced, which css-break-3 5.2 keeps (6).
+TEST(GridBreak, TheMarginsRoundWhatHasNoHeight) {
+  const std::string tall = "<div id=a style='height:80px'></div>", low = "<div id=b style='height:0;border:1px solid'>X<br>X</div>";
+  const std::string rows = "grid-template-rows:80px 0;margin-bottom:10px;", after = "<div id=e style='margin-top:10px;height:30px'></div>";
+  const Case cases[] = {
+      {"1: a block after it", grid(rows, tall + low) + after, "f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+2 | e 1:0+30"},
+      {"2: a margin of the grid alone", grid(rows, tall + low) + box(30, "e"), "f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+2 | e 1:0+30"},
+      {"3: a grid after it", grid(rows, tall + low) + "<div id=e style='display:grid;margin-top:10px;grid-template-rows:30px'></div>",
+          "f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+2 | e 1:0+30"},
+      {"4: in a root with a margin", "<div id=r style='display:flow-root;margin-bottom:10px'>" + grid(rows, tall + low) + "</div>" + after,
+          "r 0:0+100 1:0+0 | f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+2 | e 1:0+30"},
+      {"5: an end border has a height", grid(rows + "border-bottom:5px solid", tall + low) + after, "f 0:0+100 1:0+5 | a 0:0+80 | b 1:0+2 | e 1:15+30"},
+      {"6: the row's break is forced", grid(rows, tall + "<div id=b style='height:0;break-before:column'></div>") + after,
+          "f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+0 | e 1:10+30"},
+      {"7: some of its height is left", grid(rows + "height:110px", tall + low) + after, "f 0:0+100 1:0+10 | a 0:0+80 | b 1:0+2 | e 1:20+30"},
+      {"8: a flex container keeps its margin",
+          "<div id=f style='display:flex;flex-wrap:wrap;width:30px;margin-bottom:10px'><div id=a style='width:30px;height:80px'></div>"
+          "<div id=b style='width:30px;height:0'>X<br>X<br>X</div></div>" + after,
+          "f 0:0+100 1:0+0 | a 0:0+80 | b 1:0+0 | e 1:10+30"},
+  };
+  for (const Case & k : cases) {
+    compare(k);
+  }
+}
+
 TEST(GridBreak, AsAFlexItem) {
   const Case rows[] = {
       {"g4 1: centered, has room",

@@ -1929,6 +1929,14 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     glay__fragment_builder_set_clamp_edge(l->builder,
         glay_unit_max_of(glay_unit_sub(block_size, edges, &l->clamped), glay__block_content_block_start(l)));
   }
+  if (l->independent && l->brk.from && !l->brk.stopped && (data->grid || !(l->placed || l->ifc || l->cell || data->flex || data->wrapper || data->columns)) &&
+      is_zero(size.block_size)) {
+    /* What went on of a grid container, or of a root that holds no more, is of no height, whatever overflows it there: the margins round it
+       adjoin the break, as they do round a block above. (Those round a flex container do not in Chromium, the one browser that takes a
+       line without height over the break.) */
+    outputs.collapsed_through = true;
+    outputs.start_margin_strut = outputs.end_margin_strut = (GLAY_MarginStrut){0};
+  }
   l->outputs = outputs;
   l->size = size;
   l->finishing = true;
