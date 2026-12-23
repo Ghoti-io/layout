@@ -977,6 +977,25 @@ TEST(WrapFlow, EachRegionOfAChainWrapsWhereItIs) {
 
 // The area is 20px above the end of the box round both regions. Where it is beside the first one's second line, 10 boxes are left for the other,
 // which are two lines; so the area is 10px lower, below the first, and 5 are left, which are one. No place settles that.
+// A line that an area parts is one line to a break: as high as it is once, and with one place in the count.
+TEST(WrapFlow, ALineInTwoPartsIsOneToABreak) {
+  const auto lay = [](int boxes, int high, const std::string & more = "") {
+    const Laid l = Lay("<div id=q>" + Boxes(boxes) + "</div><div class=s><b class=x style='left:10px;top:0;width:10px;height:20px'></b><div id=r></div></div><div id=t></div>", "",
+        "#q{flow-into:n;orphans:1;widows:1} #r{flow-from:n;height:" + std::to_string(high) + "px} #t{flow-from:n}" + more);
+    EXPECT_EQ(l.refused, std::vector<std::string>{});
+    return l.at;
+  };
+  const P parted = {0, 20, 30, 40, 50, 60, 70, 80, 90};
+  EXPECT_EQ(lay(2, 10), (L{{0, {0, 20}}}));
+  EXPECT_EQ(lay(9, 10), (L{{0, parted}}));
+  EXPECT_EQ(lay(12, 10), (L{{0, parted}, {10, Row(0, 3)}}));
+  EXPECT_EQ(lay(12, 20), (L{{0, parted}, {10, {0, 20, 30}}}));
+  EXPECT_EQ(lay(33, 30), (L{{0, parted}, {10, parted}, {20, kFull}, {30, Row(0, 5)}}));
+  // Its first line is laid out in a style of its own.
+  EXPECT_EQ(lay(12, 10, "#q::first-line{color:red}"), (L{{0, parted}, {10, Row(0, 3)}}));
+  EXPECT_EQ(lay(33, 20, "#q::first-line{color:red}"), (L{{0, parted}, {10, parted}, {20, Row(0, 15)}})) << "the other region is not in the box of the areas";
+}
+
 TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
   const auto lay = [](int boxes) {
     return Lay("<div style='flow-into:n'>" + Boxes(boxes) + "</div><div class=s><b class=x style='left:0;bottom:10px;width:50px;height:10px'></b>"

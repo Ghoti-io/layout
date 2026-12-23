@@ -1650,6 +1650,14 @@ bool glay__inline_line_beside(const GLAYINLINE_Layout * lay, size_t li) {
   return li > 0 && li < lay->line_count && lay->lines[li].box_index == lay->lines[li - 1].box_index && lay->lines[li].segment != lay->lines[li - 1].segment;
 }
 
+size_t glay__inline_line_boxes(const GLAYINLINE_Layout * lay) {
+  size_t n = 0;
+  for (size_t li = 0; li < lay->line_count; li++) {
+    n += !glay__inline_line_beside(lay, li);
+  }
+  return n;
+}
+
 bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Room * room, size_t li, bool phantom, GLAY_Unit * gap,
     bool * clamped) {
   const GLAYINLINE_Layout * lay = &p->h->layout;

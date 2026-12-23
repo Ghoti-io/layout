@@ -421,7 +421,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
         if (room->stop->stopped) {
           return GLAY_OK;
         }
-        room->stop->base = f->h->layout.line_count;
+        room->stop->base = glay__inline_line_boxes(&f->h->layout);
         room->stop->start = stop;
       }
       if (room->end_count) {
@@ -429,7 +429,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
         fo.line_end_count = room->end_count - 1;
       }
       fo.start_byte = stop;
-      fo.line_base = f->h->layout.line_count;
+      fo.line_base = glay__inline_line_boxes(&f->h->layout);
       fo.hyphenated_lines_before = glay__inline_hyphen_run(&f->h->layout);
       /* Below the first line's paragraph's lines: their block sizes after the top (in a column layout-inline's x is not
          the flow's block position; it is measured from the paragraph's far edge in vertical-rl). */

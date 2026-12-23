@@ -1449,6 +1449,9 @@ bool glay__inline_oof_preceded(const Para * p, const GLAYINLINE_Line * l, const 
     and one line to whatever counts lines. */
 bool glay__inline_line_beside(const GLAYINLINE_Layout * lay, size_t li);
 
+/** How many line boxes `lay` has, each of whose segments is a line in it. */
+size_t glay__inline_line_boxes(const GLAYINLINE_Layout * lay);
+
 /** What the lines of `p` are stacked with before line `li`: a line beside a float or an initial letter that left it no room was moved
     past it toward the block end (room_box()), and one after a break that clears is below what it clears. A phantom line is nowhere,
     and takes none. False: not a number. */

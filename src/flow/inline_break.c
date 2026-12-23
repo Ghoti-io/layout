@@ -184,10 +184,16 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
   size_t n = 0, length = 0, seen = 0;
   for (int i = 0; i < 2; i++) {
     const GLAYINLINE_Layout * lay = ps[i] ? &ps[i]->h->layout : NULL;
+    size_t head = 0; /* the first segment of the line, */
+    bool counted = false; /* which is one of the lines */
     for (size_t li = 0; lay && li < lay->line_count; li++) {
       const GLAYINLINE_Line * l = &lay->lines[li];
       GLAY_Unit gap, high;
-      seen++;
+      if (!glay__inline_line_beside(lay, li)) {
+        head = li;
+        counted = false;
+        seen++;
+      }
       if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, l)) {
         continue; /* (the empty line after a last break, the only one, or white space beside a float that lets nothing else in) */
       }
@@ -197,10 +203,15 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
         *all = k->cut = true;
         return GLAY_OK;
       }
+      if (counted) {
+        k->ends[n - 1] = l->end;
+        continue;
+      }
+      counted = true;
       if (!grow(k, n + 1, error)) {
         return GLAY_ERR_OOM;
       }
-      if (!glay__inline_line_gap(ps[i], flow, room, li, false, &gap, clamped) ||
+      if (!glay__inline_line_gap(ps[i], flow, room, head, false, &gap, clamped) ||
           !glay_unit_from_measure(glay__inline_line_thickness(flow, ps[i]->fit && ps[i]->fit[li] ? &ps[i]->fit[li]->layout.lines[0] : l), &high, clamped)) {
         return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
       }
@@ -518,7 +529,7 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
   GLAY_LineBreaks * io = k->io;
   const Para * p = laid->rest ? laid->rest : laid->first;
   const GLAYINLINE_Layout * lay = &p->h->layout;
-  size_t lines = lay->line_count + (laid->rest && laid->first ? laid->first->h->layout.line_count : 0), run, last = lay->line_count;
+  size_t lines = glay__inline_line_boxes(lay) + (laid->rest && laid->first ? glay__inline_line_boxes(&laid->first->h->layout) : 0), run, last = lay->line_count;
   if (!io->broke) {
     return GLAY_OK;
   }
