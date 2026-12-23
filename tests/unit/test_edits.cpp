@@ -396,7 +396,6 @@ namespace {
 // mended leaves this list, and what fails with any other message fails the test.
 bool known_failure(const std::string & said) {
   static const char * const known[] = {
-      "A style is asked of an element, and this node is not one", // a part of a table in an inline box, under a ::first-line
       "the inline boxes are not a tree in document order",        // an empty inline box at the end of text, then a ruby
       "An atomic inline its block container did not lay out",     // an inline table before a ruby base
       "A block-level box among inline-level ones",                // a cell with a scroll marker group, in an inline box

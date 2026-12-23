@@ -426,8 +426,11 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
   while (sb && !glay_box_node(sb)) {
     sb = glay_box_parent(sb);
   }
-  if ((r = style_through(c, glay_box_node(q), glay_box_pseudo(q), style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE, up,
-           true, &own, error)) != GLAY_OK) {
+  if (!glay_box_node(q)) {
+    own = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(up)); /* an anonymous inline-table's is its parent's */
+  }
+  else if ((r = style_through(c, glay_box_node(q), glay_box_pseudo(q), style_node(parent), sb ? glay_box_pseudo(sb) : GLAY_PSEUDO_NONE,
+                up, true, &own, error)) != GLAY_OK) {
     return r;
   }
   if (!glay__inline_first_line_props(&c->inl, own, (const GMARK_CSS_Computed_Style *)glay_box_style(q), ids)) {
@@ -483,8 +486,10 @@ static GLAY_Result line_twin(GLAY_Context * c, const GLAY_Box * q, GLAY_Error * 
 }
 
 GLAY_Result glay__gen_line_twins(GLAY_Context * c, const GLAY_Box * a, GLAY_Error * error) {
+  /* (What is in a float, or in any box but an inline-level one, is not on the line.) */
   for (const GLAY_Box * q = glay_box_first_child(a); q;
-       q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) ? next_over(q, a) : glay__gen_next_in(q, a)) {
+       q = glay__inline_atomic(&c->inl, q) || glay__inline_outside_marker(&c->inl, q) || !glay__inline_level(&c->inl, q) ? next_over(q, a)
+                                                                                                                      : glay__gen_next_in(q, a)) {
     GLAY_Result r;
     if (glay__inline_atomic(&c->inl, q) && !glay__inline_outside_marker(&c->inl, q) && !glay__pseudo_marker(glay_box_pseudo(q)) &&
         (r = line_twin(c, q, error)) != GLAY_OK) {

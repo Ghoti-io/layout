@@ -513,6 +513,28 @@ TEST(FirstLine, AnAtomicInlinesContentInheritsFromIt) {
     EXPECT_EQ(l.at(p.el("#i")).h, px(60));
   }
   {
+    // The anonymous inline-table round a cell in an inline box, which has no element: its content is at 40px on that line,
+    // and at its own 20px on the next.
+    for (const char * table : {"", "display:inline-table"}) {
+      Page p(std::string("<div id=a><span><b style='") + table + "'><i id=i>X</i></b></span><br><span><i id=j>X</i></span></div>",
+          std::string(kBase) + "#a::first-line{font-size:40px} i{display:table-cell}");
+      Context cx(p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+      EXPECT_EQ(l.at(p.el("#i")), R(0, 0, 40, 40)) << table;
+      EXPECT_EQ(l.at(p.el("#j")), R(0, 40, 20, 20)) << table;
+    }
+    // One in a float beside the line is not on it.
+    Page p("<div id=a>X<div id=f><span><i id=i>X</i></span></div></div>",
+        std::string(kBase) + "#a::first-line{font-size:40px} i{display:table-cell} #f{float:right}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(20));
+    EXPECT_EQ(l.at(p.el("#i")).h, px(20));
+  }
+  {
     // One inside another: the inner is inside the outer's content, which inherits.
     Page p("<div id=a><span id=i><span id=j>X</span>X</span></div>",
         std::string(kBase) + "#a::first-line{font-size:40px} #i, #j{display:inline-block}");
