@@ -7389,6 +7389,11 @@ height is not given. In any other row the item overflows, as in Chromium. Where 
 such a row passes the end of the fragmentainer and reaches the end of the row, the row ends
 there, and the next one begins in the next fragmentainer, as in both browsers.
 
+*A forced break in an item* "effectively increases the size of its contents" (CSS Grid 2, 13), so
+its row grows by it and the rows after it come after that. Chromium has an item of a later row begin
+beside it where a break is in that item as well, but not where the item is whole
+(css/css-break/grid/grid-item-resumed-below-fragmentainer expects the first).
+
 *Items over several rows* go on beside the rows, from the first that they are in to the last, and
 make none longer. In each fragment such an item is as high as the part of its rows that is there.
 A gap that a break takes goes even where an item is over it, and the next row is then longer by

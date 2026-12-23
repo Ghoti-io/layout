@@ -443,6 +443,53 @@ TEST(GridBreak, ARowOfAGivenHeightThatIsOverfull) {
   }
 }
 
+// "A forced break inside a grid item effectively increases the size of its contents" (CSS Grid 2, 13), so a later row comes after it (1 to 5,
+// 8, 9). Chromium has an item of that row begin beside it if a break is in that item too, and otherwise not (3, 8), and it places what comes
+// after a float in the next column above that column; Firefox does not read the break. In 6, 11 and 12 what moved makes the row longer.
+TEST(GridBreak, ARowAfterAForcedBreakInAnItem) {
+  const Case rows[] = {
+      {"g7 1: the page without floats",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:70px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+100 2:0+60 | a 0:0+10 | b 0:10+90 1:0+70 | q 1:0+70 | c 1:70+30 2:0+60 | p 1:70+12 | r 2:0+60 | e 2:60+10"},
+      {"g7 2: the page",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:70px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+82 | a 0:0+10 | b 0:10+90 1:40+60 2:0+10 | q 1:40+60 2:0+10 | c 2:10+72 | p 2:10+12 | r 2:22+60 | e 2:82+10"},
+      {"g7 3: c of 20",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:70px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+90 | a 0:0+10 | b 0:10+90 1:0+70 | q 1:0+70 | c 1:70+20 | e 1:90+10"},
+      {"g7 4: c of 20, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:70px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+30 | a 0:0+10 | b 0:10+90 1:40+60 2:0+10 | q 1:40+60 2:0+10 | c 2:10+20 | e 2:30+10"},
+      {"g7 5: c of 12 lines, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:70px;break-before:column'></div></div><div id=c style='grid-area:3/2;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+100 3:0+30 | a 0:0+10 | b 0:10+90 1:40+60 2:0+10 | q 1:40+60 2:0+10 | c 2:10+90 3:0+30 | e 3:30+10"},
+      {"g7 6: no break in b, 75 high, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:75px;'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 | a 0:0+10 | b 0:10+75 | c 0:85+15 1:40+60 | p 0:85+12 | r 1:40+60 | e 2:0+10"},
+      {"g7 7: no break in b, 95 high, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:95px;'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+60 | a 0:0+10 | b 0:10+90 1:40+5 | c 1:45+55 2:0+60 | p 1:45+12 | r 2:0+60 | e 2:60+10"},
+      {"g7 8: b of 5 and 10, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:10px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+60 | a 0:0+10 | b 0:10+90 1:40+10 | q 1:40+10 | c 1:50+50 2:0+60 | p 1:50+12 | r 2:0+60 | e 2:60+10"},
+      {"g7 9: b of 5 and 50, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;grid-template-columns:30px 30px;width:70px;'><div id=a style='grid-area:1/1;'><div style='height:10px;'></div></div><div id=b style='grid-area:2/1;'><div style='height:5px;'></div><div id=q style='height:50px;break-before:column'></div></div><div id=c style='grid-area:3/2;'><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:40+60 2:0+62 | a 0:0+10 | b 0:10+90 1:40+50 | q 1:40+50 | c 1:90+10 2:0+62 | p 1:90+10 2:0+2 | r 2:2+60 | e 2:62+10"},
+      {"g7 10: one item, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div id=f style='display:grid;width:70px'><div id=a><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+72 | a 0:0+72 | p 0:0+12 | r 0:12+60 | e 0:72+10"},
+      {"g7 11: one item after 80, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div style='height:80px;'></div><div id=f style='display:grid;width:70px'><div id=a><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:80+20 1:40+60 | a 0:80+20 1:40+60 | p 0:80+12 | r 1:40+60 | e 2:0+10"},
+      {"g7 12: after 80, one item, a row after, floats",
+          "<div style='float:right;width:1px;height:100px'></div><div style='float:right;clear:right;width:100%;height:40px;contain:size'></div><div style='height:80px;'></div><div id=f style='display:grid;width:70px'><div id=a><div id=p style='height:12px;'></div><div id=r style='height:60px;" M "'></div></div><div id=d><div style='height:10px;'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:80+20 1:40+60 2:0+10 | a 0:80+20 1:40+60 | p 0:80+12 | r 1:40+60 | d 2:0+10 | e 2:10+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // A flex item that is a grid, as pages center things.
 // The answers are Chromium's, but for two. An item pushed longer makes its row longer, and the next row begins after it, as in Firefox:
 // Chromium has the two overlap. And its rows are aligned once, before they are broken, where Chromium stretches them again after a
