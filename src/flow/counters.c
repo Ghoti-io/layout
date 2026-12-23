@@ -89,6 +89,7 @@ typedef struct Op {
 typedef struct Scope {
   size_t inst;
   size_t depth; /* the depth of the element that instantiated it */
+  bool closed;  /* that element has ended: it is a preceding sibling of the element at hand or of an ancestor, not an ancestor */
 } Scope;
 
 typedef struct Snap {
@@ -391,6 +392,7 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->inst[c->inst_count].implicit = false;
   c->scope[c->scope_count].inst = c->inst_count;
   c->scope[c->scope_count].depth = c->depth;
+  c->scope[c->scope_count].closed = false;
   c->scope_count++;
   *out = c->inst_count++;
   return GLAY_OK;
@@ -407,12 +409,37 @@ static GLAY_Result existing(GLAY_Counters * c, const char * name, size_t length,
   return instantiate(c, name, length, false, true, 0, out, error);
 }
 
+/* Before `list-item` is moved, by an increment that is not zero or by a set: the one that is moved is the innermost that an
+   ancestor or the element itself instantiated, where there is one, and those of preceding siblings nested in it end here. By
+   Lists 3, 4.4.1 the counter of an `ol` that stands between the items of another would take over the numbering of the items after it; HTML numbers
+   an item by its list owner, and both browsers do (csswg-drafts issues 5477 and 9076). */
+static void leave_siblings(GLAY_Counters * c) {
+  const char * name = "list-item";
+  const size_t length = 9;
+  for (size_t i = innermost(c, name, length); i != SIZE_MAX && c->scope[i].closed; i = innermost(c, name, length)) {
+    bool owned = false;
+    for (size_t k = 0; k < i && !owned; k++) {
+      const Instance * in = &c->inst[c->scope[k].inst];
+      owned = !c->scope[k].closed && name_is(in->name, in->name_length, name) && !from_outside(c, c->scope[k].inst);
+    }
+    if (!owned) {
+      return;
+    }
+    memmove(&c->scope[i], &c->scope[i + 1], (c->scope_count - i - 1) * sizeof *c->scope);
+    c->scope_count--;
+  }
+}
+
 /* What counter-increment and counter-set act on (CSS Containment 2, 3.4): inside a style-contained element they are
    "scoped to the element's sub-tree and create a new counter", so a counter from outside it is not theirs, and one is
    instantiated as if there were none (marked, so that it ends with the element). */
-static GLAY_Result scoped(GLAY_Counters * c, const char * name, size_t length, size_t * out, GLAY_Error * error) {
-  size_t i = innermost(c, name, length);
+static GLAY_Result scoped(GLAY_Counters * c, const char * name, size_t length, bool moved, size_t * out, GLAY_Error * error) {
+  size_t i;
   GLAY_Result r;
+  if (moved && name_is(name, length, "list-item")) {
+    leave_siblings(c);
+  }
+  i = innermost(c, name, length);
   if (i != SIZE_MAX && !from_outside(c, c->scope[i].inst)) {
     *out = c->scope[i].inst;
     return GLAY_OK;
@@ -536,19 +563,19 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
       continue;
     }
     explicit_list_item = explicit_list_item || name_is(name->text.data, name->text.length, "list-item");
-    if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, name->text.data, name->text.length, !has_value || value != 0, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, has_value ? value : 1, error)) != GLAY_OK) {
       return r;
     }
   }
   if (list_item && !explicit_list_item) {
     /* As if `list-item 1`, or `list-item -1` for a reversed counter, were appended to counter-increment. */
-    if ((r = scoped(c, "list-item", 9, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, "list-item", 9, true, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, c->inst[inst].reversed ? -1 : 1, error)) != GLAY_OK) {
       return r;
     }
   }
-  if (c->implied && ((r = scoped(c, "page", 4, &inst, error)) != GLAY_OK || (r = op(c, inst, false, 1, error)) != GLAY_OK)) {
+  if (c->implied && ((r = scoped(c, "page", 4, true, &inst, error)) != GLAY_OK || (r = op(c, inst, false, 1, error)) != GLAY_OK)) {
     return r;
   }
   if ((r = items(gmark_css_computed_root(style, props->counter_set), &list, &count, error)) != GLAY_OK) {
@@ -564,7 +591,7 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     if (is_total(c, name)) {
       continue;
     }
-    if ((r = scoped(c, name->text.data, name->text.length, &inst, error)) != GLAY_OK ||
+    if ((r = scoped(c, name->text.data, name->text.length, true, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, true, has_value ? value : 0, error)) != GLAY_OK) {
       return r;
     }
@@ -602,6 +629,9 @@ void glay__counters_close(GLAY_Counters * c) {
   c->depth--;
   while (c->scope_count && c->scope[c->scope_count - 1].depth > c->depth) {
     c->inst[c->scope[--c->scope_count].inst].to = c->seq;
+  }
+  for (size_t i = c->scope_count; i-- > 0 && c->scope[i].depth == c->depth;) {
+    c->scope[i].closed = true;
   }
   while (c->bound_count && c->bounds[c->bound_count - 1].depth >= c->depth) {
     /* The style-contained element closes: the counters its own counter-increment and counter-set created end with it

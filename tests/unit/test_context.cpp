@@ -806,6 +806,31 @@ TEST(Counters, TheListItemCounterFollowsTheHTMLAttributes) {
   }
 }
 
+// A list between the items of another does not take over their numbering, which Lists 3, 4.4.1 would have its counter do as any
+// other name's: both browsers go back to the counter of an ancestor when `list-item` moves (csswg-drafts 5477 and 9076).
+TEST(Counters, AListBetweenTheItemsOfAnotherLeavesThemTheirNumbers) {
+  Page p("<ol><ol><li id=a1></li><li id=a2></li></ol><li id=a3></li><p id=a4>x</p><div><li id=a5></li></div><li id=a6></li></ol>"
+         "<ol reversed><li id=b1></li><ul><li></li></ul><li id=b2></li></ol>"
+         "<ol id=c><ol><li></li></ol><p id=c1>x</p><p id=c2 class=z>x</p><p id=c3 class=s>x</p><li id=c4></li></ol>"
+         "<ol id=d><ol></ol><li id=d1 class=f></li></ol>",
+      "ol > li::marker { content: counters(list-item,'.') '.'; } p::before { content: counters(list-item,'.'); }"
+      ".z{counter-increment:list-item 0} .s{counter-set:list-item 7} #d{counter-reset:list-item f} #d ol{counter-reset:list-item f 5}"
+      ".f{counter-increment:f} .f::before{content:counters(f,'.')}");
+  Context cx(p, false);
+  layout(cx, viewport());
+  const char * want[][2] = {{"#a1", "0.1."}, {"#a2", "0.2."}, {"#a3", "1."}, {"#a6", "3."}, {"#b1", "2."}, {"#b2", "1."},
+      {"#c4", "8."}, {"#d1", "1."}};
+  for (auto & w : want) {
+    EXPECT_EQ(TX(p, w[0], GLAY_PSEUDO_MARKER), w[1]) << w[0];
+  }
+  // What only reads it, or moves it by nothing, does so where the counter of the list before is; and another name's goes on.
+  EXPECT_EQ(TX(p, "#a4", GLAY_PSEUDO_BEFORE), "1");
+  EXPECT_EQ(TX(p, "#c1", GLAY_PSEUDO_BEFORE), "0.1");
+  EXPECT_EQ(TX(p, "#c2", GLAY_PSEUDO_BEFORE), "0.1");
+  EXPECT_EQ(TX(p, "#c3", GLAY_PSEUDO_BEFORE), "7");
+  EXPECT_EQ(TX(p, "#d1", GLAY_PSEUDO_BEFORE), "0.6");
+}
+
 // A marker string in decimal is the list-item counter with decimal's suffix, ". " (CSS Counter Styles 3).
 TEST(Counters, DecimalMarkers) {
   Page p("<ol reversed><li id=r1></li><li id=r2></li><li id=r3></li></ol><ol start=-2><li id=s1></li><li id=s2></li></ol>"
