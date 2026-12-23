@@ -579,7 +579,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
-| 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned boxes of the initial containing block in pages |
+| 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned and fixed boxes in pages |
 | 7.P3, 7.P4 | running strings and elements; cross-references |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
@@ -7904,7 +7904,7 @@ are in a tree of their own, one for each page number, so that a page laid out
 again is the same box.
 
 **The page area** is the initial containing block of what is on the page
-(`viewport.c`), so percentages and automatic widths are of the page a box is on,
+(`viewport.c`), so percentages and automatic widths in the flow are of the page a box is on,
 and a box that goes on is as wide as each page makes it (CSS Fragmentation 4,
 5.1). It is laid out with a fragmentainer of kind page: from nothing on page 1,
 from the token after that, and once more when a better break was passed (§16).
@@ -7982,10 +7982,28 @@ its borders, over the canvas, which covers the border box. The list is made from
 the boxes of the whole document, so its cost grows with their number, whatever is on the page.
 What is on the page is under a clip at the page area.
 
-**Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
-A positioned box whose containing block is a box in the document is placed as in columns (§16). One that is placed against the
-initial containing block is refused by name (7.P8), and so is one that is found on a page after the one its place is on, which the
-caller has already.
+**Positioned boxes** (`icb_page.c`). A box is placed "ignoring any fragmentation breaks (as if the flow were continuous)" (CSS
+Positioned Layout 3), so the page areas are put end to end and the initial containing block, as large as the first of them, is at
+their start. It is then a containing block that breaks, like any (§16): a box begins on the page its place is on and goes on from there, and
+pages are added for it after the document's content has ended. Its token has the root's, if the root goes on, and the boxes that
+wait. A page has the names of the root's content, and a positioned box gives it none.
+
+A box may turn out to begin on an earlier page than the one it is found on, which the caller has already. The context then remembers
+the box and its place (`GLAY_Context::page_found`), `glay_context_pages_settled()` is false, and the pages laid out next from page 1 are
+told of it as columns are in their second layout. A box in such a box may need one more. What was found is forgotten when the document, the
+first page's size or its style changes, and pages that were told of something are laid out again after any change.
+
+*Fixed boxes* are "replicated on every page", each time "with respect to the page area" of that page, and never broken (CSS Positioned Layout 3,
+2.1). So each is laid out whole on each page, blank ones too, in that page's area; the token of a page lists them for the next, and they add no page.
+What is outside the area "will not print": the page area's clip holds for them. Firefox does this, and Chromium takes the first page's
+area for all of them and shows what is past its end on the next page. No text says where the static position of one is on the other pages. On those after the
+page it is found on it is where it was on its own (Chromium). On those before it is past the end of their areas, so the box is not there (both
+browsers). One with an inset in the block axis is on those too, by a second layout.
+
+A box in flow that a negative margin has begin before its page's start is on the page before in Chromium, and has no such margin in Firefox. The text says nothing.
+It is refused with what a transform or an inset moves off a page (7.P6).
+
+**Not built yet.** Margin boxes, which are refused, and page counters.
 A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
 (CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
 move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.

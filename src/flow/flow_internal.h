@@ -1240,11 +1240,15 @@ typedef struct GLAY_Oof {
   bool cb_open;               ///< More of the inline box that is its containing block may be in a later fragment,
   bool settled;               ///< It begins in this one, by what a later fragment or an earlier layout has found.
   bool cb_set;                ///< or all of it is known, and `cb` is its rectangle.
+  uint8_t every;              ///< Of one that is fixed to every page: GLAY_EVERY_*.
   /** A flex container's child: how its alignment properties put it on its static position, per physical axis (x, y), in
       place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
   uint8_t flex_static[2];
   GLAY_Unit static_part[2]; ///< With GLAY_STATIC_PARTED: from where to where of the rectangle the fragment it was found in has.
 } GLAY_Oof;
+
+/** The page before has told of it, or an earlier layout of the pages; or neither. */
+enum { GLAY_EVERY_FOUND, GLAY_EVERY_HELD, GLAY_EVERY_TOLD };
 
 enum { GLAY_STATIC_NONE, GLAY_STATIC_LOW, GLAY_STATIC_HIGH, GLAY_STATIC_CENTER };
 /** Or'ed in: a `safe` alignment, which is `start` where the box overflows the static-position rectangle. */
@@ -1258,6 +1262,9 @@ typedef struct GLAY_OofList {
   size_t count, cap;
 } GLAY_OofList;
 
+/** An entry's static-position rectangle, from the holder's border box; `builder` makes the holder's fragment. */
+GLAY_Result glay__oof_static_rect(const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * out, bool * clamped,
+    GLAY_Error * error);
 GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const GLAY_Oof * entry, GLAY_Error * error);
 void glay__oof_free(const GLAY_Allocator * a, GLAY_OofList * list);
 /** The physical rectangle `r` in a box `width` by `height` (physical), as a logical one of `flow`. */
@@ -1319,6 +1326,7 @@ typedef struct GLAY_OofSolve {
   GLAY_OofTookFn took;     ///< A child's whole layout, the holder fragment's last child, for its refusals.
   GLAY_Result (*escaped)(void * user, GLAY_Error * error); ///< Boxes that escape a child were added to the list; NULL: nothing is to be done.
   GLAY_OofWrapFn wrap;     ///< NULL where nothing is wrapped around.
+  void (*turn)(struct GLAY_OofSolve * s, const GLAY_Oof * e); ///< `e` is next: `cb` and `part` are to be its. NULL where they are the same for all.
   GLAY_OofPartFn part;     ///< NULL where the holder is in no fragmentainer. In one, `cb` is the whole containing block.
   GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.
   GLAY_LineGrid lines;     ///< The line grid in the holder, from its border box; not `active` where none is known.

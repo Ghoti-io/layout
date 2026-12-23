@@ -38,6 +38,7 @@
 #include "break_internal.h"
 #include "gen_internal.h"
 #include "page_internal.h"
+#include "placed.h"
 
 #include <string.h>
 
@@ -65,6 +66,11 @@ void glay__page_boxes_free(GLAY_Context * c) {
   }
   c->a->free_fn(c->a->ctx, c->page_boxes);
   glay_box_tree_destroy(c->page_tree);
+  glay__placed_unref(c->page_told);
+  glay__placed_unref(c->page_found);
+  glay_layout_result_unref(c->page_first);
+  c->page_told = c->page_found = NULL;
+  c->page_first = NULL;
   c->page_boxes = NULL;
   c->page_box_count = 0;
   c->page_tree = NULL;
@@ -349,6 +355,51 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
 
 /* ---- laying it out ---- */
 
+/* What the pages before told. A positioned box may turn out to begin on an earlier page than the one that found it, which the caller has
+   already. So the pages are laid out again (glay_context_pages_settled()), told of all such boxes from the start; one of them may hold
+   another, so that takes as many layouts as they are deep. */
+
+/* Page 1 begins: it and those after it are told what the ones before them found, if they are the pages of the same document asked for alike. */
+static GLAY_Result pages_begin(GLAY_Context * c, const GLAY_ConstraintSpace * key, uint64_t version, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  if (c->page_found && c->page_first && glay_layout_result_admits(c->page_first, key) && c->page_styled == version &&
+      glay__box_serial(glay_box_tree_root(c->boxes)) <= c->page_made) {
+    r = glay__placed_join(c->a, &c->page_told, c->page_found, NULL, error);
+  }
+  else {
+    glay__placed_unref(c->page_told);
+    c->page_told = NULL;
+  }
+  glay__placed_unref(c->page_found);
+  glay_layout_result_unref(c->page_first);
+  c->page_found = NULL;
+  c->page_first = NULL;
+  return r;
+}
+
+static void page_first(GLAY_Context * c, GLAY_LayoutResult * res, uint64_t made, uint64_t version) {
+  c->page_first = glay_layout_result_ref(res);
+  c->page_made = made;
+  c->page_styled = version;
+}
+
+/* What the page area `res` found for earlier pages. */
+static GLAY_Result pages_find(GLAY_Context * c, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  GLAY_PlacedBoxes * found = glay_layout_result_outputs(res)->placed, * all = glay__placed_ref(c->page_told);
+  bool grew = true;
+  GLAY_Result r;
+  if (!found) {
+    glay__placed_unref(all);
+    return GLAY_OK;
+  }
+  r = glay__placed_join(c->a, &all, found, &grew, error);
+  glay__placed_unref(all);
+  if (r == GLAY_OK && !grew) {
+    return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A positioned box was given its page and is asked for again", NULL);
+  }
+  return r != GLAY_OK ? r : glay__placed_join(c->a, &c->page_found, found, NULL, error);
+}
+
 /* The document's part on this page, in a page area `width` by `height`: from `from`, NULL for its start. `spread`: a spread ends with it. */
 static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, bool spread, const GLAY_BreakToken * from,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
@@ -372,6 +423,8 @@ static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLA
   }
   space.fragmentainer.later = from != NULL;
   space.fragmentainer.spread = spread;
+  space.fragmentainer.blank = c->paging->context.blank;
+  space.placed = c->page_told;
   if ((r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error)
                 : glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
     return r;
@@ -384,7 +437,7 @@ static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLA
     glay_layout_result_unref(first);
   }
   *out = res;
-  return r;
+  return r != GLAY_OK ? r : pages_find(c, res, error);
 }
 
 /* What the page's own answer depends on besides the document: the caller's size, and the environment. */
@@ -414,7 +467,7 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
     return false;
   }
   /* Where a positioned box goes on past its end, the page is laid out again: what goes on is of the layout it was found in. */
-  if (was->next && glay__break_token_holds(was->next)) {
+  if ((was->next && glay__break_token_holds(was->next)) || (was->from && glay__break_token_holds(was->from)) || c->page_told) {
     return false;
   }
   return p->in->after ? was->from && glay__break_stands(&c->props, was->from, p->in->after, was->made)
@@ -426,6 +479,7 @@ typedef struct Placed {
   const GLAY_Fragment * f;
   double x, y;
   double moved; /* by the insets of a `relative` or `sticky` box, along the pages */
+  bool shown;   /* it is a slice, or in one: earlier pages have what is above */
 } Placed;
 
 /* Along the pages, from where they begin: the extent of a box of `size` by `size` px at (x, y), under `t`. */
@@ -467,11 +521,14 @@ static GLAY_Result moved_off(GLAY_Context * c, const GLAY_LayoutResult * on, boo
   if (!(stack = (Placed *)c->a->malloc_fn(c->a->ctx, cap * sizeof *stack))) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory looking for what is moved off a page", NULL);
   }
-  stack[depth++] = (Placed){area, 0, 0, 0};
+  stack[depth++] = (Placed){area, 0, 0, 0, false};
   while (r == GLAY_OK && depth) {
     const Placed at = stack[--depth];
     const GLAY_FragmentTransform * t = glay_fragment_transform(at.f);
-    if ((t || at.moved != 0) && glay_fragment_box(at.f)) {
+    /* A negative margin may have a box begin before the page's start: that part is on the page before (Chromium), and Firefox drops the margin. */
+    const bool above = !first && !at.shown && glay_fragment_box(at.f) && at.f != area && glay_fragment_part(at.f) != GLAY_FRAGMENT_CONTINUED &&
+        !(!glay_box_anonymous(glay_fragment_box(at.f)) && glay__inline_level(&c->inl, glay_fragment_box(at.f)));
+    if ((t || at.moved != 0 || above) && glay_fragment_box(at.f)) {
       GLAY_Unit width, height;
       double size[2], now[2], laid[2];
       const GLAY_LogicalSize s = glay_fragment_size(at.f);
@@ -482,7 +539,8 @@ static GLAY_Result moved_off(GLAY_Context * c, const GLAY_LayoutResult * on, boo
       size[1] = glay_unit_to_px(height);
       extent_of(t, lines, back, size, whole, at.x, at.y, now);
       extent_of(NULL, lines, back, size, whole, at.x - (lines ? 0 : at.moved), at.y - (lines ? at.moved : 0), laid);
-      if ((now[1] > whole + slack && now[1] > laid[1] + slack) || (!first && now[0] < -slack && now[0] < laid[0] - slack)) {
+      if ((now[1] > whole + slack && now[1] > laid[1] + slack) || (!first && now[0] < -slack && now[0] < laid[0] - slack) ||
+          (above && laid[0] < -slack)) {
         GLAY_LayoutRefusal * own = NULL;
         const size_t had = *count;
         *count = refusal_cap = 0;
@@ -500,7 +558,12 @@ static GLAY_Result moved_off(GLAY_Context * c, const GLAY_LayoutResult * on, boo
     }
     for (size_t i = 0; i < glay_fragment_child_count(at.f); i++) {
       const GLAY_UsedEdges * used = glay__fragment_child_used(at.f, i);
+      const GLAY_Box * box = glay_fragment_box(glay_fragment_child(at.f, i));
+      const GLAY_Position position = box && !glay_box_anonymous(box) ? glay__box_position(&c->props, box) : GLAY_POSITION_STATIC;
       Placed * p;
+      if (at.f == area && position == GLAY_POSITION_FIXED) {
+        continue; /* what of it is outside the area does not print (CSS Positioned Layout 3, 2.1) */
+      }
       if (depth == cap) {
         Placed * grown = cap > SIZE_MAX / 2 / sizeof *grown ? NULL : (Placed *)c->a->realloc_fn(c->a->ctx, stack, 2 * cap * sizeof *grown);
         if (!grown) {
@@ -511,14 +574,15 @@ static GLAY_Result moved_off(GLAY_Context * c, const GLAY_LayoutResult * on, boo
         cap *= 2;
       }
       p = &stack[depth++];
-      *p = (Placed){glay_fragment_child(at.f, i), at.x, at.y, 0};
+      *p = (Placed){glay_fragment_child(at.f, i), at.x, at.y, 0, false};
+      p->shown = at.shown || glay__fragment_child_again(at.f, i);
       {
         double x = 0, y = 0;
         glay__fragment_child_origin(at.f, i, &x, &y);
         p->x += x;
         p->y += y;
       }
-      if (used && used->insets) {
+      if (used && used->insets && position != GLAY_POSITION_ABSOLUTE && position != GLAY_POSITION_FIXED) {
         const GMARK_CSS_Side low = lines ? GMARK_CSS_SIDE_TOP : GMARK_CSS_SIDE_LEFT;
         p->moved = used->insets & (1u << low) ? glay_unit_to_px(used->inset[low]) : 0;
       }
@@ -614,6 +678,10 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     return r;
   }
   page_key(p, env, &key, &deps);
+  if (p->in->number == 1 && (r = pages_begin(c, &key, version, error)) != GLAY_OK) {
+    gmark_css_computed_free(style);
+    return r;
+  }
   p->made = glay__box_serial_now();
   p->styled = version;
   p->stands = page_stands(c, p, &key, version);
@@ -626,6 +694,9 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       return r;
     }
     *out = glay_layout_result_ref(p->in->was->result);
+    if (p->in->number == 1) {
+      page_first(c, *out, p->made, version);
+    }
     return GLAY_OK;
   }
   if ((r = page_box(c, p->in->number, style, version, &box, error)) != GLAY_OK ||
@@ -635,10 +706,9 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   }
   p->width = x.page;
   p->height = y.page;
-  if (p->context.blank) {
-    p->next = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(p->in->after));
-  }
-  else if ((r = page_area(c, env, x.content, y.content, p->context.side == recto, p->in->after, &res, error)) != GLAY_OK) {
+  /* (On a page left blank is what is fixed to every page, if anything is.) */
+  if ((!p->context.blank || glay__break_token_holds(p->in->after)) &&
+      ((r = page_area(c, env, x.content, y.content, p->context.side == recto, p->in->after, &res, error)) != GLAY_OK)) {
     return r;
   }
   memset(&all, 0, sizeof all);
@@ -650,8 +720,11 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   if ((r = glay_fragment_builder_create(c->a, box, &kFlow, &b, error)) == GLAY_OK && (r = glay_fragment_builder_set_size(b, all.size, error)) == GLAY_OK &&
       (r = glay_fragment_builder_set_overflow(b, all, error)) == GLAY_OK && res) {
     GLAY_Fragment * on = (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res));
-    p->next = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(on)));
+    p->next = p->context.blank ? NULL : glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(on)));
     r = glay_fragment_builder_add_child(b, on, area, error);
+  }
+  if (p->context.blank) {
+    p->next = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(p->in->after));
   }
   if (r == GLAY_OK) {
     glay__fragment_builder_set_content(b, content);
@@ -680,6 +753,12 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   }
   glay_fragment_unref(frag);
   glay_layout_result_unref(res);
+  if (r == GLAY_OK && p->in->number == 1) {
+    page_first(c, *out, p->made, version);
+  }
+  if (c->page_told) {
+    p->made = 0; /* it does not stand: what it was told is of this layout */
+  }
   return r;
 }
 
@@ -744,6 +823,5 @@ void glay_page_release(GLAY_Page * page) {
 }
 
 bool glay_context_pages_settled(const GLAY_Context * context) {
-  (void)context; /* no page has been laid out, so none used a number that later changed */
-  return true;
+  return !context || !context->page_found;
 }

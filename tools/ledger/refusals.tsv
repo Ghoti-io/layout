@@ -14,9 +14,7 @@ a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
-a positioned box of the initial containing block in pages	7.P8
 a positioned box out of columns in columns, contained by an inline box	7.M3
-a positioned box that begins on an earlier page	7.P8
 a positioned box that is aligned in a flex or grid container that breaks	7.B4i
 a positioned box that starts in a fragmentainer before its containing block	7.B4i
 a region break beside an initial letter that is several lines high	7.Z9

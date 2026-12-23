@@ -75,6 +75,7 @@ typedef struct ViewportLocal {
   GLAY_OofList oof;
   GLAY_OofSolve solve;
   bool solving;
+  BlockLocal * boxes; /* in pages those that are on this one (icb_page.c), and `oof` is empty */
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
   /* The exclusions the initial containing block is the containing block of (wrap_flow.h): those found in this laying, or those of the one
@@ -108,6 +109,7 @@ static void viewport_free(ViewportLocal * l) {
   glay__wrap_unref(l->told);
   glay__wrap_unref(l->solve.told);
   glay_break_point_unref(l->best);
+  glay__icb_boxes_free(l->boxes);
   glay__anchor_free(&l->solve);
   glay__oof_free(l->allocator, &l->oof);
   l->allocator->free_fn(l->allocator->ctx, l->refusals);
@@ -292,6 +294,7 @@ static void viewport_lay(GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_BreakPoint * at = space->stop_at;
   *glay_step_state(step) = 1;
+  l->child_space.placed = space->placed; /* those that begin on an earlier page than the one that found them */
   if (!l->paged || l->whole) {
     glay_step_layout(step, root, &l->child_space);
     return;
@@ -604,12 +607,12 @@ static GLAY_Result viewport_page(const GLAY_ViewportData * vd, GLAY_ModeStep * s
   if (!root) {
     return GLAY_OK;
   }
-  if (t && (glay_break_token_child_count(t) != 1 || glay_break_token_box(glay_break_token_child(t, 0)) != root)) {
+  if (t && glay_break_token_child_count(t) && (glay_break_token_child_count(t) != 1 || glay_break_token_box(glay_break_token_child(t, 0)) != root)) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "The initial containing block was resumed from another mode's break token", NULL);
   }
-  if (glay__box_out_of_flow(root) != GLAY_IN_FLOW) {
-    *lay = false;
-    return viewport_refuse(l, root, "a positioned box of the initial containing block in pages", "7.P8", error);
+  if (space->fragmentainer.blank || glay__box_out_of_flow(root) != GLAY_IN_FLOW || (t && !glay_break_token_child_count(t))) {
+    *lay = false; /* it is one of the positioned boxes, or they alone go on */
+    return GLAY_OK;
   }
   l->from = t ? glay_break_token_child(t, 0) : NULL;
   l->whole = glay__break_never(vd->props, &l->flow, true, root);
@@ -619,15 +622,17 @@ static GLAY_Result viewport_page(const GLAY_ViewportData * vd, GLAY_ModeStep * s
   return GLAY_OK;
 }
 
-/* Where a page ends in the root, `frag` at `top`: the token of the initial containing block, for the next page. */
-static GLAY_Result viewport_token(ViewportLocal * l, const GLAY_Box * box, const GLAY_Box * root, const GLAY_Fragment * frag, GLAY_Unit top,
-    GLAY_BreakToken ** out, GLAY_Error * error) {
+/* The page's content is laid out, `frag` being the root's at `top`, NULL where none of it is here: the boxes that the initial containing block
+   contains follow. */
+static GLAY_Result viewport_boxes(const GLAY_ViewportData * vd, GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box * root, const GLAY_Fragment * frag,
+    GLAY_Unit top, GLAY_Error * error) {
+  const GLAY_BreakToken * from = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
   const GLAY_Unit left = glay_unit_sub(l->icb.block_size, top, &l->clamped);
-  GLAY_BreakToken * t = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(frag)));
-  GLAY_BreakTokenInit init;
+  GLAY_BreakToken * t = frag ? glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(frag))) : NULL;
   GLAY_Result r;
-  if (l->whole && glay_unit_cmp(glay_fragment_size_in(frag, &l->flow).block_size, left) > 0) {
+  if (frag && l->whole && glay_unit_cmp(glay_fragment_size_in(frag, &l->flow).block_size, left) > 0) {
     /* What is not divided is shown in slices, as in a block container (CSS Fragmentation 3, 4.4). */
+    GLAY_BreakTokenInit init;
     memset(&init, 0, sizeof init);
     init.box = root;
     init.ended = true;
@@ -636,18 +641,38 @@ static GLAY_Result viewport_token(ViewportLocal * l, const GLAY_Box * box, const
       return r;
     }
   }
-  if (!t) {
-    return GLAY_OK;
+  if (!from && glay__box_out_of_flow(root) != GLAY_IN_FLOW) {
+    r = viewport_positioned_root(vd, l, root, glay_step_space(step)->environment, error);
   }
-  memset(&init, 0, sizeof init);
-  init.box = box;
-  init.cause = glay_break_token_cause(t);
-  init.wish = glay_break_token_wish(t);
-  init.children = &t;
-  init.child_count = 1;
-  r = glay_break_token_create(l->allocator, &init, out, error);
+  else {
+    l->positioned_root = !frag;
+    r = viewport_solving(vd, l, root, glay_step_space(step)->environment, error);
+    r = r != GLAY_OK || from ? r : viewport_top(l, root, error);
+  }
+  if (r == GLAY_OK) {
+    r = glay__icb_boxes(vd, step, l->builder, l->icb, from, t, &l->oof, &l->solve, &l->boxes, error);
+  }
   glay_break_token_unref(t);
   return r;
+}
+
+/* They are laid out: what they come to is the page's. */
+static GLAY_Result viewport_boxes_end(GLAY_ModeStep * step, ViewportLocal * l, GLAY_Error * error) {
+  BlockLocal * b = l->boxes;
+  GLAY_Result r = glay__icb_boxes_end(step, b, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < b->refusal_count; i++) {
+    if ((r = viewport_refuse(l, b->refusals[i].box, b->refusals[i].feature, b->refusals[i].step, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  l->clamped = l->clamped || b->clamped;
+  if (b->brk.token) {
+    glay_fragment_builder_set_break_token(l->builder, b->brk.token);
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
@@ -663,7 +688,6 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   const GLAY_Environment * env = space->environment;
   GLAY_LogicalRect area;
   GLAY_FragmentScroll sc;
-  GLAY_BreakToken * token = NULL;
   GLAY_Unit zero = glay_unit_zero();
   GLAY_Result r;
   if (glay_step_op(step) == GLAY_OP_MEASURE || (glay_step_op(step) == GLAY_OP_RESUME && space->fragmentainer.kind != GLAY_FRAGMENTATION_PAGE)) {
@@ -710,6 +734,12 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       }
       if (lay) {
         return viewport_ask(vd, step, l, root, NULL, NULL, error);
+      }
+      if (root) {
+        *state = 1;
+        if ((r = viewport_boxes(vd, step, l, root, NULL, zero, error)) != GLAY_OK) {
+          return r;
+        }
       }
     }
     else if (root) {
@@ -847,33 +877,19 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = glay__oof_take(a, &l->oof, res, &l->flow, 0, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
-    if ((r = l->paged ? GLAY_OK : viewport_solving(vd, l, root, env, error)) != GLAY_OK || (r = viewport_top(l, root, error)) != GLAY_OK) {
-      return r;
-    }
     if (l->paged) {
-      for (size_t i = 0; i < l->oof.count; i++) {
-        if ((r = viewport_refuse(l, l->oof.items[i].box, "a positioned box of the initial containing block in pages", "7.P8", error)) != GLAY_OK) {
-          return r;
-        }
-      }
-      if (glay_layout_result_outputs(res)->placed &&
-          (r = viewport_refuse(l, root, "a positioned box that begins on an earlier page", "7.P8", error)) != GLAY_OK) {
-        return r; /* (that page was handed out, and does not have it) */
-      }
-      glay__oof_free(a, &l->oof);
-      if ((r = viewport_token(l, box, root, glay_layout_result_fragment(res), l->root_at.block_offset, &token, error)) != GLAY_OK) {
+      if ((r = viewport_boxes(vd, step, l, root, glay_layout_result_fragment(res), l->root_at.block_offset, error)) != GLAY_OK ||
+          (r = glay__placed_join(a, &l->boxes->placed_boxes, glay_layout_result_outputs(res)->placed, NULL, error)) != GLAY_OK) {
         return r;
       }
-      if (token) {
-        glay_fragment_builder_set_break_token(l->builder, token);
-        glay_break_token_unref(token);
-      }
-      if (glay_layout_result_outputs(res)->best_break &&
+      if (glay__fragmentainer_better(res) && /* (where it ends, no positioned box moves it to an earlier break) */
           (r = glay_break_point_create(a, box, GLAY_BREAK_INSIDE_CHILD, 0, glay_break_point_appeal(glay_layout_result_outputs(res)->best_break),
                glay_layout_result_outputs(res)->best_break, &l->best, error)) != GLAY_OK) {
         return r;
       }
-      l->solving = true; /* nothing waits, so the loop below only finds the overflow */
+    }
+    else if ((r = viewport_solving(vd, l, root, env, error)) != GLAY_OK || (r = viewport_top(l, root, error)) != GLAY_OK) {
+      return r;
     }
     else if (l->oof.count && !l->set.count && !l->embedded &&
         (r = glay__wrap_set_note(a, props, &l->found, root, NULL, res, 0, error)) != GLAY_OK) {
@@ -896,6 +912,10 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     area.offset.block_offset = zero;
     area.size = l->icb;
     if (l->next < l->set.count && ((r = viewport_settle(step, l, &waiting, error)) != GLAY_OK || waiting)) {
+      return r;
+    }
+    if (l->boxes && ((r = glay__icb_boxes_run(step, l->boxes, &waiting, error)) != GLAY_OK || waiting ||
+                        (r = viewport_boxes_end(step, l, error)) != GLAY_OK)) {
       return r;
     }
     if (l->oof.count && ((r = glay__oof_run(&l->solve, step, l->builder, &l->oof, &waiting, error)) != GLAY_OK || waiting)) {
@@ -1011,7 +1031,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     memset(&outputs, 0, sizeof outputs);
     if ((r = glay_fragment_builder_set_size(l->builder, l->icb, error)) != GLAY_OK ||
         (r = glay_fragment_builder_set_overflow(l->builder, area, error)) != GLAY_OK ||
-        (l->from && (r = glay_fragment_builder_set_part(l->builder, GLAY_FRAGMENT_CONTINUED, zero, error)) != GLAY_OK) ||
+        (glay_step_op(step) == GLAY_OP_RESUME && (r = glay_fragment_builder_set_part(l->builder, GLAY_FRAGMENT_CONTINUED, zero, error)) != GLAY_OK) ||
         (!l->embedded && !l->paged && (r = glay_fragment_builder_set_scroll(l->builder, &sc, error)) != GLAY_OK)) {
       return r;
     }
@@ -1028,7 +1048,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER, zero);
       glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER_START, zero);
       glay_deps_exact(&deps, GLAY_FIELD_STOP_AT, zero);
+      glay_deps_exact(&deps, GLAY_FIELD_PLACED, zero);
       outputs.best_break = l->best;
+      outputs.placed = l->boxes ? l->boxes->placed_boxes : NULL;
     }
     if (l->embedded || l->paged) {
       glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_INLINE, space->available_inline.value);

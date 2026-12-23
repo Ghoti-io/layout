@@ -1312,7 +1312,9 @@ static bool read_fragments(Make * m) {
     if (f->box != NONE && !m->boxes[f->box].first_frag) {
       m->boxes[f->box].first_frag = i + 1;
     }
-    size_t under = at.fixed || at.parent == NONE ? 0 : at.unscrolled ? m->frags[at.parent].node : m->frags[at.parent].content;
+    GLAY_PhysicalRect page;
+    /* (What is fixed to a page and extends outside the page's area "will not print": CSS Positioned Layout 3, 2.1.) */
+    size_t under = at.parent == NONE ? 0 : at.fixed ? (page_of(m, &page) ? m->frags[0].content : 0) : at.unscrolled ? m->frags[at.parent].node : m->frags[at.parent].content;
     if (at.clamped && !clamp_chain(m, at.parent, &under)) {
       goto done;
     }

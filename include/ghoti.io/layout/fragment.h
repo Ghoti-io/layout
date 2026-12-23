@@ -285,8 +285,8 @@ GLAY_API void glay_fragment_builder_set_break_token(GLAY_FragmentBuilder * build
 typedef enum GLAY_FragmentPart {
   GLAY_FRAGMENT_FIRST = 0, ///< The first, or the only one.
   GLAY_FRAGMENT_CONTINUED, ///< One that goes on from an earlier one.
-  /** The whole box over again, in a later fragmentainer: a table's repeated header or footer, a fixed box on another
-      page. It has no part in the box's size or its client rectangles, which are those of the box's other fragments. */
+  /** The whole box over again, in a later fragmentainer: a table's repeated header or footer. (A fixed box that is on every page is told by
+      GLAY_PaintItem::again.) It has no part in the box's size or its client rectangles, which are those of the box's other fragments. */
   GLAY_FRAGMENT_REPEATED
 } GLAY_FragmentPart;
 

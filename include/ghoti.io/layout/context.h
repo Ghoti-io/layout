@@ -466,7 +466,7 @@ typedef struct GLAY_Page {
   /** Which `@page` rules matched. Its `name` is valid until the next call that lays the context's tree out. */
   GMARK_CSS_Page_Context context;
   /** It is GLAY_PageInput::was, with a `next` that is good for the document as it is now, and so are the pages that followed that one: each
-      stands too, but for one that a positioned box goes on from or to, which is laid out again as it was. */
+      stands too, but for one that a positioned box goes on from or to, or that a fixed one is on, which is laid out again as it was. */
   bool stands;
   GLAY_BreakToken * from;    ///< Where it began (GLAY_PageInput::after), one reference; NULL for page 1.
   uint64_t made, styled;     ///< The library's: how old the document was, and the version of the page's style.
@@ -489,8 +489,9 @@ typedef struct GLAY_Page {
  * `height` being that page's area inside its default margins, as browsers have them, and `device-width` and `device-height` the whole page. The
  * `viewport_width` and `viewport_height` of the environment are not read.
  *
- * **Numbers that are only known later.** `counter(pages)` and the target functions of generated content ask about pages not
- * laid out yet. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:
+ * **What is only known later.** A positioned box may turn out to be on a page before the one it is found on, which was given out
+ * without it. `counter(pages)` and the target functions of generated content ask about pages not laid
+ * out yet. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:
  * after the last page, ask glay_context_pages_settled(), and lay the pages out again while it is false. A document can be
  * written that never settles, so a caller stops after a few passes and keeps the last.
  *
@@ -510,8 +511,8 @@ GLAY_API GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY
 GLAY_API void glay_page_release(GLAY_Page * page);
 
 /**
- * @brief Whether the pages last laid out, from page 1 to the last, used the numbers of pages and targets that they turned
- * out to have. True when nothing asked for one, and before any page.
+ * @brief Whether the pages last laid out, from page 1 to the last, have the positioned boxes that turned out to be on them, and used the
+ * numbers of pages and targets that they turned out to have. True when nothing asked for one, and before any page.
  */
 GLAY_API bool glay_context_pages_settled(const GLAY_Context * context);
 

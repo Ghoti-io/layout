@@ -2052,6 +2052,7 @@ static void print_pages(GLAY_Context * context, const GLAY_Environment * env, De
   size_t count = 0;
   static char why[256];
   bool more = declared->paged_count > 0;
+  int passes = 0;
   while (more) {
     GLAY_PageInput in;
     GLAY_Error error;
@@ -2080,6 +2081,14 @@ static void print_pages(GLAY_Context * context, const GLAY_Environment * env, De
     }
     place_all(glay_layout_result_fragment(pages[count].result), declared, &placed[count]);
     more = pages[count++].next != NULL;
+    if (!more && !glay_context_pages_settled(context) && ++passes < 8) {
+      /* A page lacks what a later one found to be on it. */
+      while (count) {
+        glay_page_release(&pages[--count]);
+        free(placed[count].items);
+      }
+      more = true;
+    }
   }
   fprintf(g_out, "\"pages\": [");
   if (count) {

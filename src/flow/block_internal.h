@@ -245,6 +245,7 @@ typedef struct BlockBreakData {
   int32_t flow;        /* once its content has ended: how much that took in all fragments, for a calc-size() of it */
   int32_t above;       /* how much of its padding box, and once it has ended of the fragmentainers below it, is in those before */
   int32_t tall;        /* once it has ended: how high its padding box is in all */
+  int32_t wide;        /* the initial containing block's, in pages: its inline size, which is the first page's */
   uint32_t fragments;  /* how many there are so far */
   uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
 } BlockBreakData;
@@ -359,6 +360,9 @@ typedef struct BlockBreak {
   void * later;
   size_t later_count, later_cap, later_from;
   GLAY_BreakPoint * positioned_stop;
+  size_t oofs_known;            /* so many of the box's out-of-flow boxes were looked up in what is known of them already */
+  bool icb;                     /* the box is the initial containing block of a document in pages (icb_page.c); `was.tall` and `was.wide` are its size */
+  bool blank;                   /* and this page is left blank */
   struct GLAY_GridRows * grid_rows; /* of a grid that contains them (glay__grid_rows_note()), a reference */
   GLAY_Unit floats_over;        /* how far down the box the whole floats reach that end past the fragmentainer's end */
 } BlockBreak;
@@ -1358,6 +1362,11 @@ GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * 
 void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * tall);
 /** Add to the box's out-of-flow boxes those its token holds that are in this fragment. Its size is known. */
 GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Those of the box's out-of-flow boxes that were added since the last call and are known, by the token or an earlier layout, are not begun by
+    this fragment. */
+GLAY_Result glay__positioned_known(BlockLocal * l, GLAY_Error * error);
+/** Keep those that are fixed to every page, of the initial containing block. They are laid out. */
+GLAY_Result glay__positioned_every(BlockLocal * l, GLAY_Error * error);
 /** Where in this fragment the content of the whole box, of which its fragments are parts, starts: above it in all but the first. */
 GLAY_Unit glay__positioned_content_start(BlockLocal * l);
 /** The pieces the fragments so far had of the inline boxes in the box's lines that contain positioned boxes (block_place.c), in the whole box:
@@ -1376,6 +1385,20 @@ void glay__positioned_solve(BlockLocal * l, GLAY_OofSolve * s);
 /** They are laid out: what is left of them is the token's. */
 GLAY_Result glay__positioned_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l);
+
+/* ---- icb_page.c ---- */
+
+/** On one page, the positioned boxes of the initial containing block: it as a block container that breaks, whose content is the root. `root`:
+    where that goes on, NULL for one that has ended; `from`: the initial containing block's token, NULL on page 1; `oof`: what the root and the
+    top layer have for it, which it takes over; `solve`: filled but for whose it is. */
+GLAY_Result glay__icb_boxes(const GLAY_ViewportData * vd, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_LogicalSize size,
+    const GLAY_BreakToken * from, const GLAY_BreakToken * root, GLAY_OofList * oof, const GLAY_OofSolve * solve, BlockLocal ** out, GLAY_Error * error);
+GLAY_Result glay__icb_boxes_run(GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);
+/** They are laid out: `l->brk.token` is the page's token, NULL after the last. */
+GLAY_Result glay__icb_boxes_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+void glay__icb_boxes_free(BlockLocal * l);
+/** Make that token. */
+GLAY_Result glay__icb_token(BlockLocal * l, GLAY_Error * error);
 
 /* ---- block_measure.c ---- */
 

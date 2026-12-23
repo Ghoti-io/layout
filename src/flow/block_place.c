@@ -1562,7 +1562,8 @@ static GLAY_Result oof_refuse(void * user, const GLAY_Box * box, const char * fe
 /* What escapes a positioned box can be contained by an inline box here, as that box is itself. */
 static GLAY_Result oof_escaped(void * user, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
-  return oof_inline_cbs(l->data, l->box, l, error);
+  const GLAY_Result r = l->brk.on ? glay__positioned_known(l, error) : GLAY_OK;
+  return r != GLAY_OK ? r : oof_inline_cbs(l->data, l->box, l, error);
 }
 
 static void oof_absorb(void * user, const GLAY_Dependencies * deps) {

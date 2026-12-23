@@ -53,7 +53,7 @@ struct Printed {
 Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
-  while (out.pages.size() < most) {
+  for (int pass = 0; out.pages.size() < most;) {
     GLAY_PageInput in{};
     GLAY_Page page{};
     GLAY_Error e{};
@@ -69,8 +69,14 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
       return out;
     }
     out.pages.push_back(page);
-    if (!page.next) {
+    if (!page.next && (glay_context_pages_settled(c) || ++pass == 8)) {
       return out;
+    }
+    if (!page.next) { // a positioned box begins on a page that was laid out before it was found
+      for (GLAY_Page & p : out.pages) {
+        glay_page_release(&p);
+      }
+      out.pages.clear();
     }
   }
   out.error = "no end";
@@ -419,6 +425,7 @@ TEST(Page, WhatIsShownOverSaysSo) {
            {"a grid item over its row", "<div style='display:grid;grid-template-rows:200px'>" + box + "</div>", whole, ""},
            {"a cell", "<table cellspacing=0 cellpadding=0><tr><td id=i style='height:900px;writing-mode:vertical-rl'><span id=s>X<br>X</span></table>", whole, ""},
            {"a legend", "<fieldset style='border:0;padding:0;margin:0'><legend id=i style='padding:0" + in.substr(0, in.size() - 6) + "</legend></fieldset>", whole, ""},
+           {"a fixed box", "<div style='height:900px'></div><div id=i style='position:fixed;top:0;width:50px'><span id=s>X<br>X</span></div>", whole, ""},
            {"the root", "<span id=s>X<br>X</span>", "s 1 1 2a 2a 3a 3a", "html{contain:size;height:900px}"},
            {"a line", "<span id=s>X<br>X<b style='display:inline-block;height:900px'></b><br>X</span>", "s 1 2 3a 4a 4", ""},
            {"a box that breaks", "<div id=i style='height:900px'><span id=s>X<br>X</span></div>", "i 1 2 3 | s 1 1", ""},
@@ -1037,14 +1044,341 @@ TEST(Page, APositionedBoxInAnAtomicInlineHasPageNames) {
   EXPECT_EQ(placed(one, print(c1.c)), "i 1:16,0+50x20 | j 1:16,20+50x20");
 }
 
+// `at`: what the page areas show.
+struct PositionedCase {
+  const char * what, * sheet, * body;
+  size_t pages;
+  const char * at;
+};
+
+static void expect(const PositionedCase & k) {
+  Page p(k.body, std::string("html,body{margin:0}s{display:block;height:20px}") + k.sheet);
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "") << k.what;
+  EXPECT_EQ(all.pages.size(), k.pages) << k.what;
+  EXPECT_EQ(placed(p, all, true), k.at) << k.what;
+}
+
+// "Positioned relative to its containing block ignoring any fragmentation breaks (as if the flow were continuous)" (CSS Positioned Layout 3,
+// "Fragmenting Absolutely-positioned Elements"): the page areas are put end to end, and the initial containing block, as large as the first, is
+// at their start. Both browsers, but where a name of a page is in the box: "a page break is forced between the two boxes" (CSS Paged Media
+// 3, 7.1), as in Chromium; Firefox takes no names there. What is in it and fixed is where its static position is.
+TEST(Page, TheInitialContainingBlockIsTheFirstPagesArea) {
+  for (const PositionedCase & k : std::vector<PositionedCase>{
+           {"top 0, first in 3 pages", "",
+               "<div id=a style='position:absolute;width:50px;top:0;height:20px'></div><s id=t style='height:1000px'></s>",
+               3, "a 1:0,0+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top 0, last of 3 pages", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;top:0;height:20px'></div>",
+               3, "a 1:0,0+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top auto, last of 3 pages", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;height:20px'></div>",
+               3, "a 3:0,200+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top 500px of 3 pages, last", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;top:500px;height:20px'></div>",
+               3, "a 2:0,100+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top 1050px of 3 pages, last", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;top:1050px;height:20px'></div>",
+               3, "a 3:0,250+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top 1050px of 3 pages, first", "",
+               "<div id=a style='position:absolute;width:50px;top:1050px;height:20px'></div><s id=t style='height:1000px'></s>",
+               3, "a 3:0,250+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"bottom 0 of 3 pages", "",
+               "<div id=a style='position:absolute;width:50px;bottom:0;height:20px'></div><s id=t style='height:1000px'></s>",
+               3, "a 1:0,380+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"bottom -500px of 3 pages", "",
+               "<div id=a style='position:absolute;width:50px;bottom:-500px;height:20px'></div><s id=t style='height:1000px'></s>",
+               3, "a 3:0,80+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"height 100%", "",
+               "<div id=a style='position:absolute;width:50px;top:0;height:100%'></div><s id=t style='height:1000px'></s>",
+               3, "a 1:0,0+50x400 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"top 150%, one page of content", "",
+               "<div id=a style='position:absolute;width:50px;top:150%;height:20px'></div><s id=t style='height:100px'></s>",
+               2, "a 2:0,200+50x20 | t 1:0,0+400x100"},
+           {"top 1050px, one page of content", "",
+               "<div id=a style='position:absolute;width:50px;top:1050px;height:20px'></div><s id=t style='height:100px'></s>",
+               3, "a 3:0,250+50x20 | t 1:0,0+400x100"},
+           {"two boxes past the end", "",
+               "<div id=a style='position:absolute;width:50px;top:1050px;height:20px'></div><div id=b style='position:absolute;width:50px;top:1700px;height:20px'></div><s id=t style='height:100px'></s>",
+               5, "a 3:0,250+50x20 | b 5:0,100+50x20 | t 1:0,0+400x100"},
+           {"900 high, one page of content", "",
+               "<div id=a style='position:absolute;width:50px;top:0;height:900px'></div><s id=t style='height:100px'></s>",
+               3, "a 1:0,0+50x400 2:0,0+50x400 3:0,0+50x100 | t 1:0,0+400x100"},
+           {"900 high, holds blocks", "",
+               "<div id=a style='position:absolute;width:50px;top:0'><s id=i style='height:300px'></s><s id=j style='height:300px'></s><s id=k style='height:300px'></s></div><s id=t style='height:100px'></s>",
+               3, "a 1:0,0+50x400 2:0,0+50x400 3:0,0+50x100 | i 1:0,0+50x300 | j 1:0,300+50x100 2:0,0+50x200 | k 2:0,200+50x200 3:0,0+50x100 | t 1:0,0+400x100"},
+           {"a break in it", "",
+               "<div id=a style='position:absolute;width:50px;top:0'><s id=i></s><s id=j style='break-before:page'></s><s id=k style='break-before:page'></s></div><s id=t style='height:100px'></s>",
+               3, "a 1:0,0+50x400 2:0,0+50x400 3:0,0+50x20 | i 1:0,0+50x20 | j 2:0,0+50x20 | k 3:0,0+50x20 | t 1:0,0+400x100"},
+           {"page names in it", "@page a{margin-left:10px}@page b{margin-left:20px}@page c{margin-left:30px}@page d{margin-left:40px}",
+               "<div id=a style='position:absolute;width:50px;top:0'><s id=i style='page:a'></s><s id=j style='page:b'></s></div><s id=t style='height:100px'></s>",
+               2, "a 1:0,0+50x400 2:0,0+50x20 | i 1:0,0+50x20 | j 2:0,0+50x20 | t 1:0,0+400x100"},
+           {"fills the end: top 380px, 40 high whole", "",
+               "<div id=a style='position:absolute;width:50px;top:380px;height:40px;contain:size'></div><s id=t style='height:100px'></s>",
+               2, "a 1:0,380+50x20 2:0,0+50x20 | t 1:0,0+400x100"},
+           {"the same, divides", "",
+               "<div id=a style='position:absolute;width:50px;top:380px;height:40px'></div><s id=t style='height:100px'></s>",
+               2, "a 1:0,380+50x20 2:0,0+50x20 | t 1:0,0+400x100"},
+           {"static after a forced break", "",
+               "<s id=t style='height:100px'></s><s id=j style='break-before:page'></s><div id=a style='position:absolute;width:50px;height:20px'></div>",
+               2, "a 2:0,20+50x20 | j 2:0,0+400x20 | t 1:0,0+400x100"},
+           {"static at a break that is forced after it", "",
+               "<s id=t style='height:100px'></s><div id=a style='position:absolute;width:50px;height:20px'></div><s id=j style='break-before:page'></s>",
+               2, "a 1:0,100+50x20 | j 2:0,0+400x20 | t 1:0,0+400x100"},
+           {"top -50px on page 1", "",
+               "<div id=a style='position:absolute;width:50px;top:-50px;height:100px'></div><s id=t style='height:100px'></s>",
+               1, "a 1:0,0+50x50 | t 1:0,0+400x100"},
+           {"static on page 2, margin-top -50px", "",
+               "<s id=t style='height:400px'></s><div id=a style='position:absolute;width:50px;height:100px;margin-top:-50px'></div><s id=j style='height:100px'></s>",
+               2, "a 1:0,350+50x50 2:0,0+50x50 | j 2:0,0+400x100 | t 1:0,0+400x400"},
+           {"fixed in an absolute one that is on page 2", "",
+               "<div id=b style='position:absolute;width:50px;top:500px;height:20px'><div id=a style='position:fixed;width:50px;height:20px'></div></div><s id=t style='height:700px'></s>",
+               2, "a 2:0,100+50x20 | b 2:0,100+50x20 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"root absolute, 900 high", "html{margin:0;position:absolute;width:100px}body{margin:0}",
+               "<s id=t style='height:900px'></s>",
+               3, "t 1:0,0+100x400 2:0,0+100x400 3:0,0+100x100"},
+           {"root absolute, top 500px", "html{margin:0;position:absolute;width:100px;top:500px}body{margin:0}",
+               "<s id=t style='height:100px'></s>",
+               2, "t 2:0,100+100x100"},
+           {"a in an absolute box on page 2", "",
+               "<div id=b style='position:absolute;width:50px;top:500px;height:20px'><div id=a style='position:absolute;width:50px;top:300px;height:20px'></div></div><s id=t style='height:700px'></s>",
+               3, "a 3:0,0+50x20 | b 2:0,100+50x20 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"all content absolute", "",
+               "<div id=a style='position:absolute;width:50px;top:0;height:20px'></div><div id=b style='position:absolute;width:50px;top:500px;height:20px'></div>",
+               2, "a 1:0,0+50x20 | b 2:0,100+50x20"},
+           {"body relative 100 high, a at 600", "body{position:relative}",
+               "<div id=a style='position:absolute;width:50px;top:600px;height:20px'></div><s id=t style='height:100px'></s>",
+               2, "a 2:0,200+50x20 | t 1:0,0+400x100"},
+           {"area 300x200, then 400x400: bottom 0, right 0", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:absolute;width:50px;bottom:0;right:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 1:250,180+50x20 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"top 250px, right 0", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:absolute;width:50px;top:250px;right:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 2:250,50+50x20 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"top 200px, 100% both", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:absolute;width:50px;top:200px;width:100%;height:100%'></div><s id=t style='height:500px'></s>",
+               2, "a 2:0,0+300x200 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"right 0, static top on page 2", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<s id=t style='height:300px'></s><div id=a style='position:absolute;width:50px;right:0;height:20px'></div>",
+               2, "a 2:250,100+50x20 | t 1:0,0+300x200 2:0,0+400x100"},
+           {"left 0, right 0, over both", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:absolute;width:50px;top:100px;left:0;right:0;width:auto;height:300px'></div><s id=t style='height:500px'></s>",
+               2, "a 1:0,100+300x100 2:0,0+300x200 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"page 1 at 40,20: top 0, left 0", "@page{size:400px 400px;margin:0}@page:first{margin:20px 0 0 40px}",
+               "<div id=a style='position:absolute;width:50px;top:0;left:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 1:40,20+50x20 | t 1:40,20+360x380 2:0,0+400x120"},
+           {"page 1 at 40,20: top 380px, left 0", "@page{size:400px 400px;margin:0}@page:first{margin:20px 0 0 40px}",
+               "<div id=a style='position:absolute;width:50px;top:380px;left:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 2:0,0+50x20 | t 1:40,20+360x380 2:0,0+400x120"},
+           {"vertical-rl root: right 0 on page 1, right 500px", "html{writing-mode:vertical-rl}",
+               "<div id=a style='position:absolute;width:50px;right:500px;top:0;height:20px'></div><s id=t style='width:300px;height:20px'></s>",
+               2, "a 2:250,0+50x20 | t 1:100,0+300x20"},
+           {"rtl: static on page 2", "html{direction:rtl}",
+               "<s id=t style='height:500px'></s><div id=a style='position:absolute;width:50px;height:20px'></div>",
+               2, "a 2:350,100+50x20 | t 1:0,0+400x400 2:0,0+400x100"},
+           {"absolute named b alone", "@page a{margin-left:10px}@page b{margin-left:20px}@page c{margin-left:30px}@page d{margin-left:40px}",
+               "<s id=t style='height:100px'></s><div id=a style='position:absolute;width:50px;page:b;height:20px'></div>",
+               1, "a 1:0,100+50x20 | t 1:0,0+400x100"},
+           {"names in an absolute one, twice", "@page a{margin-left:10px}@page b{margin-left:20px}@page c{margin-left:30px}@page d{margin-left:40px}",
+               "<div id=a style='position:absolute;width:50px;top:0'><s id=i style='page:a'></s><s id=j style='page:b'></s></div><s id=t style='page:c'></s><s id=u style='page:d'></s>",
+               2, "a 1:30,0+50x400 2:40,0+50x20 | i 1:30,0+50x20 | j 2:40,0+50x20 | t 1:30,0+370x20 | u 2:40,0+360x20"},
+           {"anchored to a box on page 3", "",
+               "<div id=a style='position:absolute;width:50px;position-anchor:--x;top:anchor(bottom);height:20px'></div><s id=t style='height:1000px'></s><s id=u style='height:30px;anchor-name:--x'></s>",
+               3, "a 3:0,230+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200 | u 3:0,200+400x30"},
+           {"anchored, found on page 1, to a box on page 2, up 300px", "",
+               "<s id=t style='height:500px'></s><s id=u style='height:30px;anchor-name:--x'></s><div id=a style='position:absolute;width:50px;position-anchor:--x;top:calc(anchor(top) - 300px);height:20px'></div><s id=j style='height:500px'></s>",
+               3, "a 1:0,200+50x20 | j 2:0,130+400x270 3:0,0+400x230 | t 1:0,0+400x400 2:0,0+400x100 | u 2:0,100+400x30"},
+           {"a transform over two pages holds one", "",
+               "<s id=t style='height:600px;transform:translateX(0)'><div id=a style='position:absolute;width:50px;top:450px;height:20px'></div></s>",
+               2, "a 2:0,50+50x20 | t 1:0,0+400x400 2:0,0+400x200"},
+       }) {
+    expect(k);
+  }
+}
+
+// What is fixed is "with respect to the page area of each page", "replicated on every page", whole, and what extends outside the area "will
+// not print" (CSS Positioned Layout 3, 2.1). Firefox does so. Chromium takes the size of page 1's area for every page and shows what is past
+// its end on the next. No text says where a static position is on the pages after: where it is on its own (Chromium); and on
+// those before, it is past the end of their areas (both).
+TEST(Page, AFixedBoxIsOnEveryPage) {
+  for (const PositionedCase & k : std::vector<PositionedCase>{
+           {"fixed: top 0 of 3 pages", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:20px'></div><s id=t style='height:1000px'></s>",
+               3, "a 1:0,0+50x20 2:0,0+50x20 3:0,0+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"fixed: last of 3 pages, bottom 0", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:fixed;width:50px;bottom:0;height:20px'></div>",
+               3, "a 1:0,380+50x20 2:0,380+50x20 3:0,380+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"fixed: static place on page 3", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:fixed;width:50px;height:20px'></div>",
+               3, "a 3:0,200+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"fixed: static place on page 1, 100 down", "",
+               "<s id=t style='height:100px'></s><div id=a style='position:fixed;width:50px;height:20px'></div><s id=j style='height:900px'></s>",
+               3, "a 1:0,100+50x20 2:0,100+50x20 3:0,100+50x20 | j 1:0,100+400x300 2:0,0+400x400 3:0,0+400x200 | t 1:0,0+400x100"},
+           {"fixed: 500 high", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:500px'></div><s id=t style='height:700px'></s>",
+               2, "a 1:0,0+50x400 2:0,0+50x400 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"fixed: top 450px", "",
+               "<div id=a style='position:fixed;width:50px;top:450px;height:20px'></div><s id=t style='height:700px'></s>",
+               2, "t 1:0,0+400x400 2:0,0+400x300"},
+           {"fixed: holds an absolute one, 600 down", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:20px'><div id=b style='position:absolute;width:50px;top:600px;height:20px'></div></div><s id=t style='height:700px'></s>",
+               2, "a 1:0,0+50x20 2:0,0+50x20 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"fixed: pages an absolute one makes", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:20px'></div><div id=b style='position:absolute;width:50px;top:1050px;height:20px'></div><s id=t style='height:100px'></s>",
+               3, "a 1:0,0+50x20 2:0,0+50x20 3:0,0+50x20 | b 3:0,250+50x20 | t 1:0,0+400x100"},
+           // Page 3 is left blank, which neither browser does (4.2).
+           {"fixed: with a blank page", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:20px'></div><s id=t style='height:20px'></s><s id=j style='break-before:left'></s><s id=k style='break-before:left'></s>",
+               4, "a 1:0,0+50x20 2:0,0+50x20 3:0,0+50x20 4:0,0+50x20 | j 2:0,0+400x20 | k 4:0,0+400x20 | t 1:0,0+400x20"},
+           {"fixed: break-before page in it", "",
+               "<div id=a style='position:fixed;width:50px;top:0'><s id=i></s><s id=j style='break-before:page'></s></div><s id=t style='height:700px'></s>",
+               2, "a 1:0,0+50x40 2:0,0+50x40 | i 1:0,0+50x20 2:0,0+50x20 | j 1:0,20+50x20 2:0,20+50x20 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"root fixed, 900 high", "html{margin:0;position:fixed;width:100px}body{margin:0}",
+               "<s id=t style='height:900px'></s>",
+               1, "t 1:0,0+100x400"},
+           {"fixed: bottom and right 0", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:fixed;width:50px;bottom:0;right:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 1:250,180+50x20 2:350,380+50x20 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"fixed: 100% both", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<div id=a style='position:fixed;width:50px;top:0;width:100%;height:100%'></div><s id=t style='height:500px'></s>",
+               2, "a 1:0,0+300x200 2:0,0+400x400 | t 1:0,0+300x200 2:0,0+400x300"},
+           {"fixed: static, found on page 2", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<s id=t style='height:300px'></s><div id=a style='position:fixed;width:50px;height:20px'></div><s id=j style='height:500px'></s>",
+               3, "a 2:0,100+50x20 3:0,100+50x20 | j 2:0,100+400x300 3:0,0+400x200 | t 1:0,0+300x200 2:0,0+400x100"},
+           {"fixed: static, found on page 1", "@page{size:400px 400px;margin:0}@page:first{margin:0 100px 200px 0}",
+               "<s id=t style='height:100px'></s><div id=a style='position:fixed;width:50px;height:20px'></div><s id=j style='height:500px'></s>",
+               2, "a 1:0,100+50x20 2:0,100+50x20 | j 1:0,100+300x100 2:0,0+400x400 | t 1:0,0+300x100"},
+           {"page 1 at 40,20: fixed, top 0, left 0", "@page{size:400px 400px;margin:0}@page:first{margin:20px 0 0 40px}",
+               "<div id=a style='position:fixed;width:50px;top:0;left:0;height:20px'></div><s id=t style='height:500px'></s>",
+               2, "a 1:40,20+50x20 2:0,0+50x20 | t 1:40,20+360x380 2:0,0+400x120"},
+           {"fixed holds a 500 high one", "",
+               "<div id=a style='position:fixed;width:50px;top:0;height:20px'><div id=b style='position:absolute;width:50px;height:500px'></div></div><s id=t style='height:700px'></s>",
+               2, "a 1:0,0+50x20 2:0,0+50x20 | b 1:0,0+50x400 2:0,0+50x400 | t 1:0,0+400x400 2:0,0+400x300"},
+           {"fixed: names in it", "@page a{margin-left:10px}@page b{margin-left:20px}@page c{margin-left:30px}@page d{margin-left:40px}",
+               "<div id=a style='position:fixed;width:50px;top:0'><s id=i style='page:a'></s><s id=j style='page:b'></s></div><s id=t style='height:100px'></s>",
+               1, "a 1:0,0+50x40 | i 1:0,0+50x20 | j 1:0,20+50x20 | t 1:0,0+400x100"},
+           {"nested: b in a at the end, back to page 1", "",
+               "<s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;top:500px;height:20px'><div id=b style='position:absolute;width:50px;top:0;height:20px;position:fixed'></div></div>",
+               3, "a 2:0,100+50x20 | b 1:0,0+50x20 2:0,0+50x20 3:0,0+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"in a containing block that is not the initial one, back to page 1", "",
+               "<div style='position:relative'><s id=t style='height:1000px'></s><div id=a style='position:absolute;width:50px;top:10px;height:20px'></div></div>",
+               3, "a 1:0,10+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+           {"the same, found in another there", "",
+               "<div style='will-change:transform'><s id=t style='height:1000px'></s><div style='position:absolute;width:50px;top:500px;height:20px'><div id=b style='position:fixed;width:50px;top:10px;height:20px'></div></div></div>",
+               3, "b 1:0,10+50x20 | t 1:0,0+400x400 2:0,0+400x400 3:0,0+400x200"},
+       }) {
+    expect(k);
+  }
+}
+
+// What overflows a positioned box that is not divided goes on as in flow; a positioned box moves no break of what is in flow; and nothing of
+// a fixed box is on another page, wherever a transform or an inset has it.
+TEST(Page, APositionedBoxPastItsPage) {
+  for (const PositionedCase & k : std::vector<PositionedCase>{
+           {"overflows two pages", "", "<div id=a style='position:absolute;top:0;width:50px;height:700px;contain:size'><div id=i style='height:1500px'></div></div>",
+               4, "a 1:0,0+50x400 2:0,0+50x300 | i 1:0,0+50x400 2:0,0+50x400 3:0,0+50x400 4:0,0+50x300"},
+           {"overflows from page 2", "", "<div id=a style='position:absolute;top:500px;width:50px;height:20px;contain:size'><div id=i style='height:400px'></div></div>",
+               3, "a 2:0,100+50x20 | i 2:0,100+50x300 3:0,0+50x100"},
+           {"clips that", "", "<div id=a style='position:absolute;top:0;width:50px;height:700px;contain:size;overflow:hidden'><div id=i style='height:1500px'></div></div>",
+               2, "a 1:0,0+50x400 2:0,0+50x300 | i 1:0,0+50x400 2:0,0+50x400"},
+           {"beside lines that all fit", "body{font:20px/20px Ahem}",
+               "<p id=t style='margin:0;width:100px'>XXX XXX</p><div id=a style='position:absolute;top:0;width:50px;height:900px;contain:size'></div>",
+               3, "a 1:0,0+50x400 2:0,0+50x400 3:0,0+50x100 | t 1:0,0+100x40"},
+           {"fixed, moved past the end", "", "<s id=t style='height:500px'></s><div id=a style='position:fixed;top:300px;width:50px;height:50px;transform:translateY(80px)'></div>",
+               2, "a 1:0,300+50x50 2:0,300+50x50 | t 1:0,0+400x400 2:0,0+400x100"},
+           {"the same, over what no break divides", "", "<s id=t style='height:500px;contain:size'></s><div id=a style='position:fixed;top:300px;width:50px;height:50px;transform:translateY(80px)'></div>",
+               2, "a 1:0,300+50x50 2:0,300+50x50 | t 1:0,0+400x400 2:0,0+400x100"},
+           // A blank page is not one of those the initial containing block's coordinates run over.
+           {"past a blank page", "", "<s id=t></s><s id=j style='break-before:right'></s><div id=a style='position:absolute;top:500px;width:50px;height:400px'></div>",
+               4, "a 3:0,100+50x300 4:0,0+50x100 | j 3:0,0+400x20 | t 1:0,0+400x20"},
+       }) {
+    expect(k);
+  }
+}
+
+// What was found for an earlier page is for one laying of the pages after another, of the same document: a change drops it, and what was told
+// of anything does not stand.
+TEST(Page, WhatAPageLacksIsToldToTheNextLayout) {
+  Page p(block("i", "", "850px") + "<div id=a style='position:absolute;top:10px;width:50px;height:20px'></div>", "html,body{margin:0}");
+  Context cx(p);
+  EXPECT_TRUE(glay_context_pages_settled(cx.c));
+  Printed all = print(cx.c);
+  EXPECT_TRUE(glay_context_pages_settled(cx.c));
+  EXPECT_EQ(placed(p, all), "a 1:0,10+50x20 | i 1:0,0+400x400 2:0,0+400x400 3:0,0+400x50");
+  Printed same = print(cx.c, 400, 400, 40, &all);
+  EXPECT_FALSE(same.pages[0].stands);
+  EXPECT_EQ(placed(p, same), placed(p, all));
+  EXPECT_EQ(placed(p, print(cx.c, 300)), "a 1:0,10+50x20 | i 1:0,0+300x400 2:0,0+300x400 3:0,0+300x50");
+  {
+    // The pages of a layout that was told nothing yet do not stand in the one that is, nor does what it found once the document changed.
+    Page q(block("i", "", "450px") + "<div id=a style='position:absolute;top:10px;width:50px;height:20px'></div>" + block("j", "", "900px"), "html,body{margin:0}");
+    Context cq(q);
+    Printed untold = print(cq.c, 400, 400, 2);
+    EXPECT_EQ(placed(q, untold), "i 1:0,0+400x400 2:0,0+400x50 | j 2:0,50+400x350");
+    Printed told = print(cq.c, 400, 400, 40, &untold);
+    EXPECT_EQ(told.error, "");
+    EXPECT_EQ(placed(q, told), "a 1:0,10+50x20 | i 1:0,0+400x400 2:0,0+400x50 | j 2:0,50+400x350 3:0,0+400x400 4:0,0+400x150");
+    Context cr(q);
+    Printed left = print(cr.c, 400, 400, 2);
+    const std::string style = "position:absolute;top:410px;width:50px;height:20px";
+    ASSERT_EQ(gmark_tree_element_set_attribute(q.el("#a"), nullptr, nullptr, "style", style.c_str(), style.size()), GMARK_TREE_OK);
+    q.sync();
+    const GLAY_Change change = {q.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cr.c, &change, 1, nullptr), GLAY_OK);
+    Printed now = print(cr.c, 400, 400, 1);
+    EXPECT_EQ(placed(q, now), "i 1:0,0+400x400");
+    // Not even where the box found is not what changed: page 1 cannot know of it until page 2 has found it again.
+    Page s(block("i", "", "450px") + "<div id=a style='position:absolute;top:10px;width:50px;height:20px'></div>" + block("j", "", "900px"), "html,body{margin:0}");
+    Context cs(s);
+    Printed before = print(cs.c, 400, 400, 2);
+    ASSERT_EQ(gmark_tree_element_set_attribute(s.el("#i"), nullptr, nullptr, "style", "height:460px", 12), GMARK_TREE_OK);
+    s.sync();
+    const GLAY_Change taller = {s.el("#i"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cs.c, &taller, 1, nullptr), GLAY_OK);
+    EXPECT_EQ(placed(s, print(cs.c, 400, 400, 1)), "i 1:0,0+400x400");
+  }
+  for (const char * style : {"position:absolute;top:410px;width:50px;height:20px", "position:static;width:50px;height:20px", "display:none"}) {
+    Printed was = print(cx.c);
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "style", style, std::string(style).size()), GMARK_TREE_OK);
+    p.sync();
+    const GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    Printed now = print(cx.c, 400, 400, 40, &was);
+    Context fresh(p);
+    EXPECT_EQ(now.error, "") << style;
+    EXPECT_EQ(placed(p, now), placed(p, print(fresh.c))) << style;
+  }
+}
+
+// What of a fixed box extends outside the page area "will not print" (CSS Positioned Layout 3, 2.1): it is drawn through the clip at the page
+// area that what is in flow is drawn through.
+TEST(Page, AFixedBoxIsClippedToThePageArea) {
+  Page p("<div id=i style='height:100px'></div><div id=a style='position:fixed;top:0;width:50px;height:500px'></div>", "@page{margin:20px}html,body{margin:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.error, "");
+  GLAY_PaintList * list = nullptr;
+  ASSERT_EQ(glay_context_paint_list(cx.c, all.pages[0].result, &list, nullptr), GLAY_OK);
+  size_t node[2] = {0, 0};
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    const void * n = it->box ? glay_box_node(it->box) : nullptr;
+    if (it->kind == GLAY_PAINT_DECORATIONS && n && (n == p.el("#i") || n == p.el("#a"))) {
+      node[n == p.el("#a")] = it->node;
+    }
+  }
+  EXPECT_NE(node[0], 0u);
+  EXPECT_EQ(node[1], node[0]);
+  glay_paint_list_destroy(list);
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
     const char * body, * sheet, * want;
   };
-  for (const Case & k : {Case{"<div style='position:absolute'>X</div>", "", "a positioned box of the initial containing block in pages"},
-           Case{"<div style='position:relative;height:900px'><div style='height:850px'></div><div style='position:absolute;top:0'>X</div></div>", "", "a positioned box that begins on an earlier page"},
-           Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
+  for (const Case & k : {Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
                "a positioned box that starts in a fragmentainer before its containing block"},
            Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
@@ -1053,7 +1387,9 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
            Case{"<div>X</div>", "@page{@top-left{content:'x'}}", "page-margin boxes"},
            Case{"<div>X</div>", "@page{@bottom-right-corner{content:counter(page)}}", "page-margin boxes"},
            Case{"<div style='height:380px'></div><div style='height:20px;position:relative;top:40px'></div>", "", "a box moved off its page"},
-           Case{"<div style='height:380px'></div><div style='height:20px;transform:translateY(40px)'></div>", "", "a box moved off its page"}}) {
+           Case{"<div style='height:380px'></div><div style='height:20px;transform:translateY(40px)'></div>", "", "a box moved off its page"},
+           Case{"<div style='height:20px'></div><div style='height:20px;break-before:page;margin-top:-10px'></div>", "", "a box moved off its page"},
+           Case{"<div style='position:absolute;width:50px;top:500px'><div style='height:20px;position:relative;top:-120px'></div></div>", "", "a box moved off its page"}}) {
     Page p(k.body, k.sheet);
     Context cx(p);
     Printed all = print(cx.c);
@@ -1069,29 +1405,32 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
 
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
-  Page p(block("i") + block("j", "page:a;break-before:right", "450px"), "@page a{size:20em 300px;margin:1em}");
-  size_t total = 0, quiet = 0;
-  std::string whole;
-  for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
-    Counter counter;
-    {
-      Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &counter.a);
-      counter.fail = fail == SIZE_MAX ? SIZE_MAX : counter.count + fail;
-      Printed all = print(cx.c);
-      if (fail == SIZE_MAX) {
-        total = counter.count;
-        EXPECT_EQ(all.pages.size(), 4u) << all.error;
-        whole = placed(p, all);
+  for (bool positioned : {false, true}) {
+    Page p(positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
+                        block("i") + block("j", "page:a;break-before:right", "450px"), "@page a{size:20em 300px;margin:1em}");
+    size_t total = 0, quiet = 0;
+    std::string whole;
+    for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
+      Counter counter;
+      {
+        Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &counter.a);
+        counter.fail = fail == SIZE_MAX ? SIZE_MAX : counter.count + fail;
+        Printed all = print(cx.c);
+        if (fail == SIZE_MAX) {
+          total = counter.count;
+          EXPECT_EQ(all.pages.size(), positioned ? 2u : 4u) << all.error;
+          whole = placed(p, all);
+        }
+        else if (counter.count > counter.fail && all.error.empty()) {
+          quiet++;
+          EXPECT_EQ(placed(p, all), whole) << fail;
+        }
+        counter.fail = SIZE_MAX;
       }
-      else if (counter.count > counter.fail && all.error.empty()) {
-        quiet++;
-        EXPECT_EQ(placed(p, all), whole) << fail;
-      }
-      counter.fail = SIZE_MAX;
+      EXPECT_EQ(counter.live, 0u) << fail;
     }
-    EXPECT_EQ(counter.live, 0u) << fail;
+    EXPECT_LE(quiet, positioned ? 12u : 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
   }
-  EXPECT_LE(quiet, 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
 }
 
 // A float after a box with a break after it is after the break, on the side the break asks for, whether anything in flow follows or not;

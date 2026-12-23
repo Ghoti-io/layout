@@ -2306,6 +2306,12 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
 
 GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * held, void (*ref)(void * held), void (*unref)(void * held),
     GLAY_Error * error) {
+  if (!l->brk.token && l->brk.icb) {
+    GLAY_Result r = glay__icb_token(l, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   if (!l->brk.token) {
     GLAY_Unit size = glay_unit_sub(l->size.block_size, l->brk.cloned.end, &l->clamped);
     GLAY_Result r = token_make(glay_step_space(step), l, &size, false, true, true, false, error);

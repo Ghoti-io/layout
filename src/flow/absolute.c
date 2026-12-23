@@ -146,8 +146,7 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
   return GLAY_OK;
 }
 
-/* An entry's static-position rectangle, from the holder's border box. */
-static GLAY_Result static_rect(const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * out, bool * clamped,
+GLAY_Result glay__oof_static_rect(const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, GLAY_LogicalRect * out, bool * clamped,
     GLAY_Error * error) {
   *out = e->rect;
   if (e->child != SIZE_MAX) {
@@ -193,7 +192,7 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     made[k].static_flow = e->static_flow;
     memcpy(made[k].flex_static, e->flex_static, sizeof made[k].flex_static);
     memcpy(made[k].static_part, e->static_part, sizeof made[k].static_part);
-    if ((r = static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
+    if ((r = glay__oof_static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
       a->free_fn(a->ctx, made);
       return r;
     }
@@ -584,7 +583,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     return GLAY_ERR_INTERNAL;
   }
   if ((r = physical(&s->flow, width, height, &own, &cb, s->clamped, error)) != GLAY_OK ||
-      (r = static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {
+      (r = glay__oof_static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (in_grid && glay_box_parent(e->box) == s->holder_box) {
@@ -1207,7 +1206,7 @@ static GLAY_Result part_box(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_
       return r;
     }
   }
-  if ((r = static_rect(e, builder, &at, s->clamped, error)) != GLAY_OK ||
+  if ((r = glay__oof_static_rect(e, builder, &at, s->clamped, error)) != GLAY_OK ||
       (r = s->part(s->user, step, e, &at, res, parted, reads, &s->space, &s->part_rect, fate, error)) != GLAY_OK) {
     return r;
   }
@@ -1275,7 +1274,7 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   else {
     r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
   }
-  if (r == GLAY_OK && list->items[s->next].begun && glay_fragment_part(f) == GLAY_FRAGMENT_FIRST) {
+  if (r == GLAY_OK && glay_fragment_part(f) == GLAY_FRAGMENT_FIRST && (list->items[s->next].begun || list->items[s->next].every == GLAY_EVERY_HELD)) {
     glay__fragment_builder_set_child_again(builder, index);
   }
   if (r == GLAY_OK) {
@@ -1392,6 +1391,9 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
     if (!list->items[s->next].inline_cb && !(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
       s->next++; /* its containing block is further up */
       continue;
+    }
+    if (s->turn) {
+      s->turn(s, &list->items[s->next]);
     }
     if (s->asked == 1) {
       const GLAY_MeasureResult * res = glay_step_child_measure(step);
