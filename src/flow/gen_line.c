@@ -602,7 +602,13 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
     }
   }
   if (!d) {
-    gmark_css_computed_free(made);
+    /* Nothing on the line is set otherwise, but the line may have a background. */
+    if (made) {
+      glay__box_set_line_style((GLAY_Box *)glay__mutable(a), made);
+    }
+    else {
+      line_style_keep(a, fls);
+    }
     return GLAY_OK;
   }
   if ((r = first_line_styles(c, b, a, fls, parents, made, error)) != GLAY_OK) {

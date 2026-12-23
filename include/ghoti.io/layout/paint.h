@@ -91,8 +91,10 @@ typedef enum GLAY_PaintKind {
   GLAY_PAINT_TABLE_BORDERS,
   /**
    * The background a `::first-line` gives its line (CSS Pseudo-Elements 4, 2.1): of the fictional inline box around the
-   * line's content, over its block's background and under what is on the line. `fragment` is the line's, `box` the block
-   * container the line is formatted in and `rect` the inline box's.
+   * line's content, over its block's background and the floats and under what is on the line. `fragment` is the line's, `box` the block
+   * container the line is formatted in, which has the style (glay_box_first_line_style()), and `rect` the inline box's: along the line the
+   * content but for spaces that hang at its end, across it the content area of the `::first-line`'s font. A line with nothing
+   * on it has no item; there is one whether or not the `::first-line` has a background.
    */
   GLAY_PAINT_FIRST_LINE,
   /**

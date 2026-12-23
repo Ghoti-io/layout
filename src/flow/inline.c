@@ -3840,6 +3840,16 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       (r = glay__inline_text_props(env, ls, glay__inline_lang(env, box), &h->strut, &h->store, error)) != GLAY_OK) {
     goto done;
   }
+  if (p->b.first) {
+    const GLAY_FontEntry * fe = NULL;
+    if ((r = glay__inline_fonts_in(&p->b, ls, &fe, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (fe) {
+      h->first_ascent = glay__inline_line_side(fe, h->strut.size, env->grid, true);
+      h->first_descent = glay__inline_line_side(fe, h->strut.size, env->grid, false);
+    }
+  }
   letter_sized(p, &h->strut);
   if (p->b.letter.on && letter_size == 0) {
     /* The text is the paragraph's own (collect() put the letter's object in it), which the letter's span reads. */

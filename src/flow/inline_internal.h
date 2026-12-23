@@ -716,6 +716,13 @@ void glay__inline_text_runs(const GLAY_Fragment * fragment, GLAY_InlineTextRunFn
  */
 bool glay__inline_line_marked(const GLAY_Fragment * fragment);
 
+/**
+ * The fictional inline box a `::first-line` makes round the content of the line of `fragment` (CSS Pseudo-Elements 4, 2.1), in the
+ * fragment's physical px: along the line the content without the spaces that hang at its end, across it the content area of the
+ * `::first-line`'s font. False: the line is no such one, or has nothing on it.
+ */
+bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, double * y, double * width, double * height);
+
 /** Whether `text-overflow` hides the atomic inline `box` on a line's fragment ("hide characters and atomic inline-level elements"). */
 bool glay__inline_atomic_hidden(const GLAY_Fragment * fragment, const GLAY_Box * box);
 

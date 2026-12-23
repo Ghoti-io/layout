@@ -117,6 +117,8 @@ typedef struct Holder {
   struct SpanMeta * meta;
   size_t meta_count;
   bool first_line; /* the paragraph is the block's first line's, set in its ::first-line (Build::first) */
+  /* With it: the ascent and descent of the ::first-line's font, px, 0 where it has no face (glay__inline_first_line_box()). */
+  double first_ascent, first_descent;
   /* For each of the paragraph's annotations, the box of the ruby annotation and of its annotation container (NULL where
      it has none, or for an emphasis mark); NULL where it has no annotations (glay__inline_ruby_make()). */
   const GLAY_Box ** ann_box, ** ann_container;
@@ -163,6 +165,7 @@ typedef struct LineRef {
   Holder * h;
   size_t line;
   double x, y; /* an initial letter's: where its paragraph's origin is from its fragment's top left, px */
+  double scale; /* what `text-fit` scaled the line's text by; 1: nothing did */
   GLAYINLINE_TextOverflowEdge low, high;
   OverflowMark * low_mark, * high_mark;
   GLAYINLINE_HiddenCluster * hidden;

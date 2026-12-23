@@ -359,6 +359,38 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
   return true;
 }
 
+bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, double * y, double * width, double * height) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : text_ref(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l;
+  double over, under, rise;
+  if (!ref || !h->first_line || !(h->first_ascent + h->first_descent > 0) || ref->phantom || ref->suppressed) {
+    return false;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  if (!(l->extent > 0)) {
+    return false;
+  }
+  /* The content area of its font, about the root inline box's baseline: in a column the dominant one, which stands `rise` over the
+     alphabetic one the ascent and the descent are measured from. */
+  rise = ref->h->layout.dominant_baseline_height;
+  over = h->first_ascent * ref->scale - rise;
+  under = h->first_descent * ref->scale + rise;
+  if (glay__inline_vertical_flow(glay_fragment_flow(fragment))) {
+    *x = l->baseline - (glay__inline_over_right(glay_fragment_flow(fragment)) ? under : over) - l->box.x;
+    *y = l->offset;
+    *width = over + under;
+    *height = l->extent;
+  }
+  else {
+    *x = l->offset;
+    *y = l->baseline - over - l->box.y;
+    *width = l->extent;
+    *height = over + under;
+  }
+  return true;
+}
+
 bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out) {
   const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
@@ -1726,6 +1758,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
       }
       ref->h = lh;
       ref->line = idx;
+      ref->scale = v.scale;
       ref->suppressed = suppressed;
       ref->phantom = ph;
       gcu_atomic_size_fetch_add(&lh->refs, 1);

@@ -590,7 +590,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | drawn between flex and grid items (6); between columns with multi-column (7.PT3) |
 | Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
 | Floats' painting phase, floats in `background-clip: text` | 7.PT1 | built: the phase is the paint list's (§12, "Paint order") |
-| Fragments of one box: `box-decoration-break`, clips and effects, the `::first-line` background | 7.PT3 |
+| Fragments of one box: `box-decoration-break`, clips and effects, `opacity` on a `::first-line` | 7.PT3 |
 | Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | layout resolves the conflicts |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
 | Fill and stroke of HTML text (CSS Fill and Stroke 3) | 5b | built from the spec text: neither pinned browser implements it |
@@ -3194,7 +3194,8 @@ fictional tag sequence puts the `::first-line` inside the block
 (`<P><DIV::first-line><P::first-line>`), so what the `::first-line` sets wins
 over what the blocks between set, and what it does not set is the block's.
 Chromium does this; Firefox styles none of a descendant block's line with an
-ancestor's `::first-line` font. A text run and an anonymous box take their parent's. `glayinline_first_line_stop()` says where the
+ancestor's `::first-line`.
+A text run and an anonymous box take their parent's. `glayinline_first_line_stop()` says where the
 first line ends, from both paragraphs (the ordinary one's `balance` or
 `pretty` included, which only it can weigh); the first-line paragraph is laid
 out to that byte (`end_byte`) and the ordinary one from it (`start_byte`), its
@@ -3203,6 +3204,12 @@ text fits on the first line the first-line paragraph holds it all. An atomic
 inline's and a marker's own style are not read through the `::first-line`:
 they are not the line's text. The intrinsic sizes lay both out the same way, at
 zero width and at the wider of the two max-content widths.
+
+The paint list has an item for the background of the `::first-line`
+(`GLAY_PAINT_FIRST_LINE`), first of all that is on its line: in the fictional
+inline box round the line's content, as long as that without the spaces that
+hang at its end (Chromium's; Firefox counts them, and the text does not say)
+and as thick as the content area of the `::first-line`'s font.
 
 Where the first formatted line of a block is an ancestor's too and both have
 a `::first-line`, §2.3 nests them "in the same order as their originating

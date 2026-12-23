@@ -781,6 +781,7 @@ GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, 
   }
   ref->h = old->h;
   ref->line = old->line;
+  ref->scale = old->scale;
   ref->suppressed = old->suppressed;
   ref->phantom = old->phantom;
   gcu_atomic_size_fetch_add(&ref->h->refs, 1);

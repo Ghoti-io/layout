@@ -105,7 +105,7 @@ typedef struct PFrag {
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_FIRST_LINE, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t unit;    /* whose it is */
@@ -1499,6 +1499,29 @@ static bool annotation_entries(Make * m, size_t i) {
   return true;
 }
 
+/* The nearest box round line `i`: the block container's it is in; NONE for none. */
+static size_t line_container(const Make * m, size_t i) {
+  size_t of = m->frags[i].parent;
+  while (of != NONE && m->frags[of].box == NONE) {
+    of = m->frags[of].parent;
+  }
+  return of == NONE ? NONE : m->frags[of].box;
+}
+
+/* The box a `::first-line` makes round the content of line `i`: first on its line, with the place of the block container the line
+   is in. */
+static bool first_line_entry(Make * m, size_t i) {
+  const PFrag * line = &m->frags[i];
+  double x, y, width, height;
+  size_t in;
+  if (!glay__inline_first_line_box(line->f, &x, &y, &width, &height)) {
+    return true;
+  }
+  in = line_container(m, i);
+  return in == NONE ||
+         entry(m, m->boxes[in].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_FIRST_LINE, i, in, i, in, line->content, line->x + x, line->y + y, width, height);
+}
+
 static bool read_entries(Make * m) {
   /* The fragments are in tree order, so one pass from the end finds the last below each. */
   for (size_t i = m->drawn ? m->frag_count : 0; i-- > 0;) {
@@ -1534,15 +1557,14 @@ static bool read_entries(Make * m) {
         b->line_node = m->frags[k].content;
       }
     }
+    if (!first_line_entry(m, i)) {
+      return false;
+    }
     glay__inline_text_runs(m->frags[i].f, text_entry, &t);
     if (t.ok && !t.any && glay__inline_line_marked(m->frags[i].f)) {
       /* No text to draw the line's marks with: they are their block's own item. */
-      size_t of = m->frags[i].parent;
-      while (of != NONE && m->frags[of].box == NONE) {
-        of = m->frags[of].parent;
-      }
-      if (of != NONE) {
-        size_t self = m->frags[of].box;
+      const size_t self = line_container(m, i);
+      if (self != NONE) {
         t.ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, i, self, i, self, m->frags[i].content,
             m->frags[i].x, m->frags[i].y, m->frags[i].width, m->frags[i].height);
       }
@@ -1675,6 +1697,7 @@ static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
                         : e->kind == ENTRY_TABLE_PART ? GLAY_PAINT_TABLE_PART
                         : e->kind == ENTRY_GAPS      ? GLAY_PAINT_GAPS
+                        : e->kind == ENTRY_FIRST_LINE ? GLAY_PAINT_FIRST_LINE
                         : e->kind == ENTRY_FRAMES    ? GLAY_PAINT_FRAME_BORDERS
                         : e->kind == ENTRY_TABLE     ? GLAY_PAINT_TABLE_BORDERS
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT

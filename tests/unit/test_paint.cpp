@@ -119,6 +119,7 @@ struct Painted {
         case GLAY_PAINT_CONTAINER_BEGIN: w = "(" + n; break;
         case GLAY_PAINT_CONTAINER_END: w = n + ")"; break;
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
+        case GLAY_PAINT_FIRST_LINE: w = "line-" + n; break;
         case GLAY_PAINT_TABLE_PART: w = "part-" + n; break;
         case GLAY_PAINT_TABLE_BORDERS: w = "borders-" + n; break;
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
@@ -914,7 +915,63 @@ TEST(Paint, EveryKindOfFloatIsPaintedAsOne) {
   EXPECT_EQ(paint("<div id=t>X</div><div id=a><div id=c>Y</div></div>", sheet + "#a{display:flex}", {"a", "t", "c"}),
       "bg-t (a bg-a (c bg-c text-c c) a) text-t");
   EXPECT_EQ(paint("<div id=t><div id=a>Y</div>X</div>", sheet + "#t::first-line{color:red}", {"a", "t"}),
-      "bg-t (a bg-a text-a a) text-t");
+      "bg-t (a bg-a text-a a) line-t text-t");
+}
+
+// The box a ::first-line makes round its line's content is over floats and what is under them, and under all on the line.
+TEST(Paint, AFirstLineIsUnderWhatIsOnIt) {
+  EXPECT_EQ(paint("<div id=t><i id=n></i><b id=b>Y</b>X</div>", "#n{position:absolute;z-index:-1}#t{isolation:isolate}#t::first-line{color:red}", {"t", "n", "b"}),
+      "[t bg-t [n bg-n n] line-t bg-b text-b text-t t]");
+  // One for a line that a block inside begins, in the group of that block.
+  EXPECT_EQ(paint("<div id=t><div id=p>X</div>Z</div>", "#p{position:relative}#t::first-line{color:red}", {"t", "p"}), "bg-t text-t (p bg-p line-p text-p p)");
+}
+
+TEST(Paint, AFirstLineIsAsItsContentAndItsFont) {
+  struct Row {
+    const char * name, * body, * sheet, * want;
+  };
+  const Row rows[] = {
+      {"a row", "XX XX XX XX", "", "0,5 100x20"},
+      {"its own font", "XX XX XX XX", "#t::first-line{font-size:30px}", "0,0 60x30"},
+      {"a line height", "XX XX XX XX", "#t::first-line{line-height:50px}", "0,15 100x20"},
+      {"at the end", "XX XX XX", "#t{text-align:right}", "10,5 100x20"},
+      {"right to left", "XX XX XX", "#t{direction:rtl}", "10,5 100x20"},
+      {"an indent", "XX XX XX", "#t{text-indent:7px}", "7,5 100x20"},
+      {"spaces that hang", "XX XX     XX", "#t{white-space:pre-wrap}", "0,5 100x20"},
+      {"spaces that do not", "XX  \nXX", "#t{white-space:pre}", "0,5 80x20"},
+      {"an image of 30px", "<img id=i> XX XX XX", "#i{width:30px;height:20px}", "0,5 90x20"},
+      {"a float", "<b id=i></b>XX XX XX", "#i{float:left;width:30px;height:20px}", "30,5 40x20"},
+      {"a column", "XX XX XX XX", "#t{writing-mode:vertical-rl;height:110px;width:auto}", "35,0 20x100"},
+      {"a column from the left", "XX XX XX XX", "#t{writing-mode:vertical-lr;height:110px;width:auto}", "5,0 20x100"},
+      {"a column read upward", "XX XX XX XX", "#t{writing-mode:sideways-lr;height:110px;width:auto}", "5,10 20x100"},
+      {"a block in it", "<div style='padding:3px'>XX XX XX</div>", "", "3,8 100x20"},
+      {"an inner one alone", "<div class=in>XX XX XX</div>", "", "0,5 100x20"},
+      {"nothing on it", "<br>XX", "", ""},
+      {"on no line", "", "", ""},
+  };
+  for (const Row & row : rows) {
+    SCOPED_TRACE(row.name);
+    Page p(std::string("<div id=t>") + row.body + "</div>", std::string("#t{width:110px;font:20px/30px Ahem}#t::first-line,.in::first-line{background:red}") + row.sheet);
+    Context cx(p);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * r = nullptr;
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error e{};
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &r, &e), GLAY_OK) << (e.message ? e.message : "");
+    ASSERT_EQ(glay_context_paint_list(cx.c, r, &list, &e), GLAY_OK) << (e.message ? e.message : "");
+    std::string got;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      if (it->kind == GLAY_PAINT_FIRST_LINE) {
+        const auto px = [](GLAY_Unit u) { return std::to_string(static_cast<int>(glay_unit_to_px(u) + (glay_unit_to_px(u) < 0 ? -.5 : .5))); };
+        got += (got.empty() ? "" : " ") + px(it->rect.x) + "," + px(it->rect.y) + " " + px(it->rect.width) + "x" + px(it->rect.height);
+        EXPECT_NE(glay_box_first_line_style(it->box), nullptr);
+      }
+    }
+    EXPECT_EQ(got, row.want);
+    glay_paint_list_destroy(list);
+    glay_layout_result_unref(r);
+  }
 }
 
 TEST(Paint, AFloatNamesItsStep) {
