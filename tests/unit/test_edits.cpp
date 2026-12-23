@@ -390,25 +390,12 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
 
 } // namespace
 
-namespace {
-
-// Documents that no layout lays out yet, from scratch or not: defects of what is built, which the random documents meet. One that is
-// mended leaves this list, and what fails with any other message fails the test.
-bool known_failure(const std::string & said) {
-  static const char * const known[] = {
-      "A block-level box among inline-level ones",                // a cell with a scroll marker group, in an inline box
-  };
-  return std::any_of(std::begin(known), std::end(known), [&](const char * k) { return said.find(k) != std::string::npos; });
-}
-
-} // namespace
-
 // Every edit, wherever it is made, lays out as from scratch. No edit generates more boxes than there are, for each time the tree is
 // generated.
 class RandomEdits : public ::testing::TestWithParam<unsigned> {};
 
 TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
-  size_t compared = 0, failed = 0, changed[kKinds][kDepths] = {};
+  size_t compared = 0, changed[kKinds][kDepths] = {};
   for (unsigned seq = 0; seq < 30; seq++) {
     std::mt19937 rng(GetParam() * 30 + seq + 7001);
     Page p("", kSheet);
@@ -440,17 +427,11 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       const Made want = lay(scratch, env);
       ASSERT_TRUE(got == want) << "sequence " << seq << " step " << step << " " << (edits.empty() ? "" : kKindNames[edits[0].kind]) << ":\n"
                                << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
-      if (want.result != GLAY_OK) {
-        ASSERT_TRUE(known_failure(want.said)) << want.said << "\n" << written(p.el("body"));
-        failed++;
-        last = got;
-        compared++;
-        continue;
-      }
+      ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
       const GLAY_ContextStats fresh = glay_context_stats(scratch.c);
       ASSERT_EQ(fresh.boxes, fresh.box_builds * want.count);
       ASSERT_LE(is.boxes - was.boxes, std::max<uint64_t>(is.box_builds - was.box_builds, 1) * want.count);
-      if (edits.size() == 1 && last.result == GLAY_OK && !(got == last)) {
+      if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
       }
       last = got;
@@ -458,7 +439,6 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     }
   }
   EXPECT_EQ(compared, 600u);
-  EXPECT_LE(failed, 30u) << "documents that were not laid out";
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth.
   size_t content[kDepths] = {}, all = 0;
   for (int kind = 0; kind < kKinds; kind++) {
@@ -474,7 +454,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     EXPECT_GE(changed[kText][depth], 2u) << "text at depth " << depth;
     EXPECT_GE(content[depth], 12u) << "content at depth " << depth;
   }
-  std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them; %zu fail alike\n", compared, all, failed);
+  std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
 INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Range(0u, 4u));
@@ -493,7 +473,7 @@ TEST(Edits, AnEditNotReportedIsSeen) {
     Context inc(p, false);
     const GLAY_Environment env = viewport(300, 400, 1);
     const Made before = lay(inc, env);
-    ASSERT_TRUE(before.result == GLAY_OK || known_failure(before.said)) << before.said << "\n" << written(p.el("body"));
+    ASSERT_EQ(before.result, GLAY_OK) << before.said << "\n" << written(p.el("body"));
     Edit e{};
     std::vector<GLAY_Change> changes;
     // (What is removed stays the document's, so the context's boxes still name nodes that are there. Text is read at a generation

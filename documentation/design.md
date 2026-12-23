@@ -5737,9 +5737,8 @@ of the text, the child lists and the classes at every depth down to six. After
 each edit it compares the boxes, the fragments, the paint list and the refusals
 with those of a new context, and holds the count of the boxes generated.
 Two lists name what an edit in one element changes in boxes outside it (a
-counter, a quote, a run-in, a `::first-letter`) and what it does not. A few of
-those documents meet known internal errors, listed in the test by their
-messages: there both sides must fail alike, and their number is bounded.
+counter, a quote, a run-in, a `::first-letter`) and what it does not. As
+above, a document that fails to lay out fails the gate.
 
 ## 13. The CSSOM's used values and timelines
 

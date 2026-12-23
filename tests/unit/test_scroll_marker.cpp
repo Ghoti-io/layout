@@ -113,6 +113,24 @@ TEST(ScrollMarker, TheBoxesGoBesideTheirScrollContainer) {
   }
 }
 
+// A cell scrolls too: its group and buttons are before and after it, as they are an inline-block's, and so not in the anonymous
+// table made round it alone, which begins after what precedes the cell. In an inline box they break it, being blocks.
+TEST(ScrollMarker, ACellsAreBesideItsAnonymousTable) {
+  for (const char * side : {"before", "after"}) {
+    for (const char * in : {"<span>", "<div>", "X<span>X"}) {
+      std::string made[2];
+      for (int cell = 0; cell < 2; cell++) {
+        Page p(std::string("<div id=w>") + in + "<b class=s id=s><b class=i id=a></b></b></div>",
+            std::string(kScroller) + "#s{scroll-marker-group:" + side + ";display:" + (cell ? "table-cell" : "inline-block") + "}");
+        Context cx(p);
+        made[cell] = boxes(cx, p, kIds);
+      }
+      EXPECT_EQ(made[1], made[0]) << side << in;
+      EXPECT_EQ(made[1], std::string(side) == "before" ? "w(s::group(a::marker) s::bs s::is s::ie s::be s(a))" : "w(s::bs s::is s::ie s::be s(a) s::group(a::marker))") << in;
+    }
+  }
+}
+
 // An element's marker is in the group of its nearest scroll container along its containing blocks, and nowhere where
 // that one has no group.
 TEST(ScrollMarker, AMarkerIsInItsNearestScrollContainersGroup) {

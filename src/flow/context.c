@@ -3634,6 +3634,14 @@ static GLAY_Result scan_push(GLAY_Context * c, size_t depth, const Kids * k, boo
   return GLAY_OK;
 }
 
+/* The boxes before scroll container `n`: a marker group that precedes it, which `into` keeps, then its buttons (CSS
+   Overflow 5). */
+static GLAY_Result scroll_boxes_before(GLAY_Context * c, size_t count, GLAY_Node n, GLAY_Pseudo np, const GMARK_CSS_Computed_Style * style,
+    Frame * into, GLAY_Error * error) {
+  GLAY_Result r = glay__gen_group_wanted(c, style) == 1 ? glay__gen_scroll_group(c, count, n, np, style, false, into, error) : GLAY_OK;
+  return r == GLAY_OK ? glay__gen_scroll_buttons(c, count, n, np, style, error) : r;
+}
+
 /* The one scan under prescan() and glay__gen_run_mixed(): from the entry at the bottom of the scan's stack on, a ::before,
    the kids, an ::after, and those of each `display: contents` element and inline box among them, until one is block-level
    (`*mixed`) or, with `in` not NONE, is a part that ends a run of what is no part of `in` (`*ended`). A part of a table
@@ -3680,11 +3688,15 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
       break;
     }
     if (m.part && m.part != GLAY_TABLE_BOX_WRAPPER) {
-      gmark_css_computed_free(m.style);
       if (!in_inline) {
         *ended = in && (m.part == GLAY_TABLE_BOX_CELL || glay__gen_table_proper(in, m.part));
         *mixed = !*ended;
       }
+      else if (kid && glay__gen_scroll_container_made(c, n, np, &m)) {
+        /* A cell that scrolls has its marker group and buttons beside its anonymous table, not in it. */
+        r = glay__gen_scroll_boxes_block(c, n, np, m.style, flow, &at, mixed, error);
+      }
+      gmark_css_computed_free(m.style);
       continue;
     }
     *mixed = m.makes_box && !m.inline_level && !m.oof;
@@ -4284,6 +4296,14 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
                &made, error)) != GLAY_OK) {
         goto fail;
       }
+      Frame cell; /* what is known of a cell's marker group before its own frame is made */
+      memset(&cell, 0, sizeof cell);
+      if (made.part && made.part != GLAY_TABLE_BOX_WRAPPER && glay__gen_scroll_container_made(c, n, np, &made) &&
+          (r = scroll_boxes_before(c, count, n, np, made.style, &cell, error)) != GLAY_OK) {
+        /* (Before the anonymous boxes round the cell are made, or they would be before what precedes it.) */
+        gmark_css_computed_free(made.style);
+        goto fail;
+      }
       if ((r = glay__gen_table_item(c, fi, n, np, &made, &part_parent, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         goto fail;
@@ -4456,11 +4476,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       }
       const bool tabular = glay__gen_tabular(made.part);
       fr.scroller = glay__gen_scroll_container_made(c, n, np, &made);
-      if (fr.scroller) {
-        /* The boxes before it: a group that precedes it, then its buttons (CSS Overflow 5). */
-        if ((glay__gen_group_wanted(c, made.style) == 1 &&
-                (r = glay__gen_scroll_group(c, count, n, np, made.style, false, &fr, error)) != GLAY_OK) ||
-            (r = glay__gen_scroll_buttons(c, count, n, np, made.style, error)) != GLAY_OK) {
+      if (fr.scroller && made.part && made.part != GLAY_TABLE_BOX_WRAPPER) {
+        fr.group = cell.group;
+        fr.group_pseudo = cell.group_pseudo;
+      }
+      else if (fr.scroller) {
+        if ((r = scroll_boxes_before(c, count, n, np, made.style, &fr, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           goto fail;
         }
