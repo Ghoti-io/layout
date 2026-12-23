@@ -876,6 +876,9 @@ TEST(FragmentBreak, ScrollbarsOfABoxThatBreaks) {
       {"auto, wider than it",
           "<div id=a style=\"height:100px\"></div><div id=p style=\"overflow:auto\"><div id=b style=\"height:700px;width:900px\"></div></div><div id=e style=\"height:50px\"></div>",
           "a 0:0+100 | p 0:100+500 1:0+215 | b 0:100+500 1:0+200 | e 1:215+50"},
+      {"auto, for what is in the first fragment alone",
+          "<div id=p style=\"overflow:auto\"><div id=a style=\"height:100px;width:900px\"></div><div id=b style=\"height:700px\"></div></div><div id=e style=\"height:50px\"></div>",
+          "p 0:0+600 1:0+215 | a 0:0+100 | b 0:100+500 1:0+200 | e 1:215+50"},
   };
   Rooms in = high_of(600 * 64);
   in.kind = GLAY_FRAGMENTATION_PAGE;
@@ -886,6 +889,22 @@ TEST(FragmentBreak, ScrollbarsOfABoxThatBreaks) {
     ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
     EXPECT_EQ(shown(f, b, k.want), k.want) << k.name;
     EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+  }
+  {
+    // The bar at the block end is in the last fragment alone, and in a vertical writing mode the one at the block start in the first.
+    Flow v("<div id=a style=\"block-size:100px\"></div><div id=p style=\"overflow:scroll\"><div id=b style=\"block-size:700px\"></div></div><div id=e style=\"block-size:50px\"></div>", "html{writing-mode:vertical-rl}");
+    const char * const want = "a 0:0+100 | p 0:100+500 1:0+215 | b 0:115+485 1:0+215 | e 1:215+50";
+    const Broken turned = lay(v, in);
+    ASSERT_EQ(turned.result, GLAY_OK) << turned.field << turned.message;
+    EXPECT_EQ(shown(v, turned, want), want);
+    Flow h("<div id=p style=\"overflow:scroll\"><div style=\"height:700px\"></div></div>");
+    const Broken b = lay(h, in);
+    ASSERT_EQ(b.pieces.size(), 2u);
+    for (size_t i = 0; i < 2; i++) {
+      const auto * const sc = glay_fragment_scroll(glay_fragment_child(glay_layout_result_fragment(b.pieces[i]), 0));
+      ASSERT_NE(sc, nullptr);
+      EXPECT_EQ(glay_unit_to_px(sc->gutter_block_end), i ? 15 : 0) << i;
+    }
   }
   // An `auto` one that what is in the second fragment calls for takes its room in the first too.
   Flow f("<div id=p style=\"overflow:auto;height:700px\"><div id=a style=\"height:20px\"></div><div id=b style=\"height:900px\"></div></div>");
@@ -1022,6 +1041,12 @@ TEST(FragmentBreak, AClampPointIsOneForAllFragments) {
       {"automatic, boxes at the break",
           "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:110px\"><div id=a class=m style=\"height:50px\"></div><div id=b class=m style=\"height:50px\"></div><div id=c class=m style=\"height:50px\"></div></div><div id=z class=m style=\"height:30px\"></div>",
           "p 0:0+100 | a 0:0+50 | b 0:50+50 | c 0:100+50 | z 1:0+30"},
+      {"automatic, where widows hold lines back",
+          "<div id=p style=\"orphans:2;widows:4;continue:collapse;max-height:110px\">a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 | z 1:0+30"},
+      {"automatic, after the first line of a fragment",
+          "<div id=p style=\"orphans:1;widows:1;continue:collapse;max-height:130px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
+          "p 0:0+100 1:0+20 | z 1:20+30"},
       {"automatic, all of it fits",
           "<div id=p style=\"orphans:2;widows:2;continue:collapse;max-height:200px\">a<br>a<br>a<br>a<br>a<br>a<br>a<br>a<br>a</div><div id=z class=m style=\"height:30px\"></div>",
           "p 0:0+100 1:0+80 | z 2:0+30"},
@@ -1076,6 +1101,9 @@ TEST(FragmentBreak, TrimmedLinesAtABreak) {
       {"in the last of the blocks before it",
           "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s><div id=a>aa</div><div id=b>aa</div></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
           "p 0:0+100 1:0+50 | s 0:0+50 | a 0:0+25 | b 0:25+25 | e 1:0+50"},
+      {"nor behind that of a box round it",
+          "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s style=\"border-bottom:5px solid\"><div id=a>aa</div><div id=b>aa</div></div><div id=e style=\"orphans:2\">aa<br>aa</div></div>",
+          "p 0:0+100 1:0+50 | s 0:0+60 | a 0:0+25 | b 0:25+30 | e 1:0+50"},
       {"not behind an edge",
           "<div id=p style=\"line-height:30px;orphans:1;widows:1;text-box:trim-both text;-webkit-box-decoration-break:clone;box-decoration-break:clone\"><div id=s style=\"border-bottom:5px solid\">aa<br>aa<br>aa</div><div id=e>aa<br>aa</div></div>",
           "p 0:0+100 1:0+50 | s 0:0+90 | e 1:0+50"},
@@ -1612,8 +1640,22 @@ TEST(FragmentBreak, OneFragmentainerTallEnoughEqualsNoneForEveryKindOfBox) {
 TEST(FragmentBreak, HiddenLinesAreLaidOut) {
   Rooms none;
   none.kind = GLAY_FRAGMENTATION_NONE;
-  Flow f("<div id=p style=\"continue:collapse;max-lines:3\">" + times("aa<br>", 19) + "aa</div>");
+  Flow f("<div id=p style=\"continue:collapse;max-lines:3\">" + times("aa<br>", 19) + "<span id=z>aa</span></div>");
   EXPECT_EQ(all_of(f, lay(f, high_of(100 * 64))), all_of(f, lay(f, none)));
+}
+
+// Whether a box begins where the fragmentainer does decides how its first line is trimmed, so what it keeps is of one of the two.
+TEST(FragmentBreak, KeptTrimmedLinesAreOfTheirPlace) {
+  const std::string bodies[] = {
+      "<div id=p style=\"line-height:30px;text-box:trim-both text;box-decoration-break:clone\"><div id=s>aa<br>aa<br>aa</div><div id=e><div id=a>aa</div></div><div id=z>aa</div></div>",
+  };
+  for (const std::string & body : bodies) {
+    Flow warm(body);
+    for (int32_t high : {100, 1000, 100, 1000}) {
+      Flow cold(body);
+      EXPECT_EQ(all_of(warm, lay(warm, high_of(high * 64))), all_of(cold, lay(cold, high_of(high * 64)))) << high << " " << body;
+    }
+  }
 }
 
 // What a box keeps from one layout to the next answers another fragmentainer only where that gives the same.
@@ -1863,13 +1905,14 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
 
 // ---- cost and failure ----
 
-size_t cost(const std::string & body, int32_t high, GLAY_FragmentationKind kind = GLAY_FRAGMENTATION_COLUMN, size_t * pieces = nullptr) {
+size_t cost(const std::string & body, int32_t high, GLAY_FragmentationKind kind = GLAY_FRAGMENTATION_COLUMN, size_t * pieces = nullptr, int32_t bar = 0) {
   Counter c; // before the boxes, which keep what they were laid out with
   Flow f(body);
   Rooms in = high_of(high);
   in.kind = kind;
   in.allocator = &c.a;
   in.wide = 90 * 64; // no width the boxes were laid out in before
+  in.bar = bar;
   size_t n;
   {
     const Broken b = lay(f, in);
@@ -1902,6 +1945,29 @@ TEST(FragmentBreak, WorkGrowsWithTheContentAndTheFragmentainers) {
   auto nest = [&](size_t n) { return times("<div>", n) + times(row, 40) + times("</div>", n); };
   const size_t n10 = cost(nest(10), 100 * 64), n20 = cost(nest(20), 100 * 64), n40 = cost(nest(40), 100 * 64);
   EXPECT_LT(n40 - n20, (n20 - n10) * 21 / 10);
+  // What is found for the box whole, its scrollbars and the size of the shape in it, is found once and not in each fragment.
+  auto bars = [&](size_t n) { return cost("<div style=\"overflow:auto\">" + times(row, n) + "</div>", 100 * 64, GLAY_FRAGMENTATION_PAGE, nullptr, 15 * 64); };
+  EXPECT_LT(bars(400), bars(200) * 22 / 10);
+  auto shape = [&](size_t n) { return cost("<div style=\"shape-inside:polygon(0 0,100% 0,100% 100%,0 100%)\">" + times(row, n) + "</div>", 100 * 64); };
+  EXPECT_LT(shape(200), shape(100) * 22 / 10);
+  // (Of children that are kept that costs nothing here; lines of the box's own are laid each time. What a paragraph is made of is kept
+  // from one fragment to the next only where the layout has the context's own allocator, as it always has but in tests.)
+  auto lines = [](const char * style, size_t n) {
+    Counter c;
+    Flow f(std::string("<div style=\"") + style + "\">" + times("aa<br>", n) + "</div>", "", "", &c.a);
+    Rooms in = high_of(100 * 64);
+    in.kind = GLAY_FRAGMENTATION_PAGE;
+    in.allocator = &c.a;
+    in.wide = 90 * 64;
+    in.bar = 15 * 64;
+    const size_t from = c.count;
+    const Broken b = lay(f, in);
+    EXPECT_EQ(b.result, GLAY_OK) << b.field;
+    return c.count - from;
+  };
+  for (const char * style : {"", "overflow:auto", "shape-inside:polygon(0 0,100% 0,100% 100%,0 100%)"}) {
+    EXPECT_LT(lines(style, 400), lines(style, 200) * 22 / 10) << style << " " << lines(style, 100);
+  }
 }
 
 TEST(FragmentBreak, GoingBackIsOnceAFragmentainer) {

@@ -4645,7 +4645,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     em.clamping = true;
     em.count.lines = clamp->lines;
     em.count.skip = clamp->skip;
-    em.count.have_prev = !begins; /* the last line of the fragment before: an opportunity is between the two */
+    /* (A point right after the last line of the fragment before was met there, where no break is taken at one.) */
     /* A multi-line initial letter's lines before its last are line boxes before these (glay__inline_emit_letter_lines()). Where the
        clamp point follows one, the line the block overflow ellipsis goes on holds only the letter's line. */
     count = em.count;

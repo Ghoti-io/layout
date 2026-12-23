@@ -185,6 +185,9 @@ inline Broken lay(const Flow & f, const Rooms & in = Rooms()) {
     GLAY_Error e{};
     GLAY_LayoutResult * r = nullptr;
     s.environment = &env;
+    if (const void * around = glay_box_parent(f.root) ? glay_box_style(glay_box_parent(f.root)) : nullptr) {
+      s.flow = gmark_css_computed_flow(static_cast<const GMARK_CSS_Computed_Style *>(around)); // a space is in the flow of the containing block
+    }
     if (in.axis >= 0) {
       s.character_axis = {true, glay_unit_from_raw(in.axis, nullptr)};
     }

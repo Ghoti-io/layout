@@ -136,6 +136,9 @@ GLAY_API GLAY_Result glay_measure(const GLAY_Box * box, const GLAY_ConstraintSpa
  * again, or its style changed) the token is refused with ::GLAY_ERR_INVALID, wherever the new box is in memory: the box is
  * then laid out from its start. So is every token of a context's boxes between glay_context_changed() and the next layout of
  * the context, unless only the environment changed.
+ *
+ * Give the allocator of the box's context. With any other the answer is the same, but a paragraph that goes on over n
+ * fragmentainers is made anew for each of them, and the work grows with n times its text.
  */
 GLAY_API GLAY_Result glay_resume(const GLAY_Box * box, const GLAY_ConstraintSpace * space, const GLAY_BreakToken * token,
     const GLAY_Limits * limits, const GLAY_Allocator * allocator, GLAY_LayoutResult ** out, GLAY_Error * error);
