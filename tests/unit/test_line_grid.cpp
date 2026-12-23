@@ -338,6 +338,14 @@ TEST(LineGrid, TheContentOfARegionIsOnTheGridRoundIt) {
       "line-grid: a region with an end in a fragmentainer");
 }
 
+// A box beside whose start the box in it finds no room begins without the margin of that; the grid then moves it by as much as the margin is.
+TEST(LineGrid, ABoxThatIsMovedByTheMarginOfABoxInItThatHadNoRoom) {
+  const std::string sheet = "#f{float:left;width:100px;height:7px} #p{width:120px;box-snap:block-start} #q{display:flow-root;width:60px;height:10px;margin-top:%}";
+  for (const char * margin : {"5px", "4px", "0"}) {
+    EXPECT_EQ(boxes_of(std::string(sheet).replace(sheet.find('%'), 1, margin), "<div id=f></div><div id=p><div id=q></div></div>", {"#p", "#q"}), (L{5, 35})) << margin; // (box-snap is inherited)
+  }
+}
+
 // ---- box-snap ----
 
 TEST(LineGrid, EachValueSnapsWhatItNames) {

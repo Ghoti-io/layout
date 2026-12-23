@@ -365,6 +365,10 @@ void glay__block_ask_lower(BlockLocal * l, GLAY_Unit top) {
   (void)separate(l); /* (this box's start is settled: it stops nowhere) */
   ask->cleared = ask->settled = true;
   ask->top = top;
+  /* No margin puts it there, though one of a box in it that found no room may be how much lower this is: the one is not to be taken for
+     the other (beside_unsettles()). */
+  ask->base = top;
+  memset(&ask->strut, 0, sizeof ask->strut);
   l->floats.again = true;
 }
 
