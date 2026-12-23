@@ -1162,7 +1162,7 @@ double glay__inline_floats_first(LineFloats * f, double top);
 void glay__inline_floats_alone(LineFloats * f, bool kept, double first);
 /** Place the floats before the character at byte `from`, where a multi-line initial letter's lines `height` high begin: `*down` is how far
     below the first line's place those lines go to be clear of every float. */
-GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error);
+GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double top, double height, double * down, GLAY_Error * error);
 
 /** GLAYINLINE_FlowOptions::on_event, its context the Room. */
 GLAYINLINE_Result glay__inline_floats_event(void * ctx, const GLAYINLINE_FlowEvent * event, GLAYINLINE_FlowAnswer * answer);

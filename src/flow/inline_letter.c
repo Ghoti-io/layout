@@ -335,7 +335,7 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
     bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * own = glay__inline_box_style(root_box);
   const GLAY_FontEntry * rf = NULL, * of;
-  double own_size = root_size, first_pitch, kh = 0;
+  double own_size = root_size, first_pitch, kh = 0, step = 0;
   GMARK_CSS_Flow flow = gmark_css_computed_flow(cs), lflow = gmark_css_computed_flow(letter);
   GLAY_Result r;
   if ((r = glay__inline_fonts_for(env, cs, &rf, error)) != GLAY_OK) {
@@ -364,6 +364,15 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
     glay__inline_read_size(env, own, &own_size, clamped);
   }
   out->pitch = own && own != cs ? glay__inline_used_line_height(env, own, of, own_size, clamped) : first_pitch;
+  {
+    GLAY_Unit grid;
+    if ((r = glay__line_grid_spacing(env, root_box, out->pitch, &grid, clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (glay_unit_cmp(grid, glay_unit_zero()) > 0) {
+      out->pitch = glay_unit_to_px(grid);
+    }
+  }
   /* The first line's dominant baseline, from the block-start edge of its line box: the root inline box's alphabetic
      one (half the leading and the ascent, or in vertical-lr, whose line-over side faces the block end, the descent),
      less how far the dominant one is toward the line-over side from it in its face. */
@@ -374,6 +383,11 @@ static GLAY_Result letter_frame(GLAY_InlineEnv * env, const GLAY_Box * root_box,
   const GLAY_FontLine rl = glay__font_line(rf, root_size, env->grid);
   const double root_over = glay__leading_over(first_pitch - (rl.ascent + rl.descent), env->grid) + rl.ascent;
   out->first_baseline = glay__inline_over_at_block_start(&flow) ? root_over - kh : first_pitch - root_over + kh;
+  /* A line rounded up to its step has half of what that adds before its content, and the letter is on the first line's baseline. */
+  if ((r = glay__rhythm_line_step(env->flow, cs, &step, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  out->first_baseline += (glay__rhythm_line(first_pitch, step) - first_pitch) / 2;
   if (!(out->pitch > 0)) {
     out->pitch = GLAY_UNIT_LEAST_PX; /* layout-inline sizes against a pitch above zero: the least length there is */
   }
@@ -1560,7 +1574,13 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
   }
   {
     double span = L->bottom - (L->top < 0 ? L->top : 0);
+    GLAY_Unit grid;
+    GLAY_Result r;
     L->step = span > tallest ? span : tallest;
+    if ((r = glay__line_grid_spacing(p->b.env, p->b.root_box, L->step, &grid, p->b.clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    L->step = glay_unit_cmp(grid, glay_unit_zero()) > 0 ? glay_unit_to_px(grid) : L->step;
   }
   return GLAY_OK;
 }

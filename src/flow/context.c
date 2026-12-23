@@ -5770,6 +5770,7 @@ GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bo
   }
   glay_space_init(&space);
   space.flow = c->icb_flow;
+  c->inl.root_flow = c->icb_flow;
   space.environment = env;
   if (gmark_css_flow_axis(&space.flow, true) == GMARK_CSS_AXIS_HORIZONTAL) {
     space.available_inline.value = width;

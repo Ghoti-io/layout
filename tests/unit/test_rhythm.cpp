@@ -440,10 +440,13 @@ TEST(Rhythm, LineBoxesAreMultiplesOfTheLinesStep) {
   const std::string drop = "#p{width:200px;line-height:30px} #a{initial-letter:2;border:1px solid} ";
   EXPECT_EQ(one(drop + "#p{line-height-step:30px}", letter), one(drop, letter));
   EXPECT_EQ(one(drop + "#p{line-height-step:15px}", letter).y, one(drop, letter).y);
-  // Nor does what is aligned to that line's top (#a, in the letter) move with a step.
+  // It is on the first line's baseline, which a step puts half of what it adds further down, and what is aligned to the top of the letter's
+  // own line (#a) goes with it by that and no more: (200 - 30) / 2.
   const std::string top = "#p{width:200px;font:20px/30px Ahem} #l{initial-letter:2} #a{vertical-align:top;font-size:8px} ";
   const char * inner = "<div id=p><span id=l>X<b id=a>X</b></span>XX XX XX XX XX</div>";
-  EXPECT_EQ(one(top + "#p{line-height-step:200px}", inner), one(top, inner));
+  At plain = one(top, inner);
+  plain.y += 85;
+  EXPECT_EQ(one(top + "#p{line-height-step:200px}", inner), plain);
   // Past what a line can be a step is shortened and the layout says so, as with a line height.
   for (const char * property : {"line-height", "line-height-step"}) {
     Page p("<div id=a>X</div>", kBase + "#a{" + property + ":1e9px}");

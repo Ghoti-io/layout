@@ -306,11 +306,12 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   /* What reaches past its own box: its decorations, which propagate to its inline content, and its text-box-trim, which
      trims a descendant's line. And its `display`, whose change can leave a box of the same mode with other boxes under
      it: `block ruby`, and the root's `ruby`, put an anonymous ruby container around the content. And what named flow it or
-     its content is in, or it shows. */
+     its content is in, or it shows. And whether it makes a line grid, which a letter in it was measured in
+     (glay__line_grid_spacing()). */
   {
-    const GMARK_CSS_Property_Id reach[6] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim, c->props.display,
-        c->props.flow_into, c->props.flow_from, c->props.region_fragment};
-    for (size_t i = 0; i < 6; i++) {
+    const GMARK_CSS_Property_Id reach[7] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim, c->props.display,
+        c->props.flow_into, c->props.flow_from, c->props.region_fragment, c->props.line_grid};
+    for (size_t i = 0; i < 7; i++) {
       if (!glay__gen_values_equal(gmark_css_computed_root(old, reach[i]), gmark_css_computed_root(made.style, reach[i]))) {
         gmark_css_computed_free(made.style);
         *rebuild = true;

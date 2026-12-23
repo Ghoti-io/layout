@@ -56,7 +56,6 @@ generated content: cross-references	7.P4
 generated content: named strings	7.P3
 line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
-line-snap: lines beside an initial letter	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 margin-trim of a multi-column container	7.M4
 offset-path on a frameset or a frame	7.T9

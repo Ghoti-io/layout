@@ -142,6 +142,7 @@ typedef struct GLAY_InlineEnv {
      device px, and this says how many of them its CSS pixel is, for what is defined in CSS pixels whatever the unit
      (GLAYINLINE_ParagraphOptions::css_px_per_unit). */
   double ratio;
+  GMARK_CSS_Flow root_flow; ///< The principal writing mode, the root element's used one, of the layout in progress.
   /* How many parts of a device px the metrics of a font and the half-leading over its text are rounded to: 1, whole ones,
      but while an initial letter's size is being found (inline_letter.c). */
   double grid;

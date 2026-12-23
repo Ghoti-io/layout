@@ -561,8 +561,8 @@ TEST(LineGrid, ALayoutKeptFromBeforeIsTheOneMadeAnew) {
   const char * const ids[] = {"#e0", "#e1", "#e2", "#e3", "#e4", "#e5", "#e6", "#e7"};
   const std::string sheet = "html{font:10px/14px Ahem} .n{line-snap:baseline} .o{line-snap:contain;line-height:11px} .g{line-grid:create} .h{height:9px}"
                             ".m{margin:5px 0 3px} .p{padding:4px 0} .r{overflow:hidden} .f{float:left;width:35px;height:17px} .w{width:45px}"
-                            ".s{box-snap:block-start} .e{box-snap:block-end} .c{box-snap:center} .b{box-snap:baseline;line-height:17px} .t{display:none}";
-  const char * const classes[] = {"", "n", "o", "g", "h", "m", "p", "r", "f", "w", "s", "e", "c", "b", "t", "n g", "s m", "e r", "c w r", "n m w", "s g n", "b r"};
+                            ".s{box-snap:block-start} .l::first-letter{initial-letter:2} .q{float:left} .e{box-snap:block-end} .c{box-snap:center} .b{box-snap:baseline;line-height:17px} .t{display:none}";
+  const char * const classes[] = {"", "n", "o", "g", "h", "m", "p", "r", "f", "w", "s", "e", "c", "b", "t", "n g", "s m", "e r", "c w r", "n m w", "s g n", "b r", "n l", "l", "n l q", "o l q", "g l", "n q", "l m w"};
   std::mt19937 rng(20261222);
   size_t compared = 0, refused = 0;
   for (int seq = 0; seq < 20; seq++) {
@@ -995,6 +995,162 @@ TEST(LineGrid, Columns) {
   EXPECT_EQ(lines_of(two + "margin-top:10px;line-grid:create;line-height:30px}", kThree), (L{10, 40, 10})) << "its own";
 }
 
+// ---- initial letters ----
+
+// The boxes of `node` or its ::first-letter, in tree order: where each is, how wide and how high.
+void boxes_at(const GLAY_Fragment * f, const void * node, double x, double y, std::vector<L> & out) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+    const double left = x + glay_unit_to_px(at.inline_offset), top = y + glay_unit_to_px(at.block_offset);
+    const GLAY_Box * b = glay_fragment_box(k);
+    if (b && glay_box_node(b) == node && (glay_box_pseudo(b) == GLAY_PSEUDO_NONE || glay_box_pseudo(b) == GLAY_PSEUDO_FIRST_LETTER)) {
+      out.push_back({left, top, glay_unit_to_px(glay_fragment_size(k).inline_size), glay_unit_to_px(glay_fragment_size(k).block_size)});
+    }
+    boxes_at(k, node, left, top, out);
+  }
+}
+
+// The boxes of #s, and after them those of #t.
+std::vector<L> letter_of(const std::string & sheet, const std::string & body) {
+  Page p(body, kBase + sheet);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(l.refused, "") << sheet;
+  std::vector<L> out;
+  for (const char * which : {"#s", "#t"}) {
+    if (l.result && p.el(which)) {
+      boxes_at(glay_layout_result_fragment(l.result), p.el(which), 0, 0, out);
+    }
+  }
+  return out;
+}
+
+using B = std::vector<L>;
+
+// "The line height used in these calculations is the 'line-height' of the containing block (or, in the case where a baseline grid is in use,
+// the baseline-to-baseline spacing required by the baseline grid)" (CSS Inline 3, Font Sizing of Initial Letters). Lines of 20px on a grid of
+// 30px are 30px apart, so a letter of two is 30px and the cap height of the text, 16px, high: at 57.5px, with 46px over its baseline, which
+// is the second line's, 51px down. Off the grid it is at 45px.
+TEST(LineGrid, AnInitialLetterSpansLinesOfTheGrid) {
+  const std::string body = "<div id=a class=s><span id=s>X</span><span id=t>X</span><br>X<br>X</div>", two = "#s{initial-letter:2} ";
+  EXPECT_EQ(letter_of(two + "#a{line-snap:none}", body), (B{{0, 0, 45, 45}, {45, 0, 20, 20}}));
+  EXPECT_EQ(letter_of(two, body), (B{{0, 5, 57.5, 57.5}, {57.5, 5, 20, 20}}));
+  EXPECT_EQ(lines_of(two, body), (L{5, 35, 65}));
+  // It goes down with its line.
+  EXPECT_EQ(letter_of(two + "#a{margin-top:3px}", body), (B{{0, 5, 57.5, 57.5}, {57.5, 5, 20, 20}}));
+  EXPECT_EQ(letter_of(two + "#a{margin-top:6px}", body), (B{{0, 35, 57.5, 57.5}, {57.5, 35, 20, 20}}));
+  // Its block's own text says how far apart its lines are: 40px high ones, or ones rounded up to 40px, are 60px apart, the
+  // first with its baseline 26px down, at 51.
+  EXPECT_EQ(letter_of(two + "#a{line-height:40px}", body), (B{{0, 35, 95, 95}, {95, 35, 20, 20}}));
+  EXPECT_EQ(letter_of(two + "#a{line-height-step:40px}", body), (B{{0, 35, 95, 95}, {95, 35, 20, 20}}));
+  // In a grid of its own of 40px, 40 + 16 over 0.8.
+  EXPECT_EQ(letter_of(two + "#o{line-grid:create;line-height:40px}", "<div id=o>" + body + "</div>"), (B{{0, 10, 70, 70}, {70, 10, 20, 20}}));
+}
+
+// With `contain` the lines are centered on a line of the grid or between two, so that lines of 15px are 15px apart: 15 + 16 over 0.8.
+TEST(LineGrid, AnInitialLetterBesideContainedLines) {
+  const std::string body = "<div id=a class=s><span id=s>X</span><span id=t>X</span><br>X<br>X</div>";
+  EXPECT_EQ(letter_of("#s{initial-letter:2} #a{line-snap:contain;line-height:16px}", body), (B{{0, 5, 57.5, 57.5}, {57.5, 5, 20, 20}}));
+  EXPECT_EQ(letter_of("#s{initial-letter:2} #a{line-snap:contain;line-height:14px}", body), (B{{0, 5, 38.75, 38.75}, {38.75, 5, 20, 20}}));
+}
+
+// A raised letter's line is below what stands out over it, 30px, and at the next line of the grid there: the letter's top is on the grid too.
+TEST(LineGrid, ARaisedLetter) {
+  const std::string body = "<div id=a class=s><span id=s>X</span><span id=t>X</span><br>X</div>";
+  EXPECT_EQ(letter_of("#s{initial-letter:2 1}", body), (B{{0, 5, 57.5, 57.5}, {57.5, 35, 20, 20}}));
+  EXPECT_EQ(lines_of("#s{initial-letter:2 1}", body), (L{35, 65}));
+  EXPECT_EQ(letter_of("#s{initial-letter:2 1} #a{margin-top:6px}", body), (B{{0, 35, 57.5, 57.5}, {57.5, 65, 20, 20}}));
+}
+
+// An atomic letter's automatic block size is from the cap height on its first line to the baseline on its last: 46px.
+TEST(LineGrid, AnAtomicLetter) {
+  EXPECT_EQ(letter_of("#s{initial-letter:2;display:inline-block;width:25px}", "<div class=s><span id=s></span><span id=t>X</span><br>X</div>"),
+      (B{{0, 5, 25, 46}, {25, 5, 20, 20}}));
+}
+
+// The lines of a letter that wraps are below one another's margin boxes (57.5px) and on the grid, 60px apart, and all go down by what its last
+// does, beside which the text begins.
+TEST(LineGrid, ALetterOfSeveralLines) {
+  const std::string body = "<div id=a class=s><span id=s>X X</span> <span id=t>X</span></div>", two = "#s{initial-letter:2} ";
+  EXPECT_EQ(letter_of(two + "#a{width:100px}", body), (B{{0, 5, 57.5, 57.5}, {0, 65, 57.5, 57.5}, {57.5, 65, 20, 20}}));
+  EXPECT_EQ(lines_of(two + "#a{width:100px}", body), (L{5, 65}));
+  // No room beside it: below it, at 122.5, is the line at 125.
+  EXPECT_EQ(letter_of(two + "#a{width:72px}", body), (B{{0, 5, 57.5, 57.5}, {0, 65, 57.5, 57.5}, {0, 125, 20, 20}}));
+  EXPECT_EQ(letter_of(two + "#a{width:100px;margin-top:6px}", body), (B{{0, 35, 57.5, 57.5}, {0, 95, 57.5, 57.5}, {57.5, 95, 20, 20}}));
+  // Raised, its first line is 35px down and the next 60px below it. (The space after a raised letter stays.)
+  EXPECT_EQ(letter_of("#s{initial-letter:2 1} #a{width:100px}", body), (B{{0, 5, 57.5, 57.5}, {0, 65, 57.5, 57.5}, {77.5, 95, 20, 20}}));
+  // Below a float, from 50px on.
+  EXPECT_EQ(letter_of(two + "#a{width:100px} b{float:left;width:50px;height:50px}",
+                "<div id=a class=s><b></b><span id=s>X X</span> <span id=t>X</span></div>"),
+      (B{{0, 65, 57.5, 57.5}, {0, 125, 57.5, 57.5}, {57.5, 125, 20, 20}}));
+  // From 6px on its lines are clear of the float at 130, and 29px further down they are not: they go below it.
+  EXPECT_EQ(letter_of(two + "#a{width:100px;margin-top:6px} b{float:left;width:50px;height:10px;clear:left} i{float:left;width:0;height:130px}",
+                "<div><i></i><b></b></div>" + body),
+      (B{{0, 155, 57.5, 57.5}, {0, 215, 57.5, 57.5}, {57.5, 215, 20, 20}}));
+  // A box of these lines alone is 80px high from where the first needs no shift, and its middle is on the grid there.
+  EXPECT_EQ(boxes_of(two + "#a{width:100px;box-snap:center}", body, {"#a"}), (L{5}));
+  EXPECT_EQ(height_of(two + "#a{width:100px;box-snap:center}", body, "#a"), 80);
+  // Trimmed to the text's own top, its first line stands 4px out of the block at its top, 4px + 20px over the baseline at 21, and
+  // its second is below the letter, 61.5px on, so at the third line after it.
+  EXPECT_EQ(letter_of(two + "#a{width:100px;line-height:28px;text-box:trim-start cap alphabetic}", body),
+      (B{{0, 5, 57.5, 57.5}, {0, 95, 57.5, 57.5}, {57.5, 95, 20, 20}}));
+  EXPECT_EQ(letter_of(two + "#a{width:100px;margin-top:4px;line-height:28px;text-box:trim-start cap alphabetic}", body),
+      (B{{0, 5, 57.5, 57.5}, {0, 95, 57.5, 57.5}, {57.5, 95, 20, 20}})) << "1px down, where without the trim it would be 27";
+}
+
+// Text of another writing mode than what is round it is on a grid of its own: 20px lines, and a letter as off any grid. That of the page is
+// the principal one, the body's: its lines are on the root's grid whatever the root's own `writing-mode` says.
+TEST(LineGrid, ALetterInAnotherWritingMode) {
+  const std::string two = "#s{initial-letter:2} ", body = "<div id=a class=s><span id=s>X</span>X<br>X</div>";
+  const auto size = [&](const std::string & sheet) {
+    const std::vector<L> at = letter_of(two + sheet, body);
+    return at.empty() ? -1 : std::max(at[0][2], at[0][3]);
+  };
+  EXPECT_EQ(size("#a{writing-mode:sideways-rl;height:200px}"), 45);
+  EXPECT_EQ(size("body{writing-mode:sideways-rl}"), 57.5);
+  EXPECT_EQ(size("html{writing-mode:sideways-rl}"), 57.5);
+  EXPECT_EQ(size("html{writing-mode:sideways-rl} body{writing-mode:horizontal-tb;line-height:20px}"), 57.5) << "the body's is the page's";
+}
+
+// The ruby over the first line is room before it, which the letter has over it too: 20px more, and then the next line of the grid.
+TEST(LineGrid, ALetterOfSeveralLinesUnderRuby) {
+  const std::string sheet = "#s{initial-letter:2} #a{width:140px} rt{font-size:10px;line-height:10px} ruby{display:ruby} rt{display:ruby-text} ";
+  const auto at = letter_of(sheet, "<div id=a class=s><span id=s>X X</span> <ruby><span id=t>X</span><rt>x</rt></ruby></div>");
+  ASSERT_EQ(at.size(), 3u);
+  EXPECT_EQ(at[1][1] - at[0][1], 60);
+  EXPECT_EQ(at[2][1], at[1][1]) << "the letter is as far down as the text beside it";
+  EXPECT_EQ(std::fmod(at[2][1] - 5, 30), 0) << at[2][1];
+}
+
+// A block as wide as its content is as wide as the letter is on the grid, and is again where the grid is another.
+TEST(LineGrid, ABlockIsMeasuredWithItsLetterOnTheGrid) {
+  const std::string sheet = kBase + "#o{line-height:40px} .g{line-grid:create} #f{float:left} #s{initial-letter:2}";
+  Page p("<div id=o><div><div id=f class=s><span id=s>X</span>XX</div></div></div>", sheet);
+  Context cx(p);
+  const auto width = [&](const char * to, uint64_t version) {
+    EXPECT_EQ(gmark_tree_element_set_attribute(p.el("#o"), nullptr, nullptr, "class", to, std::strlen(to)), GMARK_TREE_OK);
+    const GLAY_Change change = {p.el("#o"), GLAY_CHANGE_STYLE};
+    EXPECT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    Laid l;
+    lay(cx, l, version);
+    std::vector<L> at;
+    boxes_at(glay_layout_result_fragment(l.result), p.el("#f"), 0, 0, at);
+    return at.at(0).at(2);
+  };
+  EXPECT_EQ(width("", 1), 97.5);
+  EXPECT_EQ(width("g", 2), 110);
+  EXPECT_EQ(width("", 3), 97.5);
+}
+
+// The block after a short one goes on beside its letter, and one that clears it is below.
+TEST(LineGrid, WhatIsAfterALettersBlock) {
+  const std::string body = "<div class=s><span id=s>X</span>X</div><div id=t class=s>X</div>";
+  EXPECT_EQ(lines_of("#s{initial-letter:2}", body), (L{5, 35}));
+  EXPECT_EQ(lines_of("#s{initial-letter:2} #t{clear:left}", body), (L{5, 65}));
+}
+
 // ---- refusals ----
 
 TEST(LineGrid, WhatIsRefusedIsNamed) {
@@ -1004,7 +1160,6 @@ TEST(LineGrid, WhatIsRefusedIsNamed) {
   EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed} .k{box-snap:center}", "<div id=o><div id=i><div class=k></div></div></div>"), box);
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
-  EXPECT_EQ(refusal("#a::first-letter{initial-letter:2}", kThree), "line-snap: lines beside an initial letter");
 }
 
 int main(int argc, char ** argv) {

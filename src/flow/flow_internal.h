@@ -222,6 +222,9 @@ bool glay__rhythm_independent(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 bool glay__paint_stacks(const GLAY_FlowProps * props, const GLAY_Box * box);
 int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool * set);
 
+/** What `line-height-step` (`step` px, 0 for none) makes of a line `height` px high. */
+double glay__rhythm_line(double height, double step);
+
 /** `line-height-step`, in px; 0 for none. */
 GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, double * out, bool * clamped,
     GLAY_Error * error);
@@ -246,6 +249,12 @@ bool glay__box_snaps(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Styl
 /** The line grid a box of `style` and `flow` makes, its offset zero; not active where it has no font. */
 GLAY_Result glay__line_grid_make(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
     GLAY_LineGrid * out, bool * clamped, GLAY_Error * error);
+
+/** How far apart the baselines of lines `height` px high are in block container `holder`, whose lines go to the grid it is in: "the
+    baseline-to-baseline spacing required by the baseline grid" (CSS Inline 3, Font Sizing of Initial Letters). Zero where they go to none.
+    The grid is found from the boxes `holder` is in, so that a letter is as wide where its block is measured as where it is laid out. */
+GLAY_Result glay__line_grid_spacing(struct GLAY_InlineEnv * env, const GLAY_Box * holder, double height, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error);
 
 /** What `grid` is to a box in a formatting context of its own whose border box starts at `top` in the one `grid`'s offset is of. */
 GLAY_LineGrid glay__line_grid_at(const GLAY_LineGrid * grid, GLAY_Unit top);

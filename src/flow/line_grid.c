@@ -270,6 +270,50 @@ bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, co
   return b == holder;
 }
 
+GLAY_Result glay__line_grid_spacing(GLAY_InlineEnv * env, const GLAY_Box * holder, double height, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error) {
+  const GLAY_LineSnapKind kind = env->flow->line_grids ? line_snap(env->flow, glay__block_style_of(holder)) : GLAY_LINE_SNAP_NONE;
+  const GMARK_CSS_Computed_Style * style;
+  const GLAY_Box * parent;
+  GMARK_CSS_Flow flow, over;
+  GLAY_LineGrid grid;
+  double step = 0;
+  int64_t every, lines;
+  GLAY_Result r;
+  *out = glay_unit_zero();
+  if (kind == GLAY_LINE_SNAP_NONE) {
+    return GLAY_OK;
+  }
+  if ((r = glay__rhythm_line_step(env->flow, glay__block_style_of(holder), &step, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  /* (The initial containing block, round the root element, has no style; its flow is the principal one.) */
+  for (;; holder = parent) {
+    style = glay__block_style_of(holder);
+    parent = glay_box_parent(holder);
+    flow = gmark_css_computed_flow(style);
+    if (!parent || !glay_box_parent(parent) ||
+        (!glay_box_anonymous(holder) && glay__is_keyword(gmark_css_computed_root(style, env->flow->line_grid), "create"))) {
+      break;
+    }
+    over = glay_box_parent(glay_box_parent(parent)) ? gmark_css_computed_flow(glay__block_style_of(parent)) : env->root_flow;
+    if (over.writing_mode != flow.writing_mode) {
+      break;
+    }
+  }
+  if ((r = glay__line_grid_make(env, style, &flow, &grid, clamped, error)) != GLAY_OK || !grid.active) {
+    return r;
+  }
+  if (!glay_unit_from_measure(glay__rhythm_line(height, step), out, clamped)) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
+  }
+  /* (Twice what it is: with `contain` lines are half a line of the grid apart.) */
+  every = (int64_t)glay_unit_to_raw(grid.pitch) * (kind == GLAY_LINE_SNAP_CONTAIN ? 1 : 2);
+  lines = (2 * (int64_t)glay_unit_to_raw(*out) + every - 1) / every;
+  *out = glay_unit_from_raw((lines > 1 ? lines : 1) * every / 2, clamped);
+  return GLAY_OK;
+}
+
 GLAY_Result glay__line_grid_again(GLAY_InlineEnv * env, const GLAY_Limits * limits, uint32_t rounds, GLAY_Error * error) {
   if (env) {
     env->root_steps += rounds ? AGAIN_STEPS : ONCE_STEPS;
@@ -423,9 +467,6 @@ GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_E
   io->snap.grid = grid_in_context(l);
   if (!io->snap.grid.active) {
     return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines whose place in their line grid is not known", "7.Z9", error);
-  }
-  if (glay__inline_starts_with_letter(l->data->inl, l->box)) {
-    return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines beside an initial letter", "7.Z9", error);
   }
   io->snap.kind = kind;
   return GLAY_OK;

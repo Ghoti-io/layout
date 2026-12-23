@@ -1802,8 +1802,10 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
     for (size_t k = 0; k < l->run_count && r == GLAY_OK; k++) {
       if (p->b.info[l->runs[k].span].initial && p->b.letter.on) {
         double pos = glay__inline_line_block_pos(flow, &lh->layout, l);
-        r = p->b.letter.atomic ? glay__inline_atomic_letter_on_line(&p->b, &l->runs[k], width, room->first_top, pos, lb, error)
-                               : glay__inline_letter_on_line(&p->b, &l->runs[k], p->b.letter.lines - 1, width, room->first_top, pos, lb, error);
+        /* (Beside floats, or on a line grid, its line may be further down than the lines begin.) */
+        const double from = room->floats ? room->floats->letter_top : room->first_top;
+        r = p->b.letter.atomic ? glay__inline_atomic_letter_on_line(&p->b, &l->runs[k], width, from, pos, lb, error)
+                               : glay__inline_letter_on_line(&p->b, &l->runs[k], p->b.letter.lines - 1, width, from, pos, lb, error);
       }
       else if (p->b.info[l->runs[k].span].atom != SIZE_MAX) {
         r = glay__inline_atom_on_line(&p->b, lh->spans, l, &l->runs[k], width, lb, error);

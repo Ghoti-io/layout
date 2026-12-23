@@ -38,6 +38,7 @@
 #include "block_internal.h"
 #include "flow_internal.h"
 
+#include <math.h>
 #include <string.h>
 
 int64_t glay__rhythm_round(int64_t size, int64_t step, GLAY_StepRound round) {
@@ -73,6 +74,11 @@ GLAY_Result glay__rhythm_line_step(const GLAY_FlowProps * props, const GMARK_CSS
     r = GLAY_OK;
   }
   return r;
+}
+
+double glay__rhythm_line(double height, double step) {
+  /* (As layout-inline rounds: less than half a unit over a multiple is that multiple.) */
+  return step > 0 && height > 0 ? ceil((height - GLAY_UNIT_LEAST_PX / 2) / step) * step : height;
 }
 
 static GLAY_AlignPosition step_align(const GMARK_CSS_Value * v) {

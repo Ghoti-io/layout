@@ -995,7 +995,7 @@ void glay__inline_floats_alone(LineFloats * f, bool kept, double first) {
   f->put_off = f->put_off || (kept && f->placed < f->above);
 }
 
-GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double height, double * down, GLAY_Error * error) {
+GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double top, double height, double * down, GLAY_Error * error) {
   GLAY_Result r;
   GLAY_ExclusionFit fit;
   GLAY_Unit y;
@@ -1013,7 +1013,7 @@ GLAY_Result glay__inline_floats_above_letter(LineFloats * f, size_t from, double
     *f->clamped = true;
   }
   fit.side = letter_side(f);
-  fit.top = in_context(f, 0);
+  fit.top = in_context(f, top);
   fit.inline_start = f->io->content.offset.inline_offset;
   fit.inline_end = content_end(f);
   fit.size.inline_size = f->io->content.size.inline_size;

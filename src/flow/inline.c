@@ -4605,6 +4605,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   size_t eli = SIZE_MAX;
   double shift = 0, trim_start = 0, trim_end = 0, pre_height = 0;
   double above_letter = 0, marks = 0; /* what floats before a multi-line initial letter move it down by; first_marks() */
+  double snapped = 0; /* and what the line grid does, and the floats where that puts it */
   size_t pre = 0;         /* a multi-line initial letter's lines before its last */
   size_t letter_kept = 0; /* of its line boxes before its last, how many are before a clamp point among or right after them (0: none) */
   Letter * letter;
@@ -4683,7 +4684,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     lf.letter_rtl = room.rtl;
     if (room.floats && pre) {
       double down = 0;
-      if ((r = glay__inline_floats_above_letter(&lf, room.from, shift + pre_height + letter->bottom, &down, error)) != GLAY_OK) {
+      if ((r = glay__inline_floats_above_letter(&lf, room.from, 0, shift + pre_height + letter->bottom, &down, error)) != GLAY_OK) {
         goto done;
       }
       shift += down;
@@ -4741,7 +4742,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       goto done;
     }
   }
-  for (int tries = 0;; tries++) {
+  for (int tries = 0, moves = 0;; tries++) {
     if ((r = glay__inline_lay_paragraphs(&p, first, &room, shift + pre_height, &laid, error)) != GLAY_OK) {
       goto done;
     }
@@ -4750,8 +4751,26 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
          a raised letter's own room as far as that goes: the letter is where the line without them would have it (CSS Inline 3,
          7.4: aligned to that line, "not affected by line height inconsistencies"), and the lines are laid out again round it. */
       glay__inline_letter_lowered(letter, marks);
-      shift = above_letter + (letter->top < 0 ? -letter->top : 0);
+      shift = above_letter + snapped + (letter->top < 0 ? -letter->top : 0);
       glay__inline_unlay(&laid);
+      continue;
+    }
+    if (pre && floats->snap.kind && lf.letter_top > shift + pre_height + GLAY_UNIT_LEAST_PX / 2) {
+      /* The lines of a multi-line letter are a whole number of the grid's apart, so that all go down by what its last does. */
+      const double by = lf.letter_top - (shift + pre_height);
+      double down = 0;
+      if (moves++ == GLAY_LINE_GRID_MOVES) {
+        r = glay__inline_fail(error, GLAY_ERR_LIMIT, "The lines of an initial letter were moved to their line grid too often", "initial-letter");
+        goto done;
+      }
+      if ((r = glay__inline_floats_above_letter(&lf, room.from, above_letter + snapped + by,
+               shift - above_letter - snapped + pre_height + letter->bottom, &down, error)) != GLAY_OK) {
+        goto done;
+      }
+      snapped += by + down;
+      shift += by + down;
+      glay__inline_unlay(&laid);
+      tries--;
       continue;
     }
     if (!room.floats || !tr.start || tries == 4) {
@@ -4764,6 +4783,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       break;
     }
     lf.lift = trim_start;
+    shift -= snapped;
+    snapped = 0;
     glay__inline_unlay(&laid);
   }
   if (room.letter && p.po.unicode_bidi == GLAYINLINE_UNICODE_BIDI_PLAINTEXT) {
@@ -5038,6 +5059,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   }
   if (letter_out && (r = glay__inline_floats_letter(&lf, error)) != GLAY_OK) {
     goto done;
+  }
+  if (snapped > 0 && glay_unit_from_measure(snapped, &lift, clamped)) {
+    floats->snap.moved = glay_unit_add(floats->snap.moved, lift, clamped);
   }
   out->block_size = top;
   if (em.clamping) {

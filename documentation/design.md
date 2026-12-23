@@ -5034,6 +5034,15 @@ of the document has a `line-snap` or a `box-snap`.
   inlines or the items of a flex or grid container, which are in no block
   formatting context's flow, nor to a box that margins collapse through.
 
+*An initial letter beside lines on the grid* is sized for lines as far apart as the
+grid has them, "the baseline-to-baseline spacing required by the baseline grid" (CSS
+Inline 3, "Font Sizing of Initial Letters"): the height of a line, rounded up to a
+pitch, or under `contain` to half of one, as such lines are on a line or between two.
+`glay__line_grid_spacing()` finds the grid from the boxes round the letter's block, so
+that the letter is as wide where the block is measured as where it is laid out. The
+letter goes with its first line, and the lines of a letter that wraps are a multiple of
+that spacing apart, so that all go down by what its last does.
+
 A nest of boxes that move is laid out at a few places and not at two for each
 box: one that has gone to the grid is whole lines from any other place it goes
 to, and its answer is kept for all of them (`glay_deps_whole_lines()`).
