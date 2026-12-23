@@ -551,9 +551,8 @@ done:
    first line of the block, and with `each-line` each after a forced break; or under `hanging` every other line. */
 static double line_indent(const Para * p, size_t li) {
   const GLAYINLINE_Layout * layout = &p->h->layout;
-  bool begins = p->line_base + li == 0 ||
-                (p->po.indent_each_line && (li ? li <= layout->line_count && layout->lines[li - 1].last : p->after_break));
-  return begins != p->po.hanging_indent ? p->po.text_indent : 0;
+  const bool after_break = li ? li <= layout->line_count && layout->lines[li - 1].last : p->after_break;
+  return glay__inline_indented(&p->po, p->line_base + li == 0, after_break) ? p->po.text_indent : 0;
 }
 
 /* `text-overflow` on `ref`'s line, from layout-inline (glayinline_layout_text_overflow()) as `asked`, with each of

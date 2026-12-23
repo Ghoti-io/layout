@@ -247,6 +247,10 @@ bool glay__inline_no_line_of(const GLAY_InlineEnv * env, const GLAY_Box * box);
  */
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
 
+/** Whether a line has the `text-indent` of `po` as layout-inline indents it: `first` for the paragraph's first, `after_break` for
+    one after a forced break. */
+bool glay__inline_indented(const GLAYINLINE_ParagraphOptions * po, bool first, bool after_break);
+
 /** Whether `k` is an anonymous block, left of an inline box beside a block in it, that has no line box but phantom ones. */
 bool glay__inline_without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k);
 /** Whether the last line before a break between two children of `box` is trimmed there, by `box` or by one round it. */

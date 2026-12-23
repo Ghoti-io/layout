@@ -625,6 +625,23 @@ const GLAY_Box * glay__inline_first_line_child(const GLAY_InlineEnv * env, const
   return k && same_context_block(env, k) ? k : NULL;
 }
 
+/* Whether `box`, an anonymous block box, comes after something else in the flow of the block container it is in. */
+static bool later_block(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * parent = glay_box_parent(box), * k = glay__inflow_first(parent);
+  const GLAY_Mode * m = glay_box_mode(parent);
+  if (!m || m->step != glay__block_step || glay__box_flex_container(parent)) {
+    return false;
+  }
+  while (k && k != box && glay__inline_outside_marker(env, k)) {
+    k = glay__inflow_next(k);
+  }
+  return k && k != box && same_context_block(env, box);
+}
+
+bool glay__inline_indented(const GLAYINLINE_ParagraphOptions * po, bool first, bool after_break) {
+  return ((first && (!po->first_line_is_later || po->indent_each_line)) || (po->indent_each_line && after_break)) != po->hanging_indent;
+}
+
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * parent = glay_box_parent(box), * k = glay__inflow_next(box);
   while (k && glay__inline_no_line_of(env, k)) {
@@ -4092,6 +4109,9 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     glay__inline_read_indent(env, cs, indent_basis, &p->po.text_indent, &hanging, &each, clamped);
     p->po.hanging_indent = hanging;
     p->po.indent_each_line = each;
+    /* "The first line of an anonymous block box is only affected if it is the first child of its parent element" (CSS Text 3, 8.1).
+       An anonymous flex or grid item is no such box: it is in no block container. */
+    p->po.first_line_is_later = glay_box_anonymous(box) && glay_box_parent(box) && later_block(env, box);
   }
   /* CSS Writing Modes 4, 2.2: the block container's `direction`, and its `unicode-bidi`, which on a block does something
      only as an override (round the text of each of its bidi paragraphs) or as `plaintext` (each bidi paragraph's
@@ -4405,7 +4425,7 @@ static GLAY_Result columns_run(GLAY_InlineEnv * env, const GLAY_Box * box, const
     const Letter * letter = twin ? &q.b.letter : &p.b.letter;
     room.width = glay_unit_to_px(width);
     room.letter = letter->on ? letter : NULL;
-    room.text_indent = p.po.hanging_indent ? 0 : p.po.text_indent;
+    room.text_indent = glay__inline_indented(&p.po, true, false) ? p.po.text_indent : 0;
     room.rtl = glay__inline_far_start(flow);
     if (letter->on && letter->lines > 1) {
       if ((r = glay__inline_letter_only_make(twin ? &q : &p, glay_unit_to_px(width), error)) != GLAY_OK) {
@@ -4683,7 +4703,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   memset(&room, 0, sizeof room);
   room.width = glay_unit_to_px(content_inline);
   room.letter = letter->on && begins ? letter : NULL;
-  room.text_indent = p.po.hanging_indent ? 0 : p.po.text_indent;
+  room.text_indent = glay__inline_indented(&p.po, true, false) ? p.po.text_indent : 0;
   room.rtl = glay__inline_far_start(flow);
   if (room.letter && letter->top < 0) {
     shift = -letter->top;
@@ -5129,9 +5149,7 @@ done:
    never below zero. `first` says it is the paragraph's first line and `after_break` that the line before it ended at a
    forced break (its `last` flag), so it begins one. */
 static double line_need(const GLAYINLINE_Line * l, bool first, bool after_break, const GLAYINLINE_ParagraphOptions * po) {
-  bool begins = first || (po->indent_each_line && after_break);
-  bool indented = begins != po->hanging_indent;
-  double need = l->extent + (indented ? po->text_indent : 0);
+  double need = l->extent + (glay__inline_indented(po, first, after_break) ? po->text_indent : 0);
   return need > 0 ? need : 0;
 }
 

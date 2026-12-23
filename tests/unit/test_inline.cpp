@@ -660,6 +660,35 @@ TEST(Paragraph, AlignIndentDirectionAndWhiteSpace) {
   EXPECT_EQ(l.at(p.el("#z")).x, px(40));
 }
 
+// CSS Text 3, 8.1: "only lines that are the first formatted line of an element are affected", so an anonymous block box's
+// first line is only where that box comes first. An anonymous flex item is not in a block container, and is indented.
+TEST(Paragraph, AnAnonymousBlockAfterABlockIsNotIndented) {
+  auto starts = [](const std::string & indent) {
+    Page p("<div id=a><span id=s>X</span> XXXX <span id=t>X</span><div>X</div><span id=u>X</span> XXXX <span id=v>X</span></div>",
+        std::string(kBase) + "#a{width:120px;text-indent:" + indent + "}");
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    std::vector<int32_t> x;
+    for (const char * id : {"#s", "#t", "#u", "#v"}) {
+      x.push_back(l.at(p.el(id)).x);
+    }
+    return x;
+  };
+  using X = std::vector<int32_t>;
+  // Each part is two lines: X XXXX (120px, or X alone under an indent, then XXXX X), so t and v follow their XXXX.
+  EXPECT_EQ(starts("20px"), (X{px(20), px(100), 0, 0}));
+  EXPECT_EQ(starts("20px each-line"), (X{px(20), px(100), px(20), px(100)}));
+  EXPECT_EQ(starts("20px hanging"), (X{0, px(20), px(20), px(20)}));
+  Page p("<div id=a><div></div>XX XX</div><div id=b><div></div>XX XX</div>",
+      std::string(kBase) + "#a,#b{width:100px;text-indent:20px} #a{display:flex;flex-direction:column}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(40)) << "XX XX does not fit beside the indent";
+  EXPECT_EQ(l.at(p.el("#b")).h, px(20));
+}
+
 // CSS Text 4, `white-space-collapse` and `text-wrap-mode`: each of the six collapse values goes with either wrap mode.
 // discard drops every space, tab and segment break, and with them the break opportunities they made; preserve-spaces
 // keeps every space and makes a segment break one, and its spaces at a line's end hang as preserve's do; nowrap keeps
