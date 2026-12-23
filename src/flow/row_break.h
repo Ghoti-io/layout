@@ -110,6 +110,7 @@ typedef struct RowItem {
   bool waits;                   /* it begins in a later one */
   bool sliced;                  /* no break may divide it, and it goes on on the next page */
   bool again;                   /* it was asked, and rather began in the next */
+  bool back;                    /* it was asked again, to end at a better break in it */
   bool cut;                     /* it ends here, though its row's end is past the fragmentainer's */
   bool leads;                   /* it is told that nothing is before it: a break it wants there is nobody's */
   bool avoids;                  /* of one over several rows: a break in it is avoided, */
@@ -173,6 +174,7 @@ struct GLAY_FlexBreak {
   GLAY_Unit top, high;          /* where it begins, and its height in the picture */
   RowItem * here;
   size_t here_count, here_cap, here_at;
+  GLAY_BreakPoint * back;       /* where the item that is asked is to end, a reference; NULL: where it does */
   GLAY_Unit bottom;             /* what a stretched item in it is to reach */
   GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
   GLAY_Unit part_done;          /* how far what is here takes it: with that, or where something in an item that goes on overflows the fragmentainer */

@@ -7347,9 +7347,10 @@ first line has room, also where `align-content` puts that lower. A column stays 
 them has no room, whatever the others could place. Both are as in both pinned browsers.
 
 *Going back.* The points a container of one flow offers are those before its rows and, where a
-row is one item, those in the item. Flows side by side each go back to their own. An avoided
-break between two lines is taken where the container has no better one before it, though one
-before the container would be better, as in both pinned browsers.
+row is one item, those in the item. Flows side by side each go back to their own, and so do the
+items of one row, which are asked again with it. An avoided break between two lines is taken
+where the container has no better one before it, though one before the container would be
+better, as in both pinned browsers.
 
 *Repeated edges* of a container are in every fragment, with the rows between them. Those of an
 item make it longer. In a line that moves what follows; in a column the next item begins as if

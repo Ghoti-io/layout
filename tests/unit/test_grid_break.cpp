@@ -338,6 +338,60 @@ TEST(GridBreak, ItemsThatOverflowAndPointsInRows) {
   }
 }
 
+// A flex item that is a grid, as pages center things.
+// The answers are Chromium's, but for two. An item pushed longer makes its row longer, and the next row begins after it, as in Firefox:
+// Chromium has the two overlap. And its rows are aligned once, before they are broken, where Chromium stretches them again after a
+// forced break in them (Firefox reads none there).
+TEST(GridBreak, AsAFlexItem) {
+  const Case rows[] = {
+      {"g4 1: centered, has room",
+          "<div style='height:10px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div style='height:20px;" M "'></div></div></div><div id=b style='width:40px;'><div style='height:50px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+50 | g 0:10+50 | a 0:25+20 | b 0:10+50 | e 0:60+10"},
+      {"g4 2: centered, has no room, beside a monolith of 60",
+          "<div style='height:60px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div style='height:20px;" M "'></div></div></div><div id=b style='width:40px;'><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+60 | g 1:0+60 | a 1:20+20 | b 1:0+60 | e 1:60+10"},
+      {"g4 3: centered text of 3 beside text of 14",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a>X<br>X<br>X</div></div><div id=b style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | g 1:0+100 2:0+40 | a 1:55+30 | b 1:0+100 2:0+40 | e 2:40+10"},
+      {"g4 4: centered text of 14 beside text of 3",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=b style='width:40px;'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+90 | g 0:50+50 1:0+90 | a 0:50+50 1:0+90 | b 0:50+50 1:0+90 | e 1:90+10"},
+      {"g4 5: centered in a height of 80",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;height:80px'><div id=a><div style='height:20px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 | g 0:50+50 1:0+30 | a 0:80+20 | e 1:30+10"},
+      {"g4 6: centered in a height of 160, text of 12",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;height:160px'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+10 | g 0:50+50 1:0+100 2:0+10 | a 0:70+30 1:0+90 | e 2:10+10"},
+      {"g4 7: a column of centered grids of 40",
+          "<div style='height:50px;'></div><div id=f style='display:flex;flex-direction:column'><div id=g style='display:grid;place-items:center;height:40px;flex:none'><div id=a><div style='height:20px;" M "'></div></div></div><div id=h style='display:grid;place-items:center;height:40px;flex:none'><div id=b><div style='height:20px;" M "'></div></div></div><div id=i style='display:grid;place-items:center;height:40px;flex:none'><div id=c><div style='height:20px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+80 | g 0:50+40 | a 0:60+20 | h 1:0+40 | b 1:10+20 | i 1:40+40 | c 1:50+20 | e 1:80+10"},
+      {"g4 8: lines of centered grids of 40",
+          "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap'><div id=g style='display:grid;place-items:center;width:60px;height:40px'><div id=a><div style='height:20px;" M "'></div></div></div><div id=h style='display:grid;place-items:center;width:60px;height:40px'><div id=b><div style='height:20px;" M "'></div></div></div><div id=i style='display:grid;place-items:center;width:60px;height:40px'><div id=c><div style='height:20px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+80 | g 0:50+40 | a 0:60+20 | h 1:0+40 | b 1:10+20 | i 1:40+40 | c 1:50+20 | e 1:80+10"},
+      {"g4 9: two rows, the second has no room",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div style='height:30px;" M "'></div></div><div id=c><div style='height:30px;" M "'></div></div></div><div id=b style='width:40px;'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 | g 0:50+50 1:0+30 | a 0:50+30 | c 1:0+30 | b 0:50+50 1:0+30 | e 1:30+10"},
+      {"g4 10: two rows, a row pushed longer",
+          "<div style='height:50px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=b style='width:40px;'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+60 | g 0:50+50 1:0+60 | a 0:50+50 1:0+40 | p 0:50+30 | q 1:0+40 | c 1:40+20 | b 0:50+50 1:0+60 | e 1:60+10"},
+      {"g4 11: a row forced",
+          "<div style='height:10px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div style='height:20px;" M "'></div></div><div id=c style='break-before:column'><div style='height:20px;" M "'></div></div></div><div id=b style='width:40px;'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | g 0:10+90 1:0+20 | a 0:10+20 | c 1:0+20 | b 0:10+90 1:0+20 | e 1:20+10"},
+      {"g4 12: a row avoided, a point before it",
+          "<div style='height:10px;'></div><div id=f style='display:flex;'><div id=g style='display:grid;place-items:center;width:40px;'><div id=a><div style='height:30px;" M "'></div></div><div id=c><div style='height:30px;" M "'></div></div><div id=d style='break-before:avoid'><div style='height:40px;" M "'></div></div></div><div id=b style='width:40px;'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+70 | g 0:10+90 1:0+70 | a 0:10+30 | c 1:0+30 | d 1:30+40 | b 0:10+90 1:0+70 | e 1:70+10"},
+      {"g4 13: inline-grid in a line",
+          "<div style='height:90px;'></div><div id=f>X <div id=g style='display:inline-grid;place-items:center;width:40px;height:30px'><div id=a>X</div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | g 1:0+30 | a 1:10+10 | e 1:30+10"},
+      {"g4 14: a centering flex item that fills a page part",
+          "<div style='height:0px;'></div><div id=f style='display:flex;height:150px'><div id=g style='display:grid;place-items:center;flex:1'><div id=a>X<br>X<br>X<br>X</div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+50 | g 0:0+100 1:0+50 | a 0:55+40 | e 1:50+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // As Chromium, but for 10, where it makes a row higher by a part of the gap that went and Firefox does not, and for the shared rows of 20.
 TEST(GridBreak, OnPages) {
   const Case rows[] = {

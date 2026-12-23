@@ -72,6 +72,7 @@ void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b) {
   for (size_t i = 0; i < b->span_count; i++) {
     glay_layout_result_unref(b->spans[i].result);
   }
+  glay_break_point_unref(b->back);
   a->free_fn(a->ctx, b->here);
   glay__subgrid_unref(b->tell);
   a->free_fn(a->ctx, b->spans);
@@ -275,6 +276,9 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
   b->space.fragmentainer_held = held(glay_step_space(step), l, k);
   if (at && b->stage == ASK && glay_break_point_place(at) == GLAY_BREAK_INSIDE_CHILD && b->flows[b->flow].row == glay_break_point_index(at)) {
     b->space.stop_at = glay_break_point_inner(at);
+  }
+  if (b->back) {
+    b->space.stop_at = b->back;
   }
   b->asked = true;
   if (k->from) {
@@ -1133,6 +1137,8 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       }
       glay__block_flex_absorb(l, glay_layout_result_deps(res));
       o = glay_layout_result_outputs(res);
+      glay_break_point_unref(b->back); /* (it has been answered) */
+      b->back = NULL;
       l->brk.tallest = glay_unit_max_of(l->brk.tallest, o->tallest_unbreakable);
       if (o->has_shortage) {
         glay__block_break_short(l, o->shortage);
@@ -1166,6 +1172,15 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
           return GLAY_OK;
         }
         continue;
+      }
+      if (t && !k->back && (b->here_count > 1 || b->span_count || several(b)) && glay__fragmentainer_better(res) &&
+          glay_break_point_appeal(glay__fragmentainer_better(res)) > o->break_appeal) {
+        /* Items side by side break apart from each other, so each goes back to its own best point: one for all of them has no name. */
+        b->back = glay_break_point_ref(glay__fragmentainer_better(res));
+        k->back = true;
+        ask(step, l, in, k, b->bottom);
+        *asked = true;
+        return GLAY_OK;
       }
       k->result = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
       continue;
@@ -1382,8 +1397,9 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
         appeal = !k->again && o->break_appeal < appeal ? o->break_appeal : appeal; /* (no better break was to be had for it) */
         forced = !forced && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED ? t : forced;
       }
-      /* A point in one of several items side by side would have to name one in each. */
-      inner = b->here_count == 1 && !b->span_count && !several(b) ? o->best_break : NULL;
+      /* A point in one of several items side by side would have to name one in each. One that ends here, in a row that goes on, has none
+         to go back to. */
+      inner = (t || !b->goes_on) && b->here_count == 1 && !b->span_count && !several(b) ? o->best_break : NULL;
     }
     if (t && (r = keep_open(l, k->item, t, !b->goes_on, error)) != GLAY_OK) {
       return r;
