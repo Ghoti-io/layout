@@ -207,13 +207,13 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
     return GLAY_OK;
   }
   memset(&d, 0, sizeof d);
-  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, style, "page-orientation", &d, lengths, &found, error)) != GLAY_OK) {
+  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, style, "page-orientation", &d, lengths, &found, error)) != GLAY_OK) {
     return r;
   }
   v = found && d.set ? gmark_css_value_set_root(d.set) : NULL;
   p->rotation = !v ? 0 : glay__is_keyword(v, "rotate-left") ? -90 : glay__is_keyword(v, "rotate-right") ? 90 : 0;
   found = false;
-  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, style, "size", &d, lengths, &found, error)) != GLAY_OK) {
+  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, style, "size", &d, lengths, &found, error)) != GLAY_OK) {
     return r;
   }
   v = found && d.set ? gmark_css_value_set_root(d.set) : NULL;
@@ -248,6 +248,34 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
   return GLAY_OK;
 }
 
+GLAY_Result glay__page_safety(GLAY_Context * c, GLAY_Pseudo area, const GMARK_CSS_Computed_Style * style, GLAY_PageSafety * out, GLAY_Error * error) {
+  GMARK_CSS_Atrule_Descriptor d;
+  double lengths[2];
+  bool found = false;
+  memset(out, 0, sizeof *out);
+  memset(&d, 0, sizeof d);
+  if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_PAGE_DESCRIPTOR)) {
+    const GLAY_Result r = c->tree->page_descriptor(c->tree->user, &c->paging->context, area, style, "page-margin-safety", &d, lengths, &found, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  if (found && d.set) {
+    out->clamp = glay__is_keyword(gmark_css_value_set_root(d.set), "clamp");
+    out->add = glay__is_keyword(gmark_css_value_set_root(d.set), "add");
+    for (int i = 0; i < 4; i++) {
+      out->inset[i] = glay__device(c->paging->in->safe_inset[i], c->dpr);
+    }
+  }
+  return GLAY_OK;
+}
+
+/* "clamp: The used margin values will be the maximum of the resolved value, and <safe-printable-inset> for the given side. add: ... the
+   resolved value, plus <safe-printable-inset>" (CSS Paged Media 3). */
+GLAY_Unit glay__page_safe(const GLAY_PageSafety * safety, int side, GLAY_Unit margin, bool * clamped) {
+  return safety->add ? glay_unit_add(margin, safety->inset[side], clamped) : safety->clamp ? glay_unit_max_of(margin, safety->inset[side]) : margin;
+}
+
 /* A sizing property of the axis as a size of the content box. `*is` false: `auto`, `none`, or a keyword that asks for the size of a
    content, which a page box has none of. */
 static GLAY_Result page_length(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id property, const GLAY_PageAxis * x,
@@ -270,9 +298,10 @@ static GLAY_Result page_length(const GMARK_CSS_Computed_Style * style, GMARK_CSS
 
 /* The used size and margins in one axis: "calculated exactly as for a non-replaced block element in normal flow", the vertical axis as the
    horizontal one, and "if the values are over-constrained, instead of ignoring any margins, the containing block is resized to coincide with the margin
-   edges of the page box" (7.1.2). */
+   edges of the page box" (7.1.2). `safety`: of the sides across the page (left and right) or down it. */
 static GLAY_Result page_axis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
-    bool across, GLAY_Margin start, GLAY_Margin end, GLAY_PageAxis * x, bool * clamped, GLAY_Error * error) {
+    bool across, GLAY_Margin start, GLAY_Margin end, const GLAY_PageSafety * safety, GLAY_PageAxis * x, bool * clamped, GLAY_Error * error) {
+  const int sides[2] = {across ? GMARK_CSS_SIDE_LEFT : GMARK_CSS_SIDE_TOP, across ? GMARK_CSS_SIDE_RIGHT : GMARK_CSS_SIDE_BOTTOM};
   const bool border_box = glay__border_box(props, style);
   GLAY_Unit most = glay_unit_zero(), least = glay_unit_zero(), rest;
   bool given, has_most, has_least;
@@ -282,8 +311,8 @@ static GLAY_Result page_axis(const GLAY_FlowProps * props, const GMARK_CSS_Compu
       (r = page_length(style, glay__axis_property(props, flow, across, 2), x, border_box, &has_most, &most, clamped, error)) != GLAY_OK) {
     return r;
   }
-  x->start = start.value; /* (`auto` is 0) */
-  x->end = end.value;
+  x->start = glay__page_safe(safety, sides[0], start.value, clamped); /* (`auto` is 0) */
+  x->end = glay__page_safe(safety, sides[1], end.value, clamped);
   rest = glay_unit_sub(glay_unit_sub(glay_unit_sub(x->page, x->start, clamped), x->end, clamped), x->edges, clamped);
   if (!given) {
     x->content = rest;
@@ -299,14 +328,19 @@ static GLAY_Result page_axis(const GLAY_FlowProps * props, const GMARK_CSS_Compu
   if (!given) {
     return GLAY_OK;
   }
+  if (start.is_auto || end.is_auto) { /* they are resolved without it */
+    x->start = start.is_auto ? glay_unit_zero() : x->start;
+    x->end = end.is_auto ? glay_unit_zero() : x->end;
+    rest = glay_unit_sub(glay_unit_sub(glay_unit_sub(x->page, x->start, clamped), x->end, clamped), x->edges, clamped);
+  }
   rest = glay_unit_sub(rest, x->content, clamped);
   if (glay_unit_cmp(rest, glay_unit_zero()) > 0 && (start.is_auto || end.is_auto)) {
     x->start = start.is_auto ? (end.is_auto ? glay_unit_from_raw(glay_unit_to_raw(rest) / 2, clamped) : rest) : x->start;
     x->end = end.is_auto ? (start.is_auto ? glay_unit_sub(rest, x->start, clamped) : rest) : x->end;
   }
-  else {
-    x->page = glay_unit_sub(x->page, rest, clamped);
-  }
+  x->start = start.is_auto ? glay__page_safe(safety, sides[0], x->start, clamped) : x->start;
+  x->end = end.is_auto ? glay__page_safe(safety, sides[1], x->end, clamped) : x->end;
+  x->page = glay_unit_add(glay_unit_add(x->start, x->end, clamped), glay_unit_add(x->edges, x->content, clamped), clamped);
   return GLAY_OK;
 }
 
@@ -316,6 +350,7 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
   const GLAY_Unit zero = glay_unit_zero();
   GLAY_Edges px, bx, py, by;
   GLAY_Margin left, right, top, bottom, unused[2];
+  GLAY_PageSafety safety;
   GLAY_Result r;
   memset(x, 0, sizeof *x);
   memset(y, 0, sizeof *y);
@@ -331,8 +366,9 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
   }
   x->edges = glay_unit_add(glay_unit_add(px.inline_start, px.inline_end, clamped), glay_unit_add(bx.inline_start, bx.inline_end, clamped), clamped);
   y->edges = glay_unit_add(glay_unit_add(py.block_start, py.block_end, clamped), glay_unit_add(by.block_start, by.block_end, clamped), clamped);
-  if ((r = page_axis(&c->props, style, flow, true, left, right, x, clamped, error)) != GLAY_OK ||
-      (r = page_axis(&c->props, style, flow, false, top, bottom, y, clamped, error)) != GLAY_OK) {
+  if ((r = glay__page_safety(c, GLAY_PSEUDO_PAGE, style, &safety, error)) != GLAY_OK ||
+      (r = page_axis(&c->props, style, flow, true, left, right, &safety, x, clamped, error)) != GLAY_OK ||
+      (r = page_axis(&c->props, style, flow, false, top, bottom, &safety, y, clamped, error)) != GLAY_OK) {
     return r;
   }
   if (glay_unit_cmp(x->content, zero) <= 0 || glay_unit_cmp(y->content, zero) <= 0 || glay_unit_cmp(x->page, zero) <= 0 ||
@@ -464,7 +500,7 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
   const GMARK_CSS_Page_Context * now = &p->context;
   if (!was || was->size < sizeof *was || !was->result || p->in->number > c->page_box_count || !c->page_boxes[p->in->number - 1] ||
       glay_fragment_box(glay_layout_result_fragment(was->result)) != c->page_boxes[p->in->number - 1] ||
-      was->styled != version || was->context.first != now->first ||
+      memcmp(was->safe_inset, p->in->safe_inset, sizeof was->safe_inset) != 0 || was->styled != version || was->context.first != now->first ||
       was->context.blank != now->blank || was->context.side != now->side || !glay_layout_result_admits(was->result, key)) {
     return false;
   }
@@ -821,6 +857,11 @@ GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInpu
     return glay__gen_fail(error, GLAY_ERR_INVALID, "A page's default size is above 0 in both axes",
         glay_unit_cmp(input->width, glay_unit_zero()) <= 0 ? "width" : "height");
   }
+  for (int i = 0; i < 4; i++) {
+    if (glay_unit_cmp(input->safe_inset[i], glay_unit_zero()) < 0) {
+      return glay__gen_fail(error, GLAY_ERR_INVALID, "What a printer leaves blank of a page is not negative", "safe_inset");
+    }
+  }
   if ((input->number == 1) != (input->after == NULL) || input->number == 0) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "Page 1 begins the document, and every later one continues from a token", "number");
   }
@@ -846,6 +887,7 @@ GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInpu
   out->from = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(input->after));
   out->made = paging.made;
   out->styled = paging.styled;
+  memcpy(out->safe_inset, input->safe_inset, sizeof out->safe_inset);
   return GLAY_OK;
 }
 

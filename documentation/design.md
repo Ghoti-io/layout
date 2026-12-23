@@ -7989,6 +7989,11 @@ comes before them and one for the page context does not.
 
 Firefox makes no margin boxes, so Chromium is the only browser there is to compare with.
 
+**`page-margin-safety`** keeps margins off what a printer leaves blank, which is the caller's to say (`GLAY_PageInput::safe_inset`), as nothing else
+knows it. It acts on the margins at the edges of the sheet: all of a page's and one or two of a margin box's. A page's `auto` margins are
+resolved first, and the page grows if they then have to. In a margin box that has a size the text's steps decide, and in the one case they leave a
+margin smaller than the inset, a single `auto` margin that "follows from the equality", it stays so.
+
 **Counters of pages** (`page_counters.c`). A page context's counters go on from page to page and are kept with the page. `page` is
 incremented by 1 on each unless `counter-increment` names it. `counter-reset` makes an inner counter, for that page. What a margin box
 does to a counter is for that box alone. A counter that neither touches is read as the document has it at the start of the page, inside the
@@ -8026,7 +8031,7 @@ browsers). One with an inset in the block axis is on those too, by a second layo
 A box in flow that a negative margin has begin before its page's start is on the page before in Chromium, and has no such margin in Firefox. The text says nothing.
 It is refused with what a transform or an inset moves off a page (7.P6).
 
-**Not built yet.** `page-margin-safety`.
+**Not built yet.**
 A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
 (CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
 move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.

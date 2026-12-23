@@ -163,7 +163,7 @@ GLAY_Result f_page_style(void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, co
   *version = 0;
   return GLAY_OK;
 }
-GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, const GMARK_CSS_Computed_Style *, const char *, GMARK_CSS_Atrule_Descriptor *, double *, bool * found,
+GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, const GMARK_CSS_Computed_Style *, const char *, GMARK_CSS_Atrule_Descriptor *, double *, bool * found,
     GLAY_Error *) {
   *found = false;
   return GLAY_OK;

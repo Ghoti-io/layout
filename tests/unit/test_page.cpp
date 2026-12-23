@@ -49,8 +49,9 @@ struct Printed {
   }
 };
 
-// `was`: the pages of the same document from before a change; `later`: how wide the pages after the first are, if not as that one.
-Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0) {
+// `was`: the pages of the same document from before a change; `later`: how wide the pages after the first are, if not as that one; `safe`: the
+// inset the printer leaves blank at the top, and 1px, 2px and 3px less clockwise from there.
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0, double safe = 0) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
   for (int pass = 0; out.pages.size() < most;) {
@@ -62,6 +63,9 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
     in.number = static_cast<uint32_t>(out.pages.size() + 1);
     in.width = U(later > 0 && !out.pages.empty() ? later : width);
     in.height = U(height);
+    for (int i = 0; safe > 0 && i < 4; i++) {
+      in.safe_inset[i] = U(safe - i);
+    }
     in.after = out.pages.empty() ? nullptr : out.pages.back().next;
     in.was = was && out.pages.size() < was->pages.size() ? &was->pages[out.pages.size()] : nullptr;
     if (glay_context_layout_page(c, &in, &env, &page, &e) != GLAY_OK) {
@@ -1029,6 +1033,9 @@ TEST(Page, TheEntryChecksItsInput) {
     return std::string(e.field ? e.field : "");
   };
   EXPECT_EQ(fails(plain.c, in, GLAY_ERR_UNSUPPORTED), "page_style");
+  in.safe_inset[2] = U(-1);
+  EXPECT_EQ(fails(cx.c, in, GLAY_ERR_INVALID), "safe_inset");
+  in.safe_inset[2] = U(0);
   EXPECT_EQ(fails(nullptr, in, GLAY_ERR_INVALID), "context");
   GLAY_PageInput bad = in;
   bad.size = 1;
@@ -1608,6 +1615,41 @@ TEST(Page, MarginBoxesArePaintedAroundTheDocument) {
     }
     glay_paint_list_destroy(list);
     EXPECT_EQ(order, k == 0 ? "page 11 15 canvas i 1 2 5 3" : k == 1 ? "page 11 15 canvas 1 2 5 3" : "page 11 15 canvas j 1 2 5 3") << k;
+  }
+}
+
+// `page-margin-safety` (CSS Paged Media 3): the printer leaves 30px blank at the top, 29px at the right, 28px at the bottom and 27px at the left.
+TEST(Page, MarginsKeepOffWhatThePrinterLeavesBlank) {
+  struct Case {
+    const char * page, * at, * boxes;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"margin:10px 40px", "400x400 | 40,10+320x20", ""},
+           {"margin:10px 40px;page-margin-safety:none", "400x400 | 40,10+320x20", ""},
+           {"margin:10px 40px;page-margin-safety:clamp", "400x400 | 40,30+320x20", ""},
+           {"margin:10px 40px;page-margin-safety:add", "400x400 | 67,40+264x20", ""},
+           {"margin:auto;page-margin-safety:clamp", "400x400 | 27,30+344x20", ""},
+           {"margin:auto;width:300px;page-margin-safety:clamp", "400x400 | 50,30+300x20", ""},
+           {"margin:auto;width:360px;page-margin-safety:clamp", "416x400 | 27,30+360x20", ""},
+           {"margin:auto;width:300px;page-margin-safety:add", "456x400 | 77,30+300x20", ""},
+           {"margin:50px;@top-left{content:'X';page-margin-safety:clamp}@top-center{content:'X';margin-top:5px;page-margin-safety:add}@top-right{content:'X';margin:5px}",
+               "400x400 | 50,50+300x20", "tl 50,30+120x20 | tc 170,35+60x15 | tr 235,5+110x40"},
+           // Both margins `auto`: they are equal, and what the outer one lacks is taken from the inner one as far as that has it.
+           {"margin:50px;@left-top{content:'X';width:10px;margin:auto;page-margin-safety:add}@left-middle{content:'X';width:40px;margin:auto;page-margin-safety:clamp}"
+            "@left-bottom{content:'X';width:4px;margin:auto;page-margin-safety:clamp}@right-middle{content:'X';width:30px;margin:auto;page-margin-safety:clamp}",
+               "400x400 | 50,50+300x20", "rm 350,50+30x300 | lb 27,250+4x100 | lm 10,150+40x100 | lt 27,50+10x100"},
+           {"margin:50px;@top-left-corner{content:'X';page-margin-safety:clamp}@bottom-right-corner{content:'X';margin:5px;page-margin-safety:add}", "400x400 | 50,50+300x20",
+               "tlc 27,30+23x20 | brc 355,355+11x12"},
+       }) {
+    Page p(block("i"), std::string("@page{size:400px;font:10px/10px Ahem;") + k.page + "}html,body{margin:0}");
+    Context cx(p);
+    Printed all = print(cx.c, 480, 288, 40, nullptr, 0, 30);
+    ASSERT_EQ(all.error, "") << k.page;
+    EXPECT_EQ(sizes(all).substr(5) + " | " + placed(p, all).substr(4), k.at) << k.page;
+    EXPECT_EQ(margins(all.pages[0]), k.boxes) << k.page;
+    Printed same = print(cx.c, 480, 288, 40, &all, 0, 30), other = print(cx.c, 480, 288, 40, &all, 0, 31);
+    EXPECT_TRUE(same.pages[0].stands) << k.page;
+    EXPECT_FALSE(other.pages[0].stands) << k.page;
   }
 }
 

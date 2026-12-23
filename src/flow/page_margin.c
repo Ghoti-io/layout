@@ -206,6 +206,7 @@ typedef struct Box {
   GLAY_Unit at[2], origin[2]; /* its margin box in its containing block, and that one on the page */
   GLAY_Unit padding[4];
   Axis axis[2];              /* across, and down */
+  GLAY_PageSafety safety;
   GLAY_LayoutResult * laid;  /* its content, when its lines' axis is sized */
 } Box;
 
@@ -329,12 +330,21 @@ static GLAY_Result length(Lay * w, Box * b, int k, int which, bool * is, GLAY_Un
   return glay__calc_content(&sv, &x->room, b->border_box, x->edges, out, w->clamped, w->error);
 }
 
+/* A margin at a side of the sheet: 'page-margin-safety' "only affects margins that are adjacent to one of the edges of a sheet". Where it
+   is 'auto' and its box is as large as the room, or larger, it is "treated as <safe-printable-inset>". */
+static GLAY_Unit outer_margin(const Lay * w, const Box * b, int side, const GLAY_Margin * m) {
+  return !m->is_auto ? glay__page_safe(&b->safety, side, m->value, w->clamped) : b->safety.clamp || b->safety.add ? b->safety.inset[side] : glay_unit_zero();
+}
+
 /* The axis across the page margin ("Page-Margin Box Fixed Dimension Computation Rules"). Where the values are over-constrained the margin
    at the edge of the page gives way: "the specified value of 'margin-top' is treated as 'auto'", and for the bottom boxes "the
    'margin-bottom' is ignored rather than the 'margin-top'" (`at_start`: it is the one before the box). */
 static GLAY_Result fixed_axis(Lay * w, Box * b, int k, bool at_start) {
   Axis * x = &b->axis[k];
+  const int side = k == 0 ? (at_start ? GMARK_CSS_SIDE_LEFT : GMARK_CSS_SIDE_RIGHT) : at_start ? GMARK_CSS_SIDE_TOP : GMARK_CSS_SIDE_BOTTOM;
+  const GLAY_Margin * outer = at_start ? &x->start : &x->end;
   GLAY_Unit bound[3], rest;
+  GLAY_Unit free;
   bool is[3];
   GLAY_Result r;
   for (int i = 0; i < 3; i++) {
@@ -343,8 +353,8 @@ static GLAY_Result fixed_axis(Lay * w, Box * b, int k, bool at_start) {
       return r;
     }
   }
-  x->from = x->start.value;
-  x->to = x->end.value;
+  x->from = at_start ? outer_margin(w, b, side, outer) : x->start.value;
+  x->to = at_start ? x->end.value : outer_margin(w, b, side, outer);
   rest = sub(w, sub(w, sub(w, x->room, x->from), x->to), x->edges);
   x->content = is[0] ? bound[0] : no_less(rest, glay_unit_zero());
   if (is[2] && glay_unit_cmp(x->content, bound[2]) > 0) {
@@ -356,9 +366,19 @@ static GLAY_Result fixed_axis(Lay * w, Box * b, int k, bool at_start) {
     is[0] = true;
   }
   rest = sub(w, rest, x->content);
-  if (is[0] && glay_unit_cmp(rest, glay_unit_zero()) > 0 && (x->start.is_auto || x->end.is_auto)) {
-    x->from = !x->start.is_auto ? x->from : x->end.is_auto ? half(rest) : rest;
-    x->to = !x->end.is_auto ? x->to : x->start.is_auto ? sub(w, rest, x->from) : rest;
+  free = outer->is_auto ? add(w, rest, at_start ? x->from : x->to) : rest;
+  if (is[0] && glay_unit_cmp(free, glay_unit_zero()) > 0 && (x->start.is_auto || x->end.is_auto)) {
+    GLAY_Unit * out = at_start ? &x->from : &x->to, * in = at_start ? &x->to : &x->from;
+    const GLAY_Unit least = *out;
+    x->from = !x->start.is_auto ? x->from : x->end.is_auto ? half(free) : free;
+    x->to = !x->end.is_auto ? x->to : x->start.is_auto ? sub(w, free, x->from) : free;
+    /* "If the resulting 'margin-top' in the previous step became less than <safe-printable-inset>, subtract as much as possible of this
+       difference from 'margin-bottom' without making it negative. Then add this value to 'margin-top'." */
+    if (x->start.is_auto && x->end.is_auto && glay_unit_cmp(*out, least) < 0) {
+      const GLAY_Unit moved = glay_unit_min_of(sub(w, least, *out), *in);
+      *in = sub(w, *in, moved);
+      *out = add(w, *out, moved);
+    }
   }
   else if (at_start) {
     x->from = add(w, x->from, rest);
@@ -548,7 +568,7 @@ static GLAY_Result read_box(Lay * w, Box * b, GLAY_Unit x, GLAY_Unit y, GLAY_Uni
   b->padding[GMARK_CSS_SIDE_RIGHT] = px.inline_end;
   b->padding[GMARK_CSS_SIDE_TOP] = py.block_start;
   b->padding[GMARK_CSS_SIDE_BOTTOM] = py.block_end;
-  return GLAY_OK;
+  return glay__page_safety(w->c, glay_box_pseudo(b->box), b->style, &b->safety, w->error);
 }
 
 /* `overflow` applies to margin boxes (appendix A). Nothing scrolls on paper: what is not visible is clipped. */

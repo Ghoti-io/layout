@@ -77,6 +77,16 @@ typedef struct GLAY_PageAxis {
   GLAY_Unit page, start, end, edges, content;
 } GLAY_PageAxis;
 
+/** `page-margin-safety` (CSS Paged Media 3), of a page or a margin box, and what it adds or sees to at a side of the sheet. */
+typedef struct GLAY_PageSafety {
+  bool clamp, add;
+  GLAY_Unit inset[4]; /**< By GMARK_CSS_Side. */
+} GLAY_PageSafety;
+
+GLAY_Result glay__page_safety(GLAY_Context * c, GLAY_Pseudo area, const GMARK_CSS_Computed_Style * style, GLAY_PageSafety * out, GLAY_Error * error);
+/** The used value of a margin that is `margin` without it, at `side` of the sheet. */
+GLAY_Unit glay__page_safe(const GLAY_PageSafety * safety, int side, GLAY_Unit margin, bool * clamped);
+
 /** Set the mode up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__page_modes_init(GLAY_PageModes * modes, const GLAY_BlockModeData * base);
 

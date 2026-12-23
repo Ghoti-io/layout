@@ -1397,13 +1397,14 @@ static bool is_length(const GMARK_CSS_Value * v) {
   return v->math || v->kind == GMARK_CSS_VAL_ZERO || v->kind == GMARK_CSS_VAL_DIMENSION;
 }
 
-static GLAY_Result cb_page_descriptor(void * user, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style,
+static GLAY_Result cb_page_descriptor(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area, const GMARK_CSS_Computed_Style * style,
     const char * name, GMARK_CSS_Atrule_Descriptor * out, double lengths[2], bool * found, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
   const GMARK_CSS_Atrule_Set * set = NULL;
+  const char * margin = area == GLAY_PSEUDO_PAGE ? NULL : margin_name(area);
   const GMARK_CSS_Value * v;
   GLAY_Result r = page_rules(a, &set, NULL, error);
-  *found = r == GLAY_OK && set && gmark_css_atrule_set_page_descriptor(set, page, name, strlen(name), out);
+  *found = r == GLAY_OK && set && gmark_css_atrule_set_page_descriptor(set, page, margin, margin ? strlen(margin) : 0, name, strlen(name), out);
   v = *found && out->set ? gmark_css_value_set_root(out->set) : NULL;
   if (v && (is_length(v) || (v->kind == GMARK_CSS_VAL_LIST && v->child_count && is_length(&v->children[0])))) {
     r = page_lengths(a, out, style, lengths, error);

@@ -452,6 +452,12 @@ typedef struct GLAY_PageInput {
    * a box tree that is gone. Not to be `out`.
    */
   const struct GLAY_Page * was;
+  /**
+   * How much of the page along each side a printer leaves blank, by ::GMARK_CSS_Side, in CSS px and not negative: the `<safe-printable-inset>`
+   * of CSS Paged Media 3. Zero for media that show it all. Only a rule with `page-margin-safety` reads it. Where the printer may turn the
+   * sheet, all four are to be the largest.
+   */
+  GLAY_Unit safe_inset[4];
 } GLAY_PageInput;
 
 /** @brief One laid-out page. Zero it and set `size` before the call; glay_page_release() drops what it holds. */
@@ -471,6 +477,7 @@ typedef struct GLAY_Page {
   bool stands;
   GLAY_BreakToken * from;    ///< Where it began (GLAY_PageInput::after), one reference; NULL for page 1.
   uint64_t made, styled;     ///< The library's: how old the document was, and the version of the page's style.
+  GLAY_Unit safe_inset[4];   ///< GLAY_PageInput::safe_inset.
 } GLAY_Page;
 
 /**

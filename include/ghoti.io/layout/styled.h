@@ -618,13 +618,14 @@ typedef struct GLAY_StyledTree {
       const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
   /**
    * The cascaded value of an `@page` descriptor for `page`, which is no property and so in no style: `size`,
-   * `page-orientation`, `marks`, `bleed` or `page-margin-safety`, by its `name` (NUL-terminated). `*found` false: no rule
+   * `page-orientation`, `marks`, `bleed` or `page-margin-safety`, by its `name` (NUL-terminated). `area` is ::GLAY_PSEUDO_PAGE, or
+   * one of its margin boxes, asked for `page-margin-safety` alone. `*found` false: no rule
    * that matches has it. What `out` points to stays valid until the layout call returns. For a value of one or two lengths
    * (`size: 20em 30em`) `lengths`, two of them, receives what they compute to in CSS px with `style`, that of the page context as `page_style` gave it last: "Values in
    * units of em and ex refer to the page context's font" (CSS Paged Media 3, 7.1). One length is given twice, and for another
    * value they are left alone. Without the callback no descriptor is set, and the page has the size the caller gives.
    */
-  GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style,
+  GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area, const GMARK_CSS_Computed_Style * style,
       const char * name, GMARK_CSS_Atrule_Descriptor * out, double lengths[2], bool * found, GLAY_Error * error);
   /**
    * The element of this tree that a link leads to, for `target-counter()`, `target-counters()` and `target-text()` (CSS
