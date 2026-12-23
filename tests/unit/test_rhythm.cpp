@@ -487,6 +487,12 @@ TEST(Rhythm, EachFragmentIsStepped) {
   like = "a 0:10+90 1:0+40 | b 1:40+20";
   EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}", k + five, like), like);
   EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:content-box;orphans:1;widows:1}", k + five, like), like);
+  // The start of what goes on is behind it, whatever the alignment, and so is the margin there.
+  const std::string parts = "<div id=a><div style='height:80px'></div><div id=s style='height:20px'></div></div>";
+  like = "a 0:20+80 1:0+40 | s 1:0+20";
+  for (const char * align : {"start", "center", "end"}) {
+    EXPECT_EQ(broken("#a{margin-top:10px;block-step-size:40px;block-step-insert:padding-box;block-step-align:" + std::string(align) + "}", k + parts, like), like) << align;
+  }
   // One in one page is as in none.
   like = "a 0:10+60 | s 0:20+40";
   EXPECT_EQ(broken("#a{block-step-size:60px;block-step-insert:padding-box}", k + "<div id=a><div id=s class=m style='height:40px'></div></div>", like), like);

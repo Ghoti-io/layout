@@ -859,6 +859,7 @@ TEST(LineGrid, RowsAreOnTheGridByTheirHeights) {
   EXPECT_EQ(boxes_of(table + "col{box-snap:block-start}", "<table><col><col>" + three.substr(7), abc), (L{0, 10, 20})) << "the grid has no lines across columns";
   EXPECT_EQ(boxes_of(table + "table{border-spacing:3px}tr{box-snap:block-start}", three, abc), (L{3, 35, 65})) << "the spacing is before the edge";
   EXPECT_EQ(boxes_of(table + "tr{box-snap:block-start}#b{visibility:collapse}", three, {"#a", "#c"}), (L{0, 35}));
+  EXPECT_EQ(boxes_of(table + "#c{box-snap:block-start}#b{visibility:collapse}", three, {"#a", "#c"}), (L{0, 35})) << "the row before it is the first";
   const std::string groups = "<table><tbody id=x><tr id=a>" + k + "<tr id=b>" + k + "<tbody id=y><tr id=c>" + k + "</table>";
   EXPECT_EQ(boxes_of(table + "tr{box-snap:none}#y{box-snap:block-start}", groups, abc), (L{0, 10, 35}));
   EXPECT_EQ(boxes_of(table + "tr{box-snap:none}#x{box-snap:block-end}", groups, abc), (L{0, 10, 25}));

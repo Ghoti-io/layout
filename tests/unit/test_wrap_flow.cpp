@@ -464,6 +464,13 @@ TEST(WrapFlow, ARowAndARowGroupHaveExclusions) {
   // One under another goes round that, and stays as it was.
   EXPECT_EQ(lay("<table><tr class=r><td><b class=x style='left:0;top:0;width:100px;height:20px'>" + Boxes(3) + "</b><b class=x style='left:0;top:0;width:10px;height:10px'></b>" + Boxes(10) + "</table>"),
       (L{{0, Row(10, 3)}, {20, kFull}}));
+  // The one under is no higher for that, and what is in the row goes round it as it is.
+  const Laid held = Lay("<table><tr class=r><td><b class=x id=u style='left:0;top:0;width:40px'>" + Boxes(4) + "</b><b class=x style='left:0;top:0;width:10px;height:10px'></b>" +
+                            Boxes(8) + "</table>", "", more);
+  EXPECT_EQ(held.id.at("u"), (Place{0, 0, 40, 10, nullptr}));
+  // Where the rows above are found to have another height than nothing.
+  EXPECT_EQ(lay("<table><tr style='height:20px'></tr><tr class=r><td><b class=x style='left:0;top:0;width:100px;height:20px'>" + Boxes(3) +
+                "</b><b class=x style='left:0;top:0;width:10px;height:10px'></b>" + Boxes(10) + "</table>"), (L{{20, Row(10, 3)}, {40, kFull}}));
   // And a box that is none does, in the row.
   EXPECT_EQ(lay("<table><tr class=r><td style='height:20px'>" + x + "<p style='position:absolute;top:0;left:0;width:100px'>" + Boxes(9) + "</p></table>"),
       (L{{0, Row(30, 7)}, {10, Row(0, 2)}}));
@@ -571,6 +578,23 @@ TEST(WrapFlow, ABoxThatNoPlaceSettlesWrapsAsWhereItWas) {
     EXPECT_EQ(l.at, two) << body;
     EXPECT_EQ(l.refused, std::vector<std::string>{}) << body;
   }
+  // Where the places it comes back to are not the first of all: one line, two, three, two and so on. It is still the first that counts.
+  const std::string y = "<b class=x style='left:0;top:30px;width:50px;height:10px'></b><b class=x style='left:0;top:20px;width:60px;height:10px'></b>"
+                        "<b class=x style='left:0;top:10px;width:40px;height:10px'></b>";
+  for (const std::string & body : {"<div class=s style='height:40px'>" + y + "<div style='position:absolute;left:0;bottom:0;width:100px'>" + Boxes(10) + "</div></div>",
+           "<div class=s style='height:40px;display:grid;align-items:end'>" + y + "<p>" + Boxes(10) + "</p></div>"}) {
+    EXPECT_EQ(Lay(body).at, two) << body;
+  }
+  // A row's place depends on its own height where the rows share the table's: at 30 of 60 with one line, 20 with two, 15 with three.
+  EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:30px;width:50px;height:10px'></b><b class=x style='left:0;top:28px;width:60px;height:2px'></b>"
+                "<b class=x style='left:0;top:15px;width:40px;height:2px'></b><table style='border-spacing:0;width:100px;height:60px'><tr><td style='padding:0;height:10px'>"
+                "<tr><td style='padding:0;vertical-align:top'>" + Boxes(10) + "</table></div>").at, two);
+  // Each box begins anew: the second takes six rounds, beside what leaves room for one in a line.
+  const Laid after = Lay("<div class=s style='height:40px'>" + x + "<b class=x style='left:200px;top:-100px;width:90px;height:140px'></b>"
+                         "<div style='position:absolute;left:0;bottom:0;width:100px'>" + Boxes(10) + "</div>"
+                         "<div id=n style='position:absolute;left:200px;bottom:0;width:100px'>" + Boxes(6) + "</div></div>", "n");
+  EXPECT_EQ(after.at.size(), 6u);
+  EXPECT_EQ(after.refused, std::vector<std::string>{});
   // The same of columns at the right, in flow: one of two boxes, or two of one, of which the left is beside it.
   const Laid c = Lay("<div class=s style='direction:rtl'><b class=x style='left:90px;top:0;width:10px;height:10px'></b>"
                      "<div style='direction:ltr;writing-mode:vertical-lr;height:20px'>" + Boxes(2) + "</div></div>");
@@ -653,6 +677,18 @@ TEST(WrapFlow, ContentThatIsMovedWrapsWhereItIs) {
   EXPECT_EQ(Lay("<div class=s style='height:40px;align-content:end'>" + x + Boxes(10) + "</div>").at, (L{{30, kFull}}));
   EXPECT_EQ(Lay("<div class=s>" + x + "<table style='border-spacing:0;width:100px;height:40px'><tr><td style='padding:0;vertical-align:middle'>" + Boxes(10) + "</table></div>").at,
       (L{{10, Row(50, 5)}, {20, Row(0, 5)}}));
+}
+
+TEST(WrapFlow, AShapeIsTurnedForEachWritingMode) {
+  // One exclusion with a shape, 10 wide at the left of 40, beside boxes of either vertical mode: the right column has the boxes in both.
+  const std::string x = "<b class=x style='left:0;top:0;width:40px;height:20px;shape-outside:inset(0 30px 0 0)'></b>";
+  const auto lay = [&](const char * mode) {
+    return "<div style='position:absolute;left:0;top:0;width:20px;height:20px;writing-mode:" + std::string(mode) + "'>" + Boxes(2) + "</div>";
+  };
+  const L right = {{0, {10}}, {10, {10}}}, both = {{0, {10, 10}}, {10, {10, 10}}};
+  EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-lr") + "</div>").at, right);
+  EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-rl") + "</div>").at, right);
+  EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-lr") + lay("vertical-rl") + "</div>").at, both);
 }
 
 TEST(WrapFlow, ColumnsWrap) {
