@@ -29,6 +29,9 @@
  * fragments to their lines. A row on more than one line gets a fragment made again, around its leaves, so that every box still has one.
  *
  * The root's measure is of the leaves themselves: the widest that cannot be broken is its min-content size.
+ *
+ * In a fragmentainer the lines that fit are placed, and the token says at which break the next one starts. Each fragment lays the formula out
+ * on one line again and breaks all of it, so where the room is as wide the lines, and what they are set flush with, are the same in each.
  */
 
 #include "../core/error_internal.h"
@@ -106,6 +109,16 @@ typedef struct Target {
   size_t leaf;
 } Target;
 
+/* What the token of a formula holds that goes on. The lines are chosen from the break before the leaf `set_leaf`, in a room of `set_size`; in one
+   of another size those that are left are chosen anew. */
+typedef struct LinesGoOn {
+  BlockBreakData box;
+  uint32_t leaf;      /* the break the next line starts at; 0: the start of the formula */
+  uint32_t lines;     /* how many there are before it, over every fragment */
+  uint32_t set_leaf, set_lines;
+  int32_t set_size;
+} LinesGoOn;
+
 struct GLAY_MathLines {
   Node * nodes;
   size_t count, capacity;
@@ -118,7 +131,10 @@ struct GLAY_MathLines {
   size_t target_count;
   GLAY_MathLine * lines;
   size_t line_count;
-  size_t * line_of;      /* the first line each leaf is on */
+  size_t low, high;      /* those of the lines that are in this fragment */
+  GLAY_Unit top;         /* the line-over edge of the first of them */
+  LinesGoOn set, on;     /* what the lines were chosen from, and where they go on */
+  size_t * line_of;      /* the first line each leaf is on; NONE before all of these */
   GLAY_Unit content;     /* from the start of the content to that of the group */
   GLAY_Unit baseline;    /* of the one line, from the block-start edge of the content */
   /* What leaves show at a break, as the root's own atoms are (BlockLocal); and those while these are laid out in their place. */
@@ -827,7 +843,7 @@ static GLAY_Result automatic_of(const GLAY_BlockModeData * data, const BlockLoca
 
 static GLAY_Result lines_make(const GLAY_BlockModeData * data, BlockLocal * l, bool bounded, GLAY_Unit size, GLAY_Error * error) {
   struct GLAY_MathLines * ls = l->math_lines;
-  GLAY_MathRoom room = {bounded, true, size};
+  GLAY_MathRoom room = {bounded, true, size, ls->set.set_leaf};
   Indents in = {data, l, ls, size};
   const GLAY_Result r = automatic_of(data, l, &room.automatic, error);
   return r != GLAY_OK ? r
@@ -959,13 +975,18 @@ static GLAY_Result spaces_find(const GLAY_BlockModeData * data, BlockLocal * l, 
   return r;
 }
 
+/* The baseline of `line`, from the line-over edge of the first that is here. */
+static GLAY_Unit baseline_of(BlockLocal * l, const struct GLAY_MathLines * ls, size_t line) {
+  return glay_unit_sub(ls->lines[line].baseline, ls->top, &l->clamped);
+}
+
 /* How far the leaf `leaf`, or a row that starts with it, moves to be on `line`, from its place on the one line. */
 static GLAY_LogicalOffset moved(BlockLocal * l, const struct GLAY_MathLines * ls, size_t line, size_t leaf) {
   const GLAY_MathLine * at = &ls->lines[line];
   GLAY_LogicalOffset by;
   by.inline_offset = glay_unit_sub(at->grouped ? glay_unit_add(at->x, ls->content, &l->clamped) : at->x, ls->leaves[at->first].x, &l->clamped);
   by.inline_offset = leaf == at->first ? by.inline_offset : glay_unit_add(by.inline_offset, at->more, &l->clamped);
-  by.block_offset = glay_unit_sub(at->baseline, ls->baseline, &l->clamped);
+  by.block_offset = glay_unit_sub(baseline_of(l, ls, line), ls->baseline, &l->clamped);
   return by;
 }
 
@@ -979,6 +1000,24 @@ static GLAY_LogicalOffset plus(BlockLocal * l, GLAY_LogicalOffset a, GLAY_Logica
 static bool twice(const struct GLAY_MathLines * ls, size_t leaf) {
   const size_t next = ls->line_of[leaf] + 1;
   return next < ls->line_count && ls->lines[next].first == leaf;
+}
+
+/* The lines the leaf is on in this fragment: so many. */
+static size_t lines_here(const struct GLAY_MathLines * ls, size_t leaf, size_t out[2]) {
+  size_t n = 0;
+  if (ls->line_of[leaf] != NONE) {
+    for (size_t i = ls->line_of[leaf], end = i + 1 + twice(ls, leaf); i < end; i++) {
+      if (i >= ls->low && i < ls->high) {
+        out[n++] = i;
+      }
+    }
+  }
+  return n;
+}
+
+/* Whether something of the row, or of the leaf, is in this fragment. */
+static bool is_here(const struct GLAY_MathLines * ls, const Node * n) {
+  return n->leaf_end > ls->lines[ls->low].first && n->leaf < ls->lines[ls->high - 1].end;
 }
 
 /* Whether the row's fragment is as it was, only moved: on one line, whose edges are not those of leaves in from the row's own. */
@@ -1030,23 +1069,33 @@ static GLAY_Result child_add(BlockLocal * l, GLAY_FragmentBuilder * b, const Nod
   return r;
 }
 
+static GLAY_Unit start_of_line(BlockLocal * l, const struct GLAY_MathLines * ls, size_t line) {
+  return glay_unit_sub(ls->lines[line].baseline, ls->lines[line].ascent, &l->clamped);
+}
+
+static GLAY_Unit end_of_line(BlockLocal * l, const struct GLAY_MathLines * ls, size_t line) {
+  return glay_unit_add(ls->lines[line].baseline, ls->lines[line].descent, &l->clamped);
+}
+
 /* Make the fragment of a row again, "the bounding box of the element": what is in it is made already. */
 static GLAY_Result row_make(const GLAY_BlockModeData * data, BlockLocal * l, struct GLAY_MathLines * ls, size_t row, GLAY_Error * error) {
   Node * n = &ls->nodes[row];
   GLAY_FragmentBuilder * b = NULL;
   GLAY_Baselines baselines;
   bool any = false;
+  size_t lines[2], first = ls->line_of[n->leaf], last = ls->line_of[n->leaf_end - 1] + twice(ls, n->leaf_end - 1);
   GLAY_Result r;
+  first = first == NONE || first < ls->low ? ls->low : first;
+  last = last >= ls->high ? ls->high - 1 : last;
   for (size_t c = row + 1; c < n->end; c = ls->nodes[c].end) {
     const Node * k = &ls->nodes[c];
-    const size_t line = ls->line_of[k->leaf];
-    if (k->remade) {
+    if (k->remade && is_here(ls, k)) {
       join(l, &n->placed, &any, k->placed);
     }
     else {
-      join(l, &n->placed, &any, outer_of(l, k, moved(l, ls, line, k->leaf)));
-      if (!k->row && twice(ls, k->leaf)) {
-        join(l, &n->placed, &any, outer_of(l, k, moved(l, ls, line + 1, k->leaf)));
+      const size_t on = lines_here(ls, k->leaf, lines);
+      for (size_t i = 0; i < on; i++) {
+        join(l, &n->placed, &any, outer_of(l, k, moved(l, ls, lines[i], k->leaf)));
       }
     }
   }
@@ -1056,12 +1105,21 @@ static GLAY_Result row_make(const GLAY_BlockModeData * data, BlockLocal * l, str
   r = glay_fragment_builder_set_size(b, n->placed.size, error);
   for (size_t c = row + 1; r == GLAY_OK && c < n->end; c = ls->nodes[c].end) {
     const Node * k = &ls->nodes[c];
-    const size_t line = ls->line_of[k->leaf];
-    r = k->remade ? child_add(l, b, k, k->made, k->placed.offset, &n->placed, error)
-                  : child_add(l, b, k, k->fragment, plus(l, k->rect.offset, moved(l, ls, line, k->leaf)), &n->placed, error);
-    if (r == GLAY_OK && !k->row && twice(ls, k->leaf)) {
-      r = child_add(l, b, k, k->fragment, plus(l, k->rect.offset, moved(l, ls, line + 1, k->leaf)), &n->placed, error);
+    if (k->remade && is_here(ls, k)) {
+      r = child_add(l, b, k, k->made, k->placed.offset, &n->placed, error);
+      continue;
     }
+    const size_t on = lines_here(ls, k->leaf, lines);
+    for (size_t i = 0; r == GLAY_OK && i < on; i++) {
+      r = child_add(l, b, k, k->fragment, plus(l, k->rect.offset, moved(l, ls, lines[i], k->leaf)), &n->placed, error);
+    }
+  }
+  if (r == GLAY_OK && n->leaf < ls->lines[ls->low].at) {
+    /* (What is before these lines was broken in a room of another size, where it is not among the lines.) */
+    const size_t begins = ls->line_of[n->leaf] == NONE ? ls->low : ls->line_of[n->leaf];
+    r = glay_fragment_builder_set_part(b, GLAY_FRAGMENT_CONTINUED, begins < ls->low
+            ? glay_unit_max_of(glay_unit_sub(end_of_line(l, ls, ls->low - 1), start_of_line(l, ls, begins), &l->clamped), glay_unit_zero())
+            : glay_unit_zero(), error);
   }
   if (r == GLAY_OK && !glay_box_anonymous(n->box)) {
     r = glay__table_set_transforms(data->props, n->box, &l->flow, n->placed.size, b, &l->clamped, error);
@@ -1071,8 +1129,8 @@ static GLAY_Result row_make(const GLAY_BlockModeData * data, BlockLocal * l, str
     return r;
   }
   baselines.has_first = baselines.has_last = true;
-  baselines.first = glay_unit_sub(ls->lines[ls->line_of[n->leaf]].baseline, n->placed.offset.block_offset, &l->clamped);
-  baselines.last = glay_unit_sub(ls->lines[ls->line_of[n->leaf_end - 1] + twice(ls, n->leaf_end - 1)].baseline, n->placed.offset.block_offset, &l->clamped);
+  baselines.first = glay_unit_sub(baseline_of(l, ls, first), n->placed.offset.block_offset, &l->clamped);
+  baselines.last = glay_unit_sub(baseline_of(l, ls, last), n->placed.offset.block_offset, &l->clamped);
   glay_fragment_builder_set_baselines(b, baselines);
   glay_fragment_builder_set_clamped(b, l->clamped);
   return glay_fragment_builder_finish(b, &n->made, error);
@@ -1127,7 +1185,7 @@ GLAY_Result glay__math_lines_shown(const GLAY_BlockModeData * data, BlockLocal *
 /* Where a line is broken at an operator that shows something else there, that takes the operator's place. */
 static void shown_take(BlockLocal * l, struct GLAY_MathLines * ls) {
   const bool under_first = !glay__inline_over_at_block_start(&l->flow);
-  for (size_t i = 1; i < ls->line_count; i++) {
+  for (size_t i = ls->lines[0].at ? 0 : 1; i < ls->line_count; i++) {
     const size_t leaf = ls->owners[ls->lines[i].at].leaf;
     Node * n = &ls->nodes[ls->leaf_node[leaf]];
     GLAY_MathLeaf * to = &ls->leaves[leaf];
@@ -1147,10 +1205,84 @@ static void shown_take(BlockLocal * l, struct GLAY_MathLines * ls) {
   }
 }
 
+/* ---- in a fragmentainer ---- */
+
+/* Take up what the token says. */
+static GLAY_Result resume(BlockLocal * l, struct GLAY_MathLines * ls, GLAY_Error * error) {
+  const int32_t size = glay_unit_to_raw(l->content_inline);
+  if (l->brk.from) {
+    size_t length = 0;
+    const void * data = glay_break_token_data(l->brk.from, &length);
+    if (length != sizeof ls->set) {
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formula was resumed from another mode's break token", NULL);
+    }
+    memcpy(&ls->set, data, sizeof ls->set);
+    if (ls->set.leaf >= ls->leaf_count || ls->set.set_leaf > ls->set.leaf || ls->set.set_lines > ls->set.lines) {
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formula was resumed at a place it does not have", NULL);
+    }
+  }
+  if (ls->set.set_size != size) {
+    ls->set.set_leaf = ls->set.leaf;
+    ls->set.set_lines = ls->set.lines;
+  }
+  ls->set.set_size = size;
+  return GLAY_OK;
+}
+
+/* Which of the lines are in this fragment: as many as have room, but for a break that was asked for. `orphans` and `widows` are of line boxes in
+   a block container (CSS Fragmentation 3, 3.3), and these are none. */
+static GLAY_Result choose(GLAY_ModeStep * step, BlockLocal * l, struct GLAY_MathLines * ls, GLAY_Error * error) {
+  GLAY_LineBreaks * io = &l->brk.lines;
+  const size_t count = ls->line_count - ls->low, before = ls->set.lines;
+  size_t fit = 0, stay;
+  GLAY_Result r;
+  (void)glay__block_break_lines(step, l); /* (they are not all laid) */
+  for (size_t i = ls->low; i < ls->line_count; i++) {
+    io->tallest = glay_unit_max_of(io->tallest, glay_unit_add(ls->lines[i].ascent, ls->lines[i].descent, &l->clamped));
+  }
+  while (fit < count && glay_unit_cmp(glay_unit_sub(end_of_line(l, ls, ls->low + fit), ls->top, &l->clamped), io->room) <= 0) {
+    fit++;
+  }
+  stay = fit;
+  if (io->stop) {
+    stay = io->stop > before ? io->stop - before : 1;
+    stay = stay < count ? stay : count;
+  }
+  else if (!fit && io->stays) {
+    stay = 1;
+  }
+  ls->high = ls->low + stay;
+  if (count > 1 && (fit || stay)) {
+    io->best = before + (fit && fit < stay ? fit : stay < count ? stay : count - 1);
+    io->best_appeal = GLAY_BREAK_APPEAL_PERFECT;
+  }
+  if (stay == count) {
+    return GLAY_OK;
+  }
+  io->broke = l->brk.stopped = l->brk.exact = true;
+  io->appeal = stay ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_LAST_RESORT;
+  io->best = 0;
+  io->shortage = glay_unit_sub(glay_unit_sub(end_of_line(l, ls, ls->high), ls->top, &l->clamped), io->room, &l->clamped);
+  io->has_shortage = glay_unit_cmp(io->shortage, glay_unit_zero()) > 0;
+  ls->on = ls->set;
+  ls->on.leaf = (uint32_t)ls->lines[ls->high].at;
+  ls->on.lines = (uint32_t)(before + stay);
+  l->brk.mode_data = &ls->on;
+  l->brk.mode_size = sizeof ls->on;
+  for (size_t i = 0; i < l->oof.count; i++) {
+    if ((r = glay__block_break_refuse(l, l->oof.items[i].box, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool resized, bool * broken, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   struct GLAY_MathLines * ls = l->math_lines;
+  const GLAY_MathBox whole = l->math_box;
   GLAY_Unit group, * space;
+  bool one;
   GLAY_Result r;
   *broken = false;
   if (!ls->leaf_count) {
@@ -1181,11 +1313,17 @@ GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep
       return r;
     }
   }
-  if ((r = lines_make(data, l, true, l->content_inline, error)) != GLAY_OK) {
+  if ((r = resume(l, ls, error)) != GLAY_OK || (r = lines_make(data, l, true, l->content_inline, error)) != GLAY_OK) {
     return r;
   }
-  if (ls->line_count == 1 && ls->lines[0].grouped && glay_unit_to_raw(ls->lines[0].x) == 0) {
+  one = !l->brk.from && ls->line_count == 1 && ls->lines[0].grouped && glay_unit_to_raw(ls->lines[0].x) == 0;
+  if (one && !l->brk.on) {
     return GLAY_OK;
+  }
+  ls->low = ls->set.lines - ls->set.set_lines;
+  ls->high = ls->line_count;
+  if (ls->low >= ls->line_count || ls->lines[ls->low].at != ls->set.leaf) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A formula was not broken as it was before", NULL);
   }
   *broken = true;
   space = (GLAY_Unit *)a->calloc_fn(a->ctx, ls->line_count, sizeof *space);
@@ -1194,7 +1332,10 @@ GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep
     a->free_fn(a->ctx, space);
     return out_of_memory(error);
   }
-  for (size_t i = 0, leaf = 0; i < ls->line_count; i++) {
+  for (size_t i = 0; i < ls->lines[0].first; i++) {
+    ls->line_of[i] = NONE;
+  }
+  for (size_t i = 0, leaf = ls->lines[0].first; i < ls->line_count; i++) {
     for (; leaf < ls->lines[i].end; leaf++) {
       ls->line_of[leaf] = i;
     }
@@ -1203,10 +1344,24 @@ GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep
   if ((r = spaces_find(data, l, ls, space, error)) == GLAY_OK) {
     (void)glay__math_lines_size(ls->lines, ls->line_count, &group, &l->clamped);
     glay__math_lines_stack(ls->leaves, ls->lines, ls->line_count, space, &l->math_box.ascent, &l->math_box.descent, &l->clamped);
-    l->math_box.inline_size = group; /* what origin_of() places */
+    l->math_box.inline_size = group; /* what origin_of() places: of all the lines, so that in each fragment they are at one place */
   }
   a->free_fn(a->ctx, space);
-  return r;
+  ls->top = start_of_line(l, ls, ls->low);
+  if (r != GLAY_OK || !l->brk.on || (r = choose(step, l, ls, error)) != GLAY_OK) {
+    return r;
+  }
+  if (one && !l->brk.lines.broke) {
+    *broken = false; /* it stays as it is */
+    l->math_box = whole;
+    return GLAY_OK;
+  }
+  l->math_box.ascent = l->math_box.descent = glay_unit_zero();
+  if (ls->high > ls->low) {
+    l->math_box.ascent = ls->lines[ls->low].ascent;
+    l->math_box.descent = glay_unit_sub(end_of_line(l, ls, ls->high - 1), ls->lines[ls->low].baseline, &l->clamped);
+  }
+  return GLAY_OK;
 }
 
 GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error) {
@@ -1215,10 +1370,14 @@ GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l
   const GLAY_LogicalOffset content = {glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), l->math_origin.block_offset};
   size_t kid = 0;
   GLAY_Result r;
+  size_t lines[2];
+  if (ls->high == ls->low) {
+    return GLAY_OK;
+  }
   ls->content = glay_unit_sub(l->math_origin.inline_offset, content.inline_offset, &l->clamped);
   for (size_t i = ls->count; i--;) {
     Node * n = &ls->nodes[i];
-    if (n->row && (n->remade || !row_moves(l, ls, n))) {
+    if (n->row && is_here(ls, n) && (n->remade || !row_moves(l, ls, n))) {
       if ((r = row_make(data, l, ls, i, error)) != GLAY_OK) {
         return r;
       }
@@ -1230,7 +1389,10 @@ GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l
   }
   for (size_t i = 0; i < ls->count; i = ls->nodes[i].end, kid++) {
     const Node * n = &ls->nodes[i];
-    const size_t line = ls->line_of[n->leaf];
+    const size_t on = lines_here(ls, n->leaf, lines);
+    if (!is_here(ls, n)) {
+      continue;
+    }
     if (!n->row) {
       l->atoms[kid].fragment = n->fragment;
     }
@@ -1241,14 +1403,15 @@ GLAY_Result glay__math_lines_put(const GLAY_BlockModeData * data, BlockLocal * l
       }
       continue;
     }
-    if ((r = glay__math_put(data, l, kid, plus(l, content, outer_of(l, n, moved(l, ls, line, n->leaf)).offset), own, error)) != GLAY_OK ||
-        (!n->row && twice(ls, n->leaf) &&
-            (r = glay__math_put_again(data, l, kid, plus(l, content, outer_of(l, n, moved(l, ls, line + 1, n->leaf)).offset), own, error)) != GLAY_OK)) {
-      return r;
+    for (size_t k = 0; k < on; k++) {
+      const GLAY_LogicalOffset at = plus(l, content, outer_of(l, n, moved(l, ls, lines[k], n->leaf)).offset);
+      if ((r = k ? glay__math_put_again(data, l, kid, at, own, error) : glay__math_put(data, l, kid, at, own, error)) != GLAY_OK) {
+        return r;
+      }
     }
   }
   l->baselines.has_first = l->baselines.has_last = true;
-  l->baselines.first = glay_unit_add(content.block_offset, ls->lines[0].baseline, &l->clamped);
-  l->baselines.last = glay_unit_add(content.block_offset, ls->lines[ls->line_count - 1].baseline, &l->clamped);
+  l->baselines.first = glay_unit_add(content.block_offset, baseline_of(l, ls, ls->low), &l->clamped);
+  l->baselines.last = glay_unit_add(content.block_offset, baseline_of(l, ls, ls->high - 1), &l->clamped);
   return GLAY_OK;
 }

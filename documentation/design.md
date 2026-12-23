@@ -543,7 +543,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: the lines of one formula apart in columns or on pages | 8.17b | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
+| MathML beyond Core | 8.16 to 8.19 | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -580,7 +580,6 @@ Step 8 is owned in the same way:
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
 | 8.17 | line breaking in formulas |
-| 8.17b | the lines of a formula apart in columns and on pages |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7808,8 +7807,13 @@ broken as MathML 4 has it, at its operators and spaces.
 - `lineleading` is a part of the font's MathLeading, or a length. Without one it is 100%, so nothing where the font has no `MATH` table.
 - The min-content size of a formula is that of the widest piece that cannot be broken, and its max-content size that of its lines when only the
   forced breaks are taken.
-- A row on several lines has one fragment, around all of them, and an operator that is `duplicate` has two. A formula is
-  not broken across columns or pages (8.17b).
+- A row on several lines has one fragment, around all of them, and an operator that is `duplicate` has two.
+- In columns a block-level formula is divided between its lines (CSS Fragmentation 3, 3.1), and a row has a fragment in each column that has
+  something of it. `orphans` and `widows` are of a block container of line boxes, so they ask nothing here, and nor does a break value on what
+  is in a formula. A line higher than its column overflows it. Each fragment breaks the whole formula again: in columns of one width the lines are
+  those of the formula laid whole, flush with one another as there; in one of another width the lines that are left are chosen anew. The
+  space between two lines goes at a break. An `mtd`, a formula in a line, and one with the bit off stay whole. Firefox divides a
+  formula so; Chromium, which breaks none into lines, moves it as a whole.
 - `linebreakmultchar` is the text of an invisible times at a break that operator makes, and only there: at the start of its line, the end, or
   both, as `linebreakstyle` says. It is taken as it is written, in the style of the `mo`, by the formula's fonts or a fallback. An operator that may
   be broken at is laid out both ways before the lines are made, so that a line has room for what it shows. In a measure the

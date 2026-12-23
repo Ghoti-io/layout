@@ -1455,7 +1455,7 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
     return GLAY_OK;
   }
-  if (l->brk.from && (glay_break_token_finished(l->brk.from) || !data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))) {
+  if (l->brk.from && (glay_break_token_finished(l->brk.from) || (!data->math && (!data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))))) {
     size_t n = glay_break_token_child_count(l->brk.from);
     l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
     glay__block_break_at(l);

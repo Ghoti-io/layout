@@ -1561,9 +1561,13 @@ TEST(FragmentBreak, WhatBalancingIsTold) {
           GLAY_BREAK_APPEAL_PERFECT},
       {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-end text;box-decoration-break:clone">aa<br>aa<br>aa<br>aa</div>)", 25, 15,
           GLAY_BREAK_APPEAL_PERFECT},
+      /* (the lines of a formula, 30px each) */
+      {R"(<math><mn>1</mn><mo linebreak=newline>+</mo><mo linebreak=newline>+</mo><mo linebreak=newline>+</mo></math>)", 30, 20, GLAY_BREAK_APPEAL_PERFECT},
+      {R"(<div class=m style="height:20px"></div><math><mn>1</mn><mo linebreak=newline>+</mo><mo linebreak=newline>+</mo><mo
+          linebreak=newline>+</mo></math>)", 30, 10, GLAY_BREAK_APPEAL_PERFECT},
   };
   for (const auto & k : kinds) {
-    Flow f(k.body);
+    Flow f(k.body, "math, math * { display: block math; font: 30px/1 Ahem }", "", nullptr, GLAY_MATH_EXTENSION_LINEBREAK);
     const Broken b = lay(f);
     ASSERT_EQ(b.result, GLAY_OK) << k.body;
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(b.pieces[0]);

@@ -93,6 +93,9 @@ const Sample kPages[] = {
     {"<div id=a><div id=b>XXXX XX XXXX</div><math display=block infixlinebreakstyle=duplicate><mn id=t>1</mn><mstyle indentalign=id indenttarget=t><mo linebreak=newline>+</mo>"
      "<mrow><mn>1</mn><mo linebreak=newline>+</mo></mrow><mn>1</mn></mstyle></math></div>",
         ""},
+    {"<div id=a><div id=b>XXXX XX XXXX</div><div class=c><math display=block infixlinebreakstyle=duplicate><mrow><mn>1</mn><mo linebreak=newline>+</mo><mn>1</mn></mrow>"
+     "<mo linebreak=newline>+</mo><mn>1</mn></math></div></div>",
+        ".c{column-count:3;column-fill:auto;height:12px}"},
 };
 
 const char * const kSheet = "body{font:10px/10px Ahem;width:300px}";

@@ -10,6 +10,8 @@ extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/math/lines_internal.h"
 }
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -188,8 +190,8 @@ struct Breaker {
     return GLAY_OK;
   }
   // The leaves of each line and where it starts, "~" for one of the group.
-  std::string run(int32_t room, bool bounded = true, bool automatic = true) {
-    GLAY_MathRoom r{bounded, automatic, U(room)};
+  std::string run(int32_t room, bool bounded = true, bool automatic = true, size_t from = 0) {
+    GLAY_MathRoom r{bounded, automatic, U(room), from};
     size_t count = 0;
     bool clamped = false;
     lines.assign(leaves.size(), GLAY_MathLine{});
@@ -237,6 +239,19 @@ TEST(MathLines, ABetterBreakIsTakenBeforeALaterOne) {
   EXPECT_EQ(b.run(40), "0-1~0 1-5~0");
   EXPECT_EQ(b.run(39), "0-1~0 1-2~0 2-5~0");
   EXPECT_EQ(b.run(20), "0-1~0 1-2~0 2-3~0 3-5~0") << "a poor one where there is no other";
+}
+
+TEST(MathLines, WhatIsLeftOfAFormulaStartsAtItsBreak) {
+  Breaker b;
+  b.add(10);
+  b.add(2);
+  b.add(10, kPlain, 0, true);
+  b.add(2);
+  b.add(10, kPlain, 0, true);
+  EXPECT_EQ(b.run(20, true, true, 2), "1-4~0 3-5~0") << "with the operator that repeats";
+  EXPECT_EQ(b.run(24, true, true, 2), "1-5~0");
+  b.indents[2] = GLAY_MathIndent{GLAY_MATH_INDENT_LEAF, 0, U(3)};
+  EXPECT_EQ(b.run(40, true, true, 2), "1-5~3") << "a target before all of these lines is as good as none";
 }
 
 TEST(MathLines, AForcedBreakIsTakenInAnyRoom) {
@@ -694,4 +709,176 @@ TEST(MathLines, WhatIsShownStandsForTheTextOfItsOperator) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// ---- apart in columns (CSS Fragmentation 3, 3.1: between lines is a place to break at)
+
+namespace {
+
+// `content` in columns without a gap, of which each is `width` by `height`.
+std::string columns(int width, int height, const std::string & content, const std::string & style = "", const std::string & sheet = "") {
+  const Laid l("<div id=page style='column-fill:auto;column-gap:0;column-count:6;width:" + std::to_string(6 * width) + "px;height:" + std::to_string(height) +
+          "px;" + style + "'>" + content + "</div>",
+      sheet);
+  return l.result ? l.shown("#page") : "";
+}
+
+std::string formula(const std::string & content, const std::string & attributes = "") {
+  return "<math id=math display=block " + attributes + ">" + content + "</math>";
+}
+
+} // namespace
+
+TEST(MathLines, LinesGoApartInColumns) {
+  // 120px wide it is "a + b" over "+ c", of 20px each: a5,0 p50,0 b75,0 q5,20 c30,20.
+  EXPECT_EQ(columns(120, 40, formula(sum())), "a5,0 p50,0 b75,0 q5,20 c30,20");
+  EXPECT_EQ(columns(120, 39, formula(sum())), "a5,0 p50,0 b75,0 q125,0 c150,0") << "flush with the line in the column before";
+  EXPECT_EQ(columns(120, 20, formula(sum())), "a5,0 p50,0 b75,0 q125,0 c150,0");
+  EXPECT_EQ(columns(120, 40, "<div style='height:20px'></div>" + formula(sum())), "a5,20 p50,20 b75,20 q125,0 c150,0");
+  EXPECT_EQ(columns(120, 40, "<div style='height:21px'></div>" + formula(sum())), "a125,0 p170,0 b195,0 q125,20 c150,20") << "no line fits: all of it moves";
+  EXPECT_EQ(columns(120, 40, "<div style='height:21px'></div><math id=f display=block>" + sum() + "</math>"), "f120,0 a125,0 p170,0 b195,0 q125,20 c150,20");
+  EXPECT_EQ(columns(120, 40, "<div style='height:21px'></div><math id=f display=block style='border-top:5px solid'>" + letter("a") + "</math>"),
+      "f120,0 a160,5")
+      << "nothing of it is left behind";
+  const std::string five = sum() + plus("r") + letter("d") + plus("s") + letter("e") + plus("t") + letter("g");
+  EXPECT_EQ(columns(120, 40, formula(five)), "a5,0 p50,0 b75,0 q5,20 c30,20 r125,0 d150,0 s125,20 e150,20 t245,0 g270,0") << "two to a column";
+  EXPECT_EQ(columns(120, 10, formula(sum())), "a5,0 p50,0 b75,0 q125,0 c150,0") << "a line higher than a column is one to a column";
+  EXPECT_EQ(columns(200, 20, formula(sum())), "a10,0 p55,0 b80,0 q125,0 c150,0") << "one line";
+}
+
+TEST(MathLines, WhatFollowsALineBrokenOffComesAfterIt) {
+  const std::string after = "<div id=z style='height:3px'></div>";
+  EXPECT_EQ(columns(120, 30, formula(sum()) + after), "a5,0 p50,0 b75,0 q125,0 c150,0 z120,20");
+  EXPECT_EQ(columns(120, 30, formula(sum(), "style='padding:5px 0;border-bottom:2px solid'") + after), "a5,5 p50,5 b75,5 q125,0 c150,0 z120,27");
+  EXPECT_EQ(columns(120, 40, formula(sum(), "style='height:50px'") + after), "a5,0 p50,0 b75,0 q5,20 c30,20 z120,10") << "its height goes on after its lines";
+  EXPECT_EQ(columns(120, 20, formula(sum(), "style='height:50px'") + after), "a5,0 p50,0 b75,0 q125,0 c150,0 z240,10");
+  EXPECT_EQ(columns(120, 40, "<div style='height:10px'></div>" + formula(sum(), "style='break-inside:avoid'") + after),
+      "a125,0 p170,0 b195,0 q125,20 c150,20 z240,0");
+}
+
+TEST(MathLines, OrphansAndWidowsAreNotOfAFormula) {
+  // "Applies to: block containers that establish an inline formatting context".
+  EXPECT_EQ(columns(120, 20, formula(sum(), "style='orphans:2;widows:2'")), "a5,0 p50,0 b75,0 q125,0 c150,0");
+}
+
+TEST(MathLines, AnOperatorOnBothLinesIsInBothColumns) {
+  const std::string both = "linebreakstyle=duplicate";
+  const std::string whole = columns(140, 40, formula(sum("", both))), apart = columns(140, 20, formula(sum("", both)));
+  EXPECT_EQ(whole, "a2.5,0 p47.5,0 b72.5,0 q117.5,0 q2.5,20 c27.5,20");
+  EXPECT_EQ(apart, "a2.5,0 p47.5,0 b72.5,0 q117.5,0 q142.5,0 c167.5,0");
+}
+
+TEST(MathLines, ARowOnLinesInTwoColumnsHasAFragmentInEach) {
+  const auto rows = [](int height) {
+    const Laid l("<div id=page style='column-fill:auto;column-gap:0;column-count:3;width:360px;height:" + std::to_string(height) + "px'>" +
+        formula("<mrow id=r>" + sum() + "</mrow>") + "</div>");
+    std::string out;
+    for (const Laid::Found & k : l.under("#page")) {
+      if (Laid::id(k.f) == "r") {
+        const GLAY_LogicalSize s = glay_fragment_size(k.f);
+        out += (out.empty() ? "" : " ") + number(k.x) + "," + number(k.y) + ":" + number(Px(s.inline_size)) + "x" + number(Px(s.block_size)) +
+            "^" + number(Px(glay_fragment_baselines(k.f).first)) + (glay_fragment_part(k.f) == GLAY_FRAGMENT_CONTINUED ? "+" + number(Px(glay_fragment_consumed_block_size(k.f))) : "");
+      }
+    }
+    return out + " | " + l.shown("#page");
+  };
+  EXPECT_EQ(rows(40), "5,0:110x40^16 | r5,0 a5,0 p50,0 b75,0 q5,20 c30,20");
+  EXPECT_EQ(rows(20), "5,0:110x20^16 125,0:65x20^16+20 | r5,0 a5,0 p50,0 b75,0 r125,0 q125,0 c150,0");
+}
+
+TEST(MathLines, ABreakValueInAFormulaAsksForNothing) {
+  const std::string p = plus("p", "style='break-before:column'");
+  EXPECT_EQ(columns(200, 40, formula(letter("a") + p + letter("b"))), columns(200, 40, formula(letter("a") + plus("p") + letter("b"))));
+  const std::string first = formula("<mi id=a style='font-family:Ahem;break-before:column'>XX</mi>" + plus("p") + letter("b"));
+  EXPECT_EQ(columns(200, 40, "<div style='height:10px'></div>" + first), "a45,10 p90,10 b115,10");
+  EXPECT_EQ(columns(200, 40, "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;left:0;width:200px'>" + first +
+                  "</i></b></div>"),
+      "a45,0 p90,0 b115,0")
+      << "nor is one said to be forced in a box around it";
+  EXPECT_EQ(columns(200, 40, "<div><i style='float:left;width:200px'>" + first + "</i>X</div>"), "a45,0 p90,0 b115,0");
+}
+
+TEST(MathLines, AFormulaInALineStaysWhole) {
+  // An atomic box of the line; and one that is not asked to break has no lines.
+  EXPECT_EQ(columns(120, 20, "<math style='width:120px'>" + sum() + "</math>"), "a0,0 p45,0 b70,0 q0,20 c25,20");
+  const Laid l("<div id=page style='column-fill:auto;column-gap:0;column-count:3;width:360px;height:20px'>" + formula(sum()) + "</div>", "", 0);
+  EXPECT_EQ(l.shown("#page"), "a0,0 p45,0 b70,0 q115,0 c140,0");
+}
+
+TEST(MathLines, ColumnsOfOneFormulaAddUpToTheWholeOfIt) {
+  // However high the columns are, every line is once in them, in its order, and as far along as in the formula laid whole.
+  std::string content = letter("a");
+  for (char c = 'b'; c < 'j'; c++) {
+    content += plus(std::string(1, static_cast<char>(c + 13))) + letter(std::string(1, c));
+  }
+  const auto parsed = [](const std::string & text) {
+    std::vector<std::string> out;
+    for (size_t at = 0; at < text.size();) {
+      const size_t end = std::min(text.find(' ', at), text.size());
+      const size_t comma = text.find(',', at);
+      out.push_back(text.substr(at, 1) + number(std::fmod(std::stod(text.substr(at + 1, comma - at - 1)), 120)));
+      at = end + 1;
+    }
+    return out;
+  };
+  const std::vector<std::string> whole = parsed(columns(120, 400, formula(content)));
+  EXPECT_EQ(whole.size(), 17u);
+  for (int height = 20; height < 110; height += 7) {
+    EXPECT_EQ(parsed(columns(120, height, formula(content))), whole) << height;
+  }
+}
+
+namespace {
+
+// `content` in two regions, 20 and 40px high, of these widths.
+std::string regions(int first, int second, const std::string & content) {
+  const Laid l("<div class=x>" + formula(content) + "</div><div id=page><div class=r style='height:20px;width:" + std::to_string(first) +
+          "px'></div><div class=r style='height:40px;width:" + std::to_string(second) + "px'></div></div>",
+      ".x{flow-into:x} .r{flow-from:x}");
+  return l.shown("#page");
+}
+
+} // namespace
+
+TEST(MathLines, WhatIsLeftIsBrokenAnewInAnotherWidth) {
+  const std::string content = sum() + plus("r") + letter("d");
+  EXPECT_EQ(regions(120, 120, content), "a5,0 p50,0 b75,0 q5,20 c30,20 r5,40 d30,40");
+  EXPECT_EQ(regions(120, 200, content), "a5,0 p50,0 b75,0 q32.5,20 c57.5,20 r102.5,20 d127.5,20");
+  EXPECT_EQ(regions(200, 120, content), "a10,0 p55,0 b80,0 q125,0 c150,0 r27.5,20 d52.5,20");
+}
+
+TEST(MathLines, ALineThatIsBrokenAnewShowsWhatItStartsWith) {
+  EXPECT_EQ(regions(70, 200, letter("a") + times("t") + letter("b")), "a5,0 t70,20 b90,20");
+}
+
+TEST(MathLines, TheLastLineIsTheLastInAnotherWidthToo) {
+  // `indentalignlast` is of the last line, `indentalign` of the ones between, `indentalignfirst` of the first: the one left is not that.
+  const std::string content = "<mstyle indentalignfirst=right indentalign=left indentalignlast=left>" + sum() + "</mstyle>";
+  EXPECT_EQ(regions(120, 200, content), "a10,0 p55,0 b80,0 q0,20 c25,20");
+  EXPECT_EQ(regions(120, 70, "<mstyle indentalignfirst=right indentalign=left indentalignlast=left>" + sum() + plus("r") + letter("d") + "</mstyle>"),
+      "a10,0 p55,0 b80,0 q0,20 c25,20 r0,40 d25,40");
+}
+
+TEST(MathLines, AnEntryOfATableStaysWhole) {
+  const std::string table = "<mtable style='margin:0'><mtr><mtd style='padding:0;width:120px'>" + sum() + "</mtd></mtr></mtable>";
+  EXPECT_EQ(columns(120, 20, formula(table)), "a5,0 p50,0 b75,0 q5,20 c30,20");
+}
+
+TEST(MathLines, APositionedBoxInAFormulaThatIsDividedIsRefused) {
+  const auto field = [](int height, const char * style = "style='position:relative'") {
+    MathPage p("<div style='column-fill:auto;column-count:2;column-gap:0;width:240px;height:" + std::to_string(height) + "px'>" +
+            formula(sum() + "<mi style='position:absolute'>x</mi>", style) + "</div>",
+        "", true);
+    const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts(), nullptr, false, GLAY_MATH_EXTENSION_LINEBREAK);
+    const GLAY_Environment env = viewport(4000, 600);
+    GLAY_LayoutResult * r = nullptr;
+    GLAY_Error e{};
+    const GLAY_Result got = glay_context_layout(cx.c, &env, &r, &e);
+    glay_layout_result_unref(r);
+    return got == GLAY_OK ? "" : std::string(e.field ? e.field : "?");
+  };
+  EXPECT_EQ(field(40), "");
+  EXPECT_EQ(field(20), "a positioned box in a fragmentainer");
+  EXPECT_EQ(field(40, ""), "") << "of a box further out";
+  EXPECT_EQ(field(20, ""), "a positioned box in a fragmentainer");
 }

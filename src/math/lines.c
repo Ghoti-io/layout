@@ -63,7 +63,7 @@ static bool leaf_place(const GLAY_MathLeaf * leaves, size_t count, const GLAY_Ma
       low = mid + 1;
     }
   }
-  if (low == made) {
+  if (low == made || at < lines[low].first) {
     return false;
   }
   *x = glay_unit_add(lines[low].x, glay_unit_sub(leaves[at].x, leaves[lines[low].first].x, clamped), clamped);
@@ -171,7 +171,7 @@ static GLAY_Result try_line(const GLAY_MathLeaf * leaves, size_t count, const GL
 
 GLAY_Result glay__math_lines_break(const GLAY_MathLeaf * leaves, size_t count, const GLAY_MathRoom * room, GLAY_MathIndentOf indent, void * user,
     GLAY_MathLine * lines, size_t * line_count, bool * clamped, GLAY_Error * error) {
-  size_t made = 0, at = 0;
+  size_t made = 0, at = room->from;
   *line_count = 0;
   while (at < count) {
     GLAY_MathLine * line = &lines[made];
@@ -181,14 +181,14 @@ GLAY_Result glay__math_lines_break(const GLAY_MathLeaf * leaves, size_t count, c
     line->at = at;
     line->first = at && leaves[at].repeats ? at - 1 : at;
     line->more = more_at_start(leaves, at);
-    if (made) {
+    if (at) {
       /* It is the last if what is left is on it. */
       if ((r = try_line(leaves, count, room, indent, user, GLAY_MATH_LINE_LAST, lines, made, &fits, clamped, error)) != GLAY_OK) {
         return r;
       }
       fits = fits && line->end == count;
     }
-    if (!fits && (r = try_line(leaves, count, room, indent, user, made ? GLAY_MATH_LINE_MIDDLE : GLAY_MATH_LINE_FIRST, lines, made, &fits, clamped,
+    if (!fits && (r = try_line(leaves, count, room, indent, user, at ? GLAY_MATH_LINE_MIDDLE : GLAY_MATH_LINE_FIRST, lines, made, &fits, clamped,
                       error)) != GLAY_OK) {
       return r;
     }
@@ -234,6 +234,8 @@ void glay__math_lines_stack(const GLAY_MathLeaf * leaves, GLAY_MathLine * lines,
     else {
       *ascent = over;
     }
+    lines[i].ascent = over;
+    lines[i].descent = below;
     lines[i].baseline = glay_unit_add(under, over, clamped);
     under = glay_unit_add(lines[i].baseline, below, clamped);
   }

@@ -746,6 +746,9 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   if (l->math_broken && (r = glay__math_lines_put(data, l, error)) != GLAY_OK) {
     return r;
   }
+  if (l->math_broken && !l->baselines.has_first) {
+    return GLAY_OK; /* none of its lines is in this fragment */
+  }
   for (size_t i = 0; !l->math_parts && !l->math_broken && i < l->atom_count; i++) {
     if ((r = glay__math_put(data, l, i, glay__math_place_of(l, i), own, error)) != GLAY_OK) {
       return r;

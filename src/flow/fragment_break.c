@@ -40,6 +40,7 @@
 #include "break_internal.h"
 #include "exclusion.h"
 #include "float_internal.h"
+#include "math_internal.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -164,6 +165,14 @@ bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, 
   return false;
 }
 
+/* Whether `box` is a formula that is broken into lines, between which it is divided. What it holds is in no block-and-inline flow, so a
+   break value there asks for nothing. (An `mtd` is broken into lines too, but is always in a formula, whose tables are whole.) */
+static bool formula(const GLAY_Box * box) {
+  const GLAY_Mode * mode = glay_box_mode(box);
+  const GLAY_BlockModeData * data = mode && mode->step == glay__block_step ? (const GLAY_BlockModeData *)mode->ctx : NULL;
+  return data && data->math && glay__math_breaks(data->inl, box);
+}
+
 static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_Mode * mode = glay_box_mode(box);
   const GLAY_BlockModeData * data;
@@ -183,7 +192,7 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   }
   data = (const GLAY_BlockModeData *)mode->ctx;
   if (data->math) {
-    return WHOLE;
+    return formula(box) ? BREAKS : WHOLE;
   }
   if (glay__multicol_flow(box)) {
     *why = (Unbuilt){"fragmentation of a multi-column container", "7.M3"};
@@ -270,7 +279,7 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
     else if (part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) {
       next = end_part(props, b, after);
     }
-    else if (kind_in(props, in, pages, b, &why) == BREAKS) {
+    else if (!formula(b) && kind_in(props, in, pages, b, &why) == BREAKS) {
       next = part == GLAY_TABLE_BOX_WRAPPER ? end_part(props, b, after) : glay__block_break_grid(b) ? NULL /* (its rows are known once it is laid out) */
           : glay__box_flex_container(b) ? glay__flex_end_box(props, b, after, NULL)
                                                                        : end_child(b, after);
@@ -309,7 +318,7 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
     const GLAY_Box * next = NULL;
     const bool own = b == box;
     /* A break between columns is the inner container's. What is out of flow asks for none here (7.B4b). */
-    const bool closed = (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN) ||
+    const bool closed = formula(b) || (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN) ||
         (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.pages, b)));
     if (!own && !glay_box_anonymous(b) && !glay__box_floats(b) && !glay__box_out_of_flow(b)) {
       for (int after = 0; after < 2; after++) {
@@ -472,11 +481,11 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   l->bar_block = glay_unit_min_of(l->bar_block, l->gutter_block);
   l->legend = NULL; /* it is in the first fragment, but for its slices, which are children there */
   data = glay_break_token_data(t, &size);
-  if (l->data->flex ? size < sizeof b->was : size != sizeof b->was && size != sizeof(LinesBreakData)) {
+  if (l->data->flex || l->data->math ? size < sizeof b->was : size != sizeof b->was && size != sizeof(LinesBreakData)) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box was resumed from another mode's break token", NULL);
   }
   memcpy(&b->was, data, sizeof b->was);
-  if (!l->data->flex && size == sizeof(LinesBreakData)) {
+  if (!l->data->flex && !l->data->math && size == sizeof(LinesBreakData)) {
     b->lines_were = ((const LinesBreakData *)data)->lines;
   }
   b->from = t;
@@ -1574,7 +1583,7 @@ bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in,
     if (glay__break_wish(props, style, false).force || glay__break_wish(props, style, true).force) {
       return true;
     }
-    if (glay_box_first_child(k) && ((part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) || kind_in(props, in, pages, k, &why) != WHOLE)) {
+    if (glay_box_first_child(k) && ((part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) || (!formula(k) && kind_in(props, in, pages, k, &why) != WHOLE))) {
       k = glay_box_first_child(k);
       continue;
     }
@@ -1691,8 +1700,9 @@ GLAY_Result glay__block_break_contained(BlockLocal * l, const GLAY_Box * box, GL
 GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content) {
   const BlockBreak * b = &l->brk;
   const GLAY_Unit left = glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped);
-  const GLAY_Unit shortage = l->ifc ? b->lines.shortage : b->shortage;
-  if (!b->stopped || l->clamp_found || !(l->ifc ? b->lines.has_shortage : b->has_shortage) || (b->next && glay_break_token_cause(b->next) == GLAY_BREAK_CAUSE_FORCED)) {
+  const bool lines = l->ifc || l->math;
+  const GLAY_Unit shortage = lines ? b->lines.shortage : b->shortage;
+  if (!b->stopped || l->clamp_found || !(lines ? b->lines.has_shortage : b->has_shortage) || (b->next && glay_break_token_cause(b->next) == GLAY_BREAK_CAUSE_FORCED)) {
     return content;
   }
   /* It is `shortage` more than the room there was, less what is empty here, and begins at the next fragmentainer's start. */
@@ -1767,7 +1777,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (b->from && (r = glay_fragment_builder_set_part(l->builder, GLAY_FRAGMENT_CONTINUED, before, error)) != GLAY_OK) {
     return r;
   }
-  if (l->ifc) {
+  if (l->ifc || l->math) {
     lines_break(space, l);
   }
   b->needed = glay_unit_max_of(b->needed, all);

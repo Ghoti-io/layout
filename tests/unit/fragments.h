@@ -93,8 +93,9 @@ struct Flow {
   Context cx;
   GLAY_LayoutResult * whole = nullptr;
   const GLAY_Box * root = nullptr;
-  explicit Flow(const std::string & body, const std::string & sheet = "", const std::string & style = "", const GLAY_Allocator * allocator = nullptr)
-      : p("<div id=t style=\"" + style + "\">" + body + "</div>", std::string(kSheet) + sheet), cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, allocator ? allocator : recycled()) {
+  explicit Flow(const std::string & body, const std::string & sheet = "", const std::string & style = "", const GLAY_Allocator * allocator = nullptr,
+      uint32_t math_extensions = 0)
+      : p("<div id=t style=\"" + style + "\">" + body + "</div>", std::string(kSheet) + sheet), cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, math_extensions, allocator ? allocator : recycled()) {
     refresh();
   }
   // Lay the page out, and find the box again: a change may have made the boxes anew.

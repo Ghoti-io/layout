@@ -97,6 +97,7 @@ typedef struct GLAY_MathLine {
   GLAY_Unit inline_size;
   GLAY_Unit more;        ///< What its first leaf is wider by than on the one line: how much further on the others are.
   GLAY_Unit baseline;    ///< glay__math_lines_stack(): from the line-over edge of the first line.
+  GLAY_Unit ascent, descent; ///< The same: of its highest and its lowest leaf.
 } GLAY_MathLine;
 
 /** What lines are made in. */
@@ -104,10 +105,11 @@ typedef struct GLAY_MathRoom {
   bool bounded;    ///< False: there is room for everything, and only a forced break is taken. `inline_size` is not read.
   bool automatic;  ///< Breaks that are not forced may be taken.
   GLAY_Unit inline_size;
+  size_t from;     ///< The break the first of these lines starts at, after others that are not among them; 0: the start of the formula.
 } GLAY_MathRoom;
 
 /**
- * Break a formula of `count` leaves into lines, of which there is one at least where there is a leaf. `lines` has room for `count` of them.
+ * Break a formula of `count` leaves into lines, of which there is one at least where there is a leaf from GLAY_MathRoom::from on. `lines` has room for `count` of them.
  *
  * Each line is as long as the room lets it: it ends at the last break that fits, of the best kind that does, and where none fits at the first
  * there is. An indent with which the first piece of a line does not fit is dropped, whatever fits then ("a renderer may ignore the values of
