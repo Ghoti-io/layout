@@ -567,7 +567,7 @@ static bool inline_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
    treated as not existing for any other layout or rendering purpose" (CSS Inline 3), so no first or last formatted line is there.
    With no piece of a box broken around a block in it, it is a block-level child like any other, and one without a line: its
    container has no first formatted line then (CSS Pseudo-Elements 4, 2.1.1). */
-static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
+bool glay__inline_without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   bool piece = false;
   if (!glay_box_anonymous(k) || !glay__inline_owner(env, k)) {
     return false;
@@ -598,7 +598,7 @@ static bool without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k) {
 }
 
 bool glay__inline_no_line_of(const GLAY_InlineEnv * env, const GLAY_Box * box) {
-  return glay__inline_outside_marker(env, box) || without_lines(env, box);
+  return glay__inline_outside_marker(env, box) || glay__inline_without_lines(env, box);
 }
 
 /* Where the first formatted line of `box` is for `text-box-trim`: glay__inline_first_line_child(), and in a block that comes first in an
@@ -630,7 +630,7 @@ bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * b
   while (k && glay__inline_no_line_of(env, k)) {
     k = glay__inflow_next(k);
   }
-  return !k && parent && !glay__box_out_of_flow(box) && !without_lines(env, box) && same_context_block(env, box) &&
+  return !k && parent && !glay__box_out_of_flow(box) && !glay__inline_without_lines(env, box) && same_context_block(env, box) &&
       !glay__inline_owner(env, parent);
 }
 
@@ -4904,6 +4904,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   em.oofs = oofs;
   em.own_floats = floats != NULL;
   em.rest_follows = laid.first && laid.rest;
+  em.begins_at = begins ? 0 : room.from;
+  em.goes_on_at = breaks && breaks->broke ? breaks->to.byte : SIZE_MAX;
   if (pre && (r = glay__inline_emit_letter_lines(twin ? &q : &p, flow, content_inline, origin, builder, a, &top, &em, out, clamped, error)) != GLAY_OK) {
     goto done;
   }

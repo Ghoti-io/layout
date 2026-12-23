@@ -7018,7 +7018,10 @@ in size. The parts every mode shares are in `fragment_break.c`, and so is the
 block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
 until it is built (§9): floats and positioned boxes, flex and grid
-containers, and of tables what is named below. Multi-column containers make fragmentainers (§17); pages are not built yet.
+containers, and of tables what is named below. It is refused too where it fits, but
+what overflows it does not or a break is forced in it: divided, it would be another box.
+So is a box that ends in a fragmentainer and clips what it has after its end.
+Multi-column containers make fragmentainers (§17); pages are not built yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
 that has `before` and an empty fragment. Its parent breaks before it if a sibling
@@ -7040,7 +7043,10 @@ of 4.4 that a break there violates (`GLAY_BreakAppeal`), and of equals the last.
 It weighs that against the breaks it takes as each is *in that box*, and answers
 with the better one in `best_break`; its own `break-inside: avoid` then makes that
 no better than avoided for the boxes around it. So a break that violates a rule in
-an inner box too loses to one that does not. The root, which hears whether a better
+an inner box too loses to one that does not. A box that moves to the next fragmentainer
+rather than break against `orphans` answers with that point as well, for a parent in
+which a break before the box is avoided: 4.4 gives up `orphans` and `widows` first.
+The root, which hears whether a better
 one was passed anywhere, lays out the fragmentainer once more with that point as
 `stop_at`, which goes down one box at a time (`glay__fragmentainer_better()`).
 Children before it answer from the cache. No box goes back by itself, so the work
@@ -7061,6 +7067,16 @@ forced break. All the values are satisfied, `always` means the nearest context,
 and a value counts only for a context the box is in, which is its own or one of
 `enclosing`. The wish goes out through the tokens to the flow's root, so that a
 column's page break reaches the page. Where sides differ, the latest counts.
+Nothing propagates out of a box with layout containment (CSS Containment 2, 3.3).
+A forced break at the edge of one has no effect, as in both browsers, though a note
+in that text has it between the box and its container.
+
+**What is not there.** An inline box divided by a block in it leaves an anonymous block
+before and after that block. One whose line boxes are all phantom ones "must be treated
+as not existing" (CSS Inline 3): no break is beside it, and break values are read past it.
+
+**Outside markers.** One stands beside the first line of its list item, so where that line is
+in a later fragment the token says that the marker is still to come.
 
 **Parallel flows.** Where a box's own size has ended and its content goes on, the
 token has `ended`. The parent then goes on past the box in the same fragmentainer
@@ -7098,7 +7114,8 @@ the end edges (`glay__fragment_edges()`), and the content's fragmentainer is wha
 them (`glay__fragmentainer_within()`). They are no progress: a `height` is of the content, and
 of a `border-box` one the edges are taken off once, which is the text's reading and Firefox's;
 Chromium takes them off in each fragment. Where what no break divides needs the room of
-the end edges, they are cut (CSS Fragmentation 4, 4.4). Next the text would cut the start
+the end edges, they are cut (CSS Fragmentation 4, 4.4). What overflows a box that
+ends here may lie on them. Next the text would cut the start
 edges, which neither browser does, and neither is it done here.
 
 **Aligned content.** `align-content` moves content that begins and ends in one fragment, in

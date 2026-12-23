@@ -195,12 +195,13 @@ static bool breaks(const BlockLocal * l, const GLAY_Box * box) {
   return kind_of(l, box, &why) == BREAKS;
 }
 
-/* The first or last box in flow in `box`, or NULL. */
+/* The first or last box in flow in `box`, a block container, or NULL. What is left of an inline box before or after a block in it is
+   none (glay__inline_without_lines()). */
 static const GLAY_Box * end_child(const GLAY_Box * box, bool last) {
-  const GLAY_Box * k = glay__block_in_flow(glay_box_first_child(box)), * found = k;
-  while (last && k) {
-    found = k;
-    k = glay__block_in_flow(glay_box_next_sibling(k));
+  const GLAY_InlineEnv * inl = ((const GLAY_BlockModeData *)glay_box_mode(box)->ctx)->inl;
+  const GLAY_Box * found = NULL;
+  for (const GLAY_Box * k = glay__block_in_flow(glay_box_first_child(box)); k && (last || !found); k = glay__block_in_flow(glay_box_next_sibling(k))) {
+    found = inl && glay__inline_without_lines(inl, k) ? found : k;
   }
   return found;
 }
@@ -249,7 +250,13 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
     if (w.side && (!after || !all.side)) {
       all.side = w.side;
     }
-    if (part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) {
+    GLAY_Containment contain;
+    glay__containment_read(props, glay_box_anonymous(b) ? NULL : glay__block_style_of(b), &contain);
+    if (contain.layout) {
+      /* Forced breaks in it "do not propagate to the parent" (CSS Containment 2, 3.3). One at its edge has no effect: the text's note
+         has a break between a box and its container there, and neither browser makes one. */
+    }
+    else if (part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) {
       next = end_part(props, b, after);
     }
     else if (kind_in(props, in, pages, b, &why) == BREAKS) {
@@ -281,6 +288,33 @@ bool glay__break_wish_here(const GLAY_Fragmentainer * f, GLAY_BreakWish * wish) 
     wish->side = GLAY_BREAK_SIDE_ANY;
   }
   return wish->force != 0;
+}
+
+/* Whether a box in `box`, which is not divided, asks for a break that the fragmentainer `f` is to give. */
+static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, const GLAY_Box * box) {
+  const GLAY_Box * b = box;
+  while (b) {
+    const GLAY_Box * next = NULL;
+    const bool own = b == box;
+    /* A break between columns is the inner container's. What is out of flow asks for none here (7.B4b). */
+    const bool closed = (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN) ||
+        (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.pages, b)));
+    if (!own && !glay_box_anonymous(b) && !glay__box_floats(b) && !glay__box_out_of_flow(b)) {
+      for (int after = 0; after < 2; after++) {
+        GLAY_BreakWish w = glay__break_wish(l->data->props, glay__block_style_of(b), after != 0);
+        if (glay__break_wish_here(f, &w)) {
+          return true;
+        }
+      }
+    }
+    next = closed ? NULL : glay_box_first_child(b);
+    while (!next && b != box) {
+      next = glay_box_next_sibling(b);
+      b = glay_box_parent(b);
+    }
+    b = next;
+  }
+  return false;
 }
 
 /* What the values that meet between two siblings ask for: "A forced break ... on a first in-flow child box are propagated to
@@ -462,7 +496,17 @@ void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l) {
     return;
   }
   b->within = space->fragmentainer;
+  /* Forced breaks in a box with layout containment "do not propagate to the parent" (CSS Containment 2, 3.3; glay__break_wish_at()). */
+  b->within.contained = !b->from && (space->fragmentainer.contained || l->contain_layout);
   glay__fragmentainer_within(&b->within, &b->cloned, &l->clamped);
+  if (glay_unit_cmp(b->cloned.end, glay_unit_zero()) > 0 && (b->from || l->independent || l->floats.settled) &&
+      (l->content_block.kind == GLAY_SIZE_DEFINITE || l->has_max)) {
+    /* Where the box itself ends here, no fragment ends at its end edges: what overflows it may lie on them. */
+    const GLAY_Unit most = glay_unit_max_of(l->content_block.kind == GLAY_SIZE_DEFINITE ? l->content_block.value : l->max_block, *least_of(l));
+    if (glay_unit_cmp(glay_unit_add(b->within.block_offset, glay_unit_add(b->cloned.start, most, &l->clamped), &l->clamped), b->within.block_size) <= 0) {
+      b->within.block_size = glay_unit_add(b->within.block_size, b->cloned.end, &l->clamped);
+    }
+  }
   b->origin = l->independent ? b->within.block_offset
                              : glay_unit_sub(b->within.block_offset, space->bfc_offset.block_offset, &l->clamped);
   b->end = glay_unit_sub(b->within.block_size, b->origin, &l->clamped);
@@ -707,6 +751,7 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
     cs->fragmentainer = b->within;
     cs->fragmentainer.block_offset = glay_unit_add(b->origin, cs->bfc_offset.block_offset, &l->clamped);
     cs->fragmentainer.spanners = space->fragmentainer.spanners && glay__block_shares_context(l->child);
+    cs->fragmentainer.contained = b->within.contained && !b->placed && !b->before;
     if (b->placed) {
       cs->fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
     }
@@ -920,6 +965,23 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   if (kind == BREAKS && !b->from && !b->last && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_FRAGMENTAINER_START)) {
     b->reads_start = true; /* the child is told what this box is */
   }
+  if (!told && (kind == LATER || (glay__table_wrapper(l->child) && !t)) && glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0) {
+    /* It fits, but what overflows it does not, or a break is forced in it: the box is not as it would be if it were divided. Of
+       a table that is what is positioned in a cell: its rows would have been divided. */
+    const GLAY_LogicalRect over = glay_fragment_overflow(f);
+    const GLAY_Unit low = glay_unit_add(top, glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped), &l->clamped);
+    const bool past = glay_unit_cmp(over.size.block_size, glay_unit_zero()) > 0 && glay_unit_cmp(low, b->end) > 0;
+    GLAY_Result r = GLAY_OK;
+    if (kind == LATER && (past || forced_within(l, &space->fragmentainer, l->child))) {
+      r = glay__block_refusal_add(l->allocator, l, l->child, why.feature, why.step, error);
+    }
+    else if (kind != LATER && past) {
+      r = glay__block_refusal_add(l->allocator, l, l->child, "a positioned box in a table that breaks", "7.B4b", error);
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   if (!told && !parted && (kind == BREAKS ? !(t && glay_break_token_before(t)) : glay_unit_cmp(glay_unit_max_of(top, end), b->end) <= 0)) {
     child_breaks(space, l, res, kind == BREAKS, high);
     return GLAY_OK;
@@ -963,12 +1025,24 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
     if (may_move(space, l)) {
       b->push = true;
       b->start_wish = *asks;
+      if (kind == BREAKS && glay_layout_result_outputs(res)->best_break) {
+        /* It would rather move than break against a rule, which may be the better of the two where a break before it is avoided. */
+        GLAY_BreakPoint * inner = glay_layout_result_outputs(res)->best_break;
+        point_passed(b, glay_break_point_appeal(inner), inner);
+      }
       *place = false;
       return GLAY_OK;
     }
   }
   /* Before a first child there is no break point: where one is taken none is to be had, and content would be lost. */
-  break_taken(space, l, !b->placed ? GLAY_BREAK_APPEAL_LAST_RESORT : b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT, asks->force != 0, NULL);
+  {
+    /* No better one is looked for before a box that is refused: the refusal would be lost with this pass. Nor is a break in one
+       that would rather move better than this, unless this is the worse by what it violates. */
+    const GLAY_BreakAppeal before = kind == LATER ? GLAY_BREAK_APPEAL_PERFECT : !b->placed ? GLAY_BREAK_APPEAL_LAST_RESORT
+        : b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT;
+    GLAY_BreakPoint * inner = kind == BREAKS ? glay_layout_result_outputs(res)->best_break : NULL;
+    break_taken(space, l, before, asks->force != 0, inner && !asks->force && glay_break_point_appeal(inner) > before ? inner : NULL);
+  }
 stop:
   if (!glay__block_child_trimmed(l)) {
     const GLAY_MarginStrut * inside = &glay_layout_result_outputs(res)->start_margin_strut;
@@ -1005,6 +1079,14 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
   if (b->stopped || b->push) {
     l->child = NULL;
     *moved = true;
+    return GLAY_OK;
+  }
+  if (!t && glay__inline_without_lines(l->data->inl, l->child)) {
+    /* What is left of an inline box beside a block in it: its line boxes are "treated as not existing" (CSS Inline 3, 2.1), so
+       no break is between it and a sibling, and a break value is of the boxes around it. */
+    if (b->from && b->at < glay_break_token_child_count(b->from)) {
+      b->at++;
+    }
     return GLAY_OK;
   }
   b->before = l->child;
@@ -1314,6 +1396,9 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     }
   }
   data.past_first = l->past_first;
+  /* Its outside marker is beside its first line, which is still to come. */
+  b->owes_marker = l->marker_res && !l->baselines.has_first && (b->next || b->lines.broke);
+  data.marker = b->owes_marker;
   if (!edges) {
     l->gutter.block_end = glay_unit_zero(); /* it is in a later fragment */
     l->gutter_block = l->gutter.block_start;
@@ -1360,6 +1445,10 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   /* A box that ends past the fragmentainer's end, as one in a box of a given height may, has not ended in it: nothing is left of
      it, and what follows comes after it in the next, its margins with it. */
   init.ended = !own && glay_unit_cmp(all, left) <= 0;
+  if (init.ended && (!init.finished || b->beside_count) && glay__overflow_block(&l->ov, &l->flow) != GLAY_OVERFLOW_VISIBLE &&
+      (r = glay__block_refusal_add(l->allocator, l, l->box, "what a box clips after its end in a fragmentainer", "7.B4b", error)) != GLAY_OK) {
+    return r; /* (both browsers divide it no more, nor what overflows a box in it that has ended) */
+  }
   if (glay_unit_cmp(b->cloned.end, zero) > 0) {
     /* "cloned margins/border/padding at the block-end side are truncated" where what is not divided takes their room (CSS
        Fragmentation 4, 4.4). (Next it would be those at the block-start side; neither browser does that.) */
@@ -1412,8 +1501,17 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
   if (b->push) {
     out->break_before = b->start_wish;
   }
-  else if (!b->token) {
+  else if (!b->token && !l->contain_layout) {
     out->break_after = b->end_wish;
+  }
+  if (!l->floats.stopped && b->push && b->passed) {
+    /* (A box that moves says no more than that: how it may break is for one that knows what a break before it is worth.) */
+    GLAY_Result r = glay_break_point_create(l->allocator, l->box, b->inner ? GLAY_BREAK_INSIDE_CHILD : l->data->flex ? GLAY_BREAK_BEFORE_ROW : GLAY_BREAK_AFTER_LINES, b->best_index,
+        b->inside ? worse_of(b->best_appeal, GLAY_BREAK_APPEAL_AVOIDED) : b->best_appeal, b->inner, &b->best, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    out->best_break = b->best;
   }
   if (!l->floats.stopped && !b->push) {
     const GLAY_Unit high = l->size.block_size;

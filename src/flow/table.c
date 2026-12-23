@@ -1095,6 +1095,16 @@ static GLAY_Result part_begin(GridLocal * l, const GLAY_Box * box, GLAY_LogicalR
   return r != GLAY_OK ? r : glay_fragment_builder_set_size(p->builder, at.size, error);
 }
 
+/* Whether the last fragment of a cell, which lies `at` so far down the grid, is overflowed past the fragmentainer's end. What is in flow in it
+   was divided there: this is positioned, and was not. */
+static bool overflows_end(GridLocal * l, const GLAY_LayoutResult * res, GLAY_Unit at) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  const GLAY_LogicalRect over = glay_fragment_overflow(f);
+  const GLAY_Unit end = glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped);
+  return !glay_fragment_break_token(f) && glay_unit_cmp(over.size.block_size, glay_unit_zero()) > 0 &&
+      glay_unit_cmp(end, glay_fragment_size_in(f, &l->columns.flow).block_size) > 0 && glay_unit_cmp(glay_unit_add(at, end, &l->clamped), l->brk.left) > 0;
+}
+
 /* Put a part or a cell, which lies at `at` in the grid, in the part `in`. */
 static GLAY_Result put(const GLAY_FlowProps * props, GridLocal * l, Part * in, const GLAY_LayoutResult * res, GLAY_LogicalRect at,
     GLAY_Error * error) {
@@ -1486,6 +1496,10 @@ static GLAY_Result row_begin(const GLAY_FlowProps * props, GridLocal * l, uint32
     GLAY_LogicalRect at = cell_rect(l, i);
     if (l->brk.on && held(l, i) == l->record->whole.held[i]) {
       at.offset.block_offset = glay_unit_sub(at.offset.block_offset, cell_sliced(l, i), &l->clamped);
+    }
+    if (l->brk.on && !vanished(l, i) && overflows_end(l, held(l, i), at.offset.block_offset) &&
+        (r = refuse(l, l->columns.boxes.rows[y], "a positioned box in a table that breaks", "7.B4b", error)) != GLAY_OK) {
+      break;
     }
     if ((r = take_result(l, held(l, i), error)) == GLAY_OK) {
       r = put(props, l, p, held(l, i), at, error);
@@ -2182,7 +2196,7 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
   }
   sp->fragmentainer = space->fragmentainer;
   sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
-  sp->fragmentainer.spanners = false;
+  sp->fragmentainer.spanners = sp->fragmentainer.contained = false;
   glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
   if (at->row >= b->head && at->row < b->foot) {
     /* The rows have what is between the repeated header and footer. */

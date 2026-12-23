@@ -211,6 +211,7 @@ typedef struct BlockBreakData {
   int32_t laid;        /* how much of its content box is laid out: how far down its `shape-inside` the next fragment starts */
   int32_t hold;        /* the block size that shape was made for where it is the content's (BlockWrap::hold) */
   uint32_t bars;       /* GLAY_BREAK_BARS, and which scrollbars a scroll container shows */
+  uint32_t marker;     /* its outside marker is still to be placed */
   int32_t flow;        /* once its content has ended: how much that took in all fragments, for a calc-size() of it */
 } BlockBreakData;
 
@@ -283,6 +284,7 @@ typedef struct BlockBreak {
   GLAY_Unit starts[2];          /* its block-start border and padding, also where it goes on and has none */
   bool again;                   /* laid out again, as `parted` says */
   BlockParted parted;
+  bool owes_marker;             /* the outside marker is for a later fragment, which has the first line */
   bool scouts;                  /* this pass, in no fragmentainer, is to find which of its `auto` scrollbars show */
   bool ends_later;              /* its end edges are in a later fragment, and none here */
   /* Of a flex container (flex_break.c): what its token holds after a BlockBreakData, borrowed; whether a forced break stopped it, and which; and

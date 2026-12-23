@@ -2117,7 +2117,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     return GLAY_OK;
   }
   /* The outside marker is placed after: it is outside the box, and what a scroll container scrolls is its content. */
-  if (l->marker_res && (r = glay__block_place_marker(data, step, l, error)) != GLAY_OK) {
+  if (l->marker_res && !l->brk.owes_marker && (r = glay__block_place_marker(data, step, l, error)) != GLAY_OK) {
     return r;
   }
   if (data->wrapper && glay__box_math(glay_step_box(step))) {
@@ -2352,7 +2352,7 @@ static GLAY_Result start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, 
   if (!l->fieldset) {
     clamp_start(data, step, l); /* `continue` is not the anonymous content box's */
   }
-  if (!l->brk.from && (l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
+  if ((!l->brk.from || l->brk.was.marker) && (l->marker = outside_marker(data, glay_step_box(step))) != NULL) {
     marker_ask(step, l);
     *waiting = true;
     return GLAY_OK;

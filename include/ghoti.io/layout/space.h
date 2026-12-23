@@ -178,6 +178,7 @@ typedef struct GLAY_Fragmentainer {
   uint8_t enclosing;      ///< The kinds of the fragmentation contexts around this one (GLAY_FRAGMENTATION_BIT()): a forced break of one of them is passed out.
   bool spanners;          ///< The box is in flow in the multi-column container's own block formatting context, where `column-span` takes effect.
   bool endless;           ///< It has no end: only a forced break ends what is in it, and a box divided there is as high as what it holds.
+  bool contained;         ///< The break before the box, if it asks for one, would be at the start edge of a box around it with layout containment, or its own, which passes none out: it has none.
 } GLAY_Fragmentainer;
 
 /**

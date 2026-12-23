@@ -239,6 +239,9 @@ bool glay__inline_no_line_of(const GLAY_InlineEnv * env, const GLAY_Box * box);
  * child. Asked of the child, for every paragraph asks it, and no box knows its last child.
  */
 bool glay__inline_last_line_child(const GLAY_InlineEnv * env, const GLAY_Box * box);
+
+/** Whether `k` is an anonymous block, left of an inline box beside a block in it, that has no line box but phantom ones. */
+bool glay__inline_without_lines(const GLAY_InlineEnv * env, const GLAY_Box * k);
 /** Whether the last line before a break between two children of `box` is trimmed there, by `box` or by one round it. */
 bool glay__inline_trims_before_break(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Whether the first line of `box`, which comes first after a break, is trimmed there by a box round it. */

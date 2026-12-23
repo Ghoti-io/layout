@@ -580,6 +580,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
                 (key->fragmentainer.enclosing != space->fragmentainer.enclosing ||
                     key->fragmentainer.spanners != space->fragmentainer.spanners ||
                     key->fragmentainer.endless != space->fragmentainer.endless ||
+                    key->fragmentainer.contained != space->fragmentainer.contained ||
                     glay_unit_cmp(key->fragmentainer.block_size, space->fragmentainer.block_size) != 0 ||
                     glay_unit_cmp(key->fragmentainer.block_offset, space->fragmentainer.block_offset) != 0))) {
           return false;

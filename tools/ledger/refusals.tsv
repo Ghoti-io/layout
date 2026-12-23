@@ -48,3 +48,4 @@ offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
 scroll buttons or a marker group of a root element that is a multi-column container	7.M4
 scroll buttons or a marker group of a root element that is a table	7.T9
+what a box clips after its end in a fragmentainer	7.B4b

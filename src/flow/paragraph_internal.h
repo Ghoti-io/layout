@@ -840,6 +840,9 @@ typedef struct Emit {
   GLAY_OofList * oofs;
   bool * oof_claimed;
   bool rest_follows;
+  /* What of the text this fragment has: from byte `begins_at` to `goes_on_at` (SIZE_MAX: its end). A box anchored before it or
+     after it goes with its line, in another fragment. */
+  size_t begins_at, goes_on_at;
   bool own_floats; /* the floats among the out-of-flow boxes are placed by the paragraph (LineFloats) */
 } Emit;
 

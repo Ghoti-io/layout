@@ -1432,7 +1432,8 @@ static GLAY_Result oofs_resolve(Para * p, Emit * em, const Room * room, const GM
   for (size_t k = 0; k < p->b.oof_count; k++) {
     const OofAnchor * an = &p->b.oofs[k];
     at[k].line = SIZE_MAX;
-    if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte) || (em->own_floats && glay__box_floats(an->box))) {
+    if (em->oof_claimed[k] || (em->rest_follows && an->at > p->end_byte) || (em->own_floats && glay__box_floats(an->box)) ||
+        an->at < em->begins_at || an->at >= em->goes_on_at) {
       continue;
     }
     if (an->letter && p->b.letter.on && !p->b.letter.atomic) {

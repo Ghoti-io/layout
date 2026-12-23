@@ -371,7 +371,12 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
       return GLAY_OK;
     }
     if (stay < orphans && io->movable) {
-      io->push = true; /* the break before the box is better */
+      io->push = true; /* the break before the box is better, */
+      if (n > 1) { /* but where that is avoided: rule 3 is dropped first (CSS Fragmentation 3, 4.4) */
+        const size_t least = orphans < fit ? orphans : fit;
+        io->best = before + (stay > least ? stay : least < n ? least : n - 1);
+        io->best_appeal = GLAY_BREAK_APPEAL_ORPHANS;
+      }
       return GLAY_OK;
     }
     if (stay < orphans) {

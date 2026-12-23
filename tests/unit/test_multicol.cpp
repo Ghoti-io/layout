@@ -237,15 +237,49 @@ TEST(Multicol, WorkIsLinear) {
   }
 }
 
+// So with one paragraph in many columns: its text is shaped once and kept from column to column, which it is only where the
+// columns are laid out with the context's allocator, as a page has them.
+TEST(Multicol, LinesInManyColumnsCostWhatTheyAre) {
+  for (const char * inside : {"", "padding:3px 0", "overflow:clip"}) {
+    size_t before = 0;
+    for (const int lines : {100, 200, 400}) {
+      std::string text;
+      for (int i = 0; i < lines; i++) {
+        text += "XX XX<br>";
+      }
+      Counter c;
+      size_t cost = 0;
+      {
+        const Page p(cols("columns:3;height:40px", "<div id=a style='" + std::string(inside) + "'>" + text + "</div>"), kBase);
+        const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &c.a);
+        const size_t made = c.count;
+        const Laid l(cx, viewport());
+        ASSERT_EQ(l.result, GLAY_OK) << l.field;
+        cost = c.count - made;
+        EXPECT_GE(fragments_of(of(p, l.r, "a")), static_cast<size_t>(lines) / 2) << inside;
+      }
+      EXPECT_EQ(c.live, 0u) << inside;
+      if (before) {
+        EXPECT_LE(cost, before * 22 / 10) << lines << " lines, " << before << " before; " << inside;
+      }
+      before = cost;
+    }
+  }
+}
+
 // A page whose style changes is laid out as one that was made so.
 TEST(Multicol, AChangedStyleIsANewPage) {
-  const std::string inner = "<ul style='margin:0'><li id=l>XX XX XX</ul>XX XX<span id=a> XX XX</span>" + high(90, "b") + "<div id=c style='break-before:column'>XX</div>";
+  // With text in the container, and with blocks alone, where nothing but the columns asks for other boxes.
+  const std::string blocks = high(90, "b") + "<div id=c style='break-before:column'>XX XX</div>", text = "<ul style='margin:0'><li id=l>XX XX XX</ul>XX XX<span id=a> XX XX</span>" + blocks;
   const std::string styles[] = {"columns:3;height:60px", "display:flow-root", "columns:3;height:60px", "columns:2;height:60px", "columns:70px;height:60px",
       "columns:3", "columns:3;column-gap:30px;height:60px", "columns:3;max-height:40px", "columns:auto;height:60px", "columns:3;display:list-item;height:60px",
       "columns:3;display:list-item;list-style:inside;height:60px", "columns:3;justify-content:end;column-width:50px;height:60px", "columns:3;display:flex;height:60px",
-      "columns:3;column-rule:4px solid;height:60px", "columns:3;direction:rtl;height:60px"};
+      "columns:3;column-rule:4px solid;height:60px", "columns:3;direction:rtl;height:60px", "columns:3;height:60px;text-align:end;text-indent:10px", "columns:3;height:60px",
+      "columns:auto;display:flow-root;height:60px;text-indent:10px",
+      // (Nothing but the columns: neither the box's mode nor an inherited value is another.)
+      "columns:auto;display:flow-root;height:60px", "columns:3;display:flow-root;height:60px", "display:flow-root;height:60px"};
   const std::string sheet = "#m::before{content:\"XX\"} #m::first-line{line-height:30px} #m::first-letter{font-size:30px}";
-  for (const std::string & extra : {std::string(), sheet}) {
+  for (const auto & [inner, extra] : {std::pair<std::string, std::string>{text, ""}, {text, sheet}, {blocks, ""}}) {
     Page p(cols("height:60px", inner), kBase + extra);
     const RecycledContext cx(p);
     for (const std::string & s : styles) {
@@ -268,6 +302,41 @@ TEST(Multicol, AChangedStyleIsANewPage) {
       ASSERT_EQ(anew.result, GLAY_OK) << h << ": " << anew.field;
       EXPECT_EQ(tree(now.r), tree(anew.r)) << h << extra;
     }
+  }
+}
+
+// An outside marker is the container's, beside its first column, and what an inside one is on is a column's.
+TEST(Multicol, TheMarkerIsBesideTheColumns) {
+  for (const bool outside : {true, false}) {
+    const Page p(cols(std::string("columns:3;height:60px;display:list-item;list-style:") + (outside ? "decimal outside" : "decimal inside"), high(90, "b")), kBase);
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport());
+    ASSERT_EQ(l.result, GLAY_OK) << l.field;
+    const GLAY_Fragment * container = nullptr;
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(l.r)};
+    while (!todo.empty() && !container) {
+      const GLAY_Fragment * f = todo.back();
+      todo.pop_back();
+      container = glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == p.el("#m") ? f : nullptr;
+      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+        todo.push_back(glay_fragment_child(f, i));
+      }
+    }
+    ASSERT_NE(container, nullptr);
+    int markers = 0, columns = 0;
+    for (size_t i = 0; i < glay_fragment_child_count(container); i++) {
+      const GLAY_Box * b = glay_fragment_box(glay_fragment_child(container, i));
+      ASSERT_NE(b, nullptr);
+      if (glay_box_pseudo(b) == GLAY_PSEUDO_MARKER) {
+        markers++;
+        EXPECT_LT(glay_unit_to_raw(glay_fragment_child_offset(container, i).inline_offset), 0);
+      }
+      else {
+        columns++;
+      }
+    }
+    EXPECT_EQ(markers, outside ? 1 : 0);
+    EXPECT_EQ(columns, 2);
   }
 }
 
@@ -341,6 +410,68 @@ TEST(Multicol, TheGapsAreRecorded) {
   }
 }
 
+// Columns of 100px: what stands in which is both browsers'.
+TEST(Multicol, WhereColumnsBreak) {
+  const struct {
+    const char * style, * inner, * id, * want;
+  } rows[] = {
+      // What is left of an inline box beside a block in it is not there, so no break is after it.
+      {"height:100px", "<span><div id=a style='break-before:column;height:50px'></div></span><span><div id=b style='break-before:column;height:50px'></div></span>",
+          "a", "0,0 100x50"},
+      {"height:100px", "<span><div id=a style='break-before:column;height:50px'></div></span><span><div id=b style='break-before:column;height:50px'></div></span>",
+          "b", "100,0 100x50"},
+      {"height:100px", "<div style='height:30px'></div><div id=a><span><div style='break-before:column;height:50px'></div></span></div>", "a", "100,0 100x50"},
+      {"height:100px", "<div style='height:30px'></div><div id=a style='border-top:9px solid'><span><div style='contain:size;height:91px'></div></span></div>", "a",
+          "100,0 100x100"},
+      // A forced break stays in a box with layout containment, and at its edge does nothing.
+      {"height:100px", "<div style='height:30px'></div><div id=a style='contain:layout'><div style='break-before:column;height:20px'></div></div>", "a", "0,30 100x20"},
+      {"height:100px", "<div style='height:30px'></div><div id=a><div style='break-before:column;height:20px'></div></div>", "a", "100,0 100x20"},
+      // Nor does one that only a flex container in it knows of, as its lines are known to it alone.
+      {"height:100px", "<div style='height:30px'></div><div id=a style='contain:layout'><div style='display:flex;flex-wrap:wrap'><div style='break-before:column;width:100px;height:20px'></div></div></div><div id=n style='height:9px'></div>", "a", "0,30 100x20"},
+      {"height:100px", "<div style='height:30px'></div><div id=a style='contain:layout'><div style='display:flex;flex-wrap:wrap'><div style='break-after:column;width:100px;height:20px'></div></div></div><div id=n style='height:9px'></div>", "n", "0,50 100x9"},
+      {"height:100px", "<div style='height:30px'></div><div id=a style=''><div style='display:flex;flex-wrap:wrap'><div style='break-before:column;width:100px;height:20px'></div></div></div><div id=n style='height:9px'></div>", "a", "100,0 100x20"},
+      {"height:100px", "<div style='height:30px'></div><div id=a style=''><div style='display:flex;flex-wrap:wrap'><div style='break-after:column;width:100px;height:20px'></div></div></div><div id=n style='height:9px'></div>", "n", "100,0 100x9"},
+      // `orphans` gives way before `break-before: avoid` does, and not where the box may move.
+      {"height:50px;orphans:2;widows:2", "<div>X</div><div id=a style='break-before:avoid'>X<br>X</div>", "a", "0,20 100x30 100,0 100x20"},
+      {"height:50px;orphans:2;widows:2", "<div>X</div><div style='break-before:avoid'><div id=a>X<br>X</div></div>", "a", "0,20 100x30 100,0 100x20"},
+      {"height:50px;orphans:2;widows:2", "<div>X</div><div id=a>X<br>X</div>", "a", "100,0 100x40"},
+      // What overflows a box that ends in this column may lie on its repeated edge.
+      {"height:100px", "<div style='border:solid;border-width:15px 0;box-decoration-break:clone;height:100px'><div id=a style='height:155px'></div></div>", "a",
+          "0,15 100x70 100,15 100x85"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols(std::string("columns:3;") + k.style, k.inner), k.id), k.want) << k.style << " " << k.inner;
+  }
+}
+
+// An outside marker stands beside the first line of its item, in whichever column that is.
+TEST(Multicol, AMarkerGoesWithTheFirstLine) {
+  for (const int before : {80, 60}) {
+    const Page p(cols("columns:3;height:100px", high(before) + "<div id=a style='display:list-item;list-style:decimal outside'>" + high(10) + "<div>X</div></div>"), kBase);
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport());
+    ASSERT_EQ(l.result, GLAY_OK) << l.field;
+    std::string found;
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(l.r)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * f = todo.back();
+      todo.pop_back();
+      const GLAY_Box * b = glay_fragment_box(f);
+      const bool item = b && glay_box_node(b) == p.el("#a") && glay_box_pseudo(b) == GLAY_PSEUDO_NONE;
+      size_t markers = 0;
+      for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+        const GLAY_Fragment * k = glay_fragment_child(f, i);
+        todo.push_back(k);
+        markers += glay_fragment_box(k) && glay_box_pseudo(glay_fragment_box(k)) == GLAY_PSEUDO_MARKER;
+      }
+      if (item) {
+        found += std::to_string(markers);
+      }
+    }
+    EXPECT_EQ(found, before == 80 ? "01" : "1") << before;
+  }
+}
+
 TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
   struct Case {
     const char * style, * inner, * want;
@@ -354,6 +485,28 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;height:20px", "<div class=m style='columns:2;height:50px;width:auto'><div style='height:90px'></div></div>",
           "fragmentation of a multi-column container (7.M3)"},
       {"columns:2;height:20px", "<div style='float:left;height:90px;width:5px'></div><div style='height:90px'></div>", "a float in a fragmentainer (7.B4b)"},
+      // A box that is not divided fits, and what is in it would have been.
+      {"columns:2;height:100px", "<div style='display:grid;height:20px'><div style='height:150px'></div></div>", "fragmentation of a grid container (7.B6)"},
+      {"columns:2;height:100px", "<div style='display:grid'><p style='margin:0'>X<p style='margin:0;break-before:column'>X</div>", "fragmentation of a grid container (7.B6)"},
+      {"columns:2;height:100px", "<div class=m style='columns:2;width:auto;position:relative'><div style='position:absolute;height:150px;width:5px'></div></div>",
+          "fragmentation of a multi-column container (7.M3)"},
+      {"columns:2;height:100px;orphans:3;widows:3", "X<br>X<br>X<br>X<div class=m style='columns:2;width:auto;break-before:avoid'>X<br>X</div>",
+          "fragmentation of a multi-column container (7.M3)"},
+      {"columns:2;height:100px", "<table><tr><td><div style='position:relative;height:9px'><i style='position:absolute;height:150px;width:5px'></i></div></table>",
+          "a positioned box in a table that breaks (7.B4b)"},
+      {"columns:2;height:100px", "<table><tr><td><div style='position:relative;height:9px'><i style='position:absolute;height:150px;width:5px'></i></div><tr><td><div style='contain:size;height:95px'></div></table>",
+          "a positioned box in a table that breaks (7.B4b)"},
+      // A box out of the flow goes with the line its place is on, whichever column has that.
+      {"columns:2;height:20px", "<i style='position:absolute'>X</i>X<br>X<br>X", "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:20px", "X<br>X<br><i style='position:absolute'>X</i>X", "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:20px", "X<br>X<br>X<i style='position:absolute'>X</i>", "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:2;height:20px", "<span style='position:relative'>X <i style='position:absolute'>X</i>X X X X</span>", "a positioned box in a fragmentainer (7.B4b)"},
+      {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",
+          "what a box clips after its end in a fragmentainer (7.B4b)"},
+      {"columns:5;height:100px", "<div style='overflow:clip'><div style='height:300px'><div style='height:300px'></div><div style='height:200px'></div></div></div>",
+          "what a box clips after its end in a fragmentainer (7.B4b)"},
+      {"columns:5;height:100px", "<div style='overflow:clip'><div style='display:flex;flex-direction:column;height:300px'><div style='height:500px;flex-shrink:0'></div></div></div>",
+          "what a box clips after its end in a fragmentainer (7.B4b)"},
   };
   for (const Case & k : rows) {
     const Page p(cols(k.style, k.inner), kBase);
@@ -362,6 +515,9 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
     EXPECT_EQ(l.result, GLAY_OK) << k.style;
     ASSERT_FALSE(cx.refused.features.empty()) << k.style;
     EXPECT_EQ(cx.refused.features[0], k.want) << k.style;
+    if (std::string(k.want).find("a positioned box in a fragmentainer") == 0) {
+      EXPECT_EQ(cx.refused.features.size(), 1u) << k.inner; // by the one column that has it
+    }
   }
   // What makes no columns refuses nothing.
   for (const char * style : {"display:flex;columns:2;column-fill:balance", "columns:auto;column-fill:balance", "display:grid;columns:2", "display:contents;columns:2;column-fill:balance"}) {

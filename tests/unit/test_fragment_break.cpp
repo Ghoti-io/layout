@@ -915,8 +915,8 @@ TEST(FragmentBreak, ScrollbarsOfABoxThatBreaks) {
 }
 
 // `box-decoration-break: clone`. Chromium's values, but Firefox's, which are the text's, where the two differ: the edges of a `border-box`
-// height are of it once; what overflows the box goes on in the room its content has; and where what is not divided takes their room, the
-// end edges are cut (CSS Fragmentation 4, 4.4).
+// height are of it once; and where what is not divided takes their room, the
+// end edges are cut (CSS Fragmentation 4, 4.4). What overflows a box that ends in the fragmentainer may lie on its end edges, in both.
 TEST(FragmentBreak, ClonedEdgesAreInEveryFragment) {
   const Probe rows[] = {
       {"auto, blocks", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div><div id=c class=m style=\"height:60px;\"></div></div>",
@@ -932,7 +932,11 @@ TEST(FragmentBreak, ClonedEdgesAreInEveryFragment) {
       {"min-height 200", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;min-height:200px\"><div id=a class=m style=\"height:30px;\"></div></div>",
           "p 0:0+100 1:0+100 2:0+60 | a 0:10+30"},
       {"max-height 150", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;max-height:150px\"><div id=a style=\"height:300px\"></div></div>",
-          "p 0:0+100 1:0+90 2:0+0 3:0+0 | a 0:10+80 1:10+80 2:0+100 3:0+40"},
+          "p 0:0+100 1:0+90 2:0+0 3:0+0 | a 0:10+80 1:10+90 2:0+100 3:0+30"},
+      // (One rule for a height and a max-height, between which the text makes no difference. With a height both browsers have it.
+      // With a max-height Chromium has, and Firefox keeps to 80: its bug 1564726, which brought the rule, is of a definite block size.)
+      {"height 150, overflowing", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;height:150px\"><div id=a style=\"height:300px\"></div></div>",
+          "p 0:0+100 1:0+90 2:0+0 3:0+0 | a 0:10+80 1:10+90 2:0+100 3:0+30"},
       {"padding too", "<div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;padding:5px 0\"><div id=a class=m style=\"height:60px;\"></div><div id=b class=m style=\"height:60px;\"></div></div>",
           "p 0:0+100 1:0+90 | a 0:15+60 | b 1:15+60"},
       {"starts at 50", "<div id=z class=m style=\"height:50px;\"></div><div id=p style=\"-webkit-box-decoration-break:clone;box-decoration-break:clone;border:solid;border-width:10px 0;\"><div id=a class=m style=\"height:30px;\"></div><div id=b class=m style=\"height:30px;\"></div><div id=c class=m style=\"height:30px;\"></div></div>",

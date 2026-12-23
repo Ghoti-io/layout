@@ -329,6 +329,7 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in,
   b->space.fragmentainer = l->brk.within;
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
   b->space.fragmentainer.spanners = false;
+  b->space.fragmentainer.contained = l->brk.within.contained && !b->any && !b->begun && !b->flows[b->flow].row;
   b->space.fragmentainer_start = !k->from && glay_unit_cmp(b->space.fragmentainer.block_offset, glay_unit_zero()) > 0 &&
           !k->again && (may_stop(step, l) || spaced(l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
   if (at && b->stage == ASK && glay_break_point_place(at) == GLAY_BREAK_INSIDE_CHILD && b->flows[b->flow].row == glay_break_point_index(at)) {
@@ -568,7 +569,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
         stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, GLAY_BREAK_APPEAL_PERFECT, true, NULL);
         return GLAY_OK;
       }
-      if (glay__block_break_may_move(space, l)) {
+      if (!l->brk.within.contained && glay__block_break_may_move(space, l)) {
         l->brk.start_wish = w;
         l->brk.push = l->brk.exact = true;
         return GLAY_OK;
