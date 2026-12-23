@@ -67,7 +67,7 @@ static bool internal(GLAY_RubyRole role) {
   return role == GLAY_RUBY_BASE || role == GLAY_RUBY_TEXT || role == GLAY_RUBY_BASE_CONTAINER || role == GLAY_RUBY_TEXT_CONTAINER;
 }
 
-/* White space (CSS Text 3, 4.1: spaces, tabs and segment breaks; a carriage return is a segment break's part). */
+/* White space (CSS Text 3, 4.1: spaces, tabs and segment breaks, and a carriage return, which is treated as a space). */
 static bool white(const char * t, size_t n) {
   for (size_t i = 0; i < n; i++) {
     if (t[i] != ' ' && t[i] != '\t' && t[i] != '\n' && t[i] != '\r') {

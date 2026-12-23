@@ -1204,7 +1204,7 @@ static void ruby_text(const GLAY_InlineEnv * env, const GLAY_Box * first, const 
       }
       if (t && n) {
         if (text) {
-          memcpy(text + *length, t, n);
+          glay__inline_text_copy(text + *length, t, n);
         }
         *length += n;
         *nested = *nested || in;

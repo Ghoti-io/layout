@@ -1510,6 +1510,12 @@ static bool bidi_text(const char * t, size_t n) {
   return false;
 }
 
+void glay__inline_text_copy(char * to, const char * text, size_t length) {
+  for (size_t i = 0; i < length; i++) {
+    to[i] = text[i] == '\r' ? ' ' : text[i];
+  }
+}
+
 static GLAY_Result push_span(Build * b, const char * text, size_t length, const GMARK_CSS_Computed_Style * style, size_t owner,
     GLAY_Error * error) {
   GLAY_Result r;
@@ -1524,7 +1530,7 @@ static GLAY_Result push_span(Build * b, const char * text, size_t length, const 
   if (r != GLAY_OK) {
     return r;
   }
-  memcpy(b->text + b->length, text, length);
+  glay__inline_text_copy(b->text + b->length, text, length);
   b->info[b->count].start = b->length;
   b->info[b->count].end = b->length + length;
   b->info[b->count].owner = owner;

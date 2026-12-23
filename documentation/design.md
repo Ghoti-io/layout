@@ -2226,7 +2226,9 @@ line is right-to-left. Both pinned browsers have it exact. Atomic inlines themse
 exact in layout-inline, however many stand on a line, so a row of them fits a room of
 its own length and wraps in one that is 1/64 px shorter, as in Firefox and as CSS 2,
 9.4.2 has it; Chromium keeps a line that is 1/64 px too long (the corpus's
-`atomic-rows`). So the geometry is within 1/64 px of the exact
+`atomic-rows`). A carriage return in the text (from a
+character reference; the parser makes any other a line feed) is a space, as CSS Text 3 §4.1 says and Chromium has it
+where white space collapses. So the geometry is within 1/64 px of the exact
 lengths
 (`Edges.PercentageEdgesAtSeveralWidthsAreLaidOut`, 1% to 20% at six viewport
 widths). The block-axis margins

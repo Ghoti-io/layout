@@ -1373,6 +1373,14 @@ TEST(WhiteSpaceTrim, AnAtomicInlineTrimsOutsideItself) {
       px(20));
 }
 
+// CSS Text 3, 4.1: a carriage return is as a space; it is in a document from a character reference alone.
+TEST(CarriageReturn, IsASpace) {
+  EXPECT_EQ(Measured("<div id=d><span id=s>a&#13;b</span></div>", "").at("#s"), R(0, 0, 60, 20));
+  EXPECT_EQ(Measured("<div id=d><span id=s>a&#13; &#13;b</span></div>", "").at("#s"), R(0, 0, 60, 20));
+  EXPECT_EQ(Measured("<div id=d><span id=s>a&#13;&#13;b</span></div>", "div{white-space:pre}").at("#s"), R(0, 0, 80, 20));
+  EXPECT_EQ(Measured("<div id=d><span id=s>&#13;b</span></div>", "").at("#s"), R(0, 0, 20, 20));
+}
+
 // CSS Text 4, word-space-transform: a U+200B, and a wbr, become a space or an ideographic space.
 TEST(WordSpaceTransform, AZeroWidthSpaceAndAWbrAreExpanded) {
   for (const char * text : {"ab\xE2\x80\x8B" "cd", "ab<wbr>cd"}) {

@@ -377,6 +377,10 @@ bool glay__inline_has_edges(const GLAY_InlineEnv * env, const GMARK_CSS_Computed
     conditions), read as glay__inline_has_edges() reads them. Whether its content is text is the caller's. */
 bool glay__inline_quirk_applies(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style);
 
+/** Copy a paragraph's text: a carriage return, which markup's parser leaves only where a character reference made it, is a space, being
+    "treated identically to spaces (U+0020) in all respects" (CSS Text 3, 4.1). */
+void glay__inline_text_copy(char * to, const char * text, size_t length);
+
 /** Whether `text` is all white space that collapses under `style` (CSS Text 3, 4.1.1). */
 bool glay__inline_collapsible(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const char * text, size_t length);
 

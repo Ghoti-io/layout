@@ -161,12 +161,13 @@ static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style *
   while (!punct && at < len) {
     bool control, collapses;
     next = letter_unit(s, len, at, &cp);
-    control = cp == '\t' || cp == '\n' || cp == '\r' || cp == '\f';
+    cp = cp == '\r' ? ' ' : cp; /* (glay__inline_text_copy()) */
+    control = cp == '\t' || cp == '\n' || cp == '\f';
     if (!next || !(control || (guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR)))) {
       break;
     }
     collapses = (control || cp == ' ') && glay__inline_collapsible(&c->inl, style, s + at, 1);
-    if ((cp == '\n' || cp == '\r') && !collapses) {
+    if (cp == '\n' && !collapses) {
       return FIRST_NONE;
     }
     /* The text begins again after what is no space of it, and after collapsible space that nothing of it is before. */
@@ -183,6 +184,7 @@ static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style *
     if (!(next = letter_unit(s, len, at, &cp))) {
       return FIRST_NONE;
     }
+    cp = cp == '\r' ? ' ' : cp;
     mask = guni_general_category_mask(cp);
     if (mask & GUNI_GC_MASK_P) {
       punct = true;
@@ -190,7 +192,7 @@ static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style *
     else if (mask & (GUNI_GC_MASK_L | GUNI_GC_MASK_N | GUNI_GC_MASK_S)) {
       break;
     }
-    else if (!punct || !(typographic_space(cp) || ((cp == '\t' || cp == '\n' || cp == '\r' || cp == '\f') &&
+    else if (!punct || !(typographic_space(cp) || ((cp == '\t' || cp == '\n' || cp == '\f') &&
                                                       glay__inline_collapsible(&c->inl, style, s + at, 1)))) {
       return FIRST_NONE;
     }
@@ -418,7 +420,7 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
      formatted line before the letter, and a first line with no letter has no first-letter text (3.2's note on an
      empty first line). */
   for (size_t i = 0; i < skip; i++) {
-    if ((s[i] == '\n' || s[i] == '\r') && !glay__inline_collapsible(&c->inl, style, "\n", 1)) {
+    if (s[i] == '\n' && !glay__inline_collapsible(&c->inl, style, "\n", 1)) {
       glay__gen_fl_cancel(c);
       return letter_none(c, fi, n, style, s, len, version, run, error);
     }
