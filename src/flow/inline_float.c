@@ -746,6 +746,7 @@ static double line_ended(LineFloats * f, size_t end, double top) {
     return top; /* the empty line after a last break: no line here */
   }
   f->ended = end;
+  f->clearing = false;
   f->bottom = f->next = top;
   f->under = f->under_now;
   f->under_now = SIZE_MAX;
@@ -761,6 +762,7 @@ static double line_ended(LineFloats * f, size_t end, double top) {
   if (lo < f->clear_count && f->clears[lo].start < end) {
     GLAY_Unit to = glay__exclusions_end(f->space, f->clears[lo].sides);
     f->sides = f->clears[lo].sides;
+    f->clearing = true;
     f->io->reads = true;
     if (glay_unit_cmp(to, in_context(f, top)) > 0) {
       f->next = in_flow(f, to);
@@ -810,10 +812,12 @@ bool glay__inline_floats_below(LineFloats * f) {
 
 GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim) {
   size_t end = f->placed;
-  if (trim == 0 || f->under >= end) {
+  if (trim == 0) {
     return GLAY_OK;
   }
-  take_back(f, f->under);
+  if (f->under < end) {
+    take_back(f, f->under);
+  }
   for (size_t i = f->under; i < end; i++) {
     bool placed = false;
     GLAY_Result r = place(f, i, f->bottom - trim, NULL, true, &placed);
@@ -821,8 +825,11 @@ GLAY_Result glay__inline_floats_trim_end(LineFloats * f, double trim) {
       return r;
     }
   }
-  if (f->next > f->bottom) {
-    f->next = in_flow(f, glay__exclusions_end(f->space, f->sides));
+  /* What a last break clears is met by the trimmed end, which may be above floats the line reached past. */
+  f->bottom = f->next = f->bottom - trim;
+  if (f->clearing) {
+    const double to = in_flow(f, glay__exclusions_end(f->space, f->sides));
+    f->next = to > f->bottom ? to : f->bottom;
   }
   return GLAY_OK;
 }

@@ -732,6 +732,7 @@ typedef struct LineFloats {
   size_t ended;
   double bottom, next;
   unsigned sides;                  /* what a break that ended it clears */
+  bool clearing;                   /* whether one did */
   /* The first of its own that that line sent below it, and the first that the line in progress has: SIZE_MAX for none. */
   size_t under, under_now;
   bool * clamped;

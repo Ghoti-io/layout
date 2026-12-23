@@ -2625,6 +2625,26 @@ TEST(TextBoxTrim, TheFirstAndLastLines) {
   }
 }
 
+// What the last line's break clears is above no end: the float beside it, whose bottom the untrimmed line reached (20 of
+// 20px, and 16 where the line is trimmed), or passed by less than the trim (18), and not where the trimmed line reaches it (16).
+TEST(TextBoxTrim, ABreakThatClearsIsMetByTheTrimmedEnd) {
+  const struct {
+    int floated;
+    double height;
+  } cases[] = {{20, 20}, {18, 18}, {16, 16}, {12, 16}, {30, 30}};
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.floated);
+    Page p("<div id=f></div><div id=a>XX<br id=c></div><div id=b>X</div>",
+        std::string(kBase) + "#f{float:left;width:20px;height:" + std::to_string(k.floated) +
+            "px}#a{line-height:20px;text-box:trim-end text alphabetic}#c{clear:both}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.height));
+    EXPECT_EQ(l.at(p.el("#b")).y, px(k.height));
+  }
+}
+
 // It reaches the first and last formatted lines through nested blocks with no padding or border between.
 TEST(TextBoxTrim, ThroughNestedBlocks) {
   Page p("<div id=a><div id=c><span id=s>XX</span> XX</div><div id=d>XX <span id=t>XX</span></div></div><div id=b>X</div>",
