@@ -517,7 +517,7 @@ TEST(Clamp, WebkitLineClampClampsOnlyAVerticalLegacyBox) {
 
 // CSS Overflow 5: `continue` applies to block, flex and grid containers. An inline box and a table's rows have nothing
 // to refuse.
-TEST(Clamp, TheValuesOfLevelFiveAreRefusedByName) {
+TEST(Clamp, PaginateIsRefusedByName) {
   const std::string body = "<div id=a>a<span id=s>b</span></div>";
   const auto refused = [&](const std::string & css) {
     Page p(body, kBase + css);
@@ -530,15 +530,13 @@ TEST(Clamp, TheValuesOfLevelFiveAreRefusedByName) {
     }
     return all;
   };
-  for (const char * value : {"fragments", "paginate"}) {
-    const std::string of = std::string("continue:") + value, want = std::string("continue: ") + value + " (7.Z1);";
-    for (const char * display : {"block", "flex", "grid", "flow-root", "table-cell"}) {
-      EXPECT_EQ(refused("#a{display:" + std::string(display) + ";" + of + "}"), want) << display;
-    }
-    EXPECT_EQ(refused("#s{display:inline-block;" + of + "}"), want);
-    EXPECT_EQ(refused("#s{" + of + "}"), "");
-    EXPECT_EQ(refused("#a{display:table-row;" + of + "}"), "");
+  const std::string of = "continue:paginate", want = "continue: paginate (7.Z1);";
+  for (const char * display : {"block", "flex", "grid", "flow-root", "table-cell"}) {
+    EXPECT_EQ(refused("#a{display:" + std::string(display) + ";" + of + "}"), want) << display;
   }
+  EXPECT_EQ(refused("#s{display:inline-block;" + of + "}"), want);
+  EXPECT_EQ(refused("#s{" + of + "}"), "");
+  EXPECT_EQ(refused("#a{display:table-row;" + of + "}"), "");
   EXPECT_EQ(refused("#a{continue:overflow}"), "");
 }
 

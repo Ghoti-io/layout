@@ -42,8 +42,10 @@
 #include <ghoti.io/markup/css/css_selector.h>
 #include <ghoti.io/markup/css/css_sheet.h>
 
+#include <inttypes.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 struct GLAY_MarkupTree {
@@ -676,6 +678,43 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   }
   *out = s;
   *version = v;
+  return GLAY_OK;
+}
+
+static GLAY_Result cb_fragment_style(void * user, GLAY_Node element, uint64_t index, GMARK_CSS_Computed_Style ** out, uint64_t * version,
+    bool * inside, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Rule_Index * rules = NULL;
+  if (!out || !version || !inside || !index) {
+    return fail(error, GLAY_ERR_INVALID, "A fragment box's style needs its number, from 1, an output, a version and what is said of its contents",
+        "index");
+  }
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A style is asked of an element, and this node is not one", "node");
+  }
+  char selector[48];
+  const int length = snprintf(selector, sizeof selector, "::nth-fragment(%" PRIu64 ")", index);
+  const void * handle = gmark_css_markup_handle(n);
+  uint64_t v = 0;
+  GMARK_CSS_Computed_Style * s = NULL;
+  GMARK_CSS_Status st = gmark_cssom_document_index(a->document, &rules);
+  if (st == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style_version(a->document, handle, selector, (size_t)length, &v);
+  }
+  if (st == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style(a->document, handle, selector, (size_t)length, &s);
+  }
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  if (!s || !v) {
+    gmark_css_computed_free(s);
+    return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
+  }
+  *out = s;
+  *version = v;
+  *inside = !gmark_css_rule_index_fragments_alike(rules, index, 0);
   return GLAY_OK;
 }
 
@@ -1742,6 +1781,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.math_attribute = cb_math_attribute;
   a->table.math_length = cb_math_length;
   a->table.viewport = cb_viewport;
+  a->table.fragment_style = cb_fragment_style;
   a->table.image_alpha = a->image_alpha ? cb_image_alpha : NULL;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;

@@ -1,13 +1,18 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
+::nth-fragment() before the subject of a selector	7.Z1b
+a ::nth-fragment() whose style its contents inherit	7.Z1b
 a ::scroll-marker in a named flow	7.Z2b
 a box moved off its page	7.P6
 a box whose place in a wrapping context does not settle	7.Z9
 a divided region that does not end where it did undivided	7.Z2b
+a fragment box that clamps its lines	7.Z1b
+a fragment box that is a query container or has position options	7.Z1b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
+a multi-column fragment box	7.Z1b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box of the initial containing block in pages	7.P8
@@ -18,6 +23,7 @@ a positioned box that starts in a fragmentainer before its containing block	7.B4
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
+a run-in before an element with fragment boxes	7.Z1b
 align-content of a multi-column container	7.M4
 an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
@@ -31,7 +37,10 @@ box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
 columns that move in a wrapping context	7.Z9
 container queries in pages	7.P5
-continue: fragments	7.Z1
+continue: fragments on a flex or grid container	7.Z1b
+continue: fragments on a multi-column container	7.Z1b
+continue: fragments on a table cell or a caption	7.Z1b
+continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow	7.Z1b
 continue: paginate	7.Z1
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
@@ -40,6 +49,7 @@ flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
 fragmentation of a box with continue: discard	7.M3
+fragmentation of a fragment box	7.Z1b
 fragmentation of a multi-column container	7.M3
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4

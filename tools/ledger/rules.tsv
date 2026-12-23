@@ -235,7 +235,7 @@ property	text-emphasis-position	inline	3	5
 property	text-emphasis-skip	inline	3	5
 property	text-emphasis-color	paint	-	5
 property	text-overflow	layout	1b,3	5	layout reads it where a box clips its lines: on a line that overflows an edge whose value is ellipsis or a <string>, layout-inline places the mark and says what it hides, which the line's fragment carries (3); a transformed atomic inline on a marked line is judged by where it is seen (3); drawing the mark, leaving out what it hides, and clip and fade() are layout-paint's
-property	continue	layout	3,7.R1,7.Z1	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1); fragments and paginate, of blocks, flex and grid containers, are refused by name (7.Z1); leaving out what a clamp point suppresses is layout-paint's
+property	continue	layout	3,7.R1,7.Z1	5	collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1), and fragments gives it as many boxes as its content needs (7.Z1); paginate is refused by name (7.Z1); leaving out what a clamp point suppresses is layout-paint's
 property	max-lines	layout	3,7.R1	-	the line-based and automatic clamp points of a line-clamp container (3); the region break it forces on a fragmentation container (7.R1)
 property	block-ellipsis	layout	3	5	layout places the block overflow ellipsis on the line before a clamp point; drawing it is layout-paint's
 property	backface-visibility	layout	4	5b	hidden in a 3D rendering context, a containing block and a stacking context; culling is layout-paint's

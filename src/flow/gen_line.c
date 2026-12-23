@@ -100,6 +100,12 @@ static GLAY_Node style_node(const GLAY_Box * box) {
   return box ? glay_box_node(box) : NULL;
 }
 
+/* The element whose ::first-line the block container `box` has: its own, or for the root of the flow that an element with fragment boxes
+   has its content in that element. */
+static GLAY_Node line_node(const GLAY_Box * box) {
+  return glay__box_flow_root(box) ? style_node(box) : glay_box_node(box);
+}
+
 /* The parent of element `n`, or of `n`'s pseudo-element `*pseudo`, in the flat tree, as a node and pseudo-element
    (`*pseudo` updated): a child of an HTML details but its first summary is in the details' ::details-content slot (the
    HTML Standard's rendering, "The details and summary elements"), and inherits from it; the slot's parent is the
@@ -210,7 +216,7 @@ static GLAY_Result first_line_styles(GLAY_Context * c, const GLAY_Box * b, const
   }
   /* The text on the line is set in these styles: each is checked as the text of its box is, where the line changes it
      (the root inline box's for the ::first-line). */
-  if ((r = line_check(c, glay_box_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)), a, (const GMARK_CSS_Computed_Style *)glay__box_line_style(a),
+  if ((r = line_check(c, line_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)), a, (const GMARK_CSS_Computed_Style *)glay__box_line_style(a),
            error)) != GLAY_OK) {
     return r;
   }
@@ -358,7 +364,7 @@ static GLAY_Result twin_extras(GLAY_Context * c, const GLAY_Box * o, GLAY_Box * 
   }
   if (fl) {
     GMARK_CSS_Computed_Style * made = NULL;
-    if ((r = glay__gen_parented_style(c, glay_box_node(o), glay__gen_line_pseudo_of(glay_box_pseudo(o)), (const GMARK_CSS_Computed_Style *)glay_box_style(t),
+    if ((r = glay__gen_parented_style(c, line_node(o), glay__gen_line_pseudo_of(glay_box_pseudo(o)), (const GMARK_CSS_Computed_Style *)glay_box_style(t),
              NULL, &made, error)) != GLAY_OK) {
       return r;
     }
@@ -569,7 +575,7 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
   }
   if (parents && in != b) {
     /* What it changes is over the block the line is in, which may differ where `b` does not. */
-    if ((r = glay__gen_parented_style(c, glay_box_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)),
+    if ((r = glay__gen_parented_style(c, line_node(b), glay__gen_line_pseudo_of(glay_box_pseudo(b)),
              (const GMARK_CSS_Computed_Style *)glay_box_style(in), NULL, &made, error)) != GLAY_OK) {
       return r;
     }

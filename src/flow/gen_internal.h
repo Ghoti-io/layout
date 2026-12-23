@@ -45,6 +45,7 @@
 #include "frameset_internal.h"
 #include "inline_internal.h"
 #include "math_internal.h"
+#include "gen_fragments.h"
 #include "gen_region.h"
 #include "multicol_internal.h"
 #include "page_internal.h"
@@ -173,6 +174,11 @@ struct GLAY_Context {
   GLAY_BlockModeData run_data;
   GLAY_Mode anon_mode;
   GLAY_Regions regions; /* the named flows of the box tree (gen_region.h) */
+  GLAY_FragmentSearch fragments; /* how many boxes the elements with `continue: fragments` have */
+  /* The fragment box being made: `fragment_node` its element, NULL for none, and its number, from 1. */
+  GLAY_Node fragment_node;
+  uint64_t fragment_number;
+  bool fragment_last; /* its style makes it the last */
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
   GLAY_LangTable langs;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
@@ -470,6 +476,9 @@ typedef struct Frame {
   size_t flow_was_at;   /* and GLAY_NamedFlow::at before it */
   bool aside_last;      /* a FRAME_FLOW's or FRAME_UNSEEN's: it stands for all the children of the frame under it; else for one */
   GenPending * pending; /* a FRAME_FLOW's: what was set aside */
+  uint64_t fragment;    /* a fragment box's: its number */
+  bool fragment_more;   /* and there is one after it */
+  bool own_content;     /* a FRAME_FLOWED's: of the element's own flow, so its ::before and ::after are in it */
 } Frame;
 
 /** What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an

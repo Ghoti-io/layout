@@ -30,6 +30,7 @@
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
+#include "gen_fragments.h"
 #include "gen_internal.h"
 #include "region.h"
 #include "region_graph.h"
@@ -120,12 +121,18 @@ static GLAY_Result flow_of(RegionWalk * w, const GMARK_CSS_String * name, GLAY_N
   GLAY_NamedFlow * f;
   size_t j;
   if ((g->flow_count + 1) * 2 > g->flow_slot_cap) {
-    const size_t cap = g->flow_slot_cap ? g->flow_slot_cap * 2 : 16;
-    size_t * s = (size_t *)a->calloc_fn(a->ctx, cap, sizeof *s);
-    if (!s) {
+    size_t cap = g->flow_slot_cap ? g->flow_slot_cap * 2 : 16;
+    size_t * s;
+    while (cap / 2 < g->flow_count + 1) {
+      cap *= 2; /* there are flows without a name, too */
+    }
+    if (!(s = (size_t *)a->calloc_fn(a->ctx, cap, sizeof *s))) {
       return region_oom(error);
     }
     for (size_t i = 0; i < g->flow_count; i++) {
+      if (g->flows[i].own) {
+        continue;
+      }
       for (j = (size_t)g->flows[i].hash & (cap - 1); s[j]; j = (j + 1) & (cap - 1)) {
       }
       s[j] = i + 1;
@@ -165,6 +172,27 @@ static GLAY_Result flow_of(RegionWalk * w, const GMARK_CSS_String * name, GLAY_N
   f->first_member = f->last_member = GLAY_NO_FLOW;
   g->flow_slots[j] = ++g->flow_count;
   *out = g->flow_count - 1;
+  return GLAY_OK;
+}
+
+/* A flow for the content of the element `n`, which nothing names. */
+static GLAY_Result flow_own(RegionWalk * w, GLAY_Node n, size_t * out, GLAY_Error * error) {
+  const GLAY_Allocator * a = w->c->a;
+  GLAY_Regions * g = w->out;
+  GLAY_NamedFlow * f;
+  if (g->flow_count == g->flow_cap) {
+    f = (GLAY_NamedFlow *)grown(a, g->flows, &g->flow_cap, sizeof *f);
+    if (!f) {
+      return region_oom(error);
+    }
+    g->flows = f;
+  }
+  f = &g->flows[g->flow_count];
+  memset(f, 0, sizeof *f);
+  f->own = g->own = true;
+  f->scope = n;
+  f->first_member = f->last_member = GLAY_NO_FLOW;
+  *out = g->flow_count++;
   return GLAY_OK;
 }
 
@@ -210,12 +238,14 @@ bool glay__gen_region_named(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 
 bool glay__gen_region_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   bool content;
-  return name_of(gmark_css_computed_root(style, props->flow_into), &content) != NULL || glay__gen_region_named(props, style);
+  return name_of(gmark_css_computed_root(style, props->flow_into), &content) != NULL || glay__gen_region_named(props, style) ||
+      glay__gen_fragments_on(props, style);
 }
 
-/* Whether element `n`, with a `flow-from`, is of the kind that a region may be: a block container that is not replaced, with its own
-   content. (What makes it one of its place, a flex item or a float, has made its computed display that of a block already.) */
-static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Computed_Style * style, bool * out, GLAY_Error * error) {
+/* Whether element `n`, with a `flow-from` or, for `own`, with `continue: fragments`, is of the kind that a region may be: a block
+   container that is not replaced, with its own content. (What makes it one of its place, a flex item or a float, has made its computed
+   display that of a block already.) */
+static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Computed_Style * style, bool own, bool * out, GLAY_Error * error) {
   GLAY_Context * c = w->c;
   Place place;
   Made made;
@@ -238,6 +268,11 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
       (!made.inline_level || made.atomic) &&
       (made.part == GLAY_TABLE_BOX_NONE || made.part == GLAY_TABLE_BOX_CELL || made.part == GLAY_TABLE_BOX_CAPTION);
   gmark_css_computed_free(made.style);
+  if (own) {
+    /* (What is not taken here is refused as its box is made: element_in().) */
+    *out = *out && !made.part && !made.fieldset && !made.legend && !made.run_in && !glay__multicol_on(&c->props, style) && c->tree->fragment_style;
+    return GLAY_OK;
+  }
   if (*out && made.fieldset) {
     *out = false;
     return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "flow-from on a fieldset", "7.Z2b", error);
@@ -246,7 +281,7 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
 }
 
 /* Keep that `n` is in flow `into`, or its content is, and that it is a candidate. */
-static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool content, size_t candidate, GLAY_Error * error) {
+static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool content, bool own, size_t candidate, GLAY_Error * error) {
   GLAY_Regions * g = w->out;
   GLAY_RegionElement * e;
   if (g->element_count == g->element_cap) {
@@ -261,6 +296,7 @@ static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool c
   e->node = n;
   e->into = into;
   e->content = content;
+  e->own = own;
   e->from = candidate;
   e->next_member = GLAY_NO_FLOW;
   if (into != GLAY_NO_FLOW) {
@@ -308,7 +344,7 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
   uint64_t version = 0;
   const GMARK_CSS_String * name;
   size_t into = GLAY_NO_FLOW, candidate = GLAY_NO_FLOW, in = up->in, under = up->under;
-  bool content = false, region = false, ignored;
+  bool content = false, region = false, own_flow = false, ignored;
   GLAY_Containment contain;
   GLAY_DisplayRead display;
   GLAY_Result r;
@@ -338,13 +374,24 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
   }
   if ((name = name_of(gmark_css_computed_root(style, c->props.flow_from), &ignored))) {
     size_t from;
-    if ((r = may_be_region(w, n, style, &region, error)) != GLAY_OK ||
+    if ((r = may_be_region(w, n, style, false, &region, error)) != GLAY_OK ||
         (region && ((r = flow_of(w, name, own->scope, &from, error)) != GLAY_OK ||
                        (r = candidate_keep(w, n, in, from, under, &candidate, error)) != GLAY_OK))) {
       goto done;
     }
   }
-  if ((into != GLAY_NO_FLOW || region) && (r = element_keep(w, n, into, content, candidate, error)) != GLAY_OK) {
+  if (into == GLAY_NO_FLOW && !name && w->level_count && glay__gen_fragments_on(&c->props, style)) {
+    if ((r = may_be_region(w, n, style, true, &own_flow, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (own_flow) {
+      if ((r = flow_own(w, n, &into, error)) != GLAY_OK || (r = candidate_keep(w, n, in, into, under, &candidate, error)) != GLAY_OK) {
+        goto done;
+      }
+      region = content = true;
+    }
+  }
+  if ((into != GLAY_NO_FLOW || region) && (r = element_keep(w, n, into, content, own_flow, candidate, error)) != GLAY_OK) {
     goto done;
   }
   own->in = into != GLAY_NO_FLOW ? into : in;
@@ -407,6 +454,7 @@ GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error 
   memset(&w, 0, sizeof w);
   w.c = c;
   w.out = g;
+  g->looked = true;
   if ((r = region_walk(&w, root, error)) != GLAY_OK || !g->element_count) {
     goto done;
   }

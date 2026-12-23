@@ -1,0 +1,414 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+// `continue: fragments` and `::nth-fragment()` (CSS Overflow 5, "Fragmented Overflow"; design.md section 21, "Fragment boxes"). No browser
+// has them: every length is worked by hand from the text. Text is set in Ahem at 10px, every glyph a 10px square and every line 10px high.
+
+#include "test_helpers.h"
+
+extern "C" {
+#include "../../src/flow/inline_internal.h"
+}
+
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::string kBase = "body{margin:0;font:10px/10px Ahem;orphans:1;widows:1} p{margin:0} #a{continue:fragments}";
+
+struct Seen {
+  Page p;
+  Context cx;
+  GLAY_LayoutResult * r = nullptr;
+  explicit Seen(const std::string & body, const std::string & sheet = "", bool strict = true) : p(body, kBase + sheet), cx(p, strict) {
+    layout();
+  }
+  void layout(double width = 1280) {
+    GLAY_Environment e = viewport(width);
+    GLAY_Error err{};
+    glay_layout_result_unref(r);
+    r = nullptr;
+    EXPECT_EQ(glay_context_layout(cx.c, &e, &r, &err), GLAY_OK) << (err.message ? err.message : "") << " " << (err.field ? err.field : "");
+  }
+  Seen(const Seen &) = delete;
+  Seen & operator=(const Seen &) = delete;
+  ~Seen() {
+    glay_layout_result_unref(r);
+  }
+  // What is seen of `#id`, `x,y wxh` for each of its fragments but a flow's, and the text of the lines in it, `|` after each.
+  std::string of(const std::string & id) const {
+    std::string out;
+    if (!r) {
+      return "none";
+    }
+    walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), false, out);
+    return out;
+  }
+
+private:
+  static std::string px(GLAY_Unit u) {
+    return num(glay_unit_to_px(u));
+  }
+  static void walk(const GLAY_Fragment * f, double x, double y, const void * node, bool in, std::string & out) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      const GLAY_Box * b = glay_fragment_box(k);
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(f, i);
+      const double kx = x + glay_unit_to_px(o.inline_offset), ky = y + glay_unit_to_px(o.block_offset);
+      if (glay_fragment_child_suppressed(f, i)) {
+        continue;
+      }
+      const bool self = b && !glay_box_anonymous(b) && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE;
+      if (self) {
+        const GLAY_LogicalSize s = glay_fragment_size(k);
+        out += (out.empty() ? "" : " ") + num(kx) + "," + num(ky) + " " + px(s.inline_size) + "x" + px(s.block_size) + " ";
+      }
+      if (!b && in) {
+        const char * t = nullptr;
+        if (const GLAYINLINE_Line * l = glay__inline_fragment_line(k, &t, nullptr)) {
+          std::string text(t + l->start, l->end - l->start);
+          while (!text.empty() && (text.back() == ' ' || text.back() == '\n')) {
+            text.pop_back();
+          }
+          for (size_t at; (at = text.find("\xE2\x80\xA6")) != std::string::npos;) {
+            text.replace(at, 3, "~");
+          }
+          std::string plain;
+          for (char c : text) {
+            plain += (static_cast<unsigned char>(c) < 0x80 && c != '\n') ? std::string(1, c) : "";
+          }
+          out += plain + "|";
+        }
+      }
+      walk(k, kx, ky, node, in || self, out);
+    }
+  }
+  static std::string num(double v) {
+    std::string s = std::to_string(v);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (s.back() == '.') {
+      s.pop_back();
+    }
+    return s;
+  }
+};
+
+struct Row {
+  const char * style, * inner, * want;
+};
+
+void rows(const std::vector<Row> & all, const std::string & sheet = "") {
+  for (const Row & k : all) {
+    const Seen r("<div id=a style='" + std::string(k.style) + "'>" + k.inner + "</div><p id=z></p>", sheet);
+    EXPECT_EQ(r.of("a"), k.want) << k.style << " " << k.inner << " " << sheet;
+  }
+}
+
+} // namespace
+
+// "Any overflow that would cause that fragmentation container to fragment causes another fragment box created as a next sibling".
+TEST(FragmentBoxes, OverflowMakesTheNextBox) {
+  rows({
+      {"width:100px;height:20px", "A<br>B<br>C", "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"width:100px;height:20px", "A<br>B", "0,0 100x20 A|B|"},
+      {"width:100px;height:20px", "", "0,0 100x20 "},
+      {"width:100px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;max-height:20px", "A<br>B<br>C", "0,0 100x20 A|B| 0,20 100x10 C|"},
+      {"width:100px;min-height:20px", "A<br>B<br>C", "0,0 100x30 A|B|C|"},
+      {"width:100px;height:10px", "A<br>B<br>C<br>D<br>E", "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C| 0,30 100x10 D| 0,40 100x10 E|"},
+      // Its edges are each box's: no box is a part of another.
+      {"width:100px;height:20px;padding:5px;border:1px solid;margin:4px", "A<br>B<br>C", "4,4 112x32 A|B| 4,40 112x32 C|"},
+      {"width:100px;height:20px", "<p>A</p><p>B</p><p>C</p>", "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"width:100px;height:30px;widows:2", "A<br>B<br>C<br>D", "0,0 100x30 A|B| 0,30 100x30 C|D|"},
+      // What no break divides overflows the box it is in, which is no box more.
+      {"width:100px;height:20px", "<p style=\"height:30px;break-inside:avoid\">A</p><p>B</p>", "0,0 100x20 A| 0,20 100x20 B|"},
+      {"width:100px;height:5px", "A<br>B", "0,0 100x5 A| 0,5 100x5 B|"},
+      {"width:100px;height:0", "A<br>B", "0,0 100x0 A| 0,0 100x0 B|"},
+  });
+}
+
+// What comes after the element comes after its last box, and each box is placed as a box of the element is.
+TEST(FragmentBoxes, TheBoxesAreSiblings) {
+  const Seen blocks("<div id=a style='width:50px;height:10px;margin:3px'>A<br>B</div><p id=z>Z</p>");
+  EXPECT_EQ(blocks.of("a"), "3,3 50x10 A| 3,16 50x10 B|");
+  EXPECT_EQ(blocks.of("z"), "0,29 1280x10 Z|");
+  rows({
+      {"float:left;width:50px;height:10px", "A<br>B<br>C", "0,0 50x10 A| 50,0 50x10 B| 100,0 50x10 C|"},
+      {"display:inline-block;width:50px;height:10px", "A<br>B<br>C", "0,0 50x10 A| 50,0 50x10 B| 100,0 50x10 C|"},
+      {"position:absolute;width:50px;height:10px", "A<br>B", "0,0 50x10 A| 0,0 50x10 B|"},
+  });
+  // The boxes share a flex container's line, so how wide they are depends on how many there are: one holds two words, two hold one each, and
+  // three hold all of them.
+  const Seen flex("<div style='display:flex;width:300px'><div id=a style='flex:1;height:10px'>AAAAAAAAAA BBBBBBBBBB CCCCCCCCCC</div></div>");
+  EXPECT_EQ(flex.of("a"), "0,0 100x10 AAAAAAAAAA| 100,0 100x10 BBBBBBBBBB| 200,0 100x10 CCCCCCCCCC|");
+}
+
+// "Every fragment box is a fragmentation container": forced breaks of a region end one, and `max-lines` does.
+TEST(FragmentBoxes, ForcedBreaksMakeTheNextBox) {
+  const char * const values[][2] = {{"region", "x"}, {"always", "x"}, {"all", "x"}, {"column", ""}, {"page", ""}, {"avoid-region", ""}};
+  for (const auto & v : values) {
+    const Seen r("<div id=a style='width:100px'><p>A</p><p style='break-before:" + std::string(v[0]) + "'>B</p></div>");
+    EXPECT_EQ(r.of("a"), *v[1] ? "0,0 100x10 A| 0,10 100x10 B|" : "0,0 100x20 A|B|") << v[0];
+  }
+  rows({
+      {"width:100px;max-lines:2", "A<br>B<br>C<br>D<br>E", "0,0 100x20 A|B| 0,20 100x20 C|D| 0,40 100x10 E|"},
+      {"width:100px;height:30px;max-lines:2", "A<br>B<br>C", "0,0 100x30 A|B| 0,30 100x30 C|"},
+      {"width:100px;height:10px;max-lines:2", "A<br>B", "0,0 100x10 A| 0,10 100x10 B|"},
+  });
+}
+
+// "If the 1-based number of the fragment box matches that ::nth-fragment() pseudo-element".
+TEST(FragmentBoxes, EachHasTheStyleOfItsNumber) {
+  const char * const five = "A<br>B<br>C<br>D<br>E";
+  rows({{"", five, "0,0 100x10 A| 0,10 100x20 B|C| 0,30 100x20 D|E|"}}, "#a{width:100px;height:20px} #a::nth-fragment(1){height:10px}");
+  rows({{"", five, "0,0 100x10 A| 7,10 50x20 B|C| 0,30 100x10 D| 7,40 50x20 E|"}},
+      "#a{width:100px;height:10px} #a::nth-fragment(2n){height:20px;width:50px;margin-left:7px}");
+  // The first with three lines and the rest as high as they are, and as wide as they are.
+  rows({{"", five, "0,0 100x30 A|B|C| 0,30 60x20 D|E|"}}, "#a{width:60px} #a::nth-fragment(1){max-lines:3;width:100px}");
+  // One beside the others.
+  rows({{"", five, "0,0 50x20 A|B| 50,0 1230x30 C|D|E|"}}, "#a::nth-fragment(1){float:left;width:50px;height:20px} #a{display:flow-root}");
+}
+
+// "Then that fragment box is the last fragment": it is a box as the element would have without the value.
+TEST(FragmentBoxes, OneThatDoesNotContinueIsTheLast) {
+  const char * const five = "A<br>B<br>C<br>D<br>E";
+  for (const char * value : {"normal", "overflow"}) {
+    rows({{"", five, "0,0 100x10 A| 0,10 100x10 B|C|D|E|"}},
+        "#a{width:100px;height:10px} #a::nth-fragment(2){continue:" + std::string(value) + "}");
+    rows({{"", five, "0,0 100x10 A| 0,10 100x40 B|C|D|E|"}},
+        "#a{width:100px;height:10px} #a::nth-fragment(2){height:auto;continue:" + std::string(value) + "}");
+  }
+  // "Overriding 'continue' on the first fragment does not cause the fragment box not to exist".
+  rows({{"", five, "0,0 100x10 A|B|C|D|E|"}}, "#a{width:100px;height:10px} #a::nth-fragment(1){continue:normal}");
+  rows({{"", five, "0,0 100x10 A| 0,10 100x20 B|C|"}}, "#a{width:100px;height:10px} #a::nth-fragment(2){continue:discard;height:20px}");
+  rows({{"", five, "0,0 100x10 A| 0,10 100x20 B|C|"}}, "#a{width:100px;height:10px} #a::nth-fragment(2){continue:discard;height:auto;max-lines:2}");
+  // It is there only where something is left for it.
+  rows({{"", "A<br>B", "0,0 100x20 A|B|"}}, "#a{width:100px;height:20px} #a::nth-fragment(2){continue:normal}");
+}
+
+// "display: none ... causes the fragment box with that index not to be generated. However ... it still counts ... it does not contain any content."
+TEST(FragmentBoxes, OneThatIsNotDisplayedCounts) {
+  const char * const three = "A<br>B<br>C";
+  const std::string base = "#a{width:100px;height:10px}";
+  rows({{"", three, "0,0 100x10 A| 5,10 100x10 B| 0,20 100x10 C|"}}, base + "#a::nth-fragment(2){display:none} #a::nth-fragment(3){margin-left:5px}");
+  rows({{"", three, "5,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|"}}, base + "#a::nth-fragment(1){display:none} #a::nth-fragment(2){margin-left:5px}");
+  rows({{"", three, "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|"}}, base + "#a::nth-fragment(n+2){display:none} #a::nth-fragment(40n){display:block}" "#a::nth-fragment(1){display:block}");
+  // None at all, or none from some number on: there is no box for the rest.
+  rows({{"", three, ""}}, base + "#a::nth-fragment(n){display:none}");
+  rows({{"", three, "0,0 100x10 A| 0,10 100x10 B|"}}, base + "#a::nth-fragment(n+3){display:none}");
+  rows({{"", three, "0,0 100x10 A|"}}, base + "#a::nth-fragment(2){display:none;continue:normal}");
+}
+
+// The element's content is one flow through its boxes, with its pseudo-elements in it once.
+TEST(FragmentBoxes, TheContentIsOne) {
+  const std::string base = "#a{width:100px;height:10px}";
+  rows({{"", "A<br>B", "0,0 100x10 xA| 0,10 100x10 By|"}}, base + "#a::before{content:'x'} #a::after{content:'y'}");
+  rows({{"", "", "0,0 100x10 x| 0,10 100x10 y|"}}, base + "#a::before{content:'x';display:block} #a::after{content:'y';display:block}");
+  rows({{"", "<p id=q>A<br>B</p>", "0,0 100x10 A| 0,10 100x10 B|"}}, base);
+  rows({{"", "A<br>B", "0,0 100x10 1. A| 0,10 100x10 B|"}}, base + "#a{display:list-item;list-style:decimal inside}");
+  // Its counters are the element's, once.
+  rows({{"", "<p></p><i></i><br><i></i>", "0,0 100x10 1| 0,10 100x10 1|"}}, base + "#a{counter-increment:k} i::before{content:counter(k);font-style:normal}");
+  const Seen all("<div id=a style='height:10px;counter-increment:k'>A<br>B<br>C</div><p id=z></p>", "body{counter-reset:k} #z::before{content:counter(k)}");
+  EXPECT_EQ(all.of("z"), "0,30 1280x10 1|") << "it is counted once";
+  const Seen after("<div id=a style='height:10px;counter-reset:k 3'>A<br>B<br>C</div><p id=z></p>", "#z::before{content:counter(k)}");
+  EXPECT_EQ(after.of("z"), "0,30 1280x10 3|") << "the element's following siblings are in the scope of its counter";
+}
+
+// `::first-line` and `::first-letter` of the element are of its first formatted line, which is in the first box.
+TEST(FragmentBoxes, TheFirstLineIsTheElements) {
+  const std::string base = "#a{width:100px;height:20px}";
+  rows({{"", "A<br>B<br>C", "0,0 100x20 A| 0,20 100x20 B|C|"}}, base + "#a::first-line{font-size:20px;line-height:20px}");
+  rows({{"", "AB<br>C<br>D", "0,0 100x20 AB| 0,20 100x20 C|D|"}}, base + "#a::first-letter{font-size:20px;line-height:20px}");
+}
+
+// Nothing makes a fragment box the containing block of what is positioned in it but its style, as with any box.
+TEST(FragmentBoxes, PositionedBoxes) {
+  const Seen r("<div style='position:relative;padding:20px;width:100px'><div id=a style='width:50px;height:20px'>"
+               "<p id=b style='position:absolute;right:0;top:0;width:5px;height:5px'></p>A<br>B<br>C</div></div>", "", false);
+  EXPECT_EQ(r.of("a"), "20,20 50x20 A|B| 20,40 50x20 C|");
+  EXPECT_EQ(r.of("b"), "135,0 5x5 ");
+}
+
+// Boxes in boxes: laid out where the inner ones need not be divided by the outer, which is refused by name until it is known.
+TEST(FragmentBoxes, Nested) {
+  const std::string inner = "<div id=b style='continue:fragments;height:10px'>A<br>B<br>C</div>";
+  const Seen r("<div id=a style='width:100px;height:20px'>" + inner + "</div>", "", false);
+  EXPECT_EQ(r.cx.refused.features, std::vector<std::string>{"fragmentation of a fragment box (7.Z1b)"});
+  const Seen in("<div id=a style='width:100px;height:20px'><div style='break-inside:avoid;contain:size;height:20px'>" + inner + "</div>D</div>");
+  EXPECT_EQ(in.of("b"), "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|");
+}
+
+// How many boxes there are is found by laying out, from one each time: twice as many until nothing is left over, and between those.
+TEST(FragmentBoxes, TheWorkIsBounded) {
+  std::string inner;
+  for (int i = 0; i < 1000; i++) {
+    inner += "A<br>";
+  }
+  const Seen r("<div id=a style='height:10px'>" + inner + "</div>");
+  EXPECT_LE(glay_context_stats(r.cx.c).box_builds, 16u);
+}
+
+// More of them than the limit is an error, and never some of them.
+TEST(FragmentBoxes, TheLimitIsNamed) {
+  Page p("<div id=a style='height:10px'>A<br>B<br>C<br>D<br>E</div>", kBase);
+  for (const uint64_t most : {4, 5}) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    GLAY_Limits limits{};
+    limits.max_fragmentainers = most;
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c, &env, &res, &e), most == 5 ? GLAY_OK : GLAY_ERR_LIMIT);
+    EXPECT_STREQ(e.field, most == 5 ? nullptr : "max_fragmentainers");
+    glay_layout_result_unref(res);
+    glay_context_destroy(c);
+  }
+}
+
+// Another environment is laid out as a fresh document is in it, with more boxes and with fewer.
+TEST(FragmentBoxes, AnotherWidth) {
+  const std::string body = "<div style='display:flex'><div id=a style='flex:1;height:20px'>AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH</div></div>";
+  Seen r(body);
+  for (const double width : {60, 1280, 130, 90, 200, 45, 1280}) {
+    r.layout(width);
+    Seen fresh(body);
+    fresh.layout(width);
+    EXPECT_EQ(r.of("a"), fresh.of("a")) << width;
+  }
+}
+
+// A change is laid out as a fresh document is.
+TEST(FragmentBoxes, AChangeIsLaidOutAnew) {
+  Seen r("<div id=a>A<br>B<br>C<p id=b>D<br>E</p></div>", "#a{width:100px;height:20px} #a::nth-fragment(2){margin-left:7px}");
+  const std::string all = "0,0 100x20 A|B| 7,20 100x20 C|D| 0,40 100x20 E|";
+  EXPECT_EQ(r.of("a"), all);
+  r.layout();
+  EXPECT_EQ(r.of("a"), all) << "nothing changed";
+  const std::string styles[][3] = {{"#b", "display:none", "0,0 100x20 A|B| 7,20 100x20 C|"}, {"#a", "height:10px", "0,0 100x10 A| 7,10 100x10 B| 0,20 100x10 C|"},
+      {"#b", "", "0,0 100x10 A| 7,10 100x10 B| 0,20 100x10 C| 0,30 100x10 D| 0,40 100x10 E|"}, {"#a", "continue:normal", "0,0 100x20 A|B|C|D|E|"},
+      {"#a", "height:80px", "0,0 100x80 A|B|C|D|E|"}, {"#a", "", all}};
+  for (const auto & s : styles) {
+    GLAY_Change change = {r.p.el(s[0].c_str()), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(r.p.el(s[0].c_str()), nullptr, nullptr, "style", s[1].c_str(), s[1].size()), GMARK_TREE_OK);
+    r.p.sync();
+    ASSERT_EQ(glay_context_changed(r.cx.c, &change, 1, nullptr), GLAY_OK);
+    r.layout();
+    EXPECT_EQ(r.of("a"), s[2]) << s[0] << " " << s[1];
+  }
+}
+
+// One that is of a fragment box alone: the element's own style is what it was.
+TEST(FragmentBoxes, AChangeOfOneBox) {
+  const char * const all[][3] = {{"A<br>B", "0,0 100x10 A| 0,10 100x10 B|", "0,0 100x10 A| 9,10 100x10 B|"}, {"A", "0,0 100x10 A|", "4,0 100x10 A|"}};
+  for (const auto & k : all) {
+    Seen r("<div id=w><div id=a>" + std::string(k[0]) + "</div></div>",
+        "#a{width:100px;height:10px} .k #a::nth-fragment(2){margin-left:9px}" + std::string(k[0][1] ? "" : " .k #a::nth-fragment(1){margin-left:4px}"));
+    EXPECT_EQ(r.of("a"), k[1]);
+    GLAY_Change change = {r.p.el("#w"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(r.p.el("#w"), nullptr, nullptr, "class", "k", 1), GMARK_TREE_OK);
+    r.p.sync();
+    ASSERT_EQ(glay_context_changed(r.cx.c, &change, 1, nullptr), GLAY_OK);
+    r.layout();
+    EXPECT_EQ(r.of("a"), k[2]);
+  }
+}
+
+// A styled tree may have no style for a pseudo-element that nothing is declared for: the text's is compared by itself.
+TEST(FragmentBoxes, TextIsComparedByItself) {
+  static const GLAY_StyledTree * of;
+  Page p("<div id=a>a</div>", kBase + "#a::nth-fragment(1){color:red}");
+  of = p.t();
+  GLAY_StyledTree bare = *of;
+  bare.style = [](void * user, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+    if (pseudo == GLAY_PSEUDO_NONE) {
+      return of->style(user, n, pseudo, out, version, error);
+    }
+    *out = nullptr;
+    *version = 0;
+    return GLAY_OK;
+  };
+  GLAY_ContextOptions o = glay_context_options_default();
+  o.fonts = glay_test_fonts(true);
+  o.tree = &bare;
+  o.registry = registry();
+  GLAY_Context * c = nullptr;
+  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+  GLAY_Environment env = viewport();
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_STREQ(e.field, "a ::nth-fragment() whose style its contents inherit");
+  glay_layout_result_unref(res);
+  glay_context_destroy(c);
+}
+
+TEST(FragmentBoxes, WhatIsRefused) {
+  const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
+    const Seen r(body, css, false);
+    std::string all;
+    for (const std::string & f : r.cx.refused.features) {
+      all += f + ";";
+    }
+    return all;
+  };
+  const std::string inherits = "a ::nth-fragment() whose style its contents inherit (7.Z1b);";
+  EXPECT_EQ(refused(""), "");
+  EXPECT_EQ(refused("#a::nth-fragment(1){background:red;margin:3px}"), "");
+  EXPECT_EQ(refused("#a::nth-fragment(1){color:red}"), inherits);
+  EXPECT_EQ(refused("#a::nth-fragment(1){font-size:12px}"), inherits);
+  EXPECT_EQ(refused("#a::nth-fragment(1){direction:rtl}"), inherits);
+  EXPECT_EQ(refused("#a::nth-fragment(2){color:red}"), "") << "there is no second";
+  // Text alone, and no text.
+  for (const char * set : {"color:red", "direction:rtl", "writing-mode:vertical-rl", "text-orientation:upright"}) {
+    EXPECT_EQ(refused("#a::nth-fragment(1){" + std::string(set) + "}", "<div id=a>a</div>"), inherits) << set;
+  }
+  EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} i{margin:inherit}"), inherits);
+  EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} #a::before{content:'x';margin:inherit}"), inherits);
+  EXPECT_EQ(refused("#a::nth-fragment(1) i{color:red}"), "::nth-fragment() before the subject of a selector (7.Z1b);");
+  EXPECT_EQ(refused("#a::nth-fragment(2) i{color:red}"), "");
+  EXPECT_EQ(refused("#a::nth-fragment(1){columns:2}"), "a multi-column fragment box (7.Z1b);");
+  EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
+  EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
+  EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
+  EXPECT_EQ(refused("#a{columns:2}"), "continue: fragments on a multi-column container (7.Z1b);");
+  EXPECT_EQ(refused("#a{display:table-cell}"), "continue: fragments on a table cell or a caption (7.Z1b);");
+  const std::string rest = "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow (7.Z1b);";
+  EXPECT_EQ(refused("#a{flow-from:x}"), rest);
+  EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), rest);
+  EXPECT_EQ(refused("#a{continue:normal} #a::before{content:'x';display:block;continue:fragments}"), rest);
+  // An inline box and a table's rows have nothing to divide.
+  EXPECT_EQ(refused("#a{display:inline}"), "");
+  EXPECT_EQ(refused("#a{display:table-row}"), "");
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

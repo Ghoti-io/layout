@@ -765,7 +765,9 @@ void every_failure(const std::string & body, size_t regions, const std::string &
 
 TEST(RegionLayout, EveryAllocationFailureIsReported) {
   every_failure("<div id=a class=x>aa aa<div id=q class=q style='break-before:region'></div></div><div class=y>aa</div>" +
-          region("r", "width:40px;height:30px") + region("s", ""), 3, "0,0 40x30 0,30 800x40; 0,50 800x20; 0,30 800x40");
+          region("r", "width:40px;height:30px") + region("s", "") +
+          "<ul style='margin:0;padding:0'><li id=g style='continue:fragments;width:40px;height:20px'>aa<br>aa</li></ul>",
+      3, "0,0 40x30 0,30 800x40; 0,50 800x20; 0,30 800x40; 0,70 40x20 0,90 40x20");
 }
 
 // The same of a region that a column divides, and of one that has columns.
@@ -778,6 +780,7 @@ TEST(RegionLayout, EveryAllocationFailureIsReportedOfDividedRegions) {
 
 void every_failure(const std::string & body, size_t regions, const std::string & want) {
   const Page p(body, kBase + " p{margin:0}");
+  const bool boxes = body.find("id=g") != std::string::npos;
   std::string whole;
   long failures = 0;
   for (long k = -1; k < 100000; k++) {
@@ -803,7 +806,7 @@ void every_failure(const std::string & body, size_t regions, const std::string &
       ASSERT_EQ(glay_context_layout(c, &env, &res, nullptr), GLAY_OK) << k;
     }
     ASSERT_NE(res, nullptr) << k;
-    const std::string got = of(p, res, "a") + "; " + of(p, res, "q") + "; " + of(p, res, "s");
+    const std::string got = of(p, res, "a") + "; " + of(p, res, "q") + "; " + of(p, res, "s") + (boxes ? "; " + of(p, res, "g") : "");
     whole = k < 0 ? got : whole;
     EXPECT_EQ(got, whole) << k;
     size_t n = 0;

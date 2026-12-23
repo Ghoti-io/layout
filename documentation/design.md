@@ -553,7 +553,7 @@ by hand, in the same way.
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) but for their margin boxes |
-| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions") and `continue: discard` (§17, "Discarded content") are built |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21) are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
@@ -651,11 +651,14 @@ says what viewport units are to be of in the styles asked for next (§18). `link
 `math_attribute` gives one as written, and `math_length` one that is a
 `<length-percentage>`, computed as a declaration of the element would be, since
 only the caller has the font and the containers its units are of. Without them a
-formula has no attributes. The adapter over markup answers the spans and the
-pair itself, the pages from the document's rules, and the image through its
-options; it has no `link_target` yet. A page's style is a cascade of its own,
-since no selector matches a page: each `@page` block that matches it is one
-entry, with the origin, the layer and the specificity of its rule.
+formula has no attributes. `fragment_style` gives a fragment box of an element
+with `continue: fragments` its style, and says whether a rule is for what is in
+it; without it that value is refused (`-`). The adapter over markup answers the
+spans, the pair and the fragment boxes itself, the pages from the document's
+rules, and the image through its options; it has no `link_target` yet. A page's
+style is a cascade of its own, since no selector matches a page: each `@page`
+block that matches it is one entry, with the origin, the layer and the
+specificity of its rule.
 
 The tree is the **flat tree**, of elements and text only. A shadow host's
 children are its shadow tree, and a slot's children are the nodes assigned to
@@ -5137,11 +5140,11 @@ container* is a block container whose `continue` is `collapse`, or
 `-webkit-line-clamp` are shorthands markup expands; layout reads the longhands.
 A line-clamp container establishes an independent formatting context.
 `continue: discard` makes it a fragmentation container instead (§17, "Discarded
-content"). Refused by name and laid out as `auto`, on flex and grid containers too,
-are the two values of CSS Overflow 5: `fragments`, which copies the box for what does
-not fit (7.Z1), and `paginate`, of which the text says no more than that it is a
-paginated view inside the element: the section that is to define it is empty
-("Issue: Write this section").
+content"), and `fragments` gives the element another box for what does not fit (§21,
+"Fragment boxes"). Refused by name and laid out as `auto`, on flex and grid containers
+too, is `paginate`, of which CSS Overflow 5 says no more than that it is a paginated
+view inside the element: the section that is to define it is empty ("Issue: Write
+this section").
 
 *The clamp point.* The container's content is walked in layout order, counting
 its descendant in-flow line boxes through the block containers in its own
@@ -8443,3 +8446,42 @@ items that each go on; a region of another writing mode than the first of its ch
 box that its flow does not contain; `flow-from` on a pseudo-element and on a fieldset; in one
 named flow, an element taken out of inline content of it, a run-in at its top, and a
 `::scroll-marker`.
+
+### Fragment boxes
+
+An element with `continue: fragments` has as many boxes as its content needs, each the next
+sibling of the one before (CSS Overflow 5, "Fragmented Overflow"). No browser has them. The
+content is one: it is a flow of the element's own, without a name, and each box is laid out as a
+region is, showing a part of it. What a CSS Region is besides, a stacking context and the
+containing block of what is positioned in it, a fragment box is only where its style says so.
+
+**The boxes** (`context.c`). Box generation meets the element once for each of its boxes and asks
+for the style of that number, `GLAY_StyledTree::fragment_style`, which is where
+`::nth-fragment()` applies. The first box that is generated is where the content goes into the
+flow, with the element's `::before`, `::after` and `::marker`, and where its counters are
+counted. The flow's root stands for the element: `::first-line` and `::first-letter` are its. A
+box with `display: none` "still counts": the next number has the content. One whose `continue` is
+not `fragments` is the last: with `discard` it breaks as if there were another, and with any
+other value it takes all that is left. `max-lines` ends a box, as it does a region.
+
+**How many there are** (`gen_fragments.h`) is found by laying out. An element starts with one box,
+twice as many while something is left over, and then a number between the last that was too few and
+the first that was enough, that being the last box with something in it. The number matters to what
+is round the boxes, as where they are items of one flex line. So the search starts from one in
+every layout, and what is laid out does not depend on the layout before it. It is bounded by
+`max_restarts` and `max_fragmentainers`, which are errors by name. Where no box is generated for
+more numbers in a row than `max_restarts` the rest has no box to go into, and is not shown.
+
+**Styles that differ.** The content inherits from the box it is in, so where two boxes of one
+element give it other styles it is not one content. A box whose style changes nothing for what is
+in it is laid out; whether it does is asked of `style_with_parents`, for the text, the
+pseudo-elements and the children. Any other is refused by name.
+
+*Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
+the subject of a selector; `continue: fragments` on flex, grid and multi-column
+containers, on table cells and captions, on the root, pseudo-elements, fieldsets,
+legends, run-ins and in named flows; a fragment box that is a multi-column container,
+that clamps its lines, or that is a query container or has position options; a run-in
+before an element with fragment boxes, and a fragment box that a fragmentainer would
+divide. `continue: paginate` has no text: its section says only that it is to be
+written.

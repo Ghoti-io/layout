@@ -2634,8 +2634,10 @@ void glay__inline_first_line_of(const GLAY_InlineEnv * env, const GLAY_Box * x, 
   memset(out, 0, sizeof *out);
   for (const GLAY_Box * a = x; a;) {
     const GLAY_Box * parent = glay_box_parent(a);
-    const GMARK_CSS_Computed_Style * f = glay_box_anonymous(a) ? NULL : glay__inline_first_line_get(env, a);
-    if (!out->inner && !glay_box_anonymous(a)) {
+    /* (The root of the flow that an element with fragment boxes has its content in has the element's.) */
+    const bool own = !glay_box_anonymous(a) || glay__box_flow_root(a);
+    const GMARK_CSS_Computed_Style * f = own ? glay__inline_first_line_get(env, a) : NULL;
+    if (!out->inner && own) {
       out->inner = a;
     }
     if (f) {

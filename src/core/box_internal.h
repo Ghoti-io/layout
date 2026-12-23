@@ -89,12 +89,16 @@ GLAY_MeasureResult * glay__box_measure_cached(const GLAY_Box * box, const GLAY_C
 void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
 /** Make `box` a region: it and every box around it holds a region's box for its part of a named flow. */
 void glay__box_mark_region(GLAY_Box * box);
+/** The same, of a fragment box: it is no CSS Region, so it makes no stacking context and no containing block. */
+void glay__box_mark_fragment_box(GLAY_Box * box);
 /** What is around `box`, which is among the children of no box (glay__box_tree_append_detached()), is `parent` from now on. */
 void glay__box_set_around(GLAY_Box * box, GLAY_Box * parent);
 /** Whether glay__box_set_around() said what is around `box`: the content of a named flow is in it. */
 bool glay__box_flow_root(const GLAY_Box * box);
-/** Whether the element of `box` is a CSS Region. */
+/** Whether `box` shows a part of a named flow: it is a CSS Region, or a fragment box of its element. */
 bool glay__box_region(const GLAY_Box * box);
+/** Whether `box` is a CSS Region, which is a stacking context and the containing block of what is positioned in it. */
+bool glay__box_css_region(const GLAY_Box * box);
 /** Whether there is a region's box in `box`. */
 bool glay__box_holds_region(const GLAY_Box * box);
 /** What `box` is now: a number given to it when it is made and again by glay__box_renew_up(), and never to another box or

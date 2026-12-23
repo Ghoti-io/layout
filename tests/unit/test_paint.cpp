@@ -774,13 +774,23 @@ TEST(Paint, ARegionInSeveralColumnsIsPaintedAsADiv) {
   }
 }
 
+// The fragment boxes of an element (CSS Overflow 5) are boxes of it as others are: what is in them is in the stacking context round them, but where
+// the element's style makes one, which each of its boxes is.
+TEST(Paint, WhatAFragmentBoxShowsIsInTheStackingContextRoundIt) {
+  const std::string body = "<div id=a><div id=n style='position:relative;z-index:-1'>Y</div><div id=o>X</div></div><div id=z>Z</div>";
+  const std::string sheet = "#a{continue:fragments;width:10px;height:10px;line-height:10px}";
+  EXPECT_EQ(paint(body, sheet, {"a", "n", "o", "z"}), "[n bg-n text-n n] bg-a bg-a bg-o bg-z text-o text-z");
+  EXPECT_EQ(paint(body, sheet + "#a{opacity:.5}", {"a", "n", "o", "z"}), "bg-z text-z [a bg-a [n bg-n text-n n] a] [a bg-a bg-o text-o a]");
+}
+
 // Every allocation of a paint list failed in turn: it says so and leaves nothing behind.
 TEST(Paint, EveryAllocationFailureIsReported) {
   Page p("<div id=a><div id=b>XX <span style='position:relative'>XX</span></div></div>"
          "<div style='overflow:scroll;height:20px'><div style='position:sticky;top:0;height:5px'></div>"
          "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>"
          "<div style='columns:2;column-fill:auto;height:9px'><div style='opacity:.5'><div style='position:relative;height:15px'></div></div></div>"
-         "<div class=x>X <i style='opacity:.5'>X</i></div><div class=r style='width:10px;height:10px'></div><div class=r></div>",
+         "<div class=x>X <i style='opacity:.5'>X</i></div><div class=r style='width:10px;height:10px'></div><div class=r></div>"
+         "<div style='continue:fragments;height:10px;line-height:10px'>X<br>X</div>",
       std::string(kBase) + "#a{position:relative;z-index:1} .x{flow-into:x} .r{flow-from:x}");
   Budget budget;
   GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};

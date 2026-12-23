@@ -47,6 +47,7 @@ typedef struct GLAY_RegionElement {
   size_t into;        ///< The flow it goes into, or its content does; GLAY_NO_FLOW for none.
   bool content;       ///< Its content does.
   bool region;        ///< It is a region, of the flow `from`.
+  bool own;           ///< It has fragment boxes (gen_fragments.h): each is a region of the flow that its content is.
   size_t from;        ///< The flow its `flow-from` names, GLAY_NO_FLOW for none.
   size_t next_member; ///< The element after it in the flow it goes into, in document order; GLAY_NO_FLOW for the last.
 } GLAY_RegionElement;
@@ -69,11 +70,19 @@ typedef struct GLAY_NamedFlow {
   GLAY_Box * root;      ///< The box its content is in: anonymous, and not among the children of its parent, the initial containing block.
   struct Frame * frame; ///< What box generation keeps of it from one of its elements to the next; NULL before the first.
   size_t at;            ///< While it is walked in: 1 more than its frame. Else 0.
+  bool left;            ///< The last layout of it had no more regions for all that is in it.
+  bool own;             ///< It is the content of an element with `continue: fragments`, which is `first_region`; it has no name.
+  bool closed;          ///< Such: a box of it is the last for its style.
+  bool walked;          ///< Such: box generation has come to the element, and it does not skip its contents.
+  unsigned char checked[4][GMARK_CSS_COMPUTED_HASH_LENGTH]; ///< Such: values of box styles that glay__gen_fragment_check() has seen.
+  size_t check_count;   ///< How many it has seen.
 } GLAY_NamedFlow;
 
 /** All of a box tree. */
 typedef struct GLAY_Regions {
   bool on;     ///< There are some.
+  bool looked; ///< They were looked for: with `on` false there are none.
+  bool own;    ///< Some are of fragment boxes.
   bool wanted; ///< A style was met that asks for them, by a generation that did not look for any.
   GLAY_RegionElement * elements;
   size_t element_count, element_cap;

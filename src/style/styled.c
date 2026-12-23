@@ -43,7 +43,7 @@ static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "feature_values", "media_assumed", "url_shape", "element_name", "top_layer",
     "implicit_anchor", "tree_scope_parent", "position_option_style", "position_option", "highlight_style",
     "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target",
-    "math_attribute", "math_length", "viewport",
+    "math_attribute", "math_length", "viewport", "fragment_style",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -98,6 +98,7 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_MATH_ATTRIBUTE: return offsetof(GLAY_StyledTree, math_attribute) + sizeof(((GLAY_StyledTree *)0)->math_attribute);
   case GLAY_STYLED_CB_MATH_LENGTH: return offsetof(GLAY_StyledTree, math_length) + sizeof(((GLAY_StyledTree *)0)->math_length);
   case GLAY_STYLED_CB_VIEWPORT: return offsetof(GLAY_StyledTree, viewport) + sizeof(((GLAY_StyledTree *)0)->viewport);
+  case GLAY_STYLED_CB_FRAGMENT_STYLE: return offsetof(GLAY_StyledTree, fragment_style) + sizeof(((GLAY_StyledTree *)0)->fragment_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -141,6 +142,7 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_MATH_ATTRIBUTE: return tree->math_attribute != NULL;
   case GLAY_STYLED_CB_MATH_LENGTH: return tree->math_length != NULL;
   case GLAY_STYLED_CB_VIEWPORT: return tree->viewport != NULL;
+  case GLAY_STYLED_CB_FRAGMENT_STYLE: return tree->fragment_style != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -183,7 +185,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
         cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE || cb == GLAY_STYLED_CB_ANONYMOUS_STYLE ||
         cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA || cb == GLAY_STYLED_CB_PAGE_STYLE ||
         cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET ||
-        cb == GLAY_STYLED_CB_MATH_ATTRIBUTE || cb == GLAY_STYLED_CB_MATH_LENGTH || cb == GLAY_STYLED_CB_VIEWPORT) {
+        cb == GLAY_STYLED_CB_MATH_ATTRIBUTE || cb == GLAY_STYLED_CB_MATH_LENGTH || cb == GLAY_STYLED_CB_VIEWPORT ||
+        cb == GLAY_STYLED_CB_FRAGMENT_STYLE) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
                 // only a counter style other than decimal; without lang no text has a known language; without image
                 // an image in generated content is refused; without html_rendering no element has those rules;
@@ -199,7 +202,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
                 // cell spans one row and column; without image_alpha an image is refused as a shape; without page_style
                 // a layout in pages is; without page_descriptor a page has the caller's size; without link_target a
                 // target-counter() is refused; without the two for MathML a formula has no attributes; without viewport
-                // the viewport units of pages are what the caller made them
+                // the viewport units of pages are what the caller made them;
+                // without fragment_style continue: fragments is refused
     }
     if (!glay_styled_tree_has(tree, cb)) {
       return fail(error, GLAY_ERR_UNSUPPORTED, "The styled tree lacks a callback a layout needs", callback_names[i]);

@@ -47,6 +47,7 @@
 #include "block_internal.h"
 #include "break_internal.h"
 #include "fragment_feed.h"
+#include "gen_fragments.h"
 #include "gen_internal.h"
 #include "region_break.h"
 
@@ -435,7 +436,7 @@ bool glay__region_content(const GLAY_Box * box) {
   return mode && mode->step == region_step;
 }
 
-GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, GLAY_RegionRecord ** out, GLAY_Error * error) {
+GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, uint64_t number, GLAY_RegionRecord ** out, GLAY_Error * error) {
   GLAY_NamedFlow * f = &c->regions.flows[flow];
   GLAY_RegionRecord * k = (GLAY_RegionRecord *)c->a->calloc_fn(c->a->ctx, 1, sizeof *k);
   if (!k) {
@@ -445,6 +446,7 @@ GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, GLAY_Reg
   k->mode = (GLAY_Mode){.name = "region", .step = region_step, .release = region_release, .ctx = k};
   k->flow = f;
   k->first = !f->regions;
+  k->number = number;
   k->held = SIZE_MAX;
   if (f->last_region) {
     f->last_region->next = k;
@@ -464,7 +466,13 @@ GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * k, GLAY_Box
   const GMARK_CSS_Flow own = gmark_css_computed_flow(glay__block_style_of(box));
   k->box = box;
   k->node = node;
-  glay__box_mark_region(glay__multicol_around(glay_box_parent(box)));
+  GLAY_Box * region = glay__multicol_around(glay_box_parent(box));
+  if (k->flow->own) {
+    glay__box_mark_fragment_box(region);
+  }
+  else {
+    glay__box_mark_region(region);
+  }
   if (k->first) {
     k->flow->flow = own;
     return GLAY_OK;
@@ -717,7 +725,7 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY
     space.fragmentainer.block_size = glay_unit_add(space.fragmentainer.block_size, least, NULL);
     space.fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
   }
-  if (room->discards && room->lines) {
+  if (room->lines) {
     space.line_clamp.active = space.line_clamp.breaks = true;
     space.line_clamp.lines = room->lines;
   }
@@ -756,7 +764,8 @@ static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, const GLA
       return r;
     }
   }
-  if (room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
+  /* (A fragment box is there because something was left over for it, and it takes some of that, as a column does.) */
+  if (f->own || room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
     return GLAY_OK;
   }
   /* "The named flow fragment may be empty (for example if the region is too small to accommodate any content)": what has no room here may
@@ -805,14 +814,20 @@ static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Region
 
 /* What region `k` is asked with; `last` of the chain. `whole`: its height is still to be found. */
 static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRecord * k, bool last, bool whole) {
-  GLAY_RegionRoom room;
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(k->box);
-  const bool discards = glay__continue_discard(props, style);
-  const bool takes_rest = last && !whole && !discards && glay__is_keyword(gmark_css_computed_root(style, props->region_fragment), "auto");
+  GLAY_RegionRoom room;
+  /* A fragment box that is one for its style, or has `continue: discard`, takes no more than it holds; where it is the last there is, what is
+     left over asks for another. */
+  const bool divides = k->number && (glay__gen_fragments_on(props, style) || glay__continue_discard(props, style));
+  const bool discards = !k->number && glay__continue_discard(props, style);
+  const bool takes_rest = last && !whole && !discards &&
+      (k->number ? !divides : glay__is_keyword(gmark_css_computed_root(style, props->region_fragment), "auto"));
   memset(&room, 0, sizeof room);
   room.width = k->width;
   room.discards = discards;
-  if (discards && !k->columns) {
+  if (divides || (discards && !k->columns)) {
+    /* "'max-lines' ... applies to fragmentation containers" that `continue` makes: "forces a region break after its Nth descendant in-flow line
+       box" (CSS Overflow 4). */
     bool automatic;
     glay__max_lines(props, style, &room.lines, &automatic);
   }
@@ -829,7 +844,7 @@ static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRe
   }
   room.height = whole ? k->limit : k->room;
   room.endless = takes_rest || (whole && !k->limited);
-  room.unforced = room.endless && last;
+  room.unforced = room.endless && last && !divides;
   return room;
 }
 
@@ -839,6 +854,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
   bool keeps = true, ended = false;
   size_t kept = 0;
   GLAY_Result r;
+  f->left = false;
   for (GLAY_RegionRecord * k = f->regions, * next; k; k = next) {
     bool last;
     GLAY_RegionRoom room;
@@ -867,7 +883,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
       }
       k->held = SIZE_MAX;
       k->asked = room;
-      if (last || room.endless || glay_unit_cmp(room.height, glay_unit_zero()) > 0) { /* (a fragmentainer has 1px at least) */
+      if (f->own || last || room.endless || glay_unit_cmp(room.height, glay_unit_zero()) > 0) { /* (a fragmentainer has 1px at least) */
         if ((r = region_fill(c, f, k, &room, env, error)) != GLAY_OK) {
           return r;
         }
@@ -878,6 +894,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
     if (kept) {
       const GLAY_BreakToken * token = glay_fragment_break_token(glay_layout_result_fragment(f->feed.held[kept - 1]));
       ended = !token;
+      f->left = token != NULL;
       if (last && (token || (!whole && k->held != SIZE_MAX && (k->columns ? k->over : flow_end(f->feed.held[k->held], k->room))))) {
         k->state = GLAY_REGION_OVERSET;
       }
@@ -1037,7 +1054,7 @@ static GLAY_Result facts_take(GLAY_Context * c, GLAY_Error * error) {
   size_t n = 0;
   if (!g->facts) {
     for (size_t i = 0; i < g->flow_count; i++) {
-      for (const GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
+      for (const GLAY_RegionRecord * k = g->flows[i].own ? NULL : g->flows[i].regions; k; k = k->next) {
         n++;
       }
     }
@@ -1051,7 +1068,7 @@ static GLAY_Result facts_take(GLAY_Context * c, GLAY_Error * error) {
   n = 0;
   for (size_t i = 0; i < g->flow_count; i++) {
     size_t place = 0;
-    for (const GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
+    for (const GLAY_RegionRecord * k = g->flows[i].own ? NULL : g->flows[i].regions; k; k = k->next) {
       g->facts[n++] = (GLAY_Region){k->node, g->flows[i].name, g->flows[i].scope, place++, k->state};
     }
   }
@@ -1059,15 +1076,20 @@ static GLAY_Result facts_take(GLAY_Context * c, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-GLAY_Result glay__regions_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+GLAY_Result glay__regions_lay_out(GLAY_Context * c, const GLAY_Environment * env, bool * again, GLAY_LayoutResult ** out, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   GLAY_Regions * g = &c->regions;
   RegionWalk w;
   size_t * order;
   GLAY_Result r;
   /* A box that changed is one that nothing kept answers for, in a flow as elsewhere: the box around a flow's is in its first region. */
+  *again = false;
   if ((r = glay__gen_lay_out(c, env, true, out, error)) != GLAY_OK || *out) {
     return r;
+  }
+  glay__gen_fragments_begin(c, again);
+  if (*again) {
+    return GLAY_OK;
   }
   if (!(order = (size_t *)a->malloc_fn(a->ctx, (g->flow_count ? g->flow_count : 1) * sizeof *order))) {
     return region_oom(error);
@@ -1080,7 +1102,7 @@ GLAY_Result glay__regions_lay_out(GLAY_Context * c, const GLAY_Environment * env
   w.c = c;
   regions_reset(g);
   g->fact_count = 0;
-  if ((r = steps(&w, order, env, out, error)) == GLAY_OK && (r = facts_take(c, error)) != GLAY_OK) {
+  if ((r = steps(&w, order, env, out, error)) == GLAY_OK && ((r = glay__gen_fragments_judge(c, again, error)) != GLAY_OK || *again || (r = facts_take(c, error)) != GLAY_OK)) {
     glay_layout_result_unref(*out);
     *out = NULL;
   }

@@ -911,6 +911,7 @@ void glay_context_destroy(GLAY_Context * c) {
     return;
   }
   free_boxes(c);
+  glay__gen_fragments_free(c->a, &c->fragments);
   seen_clear(c->a, &c->typo);
   glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
@@ -1896,6 +1897,22 @@ static GLAY_Result columns_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   return GLAY_OK;
 }
 
+/* Refuse `continue: fragments` of a box that is not divided. Before the flows are known nothing is, and the boxes are made again. */
+static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const Made * made,
+    bool flex, GLAY_Error * error) {
+  const GLAY_RegionElement * e = pseudo == GLAY_PSEUDO_NONE ? flowed(c, n) : NULL;
+  if ((e && e->own) || (!c->regions.looked && pseudo == GLAY_PSEUDO_NONE)) {
+    return GLAY_OK;
+  }
+  if (!c->tree->fragment_style) {
+    return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
+  }
+  return flex ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a flex or grid container", "7.Z1b", error)
+      : glay__multicol_on(&c->props, style) ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a multi-column container", "7.Z1b", error)
+      : made->part ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a table cell or a caption", "7.Z1b", error)
+      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow", "7.Z1b", error);
+}
+
 /* (`given`, NULL but for a floated ::first-letter: its style, of `version`, which is not asked of the styled tree. It has no
    `content`: its box is there because its text is.) */
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * given, uint64_t version,
@@ -1910,6 +1927,17 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   memset(out, 0, sizeof *out);
   if (given) {
     style = gmark_css_computed_retain(given);
+  }
+  else if (pseudo == GLAY_PSEUDO_NONE && c->fragment_node == n && n) {
+    GLAY_NamedFlow * flow = &c->regions.flows[flowed(c, n)->into];
+    bool inside = false;
+    if ((r = c->tree->fragment_style(c->tree->user, n, c->fragment_number, &style, &version, &inside, error)) != GLAY_OK ||
+        (style && (r = glay__gen_fragment_check(c, flow, n, style, error)) != GLAY_OK) ||
+        (inside && (r = glay__gen_refuse(c, n, pseudo, "::nth-fragment() before the subject of a selector", "7.Z1b", error)) != GLAY_OK)) {
+      gmark_css_computed_free(style);
+      return r;
+    }
+    c->fragment_last = style && !glay__gen_fragments_on(&c->props, style);
   }
   else if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
     return r;
@@ -2338,7 +2366,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (!glay__gen_tabular(out->part) && !out->math) {
     const GMARK_CSS_Value * more = gmark_css_computed_root(style, c->props.continue_);
     if ((glay__is_keyword(more, "paginate") && (r = glay__gen_refuse(c, n, pseudo, "continue: paginate", "7.Z1", error)) != GLAY_OK) ||
-        (glay__is_keyword(more, "fragments") && (r = glay__gen_refuse(c, n, pseudo, "continue: fragments", "7.Z1", error)) != GLAY_OK)) {
+        (glay__gen_fragments_on(&c->props, style) && (r = fragments_refuse(c, n, pseudo, style, out, display.flex, error)) != GLAY_OK)) {
       goto done;
     }
   }
@@ -2364,7 +2392,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       }
     }
   }
-  if ((glay__multicol_on(&c->props, style) || glay__continue_discard(&c->props, style)) && !display.flex && !out->math && !out->skips &&
+  if (c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE) {
+    /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
+    if (glay__multicol_on(&c->props, style) && (r = glay__gen_refuse(c, n, pseudo, "a multi-column fragment box", "7.Z1b", error)) != GLAY_OK) {
+      goto done;
+    }
+  }
+  else if ((glay__multicol_on(&c->props, style) || glay__continue_discard(&c->props, style)) && !display.flex && !out->math && !out->skips &&
       (!out->part || out->part == GLAY_TABLE_BOX_CELL || out->part == GLAY_TABLE_BOX_CAPTION)) {
     /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. What is refused is laid out
        with no columns. */
@@ -3655,6 +3689,10 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
   GLAY_Result r = GLAY_OK;
+  if (f->fragment && c->regions.flows[flowed(c, f->node)->into].frame) {
+    /* A fragment box after the one its element's content went into the flow from: the element's counters and its marker were met there. */
+    return glay__counters_element(c->counters, &c->props, NULL, false, error);
+  }
   if (f->style_contain && f->kind != FRAME_CONTENTS && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) {
     return r;
   }
@@ -3673,6 +3711,14 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
        waits for this block: its layout containment makes it establish an independent formatting context, which a
        run-in does not join (following_block()). */
     return GLAY_OK;
+  }
+  if (f->fragment) {
+    if (c->runin_count && f->node == c->runin_target && f->pseudo == c->runin_target_pseudo &&
+        ((r = glay__gen_refuse(c, f->node, GLAY_PSEUDO_NONE, "a run-in before an element with fragment boxes", "7.Z1b", error)) != GLAY_OK ||
+            (r = runin_emit(c, count, error)) != GLAY_OK)) {
+      return r;
+    }
+    return GLAY_OK; /* what is in the boxes is in the element's flow, its pseudo-elements too (hollow_enter()) */
   }
   /* The default summary's and the ::details-content's ::marker are pseudo-elements of their own (glay__gen_pseudo_of()). */
   if (f->list_item && glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER) != GLAY_PSEUDO_NONE &&
@@ -4309,6 +4355,9 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
   c->a->free_fn(c->a->ctx, c->runin_before);
   pending_swap(c, p);
   c->a->free_fn(c->a->ctx, p);
+  if (c->fl_style && c->fl_frame == fi) {
+    glay__gen_fl_cancel(c); /* the root's own, which had no letter */
+  }
   glay__gen_fl_resume(c, letter);
   *w->frame = *f;
   if (was_at) {
@@ -4473,7 +4522,8 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
     for (size_t i = *count; i-- > 0 && in == GLAY_NO_FLOW;) {
       in = c->frames[i].aside == FRAME_FLOW ? c->frames[i].flow : in;
     }
-    if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK || (r = glay__region_make(c, e->from, in, &region, error)) != GLAY_OK ||
+    if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK ||
+        (r = glay__region_make(c, e->from, in, f->fragment, &region, error)) != GLAY_OK ||
         (r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &region->mode, f->style, glay_box_style_version(f->box), 0, &box,
              error)) != GLAY_OK ||
         (r = glay__region_place(c, region, box, f->node, error)) != GLAY_OK) {
@@ -4483,7 +4533,24 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
   /* The element itself is where it goes already, if it goes anywhere: only what is in it is left. */
   GLAY_RegionElement inner = *e;
   inner.into = e->content ? e->into : GLAY_NO_FLOW;
-  return flow_enter(c, count, &inner, true, n, np, error);
+  if (e->own && (c->regions.flows[e->into].frame || !c->regions.flows[e->into].shown)) {
+    *n = NULL; /* its content is there from an earlier box */
+    return GLAY_OK;
+  }
+  if ((r = flow_enter(c, count, &inner, true, n, np, error)) != GLAY_OK || !e->own) {
+    return r;
+  }
+  /* The first box an element with `continue: fragments` has: the flow's root stands for the element, as its box does elsewhere. */
+  {
+    const size_t root = *count - 2;
+    const bool item = c->frames[fi].list_item;
+    c->frames[*count - 1].own_content = true;
+    if ((r = block_pseudos(c, root, error)) != GLAY_OK ||
+        (item && (r = glay__gen_marker(c, root, NULL, GLAY_PSEUDO_MARKER, c->frames[root].style, error)) != GLAY_OK)) {
+      return r;
+    }
+    return generated(c, *count, GLAY_PSEUDO_BEFORE, error);
+  }
 }
 
 /* The item after `node` in the walk's frame `f`: that after it among its kids, those that go into a named flow included. */
@@ -4509,6 +4576,7 @@ static void walk_next(const GLAY_Context * c, const Frame * f, GLAY_Node node, G
 static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
   size_t count = *countp;
+  uint64_t fragment = 0; /* `n` is met again, for this box of it */
   Made made;
   Frame fr;
   GLAY_Result r = GLAY_OK;
@@ -4526,6 +4594,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
     size_t fi = count - 1;
     Frame * f = &c->frames[fi];
     if (!n && f->aside != FRAME_HERE) {
+      if (f->own_content) {
+        if ((r = generated(c, count, GLAY_PSEUDO_AFTER, error)) != GLAY_OK) {
+          goto fail;
+        }
+        f = &c->frames[fi];
+      }
       const bool last = f->aside_last;
       n = f->node;
       if (f->aside == FRAME_FLOW) {
@@ -4542,7 +4616,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
     }
     if (!n) {
       GLAY_Pseudo left;
-      if (glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER) != GLAY_PSEUDO_NONE &&
+      if (!f->fragment && glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER) != GLAY_PSEUDO_NONE &&
           (r = generated(c, count, glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER), error)) != GLAY_OK) {
         goto fail;
       }
@@ -4579,10 +4653,17 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       f->fl_saved = NULL;
       n = f->node;
       left = f->pseudo;
+      if (f->fragment_more) {
+        fragment = f->fragment + 1;
+      }
       gmark_css_computed_free(f->contents);
       count--;
       if (count == 0) {
         break;
+      }
+      if (fragment) {
+        np = left;
+        continue; /* the element again, for its next box */
       }
       WALK_NEXT(n, left);
       continue;
@@ -4637,9 +4718,28 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           break;
         }
       }
-      if ((r = glay__gen_element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place,
-               &made, error)) != GLAY_OK) {
+      const GLAY_RegionElement * own = np == GLAY_PSEUDO_NONE ? flowed(c, n) : NULL;
+      own = own && own->own ? own : NULL;
+      const uint64_t number = !own ? 0 : fragment ? fragment : 1;
+      bool more = false;
+      fragment = 0;
+      if (own) {
+        c->fragment_node = n;
+        c->fragment_number = number;
+      }
+      r = glay__gen_element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &made, error);
+      c->fragment_node = NULL;
+      if (r != GLAY_OK) {
         goto fail;
+      }
+      if (own) {
+        GLAY_NamedFlow * flow = &c->regions.flows[own->into];
+        flow->walked = !made.skips;
+        more = !made.skips && glay__gen_fragment_more(c, flow, n, number);
+        if (!made.makes_box && more) {
+          fragment = number + 1; /* "it still counts as though it was generated" */
+          break;
+        }
       }
       Frame cell; /* what is known of a cell's marker group before its own frame is made */
       memset(&cell, 0, sizeof cell);
@@ -4707,6 +4807,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       memset(&fr, 0, sizeof fr);
       fr.node = n;
       fr.pseudo = np;
+      fr.fragment = number;
+      fr.fragment_more = more;
       if (np == GLAY_PSEUDO_NONE) {
         fr.details = glay__gen_details_of(c, n, &fr.summary);
       }
@@ -4993,7 +5095,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       }
       /* A details' default summary has no ::first-line or ::first-letter of its own: no selector reaches it. Its slot
          has the slot's. */
-      if ((fr.kind == FRAME_BLOCK && !fr.skips && !fr.flex && !fr.math && !tabular && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
+      if ((fr.kind == FRAME_BLOCK && !fr.skips && !fr.fragment && !fr.flex && !fr.math && !tabular && (fr.pseudo == GLAY_PSEUDO_NONE || fr.pseudo == GLAY_PSEUDO_DETAILS_CONTENT) &&
               (r = block_pseudos(c, count - 1, error)) != GLAY_OK) ||
           (r = enter(c, count, error)) != GLAY_OK) {
         goto fail;
@@ -5517,7 +5619,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     c->rebuild = true;
   }
   if (!c->rebuild && c->boxes) {
-    bool rebuild = false;
+    bool rebuild = c->regions.own && c->restyled_count; /* (a fragment box has a style that is not its element's) */
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
       if ((r = glay__gen_restyle(c, c->restyled[i], &rebuild, error)) != GLAY_OK) {
         c->rebuild = true;
@@ -6113,6 +6215,8 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   /* Anchor positioning: a box laid out before what its anchors have scrolled by is known is laid out again with it,
      once (CSS Anchor Positioning 1, "anchor recalculation point"). */
   bool placed_again = false;
+  uint64_t sought = 0; /* layouts to find how many fragment boxes there are */
+  c->fragments.on = false;
   if (c->boxes && (glay__box_tree_anchor_users(c->boxes) || glay__box_tree_option_users(c->boxes)) &&
       (r = glay__anchor_restart(env->view, glay_box_tree_root(c->boxes), error)) != GLAY_OK) {
     return r;
@@ -6140,8 +6244,19 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       /* A chain goes through the regions of all the pages, which are laid out one at a time. */
       return glay__unbuilt(error, "regions in pages", "7.Z2b");
     }
-    if ((r = c->regions.on ? glay__regions_lay_out(c, env, &res, error) : glay__gen_lay_out(c, env, false, &res, error)) != GLAY_OK) {
+    bool more = false;
+    if ((r = c->regions.on ? glay__regions_lay_out(c, env, &more, &res, error) : glay__gen_lay_out(c, env, false, &res, error)) != GLAY_OK) {
       return r;
+    }
+    if (more) {
+      /* An element has too few fragment boxes, or too many (gen_fragments.h). */
+      glay_layout_result_unref(res);
+      res = NULL;
+      if (++sought > c->limits.max_restarts) {
+        return glay__gen_fail(error, GLAY_ERR_LIMIT, "The number of fragment boxes was not found within the restart limit", "max_restarts");
+      }
+      c->rebuild = true;
+      continue;
     }
     if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
       bool moved = false;
@@ -6152,6 +6267,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       }
       if (moved && !placed_again) {
         placed_again = true;
+        c->fragments.on = c->regions.own; /* the boxes are as many as they were */
         glay_layout_result_unref(res);
         res = NULL;
         continue;

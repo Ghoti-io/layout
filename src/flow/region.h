@@ -59,6 +59,7 @@ typedef struct GLAY_RegionRecord {
   GLAY_Box * box;     ///< The region flow content box: the anonymous box in the region that its part of the flow is in.
   GLAY_NamedFlow * flow; ///< Which it shows.
   bool first;         ///< Of its chain.
+  uint64_t number;    ///< A fragment box's, from 1.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.
   uint32_t reading;   ///< In which reading; its fragments in that one add up to these:
@@ -84,15 +85,17 @@ typedef struct GLAY_RegionRecord {
 } GLAY_RegionRecord;
 
 /** A record for a region of flow `flow` that is in flow `in`, to give its box the mode of; freed with the flows. */
-GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, GLAY_RegionRecord ** out, GLAY_Error * error);
+/* `number`: a fragment box's; 0 for another region. */
+GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, uint64_t number, GLAY_RegionRecord ** out, GLAY_Error * error);
 /** Its box is made, `node` the region's element. */
 GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * region, GLAY_Box * box, GLAY_Node node, GLAY_Error * error);
 /** Whether `box` is a region's box for its part of a flow. */
 bool glay__region_content(const GLAY_Box * box);
 void glay__region_records_free(const GLAY_Allocator * allocator, GLAY_NamedFlow * flow);
 
-/** Lay the box tree out, and the named flows in it. Each flow is laid out at most four times, however deep regions are in other flows. */
-GLAY_Result glay__regions_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error);
+/** Lay the box tree out, and the named flows in it. Each flow is laid out at most four times, however deep regions are in other flows.
+    `*again`: there is no result, since the elements with fragment boxes (gen_fragments.h) are to have another number of them. */
+GLAY_Result glay__regions_lay_out(GLAY_Context * c, const GLAY_Environment * env, bool * again, GLAY_LayoutResult ** out, GLAY_Error * error);
 
 #ifdef __cplusplus
 }

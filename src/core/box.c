@@ -63,7 +63,7 @@ struct GLAY_Box {
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
   bool atomic_letter;         /* an atomic initial letter (box_internal.h) */
-  bool region, holds_region;  /* it is a region; there is a region's box below it (box_internal.h) */
+  bool region, css_region, holds_region; /* it shows a part of a named flow; it is a CSS Region; there is a region's box below it (box_internal.h) */
   bool flow_root;             /* glay__box_flow_root() */
   bool block_dependent;       /* it or a box below it reads a percentage or a stretch of its block size (box_internal.h) */
   uint64_t content_version;
@@ -1042,6 +1042,11 @@ GLAY_BoxTree * glay__box_tree(const GLAY_Box * box) {
 }
 
 void glay__box_mark_region(GLAY_Box * box) {
+  glay__box_mark_fragment_box(box);
+  box->css_region = true;
+}
+
+void glay__box_mark_fragment_box(GLAY_Box * box) {
   box->region = true;
   for (GLAY_Box * b = box; b && !b->holds_region; b = b->parent) {
     b->holds_region = true;
@@ -1059,6 +1064,10 @@ bool glay__box_flow_root(const GLAY_Box * box) {
 
 bool glay__box_region(const GLAY_Box * box) {
   return box->region;
+}
+
+bool glay__box_css_region(const GLAY_Box * box) {
+  return box->css_region;
 }
 
 bool glay__box_holds_region(const GLAY_Box * box) {

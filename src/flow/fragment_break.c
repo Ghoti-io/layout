@@ -181,6 +181,10 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   if (glay__region_content(box)) {
     return BREAKS;
   }
+  if (glay__box_region(box) && !glay__box_css_region(box)) {
+    *why = (Unbuilt){"fragmentation of a fragment box", "7.Z1b"};
+    return LATER;
+  }
   if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
     return BREAKS; /* (where its wrapper does, which has the same style) */
   }

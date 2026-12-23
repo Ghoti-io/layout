@@ -138,7 +138,8 @@ typedef struct Entry {
   uint8_t kind;   /* EntryKind */
   size_t carrier; /* the fragment that orders it: a line, or the fragment itself */
   bool after;     /* it comes after everything else its carrier orders */
-  size_t order;   /* its box's tree order */
+  size_t order;   /* the BoxInfo whose place it has; once order() is done that place itself */
+  bool ends;      /* it comes after everything in that box, a table's wrapper */
   size_t seq;     /* and then the order it was made in */
   size_t frag;    /* PFrag */
   size_t box;     /* BoxInfo */
@@ -445,7 +446,7 @@ bool glay__paint_stacks(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   const GLAY_Box * above = glay_box_parent(box);
   const GMARK_CSS_Computed_Style * around = above && !glay_box_anonymous(above) ? (const GMARK_CSS_Computed_Style *)glay_box_style(above) : NULL;
-  return glay__box_region(box) || (style && effects(props, style, true, around && gmark_css_computed_used_preserve_3d(around, false), glay__box_position(props, box) != GLAY_POSITION_STATIC));
+  return glay__box_css_region(box) || (style && effects(props, style, true, around && gmark_css_computed_used_preserve_3d(around, false), glay__box_position(props, box) != GLAY_POSITION_STATIC));
 }
 
 int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool * set) {
@@ -508,7 +509,7 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
     /* (A box of a formula is no context, though MathML Core says that it "generates a new stacking context": it says too that its
        children are painted as blocks are, and in both pinned browsers a negative `z-index` goes behind it. design.md section 20.) */
     /* CSS Regions 1, 3.2: regions "create a new stacking context". */
-    if (root_element || glay__box_top(box) || glay__box_region(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
+    if (root_element || glay__box_top(box) || glay__box_css_region(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
         whole || effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
       b->whole = whole || b->clips;
@@ -1522,8 +1523,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false,
-      phase == GLAY_PAINT_PHASE_CONTENT ? m->boxes[order].rank : m->boxes[order].place, seq, frag, box, NONE, node, 0, x, y, width, height};
+  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false, order, false, seq, frag, box, NONE, node, 0, x, y, width, height};
   return true;
 }
 
@@ -1590,7 +1590,8 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
       return false;
     }
     if (wrapper != NONE) {
-      m->entries[m->entry_count - 1].order = m->boxes[wrapper].end;
+      m->entries[m->entry_count - 1].order = wrapper;
+      m->entries[m->entry_count - 1].ends = true;
     }
   }
   return !g || glay_unit_cmp(g->border_width, glay_unit_zero()) <= 0 || (g->column_count < 2 && g->row_count < 2) ||
@@ -1845,8 +1846,91 @@ static int by_child(const void * a, const void * b) {
   return 0;
 }
 
+/* One of the numbers of a box, among those of its scope. */
+typedef struct Number {
+  size_t scope, value;
+  size_t * at;  /* where it is */
+  size_t inner; /* the scope that is shown in the box, to come right after this one; NONE */
+} Number;
+
+static int by_number(const void * a, const void * b) {
+  const Number * x = (const Number *)a, * y = (const Number *)b;
+  return x->scope != y->scope ? (x->scope < y->scope ? -1 : 1) : x->value != y->value ? (x->value < y->value ? -1 : 1) : 0;
+}
+
+/* Number the `count` boxes' numbers in `list` anew, those of every scope right after the box it is shown in: the numbers of a scope say
+   nothing of the boxes in another, and a fragment box is in no stacking context of its own. `at` has a place for each scope. */
+static void renumber(Make * m, Number * list, size_t count, size_t * at) {
+  size_t next = 0, scope = 0;
+  qsort(list, count, sizeof *list, by_number);
+  for (size_t s = 0, i = 0; s < m->scope_count; s++) {
+    at[s] = i;
+    while (i < count && list[i].scope == s) {
+      i++;
+    }
+  }
+  for (;;) {
+    const size_t i = at[scope];
+    if (i == count || list[i].scope != scope) {
+      if (!scope) {
+        return;
+      }
+      scope = m->boxes[m->scopes[scope].around].scope;
+      continue;
+    }
+    /* (Those that had one number have one still.) */
+    *list[i].at = i && list[i - 1].scope == scope && list[i - 1].value == list[i].value ? *list[i - 1].at : ++next;
+    at[scope]++;
+    if (list[i].inner != NONE) {
+      scope = list[i].inner;
+    }
+  }
+}
+
+/* Give the boxes of all scopes ranks and places that can be compared. */
+static bool number_scopes(Make * m) {
+  if (m->scope_count == 1) {
+    return true;
+  }
+  Number * list = (Number *)m->a->calloc_fn(m->a->ctx, m->box_count * 2, sizeof *list);
+  size_t * inner = (size_t *)m->a->calloc_fn(m->a->ctx, m->box_count + m->scope_count, sizeof *inner); /* 1 + a scope */
+  const bool ok = list && inner;
+  for (size_t s = 1; ok && s < m->scope_count; s++) {
+    if (m->scopes[s].around != NONE) {
+      inner[m->scopes[s].around] = s + 1;
+    }
+  }
+  for (int pass = 0; ok && pass < 2; pass++) {
+    size_t n = 0;
+    for (size_t i = 0; i < m->box_count; i++) {
+      BoxInfo * b = &m->boxes[i];
+      const size_t in = inner[i] ? inner[i] - 1 : NONE;
+      list[n++] = pass ? (Number){b->scope, b->place, &b->place, in} : (Number){b->scope, b->rank, &b->rank, in};
+      if (pass && b->end) {
+        list[n++] = (Number){b->scope, b->end, &b->end, NONE};
+      }
+    }
+    renumber(m, list, n, inner + m->box_count);
+  }
+  m->a->free_fn(m->a->ctx, list);
+  m->a->free_fn(m->a->ctx, inner);
+  if (!ok) {
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory ordering what is painted", NULL);
+    m->result = GLAY_ERR_OOM;
+  }
+  return ok;
+}
+
 /* Each piece's entries and each context's children, in order. */
 static bool order(Make * m) {
+  if (!number_scopes(m)) {
+    return false;
+  }
+  for (size_t i = 0; i < m->entry_count; i++) {
+    Entry * e = &m->entries[i];
+    const BoxInfo * b = &m->boxes[e->order];
+    e->order = e->ends ? b->end : e->phase == GLAY_PAINT_PHASE_CONTENT ? b->rank : b->place;
+  }
   if (m->entry_count) {
     qsort(m->entries, m->entry_count, sizeof *m->entries, by_entry);
   }

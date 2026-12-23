@@ -290,6 +290,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_MATH_ATTRIBUTE,
   GLAY_STYLED_CB_MATH_LENGTH,
   GLAY_STYLED_CB_VIEWPORT,
+  GLAY_STYLED_CB_FRAGMENT_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -666,6 +667,17 @@ typedef struct GLAY_StyledTree {
    * Without the callback the units of the tree's styles are what the caller made them, in pages too.
    */
   GLAY_Result (*viewport)(void * user, const double * size, uint64_t * version, GLAY_Error * error);
+  /**
+   * The computed style of fragment box number `index`, from 1, of an `element` whose computed `continue` is `fragments` (CSS
+   * Overflow 5, "Styling of fragments"): the cascade of the element with that of its `::nth-fragment()` rules for the number over
+   * it. `*out` and `*version` are as for `style`; a box always has a style, that of the element where no rule is for it. Its
+   * `display` may be `none`: the box is then not made, and is counted. `*inside` (false on entry) is whether what is in the box may have
+   * another style than `style` gives it through a rule with the pseudo-element before its subject (`.a::nth-fragment(1) b`,
+   * "Styling inside fragments"); what it inherits from the box's style layout sees itself. Without the callback `continue: fragments`
+   * is refused naming the caller (`-`).
+   */
+  GLAY_Result (*fragment_style)(void * user, GLAY_Node element, uint64_t index, GMARK_CSS_Computed_Style ** out, uint64_t * version,
+      bool * inside, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -683,7 +695,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
  * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor`, `link_target`,
- * `math_attribute`, `math_length` and `viewport`) is present, those for MathML both or neither.
+ * `math_attribute`, `math_length`, `viewport` and `fragment_style`) is present, those for MathML both or neither.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.
