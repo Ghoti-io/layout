@@ -73,6 +73,7 @@ typedef struct GLAY_MathKid {
   GLAY_MathOperatorProperties op; ///< Meant only where `embellished`.
   const GLAY_Fragment * fragment; ///< What it was laid out as; NULL in a measure.
   GLAY_MathPlace place; ///< What the arrange function sets: where its margin box goes in the math content box.
+  size_t part;          ///< And in a stack, the innermost of its parts that holds the child; SIZE_MAX for none.
 } GLAY_MathKid;
 
 /** How the children of a math box are placed: by its element, unless it has not the children the element asks for. */
@@ -110,6 +111,7 @@ typedef struct GLAY_MathArrangement {
   GLAY_LogicalOffset origin;      ///< Where the content box starts in the border box.
   bool under_first;               ///< It starts at its line-under side (`vertical-lr`); glay__math_rect() has regard to it.
   GLAY_FragmentBuilder * builder; ///< The box's fragment, for glay__math_draw(); NULL while its size is found, when nothing is drawn.
+  struct GLAY_MathStackParts ** parts; ///< Where a stack's go, with `builder`.
   /** @} */
   bool * clamped;
 } GLAY_MathArrangement;
@@ -130,6 +132,52 @@ GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * er
 GLAY_Result glay__math_arrange_enclose(GLAY_MathArrangement * m, GLAY_Error * error);
 GLAY_Result glay__math_arrange_scripts(GLAY_MathArrangement * m, GLAY_Error * error);
 /** @} */
+
+/* ---- elementary math (math_stack.c, math_stack_parts.c) ---- */
+
+/** Whether `box` is laid out by the stack it is in: a row, a group of rows, what is in a row and is no cell of it. */
+bool glay__math_part(const GLAY_Box * box);
+
+/** The boxes `box` lays out, in the order of the tree: its children, and in place of a part what is in that. NULL: no more. */
+const GLAY_Box * glay__math_kid_first(const GLAY_Box * box);
+const GLAY_Box * glay__math_kid_next(const GLAY_Box * box, const GLAY_Box * kid);
+
+/** A part of a stack. */
+typedef struct GLAY_MathStackPart {
+  const GLAY_Box * box;
+  size_t parent;         ///< The part it is in; SIZE_MAX for the stack.
+  size_t first_kid;      ///< The next child of the stack in the order of the tree, in it or after it.
+  GLAY_LogicalRect rect; ///< Its fragment, in the border box of the stack.
+  /** @name While the fragments are made (math_stack_parts.c)
+   *  @{ */
+  GLAY_FragmentBuilder * builder;
+  GLAY_OofList oof;
+  size_t first_item;
+  /** @} */
+} GLAY_MathStackPart;
+
+/** The parts of a stack in the order of the tree, what is drawn in each, `items` of `item_part`, in no order but that of each, and
+    the part each of its out-of-flow boxes is in, SIZE_MAX for none, in the order of the tree. */
+typedef struct GLAY_MathStackParts {
+  GLAY_MathStackPart * parts;
+  size_t count;
+  GLAY_MathItem * items;
+  size_t * item_part;
+  size_t item_count;
+  size_t * oof_part;
+  size_t oof_count;
+  size_t next;  ///< The part to begin next.
+  size_t in;    ///< The innermost that is begun; SIZE_MAX for none.
+  size_t kid;   ///< The child to place next.
+  bool begun;   ///< The fragments are being made: a box a part contains may be waited for.
+} GLAY_MathStackParts;
+
+void glay__math_stack_parts_free(const GLAY_Allocator * a, GLAY_MathStackParts * parts);
+/** The sign of a long division, U+27CC as `division`, or `parenthesis` where that is higher and the first does not reach `target`, or is
+    in no font: `*drawn` false where neither is (math_enclose.c). */
+GLAY_Result glay__math_division_sign(const GLAY_MathConstruction * division, const GLAY_MathConstruction * parenthesis, GLAY_Unit target,
+    bool * drawn, GLAY_MathStretched * out, bool * clamped, GLAY_Error * error);
+GLAY_Result glay__math_arrange_stack(GLAY_MathArrangement * m, GLAY_Error * error);
 
 /** The first available font of `style`, which there must be, as text in the style is set in it: `font-size-adjust`, its axes and all.
     What it points to besides the face is in `store`, as is what is allocated through it. */

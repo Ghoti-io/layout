@@ -91,18 +91,33 @@ static GLAY_Result signs_read(Enclosure * e, GLAY_MathNotations n, GLAY_Error * 
   return GLAY_OK;
 }
 
-static GLAY_Result stretch(Enclosure * e, const GLAY_MathConstruction * sign, GLAY_Unit target, bool * drawn, GLAY_MathStretched * out,
+static GLAY_Result stretch(const GLAY_MathConstruction * sign, GLAY_Unit target, bool * drawn, GLAY_MathStretched * out, bool * clamped,
     GLAY_Error * error) {
   *drawn = true;
   if (!sign->exists) {
     *drawn = glay__math_unstretched(sign, target, out);
     return GLAY_OK;
   }
-  return glay__math_stretch(sign, target, out, e->m->clamped, error);
+  return glay__math_stretch(sign, target, out, clamped, error);
 }
 
-static GLAY_Unit height(const Enclosure * e, const GLAY_MathStretched * s) {
-  return glay_unit_add(s->ascent, s->descent, e->m->clamped);
+static GLAY_Unit height(const GLAY_MathStretched * s, bool * clamped) {
+  return glay_unit_add(s->ascent, s->descent, clamped);
+}
+
+GLAY_Result glay__math_division_sign(const GLAY_MathConstruction * division, const GLAY_MathConstruction * parenthesis, GLAY_Unit target,
+    bool * drawn, GLAY_MathStretched * out, bool * clamped, GLAY_Error * error) {
+  GLAY_MathStretched other;
+  bool found;
+  GLAY_Result r = stretch(division, target, drawn, out, clamped, error);
+  if (r != GLAY_OK || (*drawn && out->covers) || (r = stretch(parenthesis, target, &found, &other, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (found && (!*drawn || glay_unit_cmp(height(&other, clamped), height(out, clamped)) > 0)) {
+    *out = other;
+    *drawn = true;
+  }
+  return GLAY_OK;
 }
 
 /* The two signs as they are drawn, and the room they take. */
@@ -112,8 +127,8 @@ static GLAY_Result signs_lay_out(Enclosure * e, GLAY_MathNotations n, GLAY_Error
   GLAY_Result r;
   if (n & GLAY_MATH_NOTATION_RADICAL) {
     const bool display = !glay__math_style_compact(e->m->props, e->m->style);
-    if ((r = stretch(e, &e->radical, glay__math_radical_target(&e->constants, display, base, clamped), &e->radical_drawn, &e->radical_sign,
-             error)) != GLAY_OK) {
+    if ((r = stretch(&e->radical, glay__math_radical_target(&e->constants, display, base, clamped), &e->radical_drawn, &e->radical_sign,
+             clamped, error)) != GLAY_OK) {
       return r;
     }
     glay__math_square_root(&e->constants, display, base, &e->radical_sign, &e->root, clamped);
@@ -124,23 +139,12 @@ static GLAY_Result signs_lay_out(Enclosure * e, GLAY_MathNotations n, GLAY_Error
   if (n & GLAY_MATH_NOTATION_LONGDIV) {
     const GLAY_Unit over = glay_unit_add(e->in.pad_block, e->in.thickness, clamped);
     const GLAY_Unit target = glay_unit_add(glay_unit_add(e->in.ascent, e->in.descent, clamped), over, clamped);
-    if ((r = stretch(e, &e->division, target, &e->division_drawn, &e->division_sign, error)) != GLAY_OK) {
+    if ((r = glay__math_division_sign(&e->division, &e->parenthesis, target, &e->division_drawn, &e->division_sign, clamped, error)) != GLAY_OK) {
       return r;
-    }
-    if (!e->division_drawn || !e->division_sign.covers) {
-      bool drawn;
-      GLAY_MathStretched s;
-      if ((r = stretch(e, &e->parenthesis, target, &drawn, &s, error)) != GLAY_OK) {
-        return r;
-      }
-      if (drawn && (!e->division_drawn || glay_unit_cmp(height(e, &s), height(e, &e->division_sign)) > 0)) {
-        e->division_sign = s;
-        e->division_drawn = true;
-      }
     }
     widen(&e->room.left, e->division_sign.width);
     widen(&e->room.over, over);
-    widen(&e->room.under, glay_unit_sub(height(e, &e->division_sign), target, clamped));
+    widen(&e->room.under, glay_unit_sub(height(&e->division_sign, clamped), target, clamped));
   }
   return GLAY_OK;
 }

@@ -606,6 +606,26 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
 /** `b` is a box: where it is the outermost of a formula, find what the boxes in it are (embellish_internal.h). */
 void glay__gen_math_embellish(GLAY_Box * b);
 
+/* ---- elementary math (gen_math_stack.c) ---- */
+
+/** What the element `name` is in the stack that `b`, a box of a formula that is in flow and is `made` as `element`, is in: a part of it, or
+    `element`. */
+GLAY_MathElement glay__gen_math_part(const GLAY_Box * parent, const char * name, GLAY_MathElement element);
+/** The `decimal_point` of what is in `parent`: its own, or through the cells and rows of an `mtable`, the table's. */
+const GLAY_Box * glay__gen_math_decimal_point_of(const GLAY_Box * parent);
+/** And of the box `b` of a formula, which may give one. */
+GLAY_Result glay__gen_math_decimal_point(GLAY_Context * c, const GLAY_Box * b, GLAY_BoxMath * math, GLAY_Error * error);
+/** What of the `mlongdiv` `n` says which of its children are rows. */
+GLAY_Result glay__gen_math_division(GLAY_Context * c, GLAY_Node n, GLAY_BoxMath * math, GLAY_Error * error);
+/** Whether the contents of `b` make no boxes: it is an `msline` in a stack. */
+bool glay__gen_math_line(const GLAY_Box * b);
+/** Whether `b` is an `mn` whose text is split into digits. */
+bool glay__gen_math_number(const GLAY_Box * b);
+/** The digits of `s`, `len` bytes of text node `n`, as children of the number `b`: an anonymous token for each grapheme cluster that is no
+    white space. */
+GLAY_Result glay__gen_math_digits(GLAY_Context * c, GLAY_Box * b, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
+    size_t len, uint64_t version, GLAY_Error * error);
+
 /** The same of text: `*taken` when it makes no box, or waits for the one after it. */
 GLAY_Result glay__gen_table_text(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, bool * taken, GLAY_Error * error);

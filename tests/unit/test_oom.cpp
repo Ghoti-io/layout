@@ -87,6 +87,9 @@ const Sample kPages[] = {
         ".r{display:flow-root;height:12px}.w{width:90%;margin-top:3px}.m{width:max-content}i{float:left;width:30px;height:9px}.c{clear:left;width:50px}"},
     {"<div id=a><table><tr><td id=b>XXXX XX XXXX<tr><td>X.XX<tr><td>XX</table></div>", "td{text-align:'.'}"},
     {"<div id=a><div id=b>XXXX XX XXXX</div></div><details open><summary>X</summary>XX</details>", ""},
+    {"<div id=a><div id=b>XXXX XX XXXX</div><math><mstack><mscarries crossout=updiagonalstrike><mn>1</mn></mscarries><msrow class=r><mn>12</mn><mspace class=o></mspace></msrow>"
+     "<msline></msline></mstack></math></div>",
+        ".r{position:relative}.o{position:absolute;width:3px;height:4px}"},
 };
 
 const char * const kSheet = "body{font:10px/10px Ahem;width:300px}";
@@ -117,6 +120,7 @@ std::vector<double> flatten(const GLAY_LayoutResult * res) {
 GLAY_Context * create(Page & p, const GLAY_Allocator * a, GLAY_Result * r) {
   GLAY_ContextOptions o = glay_context_options_default();
   o.fonts = glay_test_fonts(true);
+  o.math_extensions = GLAY_MATH_EXTENSION_ELEMENTARY;
   o.tree = p.t();
   o.registry = registry();
   o.allocator = a;

@@ -223,6 +223,13 @@ typedef struct GLAY_Fonts {
  * read that table, and neither do Chromium and Firefox.
  */
 #define GLAY_MATH_EXTENSION_KERN ((uint32_t)1 << 2)
+/**
+ * @brief The elementary math of MathML 4 is laid out: `mstack` and `mlongdiv` with `msgroup`, `msrow`, `mscarries`, `mscarry` and `msline` in them, whose
+ * numbers are in columns of digits. In MathML Core these are unknown elements, each laid out as `mrow`, as Chromium and Firefox
+ * do. That the children of `mscarries` are smaller is a matter of their style, which markup gives them where it is asked to
+ * (`GMARK_CSS_STYLE_MATHML_CARRIES`). What MathML leaves to the renderer, the distances above all, this library's design document has.
+ */
+#define GLAY_MATH_EXTENSION_ELEMENTARY ((uint32_t)1 << 3)
 
 /** @brief What a context is made with. Start from glay_context_options_default(). */
 typedef struct GLAY_ContextOptions {

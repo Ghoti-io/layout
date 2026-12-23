@@ -518,7 +518,7 @@ by hand, in the same way.
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core: line breaking in formulas, elementary math | 8.17, 8.19 | `menclose` and `maction` with `selection` are built, each where the caller asks (§20) |
+| MathML beyond Core: line breaking in formulas | 8.17 | `menclose`, elementary math and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -554,7 +554,7 @@ Step 8 is owned in the same way:
 | 8.P | layout-paint's part |
 | 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
 | 8.15 | the end of the step |
-| 8.17, 8.19 | line breaking in formulas; elementary math |
+| 8.17 | line breaking in formulas |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7370,6 +7370,45 @@ is as large as holds them all. MathML 4 leaves the measures to the renderer. The
 
 Without a notation it knows, the element is its contents and draws nothing. It is no embellished operator, and an
 operator in it is stretched in its own row.
+
+**Elementary math** (`mstack`, `math_stack.c`, over `src/math/stack_internal.h`). These elements of MathML 4 are rows in MathML Core,
+and in Chromium and Firefox. With `GLAY_MATH_EXTENSION_ELEMENTARY` a stack is laid out in columns of digits. It is one mode, which
+lays out the *cells* of all its rows, and builds the fragments of what groups them, as a table does for its rows.
+
+- The *parts* are `msgroup`, `msrow`, `mscarries`, `mscarry` and `msline`, and an `mstyle` or an `mn` in a row. Each has a box and a
+  fragment, so that its background, transform and relative position show, and the positioned boxes in it that it contains. An exclusion that a
+  part contains is refused (7.Z9), as in a part of a table. Its padding,
+  border, margins and sizes do nothing, as those of a table's row. Outside a stack such an element is a row, as in Core.
+- A *cell* is laid out as it is anywhere: any other child of a row, the content of an `mscarry`, and each digit of an `mn`, which is an
+  anonymous token with one grapheme cluster of the text. White space in an `mn` is no digit.
+- Columns are numbered from the one that aligns the rows, 0 for that of the decimal point. A row has so many empty columns besides its
+  cells as its position is, on the right for a positive one. A position, and its sum with those of the groups, is held to 1000 either way.
+  The decimal point is the `decimalpoint` of the nearest `mstyle`; a row without one has it after its first `mn`.
+- A column is as wide as its widest cell that is no carry, or as the font's "0" where it has none. MathML 4 leaves the space between columns
+  to the renderer: nothing for `tight`, 2/18em for `medium` and 4/18em for `loose`, and what two carries beside each other need so
+  as not to be drawn over one another. A length is the space, whatever the carries.
+- A row is no lower than the font's "0". The text says nothing of the space between rows: it is the font's StackGapMin, and beside a line
+  the gaps of a fraction (FractionNumeratorGapMin and FractionDenominatorGapMin), each by `math-style`. A line is as thick as a fraction's bar,
+  `thin` half as thick and `thick` twice.
+- Carries at `n` and `s` are over and under the row after them, UpperLimitGapMin and LowerLimitGapMin from it; those at a corner are beside
+  their column, raised by SuperscriptShiftUp or lowered by SubscriptShiftDown; `w` and `e` are on the baseline. A row of carries before another
+  is over that one, each of its cells at `n`, and the other is as high as a "0" of its own at least. Before a line, or as the last, which the
+  text has as an error, carries are a row of their own. A `crossout` is `menclose`'s strike over the cell the carry annotates.
+- `align` is as `mtable`'s in MathML 4: the middle of the stack on the baseline, or its axis, or a row's own by number.
+- Columns go from left to right in either direction, as the text has it.
+
+That carries are smaller is their style, and so markup's: a page asks it for `GMARK_CSS_STYLE_MATHML_CARRIES`.
+
+**Long division** (`mlongdiv`, over `src/math/longdiv_internal.h`) is a stack, whose first child is the divisor and whose second is the result. Under
+`lefttop`, `righttop` and `stackedleftlinetop` the result is the first row, with a line between it and the dividend; an empty `mrow` makes no row.
+Elsewhere it is a box of its own, as the divisor always is, on the baseline of the dividend or under the divisor. The names say where they
+are, on the page's left or right whatever the direction. An unknown `longdivstyle` is `lefttop`. What the text shows in pictures only:
+
+- the sign of `lefttop` is that of `menclose`'s `longdiv`, from the line down to the end of the dividend;
+- an upright rule has 0.4em on each side. The rule under the divisor has the gaps of a fraction's bar, and is as wide as the divisor or the
+  result with the 0.4em. The upright one is as high as the stack under `stackedrightright` and `stackedleftleft`; else it goes down to the
+  rule under the divisor, or under `mediumstackedrightright` to the end of the result;
+- `left/\right`, `left)(right` and `:right=right` are drawn with those characters, spaced as the operator dictionary has them.
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the

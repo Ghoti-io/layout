@@ -707,7 +707,8 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     return glay__gen_fail(error, GLAY_ERR_INVALID, "The reporting form needs a callback for its refusals", "refused");
   }
   if (options->size >= offsetof(GLAY_ContextOptions, math_extensions) + sizeof(options->math_extensions) &&
-      (options->math_extensions & ~(GLAY_MATH_EXTENSION_MENCLOSE | GLAY_MATH_EXTENSION_SSTY | GLAY_MATH_EXTENSION_KERN))) {
+      (options->math_extensions & ~(GLAY_MATH_EXTENSION_MENCLOSE | GLAY_MATH_EXTENSION_SSTY | GLAY_MATH_EXTENSION_KERN |
+                                       GLAY_MATH_EXTENSION_ELEMENTARY))) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "An extension of MathML that is not known is asked for", "math_extensions");
   }
   if ((int)options->mode < (int)GLAY_DOCUMENT_NO_QUIRKS || (int)options->mode > (int)GLAY_DOCUMENT_QUIRKS) {
@@ -3013,7 +3014,7 @@ static GLAY_Result text_given(GLAY_Context * c, size_t fi, GLAY_Node n, const GM
     size_t len, uint64_t version, GLAY_Error * error) {
   GLAY_Result r;
   bool taken = false;
-  if (c->frames[c->frames[fi].block].math == GEN_MATH_ROW) {
+  if (c->frames[c->frames[fi].block].math == GEN_MATH_ROW && !glay__gen_math_number(c->frames[c->frames[fi].block].box)) {
     return GLAY_OK; /* a row's children are boxes: text in one makes none, as in the pinned Chromium (the text does not say) */
   }
   if ((r = glay__gen_table_text(c, fi, n, style, s, len, &taken, error)) != GLAY_OK || taken) {
@@ -3064,6 +3065,9 @@ static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const
     if ((r = loose_text_check(c, n, GLAY_PSEUDO_NONE, style, &ok, error)) != GLAY_OK || !ok) {
       return r;
     }
+  }
+  if (glay__gen_math_number(bf->box)) {
+    return glay__gen_math_digits(c, bf->box, n, style, s, len, version, error);
   }
   if (c->fl_style && !glay__inline_collapsible(&c->inl, style, s, len)) {
     return glay__gen_first_letter(c, fi, n, style, s, len, version, error);
@@ -4549,6 +4553,11 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       if ((made.math || made.math_table || made.math_cell) && (r = glay__gen_math_box(c, &made, b, &fr.box, error)) != GLAY_OK) {
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
+      }
+      if (made.math) {
+        fr.math = glay__gen_math_of(b); /* an `mn` in a stack is no token */
+        fr.mixed = fr.mixed && fr.math != GEN_MATH_ROW;
+        fr.skips = fr.skips || glay__gen_math_line(b);
       }
       fr.skips = fr.skips || glay__gen_math_empty(&made);
       if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {

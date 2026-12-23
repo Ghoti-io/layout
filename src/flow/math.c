@@ -91,6 +91,15 @@ static GLAY_MathArrange arrange_of(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_SQRT:
   case GLAY_MATH_ELEMENT_ROOT: return glay__math_arrange_radical;
   case GLAY_MATH_ELEMENT_ENCLOSE: return glay__math_arrange_enclose;
+  case GLAY_MATH_ELEMENT_STACK:
+  case GLAY_MATH_ELEMENT_LONG_DIVISION: return glay__math_arrange_stack;
+  case GLAY_MATH_ELEMENT_STACK_GROUP:
+  case GLAY_MATH_ELEMENT_STACK_ROW:
+  case GLAY_MATH_ELEMENT_STACK_STYLE:
+  case GLAY_MATH_ELEMENT_STACK_NUMBER:
+  case GLAY_MATH_ELEMENT_STACK_CARRIES:
+  case GLAY_MATH_ELEMENT_STACK_CARRY:
+  case GLAY_MATH_ELEMENT_STACK_LINE: return glay__math_arrange_row; /* (never asked: the stack lays them out) */
   case GLAY_MATH_ELEMENT_SUB:
   case GLAY_MATH_ELEMENT_SUP:
   case GLAY_MATH_ELEMENT_SUBSUP:
@@ -193,12 +202,12 @@ static void shape_find(const GLAY_BlockModeData * data, BlockLocal * l) {
 
 GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool measuring, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
-  const GLAY_Box * first = glay_box_first_child(glay_step_box(step));
+  const GLAY_Box * const box = glay_step_box(step), * const first = glay__math_kid_first(box);
   size_t n = 0;
   GLAY_Result r;
   l->math = true;
   l->child = NULL;
-  for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = first; k; k = glay__math_kid_next(box, k)) {
     if (glay__box_out_of_flow(k)) {
       /* The text places none: at the content box's start corner, where a flex container's is with nothing aligning it. */
       GLAY_Oof e;
@@ -222,6 +231,9 @@ GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep 
   }
   l->atom = l->atom_count = 0;
   if (!n) {
+    if (glay__box_math(box)->element == GLAY_MATH_ELEMENT_STACK || glay__box_math(box)->element == GLAY_MATH_ELEMENT_LONG_DIVISION) {
+      shape_find(data, l); /* it may have parts */
+    }
     return GLAY_OK;
   }
   l->atoms = (GLAY_InlineAtom *)a->calloc_fn(a->ctx, n, sizeof *l->atoms);
@@ -230,7 +242,7 @@ GLAY_Result glay__math_kids_find(const GLAY_BlockModeData * data, GLAY_ModeStep 
   if (!l->atoms || !l->held || !l->kids) {
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory holding the children of a math box", NULL);
   }
-  for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
+  for (const GLAY_Box * k = first; k; k = glay__math_kid_next(box, k)) {
     if (!glay__box_out_of_flow(k)) {
       GLAY_MathKid * kid = &l->kids[l->atom_count];
       const GLAY_BoxMath * math = glay__box_math(k);
@@ -397,6 +409,7 @@ static GLAY_Result arrange(const GLAY_BlockModeData * data, BlockLocal * l, GLAY
     m.origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     m.origin.block_offset = glay__block_content_block_start(l);
     m.builder = draws ? l->builder : NULL;
+    m.parts = &l->math_parts;
   }
   if ((r = arrange_of(glay__box_math(l->box)->element)(&m, error)) == GLAY_OK) {
     *out = m.content;
@@ -504,8 +517,7 @@ static void metrics_of(BlockLocal * l, size_t i) {
   }
 }
 
-/* Child `i` in the fragment, its margin box at `at` of this box. */
-static GLAY_Result put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i, GLAY_LogicalOffset at, GLAY_Error * error) {
+GLAY_Result glay__math_put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i, GLAY_LogicalOffset at, GLAY_LogicalOffset in, GLAY_Error * error) {
   const GLAY_InlineAtom * k = &l->atoms[i];
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(k->box);
   const bool anonymous = glay_box_anonymous(k->box);
@@ -523,7 +535,8 @@ static GLAY_Result put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i
   at.block_offset = glay_unit_add(at.block_offset, k->margin_block_start, &l->clamped);
   glay__block_inflow_reach(l, glay_unit_add(glay_unit_add(at.inline_offset, size.inline_size, &l->clamped), k->margin_inline_end, &l->clamped),
       glay_unit_add(glay_unit_add(at.block_offset, size.block_size, &l->clamped), k->margin_block_end, &l->clamped));
-  moved = at;
+  moved.inline_offset = glay_unit_sub(at.inline_offset, in.inline_offset, &l->clamped);
+  moved.block_offset = glay_unit_sub(at.block_offset, in.block_offset, &l->clamped);
   if ((!anonymous && (r = glay__relative_offset(data->props, style, &basis, &moved, &l->clamped, error)) != GLAY_OK) ||
       (r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(k->fragment), moved, error)) != GLAY_OK) {
     return r;
@@ -585,7 +598,7 @@ GLAY_Result glay__math_resize(const GLAY_BlockModeData * data, GLAY_ModeStep * s
    another reason, as a child of a percentage of the width, leaves the box as it is. */
 static GLAY_Result fit(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit content, GLAY_Error * error) {
   const GLAY_MathElement e = glay__box_math(l->box)->element;
-  const bool own = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT || e == GLAY_MATH_ELEMENT_ENCLOSE;
+  const bool own = e == GLAY_MATH_ELEMENT_SQRT || e == GLAY_MATH_ELEMENT_ROOT || e == GLAY_MATH_ELEMENT_ENCLOSE || e == GLAY_MATH_ELEMENT_LONG_DIVISION;
   const bool kerned = (data->inl->math_extensions & GLAY_MATH_EXTENSION_KERN) &&
                       (l->math_shape == GLAY_MATH_SHAPE_SUB_SUP || l->math_shape == GLAY_MATH_SHAPE_MULTI);
   bool child = false;
@@ -595,30 +608,17 @@ static GLAY_Result fit(const GLAY_BlockModeData * data, GLAY_ModeStep * step, Bl
   return own || kerned || child ? glay__math_resize(data, step, l, content, child || kerned, error) : GLAY_OK;
 }
 
-GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+/* Where the content starts in the border box. */
+static GLAY_Result origin_of(const GLAY_BlockModeData * data, const GLAY_ModeStep * step, BlockLocal * l, GLAY_LogicalOffset * out, GLAY_Error * error) {
+  const GLAY_Unit content = l->math_box.inline_size;
   GLAY_LogicalOffset origin;
-  GLAY_MathBox content;
   GLAY_Result r;
-  for (size_t i = 0; i < l->atom_count; i++) {
-    metrics_of(l, i);
-  }
-  /* The box may be of another size than it was thought, and what is drawn as wide as it is waits for that. A row draws nothing. */
-  if ((r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, false, &content, error)) != GLAY_OK ||
-      (r = fit(data, step, l, content.inline_size, error)) != GLAY_OK ||
-      (l->math_shape != GLAY_MATH_SHAPE_ROW && (r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, true, &content, error)) != GLAY_OK)) {
-    return r;
-  }
-  if (under_first(l) && glay__box_math(l->box)->element == GLAY_MATH_ELEMENT_SPACE && !l->atom_count &&
-      l->content_block.kind == GLAY_SIZE_DEFINITE) {
-    /* A space has no content, and its ascent is from the line-over side of a box that `depth` and the style sheet size too. */
-    content.descent = glay_unit_sub(l->content_block.value, content.ascent, &l->clamped);
-  }
   origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
   origin.block_offset = glay__block_content_block_start(l);
-  if (glay__box_math(l->box)->centered && glay_unit_cmp(l->content_inline, content.inline_size) > 0) {
+  if (glay__box_math(l->box)->centered && glay_unit_cmp(l->content_inline, content) > 0) {
     /* A formula set by itself is in the middle of its content box, and at its start edge where it is wider (both pinned
        browsers, in both directions; the corpus's math-block-*). */
-    origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_centered(l->content_inline, content.inline_size, &l->clamped),
+    origin.inline_offset = glay_unit_add(origin.inline_offset, glay__math_centered(l->content_inline, content, &l->clamped),
         &l->clamped);
   }
   if (glay__math_cell_row(l->box)) {
@@ -626,35 +626,75 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     const GLAY_CharacterAxis * axis = &glay_step_space(step)->character_axis;
     GLAY_Unit offset;
     if (!axis->active) {
-      offset = glay__math_cell_offset(data->inl, style, l->flow.direction == GMARK_CSS_DIRECTION_RTL, l->content_inline, content.inline_size,
+      offset = glay__math_cell_offset(data->inl, style, l->flow.direction == GMARK_CSS_DIRECTION_RTL, l->content_inline, content,
           &l->clamped);
     }
-    else if ((r = glay__math_cell_on_axis(data->inl, style, &l->flow, axis->distance, l->content_inline, content.inline_size, &offset,
+    else if ((r = glay__math_cell_on_axis(data->inl, style, &l->flow, axis->distance, l->content_inline, content, &offset,
                   &l->clamped, error)) != GLAY_OK) {
       return r;
     }
     origin.inline_offset = glay_unit_add(origin.inline_offset, offset, &l->clamped);
   }
+  *out = origin;
+  return GLAY_OK;
+}
+
+GLAY_LogicalOffset glay__math_place_of(BlockLocal * l, size_t i) {
+  const GLAY_MathKid * k = &l->kids[i];
+  GLAY_LogicalOffset at;
+  at.inline_offset = glay_unit_add(l->math_origin.inline_offset, k->place.inline_offset, &l->clamped);
+  at.block_offset = glay_unit_add(l->math_origin.block_offset,
+      glay__math_block_offset(&l->math_box, k->place.rise, k->metrics.ascent, k->metrics.descent, under_first(l), &l->clamped), &l->clamped);
+  return at;
+}
+
+/* The content and where it starts, and what is drawn of it. */
+static GLAY_Result content_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  GLAY_MathBox * content = &l->math_box;
+  GLAY_Result r;
   for (size_t i = 0; i < l->atom_count; i++) {
-    const GLAY_MathKid * k = &l->kids[i];
-    GLAY_LogicalOffset at;
-    at.inline_offset = glay_unit_add(origin.inline_offset, k->place.inline_offset, &l->clamped);
-    at.block_offset = glay_unit_add(origin.block_offset,
-        glay__math_block_offset(&content, k->place.rise, k->metrics.ascent, k->metrics.descent, under_first(l), &l->clamped), &l->clamped);
-    if ((r = put(data, l, i, at, error)) != GLAY_OK) {
+    metrics_of(l, i);
+  }
+  /* The box may be of another size than it was thought, and what is drawn as wide as it is waits for that. A row draws nothing. */
+  if ((r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, false, content, error)) != GLAY_OK ||
+      (r = fit(data, step, l, content->inline_size, error)) != GLAY_OK ||
+      (l->math_shape != GLAY_MATH_SHAPE_ROW && (r = arrange(data, l, GLAY_MATH_PASS_LAYOUT, true, content, error)) != GLAY_OK)) {
+    return r;
+  }
+  if (under_first(l) && glay__box_math(l->box)->element == GLAY_MATH_ELEMENT_SPACE && !l->atom_count &&
+      l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    /* A space has no content, and its ascent is from the line-over side of a box that `depth` and the style sheet size too. */
+    content->descent = glay_unit_sub(l->content_block.value, content->ascent, &l->clamped);
+  }
+  return origin_of(data, step, l, &l->math_origin, error);
+}
+
+GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error) {
+  const GLAY_LogicalOffset own = {glay_unit_zero(), glay_unit_zero()};
+  const GLAY_MathBox * content = &l->math_box;
+  GLAY_Result r;
+  *waiting = false;
+  if (!(l->math_parts && l->math_parts->begun) && (r = content_find(data, step, l, error)) != GLAY_OK) {
+    return r;
+  }
+  if (l->math_parts && ((r = glay__math_stack_put(data, step, l, waiting, error)) != GLAY_OK || *waiting)) {
+    return r;
+  }
+  for (size_t i = 0; !l->math_parts && i < l->atom_count; i++) {
+    if ((r = glay__math_put(data, l, i, glay__math_place_of(l, i), own, error)) != GLAY_OK) {
       return r;
     }
   }
   l->child = NULL;
   l->leading = false;
   l->placed = true;
-  l->pos = glay_unit_add(content.ascent, content.descent, &l->clamped);
+  l->pos = glay_unit_add(content->ascent, content->descent, &l->clamped);
   l->baselines.has_first = l->baselines.has_last = true;
-  l->baselines.first = l->baselines.last = glay_unit_add(origin.block_offset, under_first(l) ? content.descent : content.ascent, &l->clamped);
+  l->baselines.first = l->baselines.last = glay_unit_add(l->math_origin.block_offset, under_first(l) ? content->descent : content->ascent, &l->clamped);
   l->math_content.has_ink = l->atom_count != 0;
-  l->math_content.ink_ascent = content.ink_ascent;
-  l->math_content.ink_descent = content.ink_descent;
-  l->math_content.italic_correction = content.italic_correction;
+  l->math_content.ink_ascent = content->ink_ascent;
+  l->math_content.ink_descent = content->ink_descent;
+  l->math_content.italic_correction = content->italic_correction;
   return GLAY_OK;
 }
 

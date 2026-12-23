@@ -175,6 +175,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     }
     a->free_fn(a->ctx, l->held);
     a->free_fn(a->ctx, l->kids);
+    glay__math_stack_parts_free(a, l->math_parts);
     a->free_fn(a->ctx, l->flex_sizes);
     a->free_fn(a->ctx, l->float_sizes);
     glay_exclusions_unref(l->lead);
@@ -2656,6 +2657,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */
   }
+  else if (*state == BLOCK_MATH_CONTAINED) {
+    /* The same of a part of a stack: glay__math_lay_out() reads it, below. */
+  }
   else if (*state == 20) {
     /* A flex item answered: the flex algorithm reads it, below. */
   }
@@ -2789,7 +2793,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       if (glay__math_next(step, l)) {
         return glay__math_ask(data, step, l, error);
       }
-      if ((r = glay__math_lay_out(data, step, l, error)) != GLAY_OK) {
+      if ((r = glay__math_lay_out(data, step, l, &waiting, error)) != GLAY_OK || waiting) {
         return r;
       }
     }

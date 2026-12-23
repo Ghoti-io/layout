@@ -51,7 +51,20 @@ typedef enum GLAY_MathElement {
   GLAY_MATH_ELEMENT_UNDEROVER,
   GLAY_MATH_ELEMENT_MULTISCRIPTS,
   GLAY_MATH_ELEMENT_ENCLOSE, ///< `menclose`, where the caller asks for it (::GLAY_MATH_EXTENSION_MENCLOSE).
-  GLAY_MATH_ELEMENT_TABLE    ///< `mtable`.
+  GLAY_MATH_ELEMENT_TABLE,   ///< `mtable`.
+  /** @name Elementary math, where the caller asks for it (::GLAY_MATH_EXTENSION_ELEMENTARY)
+   * A part of a stack is laid out by the stack, as a table's rows are by the table, and is anything but a row only there.
+   *  @{ */
+  GLAY_MATH_ELEMENT_STACK,         ///< `mstack`.
+  GLAY_MATH_ELEMENT_LONG_DIVISION, ///< `mlongdiv`.
+  GLAY_MATH_ELEMENT_STACK_GROUP,   ///< `msgroup`: the first of the parts.
+  GLAY_MATH_ELEMENT_STACK_ROW,     ///< `msrow`.
+  GLAY_MATH_ELEMENT_STACK_STYLE,   ///< An `mstyle` in a row, whose children are the row's.
+  GLAY_MATH_ELEMENT_STACK_NUMBER,  ///< An `mn` in a row: its children are its digits, each an anonymous token.
+  GLAY_MATH_ELEMENT_STACK_CARRIES, ///< `mscarries`.
+  GLAY_MATH_ELEMENT_STACK_CARRY,   ///< An `mscarry` in one: its child is an anonymous row.
+  GLAY_MATH_ELEMENT_STACK_LINE     ///< `msline`: the last.
+  /** @} */
 } GLAY_MathElement;
 
 /** What box generation finds of a box of a formula. */
@@ -61,6 +74,9 @@ typedef struct GLAY_BoxMath {
   bool centered;         ///< A `math` element that is `block math`: a formula set by itself, in the middle of its box.
   bool formula;          ///< A `math` element, which spaces its operators even where it is itself an embellished one.
   GLAY_MathEmbellishment embellishment; ///< A core operator in it is a `GLAY_Box`.
+  const GLAY_Box * decimal_point; ///< The nearest `mstyle` it is in, or is, that has a `decimalpoint`; NULL without, and where no stack is laid out as one.
+  uint8_t children;      ///< Of an `mlongdiv`, while its boxes are made: those of a formula, up to 2.
+  bool result_over;      ///< Of an `mlongdiv`: the second is a row of the stack.
 } GLAY_BoxMath;
 
 /** Keep a copy of `math` as the box's: the box is laid out by a math mode. ::GLAY_ERR_OOM leaves it as it was. */

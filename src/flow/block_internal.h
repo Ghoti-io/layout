@@ -41,6 +41,7 @@
 #include "flex.h"
 #include "grid.h"
 #include "float_internal.h"
+#include "../math/row_internal.h"
 #include "flow_internal.h"
 #include "inline_internal.h"
 #include "wrap.h"
@@ -275,6 +276,8 @@ typedef struct BlockBreak {
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
 enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11, BLOCK_EXCLUSION_LAID_OUT = 12 };
+/** And that math_stack_parts.c does: an out-of-flow box that a part of a stack contains. */
+enum { BLOCK_MATH_CONTAINED = 13 };
 
 typedef struct BlockLocal {
   const GLAY_Allocator * allocator; /* what the local was made with, for glay__block_release() */
@@ -399,6 +402,9 @@ typedef struct BlockLocal {
      function reads and says of each. What the box tells its parent, of its content box, is `math_content`, a token's too. */
   bool math;
   struct GLAY_MathKid * kids;
+  struct GLAY_MathStackParts * math_parts; /* a stack's */
+  GLAY_MathBox math_box;                   /* the math content box, and where it starts in the border box */
+  GLAY_LogicalOffset math_origin;
   GLAY_MathMetrics math_content;
   BlockFloats floats;
   BlockBreak brk;
@@ -762,8 +768,18 @@ bool glay__math_next(GLAY_ModeStep * step, BlockLocal * l);
 GLAY_Result glay__math_ask(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Its min-content and max-content sizes, every child's contributions known. */
 GLAY_Result glay__math_measure(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error);
-/** Its children placed, every one laid out. */
-GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+/** Its children placed, every one laid out. `*waiting`: for a box that a part of a stack contains; called again then, it goes on. */
+GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);
+/**
+ * Put the children of the stack `l` in the fragments of its parts, and these in one another, every child's place in the stack's border
+ * box in `at`. `*waiting`: a part contains an out-of-flow box, whose layout was asked for; called again once it is there, it goes on.
+ */
+GLAY_Result glay__math_stack_put(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);
+/** Child `i` in the fragment of `l`, its margin box at `at` in the border box of `l`, in which that fragment's box is at `in`. */
+GLAY_Result glay__math_put(const GLAY_BlockModeData * data, BlockLocal * l, size_t i, GLAY_LogicalOffset at, GLAY_LogicalOffset in,
+    GLAY_Error * error);
+/** Where the margin box of child `i` goes in the border box of `l`. */
+GLAY_LogicalOffset glay__math_place_of(BlockLocal * l, size_t i);
 /** An operator, in place of its text: whether it is a glyph that is drawn, which is then its whole content (`math_drawn`), or
     in a measure, how wide that may be (`*sized`). */
 GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);

@@ -57,6 +57,9 @@ static bool reads_font(GLAY_MathElement element) {
   case GLAY_MATH_ELEMENT_SQRT:
   case GLAY_MATH_ELEMENT_ROOT:
   case GLAY_MATH_ELEMENT_ENCLOSE:
+  case GLAY_MATH_ELEMENT_STACK:
+  case GLAY_MATH_ELEMENT_LONG_DIVISION:
+  case GLAY_MATH_ELEMENT_STACK_CARRIES:
   case GLAY_MATH_ELEMENT_SUB:
   case GLAY_MATH_ELEMENT_SUP:
   case GLAY_MATH_ELEMENT_SUBSUP:
@@ -132,12 +135,26 @@ GLAY_Result glay__gen_math(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
     out->math_box.element = GLAY_MATH_ELEMENT_ENCLOSE;
     out->math_box.kind = GLAY_MATH_BOX_OTHER;
   }
+  if ((c->inl.math_extensions & GLAY_MATH_EXTENSION_ELEMENTARY) && strcmp(name, "mstack") == 0) {
+    out->math_box.element = GLAY_MATH_ELEMENT_STACK;
+    out->math_box.kind = GLAY_MATH_BOX_OTHER;
+  }
+  if ((c->inl.math_extensions & GLAY_MATH_EXTENSION_ELEMENTARY) && strcmp(name, "mlongdiv") == 0) {
+    GLAY_Result r = glay__gen_math_division(c, n, &out->math_box, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    out->math_box.element = GLAY_MATH_ELEMENT_LONG_DIVISION;
+    out->math_box.kind = GLAY_MATH_BOX_OTHER;
+  }
   if (out->math_box.element == GLAY_MATH_ELEMENT_TABLE) {
     out->math_box.element = GLAY_MATH_ELEMENT_ROW; /* an `mtable` whose `display` an author made another */
   }
   {
     bool ok;
-    GLAY_Result r = readable(c, n, style, out->math_box.element, &ok, error);
+    /* (What a stack makes of its children is known with their boxes.) */
+    const bool carries = (c->inl.math_extensions & GLAY_MATH_EXTENSION_ELEMENTARY) && strcmp(name, "mscarries") == 0;
+    GLAY_Result r = readable(c, n, style, carries ? GLAY_MATH_ELEMENT_STACK_CARRIES : out->math_box.element, &ok, error);
     if (r != GLAY_OK || !ok) {
       return r;
     }
@@ -181,6 +198,7 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
   memset(&row, 0, sizeof row);
   row.element = GLAY_MATH_ELEMENT_ROW;
   row.kind = GLAY_MATH_BOX_GROUP;
+  row.decimal_point = glay__box_math(parent) ? glay__box_math(parent)->decimal_point : glay__gen_math_decimal_point_of(parent);
   if ((r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &c->math.anonymous, (const GMARK_CSS_Computed_Style *)glay_box_style(parent),
            glay_box_style_version(parent), 0, out, error)) != GLAY_OK) {
     return r;
@@ -189,18 +207,31 @@ GLAY_Result glay__gen_math_anonymous_row(GLAY_Context * c, GLAY_Box * parent, GL
 }
 
 GLAY_Result glay__gen_math_box(GLAY_Context * c, const Made * made, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error) {
+  GLAY_BoxMath math = made->math_box;
   GLAY_Result r;
+  if ((c->inl.math_extensions & GLAY_MATH_EXTENSION_ELEMENTARY) && !made->oof && glay_box_parent(b) && !made->math_cell) {
+    const char * name = made->math ? glay__gen_math_name(c, glay_box_node(b)) : NULL;
+    const GLAY_MathElement was = math.element;
+    math.element = glay__gen_math_part(glay_box_parent(b), name, was);
+    if (math.element != was) {
+      math.kind = GLAY_MATH_BOX_OTHER;
+    }
+  }
+  if ((c->inl.math_extensions & GLAY_MATH_EXTENSION_ELEMENTARY) && (made->math || made->math_table) &&
+      (r = glay__gen_math_decimal_point(c, b, &math, error)) != GLAY_OK) {
+    return r;
+  }
   if (made->math_cell) {
     /* The cell is a box of its table's, and the formula in it is the row's. */
     return glay__gen_math_anonymous_row(c, b, in, error);
   }
-  r = glay__box_set_math(b, &made->math_box, error);
+  r = glay__box_set_math(b, &math, error);
   if (made->math_table) {
     return r; /* its children go into the grid */
   }
   *in = b;
-  if (r == GLAY_OK && (made->math_box.element == GLAY_MATH_ELEMENT_SQRT || made->math_box.element == GLAY_MATH_ELEMENT_PADDED ||
-                             made->math_box.element == GLAY_MATH_ELEMENT_ENCLOSE)) {
+  if (r == GLAY_OK && (math.element == GLAY_MATH_ELEMENT_SQRT || math.element == GLAY_MATH_ELEMENT_PADDED ||
+                             math.element == GLAY_MATH_ELEMENT_ENCLOSE || math.element == GLAY_MATH_ELEMENT_STACK_CARRY)) {
     r = glay__gen_math_anonymous_row(c, b, in, error);
   }
   return r;
