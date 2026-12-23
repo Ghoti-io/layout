@@ -93,8 +93,8 @@ static GLAY_Result record_make(const GLAY_Allocator * a, GLAY_GapContainer conta
   rec->out->container = container;
   rec->out->gaps[0] = rec->gaps[0];
   rec->out->gaps[1] = rec->gaps[1];
-  rec->out->count[0] = columns;
-  rec->out->count[1] = rows;
+  rec->out->count[0] = rec->out->total[0] = columns; /* (a container that breaks says how many it has itself) */
+  rec->out->count[1] = rec->out->total[1] = rows;
   return GLAY_OK;
 }
 

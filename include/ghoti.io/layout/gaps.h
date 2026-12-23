@@ -109,6 +109,9 @@ typedef struct GLAY_FragmentGaps {
       its items from, a flex container's gaps between items line after line. Gutters that collapsed together are one. */
   const GLAY_Gap * gaps[2];
   size_t count[2];
+  /** How many gaps the whole container has in each axis, which ::GLAY_Gap::number counts among: what a repeater that
+      fills a list of values (`repeat(auto, ...)`) is measured by. `count`, but in a fragment of a container that breaks. */
+  size_t total[2];
 } GLAY_FragmentGaps;
 
 /**

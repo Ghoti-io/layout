@@ -325,6 +325,7 @@ TEST(Gaps, Numbers) {
     ASSERT_NE(g, nullptr);
     ASSERT_GT(g->count[GLAY_GAP_COLUMN], 1u);
     for (int axis = 0; axis < 2; axis++) {
+      EXPECT_EQ(g->total[axis], g->count[axis]);
       for (size_t i = 0; i < g->count[axis]; i++) {
         EXPECT_EQ(g->gaps[axis][i].number, i) << axis;
       }

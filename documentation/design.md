@@ -7144,7 +7144,8 @@ item overlap the last fragment by as much.)
 others are collected again.
 
 *Gaps.* A fragment records the gaps that are in it, and each says which of the container's it is
-(`GLAY_Gap::number`), since one that a break takes out "still consumes a gap decoration value".
+(`GLAY_Gap::number`), since one that a break takes out "still consumes a gap decoration value",
+and how many the container has (`GLAY_FragmentGaps::total`).
 
 *Refused by name:* positioned boxes.
 

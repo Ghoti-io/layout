@@ -613,8 +613,8 @@ TEST(FlexBreak, OtherWidthsLater) {
   }
 }
 
-// Every fragment has the gaps that are in it, which say which of the container's they are.
-std::string gaps_of(const std::string & body) {
+// Every fragment has the gaps that are in it, which say which of the container's `columns` and `rows` they are.
+std::string gaps_of(const std::string & body, size_t columns, size_t rows) {
   Flow f(body, kFlex);
   const Broken b = lay(f);
   std::string out;
@@ -625,6 +625,8 @@ std::string gaps_of(const std::string & body) {
       const GLAY_Fragment * g = todo.back();
       todo.pop_back();
       if (const GLAY_FragmentGaps * gaps = glay_fragment_gaps(g)) {
+        EXPECT_EQ(gaps->total[GLAY_GAP_COLUMN], columns) << body;
+        EXPECT_EQ(gaps->total[GLAY_GAP_ROW], rows) << body;
         for (int x = 0; x < 2; x++) {
           for (size_t k = 0; k < gaps->count[x]; k++) {
             const GLAY_LogicalRect & r = gaps->gaps[x][k].rect;
@@ -643,11 +645,11 @@ std::string gaps_of(const std::string & body) {
 
 TEST(FlexBreak, GapsKeepTheirNumbers) {
   const std::string rules = "gap:10px;column-rule:1px solid;row-rule:1px solid;", i = "width:40px;contain:size;";
-  EXPECT_EQ(gaps_of(flex(rules + "flex-wrap:wrap", times(box(30, "", i), 10))),
+  EXPECT_EQ(gaps_of(flex(rules + "flex-wrap:wrap", times(box(30, "", i), 10)), 5, 4),
       "0c0:40,0+10x30 0c1:40,40+10x30 0r0:0,30+100x10 1c2:40,0+10x30 1c3:40,40+10x30 1r2:0,30+100x10 2c4:40,0+10x30 ");
-  EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column", times(box(30, "", i), 5))), "0r0:0,30+100x10 1r2:0,30+100x10 ");
-  EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column-reverse", times(box(30, "", i), 5))), "0r3:0,30+100x10 1r1:0,30+100x10 ");
-  EXPECT_EQ(gaps_of(flex(rules, "<div style='width:40px;height:150px'></div><div style='width:40px'></div>")), "0c0:40,0+10x100 1c0:40,0+10x50 ");
+  EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column", times(box(30, "", i), 5)), 0, 4), "0r0:0,30+100x10 1r2:0,30+100x10 ");
+  EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column-reverse", times(box(30, "", i), 5)), 0, 4), "0r3:0,30+100x10 1r1:0,30+100x10 ");
+  EXPECT_EQ(gaps_of(flex(rules, "<div style='width:40px;height:150px'></div><div style='width:40px'></div>"), 1, 0), "0c0:40,0+10x100 1c0:40,0+10x50 ");
 }
 
 // A container goes back to a better break before a line or in the one item of a row, once a fragmentainer.

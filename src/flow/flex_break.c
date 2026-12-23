@@ -44,8 +44,9 @@ typedef struct FlexRecord {
   const GLAY_Allocator * allocator;
   GLAY_Flex * flex;
   GLAY_Unit content_inline;
-  size_t * gaps; /* the number of the first gap between items of each line */
-  bool forces;   /* a break is forced somewhere in an item */
+  size_t * gaps;    /* the number of the first gap between items of each line */
+  size_t gap_count; /* and how many there are */
+  bool forces;      /* a break is forced somewhere in an item */
 } FlexRecord;
 
 /* Where a flow goes on, as the token holds it. Of a row that has begun `at` is how much of its height, `of`, is laid out; of
@@ -1193,7 +1194,7 @@ static GLAY_Result picture(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
     for (size_t k = ln->first; k < ln->first + ln->count; k++) {
       live += !glay__flex_is_out(r->flex, &r->flex->items[k]);
     }
-    n += live ? live - 1 : 0;
+    r->gap_count = n += live ? live - 1 : 0;
   }
   for (size_t i = 0; i < r->flex->count && !r->forces; i++) {
     r->forces = glay__break_forces(l->data->props, &l->flow, l->brk.pages, r->flex->items[i].box);
@@ -1351,6 +1352,10 @@ GLAY_Result glay__flex_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
     main = (GLAY_GapSpan){inline_start, glay_unit_add(inline_start, f->inner, &l->clamped)};
   }
   r = glay__gaps_flex(a, lines, count, gaps, main, f->column, f->wrap_reverse, out, error);
+  if (r == GLAY_OK) {
+    (*out)->total[f->column ? GLAY_GAP_ROW : GLAY_GAP_COLUMN] = b->record->gap_count;
+    (*out)->total[f->column ? GLAY_GAP_COLUMN : GLAY_GAP_ROW] = f->line_count - 1;
+  }
 done:
   a->free_fn(a->ctx, lines);
   a->free_fn(a->ctx, gaps);
