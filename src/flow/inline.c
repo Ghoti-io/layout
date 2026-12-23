@@ -2095,8 +2095,10 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
     }
     else if (glay__inline_break(env, k)) {
       /* A forced line break, in the style of the box it is in, as that box's own text would be (in a
-         `display: contents` element too: what holds it is that box, CSS Inline 3, 4.6). */
-      if ((r = glay__inline_add_span(b, FORCED_BREAK, FORCED_BREAK_BYTES, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, cur, error)) != GLAY_OK) {
+         `display: contents` element too: what holds it is that box, CSS Inline 3, 4.6); under the line height quirks in its own. */
+      const GMARK_CSS_Computed_Style * broken = env->line_quirks ? (const GMARK_CSS_Computed_Style *)glay_box_style(k)
+                                                : cur == SIZE_MAX ? b->root_style : b->elems[cur].style;
+      if ((r = glay__inline_add_span(b, FORCED_BREAK, FORCED_BREAK_BYTES, broken, cur, error)) != GLAY_OK) {
         return r;
       }
       b->info[b->count - 1].box = k;
@@ -4172,6 +4174,9 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
   if (env->has_fonts) {
+  /* And a `<br>` counts, by its own line height, only where it is alone in its box: both browsers after a word; alone, Chromium and the tests of
+     the web platform (Firefox gives such a line its block's line height). */
+  p->po.lone_break_height = env->line_quirks;
     p->po.presentation_provider.ctx = env;
     p->po.presentation_provider.face_for = presentation_face;
   }

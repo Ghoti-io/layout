@@ -2415,6 +2415,13 @@ corpus). Both are laid out in rows and in columns alike:
   height. A space that stays is text of the box it is in, whose line height
   then counts. The text's note on Firefox keeping a line's last space is
   commented out of it, and is not followed.
+- **A `<br>` counts where it is alone.** The text says nothing of a `<br>`.
+  Here it is text of its own style, which counts only where the box it is
+  directly in holds nothing else on the line that does
+  (`lone_break_height`): `X<br style="line-height: 80px">` is a line of the
+  text's height, as in both browsers, and `<br style="line-height: 0">` alone
+  on a line leaves it no height, as in Chromium and the tests of
+  web-platform-tests. Firefox gives that line the block's line height.
 
 A space that collapsing removes anywhere on a line adds nothing either: `X
 <span style="line-height:80px"> </span><img>` in a block of `line-height: 20px`

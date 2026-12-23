@@ -2255,7 +2255,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     /* The HTML Standard's rendering (Rendering, "Phrasing content": `br { display-outside: newline; }`): a forced line
        break, which CSS has no display value for. It is a segment break that ends its line whatever the white space
        (forced_break()), set in the style of the box it is in: both pinned browsers give a br's own font and line height
-       no part in its line. The rendering's `display-outside: newline` is no box at all, so another inline-level display
+       no part in its line, but under the line height quirks. The rendering's `display-outside: newline` is no box at all, so another inline-level display
        (`inline-block`, `run-in`, `inline list-item`) is the same break (both pinned browsers break there too), and the
        br's own margins, borders and padding belong to no box and take no room; `block` makes an ordinary empty block
        box, as in both. */
@@ -3227,14 +3227,17 @@ static GLAY_Result text_given_in(GLAY_Context * c, size_t fi, GLAY_Node n, const
 }
 
 /* An HTML `br` element of frame `fi`'s content whose style is `style` (glay__gen_element()): a forced line break, a box of the forced
-   break mode whose text is one segment break in the style text directly in the frame is set in, which ends its line
+   break mode whose text is one segment break in the style text directly in the frame is set in (its own under the line height
+   quirks), which ends its line
    whatever the white space (inline.c). Its counter properties apply, as an element's that generates a box; it has no
    ::before or ::after, as in both pinned browsers. Before any letter it ends a first line that has none, so a pending
    ::first-letter has none (CSS Pseudo 4, 2.4). */
-static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, uint64_t version,
+    GLAY_Error * error) {
   Frame * f = &c->frames[fi];
   GLAY_Box * parent = NULL, * box = NULL;
   bool ok = false;
+  const bool own = c->inl.line_quirks; /* its own line height counts (inline.c) */
   GLAY_Containment k;
   GLAY_Result r;
   glay__containment_read(&c->props, style, &k);
@@ -3263,8 +3266,8 @@ static GLAY_Result forced_break(GLAY_Context * c, size_t fi, GLAY_Node n, const 
     glay__gen_fl_cancel(c);
   }
   if ((r = glay__gen_leads_take(c, fi, error)) != GLAY_OK || (r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK ||
-      (r = glay__gen_append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.break_mode, c->frames[fi].style, glay_box_style_version(parent),
-           0, &box, error)) != GLAY_OK) {
+      (r = glay__gen_append_sharing(c, parent, n, GLAY_PSEUDO_NONE, &c->inl.break_mode, own ? style : c->frames[fi].style,
+           own ? version : glay_box_style_version(parent), 0, &box, error)) != GLAY_OK) {
     return r;
   }
   {
@@ -4767,7 +4770,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       if (made.br) {
-        r = forced_break(c, fi, n, made.style, error);
+        r = forced_break(c, fi, n, made.style, made.version, error);
         gmark_css_computed_free(made.style);
         if (r != GLAY_OK) {
           goto fail;

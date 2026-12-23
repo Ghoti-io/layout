@@ -1229,6 +1229,25 @@ TEST(Quirks, TheBlocksIgnoreLineHeightQuirk) {
   quirk_cases(cases, sizeof cases / sizeof cases[0]);
 }
 
+// A `<br>` counts by its own line height where the box it is directly in holds nothing else on the line that counts, and nowhere else
+// (both browsers after a word; alone, Chromium). In no-quirks mode its line height is not asked for: its parent's strut is there.
+TEST(Quirks, ALineBreakCountsWhereItIsAloneInItsBox) {
+  static const QuirkCase cases[] = {
+      {"<div id=a><br style='line-height:30px'></div>", 30, 50},
+      {"<div id=a><br style='line-height:0'></div>", 0, 50},
+      {"<div id=a><br></div>", 50, 50},
+      {"<div id=a style='line-height:20px'>X<br style='line-height:80px'></div>", 20, 20},
+      {"<div id=a>\n <br style='line-height:30px'></div>", 30, 50},
+      {"<div id=a><span class=ib></span><br></div>", 10, 50},
+      {"<div id=a><span style='line-height:20px'>X</span><br></div>", 20, 50},
+      // In a box of its own it counts beside text elsewhere.
+      {"<div id=a><b style='line-height:20px'>X</b><span style='line-height:70px'><br></span></div>", 70, 70},
+      {"<div id=a><b style='line-height:20px'>X</b><span style='line-height:70px'><br style='line-height:30px'></span></div>", 30, 70},
+      {"<div id=a><span style='line-height:20px'>X<br style='line-height:70px'></span></div>", 20, 50},
+  };
+  quirk_cases(cases, sizeof cases / sizeof cases[0]);
+}
+
 TEST(Quirks, TheLineHeightCalculationQuirk) {
   static const QuirkCase cases[] = {
       // An empty inline box with no inline-axis edges: its line-height does not count.
