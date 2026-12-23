@@ -1137,6 +1137,27 @@ TEST(FlexBreak, AColumnMovesForOneOfItsLines) {
   }
 }
 
+// A container's part is as long as an item's in it that a monolith makes longer than the fragmentainer, also where that item goes on.
+TEST(FlexBreak, APartIsAsLongAsWhatOverflowsIt) {
+  const Case rows[] = {
+      {"f12 1: a row: a monolith of 130 beside 15 lines",
+          "<div id=f style='display:flex;'><div id=a style='flex:none;width:30px'><div style='height:130px;" M "'></div></div><div id=b style='flex:none;width:30px'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+50 | a 0:0+130 1:0+50 | b 0:0+100 1:0+50 | e 1:50+10"},
+      {"f12 2: a row: a monolith of 130 and 40 after it in one item",
+          "<div id=f style='display:flex;'><div id=a style='flex:none;width:30px'><div id=p style='height:130px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=b style='flex:none;width:30px'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+40 | a 0:0+130 1:0+40 | p 0:0+130 | q 1:0+40 | b 0:0+100 1:0+40 | e 1:40+10"},
+      {"f12 3: a column: a monolith of 130 and 40 after it in one item",
+          "<div id=f style='display:flex;flex-direction:column'><div id=a style='flex:none;width:30px'><div id=p style='height:130px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=b style='flex:none;width:30px'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+70 | a 0:0+130 1:0+40 | p 0:0+130 | q 1:0+40 | b 1:40+30 | e 1:70+10"},
+      {"f12 4: lines: a monolith of 130 and 40 after it, a line after",
+          "<div id=f style='display:flex;flex-wrap:wrap'><div id=a style='width:100px'><div id=p style='height:130px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=b style='flex:none;width:30px'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+70 | a 0:0+130 1:0+40 | p 0:0+130 | q 1:0+40 | b 1:40+30 | e 1:70+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 TEST(FlexBreak, GapsKeepTheirNumbers) {
   const std::string rules = "gap:10px;column-rule:1px solid;row-rule:1px solid;", i = "width:40px;contain:size;";
   EXPECT_EQ(gaps_of(flex(rules + "flex-wrap:wrap", times(box(30, "", i), 10)), 5, 4),

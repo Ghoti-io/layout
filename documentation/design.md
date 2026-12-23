@@ -7336,9 +7336,10 @@ that alignment leaves before the first row goes on as well.
 
 *A row that breaks.* Its items go on apart from each other, each from where it lies in the row.
 One that can place nothing here begins later alone if alignment leaves space above it, and
-otherwise its row goes, if anything precedes it. The row is as long as the longest of its
-items, and a stretched item as long as its row, unless the height of the one line is given.
-A collapsed item is in the first fragment of its line, whose height it keeps.
+otherwise its row goes, if anything precedes it. The row is as long as the longest of its items,
+and a stretched item as long as its row, unless the height of the one line is given. A collapsed
+item is in the first fragment of its line, whose height it keeps. Where something in an item
+that goes on overflows the fragmentainer, the row is laid out as far as that, as a block is.
 
 *A container that moves.* One of lines goes to the next fragmentainer whole if nothing of its
 first line has room, also where `align-content` puts that lower. A column stays if only

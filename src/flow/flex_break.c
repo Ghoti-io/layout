@@ -1225,7 +1225,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
   }
   /* How long the row is, and whether it ends here. */
   {
-    GLAY_Unit most = glay_unit_zero(), over = glay_unit_zero();
+    GLAY_Unit most = glay_unit_zero(), over = glay_unit_zero(), done = glay_unit_zero();
     b->part_end = l->brk.within.endless ? b->top : b->room;
     bool overflows = false, rest = false;
     b->goes_on = false;
@@ -1249,6 +1249,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         /* The container's part is as long, whether the item ends here or goes on after something in it that did not. */
         overflows = overflows || !goes_on(k);
         over = glay_unit_max_of(over, bottom);
+        done = goes_on(k) ? glay_unit_max_of(done, bottom) : done;
       }
       /* It makes the row longer by as much as it is longer than in the picture, less the room it had under it there. */
       if (b->single && glay_unit_cmp(glay__break_repeated(k->from), glay_unit_zero()) > 0) {
@@ -1289,6 +1290,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
       b->goes_on = true; /* what is left of it is blank */
     }
+    b->part_done = glay_unit_max_of(b->part_end, done);
     if (glay_unit_cmp(over, b->room) > 0) {
       b->end = glay_unit_max_of(b->end, over);
     }
@@ -1388,7 +1390,7 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
     }
   }
   if (b->goes_on) {
-    const GLAY_Unit done = glay_unit_sub(b->part_end, b->top, &l->clamped);
+    const GLAY_Unit done = glay_unit_sub(b->part_done, b->top, &l->clamped);
     if (forced) {
       b->wish = glay_break_token_wish(forced);
     }

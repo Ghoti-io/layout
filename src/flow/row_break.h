@@ -175,6 +175,7 @@ struct GLAY_FlexBreak {
   size_t here_count, here_cap, here_at;
   GLAY_Unit bottom;             /* what a stretched item in it is to reach */
   GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
+  GLAY_Unit part_done;          /* how far what is here takes it: with that, or where something in an item that goes on overflows the fragmentainer */
   bool goes_on;
   /* What only the layouts of items knew, as of a wrapping container in one, is asked of the point after them: */
   GLAY_BreakWish below;         /* of the last row placed */
