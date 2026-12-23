@@ -353,6 +353,7 @@ static GLAY_Result size_read(const GLAY_Flex * f, const GLAY_FlexInput * in, con
         return GLAY_OK;
       }
       /* With a preferred aspect ratio it is the used width through it, and not the content's (CSS Sizing 4, 5.1). */
+      out->content = !ratio_from_cross(f, it);
       bv = glay_unit_max_of(glay_unit_sub(ratio_from_cross(f, it) ? ratio_main(f, it, it->cross, clamped) : it->blk_content,
                                 pb, clamped), glay_unit_zero());
     }
@@ -571,7 +572,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   GLAY_Edges padding, border;
   GLAY_Margin m[4];
   GLAY_SizeValue sv;
-  bool bb;
+  bool bb, pref_of_content, of_content; /* the preferred main size and the flex basis are the content's height */
   GLAY_Result r;
   SizeRead rd;
   memset(s, 0, sizeof *s);
@@ -669,6 +670,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   }
   s->pref = rd.value;
   s->has_pref = rd.has;
+  pref_of_content = of_content = rd.content;
   s->basis_kw = sv.kind != GLAY_SV_LENGTH; /* (of `flex-basis: auto`) */
   {
     const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, props->flex_basis));
@@ -694,6 +696,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
             return r;
           }
           s->has_basis = rd.has;
+          of_content = rd.content;
           s->basis = rd.value;
           s->basis_kw = sv.kind != GLAY_SV_LENGTH;
           /* A basis that does not resolve is `content` (a percentage of nothing, 9.2: cyclic; a column item's intrinsic keyword is
@@ -701,6 +704,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
           s->basis_content = !rd.has && !rd.unresolved_stretch;
           if (rd.unresolved_stretch) {
             s->has_basis = s->has_pref;
+            of_content = pref_of_content;
             s->basis = s->pref;
           }
           /* A column item's intrinsic basis is its content height, which is what `content` is. */
@@ -716,7 +720,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
       }
     }
   }
-  it->basis_definite = s->has_basis;
+  it->basis_definite = s->has_basis && !of_content; /* (a size of the content is not definite, CSS Sizing 3, 2.1) */
   if ((r = glay__read_size(style, glay__axis_property(props, &in->flow, main_is_inline(f), 1), &sv, error)) != GLAY_OK ||
       (r = size_read(f, in, it, s, &sv, 1, true, main_basis, it->pb_main, &rd, error)) != GLAY_OK) {
     return r;
@@ -787,7 +791,7 @@ static GLAY_Result item_read(const GLAY_Flex * f, const GLAY_FlexInput * in, Fle
   /* A base size through the ratio is not of the content's layout: a definite flex basis (9.8). A column's item has one from
      its fit-content width too (both pinned browsers). */
   it->basis_definite = it->basis_definite || (!s->has_basis && (it->ratio_main_valid || (f->column && it->has_ratio && !it->replaced)));
-  it->main_pref_def = s->has_pref;
+  it->main_pref_def = s->has_pref && !pref_of_content;
   if (s->has_pref) {
     GLAY_Unit v = s->has_max ? glay_unit_min_of(s->pref, s->max) : s->pref;
     v = s->has_min ? glay_unit_max_of(v, s->min) : v;

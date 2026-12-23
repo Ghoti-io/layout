@@ -50,6 +50,48 @@ void compare(const Case & k, int size = 100, GLAY_FragmentationKind kind = GLAY_
   EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
 }
 
+// Which item of a column grows with what a break in it adds: 50 and 100 are in it, neither divisible, and 20 after it. It is one that is as
+// high as its content, because its height is not given or its basis is of its content. One that is given as less than that stays so, with
+// what it holds over the next item: "UAs should attempt to minimize distortion of the flex container with respect to unfragmented flow"
+// (CSS Flexbox 1, 10), as in Firefox. Chromium makes any item as high as its content where the container's height is not given, also where
+// no break is in it, and past `max-height`.
+TEST(FlexBreak, AnItemAsHighAsItsContentGrows) {
+  const char * const grown = "f 0:0+100 1:0+100 2:0+20 | i 0:0+100 1:0+100 | j 2:0+20", * const ten = "i 0:0+10 1:0+0 | j 0:10+20";
+  struct Row {
+    const char * item, * container, * want;
+  };
+  for (const Row & k : {Row{"", "", grown}, Row{"flex-basis:content;height:10px", "", grown}, Row{"flex-basis:content;height:170px", "", grown},
+           Row{"flex-basis:min-content;height:10px", "", grown}, Row{"height:min-content", "", grown}, Row{"height:fit-content", "", grown}, Row{"height:min-content", "height:300px", "i 0:0+100 1:0+100 | j 2:0+20"},
+           Row{"flex-basis:min-content;height:10px", "height:300px", "i 0:0+100 1:0+50 | j 1:50+20"},
+           Row{"flex-basis:50%;height:10px", "", grown}, Row{"flex-basis:10px", "", grown},
+           Row{"flex-basis:content;height:10px", "flex-wrap:wrap", grown}, Row{"height:150px", "", "i 0:0+100 1:0+50 | j 1:50+20"}, Row{"height:10px", "", ten},
+           Row{"flex-basis:10px;height:10px", "", ten}, Row{"flex-basis:10px;min-height:10px", "", ten}, Row{"flex-basis:10px;min-height:0", "", ten},
+           Row{"flex-basis:content;max-height:60px", "", "i 0:0+60 1:0+0 | j 0:60+20"}, Row{"", "height:300px", "i 0:0+100 1:0+100 | j 2:0+20"},
+           Row{"flex-basis:content;height:10px", "height:300px", "i 0:0+100 1:0+50 | j 1:50+20"}, Row{"flex-basis:10px;min-height:10px", "height:100px", ten}}) {
+    const std::string body = std::string("<div id=f style='display:flex;flex-direction:column;") + k.container + "'><div id=i style='" + k.item +
+        "'><div style='height:50px;" M "'></div><div style='height:100px;" M "'></div></div><div id=j><div style='height:20px;" M "'></div></div></div>";
+    const std::string name = std::string(k.item) + " in " + k.container;
+    compare(Case{name.c_str(), body.c_str(), k.want});
+  }
+}
+
+// A height that is of the content is not definite ("a size that can be determined without performing layout", CSS Sizing 3, 2.1), so a
+// percentage of it is `auto`, unless the container's is definite, as both browsers have it.
+TEST(FlexBreak, APercentageOfAnItemAsHighAsItsContent) {
+  const char * const none = "i 0:0+40 | q 0:40+0 | j 0:40+20", * const half = "i 0:0+40 | q 0:40+20 | j 0:40+20";
+  struct Row {
+    const char * item, * container, * want;
+  };
+  for (const Row & k : {Row{"", "", none}, Row{"height:min-content", "", none}, Row{"height:max-content", "", none}, Row{"height:fit-content", "", none},
+           Row{"flex-basis:min-content", "", none}, Row{"flex-basis:content", "", none}, Row{"flex-basis:min-content;height:10px", "", none},
+           Row{"flex-basis:40px", "", half}, Row{"flex-basis:min-content;height:10px", "height:300px", half}}) {
+    const std::string body = std::string("<div id=f style='display:flex;flex-direction:column;") + k.container + "'><div id=i style='" + k.item +
+        "'><div style='height:40px;" M "'></div><div id=q style='height:50%'></div></div><div id=j><div style='height:20px;" M "'></div></div></div>";
+    const std::string name = std::string(k.item) + " in " + k.container;
+    compare(Case{name.c_str(), body.c_str(), k.want});
+  }
+}
+
 // As Chromium lays them out in columns 100px wide and high, but for the margins at a break, which it cuts or moves the
 // container for: "we will not truncate margins at any break when aligning globally" (csswg-drafts 6812), as Firefox has it.
 TEST(FlexBreak, ARowOfOneLine) {

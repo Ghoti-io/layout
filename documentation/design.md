@@ -7351,6 +7351,14 @@ and a stretched item as long as its row, unless the height of the one line is gi
 item is in the first fragment of its line, whose height it keeps. Where something in an item
 that goes on overflows the fragmentainer, the row is laid out as far as that, as a block is.
 
+*An item that breaks* in a column is longer by what the break adds if it is as high as its
+content: because its height is not given or is an intrinsic keyword, or because its basis is indefinite,
+as `content` and the intrinsic keywords are, in a container of indefinite height (both pinned
+browsers). One that is made less high than
+its content keeps its height. Chromium lets that grow too, even without a break in it and past
+`max-height`, against "UAs should attempt to minimize distortion of the flex container with
+respect to unfragmented flow" (CSS Flexbox 1, 10); Firefox does not.
+
 *A container that moves.* One of lines goes to the next fragmentainer whole if nothing of its
 first line has room, also where `align-content` puts that lower. A column stays if only
 `justify-content` does that. A column of several lines goes if the first item of any one of

@@ -1785,6 +1785,7 @@ typedef struct FlexPicture {
   GLAY_Flex * flex;
   size_t * gaps;    /* the number of the first gap between items of each line */
   size_t gap_count; /* and how many there are */
+  bool definite;    /* the container's block size is definite to what is in it (CSS Flexbox 1, 9.8) */
 } FlexPicture;
 
 static const GLAY_Flex * flex_of(const void * picture) {
@@ -1842,6 +1843,9 @@ static size_t flex_item(const void * picture, size_t flow, size_t row, bool endi
 static void flex_facts(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out) {
   const GLAY_Flex * f = flex_of(picture);
   const FlexItem * it = &f->items[item];
+  /* An indefinite `flex-basis`, as `content`, is the size and the height is not, unless the column's own height is definite (both
+     pinned browsers). */
+  const bool sized = it->main_pref_def && (it->basis_definite || ((const FlexPicture *)picture)->definite);
   GLAY_FlexPlaced p;
   glay__flex_item(f, item, &p);
   out->box = it->box;
@@ -1856,7 +1860,7 @@ static void flex_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->stretches = it->stretch;
   /* (Nor one that is shorter than its content.) */
   out->gives = !it->table && !it->ortho && !it->collapsed &&
-      (f->column ? !it->main_pref_def && it->blk_measured && glay_unit_cmp(glay_unit_add(it->target, it->pb_main, NULL), it->blk_content) >= 0
+      (f->column ? !sized && it->blk_measured && glay_unit_cmp(glay_unit_add(it->target, it->pb_main, NULL), it->blk_content) >= 0
                  : it->stretch && !fixed && !glay__row_item_overfull(it->result));
   out->spaced = !f->column && (glay_unit_cmp(it->within, glay_unit_zero()) > 0 || glay_unit_cmp(it->m[2], glay_unit_zero()) > 0);
 }
@@ -1949,6 +1953,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
   }
   p->flex = l->flex;
+  p->definite = glay__flex_container_definite(&with);
   l->flex = NULL;
   for (size_t i = 0, n = 0; i < f->line_count; i++) {
     const FlexLine * ln = &f->lines[i];
