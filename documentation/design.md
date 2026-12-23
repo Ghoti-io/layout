@@ -5704,9 +5704,9 @@ inline box, of a box in an anonymous block, or of a block container with inline
 content rebuilds, because an inline box's style decides boxes that are not its
 own (its parts, and its text's checks). An environment change drops nothing: a
 cached result that read the environment is tested against the new one when it
-is next asked. `glay_context_stats()` counts the box trees generated, the
-layouts computed and the answers taken from the cache, and the measures
-computed and the measures taken from the cache.
+is next asked. `glay_context_stats()` counts the box trees generated and
+the boxes in them all, the layouts computed and the answers taken from the
+cache, and the measures computed and the measures taken from the cache.
 
 The gate is the unit test that lays out generated edit sequences both
 incrementally and from scratch. It runs 60 seeded sequences of 12 random edits

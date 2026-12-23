@@ -1704,6 +1704,30 @@ TEST(Cache, ARestyleRelaysTheBoxAndItsAncestorsOnly) {
   EXPECT_EQ(boxes[p.el("#m")].y, px(13));
 }
 
+// The boxes an edit generates again (GLAY_ContextStats::boxes): none for a style its box takes in place or a new viewport, and at
+// most as many as the tree has for any other.
+TEST(Cache, TheBoxesAnEditGeneratesAreCounted) {
+  Page p("<div id=a>X</div><div id=b><div id=c></div></div>", "body{font:10px/10px Ahem} .h{height:5px}");
+  Context cx(p);
+  layout(cx, viewport());
+  // The viewport's, html, body, #a and its text, #b, #c.
+  EXPECT_EQ(glay_context_stats(cx.c).boxes, 7u);
+  layout(cx, viewport(900));
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#c"), nullptr, nullptr, "class", "h", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change style{p.el("#c"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &style, 1, nullptr), GLAY_OK);
+  layout(cx, viewport(900));
+  EXPECT_EQ(glay_context_stats(cx.c).boxes, 7u);
+  GMARK_Tree_Node * t = gmark_tree_node_first_child(p.el("#a"));
+  ASSERT_EQ(gmark_tree_node_set_data(t, "XX", 2), GMARK_TREE_OK);
+  GLAY_Change text{t, GLAY_CHANGE_TEXT};
+  ASSERT_EQ(glay_context_changed(cx.c, &text, 1, nullptr), GLAY_OK);
+  layout(cx, viewport(900));
+  EXPECT_GT(glay_context_stats(cx.c).boxes, 7u);
+  EXPECT_LE(glay_context_stats(cx.c).boxes, 14u);
+}
+
 TEST(Cache, AChangeOfDisplayRebuildsTheBoxes) {
   Page p("<div id=a></div><div id=b></div>", "div{height:10px} .gone{display:none}");
   Context cx(p);

@@ -657,6 +657,7 @@ static void free_boxes(GLAY_Context * c) {
     c->retired.hits += n->hits;
     c->retired.measures += n->measures;
     c->retired.measure_hits += n->measure_hits;
+    c->retired.boxes += n->boxes;
   }
   glay_box_tree_destroy(c->boxes);
   c->boxes = NULL;
@@ -942,6 +943,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
     s.cache_hits = c->retired.hits;
     s.measures = c->retired.measures;
     s.measure_hits = c->retired.measure_hits;
+    s.boxes = c->retired.boxes;
     s.sa_dictionaries = c->inl.sa_made;
     s.container_passes = c->cq_passes;
     s.float_steps = c->inl.float_steps;
@@ -951,6 +953,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
       s.cache_hits += n->hits;
       s.measures += n->measures;
       s.measure_hits += n->measure_hits;
+      s.boxes += n->boxes;
     }
   }
   return s;

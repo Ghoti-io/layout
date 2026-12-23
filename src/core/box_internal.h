@@ -54,6 +54,7 @@ typedef struct GLAY_BoxCounts {
   uint64_t measures;     /* measures a mode computed */
   uint64_t measure_hits; /* measures answered from the cache */
   uint64_t resumes;      /* layouts from a break token a mode computed */
+  uint64_t boxes;        /* boxes added to the tree */
 } GLAY_BoxCounts;
 
 /* How many measure results a box keeps. */

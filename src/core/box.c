@@ -294,6 +294,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     tree->root = b;
   }
   tree->count++;
+  tree->counts.boxes++;
   tree->mutations++;
   *out = b;
   return GLAY_OK;
