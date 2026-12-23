@@ -64,7 +64,8 @@ extern "C" {
  *
  * Bit `f` of `loose`, set only with that of `fields`, says that the answer asked no more of the field than one question:
  * of ::GLAY_FIELD_FRAGMENTAINER whether `room` is left (glay_deps_room()), of ::GLAY_FIELD_EXCLUSIONS whether any
- * reaches the band from `clear_from` to `clear_to` (glay_deps_clear_band()).
+ * reaches the band from `clear_from` to `clear_to` (glay_deps_clear_band()), of ::GLAY_FIELD_LINE_GRID where the box is
+ * between two of its lines (glay_deps_whole_lines()).
  */
 typedef struct GLAY_Dependencies {
   uint32_t fields;
@@ -115,6 +116,16 @@ GLAY_API void glay_deps_room(GLAY_Dependencies * deps, GLAY_Unit needed);
  * that takes over a child's report moves the child's band by the child's offset first.
  */
 GLAY_API void glay_deps_clear_band(GLAY_Dependencies * deps, GLAY_Unit from, GLAY_Unit to);
+
+/**
+ * @brief Record that the answer holds wherever the box is as far from the line before it of its line grid, in a block formatting
+ * context it shares: where ::GLAY_ConstraintSpace::bfc_offset, and the places it is an estimate from unless it is settled, are moved by so
+ * many whole lines of the grid.
+ *
+ * It is for an answer that has no place in the context in it, so none that read the exclusions exactly. An exact read of the field
+ * stands whichever comes first.
+ */
+GLAY_API void glay_deps_whole_lines(GLAY_Dependencies * deps);
 
 /** @brief Whether `field` was read. */
 GLAY_API bool glay_deps_has(const GLAY_Dependencies * deps, GLAY_SpaceField field);

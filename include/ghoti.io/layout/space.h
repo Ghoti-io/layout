@@ -409,16 +409,31 @@ typedef struct GLAY_CharacterAxis {
   GLAY_Unit distance; ///< From the line-right edge of the cell's border box; negative past it.
 } GLAY_CharacterAxis;
 
+/** @brief The baselines each line of a line grid has (CSS Line Grid 1: "all the baselines"). */
+typedef enum GLAY_GridBaseline {
+  GLAY_GRID_BASELINE_ALPHABETIC = 0,
+  GLAY_GRID_BASELINE_IDEOGRAPHIC,
+  GLAY_GRID_BASELINE_MIDDLE,
+  GLAY_GRID_BASELINE_CENTRAL,
+  GLAY_GRID_BASELINE_MATHEMATICAL,
+  GLAY_GRID_BASELINE_HANGING,
+  GLAY_GRID_BASELINE_TEXT_OVER,  ///< The text-over edge, `text-top`.
+  GLAY_GRID_BASELINE_TEXT_UNDER, ///< The text-under edge, `text-bottom`.
+  GLAY_GRID_BASELINES            ///< How many there are.
+} GLAY_GridBaseline;
+
 /**
- * @brief The line grid a box is in (CSS Line Grid 1, `line-grid`), as the block container that has it made it from its
- * own font and line height: what `line-snap` and `box-snap` move lines and boxes to. Zeroed: none.
+ * @brief The line grid a box is in (CSS Line Grid 1, `line-grid`), as the box that has it made it from its own font and
+ * line height: what `line-snap` and `box-snap` move lines and boxes to. Zeroed: the box is told of none, because nothing in
+ * the document snaps, or because its place in the grid is not known where it is.
  */
 typedef struct GLAY_LineGrid {
   bool active;
-  GLAY_Unit offset;   ///< From the box's border-box start to the start of a line of the grid; it may be negative.
-  GLAY_Unit pitch;    ///< The block size of each of its lines, greater than zero.
-  GLAY_Unit baseline; ///< From a line's start to its dominant baseline.
-  GLAY_Unit central;  ///< From a line's start to its central baseline.
+  /** The start of a line of the grid: as a block offset of its block formatting context in a box whose content is in one that began
+      above it (as `bfc_offset`), else from the box's border-box start. It may be negative. */
+  GLAY_Unit offset;
+  GLAY_Unit pitch;                         ///< The block size of each of its lines, greater than zero.
+  GLAY_Unit baseline[GLAY_GRID_BASELINES]; ///< From a line's block start to each of its baselines, by ::GLAY_GridBaseline.
 } GLAY_LineGrid;
 
 /** @brief What a ::GLAY_MathStretch asks for. */

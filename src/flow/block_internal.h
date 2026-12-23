@@ -170,6 +170,16 @@ typedef struct BlockWrap {
   GLAY_LogicalOffset child_at;
 } BlockWrap;
 
+/** The line grid the box is in (line_grid.c). Nothing here is set unless a box of the document moves to one. */
+typedef struct BlockLineGrid {
+  bool own;           /* it makes the grid itself, which starts at its content box, */
+  GLAY_LineGrid now;  /* and has the offset zero here; else what its space says */
+  bool reads;         /* the answer depends on what the space says */
+  bool meets;         /* a line or a box in it is where a line of a grid from outside of that is */
+  const GLAY_Box * child; /* the child moved last, so many times */
+  uint32_t moves;
+} BlockLineGrid;
+
 /** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
 typedef struct BlockExclusions {
   GLAY_WrapSet found;          /* those of this laying, which knows of none */
@@ -513,6 +523,7 @@ typedef struct BlockLocal {
   GLAY_Unit step_content;
   BlockWrap wrap;
   BlockExclusions excl;
+  BlockLineGrid lines;
   ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
   bool clamp_again;         /* the search lays the box out again */
   /* What the layouts in the box refused once geometry was known (GLAY_LayoutRefusal): its own and its children's. */
@@ -901,6 +912,32 @@ void glay__block_wrap_child(BlockLocal * l, GLAY_Unit top);
 
 /** The child, laid out, is placed with its border box at `at` in this box: refused where it was told what is round another place. */
 GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error);
+
+/** Leave the child for another laying of it with its border box at `top` in the context, below its margins: as one that has clearance. Where
+    this box starts with it, `l->strut` holds the margins that put it where it was. */
+void glay__block_ask_lower(BlockLocal * l, GLAY_Unit top);
+
+/** The line grid of a box that begins. */
+GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
+
+/** Whether the box's grid is where the box is, whose start then has to be known before what is in it is laid out. */
+bool glay__line_grid_moves(const BlockLocal * l);
+
+/** Tell the child in l->child_space, whose border box starts at `top` in the context if it has one of its own, of the grid. */
+void glay__line_grid_child(BlockLocal * l, GLAY_Unit top);
+
+/** What a child's report, and the box's own, say of the grid. */
+void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
+void glay__line_grid_answer(const BlockLocal * l, GLAY_Dependencies * deps);
+
+/** The box's content was moved by `shift` after it was laid out: refused where it met a grid. */
+GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error * error);
+
+/** What the lines of the box are moved to, in `io`. */
+GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error);
+
+/** The child, laid out as `res`, has a place: `*place` false where `box-snap` moves it on from there, to be laid out again. */
+GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
 
 /** The box that l->child was is the fragment's last child: note it where it is an exclusion. */
 GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error);

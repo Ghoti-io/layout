@@ -294,6 +294,8 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
 #define ALL_FIELDS ((uint32_t)((1u << GLAY_FIELD_COUNT) - 1u))
 #define ROOM_BIT ((uint32_t)1 << GLAY_FIELD_FRAGMENTAINER)
 #define BAND_BIT ((uint32_t)1 << GLAY_FIELD_EXCLUSIONS)
+#define LINES_BIT ((uint32_t)1 << GLAY_FIELD_LINE_GRID)
+#define LOOSE_BITS (ROOM_BIT | BAND_BIT | LINES_BIT)
 
 void glay_deps_init(GLAY_Dependencies * deps) {
   int f;
@@ -377,6 +379,11 @@ void glay_deps_clear_band(GLAY_Dependencies * deps, GLAY_Unit from, GLAY_Unit to
   }
 }
 
+void glay_deps_whole_lines(GLAY_Dependencies * deps) {
+  bool first;
+  (void)loosen(deps, LINES_BIT, &first);
+}
+
 /* The questions a loose report asks, of `space`. */
 static bool room_left(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
   const GLAY_Fragmentainer * f = &space->fragmentainer;
@@ -415,12 +422,15 @@ void glay_deps_merge(GLAY_Dependencies * into, const GLAY_Dependencies * from) {
     else if (f == GLAY_FIELD_FRAGMENTAINER) {
       glay_deps_room(into, from->room);
     }
+    else if (f == GLAY_FIELD_LINE_GRID) {
+      glay_deps_whole_lines(into);
+    }
     else {
       glay_deps_clear_band(into, from->clear_from, from->clear_to);
     }
   }
   into->fields |= from->fields & ~ALL_FIELDS; /* keep a malformed bit visible to glay_deps_check() */
-  into->loose |= from->loose & ~(ROOM_BIT | BAND_BIT);
+  into->loose |= from->loose & ~LOOSE_BITS;
 }
 
 GLAY_Result glay_deps_check(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key, GLAY_Error * error) {
@@ -429,7 +439,7 @@ GLAY_Result glay_deps_check(const GLAY_Dependencies * deps, const GLAY_Constrain
     fail(error, GLAY_ERR_INTERNAL, "A dependency report names a field that does not exist", NULL);
     return GLAY_ERR_INTERNAL;
   }
-  if (deps->loose & ~(deps->fields & (ROOM_BIT | BAND_BIT))) {
+  if (deps->loose & ~(deps->fields & LOOSE_BITS)) {
     fail(error, GLAY_ERR_INTERNAL, "A dependency report is loose of a field it did not read, or that has no loose form", NULL);
     return GLAY_ERR_INTERNAL;
   }
@@ -479,6 +489,35 @@ bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace
     }
   }
   return glay_deps_admits(&all, a, b);
+}
+
+static bool line_grid_equal(const GLAY_LineGrid * a, const GLAY_LineGrid * b) {
+  if (a->active != b->active || glay_unit_cmp(a->pitch, b->pitch) != 0) {
+    return false;
+  }
+  for (int i = 0; i < GLAY_GRID_BASELINES; i++) {
+    if (glay_unit_cmp(a->baseline[i], b->baseline[i]) != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Whether the box starts in `b` where it does in `a`, but for so many whole lines of the grid. A start that is not settled is that of the
+   margins and the clearance before it, which are then to be the same. */
+static bool whole_lines_apart(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b) {
+  const GLAY_FloatState * s = &a->float_state, * t = &b->float_state;
+  const int64_t by = (int64_t)glay_unit_to_raw(b->bfc_offset.block_offset) - glay_unit_to_raw(a->bfc_offset.block_offset);
+  const int64_t grid = (int64_t)glay_unit_to_raw(b->line_grid.offset) - glay_unit_to_raw(a->line_grid.offset);
+  if (!line_grid_equal(&a->line_grid, &b->line_grid) || a->bfc_settled != b->bfc_settled ||
+      (a->line_grid.active ? (by - grid) % glay_unit_to_raw(a->line_grid.pitch) != 0 : by != grid)) {
+    return false;
+  }
+  return a->bfc_settled ||
+      (glay_unit_cmp(a->margin_strut.positive, b->margin_strut.positive) == 0 && glay_unit_cmp(a->margin_strut.negative, b->margin_strut.negative) == 0 &&
+          (int64_t)glay_unit_to_raw(t->margin_base) - glay_unit_to_raw(s->margin_base) == by && s->has_clear == t->has_clear &&
+          (!s->has_clear || (int64_t)glay_unit_to_raw(t->clear_to) - glay_unit_to_raw(s->clear_to) == by) && s->settle_only == t->settle_only &&
+          s->adjoining == t->adjoining);
 }
 
 bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
@@ -627,11 +666,8 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         }
         break;
       case GLAY_FIELD_LINE_GRID:
-        if (key->line_grid.active != space->line_grid.active ||
-            glay_unit_cmp(key->line_grid.offset, space->line_grid.offset) != 0 ||
-            glay_unit_cmp(key->line_grid.pitch, space->line_grid.pitch) != 0 ||
-            glay_unit_cmp(key->line_grid.baseline, space->line_grid.baseline) != 0 ||
-            glay_unit_cmp(key->line_grid.central, space->line_grid.central) != 0) {
+        if (deps->loose & LINES_BIT ? !whole_lines_apart(key, space)
+                                    : !line_grid_equal(&key->line_grid, &space->line_grid) || glay_unit_cmp(key->line_grid.offset, space->line_grid.offset) != 0) {
           return false;
         }
         break;

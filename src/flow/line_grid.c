@@ -1,0 +1,435 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Line grids (CSS Line Grid 1; design.md §12, "Line grids"): the grid a box makes from its own font and line height, where the
+ * boxes in it are told it lies, and how far a line or a block-level box is moved to meet it.
+ */
+
+#include "../core/box_internal.h"
+#include "../core/box_table.h"
+#include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
+#include <ghoti.io/layout/box.h>
+#include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/macros.h>
+
+#include "block_internal.h"
+#include "flow_internal.h"
+#include "paragraph_internal.h"
+#include "text_internal.h"
+
+#include <string.h>
+
+/* What another laying of a box and all that is in it counts as, of GLAY_Limits::max_float_steps: 65,536 of them in a layout by default. */
+#define AGAIN_STEPS 4096
+#define UNSETTLED "box-snap: a box that no place in the grid settles", "7.Z9"
+
+/* layout-inline's kinds in ::GLAY_GridBaseline's order. */
+static const GLAYINLINE_DominantBaseline kinds[GLAY_GRID_BASELINES] = {
+    [GLAY_GRID_BASELINE_ALPHABETIC] = GLAYINLINE_DOMINANT_BASELINE_ALPHABETIC,
+    [GLAY_GRID_BASELINE_IDEOGRAPHIC] = GLAYINLINE_DOMINANT_BASELINE_IDEOGRAPHIC,
+    [GLAY_GRID_BASELINE_MIDDLE] = GLAYINLINE_DOMINANT_BASELINE_MIDDLE,
+    [GLAY_GRID_BASELINE_CENTRAL] = GLAYINLINE_DOMINANT_BASELINE_CENTRAL,
+    [GLAY_GRID_BASELINE_MATHEMATICAL] = GLAYINLINE_DOMINANT_BASELINE_MATHEMATICAL,
+    [GLAY_GRID_BASELINE_HANGING] = GLAYINLINE_DOMINANT_BASELINE_HANGING,
+    [GLAY_GRID_BASELINE_TEXT_OVER] = GLAYINLINE_DOMINANT_BASELINE_TEXT_TOP,
+    [GLAY_GRID_BASELINE_TEXT_UNDER] = GLAYINLINE_DOMINANT_BASELINE_TEXT_BOTTOM,
+};
+
+static GLAY_GridBaseline grid_kind(GLAYINLINE_DominantBaseline kind) {
+  for (int i = 0; i < GLAY_GRID_BASELINES; i++) {
+    if (kinds[i] == kind) {
+      return (GLAY_GridBaseline)i;
+    }
+  }
+  return GLAY_GRID_BASELINE_ALPHABETIC;
+}
+
+/* ---- the grid ---- */
+
+/* `value` less as many `pitch`es as leave it from 0 to less than one. */
+static int64_t remainder_of(int64_t value, int64_t pitch) {
+  const int64_t over = value % pitch;
+  return over < 0 ? over + pitch : over;
+}
+
+GLAY_Unit glay__line_grid_shift(const GLAY_LineGrid * grid, GLAY_GridBaseline kind, GLAY_Unit at) {
+  const int64_t line = (int64_t)glay_unit_to_raw(grid->offset) + glay_unit_to_raw(grid->baseline[kind]);
+  return glay_unit_from_raw(remainder_of(line - glay_unit_to_raw(at), glay_unit_to_raw(grid->pitch)), NULL);
+}
+
+GLAY_Unit glay__line_grid_shift_center(const GLAY_LineGrid * grid, GLAY_Unit from, GLAY_Unit to) {
+  /* Between the text-over edge of a line and the text-under edge of it or of one so many after it: half a line apart, each. All here is
+     twice what it is, so that the half is whole; the least unit is not halved. */
+  const int64_t line = 2 * (int64_t)glay_unit_to_raw(grid->offset) + glay_unit_to_raw(grid->baseline[GLAY_GRID_BASELINE_TEXT_OVER]) +
+      glay_unit_to_raw(grid->baseline[GLAY_GRID_BASELINE_TEXT_UNDER]);
+  return glay_unit_from_raw(
+      remainder_of(line - glay_unit_to_raw(from) - glay_unit_to_raw(to), glay_unit_to_raw(grid->pitch)) / 2, NULL);
+}
+
+/* How far below a line's block start the baseline of kind `want` is, where that of kind `has` is at `at`. */
+static GLAY_Result baseline_from(GLAY_InlineEnv * env, const GLAYINLINE_TextStyle * ts, const GMARK_CSS_Flow * flow, double at,
+    GLAYINLINE_DominantBaseline has, GLAYINLINE_DominantBaseline want, double * out, GLAY_Error * error) {
+  const GLAYINLINE_WritingMode wm = glay__inline_writing_mode(flow);
+  const GLAYINLINE_TextOrientation to = glay__inline_text_orientation_of(flow);
+  double h = 0, w = 0;
+  GLAY_Result r = GLAY_OK;
+  if (has != want && ((r = glay__inline_baseline_height(env->a, ts, wm, to, has, &h, error)) != GLAY_OK ||
+                         (r = glay__inline_baseline_height(env->a, ts, wm, to, want, &w, error)) != GLAY_OK)) {
+    return r;
+  }
+  *out = glay__inline_over_at_block_start(flow) ? at - (w - h) : at + (w - h);
+  return r;
+}
+
+GLAY_Result glay__line_grid_make(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_LineGrid * out, bool * clamped, GLAY_Error * error) {
+  /* "positioned where they would fall if the contents of this element consisted entirely of line boxes filled with text (no sub-elements)
+     using the first available font", which is one that has U+0020. */
+  static const char text[] = " ";
+  const GLAY_FontEntry * fonts = NULL;
+  const GLAYINLINE_DominantBaseline kind = glay__inline_resolved_kind(glay__inline_dominant_of(env, style), flow);
+  GLAYINLINE_ParagraphOptions po;
+  GLAYINLINE_TextStyle ts;
+  GLAYINLINE_Paragraph * para = NULL;
+  GLAYINLINE_Layout layout;
+  double advance = 0, thickness, axis;
+  GLAY_Result r = glay__inline_fonts_for(env, style, &fonts, error);
+  memset(out, 0, sizeof *out);
+  memset(&layout, 0, sizeof layout);
+  if (r != GLAY_OK || !fonts) {
+    return r; /* (with no font there is no text to be on a grid) */
+  }
+  if ((r = glay__inline_text_style(env, style, &ts, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  memset(&po, 0, sizeof po);
+  if ((r = glay__rhythm_line_step(env->flow, style, &po.line_height_step, clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  po.white_space_collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE;
+  po.strut = true;
+  po.no_wrap = true;
+  po.writing_mode = glay__inline_writing_mode(flow);
+  po.text_orientation = glay__inline_text_orientation_of(flow);
+  po.dominant_baseline = kind;
+  if ((r = glay__inline_lay_alone(env->a, ts, &po, text, sizeof text - 1, &para, &layout, &advance, error)) != GLAY_OK) {
+    goto done;
+  }
+  thickness = glay__inline_line_thickness(flow, &layout.lines[0]);
+  axis = glay__inline_line_axis(flow, &layout.lines[0]);
+  if (!glay_unit_from_measure(thickness, &out->pitch, clamped)) {
+    r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a height that is not a number", "layout-inline");
+    goto done;
+  }
+  /* A grid whose lines have no block size has one wherever a line or a box may be. */
+  out->pitch = glay_unit_max_of(out->pitch, glay_unit_from_raw(1, NULL));
+  for (int i = 0; i < GLAY_GRID_BASELINES; i++) {
+    double at = 0;
+    if ((r = baseline_from(env, &ts, flow, axis, kind, kinds[i], &at, error)) != GLAY_OK) {
+      goto done;
+    }
+    if (!glay_unit_from_measure(at, &out->baseline[i], clamped)) {
+      r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a baseline that is not a number", "layout-inline");
+      goto done;
+    }
+  }
+  out->active = true;
+done:
+  if (r != GLAY_OK) {
+    memset(out, 0, sizeof *out);
+  }
+  glayinline_layout_free(&layout);
+  glayinline_paragraph_free(para);
+  return r;
+}
+
+/* ---- the properties ---- */
+
+typedef enum BoxSnap { BOX_SNAP_NONE = 0, BOX_SNAP_START, BOX_SNAP_END, BOX_SNAP_CENTER, BOX_SNAP_BASELINE, BOX_SNAP_LAST_BASELINE } BoxSnap;
+
+static BoxSnap box_snap(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->box_snap);
+  return glay__is_keyword(v, "block-start")   ? BOX_SNAP_START
+      : glay__is_keyword(v, "block-end")      ? BOX_SNAP_END
+      : glay__is_keyword(v, "center")         ? BOX_SNAP_CENTER
+      : glay__is_keyword(v, "baseline")       ? BOX_SNAP_BASELINE
+      : glay__is_keyword(v, "last-baseline")  ? BOX_SNAP_LAST_BASELINE
+                                              : BOX_SNAP_NONE;
+}
+
+static GLAY_LineSnapKind line_snap(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->line_snap);
+  return glay__is_keyword(v, "baseline") ? GLAY_LINE_SNAP_BASELINE : glay__is_keyword(v, "contain") ? GLAY_LINE_SNAP_CONTAIN : GLAY_LINE_SNAP_NONE;
+}
+
+bool glay__box_snaps(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return box_snap(props, style) != BOX_SNAP_NONE;
+}
+
+bool glay__line_grid_used(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return line_snap(props, style) != GLAY_LINE_SNAP_NONE || glay__box_snaps(props, style);
+}
+
+/* ---- where a box has it ---- */
+
+GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  BlockLineGrid * g = &l->lines;
+  if (!l->data->props->line_grids) {
+    return GLAY_OK;
+  }
+  g->now = space->line_grid;
+  /* "If the box has a writing mode that is different than its parent, then the box creates a new line grid". */
+  g->own = l->flow.writing_mode != space->flow.writing_mode ||
+      (glay__block_styled(l->data, l->box) && glay__is_keyword(gmark_css_computed_root(style, l->data->props->line_grid), "create"));
+  if (!g->own) {
+    return GLAY_OK;
+  }
+  memset(&g->now, 0, sizeof g->now);
+  return l->data->inl ? glay__line_grid_make(l->data->inl, style, &l->flow, &g->now, &l->clamped, error) : GLAY_OK;
+}
+
+/* The grid in the block formatting context `l`'s content is in. None in a fragmentainer, where it "is restarted on each page". */
+static GLAY_LineGrid grid_in_context(BlockLocal * l) {
+  GLAY_LineGrid out = l->lines.now;
+  if (l->brk.on) {
+    memset(&out, 0, sizeof out);
+  }
+  else if (out.active && l->lines.own) {
+    out.offset = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
+  }
+  return out;
+}
+
+GLAY_LineGrid glay__line_grid_at(const GLAY_LineGrid * grid, GLAY_Unit top) {
+  GLAY_LineGrid out = *grid;
+  if (out.active) {
+    out.offset = glay_unit_from_raw(remainder_of((int64_t)glay_unit_to_raw(grid->offset) - glay_unit_to_raw(top), glay_unit_to_raw(grid->pitch)), NULL);
+  }
+  return out;
+}
+
+bool glay__line_grid_moves(const BlockLocal * l) {
+  return l->lines.own && l->lines.now.active;
+}
+
+void glay__line_grid_child(BlockLocal * l, GLAY_Unit top) {
+  const GLAY_LineGrid grid = grid_in_context(l);
+  l->child_space.line_grid = glay__block_shares_context(l->child) ? grid : glay__line_grid_at(&grid, top);
+}
+
+void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
+  if (glay_deps_has(deps, GLAY_FIELD_LINE_GRID)) {
+    l->lines.meets = true;
+    l->lines.reads = l->lines.reads || !l->lines.own;
+  }
+}
+
+void glay__line_grid_answer(const BlockLocal * l, GLAY_Dependencies * deps) {
+  /* Boxes that move to the grid, one in another, are each laid out where they were and where they go. The last is on the grid, whole
+     lines from where the others are that went there, so that what is in them is laid out at a few places and not at two for each. (A box
+     with a context of its own is told where the grid is from it, less so many whole lines.) */
+  if (l->lines.reads && !l->independent) {
+    glay_deps_whole_lines(deps);
+  }
+  else if (l->lines.reads) {
+    glay_deps_exact(deps, GLAY_FIELD_LINE_GRID, glay_unit_zero());
+  }
+}
+
+/* The grid is read, for a line of the box or a child of it. */
+static void meet(BlockLocal * l) {
+  l->lines.meets = true;
+  l->lines.reads = l->lines.reads || !l->lines.own;
+}
+
+GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error * error) {
+  return l->lines.meets && glay_unit_cmp(shift, glay_unit_zero()) != 0
+      ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: content that is aligned in its box and to a line grid", "7.Z9", error)
+      : GLAY_OK;
+}
+
+/* ---- lines ---- */
+
+GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  const GLAY_LineSnapKind kind = l->data->props->line_grids ? line_snap(l->data->props, style) : GLAY_LINE_SNAP_NONE;
+  GLAYINLINE_TextFitMode mode;
+  GLAYINLINE_TextFitScope scope;
+  double limit = 0;
+  if (kind == GLAY_LINE_SNAP_NONE) {
+    return GLAY_OK;
+  }
+  meet(l);
+  io->snap.grid = grid_in_context(l);
+  if (!io->snap.grid.active) {
+    return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines whose place in their line grid is not known", "7.Z9", error);
+  }
+  if (glay__inline_starts_with_letter(l->data->inl, l->box)) {
+    return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines beside an initial letter", "7.Z9", error);
+  }
+  if (glay__text_fit(&l->data->inl->t, style, &mode, &scope, &limit)) {
+    return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines that text-fit scales", "7.Z9", error);
+  }
+  io->snap.kind = kind;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__line_grid_line(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
+    const GMARK_CSS_Flow * flow, GLAY_LineSnap * snap, bool * clamped, GLAY_Error * error) {
+  const GLAYINLINE_DominantBaseline kind = glay__inline_resolved_kind(glay__inline_dominant_of(env, style), flow);
+  double central = 0;
+  GLAY_Result r;
+  snap->baseline = grid_kind(kind);
+  if (snap->kind != GLAY_LINE_SNAP_CONTAIN) {
+    return GLAY_OK;
+  }
+  if ((r = baseline_from(env, strut, flow, 0, kind, GLAYINLINE_DOMINANT_BASELINE_CENTRAL, &central, error)) == GLAY_OK &&
+      !glay_unit_from_measure(central, &snap->central, clamped)) {
+    r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a baseline that is not a number", "layout-inline");
+  }
+  return r;
+}
+
+GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit baseline, bool * clamped) {
+  if (snap->kind == GLAY_LINE_SNAP_CONTAIN) {
+    baseline = glay_unit_add(baseline, snap->central, clamped);
+    return glay__line_grid_shift_center(&snap->grid, baseline, baseline);
+  }
+  return glay__line_grid_shift(&snap->grid, snap->baseline, baseline);
+}
+
+/* ---- block-level boxes ---- */
+
+GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
+    const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
+  const GLAY_Unit * line = grid->baseline;
+  const GLAY_Unit end = glay_unit_add(top, glay_fragment_size_in(f, flow).block_size, clamped);
+  /* "either the text-over-edge or text-under-edge baseline is chosen: whichever one is on the matching side of the central baseline". */
+  const bool over_first = glay_unit_cmp(line[GLAY_GRID_BASELINE_TEXT_OVER], line[GLAY_GRID_BASELINE_TEXT_UNDER]) <= 0;
+  const GLAY_Baselines at = glay_fragment_baselines(f);
+  const GLAY_BaselineSource of = glay__fragment_baseline_source(f);
+  const BoxSnap snap = box_snap(props, style);
+  const bool last = snap == BOX_SNAP_LAST_BASELINE;
+  const GMARK_CSS_Computed_Style * text = last ? of.last : of.first;
+  GMARK_CSS_Flow tf;
+  GLAYINLINE_TextStyle ts;
+  GLAYINLINE_DominantBaseline kind;
+  GLAY_Unit moved;
+  double by = 0;
+  GLAY_Result r;
+  *out = glay_unit_zero();
+  switch (snap) {
+    case BOX_SNAP_NONE:
+      return GLAY_OK;
+    case BOX_SNAP_START:
+      *out = glay__line_grid_shift(grid, over_first ? GLAY_GRID_BASELINE_TEXT_OVER : GLAY_GRID_BASELINE_TEXT_UNDER, top);
+      return GLAY_OK;
+    case BOX_SNAP_END:
+      *out = glay__line_grid_shift(grid, over_first ? GLAY_GRID_BASELINE_TEXT_UNDER : GLAY_GRID_BASELINE_TEXT_OVER, end);
+      return GLAY_OK;
+    case BOX_SNAP_CENTER:
+      *out = glay__line_grid_shift_center(grid, top, end);
+      return GLAY_OK;
+    case BOX_SNAP_BASELINE:
+    case BOX_SNAP_LAST_BASELINE:
+      break;
+  }
+  if (!env || !text || !(last ? at.has_last : at.has_first)) {
+    return GLAY_OK; /* it has no line box, or none along this axis */
+  }
+  /* A box's baselines are its lines' alphabetic ones, or the central ones of a column of upright glyphs. */
+  tf = gmark_css_computed_flow(text);
+  kind = glay__inline_resolved_kind(glay__inline_dominant_of(env, text), &tf);
+  if ((r = glay__inline_text_style(env, text, &ts, clamped, error)) != GLAY_OK ||
+      (r = baseline_from(env, &ts, &tf, 0, glay__inline_resolved_kind(GLAYINLINE_DOMINANT_BASELINE_AUTO, &tf), kind, &by, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!glay_unit_from_measure(by, &moved, clamped)) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a baseline that is not a number", "layout-inline");
+  }
+  *out = glay__line_grid_shift(grid, grid_kind(kind), glay_unit_add(glay_unit_add(top, last ? at.last : at.first, clamped), moved, clamped));
+  return GLAY_OK;
+}
+
+GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  BlockAsk * ask = &l->floats.ask;
+  BlockLineGrid * g = &l->lines;
+  GLAY_LineGrid grid;
+  GLAY_Unit shift;
+  GLAY_Result r;
+  if (!l->data->props->line_grids || l->data->wrapper) {
+    return GLAY_OK;
+  }
+  grid = grid_in_context(l);
+  if (grid.active && !glay__block_shares_context(l->child) && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID) &&
+      glay_unit_cmp(glay__line_grid_at(&grid, ask->top).offset, glay_layout_result_key(res)->line_grid.offset) != 0) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A box was told of another place in its line grid than it has", "line-grid");
+  }
+  if ((glay_box_anonymous(l->child) && !glay__table_wrapper(l->child)) || o->collapsed_through ||
+      box_snap(l->data->props, glay__block_style_of(l->child)) == BOX_SNAP_NONE) {
+    return GLAY_OK;
+  }
+  meet(l);
+  if (!grid.active) {
+    return glay__block_refusal_add(l->allocator, l, l->child, "box-snap: a box whose place in its line grid is not known", "7.Z9", error);
+  }
+  if ((r = glay__line_grid_box_shift(l->data->props, l->data->inl, l->child, f, &l->flow, &grid, ask->top, &shift, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  if (g->child != l->child) {
+    g->child = l->child;
+    g->moves = 0;
+  }
+  if (glay_unit_cmp(shift, glay_unit_zero()) == 0 || o->refusal_count) {
+    return GLAY_OK; /* (what is refused in it has no size to go by, and one box that does not settle is moved no more often for those round it) */
+  }
+  if (++g->moves > GLAY_LINE_GRID_MOVES) {
+    return glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
+  }
+  if (g->moves > 1) {
+    /* What is in it is of another size where it was put. Boxes that do so in one another multiply what each of them takes, which is
+       held to a budget: that of the boxes that look for a place beside floats. */
+    l->floats.steps += AGAIN_STEPS;
+    if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  /* "take the unsnapped result of layout (including margin collapsing, clearance, etc.) as the block's initial position, then shift the
+     block downward": as one with clearance is, whose margins do not join those before it. */
+  if (l->leading) {
+    if (!glay__block_child_trimmed(l)) {
+      glay_margin_strut_append(&l->strut, l->child_margin_start);
+      glay_margin_strut_append(&l->strut, o->start_margin_strut.positive);
+      glay_margin_strut_append(&l->strut, o->start_margin_strut.negative);
+    }
+  }
+  glay__block_ask_lower(l, glay_unit_add(ask->top, shift, &l->clamped));
+  *place = false;
+  return GLAY_OK;
+}

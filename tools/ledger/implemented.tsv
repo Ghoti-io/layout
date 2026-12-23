@@ -54,6 +54,7 @@ border-top-width	saturate	zero
 bottom	saturate	zero
 box-decoration-break	not-a-length	not-a-length
 box-sizing	not-a-length	not-a-length
+box-snap	not-a-length	not-a-length
 break-after	not-a-length	not-a-length
 break-before	not-a-length	not-a-length
 break-inside	not-a-length	not-a-length
@@ -139,9 +140,11 @@ left	saturate	zero
 letter-spacing	saturate	up
 line-break	not-a-length	not-a-length
 line-fit-edge	not-a-length	not-a-length
+line-grid	not-a-length	not-a-length
 line-height	saturate	up
 line-height-step	saturate	zero
 line-padding	saturate	up
+line-snap	not-a-length	not-a-length
 list-style-image	not-a-length	not-a-length
 list-style-position	not-a-length	not-a-length
 list-style-type	not-a-length	not-a-length

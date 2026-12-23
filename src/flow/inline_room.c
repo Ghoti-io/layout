@@ -309,6 +309,12 @@ static GLAYINLINE_Result room_event(void * ctx, const GLAYINLINE_FlowEvent * eve
   return GLAYINLINE_OK;
 }
 
+/* Where a line goes that is broken and measured: down to the line grid. */
+static GLAYINLINE_Result room_snap(void * ctx, double top, double height, double baseline, double * next_top) {
+  (void)height;
+  return glay__inline_floats_snap(((const Room *)ctx)->floats, top, baseline, next_top);
+}
+
 static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAYINLINE_FlowOptions fo;
   GLAYINLINE_Error ie;
@@ -336,6 +342,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
     fo.anchor_count = room->floats->io->count;
     fo.on_event = room_event;
     fo.lower = room_lower;
+    fo.snap = room->floats->io->snap.kind ? room_snap : NULL;
     room->floats->ended = SIZE_MAX;
     room->floats->start = room->from;
     room->floats->letter_rtl = room->rtl;

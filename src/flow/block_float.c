@@ -326,18 +326,18 @@ static void child_floats(BlockLocal * l) {
   space->float_state.clear_to = ask->has_clear ? ask->clear_to : glay_unit_zero();
   /* What this box has placed at an estimate decides whether the child is laid out here at all; and the lines in a shape of this box's
      are where it starts, which the child's margins say. */
-  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate || l->wrap.shape || l->excl.set.count);
+  space->float_state.settle_only = l->leading && !f->settled && (f->state.settle_only || f->has_estimate || l->wrap.shape || l->excl.set.count || glay__line_grid_moves(l));
 }
 
 void glay__block_child_floats(BlockLocal * l) {
   BlockFloats * f = &l->floats;
   BlockAsk * ask = &f->ask;
   child_floats(l);
-  if (l->on_legend || f->stopped || !glay__block_wraps(l)) {
+  if (l->on_legend || f->stopped || !(glay__block_wraps(l) || l->lines.now.active)) {
     return;
   }
-  if (l->leading && !f->settled && !glay__block_shares_context(l->child) && (l->wrap.shape || l->excl.set.count)) {
-    /* What it wraps around is where this box is, which the child's margin has a part in. */
+  if (l->leading && !f->settled && !glay__block_shares_context(l->child) && (l->wrap.shape || l->excl.set.count || glay__line_grid_moves(l))) {
+    /* What it wraps around, or the line grid, is where this box is, which the child's margin has a part in. */
     GLAY_MarginStrut inside = l->strut;
     if (!glay__block_child_trimmed(l)) {
       glay_margin_strut_append(&inside, l->child_margin_start);
@@ -346,8 +346,18 @@ void glay__block_child_floats(BlockLocal * l) {
       return;
     }
   }
-  glay__block_wrap_child(l,
-      f->beside.on ? f->beside.y : ask->settled ? ask->top : resolve(l, ask->base, &ask->strut, ask->has_clear, ask->clear_to, NULL));
+  const GLAY_Unit top =
+      f->beside.on ? f->beside.y : ask->settled ? ask->top : resolve(l, ask->base, &ask->strut, ask->has_clear, ask->clear_to, NULL);
+  glay__block_wrap_child(l, top);
+  glay__line_grid_child(l, top);
+}
+
+void glay__block_ask_lower(BlockLocal * l, GLAY_Unit top) {
+  BlockAsk * ask = &l->floats.ask;
+  (void)separate(l); /* (this box's start is settled: it stops nowhere) */
+  ask->cleared = ask->settled = true;
+  ask->top = top;
+  l->floats.again = true;
 }
 
 static bool reads_floats(const GLAY_Dependencies * deps) {
@@ -1096,6 +1106,7 @@ GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {
 void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps) {
   BlockFloats * f = &l->floats;
   glay_deps_exact(deps, GLAY_FIELD_WRAP, glay_unit_zero());
+  glay__line_grid_answer(l, deps);
   if (l->independent) {
     return;
   }

@@ -144,6 +144,7 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_TRUE(Find("float")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_TRUE(Find("block-step-size")->implemented); // 7.Z6
+  EXPECT_TRUE(Find("line-snap")->implemented);       // 7.Z7
   EXPECT_TRUE(Find("line-height-step")->implemented);
   EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
@@ -188,7 +189,6 @@ int main(int argc, char ** argv) {
 TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
   const std::map<std::string, std::string> want = {
       {"border-boundary", "7.Z8"},
-      {"box-snap", "7.Z7"},
       {"column-count", "7.M1"},
       {"column-fill", "7.M1,7.M2"},
       {"column-height", "7.M4"},
@@ -204,8 +204,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"flow-into", "7.Z2"},
       {"footnote-display", "7.Z5"},
       {"footnote-policy", "7.Z5"},
-      {"line-grid", "7.Z7"},
-      {"line-snap", "7.Z7"},
       {"page", "7.P1"},
       {"page-break-after", "7.P1"},
       {"page-break-before", "7.P1"},

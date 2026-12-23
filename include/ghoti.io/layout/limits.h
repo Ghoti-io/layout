@@ -66,7 +66,7 @@ typedef struct GLAY_Limits {
   uint64_t max_floats;       ///< Floats in one formatting context. Default 2^20, hard 2^26.
   uint64_t max_shape_pixels; ///< Pixels an image in `shape-outside` is drawn with for its alpha. One whose content box holds more device px is drawn with fewer, each standing for more of it, so its outline is coarser. Default 2^24, hard 2^30.
   uint64_t max_shape_steps;  ///< The work of finding where the lines of one paragraph go that do not fit beside `shape-outside`, in parts of a shape looked at: a line is tried at each device px down. Default 2^26, hard 2^31.
-  uint64_t max_float_steps;  ///< Steps taken in one layout to find where formatting context roots fit beside floats: a root moved back up by a negative margin searches past the same floats again, so a small document can ask for much. Default 2^28, hard 2^31.
+  uint64_t max_float_steps;  ///< Steps taken in one layout to find where formatting context roots fit beside floats: a root moved back up by a negative margin searches past the same floats again, so a small document can ask for much. Default 2^28, hard 2^31. A box that a line grid moves once more is held to it too.
   uint64_t max_columns;      ///< Columns in a multicol container. Default 2^12, hard 2^20.
   uint64_t max_fragmentainers; ///< Fragmentainers one flow is broken into: columns, those that overflow a multicol container included, and regions. Default 2^20, hard 2^28.
   uint64_t max_pages;        ///< Pages of one document. Default 2^16, hard 2^24.

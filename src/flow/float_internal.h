@@ -154,6 +154,16 @@ typedef struct GLAY_FloatSize {
   unsigned clear;                 ///< glay__clear_sides().
 } GLAY_FloatSize;
 
+/** What `line-snap` does with a line: nothing, or its dominant baseline or its middle meets the grid's. */
+typedef enum GLAY_LineSnapKind { GLAY_LINE_SNAP_NONE = 0, GLAY_LINE_SNAP_BASELINE, GLAY_LINE_SNAP_CONTAIN } GLAY_LineSnapKind;
+
+typedef struct GLAY_LineSnap {
+  GLAY_LineSnapKind kind;
+  GLAY_LineGrid grid;         ///< In the block formatting context.
+  GLAY_GridBaseline baseline; ///< The kind of the lines' dominant baseline,
+  GLAY_Unit central;          ///< and how far below that their central one is.
+} GLAY_LineSnap;
+
 /**
  * The floats round a paragraph and in it. The paragraph adds each of its floats' fragments to the builder, after its lines
  * and in order, and names none among the out-of-flow boxes; a float is no line and no content of the block container.
@@ -182,6 +192,7 @@ typedef struct GLAY_InlineFloats {
   GLAY_Unit lacks;                    ///< The room more that would have let it stay.
   /** The paragraph is after a clamp point (CSS Overflow 4), where nothing is shown: its initial letter keeps no room below it. */
   bool suppressed;
+  GLAY_LineSnap snap;                 ///< What its lines are moved to.
   size_t steps;                       ///< Work counted: events of its lines, and nodes of the space and parts of shapes looked at.
   size_t shape_steps;                 ///< And of those, looking for places beside shapes, which `limits->max_shape_steps` bounds.
 } GLAY_InlineFloats;

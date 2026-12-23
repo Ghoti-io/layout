@@ -1231,6 +1231,7 @@ static GLAY_Result ledger_over(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pse
 
 GLAY_Result glay__gen_ledger(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, int roles,
     GLAY_Error * error) {
+  c->props.line_grids = c->props.line_grids || glay__line_grid_used(&c->props, style);
   return ledger_over(c, node, pseudo, style, NULL, roles, error);
 }
 
@@ -2246,6 +2247,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
   if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && (place->item || place->math)) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
+    goto done;
+  }
+  if ((r = glay__gen_table_snap(c, n, pseudo, out->part, style, error)) != GLAY_OK) {
     goto done;
   }
   if (glay__gen_tabular(out->part) && out->part != GLAY_TABLE_BOX_WRAPPER) {

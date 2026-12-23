@@ -82,6 +82,11 @@ typedef struct ViewportLocal {
   GLAY_WrapContext * told; /* the root, or the exclusion asked for */
   size_t next;
   bool asked;
+  /* The initial containing block's line grid (CSS Line Grid 1), made from the root's style once a box reads one; and how far down it the
+     root's `box-snap` has moved the root, in so many moves. */
+  GLAY_LineGrid grid;
+  GLAY_Unit lowered;
+  uint32_t moves;
 } ViewportLocal;
 
 static void viewport_free(ViewportLocal * l) {
@@ -360,7 +365,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   }
   /* "Margins of the root element's box do not collapse" (§8.3.1): it is placed at its margins. */
   l->root_at.inline_offset = used.margin_start;
-  l->root_at.block_offset = bs.value;
+  l->root_at.block_offset = glay_unit_add(bs.value, l->lowered, &l->clamped);
   l->root_placed = l->root_at;
   {
     GLAY_InsetBasis basis = {&l->flow, l->icb.inline_size, block};
@@ -379,6 +384,12 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   glay__child_space(&l->flow, l->icb.inline_size, &block, &block, used.border_box, glay_step_space(step)->environment,
       &l->scrollport, &l->child_space);
   l->child_space.table_captions = captions;
+  if (props->line_grids && vd->inl) {
+    if (!l->grid.active && (r = glay__line_grid_make(vd->inl, rs, &l->flow, &l->grid, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    l->child_space.line_grid = glay__line_grid_at(&l->grid, l->root_at.block_offset);
+  }
   if (l->wrap) {
     const GLAY_LogicalRect rect = {l->root_at, {used.border_box, glay_unit_zero()}};
     glay__wrap_unref(l->told);
@@ -618,6 +629,22 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = viewport_ask(vd, step, l, root, NULL, &size, error)) != GLAY_OK) {
       return r;
     }
+    if (l->grid.active && !l->embedded) {
+      GLAY_Unit shift;
+      if ((r = glay__line_grid_box_shift(props, vd->inl, root, glay_layout_result_fragment(res), &l->flow, &l->grid, l->root_at.block_offset, &shift,
+               &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (glay_unit_cmp(shift, glay_unit_zero()) != 0) {
+        if (++l->moves <= GLAY_LINE_GRID_MOVES) {
+          l->lowered = glay_unit_add(l->lowered, shift, &l->clamped);
+          return viewport_ask(vd, step, l, root, NULL, NULL, error);
+        }
+        if ((r = viewport_refuse(l, root, "box-snap: a box that no place in the grid settles", "7.Z9", error)) != GLAY_OK) {
+          return r;
+        }
+      }
+    }
     if (l->wrap) {
       /* One that is not told, by the place and size it has now; and one that was has to be where it was told it is. */
       const GLAY_LogicalRect rect = {l->root_at, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow)};
@@ -635,6 +662,10 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       GLAY_Unit start, end, side[4];
       if ((r = glay__rhythm_margins(props, root, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
                glay_unit_add(l->root_at.block_offset, l->root_block_end, &l->clamped), &start, &end, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (l->grid.active && glay_unit_cmp(start, glay_unit_zero()) != 0 &&
+          (r = viewport_refuse(l, root, "block-step-size on the root of a document with a line grid", "7.Z9", error)) != GLAY_OK) {
         return r;
       }
       l->root_at.block_offset = glay_unit_add(l->root_at.block_offset, start, &l->clamped);
@@ -744,6 +775,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       /* An `auto` scrollbar shows: the root is laid out again in the narrower initial containing block. Or it is laid out around what was
          found to be wrapped around. */
       l->next = 0;
+      l->lowered = glay_unit_zero();
+      l->moves = 0;
       glay_fragment_builder_discard(l->builder);
       l->builder = NULL;
       glay_layout_result_unref(l->root_res);

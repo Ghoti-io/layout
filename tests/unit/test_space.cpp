@@ -521,8 +521,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.active = true; }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.offset = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.pitch = U(1); }, nullptr},
-    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline = U(1); }, nullptr},
-    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.central = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline[GLAY_GRID_BASELINE_ALPHABETIC] = U(1); }, nullptr},
+    {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.baseline[GLAY_GRID_BASELINE_TEXT_UNDER] = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.kind = GLAY_MATH_STRETCH_BLOCK; }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.inline_size = U(1); }, nullptr},
     {GLAY_FIELD_MATH_STRETCH, [](GLAY_ConstraintSpace * p, void *) { p->math_stretch.ascent = U(1); }, nullptr},
@@ -721,7 +721,71 @@ TEST(Deps, AClearBandHoldsWhereNoFloatReachesIt) {
   glay_exclusions_unref(floats);
 }
 
-// Only two fields have a loose form, and a report is loose only of what it read.
+// An answer that met a line grid holds as far from a line of it, anywhere in the context.
+TEST(Deps, WholeLinesOfAGridLeaveAnAnswer) {
+  GLAY_ConstraintSpace key, s;
+  glay_space_init(&key);
+  key.line_grid.active = true;
+  key.line_grid.pitch = U(30);
+  key.line_grid.offset = U(4);
+  key.bfc_settled = true;
+  key.bfc_offset.block_offset = key.float_state.margin_base = U(50);
+  GLAY_Dependencies d, exact;
+  glay_deps_init(&d);
+  glay_deps_init(&exact);
+  glay_deps_whole_lines(&d);
+  glay_deps_exact(&exact, GLAY_FIELD_LINE_GRID, U(0));
+  EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_OK);
+  for (int by = -65; by <= 65; by++) {
+    s = key;
+    s.bfc_offset.block_offset = s.float_state.margin_base = U(50 + by);
+    EXPECT_EQ(glay_deps_admits(&d, &key, &s), by % 30 == 0) << by;
+    s.line_grid.offset = U(4 + by); // (the grid went with it)
+    EXPECT_TRUE(glay_deps_admits(&d, &key, &s)) << by;
+  }
+  // A start that is settled is where it is, whatever it was made of; one that is not goes as all that decides it does.
+  s = key;
+  s.bfc_offset.block_offset = U(80);
+  s.margin_strut.positive = U(7);
+  EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
+  s.bfc_settled = false;
+  EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
+  key.bfc_settled = false;
+  const auto moved = [&](auto && change) {
+    s = key;
+    s.bfc_offset.block_offset = s.float_state.margin_base = U(80);
+    change();
+    return glay_deps_admits(&d, &key, &s);
+  };
+  EXPECT_TRUE(moved([] {}));
+  EXPECT_FALSE(moved([&] { s.float_state.margin_base = U(50); }));
+  EXPECT_FALSE(moved([&] { s.float_state.has_clear = true; }));
+  EXPECT_FALSE(moved([&] { s.margin_strut.positive = U(1); }));
+  EXPECT_FALSE(moved([&] { s.margin_strut.negative = U(-1); }));
+  EXPECT_FALSE(moved([&] { s.bfc_settled = true; }));
+  EXPECT_FALSE(moved([&] { s.line_grid.pitch = U(15); }));
+  EXPECT_FALSE(moved([&] { s.line_grid.baseline[GLAY_GRID_BASELINE_HANGING] = U(1); }));
+  EXPECT_FALSE(moved([&] { s.line_grid.active = false; }));
+  key.float_state.has_clear = true;
+  key.float_state.clear_to = U(60);
+  EXPECT_TRUE(moved([&] { s.float_state.clear_to = U(90); }));
+  EXPECT_FALSE(moved([] {}));
+  // Read exactly, any difference counts, whichever comes first.
+  key.float_state.has_clear = false;
+  GLAY_Dependencies m = d, n = exact, k;
+  glay_deps_merge(&m, &exact);
+  glay_deps_merge(&n, &d);
+  glay_deps_init(&k);
+  glay_deps_merge(&k, &d);
+  s = key;
+  s.bfc_offset.block_offset = s.float_state.margin_base = U(54 + 30);
+  s.line_grid.offset = U(8);
+  EXPECT_TRUE(glay_deps_admits(&k, &key, &s));
+  EXPECT_FALSE(glay_deps_admits(&m, &key, &s));
+  EXPECT_FALSE(glay_deps_admits(&n, &key, &s));
+}
+
+// Only three fields have a loose form, and a report is loose only of what it read.
 TEST(Deps, AMalformedLooseReportAdmitsNothing) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);

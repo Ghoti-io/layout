@@ -58,6 +58,19 @@ static double in_flow(const LineFloats * f, GLAY_Unit at) {
   return glay_unit_to_px(at) - glay_unit_to_px(f->io->content.offset.block_offset) + f->lift;
 }
 
+GLAYINLINE_Result glay__inline_floats_snap(LineFloats * f, double top, double baseline, double * next_top) {
+  const GLAY_Unit at = in_context(f, top);
+  GLAY_Unit to = glay_unit_zero(), shift;
+  if (!glay_unit_from_measure(baseline, &to, f->clamped)) {
+    return GLAYINLINE_ERR_INVALID;
+  }
+  shift = glay__line_grid_line_shift(&f->io->snap, glay_unit_add(at, to, f->clamped), f->clamped);
+  if (glay_unit_cmp(shift, glay_unit_zero()) > 0) {
+    *next_top = in_flow(f, glay_unit_add(at, shift, f->clamped));
+  }
+  return GLAYINLINE_OK;
+}
+
 static GLAY_Unit content_end(const LineFloats * f) {
   return glay_unit_add(f->io->content.offset.inline_offset, f->io->content.size.inline_size, f->clamped);
 }

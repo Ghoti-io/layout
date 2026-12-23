@@ -82,6 +82,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id continue_, max_lines, block_ellipsis, text_overflow;
   GMARK_CSS_Property_Id align_content, justify_self, justify_items, align_self, align_items, margin_trim, min_intrinsic_sizing;
   GMARK_CSS_Property_Id block_step_size, block_step_insert, block_step_align, block_step_round, line_height_step;
+  GMARK_CSS_Property_Id line_grid, line_snap, box_snap;
+  bool line_grids; ///< A box that was generated has a `line-snap` or a `box-snap`: boxes are told what line grid they are in (line_grid.c).
   GMARK_CSS_Property_Id wrap_flow, wrap_through;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
@@ -230,6 +232,36 @@ GLAY_Result glay__rhythm_read(const GLAY_FlowProps * props, const GLAY_Box * box
     or its content takes the space. */
 GLAY_Result glay__rhythm_margins(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Unit block_size, GLAY_Unit margins,
     GLAY_Unit * start, GLAY_Unit * end, bool * clamped, GLAY_Error * error);
+
+struct GLAY_InlineEnv;
+
+/** Whether a box of `style` moves its lines, or itself, to a line grid (CSS Line Grid 1). */
+bool glay__line_grid_used(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** Whether a box of `style` moves itself to one. */
+bool glay__box_snaps(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The line grid a box of `style` and `flow` makes, its offset zero; not active where it has no font. */
+GLAY_Result glay__line_grid_make(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Flow * flow,
+    GLAY_LineGrid * out, bool * clamped, GLAY_Error * error);
+
+/** What `grid` is to a box in a formatting context of its own whose border box starts at `top` in the one `grid`'s offset is of. */
+GLAY_LineGrid glay__line_grid_at(const GLAY_LineGrid * grid, GLAY_Unit top);
+
+/** How often a box is moved to a line of the grid before it is refused: once is enough unless its size, or where its baseline is, depends on
+    where it is. */
+enum { GLAY_LINE_GRID_MOVES = 8 };
+
+/** How far below `at` the next baseline of kind `kind` of `grid` is, zero where one is there. */
+GLAY_Unit glay__line_grid_shift(const GLAY_LineGrid * grid, GLAY_GridBaseline kind, GLAY_Unit at);
+
+/** How far the middle of what reaches from `from` to `to` is above the next middle between a text-over edge of `grid` and a text-under
+    edge after it, to less than the least unit. */
+GLAY_Unit glay__line_grid_shift_center(const GLAY_LineGrid * grid, GLAY_Unit from, GLAY_Unit to);
+
+/** How far `box-snap` moves `box`, laid out as `f`, down from `top`, a block offset in `flow` of what `grid`'s offset is one in. */
+GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, struct GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
+    const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 
 /** glay__rhythm_read(), with no step where margins take the space. */
 GLAY_Result glay__rhythm_inside(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * rhythm, bool * clamped,

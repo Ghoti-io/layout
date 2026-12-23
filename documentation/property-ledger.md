@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 138 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 303 |
+| implemented | 306 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -254,7 +254,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `box-shadow-position` | css-borders | paint | - | 5b |  |  | shadows are effects |
 | `box-shadow-spread` | css-borders | paint | - | 5b |  | yes | shadows are effects |
 | `box-sizing` | css-sizing | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `box-snap` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `box-snap` | css-line-grid | layout | 7.Z7 | - | implemented (not-a-length, not-a-length) |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `break-after` | css-break | layout | 7.B1 | - | implemented (not-a-length, not-a-length) |  |  |
 | `break-before` | css-break | layout | 7.B1 | - | implemented (not-a-length, not-a-length) |  |  |
 | `break-inside` | css-break | layout | 7.B3 | - | implemented (not-a-length, not-a-length) |  |  |
@@ -480,11 +480,11 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `line-break` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `line-clamp` | css-overflow-4 | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `line-fit-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
-| `line-grid` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `line-grid` | css-line-grid | layout | 7.Z7 | - | implemented (not-a-length, not-a-length) |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-height` | css-inline | inline | 3 | - | implemented (saturate, up) | yes |  |
 | `line-height-step` | css-rhythm | layout | 7.Z6 | - | implemented (saturate, zero) | yes | vertical rhythm (block-step-*, line-height-step); no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `line-padding` | css-text-4 | inline | 3 | - | implemented (saturate, up) | yes |  |
-| `line-snap` | css-line-grid | layout | 7.Z7 | - | refused |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
+| `line-snap` | css-line-grid | layout | 7.Z7 | - | implemented (not-a-length, not-a-length) |  | line grids; no pinned browser lays it out, so it is built from the spec text with written cases (Corey, 2026-12-05) |
 | `link-parameters` | css-link-params | none | - | - |  |  | parameters for fetching an SVG resource; the caller's |
 | `list-style` | css-lists | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `list-style-image` | css-lists | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | the marker image is drawn |

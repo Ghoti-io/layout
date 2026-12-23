@@ -20,6 +20,10 @@ an exclusion whose containing block is an inline box	7.Z9
 block-step-insert in a table or a formula	7.Z9
 block-step-size in a fragmentainer	7.Z9
 block-step-size on a rendered legend	7.Z9
+block-step-size on the root of a document with a line grid	7.Z9
+box-snap on a part of a table	7.Z9
+box-snap: a box that no place in the grid settles	7.Z9
+box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
 continue: discard	7.R1
 float: a page float	7.Z4
@@ -31,6 +35,10 @@ generated content: named strings	7.P3
 layout in pages	7.P1
 layout of a multi-column container	7.M1
 layout of a page	7.P1
+line-grid: content that is aligned in its box and to a line grid	7.Z9
+line-snap: lines beside an initial letter	7.Z9
+line-snap: lines that text-fit scales	7.Z9
+line-snap: lines whose place in their line grid is not known	7.Z9
 linebreakmultchar	8.17c
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3

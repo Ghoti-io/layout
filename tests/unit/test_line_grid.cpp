@@ -1,0 +1,508 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Line grids (CSS Line Grid 1; design.md §12, "Line grids"). No browser of today has any of it, so every expected length is worked
+// by hand from the text. Text is set in Ahem (every glyph a 1em square, 0.8em over the baseline): the root's 20px on lines of 30px make
+// a grid whose first line has its text-over edge at 5, its text-under edge at 25, its middle at 15 and its baseline at 21.
+
+#include "test_helpers.h"
+
+#include <cstdint>
+#include <cstring>
+#include <random>
+#include <string>
+#include <vector>
+
+extern "C" {
+#include "../../src/core/fragment_internal.h"
+#include "../../src/flow/flow_internal.h"
+}
+
+namespace {
+
+// A layout, or what it was refused for.
+struct Laid {
+  GLAY_LayoutResult * result = nullptr;
+  std::string refused;
+  Laid() = default;
+  Laid(const Laid &) = delete;
+  Laid & operator=(const Laid &) = delete;
+  ~Laid() {
+    glay_layout_result_unref(result);
+  }
+  // The first fragment of `node`'s box, and its border box's block offset in the initial containing block.
+  static const GLAY_Fragment * walk(const GLAY_Fragment * f, const void * node, int32_t from, int32_t * y) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      const int32_t at = from + glay_unit_to_raw(glay_fragment_child_offset(f, i).block_offset);
+      const GLAY_Box * b = glay_fragment_box(k);
+      if (b && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
+        *y = at;
+        return k;
+      }
+      if (const GLAY_Fragment * r = walk(k, node, at, y)) {
+        return r;
+      }
+    }
+    return nullptr;
+  }
+  double y(const void * node) const {
+    int32_t y = 0;
+    return result && walk(glay_layout_result_fragment(result), node, 0, &y) ? y / 64.0 : -1;
+  }
+  double height(const void * node) const {
+    int32_t y = 0;
+    const GLAY_Fragment * f = result ? walk(glay_layout_result_fragment(result), node, 0, &y) : nullptr;
+    return f ? glay_unit_to_px(glay_fragment_size(f).block_size) : -1;
+  }
+  // The block offset of each line box, in tree order.
+  static void lines(const GLAY_Fragment * f, int32_t from, std::vector<double> & out) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      const int32_t at = from + glay_unit_to_raw(glay_fragment_child_offset(f, i).block_offset);
+      if (!glay_fragment_box(k)) {
+        out.push_back(at / 64.0);
+      }
+      else {
+        lines(k, at, out);
+      }
+    }
+  }
+};
+
+void lay(Context & cx, Laid & out, uint64_t version = 1) {
+  GLAY_Error err{};
+  GLAY_Environment e = viewport();
+  e.version = version;
+  const GLAY_Result r = glay_context_layout(cx.c, &e, &out.result, &err);
+  if (r == GLAY_ERR_UNSUPPORTED) {
+    out.refused = err.field ? err.field : "";
+    return;
+  }
+  ASSERT_EQ(r, GLAY_OK) << (err.message ? err.message : "") << " " << (err.field ? err.field : "");
+}
+
+const std::string kBase = "html{font:20px/30px Ahem} .k{height:10px} .s{line-height:20px;line-snap:baseline} ";
+
+using L = std::vector<double>;
+
+// The line boxes' block offsets.
+L lines_of(const std::string & sheet, const std::string & body) {
+  Page p(body, kBase + sheet);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  L out;
+  EXPECT_EQ(l.refused, "");
+  if (l.result) {
+    Laid::lines(glay_layout_result_fragment(l.result), 0, out);
+  }
+  return out;
+}
+
+// The block offsets of the border boxes of `which`.
+L boxes_of(const std::string & sheet, const std::string & body, const std::vector<const char *> & which) {
+  Page p(body, kBase + sheet);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(l.refused, "");
+  L out;
+  for (const char * w : which) {
+    out.push_back(l.y(p.el(w)));
+  }
+  return out;
+}
+
+double height_of(const std::string & sheet, const std::string & body, const char * which) {
+  Page p(body, kBase + sheet);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  return l.height(p.el(which));
+}
+
+std::string refusal(const std::string & sheet, const std::string & body) {
+  Page p(body, kBase + sheet);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  return l.refused;
+}
+
+const char * const kThree = "<div id=a class=s>X<br>X<br>X</div>";
+
+} // namespace
+
+// ---- how far ----
+
+TEST(LineGrid, TheNextLineOfTheGridIsLessThanALineDown) {
+  GLAY_LineGrid g{};
+  g.active = true;
+  g.pitch = U(30);
+  g.baseline[GLAY_GRID_BASELINE_ALPHABETIC] = U(21);
+  g.baseline[GLAY_GRID_BASELINE_TEXT_OVER] = U(5);
+  g.baseline[GLAY_GRID_BASELINE_TEXT_UNDER] = U(25);
+  for (int offset : {-300, -30, 0, 30, 90}) {
+    g.offset = U(offset);
+    for (int at = -65; at < 65; at++) {
+      const int shift = glay_unit_to_raw(glay__line_grid_shift(&g, GLAY_GRID_BASELINE_ALPHABETIC, U(at))) / 64;
+      EXPECT_GE(shift, 0) << at;
+      EXPECT_LT(shift, 30) << at;
+      EXPECT_EQ((at + shift - 21 + 300) % 30, 0) << at;
+    }
+    // Middles are at 15, 30, 45 and so on: between the over edge of a line and the under edge of the same one, or of the next.
+    EXPECT_EQ(glay_unit_to_px(glay__line_grid_shift_center(&g, U(0), U(20))), 5);
+    EXPECT_EQ(glay_unit_to_px(glay__line_grid_shift_center(&g, U(0), U(40))), 10);
+    EXPECT_EQ(glay_unit_to_px(glay__line_grid_shift_center(&g, U(20), U(40))), 0);
+  }
+  // Where the middle is half a least unit off there is no nearer place, and a box there stays.
+  g.offset = U(0);
+  const GLAY_Unit one = glay_unit_from_raw(1, nullptr);
+  EXPECT_EQ(glay_unit_to_raw(glay__line_grid_shift_center(&g, U(20), glay_unit_sub(U(40), one, nullptr))), 0);
+}
+
+// ---- line-snap ----
+
+TEST(LineGrid, LinesMoveDownToABaselineOfTheGrid) {
+  // The text's own figures: three lines of 20px on a grid of 30px. Their baselines, 16 down, go to 21, 51 and 81.
+  EXPECT_EQ(lines_of("", kThree), (L{5, 35, 65}));
+  EXPECT_EQ(height_of("", kThree, "#a"), 85) << "from its first line, unmoved, to its last";
+  // "lines from h3 elements with line-snap: none ... do not shift to align to the grid, but their positions can change".
+  EXPECT_EQ(lines_of("#n{line-snap:none}", "<div id=a class=s>X<div id=n>X</div>X</div>"), (L{5, 25, 65}));
+  // What is on it stays, and a line of the root's own stays everywhere.
+  EXPECT_EQ(lines_of("#a{line-height:30px}", kThree), (L{0, 30, 60}));
+  EXPECT_EQ(lines_of("#a{line-height:30px} #b{height:1px}", std::string("<div id=b></div>") + kThree), (L{30, 60, 90}));
+  // A taller line, whose baseline is 26 down, takes two of the grid's: 26 to 51, 81 (55 + 26) to 81.
+  EXPECT_EQ(lines_of("#a{line-height:40px}", "<div id=a class=s>X<br>X</div>"), (L{25, 85}));
+}
+
+TEST(LineGrid, ALineIsOnTheGridToTheUnitHoweverManyAreBeforeIt) {
+  std::string body = "<div id=a class=s>X";
+  for (int i = 1; i < 60; i++) {
+    body += "<br>X";
+  }
+  const L tops = lines_of("#a{line-height:20.3px}", body + "</div>");
+  ASSERT_EQ(tops.size(), 60u);
+  for (size_t i = 1; i < tops.size(); i++) {
+    EXPECT_EQ(tops[i] - tops[i - 1], 30) << i;
+  }
+}
+
+TEST(LineGrid, ContainPutsTheMiddleOfALineBetweenTwoEdges) {
+  // Middles at 15, 30, 45, 60...: 10 to 15, 35 to 45, 65 to 75.
+  EXPECT_EQ(lines_of("#a{line-snap:contain}", kThree), (L{5, 35, 65}));
+  // Lines of 40: 20 to 30, 70 to 75, 115 to 120.
+  EXPECT_EQ(lines_of("#a{line-snap:contain;line-height:40px}", kThree), (L{10, 55, 100}));
+}
+
+TEST(LineGrid, EachDominantBaselineMeetsItsOwn) {
+  // 10px text on lines of 10: over edge 0, under edge 10, middle 5, baseline 8.
+  const auto first = [](const std::string & kind) {
+    return lines_of("#a{font:10px/10px Ahem;dominant-baseline:" + kind + "}", "<div id=a class=s>X</div>").at(0);
+  };
+  EXPECT_EQ(first("alphabetic"), 13);
+  EXPECT_EQ(first("text-top"), 5);
+  EXPECT_EQ(first("text-bottom"), 15);
+  EXPECT_EQ(first("central"), 10);
+}
+
+TEST(LineGrid, TheGridIsOfTheFirstAvailableFontAndTheStep) {
+  // A step of 40 makes the root's lines 40 high, their baselines at 26 and 66.
+  EXPECT_EQ(lines_of("html{line-height-step:40px} #a{line-height-step:0}", "<div id=a class=s>X<br>X</div>"), (L{10, 50}));
+  EXPECT_EQ(lines_of("html{line-height:0}", kThree), (L{0, 20, 40})) << "lines of no height are everywhere";
+  EXPECT_EQ(lines_of("html{zoom:2} #a{zoom:.5}", "<div id=a class=s>X</div>"), (L{26})) << "a grid of 60, its baseline at 42";
+}
+
+TEST(LineGrid, ABoxThatMakesAGridStartsItAtItsContent) {
+  const std::string body = "<div id=g><div class=s>X<br>X</div></div>";
+  EXPECT_EQ(lines_of("#g{line-grid:create;padding-top:7px}", body), (L{12, 42}));
+  EXPECT_EQ(lines_of("#g{line-grid:create;font:10px/50px Ahem} .s{font-size:20px}", body), (L{12, 62})) << "baselines at 28 and 78";
+  EXPECT_EQ(lines_of("#g{padding-top:7px}", body), (L{35, 65}));
+  // The margins of its first child are its own: the grid is where it is once they are known, whatever is laid out for that.
+  EXPECT_EQ(lines_of("#g{line-grid:create;margin-top:3px} .s{margin-top:9px}", body), (L{14, 44}));
+  EXPECT_EQ(lines_of("#g{line-grid:create} .s{margin-top:9px;overflow:hidden}", body), (L{14, 44}));
+  EXPECT_EQ(lines_of("#g{line-grid:create} .s{margin-top:9px} .f{float:left;width:10px;height:4px}",
+                     "<div id=g><div class=f></div><div class=s>X<br>X</div></div>"),
+      (L{14, 44}));
+  // The root's margin moves the root and not the grid that is around it.
+  EXPECT_EQ(lines_of("html{margin-top:7px}", kThree), (L{35, 65, 95}));
+  // Its own lines are on it too.
+  EXPECT_EQ(lines_of("#a{line-grid:create;margin-top:3px;line-height:30px}", kThree), (L{3, 33, 63}));
+}
+
+TEST(LineGrid, AnotherWritingModeMakesAGrid) {
+  // Its own font's, from its content box; in its columns the over edge is at the block start in vertical-rl and at the end in vertical-lr.
+  for (const char * mode : {"vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"}) {
+    const std::string sheet = std::string("#v{writing-mode:") + mode + ";margin-top:7px;height:100px;font:20px/50px Ahem} .s{text-orientation:sideways}";
+    Page p("<div id=v><div id=a class=s>X</div></div>", kBase + sheet);
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    ASSERT_TRUE(l.result) << mode << " " << l.refused;
+    int32_t y = 0;
+    const GLAY_Fragment * a = Laid::walk(glay_layout_result_fragment(l.result), p.el("#a"), 0, &y);
+    ASSERT_TRUE(a && glay_fragment_child_count(a) == 1) << mode;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_child_offset(a, 0).block_offset), 15) << mode << ": a line of 20 in the middle of one of 50";
+  }
+}
+
+TEST(LineGrid, ALineMovedIsBrokenInTheRoomItHasThere) {
+  // The first line is beside the float at 0, with room for one letter, and past it at 5.
+  const std::string sheet = "#a{width:60px} .f{float:left;width:40px;height:4px}";
+  EXPECT_EQ(lines_of(sheet, "<div id=a class=s><div class=f></div>X X X</div>"), (L{5, 35}));
+  EXPECT_EQ(lines_of(sheet + ".f{height:18px}", "<div id=a class=s><div class=f></div>X X X</div>"), (L{5, 35}));
+  EXPECT_EQ(lines_of(sheet + ".f{height:36px}", "<div id=a class=s><div class=f></div>X X X</div>"), (L{5, 35, 65}));
+}
+
+TEST(LineGrid, BoxesOfTheirOwnFormattingContextAreOnTheSameGrid) {
+  for (const char * own : {"display:block", "display:flow-root", "overflow:hidden", "contain:layout"}) {
+    const std::string sheet = std::string("#o{") + own + ";margin-top:13px;border-top:4px solid}";
+    EXPECT_EQ(lines_of(sheet, "<div class=k></div><div id=o><div class=s>X<br>X</div></div>"), (L{35, 65})) << own;
+  }
+  // Below a float it does not fit beside, where it is put after it was laid out once.
+  EXPECT_EQ(lines_of("#f{float:left;width:1200px;height:47px} #o{overflow:hidden;width:200px}",
+                     "<div id=f></div><div id=o><div class=s>X</div></div>"),
+      (L{65}));
+}
+
+// ---- box-snap ----
+
+TEST(LineGrid, EachValueSnapsWhatItNames) {
+  const auto top = [](const std::string & snap, const std::string & more = "") {
+    return boxes_of("#a{box-snap:" + snap + "}" + more, "<div id=a class=k></div>", {"#a"}).at(0);
+  };
+  EXPECT_EQ(top("none"), 0);
+  EXPECT_EQ(top("block-start"), 5);
+  EXPECT_EQ(top("block-end"), 15);
+  EXPECT_EQ(top("center"), 10) << "its middle at 15";
+  EXPECT_EQ(top("center", ".k{height:30px}"), 0) << "at 15 already";
+  EXPECT_EQ(top("center", ".k{height:40px}"), 10) << "at 30, between the first line's over edge and the second's under edge";
+  EXPECT_EQ(top("baseline"), 0) << "it has no line box";
+  const std::string two = "<div id=a>X<br>X</div>";
+  EXPECT_EQ(boxes_of("#a{line-height:20px;box-snap:baseline}", two, {"#a"}), (L{5}));
+  EXPECT_EQ(boxes_of("#a{line-height:20px;box-snap:last-baseline}", two, {"#a"}), (L{15})) << "36 to 51";
+  EXPECT_EQ(boxes_of("#a{font:10px/10px Ahem;dominant-baseline:text-top;box-snap:baseline}", two, {"#a"}), (L{5}));
+}
+
+TEST(LineGrid, WhatFollowsABoxGoesOnFromWhereItIs) {
+  const std::string sheet = ".a{box-snap:block-start} #a{margin-bottom:8px}";
+  EXPECT_EQ(boxes_of(sheet, "<div id=a class='a k'></div><div id=b class=k></div><div id=c class='a k'></div>", {"#a", "#b", "#c"}),
+      (L{5, 23, 35}));
+  EXPECT_EQ(height_of(sheet, "<div id=p><div id=a class='a k'></div><div id=c class='a k'></div></div>", "#p"), 45);
+}
+
+TEST(LineGrid, ABoxMovesFromWhereItsMarginsPutIt) {
+  // The parent begins where the margins that collapse put it, and the box is moved on in it.
+  const std::string in = "<div id=p><div id=q><div id=a class=k></div></div></div>";
+  EXPECT_EQ(boxes_of("#q{margin-top:8px} #a{margin-top:6px;box-snap:block-start}", in, {"#p", "#q", "#a"}), (L{8, 8, 35}));
+  EXPECT_EQ(boxes_of("#q{margin-top:8px;box-snap:block-start} #a{margin-top:6px;box-snap:block-start}", in, {"#p", "#q", "#a"}), (L{8, 35, 35}));
+  EXPECT_EQ(boxes_of("#q{margin-top:3px;box-snap:block-start} #a{margin-top:8px;box-snap:none}", in, {"#p", "#q", "#a"}), (L{8, 35, 35}));
+  EXPECT_EQ(boxes_of("#b{margin-bottom:6px} #a{margin-top:9px;box-snap:block-start}", "<div id=b class=k></div><div id=a class=k></div>", {"#a"}),
+      (L{35}))
+      << "from 19";
+  EXPECT_EQ(boxes_of("#f{float:left;width:10px;height:36px} #a{clear:left;box-snap:block-start}",
+                     "<div id=f></div><div id=a class=k></div>", {"#a"}),
+      (L{65}));
+  // "If the box is an empty block that could be collapsed through, then this property has no effect".
+  EXPECT_EQ(boxes_of("#a{margin:3px 0 4px;box-snap:block-start}", "<div class=k></div><div id=a></div><div id=b class=k></div>", {"#a", "#b"}),
+      (L{13, 14})) << "in it the lower margin has no part (CSS 2, 8.3.1)";
+}
+
+TEST(LineGrid, ABoxUsesItsParentsGridAndNotItsOwn) {
+  EXPECT_EQ(boxes_of("#g{line-grid:create;margin-top:7px} #a{box-snap:block-start}", "<div id=g><div id=a class=k></div></div>", {"#g", "#a"}),
+      (L{7, 12}));
+  EXPECT_EQ(boxes_of("#a{line-grid:create;box-snap:block-start;font:20px/70px Ahem}", "<div id=a class=k></div>", {"#a"}), (L{5}));
+  // The root's parent is the initial containing block.
+  EXPECT_EQ(boxes_of("html{margin-top:7px;box-snap:block-start} body{box-snap:none}", "", {"html", "body"}), (L{35, 35}));
+}
+
+TEST(LineGrid, ABoxAndTheLinesInItBothMeetTheGrid) {
+  // The lines are where the grid is once the box is there: 5 + 16 is 21.
+  EXPECT_EQ(lines_of("#o{overflow:hidden;box-snap:block-start} ", "<div class=k></div><div id=o><div class=s>X</div></div>"), (L{35}));
+  EXPECT_EQ(lines_of("#o{overflow:hidden;box-snap:block-start} .s{box-snap:none}", "<div class=k></div><div id=o><div class=s>X</div></div>"), (L{35}));
+  EXPECT_EQ(boxes_of("#o{overflow:hidden;box-snap:block-end} .s{box-snap:none}", "<div class=k></div><div id=o><div class=s>X<br>X</div></div>", {"#o"}),
+      (L{10})) << "its lines go to 35 and 65, so that it ends at 85, an under edge";
+}
+
+TEST(LineGrid, ABoxBesideAFloatIsPlacedWhereItIsMovedTo) {
+  // Beside the first float it is 0 down and moves to 5, still beside; at 60 wide more it fits only below it.
+  const std::string body = "<div id=f></div><div id=a class=k></div>";
+  EXPECT_EQ(boxes_of("#f{float:left;width:100px;height:47px} #a{overflow:hidden;box-snap:block-start}", body, {"#a"}), (L{5}));
+  EXPECT_EQ(boxes_of("#f{float:left;width:1200px;height:47px} #a{overflow:hidden;width:200px;box-snap:block-start}", body, {"#a"}), (L{65}));
+}
+
+// ---- what depends on what ----
+
+// Every box and every line, before and after edits that move them, against a page laid out from nothing.
+TEST(LineGrid, ALayoutKeptFromBeforeIsTheOneMadeAnew) {
+  const char * const body = "<div id=e0><div id=e1>X X X</div><div id=e2><div id=e3>X X X X</div><div id=e4></div></div></div><div id=e5><div id=e6>X "
+                            "X</div></div><div id=e7>X</div>";
+  const char * const ids[] = {"#e0", "#e1", "#e2", "#e3", "#e4", "#e5", "#e6", "#e7"};
+  const std::string sheet = "html{font:10px/14px Ahem} .n{line-snap:baseline} .o{line-snap:contain;line-height:11px} .g{line-grid:create} .h{height:9px}"
+                            ".m{margin:5px 0 3px} .p{padding:4px 0} .r{overflow:hidden} .f{float:left;width:35px;height:17px} .w{width:45px}"
+                            ".s{box-snap:block-start} .e{box-snap:block-end} .c{box-snap:center} .b{box-snap:baseline;line-height:17px} .t{display:none}";
+  const char * const classes[] = {"", "n", "o", "g", "h", "m", "p", "r", "f", "w", "s", "e", "c", "b", "t", "n g", "s m", "e r", "c w r", "n m w", "s g n", "b r"};
+  std::mt19937 rng(20261222);
+  size_t compared = 0, refused = 0;
+  for (int seq = 0; seq < 20; seq++) {
+    Page live(body, sheet), shadow(body, sheet);
+    Context inc(live);
+    for (int step = 0; step < 14; step++) {
+      const char * id = ids[rng() % 8];
+      const char * to = classes[rng() % (sizeof classes / sizeof classes[0])];
+      for (Page * page : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(page->el(id), nullptr, nullptr, "class", to, std::strlen(to)), GMARK_TREE_OK);
+      }
+      const GLAY_Change change = {live.el(id), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      Context fresh(shadow);
+      Laid a, b;
+      lay(inc, a, 2 + step);
+      lay(fresh, b, 2 + step);
+      ASSERT_EQ(a.refused, b.refused);
+      refused += !a.refused.empty();
+      if (!a.result || !b.result) {
+        continue;
+      }
+      L x, y;
+      Laid::lines(glay_layout_result_fragment(a.result), 0, x);
+      Laid::lines(glay_layout_result_fragment(b.result), 0, y);
+      for (const char * i : ids) {
+        x.push_back(a.y(live.el(i)));
+        x.push_back(a.height(live.el(i)));
+        y.push_back(b.y(shadow.el(i)));
+        y.push_back(b.height(shadow.el(i)));
+      }
+      ASSERT_EQ(x, y) << "sequence " << seq << " step " << step;
+      compared++;
+    }
+  }
+  EXPECT_GT(compared, 200u) << refused << " refused";
+}
+
+// A box that makes its grid has it wherever it is, and one that has another's is laid out again where that is elsewhere.
+TEST(LineGrid, ABoxWithItsOwnGridIsKeptWhereverItGoes) {
+  const auto again = [](const std::string & rule, const char * height, const char * line = "s") {
+    std::string body = "<div id=a class=k></div>";
+    for (int i = 0; i < 30; i++) {
+      body += std::string("<div class=g><div class=") + line + ">X</div></div>";
+    }
+    Page p(body, kBase + ".g{height:30px;" + rule + "}");
+    Context cx(p);
+    Laid first, second;
+    lay(cx, first);
+    EXPECT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "style", height, std::strlen(height)), GMARK_TREE_OK);
+    const GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+    EXPECT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    const uint64_t before = glay_context_stats(cx.c).layouts;
+    lay(cx, second, 2);
+    return glay_context_stats(cx.c).layouts - before;
+  };
+  for (const char * own : {"", "overflow:hidden;"}) {
+    const uint64_t bare = again(own, "height:11px", "none");
+    EXPECT_LE(again(std::string(own) + "line-grid:create", "height:11px"), bare) << own;
+    EXPECT_GE(again(own, "height:11px"), bare + 30) << own;
+    EXPECT_LE(again(own, "height:40px"), bare) << own << "a whole line lower";
+  }
+}
+
+// A box is laid out where it is and where it is moved to; one in it is then where it was put, so that the work is not doubled by each.
+TEST(LineGrid, NestedBoxesAreNotLaidOutTwiceForEachRoundThem) {
+  size_t refused = 0;
+  const auto layouts = [&](int depth, const std::string & rule) {
+    std::string body, end;
+    for (int i = 0; i < depth; i++) {
+      body += i % 2 ? "<div class='n o'>" : "<div class=n>";
+      end += "</div>";
+    }
+    Page p(body + "X" + end, kBase + ".n{" + rule + "} .o{overflow:hidden}");
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    refused += !l.refused.empty();
+    return glay_context_stats(cx.c).layouts;
+  };
+  for (const char * rule : {"box-snap:block-start", "box-snap:block-end", "box-snap:center", "box-snap:baseline;line-snap:baseline;line-height:20px",
+           "box-snap:block-start;padding-top:1px", "box-snap:center;border-top:3px solid;line-snap:baseline;line-height:20px",
+           "box-snap:block-end;border-top:3px solid;line-snap:baseline;line-height:20px", "box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px",
+           "box-snap:center;border-top:3px solid;line-snap:contain", "box-snap:last-baseline;margin:3px 0;padding:5px 0 1px;line-snap:contain;line-height:17px"}) {
+    const uint64_t ten = layouts(10, rule), twenty = layouts(20, rule);
+    EXPECT_LE(twenty, 4 * ten) << rule;
+    EXPECT_LE(twenty, 40 * layouts(20, "")) << rule;
+  }
+  EXPECT_LE(refused, 6u) << "of the ten and the twenty, where no place settles all";
+  // One box that no place settles is not sought again for each that is round it.
+  refused = 0;
+  EXPECT_LE(layouts(40, "box-snap:center;border-top:3px solid;line-snap:contain"), 200u);
+  EXPECT_EQ(refused, 1u);
+}
+
+// A box whose size is another where it was put is moved again, and boxes in one another that do so are held to a budget.
+TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
+  Page p("<div class=n><div class=n><div class=n>X</div></div></div>", kBase + ".n{box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px}");
+  const auto laid = [&](uint64_t steps) {
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    GLAY_Limits limits{};
+    limits.max_float_steps = steps;
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    EXPECT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment e = viewport();
+    GLAY_LayoutResult * out = nullptr;
+    const GLAY_Result r = glay_context_layout(c, &e, &out, nullptr);
+    glay_layout_result_unref(out);
+    glay_context_destroy(c);
+    return r;
+  };
+  EXPECT_EQ(laid(1 << 28), GLAY_OK);
+  EXPECT_EQ(laid(1 << 14), GLAY_ERR_LIMIT);
+}
+
+// ---- refusals ----
+
+TEST(LineGrid, WhatIsRefusedIsNamed) {
+  const std::string lines = "line-snap: lines whose place in their line grid is not known", box = "box-snap: a box whose place in its line grid is not known";
+  const std::string s = "<div class=s>X</div>";
+  EXPECT_EQ(refusal("#o{display:flex}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{display:grid}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{display:inline-block}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{position:absolute}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{float:left}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{display:table}", "<div id=o>" + s + "</div>"), lines);
+  EXPECT_EQ(refusal("#o{display:flex} .k{box-snap:center}", "<div id=o><div><div class=k></div></div></div>"), box);
+  // One that makes its own grid there is on it.
+  EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
+  EXPECT_EQ(refusal("", "<table style='box-snap:center'><tr><td>X</table>"), "box-snap on a part of a table");
+  EXPECT_EQ(refusal("", "<div style='display:table;box-snap:center'>X</div>"), "box-snap on a part of a table") << "its anonymous row";
+  EXPECT_EQ(refusal("html{block-step-size:50px}", s), "block-step-size on the root of a document with a line grid");
+  EXPECT_EQ(refusal("#a::first-letter{initial-letter:2}", kThree), "line-snap: lines beside an initial letter");
+  EXPECT_EQ(refusal("#a{text-fit:grow}", kThree), "line-snap: lines that text-fit scales");
+  EXPECT_EQ(refusal("#a{height:200px;align-content:center}", kThree), "line-grid: content that is aligned in its box and to a line grid");
+  EXPECT_EQ(refusal("#a{height:85px;align-content:center}", kThree), "") << "it is not moved";
+}
+
+int main(int argc, char ** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

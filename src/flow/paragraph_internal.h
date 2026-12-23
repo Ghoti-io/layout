@@ -1093,6 +1093,10 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
     work to find. */
 GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double height, double width, double taken, double * next_top);
 
+/** With GLAY_InlineFloats::snap: `*next_top`, which is `top`, moved down to where a line with its dominant baseline at `baseline` from
+    its top is on the line grid. */
+GLAYINLINE_Result glay__inline_floats_snap(LineFloats * f, double top, double baseline, double * next_top);
+
 /** With GLAY_InlineFloats::wrap: the pieces it leaves, over the whole band, of the room of a line that is `width` from `start` (both as
     glay__inline_floats_room() gives them), in layout-inline's order. More than `capacity` is an error, and so is running out of
     `max_shape_steps`; LineFloats::failed then says which. */
@@ -1399,6 +1403,15 @@ bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Ro
 GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_Unit content_inline, GLAY_LogicalOffset origin,
     const Room * room, GLAY_FragmentBuilder * builder, const GLAY_Allocator * a, GLAY_Unit * top, Emit * em, GLAY_InlineOut * out,
     bool * clamped, GLAY_Error * error);
+
+/* ---- line_grid.c ---- */
+
+/** What of `snap` the lines of a paragraph in `style`, whose root inline box is `strut`, say. */
+GLAY_Result glay__line_grid_line(struct GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAYINLINE_TextStyle * strut,
+    const GMARK_CSS_Flow * flow, GLAY_LineSnap * snap, bool * clamped, GLAY_Error * error);
+
+/** How far a line with its dominant baseline at `baseline` in the context is moved down. */
+GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit baseline, bool * clamped);
 
 /* ---- inline_clamp.c ---- */
 

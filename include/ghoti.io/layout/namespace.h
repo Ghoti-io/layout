@@ -245,6 +245,7 @@
 #define glay_deps_merge GHOTIIO_LAYOUT(glay_deps_merge)
 #define glay_deps_range GHOTIIO_LAYOUT(glay_deps_range)
 #define glay_deps_room GHOTIIO_LAYOUT(glay_deps_room)
+#define glay_deps_whole_lines GHOTIIO_LAYOUT(glay_deps_whole_lines)
 #define glay_drive GHOTIIO_LAYOUT(glay_drive)
 #define glay_environment_equal GHOTIIO_LAYOUT(glay_environment_equal)
 #define glay_exclusions_at GHOTIIO_LAYOUT(glay_exclusions_at)

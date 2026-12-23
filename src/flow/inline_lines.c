@@ -1614,6 +1614,15 @@ bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Ro
     const double above = li ? glay__inline_line_block_pos(flow, lay, &lay->lines[li - 1]) + glay__inline_line_thickness(flow, &lay->lines[li - 1])
                             : p->top;
     const double at = glay__inline_line_block_pos(flow, lay, &lay->lines[li]);
+    if (room->floats && room->floats->io->snap.kind) {
+      /* A line on the grid is there to the unit, whatever the heights of those before it add up to. */
+      GLAY_Unit from;
+      if (!glay_unit_from_measure(at - room->floats->lift, gap, clamped) || !glay_unit_from_measure(above - room->floats->lift, &from, clamped)) {
+        return false;
+      }
+      *gap = glay_unit_sub(*gap, from, clamped);
+      return true;
+    }
     if (at - above > GLAY_UNIT_LEAST_PX / 2) {
       return glay_unit_from_measure(at - above, gap, clamped);
     }

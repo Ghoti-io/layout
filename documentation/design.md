@@ -184,13 +184,15 @@ exact value, and the kind of a size (definite or not) is always part of it. An
 answer is reused for a new space when every field it read still holds, so a
 resize that stays inside the reported intervals is a cache hit.
 
-Two fields can be recorded by the one question an answer asked of them, because
+Three fields can be recorded by the one question an answer asked of them, because
 nearly every box asks no more. `glay_deps_room()` says that the answer reached
 no break and holds wherever that much room is left in a fragmentainer, or
 outside any: without it an edit on the first page would lay out every later one
 again. `glay_deps_clear_band()` says that no float reached the box's block
-positions, so that it holds wherever none does. An exact read of the same field,
-in the box or in what it holds, takes the place of either.
+positions, so that it holds wherever none does. `glay_deps_whole_lines()` says
+the like of a line grid (§12): the answer holds wherever the box is as far from
+the line before it. An exact read of the same field, in the box or in what it
+holds, takes the place of any.
 
 Over-reporting costs a recomputation. Under-reporting serves a stale answer that
 no later pass would find, so it is treated as a defect of the mode: a result
@@ -537,7 +539,7 @@ by hand, in the same way.
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | the last five have no pinned browser that lays them out: built from the spec text with written cases. Exclusions are built (§12, "Exclusions") |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
-| Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases. Text inside a shape is built (§12, "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
+| Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
 | MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
@@ -4908,6 +4910,51 @@ items of a flex or grid container.
 
 A table or a formula that puts the space inside, and a rendered legend, are
 refused by name.
+
+**Line grids** (`line_grid.c`; CSS Line Grid 1). No browser has any of it, so the
+text alone decides, and `test_line_grid.cpp` holds values worked by hand.
+
+A *grid* (`GLAY_LineGrid`) is where one line of text is, its pitch, which is that
+line's height, and where in it each kind of dominant baseline and the two edges of
+the text are. A box makes one from one line of its own first available font,
+`line-height-step` in it, that starts at its content box: with `line-grid: create`,
+or because its writing mode is not its parent's. The initial containing block has
+one of the root's style. Any other box is in its parent's, and is told by
+`GLAY_ConstraintSpace::line_grid` where that is: in the coordinates of the block
+formatting context where it shares one, from its own border box where it begins
+one. A box whose answer depends on it says so (`GLAY_FIELD_LINE_GRID`), and every
+other keeps its answer wherever it is. Nothing is made or told before some style
+of the document has a `line-snap` or a `box-snap`.
+
+- *`line-snap`*: a line that is broken and measured is moved on, by less than a
+  pitch, to where its dominant baseline is on the grid's of the same kind
+  (`baseline`), or its central one is in the middle between a text-over edge and
+  a text-under edge after it (`contain`); it is then broken again in the room
+  there (layout-inline's `snap`).
+- *`box-snap`*: a block-level box has the place its margins and clearance give it;
+  then it is moved on until an edge of its border box, its middle, or the
+  dominant baseline of its first or last line is on the grid of its parent. It
+  is laid out again there, as a box with clearance is: its margins join none
+  before it, its parent stays where they put it, and floats beside it are those
+  of the new place. It does not apply to floats, positioned boxes, atomic
+  inlines or the items of a flex or grid container, which are in no block
+  formatting context's flow, nor to a box that margins collapse through.
+
+A nest of boxes that move is laid out at a few places and not at two for each
+box: one that has gone to the grid is whole lines from any other place it goes
+to, and its answer is kept for all of them (`glay_deps_whole_lines()`).
+A box whose size is another where it was put is moved again, eight times at the
+most, and such laying again is held to `max_float_steps`. Some boxes have no
+place: one centered between two edges, whose lines go to edges of their own, can
+grow by as much as it moves. Those are refused by name, once.
+
+*Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
+of its grid is not known when it is laid out, which is in a float, a positioned
+box, an atomic inline, a table cell, an item of a flex or grid container and a
+fragmentainer, where no box between them makes a grid; `box-snap` on a part of a
+table; snapped content that `align-content` or a `block-step` would move after it
+was placed; lines beside an initial letter, and lines that `text-fit` scales; a
+root with a `block-step-size`; and a box that no place settles.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or

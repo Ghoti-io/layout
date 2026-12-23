@@ -1938,6 +1938,8 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   } rows[] = {
       {"<div id=a style=\"display:grid;height:150px\"></div>", "fragmentation of a grid container 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
+      {"<div id=a style=\"line-snap:baseline\">X</div>", "line-snap: lines whose place in their line grid is not known 7.Z9"},
+      {"<div id=a style=\"height:30px;box-snap:center\"></div>", "box-snap: a box whose place in its line grid is not known 7.Z9"},
       {"<div id=a style=\"height:30px;block-step-size:20px;block-step-insert:padding-box\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"float:left;height:10px;width:10px\"></div>", "a float in a fragmentainer 7.B4b"},
       {"<div id=a style=\"position:absolute;height:10px;width:10px\"></div>", "a positioned box in a fragmentainer 7.B4b"},
@@ -1950,9 +1952,10 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
     ASSERT_EQ(b.refused.size(), 1u) << row.refused;
     EXPECT_EQ(b.refused[0], row.refused);
   }
-  // Where it has room it does not matter.
+  // Where it has room it does not matter, but for what is refused in any fragmentainer.
   for (const auto & row : rows) {
-    if (std::string(row.refused).find("fragmentainer") == std::string::npos) {
+    const std::string name = row.refused;
+    if (name.find("fragmentainer") == std::string::npos && name.find("line grid") == std::string::npos) {
       Flow f(row.body);
       EXPECT_TRUE(lay(f, high_of(5000 * 64)).refused.empty()) << row.refused;
     }

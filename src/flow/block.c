@@ -301,6 +301,7 @@ void glay__block_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   if (glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT)) {
     l->reads_environment = true;
   }
+  glay__line_grid_absorb(l, deps);
   /* The scrollport its children's spaces carry is the space's, passed on, unless this box is a scroll container, whose
      own is of its style alone (lengths, its padding, border and gutters). */
   if (glay_deps_has(deps, GLAY_FIELD_SCROLLPORT) && !l->ov.scroll) {
@@ -1091,6 +1092,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (!measuring) {
     glay__block_floats_begin(step, l);
     glay__block_break_room(step, l);
+    if ((r = glay__line_grid_begin(step, l, error)) != GLAY_OK) {
+      return r;
+    }
     return glay__block_wrap_begin(step, l, error);
   }
   return GLAY_OK;
@@ -1867,6 +1871,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   shift = glay__block_break_content_parted(l) ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);
   shift_content(l, stepped);
   shift = glay_unit_add(shift, stepped, &l->clamped);
+  if ((r = glay__line_grid_shifted(l, shift, error)) != GLAY_OK) {
+    return r;
+  }
   if (l->legend_done) {
     glay__fragment_builder_set_child_block_offset(l->builder, 0, l->fs_legend_offset); /* no part of the content */
   }
