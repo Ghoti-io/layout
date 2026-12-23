@@ -2356,10 +2356,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     /* "CSS Regions establish a new block formatting Context" (CSS Regions 1). */
     const GLAY_RegionElement * region = pseudo == GLAY_PSEUDO_NONE ? flowed(c, n) : NULL;
     independent = independent || (region && region->region);
-    if ((out->part == GLAY_TABLE_BOX_WRAPPER || out->math) && !out->atomic && !out->oof && !(place && place->item)) {
+    if (out->math && !out->atomic && !out->oof && !(place && place->item)) {
       const GMARK_CSS_Value * insert = gmark_css_computed_root(style, c->props.block_step_insert);
       if (glay__rhythm_independent(&c->props, style) && !glay__is_keyword(insert, "margin-box") &&
-          (r = glay__gen_refuse(c, n, pseudo, "block-step-insert in a table or a formula", "7.Z9", error)) != GLAY_OK) {
+          (r = glay__gen_refuse(c, n, pseudo, "block-step-insert in a formula", "7.Z9", error)) != GLAY_OK) {
         goto done;
       }
     }

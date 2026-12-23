@@ -268,6 +268,34 @@ GLAY_Result glay__rhythm_inside(const GLAY_FlowProps * props, const GLAY_Box * b
   return r;
 }
 
+/* A table's part of `extra`, for its grid: the padding is that box's, and its rows get the rest. "A table does not have padding" where its
+   borders collapse (CSS 2 §17.6.2), so there they get all of it. */
+static GLAY_Result table_step(BlockLocal * l, const GLAY_Box * box, GLAY_Rhythm * rhythm, int64_t extra, bool across, bool turned,
+    GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  GLAY_TableStep * out = &l->table_step;
+  GLAY_Unit * const start = across ? turned ? &out->inline_end : &out->inline_start : &out->block_start;
+  GLAY_Unit * const end = across ? turned ? &out->inline_start : &out->inline_end : &out->block_end;
+  GLAY_Edges padding, border;
+  GLAY_Result r;
+  memset(out, 0, sizeof *out);
+  out->content = glay_unit_from_raw(extra, &l->clamped);
+  if (rhythm->insert == GLAY_STEP_PADDING && !glay__is_keyword(gmark_css_computed_root(style, l->data->props->border_collapse), "collapse")) {
+    if ((r = glay__read_padding_border(l->data->props, style, &l->flow, l->margin_basis, &padding, &border, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    const GLAY_Unit first = across ? turned ? padding.inline_end : padding.inline_start : padding.block_start;
+    const GLAY_Unit last = across ? turned ? padding.inline_start : padding.inline_end : padding.block_end;
+    *start = first;
+    *end = last;
+    (void)glay__rhythm_padding(rhythm, extra, start, end, &l->clamped);
+    *start = glay_unit_sub(*start, first, &l->clamped);
+    *end = glay_unit_sub(*end, last, &l->clamped);
+    out->content = glay_unit_sub(out->content, glay_unit_add(*start, *end, &l->clamped), &l->clamped);
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__rhythm_orthogonal(BlockLocal * l, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Error * error) {
   GLAY_Rhythm rhythm;
   GLAY_Unit margins;
@@ -284,9 +312,13 @@ GLAY_Result glay__rhythm_orthogonal(BlockLocal * l, const GLAY_Box * box, const 
   }
   extra = glay__rhythm_round(glay_unit_to_raw(glay_unit_add(l->inline_size, margins, &l->clamped)), rhythm.step, rhythm.round);
   l->inline_size = glay_unit_max_of(glay_unit_add(l->inline_size, glay_unit_from_raw(extra, &l->clamped), &l->clamped), glay_unit_zero());
+  /* The start of the axis is the containing block's. */
+  const bool same = gmark_css_flow_inline_side(&l->flow, false) == gmark_css_flow_block_side(flow, false);
+  if (l->data->wrapper) {
+    l->step_across = extra != 0;
+    return l->step_across ? table_step(l, box, &rhythm, extra, true, !same, error) : GLAY_OK;
+  }
   if (rhythm.insert == GLAY_STEP_PADDING) {
-    /* The start of the axis is the containing block's. */
-    const bool same = gmark_css_flow_inline_side(&l->flow, false) == gmark_css_flow_block_side(flow, false);
     (void)glay__rhythm_padding(&rhythm, extra, same ? &l->padding.inline_start : &l->padding.inline_end,
         same ? &l->padding.inline_end : &l->padding.inline_start, &l->clamped);
   }
@@ -301,6 +333,7 @@ GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_C
   GLAY_Result r;
   *moved = glay_unit_zero();
   if (l->data->atomic || l->data->embedded || l->orthogonal ||
+      (l->data->wrapper && l->stepped) ||
       (l->brk.on && (l->brk.next || l->brk.lines.broke || (l->brk.from && glay_break_token_ended(l->brk.from))))) {
     return GLAY_OK;
   }
@@ -318,6 +351,14 @@ GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_C
   }
   if (l->brk.from) {
     rhythm.align = GLAY_ALIGN_START; /* its start is behind it */
+  }
+  if (l->data->wrapper) {
+    /* Its rows share what they get as they share a `height`: the grid is laid out once more, told of it. */
+    if (l->brk.from) {
+      return glay__block_refusal_add(l->allocator, l, box, "block-step-insert in a table that is broken", "7.B7", error);
+    }
+    l->step_again = true;
+    return table_step(l, box, &rhythm, extra, false, false, error);
   }
   if (rhythm.insert == GLAY_STEP_PADDING) {
     *moved = glay__rhythm_padding(&rhythm, extra, &l->padding.block_start, &l->padding.block_end, &l->clamped);

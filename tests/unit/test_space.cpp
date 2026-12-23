@@ -353,6 +353,7 @@ TEST(Space, FieldNamesAndSizeFields) {
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_STRETCH_JOINED), "stretch_joined");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_WRAP), "wrap");
   EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_PLACED), "placed");
+  EXPECT_STREQ(glay_space_field_name(GLAY_FIELD_TABLE_STEP), "table_step");
   EXPECT_EQ(glay_space_field_name(GLAY_FIELD_COUNT), nullptr);
   EXPECT_EQ(glay_space_field_name((GLAY_SpaceField)-1), nullptr);
   GLAY_ConstraintSpace s;
@@ -522,6 +523,11 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     {GLAY_FIELD_CELL_BORDERS, [](GLAY_ConstraintSpace * p, void *) { p->cell_borders.width[3] = U(1); }, nullptr},
     {GLAY_FIELD_CELL_LENGTH, [](GLAY_ConstraintSpace * p, void *) { p->cell_length.kind = GLAY_SIZE_DEFINITE; }, nullptr},
     {GLAY_FIELD_TABLE_CAPTIONS, [](GLAY_ConstraintSpace * p, void *) { p->table_captions = U(1); }, nullptr},
+    {GLAY_FIELD_TABLE_STEP, [](GLAY_ConstraintSpace * p, void *) { p->table_step.inline_start = U(-1); }, nullptr},
+    {GLAY_FIELD_TABLE_STEP, [](GLAY_ConstraintSpace * p, void *) { p->table_step.inline_end = U(-1); }, nullptr},
+    {GLAY_FIELD_TABLE_STEP, [](GLAY_ConstraintSpace * p, void *) { p->table_step.block_start = U(-1); }, nullptr},
+    {GLAY_FIELD_TABLE_STEP, [](GLAY_ConstraintSpace * p, void *) { p->table_step.block_end = U(-1); }, nullptr},
+    {GLAY_FIELD_TABLE_STEP, [](GLAY_ConstraintSpace * p, void *) { p->table_step.content = U(-1); }, nullptr},
     {GLAY_FIELD_CHARACTER_AXIS, [](GLAY_ConstraintSpace * p, void *) { p->character_axis.active = true; }, nullptr},
     {GLAY_FIELD_CHARACTER_AXIS, [](GLAY_ConstraintSpace * p, void *) { p->character_axis.distance = U(1); }, nullptr},
     {GLAY_FIELD_LINE_GRID, [](GLAY_ConstraintSpace * p, void *) { p->line_grid.active = true; }, nullptr},

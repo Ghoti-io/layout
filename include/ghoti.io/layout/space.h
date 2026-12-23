@@ -503,6 +503,15 @@ typedef struct GLAY_FloatState {
   uint8_t adjoining;      ///< The sides with a float placed since `margin_base`, which moves with the margins (bit 0 line-left, bit 1 line-right).
 } GLAY_FloatState;
 
+/**
+ * @brief What `block-step-insert` puts inside the border of a table (CSS Rhythmic Sizing 1), in the table's own flow: on each side what its
+ * padding is larger or smaller by, and what its rows get beyond the block size it has without. Negative where the size is rounded down.
+ */
+typedef struct GLAY_TableStep {
+  GLAY_Unit inline_start, inline_end, block_start, block_end; ///< Padding.
+  GLAY_Unit content;                                          ///< Block size of the rows; of a table across its container the columns', which `fixed_block` holds.
+} GLAY_TableStep;
+
 /** @brief The constraint space (design.md §3). Start from glay_space_init(). */
 typedef struct GLAY_ConstraintSpace {
   size_t size;                       ///< `sizeof(GLAY_ConstraintSpace)`, set by glay_space_init().
@@ -556,6 +565,7 @@ typedef struct GLAY_ConstraintSpace {
   GLAY_Unit table_captions;          ///< To a table: how wide its captions need it, border box, whatever columns collapse (zeroed: they need nothing).
   GLAY_WrapContext * wrap;           ///< What the box's lines keep out of besides the floats (NULL: nothing). Borrowed, as `exclusions` is.
   GLAY_PlacedBoxes * placed;         ///< In a fragmentainer: what an earlier layout of the fragmented flow found of its positioned boxes (NULL: nothing). Borrowed, as `exclusions` is.
+  GLAY_TableStep table_step;         ///< To a table: what `block-step-size` puts inside its border (zeroed: nothing).
 } GLAY_ConstraintSpace;
 
 /** @brief A zeroed space with `size` set: horizontal-tb, ltr, everything indefinite, no exclusions. */
@@ -603,6 +613,7 @@ typedef enum GLAY_SpaceField {
   GLAY_FIELD_CHARACTER_AXIS,       ///< Compared for equality, every member.
   GLAY_FIELD_WRAP,                 ///< Compared for equality of contents.
   GLAY_FIELD_PLACED,               ///< Compared for equality of contents.
+  GLAY_FIELD_TABLE_STEP,           ///< Compared for equality, every member.
   GLAY_FIELD_COUNT                ///< The number of fields; not itself one.
 } GLAY_SpaceField;
 

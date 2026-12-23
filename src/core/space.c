@@ -169,6 +169,7 @@ static const char * const field_names[GLAY_FIELD_COUNT] = {
   "table_captions",
   "character_axis",
   "wrap", "placed",
+  "table_step",
 };
 
 const char * glay_space_field_name(GLAY_SpaceField field) {
@@ -659,6 +660,15 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_TABLE_CAPTIONS:
         if (glay_unit_cmp(key->table_captions, space->table_captions) != 0) {
+          return false;
+        }
+        break;
+      case GLAY_FIELD_TABLE_STEP:
+        if (glay_unit_cmp(key->table_step.inline_start, space->table_step.inline_start) != 0 ||
+            glay_unit_cmp(key->table_step.inline_end, space->table_step.inline_end) != 0 ||
+            glay_unit_cmp(key->table_step.block_start, space->table_step.block_start) != 0 ||
+            glay_unit_cmp(key->table_step.block_end, space->table_step.block_end) != 0 ||
+            glay_unit_cmp(key->table_step.content, space->table_step.content) != 0) {
           return false;
         }
         break;

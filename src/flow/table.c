@@ -455,6 +455,10 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
   if (collapses(l)) {
     l->border.block_start = l->border.block_end = glay_unit_zero();
   }
+  l->padding.inline_start = glay_unit_add(l->padding.inline_start, space->table_step.inline_start, &l->clamped);
+  l->padding.inline_end = glay_unit_add(l->padding.inline_end, space->table_step.inline_end, &l->clamped);
+  l->padding.block_start = glay_unit_add(l->padding.block_start, space->table_step.block_start, &l->clamped);
+  l->padding.block_end = glay_unit_add(l->padding.block_end, space->table_step.block_end, &l->clamped);
   l->edges = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   l->orthogonal = gmark_css_flow_axis(flow, true) != gmark_css_flow_axis(&space->flow, true);
@@ -799,6 +803,16 @@ static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * st
            glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), error)) != GLAY_OK ||
       (r = read_heights(props, l, error)) != GLAY_OK || (r = read_sized(props, l, space, glay_step_box(step), error)) != GLAY_OK) {
     return r;
+  }
+  if (l->orthogonal && glay_unit_cmp(space->table_step.content, glay_unit_zero()) < 0) {
+    GLAY_Unit all = l->columns.spacing;
+    for (uint32_t x = 0; x < l->columns.grid.columns; x++) {
+      all = glay_unit_add(all, glay_unit_add(l->columns.widths[x], l->columns.spacing, &l->clamped), &l->clamped);
+    }
+    if (l->columns.grid.columns && glay_unit_cmp(all, l->content) > 0 &&
+        (r = refuse(l, glay_step_box(step), "block-step-insert: a table whose columns have no less room", "7.Z9", error)) != GLAY_OK) {
+      return r;
+    }
   }
   for (size_t i = 1; i < b->group_count; i++) {
     l->group_first[i] = l->group_first[i - 1] + l->groups[i - 1].rows;
@@ -1165,8 +1179,10 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   const GLAY_Unit pbasis = space->percent_inline.kind == GLAY_SIZE_DEFINITE ? space->percent_inline.value : glay_unit_zero();
   const GLAY_Unit * basis = percent->kind == GLAY_SIZE_DEFINITE ? &percent->value : NULL;
   const GLAY_Unit * limit_basis = basis;
-  const GLAY_Unit edges = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
-      glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
+  /* (Without what a step adds, which goes on top of any size.) */
+  const GLAY_Unit edges = glay_unit_sub(glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+      glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
+      glay_unit_add(space->table_step.block_start, space->table_step.block_end, &l->clamped), &l->clamped);
   GLAY_Unit v[3], margins = glay_unit_zero();
   bool is[3], bb;
   GLAY_SizeValue sv[3];
@@ -1330,7 +1346,10 @@ static GLAY_Result place_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
   if (r == GLAY_OK && grid->rows) {
     natural = glay_unit_add(natural, spacing, &l->clamped);
   }
-  if (r == GLAY_OK && (r = used_block(props, step, l, natural, &l->block, error)) == GLAY_OK && grid->rows) {
+  if (r == GLAY_OK && (r = used_block(props, step, l, natural, &l->block, error)) == GLAY_OK && !collapses(l) && !l->orthogonal) {
+    l->block = glay_unit_max_of(glay_unit_add(l->block, glay_step_space(step)->table_step.content, &l->clamped), natural);
+  }
+  if (r == GLAY_OK && grid->rows) {
     if (glay_unit_cmp(l->block, natural) > 0) {
       glay__table_share_height(&in, l->block, l->rows);
     }
@@ -3740,6 +3759,7 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
       glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
     }
     glay_deps_exact(&deps, GLAY_FIELD_WRAP, glay_unit_zero());
+    glay_deps_exact(&deps, GLAY_FIELD_TABLE_STEP, glay_unit_zero());
     if (l->lines.reads) {
       glay_deps_exact(&deps, GLAY_FIELD_LINE_GRID, glay_unit_zero());
     }

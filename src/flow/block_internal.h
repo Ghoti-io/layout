@@ -589,6 +589,8 @@ typedef struct BlockLocal {
   } rhythm;
   bool step_again, stepped;
   GLAY_Unit step_content;
+  GLAY_TableStep table_step; /* the same of a table's wrapper, for the grid in it; and with `step_across` for one that lies across */
+  bool step_across;
   BlockWrap wrap;
   BlockExclusions excl;
   BlockLineGrid lines;

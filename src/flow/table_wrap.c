@@ -144,6 +144,10 @@ void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) 
   l->child_space = *space;
   l->child_space.line_grid = lines; /* (from where the grid is, under the captions; or the wrapper's own) */
   l->child_space.wrap = wrap;       /* (the same) */
+  l->child_space.table_step = l->table_step;
+  if (l->step_across) {
+    l->child_space.fixed_block.value = l->inline_size;
+  }
   if (glay__box_abspos(l->box)) {
     /* One that is positioned keeps the size it was positioned with, whatever columns collapse (both browsers). */
     l->child_space.table_captions = l->inline_size;
@@ -192,6 +196,11 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
   read = *l->grid_deps;
   if (glay__box_abspos(l->box)) {
     read.fields &= ~(1u << (unsigned)GLAY_FIELD_TABLE_CAPTIONS); /* (its own size, which it has from other fields) */
+  }
+  read.fields &= ~(1u << (unsigned)GLAY_FIELD_TABLE_STEP); /* (which the wrapper finds) */
+  if (l->step_across) {
+    read.fields &= ~(1u << (unsigned)GLAY_FIELD_FIXED_BLOCK);
+    glay_deps_exact(&read, GLAY_FIELD_FIXED_BLOCK, space->fixed_block.value);
   }
   if (l->counted) {
     /* It was given less room than the wrapper. */

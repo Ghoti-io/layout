@@ -957,10 +957,10 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   if (!measuring) {
     glay__block_wrap_resume(step, l);
   }
-  if (l->stepped || l->wrap.held) {
+  if ((l->stepped && !data->wrapper) || l->wrap.held) {
     /* The block size that makes its outer size a multiple of its step, in place of its own (glay__rhythm_box()); or the one it has
        without its `shape-inside` (glay__block_wrap_holds()). */
-    v = glay_unit_add(l->stepped ? l->step_content : l->wrap.hold, l->gutter_block, &l->clamped);
+    v = glay_unit_add(l->stepped && !data->wrapper ? l->step_content : l->wrap.hold, l->gutter_block, &l->clamped);
     if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
       l->content_block.value = v;
     }
@@ -3041,6 +3041,7 @@ stopped:
       const GLAY_Unit narrow = l->narrow, step_content = l->step_content;
       const bool stepped = l->step_again || (l->stepped && !again && !l->excl.again);
       const bool held = l->wrap.again || (l->wrap.held && !again && !l->excl.again);
+      const GLAY_TableStep table_step = l->table_step;
       const BlockExclusions excl = glay__block_excl_next(l, again);
       const GLAY_Unit hold = l->wrap.hold;
       const GLAY_Box * trim_from = l->floats.trim_again ? l->floats.tail : l->floats.trim_from;
@@ -3080,6 +3081,9 @@ stopped:
       l->narrow = narrow;
       l->stepped = stepped;
       l->step_content = step_content;
+      if (stepped) {
+        l->table_step = table_step;
+      }
       l->wrap.held = held;
       l->wrap.hold = hold;
       l->excl = excl;

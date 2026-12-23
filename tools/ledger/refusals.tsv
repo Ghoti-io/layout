@@ -23,7 +23,9 @@ an absolutely positioned box that goes to the first region from a later one	7.Z2
 an exclusion in a fragmentainer	7.B4
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9
 an exclusion whose containing block is an inline box	7.Z9
-block-step-insert in a table or a formula	7.Z9
+block-step-insert in a formula	7.Z9
+block-step-insert in a table that is broken	7.B7
+block-step-insert: a table whose columns have no less room	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4

@@ -4986,7 +4986,13 @@ in none. Where its start is behind it, or its block-start margin is truncated by
 the break it begins after, all of the space is after it. What the space would
 make taller than a whole fragmentainer that it starts stays as it is.
 
-A table or a formula that puts the space inside is refused by name.
+*A table's* wrapper finds the space, its captions counted, and lays its grid out once
+more with it (`GLAY_TableStep`): around the rows as padding, or more for the rows to
+share, as they share a `height`. Where borders collapse a table has no padding, and
+the rows get all of it. Rounded down, the rows keep what they need.
+
+A formula that puts the space inside is refused by name, and a table that goes on
+from the fragmentainer before.
 
 **Line grids** (`line_grid.c`; CSS Line Grid 1). No browser has any of it, so the
 text alone decides, and `test_line_grid.cpp` holds values worked by hand.

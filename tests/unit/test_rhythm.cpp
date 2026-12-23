@@ -243,6 +243,53 @@ TEST(Rhythm, ReplacedBoxesAndTablesAreStepped) {
 
 // ---- padding-box and content-box ----
 
+TEST(Rhythm, ATableTakesTheSpaceInsideItsBorder) {
+  const std::string base = "#a{display:table;border-spacing:0} td{padding:0;vertical-align:top} #in{height:40px} caption{height:20px} ";
+  const std::string body = "<table id=a><tr><td id=t><div id=in></div></table><div id=b class=k></div>";
+  const std::string caption = "<table id=a><caption id=c></caption><tr><td id=t><div id=in></div></table><div id=b class=k></div>";
+  const auto of = [&](const std::string & sheet, const char * which, const std::string & html) { return one(base + sheet, html, which); };
+  // 40 of rows: 60 more, half on either side, and what follows is below it.
+  EXPECT_EQ(of("#a{block-step:100px padding-box}", "#a", body), (At{0, 100, 0, 0, 0, 0})) << "the wrapper: the padding is the box's in it";
+  EXPECT_EQ(of("#a{block-step:100px padding-box}", "#t", body), (At{30, 40, 0, 0, 0, 0}));
+  EXPECT_EQ(of("#a{block-step:100px padding-box}", "#b", body).y, 100);
+  EXPECT_EQ(of("#a{block-step:100px padding-box start}", "#t", body).y, 0);
+  EXPECT_EQ(of("#a{padding:10px 0 0;block-step:100px padding-box end}", "#t", body), (At{60, 40, 0, 0, 0, 0}));
+  // In the content box it is the rows'.
+  EXPECT_EQ(of("#a{block-step:100px content-box}", "#a", body), (At{0, 100, 0, 0, 0, 0}));
+  EXPECT_EQ(of("#a{block-step:100px content-box}", "#t", body), (At{0, 100, 0, 0, 0, 0}));
+  // The outer size is the wrapper's, with its caption of 20 and margins of 5 and 5: 70, so that 30 more make 70 of rows.
+  EXPECT_EQ(of("#a{margin:5px 0;block-step:100px content-box}", "#t", caption), (At{25, 70, 0, 0, 0, 0}));
+  EXPECT_EQ(of("#a{margin:5px 0;block-step:100px content-box}", "#b", caption).y, 100);
+  EXPECT_EQ(of("#a{margin:5px 0;block-step:100px padding-box}", "#t", caption), (At{40, 40, 0, 0, 0, 0}));
+  // On top of its `height`, which holds the padding it has without: 60, with rows of 40 between 10 and 10.
+  EXPECT_EQ(of("#a{box-sizing:border-box;height:60px;padding:10px 0;block-step:100px padding-box}", "#t", body), (At{30, 40, 0, 0, 0, 0}));
+  // No padding where borders collapse.
+  EXPECT_EQ(of("#a{border-collapse:collapse;block-step:100px padding-box}", "#t", body), (At{0, 100, 0, 0, 0, 0}));
+  // Down, from 140 to 100; but the rows keep the 40 they need, though that is no multiple of 30.
+  EXPECT_EQ(of("#a{height:140px;block-step:100px content-box down}", "#t", body).height, 100);
+  EXPECT_EQ(of("#a{block-step:30px content-box down}", "#a", body).height, 40);
+  EXPECT_EQ(of("#a{padding:15px 0;block-step:50px padding-box down}", "#t", body), (At{5, 40, 0, 0, 0, 0}));
+  EXPECT_EQ(of("#a{padding:15px 0;block-step:50px padding-box down}", "#b", body).y, 50);
+  // One that lies across has its columns along the step: where the cell is along them, and how long it is.
+  const auto cell = [&](const std::string & rule) {
+    Page p(body, kBase + base + "#a{writing-mode:vertical-rl;" + rule + "}");
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    int32_t x = 0, y = 0;
+    const GLAY_Fragment * f = l.result ? l.find(p.el("#t"), &x, &y) : nullptr;
+    return f ? std::make_pair(x / 64.0, glay_unit_to_px(glay_fragment_size(f).inline_size)) : std::make_pair(-1.0, -1.0);
+  };
+  using Along = std::pair<double, double>;
+  EXPECT_EQ(cell(""), (Along{0, 40}));
+  EXPECT_EQ(cell("block-step:100px content-box"), (Along{0, 100}));
+  EXPECT_EQ(cell("block-step:100px padding-box"), (Along{30, 40}));
+  EXPECT_EQ(cell("block-step:100px padding-box end"), (Along{60, 40}));
+  // The start is the containing block's, which is the end of these columns.
+  EXPECT_EQ(cell("direction:rtl;block-step:100px padding-box end"), (Along{0, 40}));
+  EXPECT_EQ(of("#a{writing-mode:vertical-rl;block-step:100px content-box}", "#b", body).y, 100);
+}
+
 TEST(Rhythm, PaddingTakesTheSpaceInsideTheBorder) {
   // 40 of content, 10 of padding: 50 more.
   const char * body = "<div id=a><div id=in></div></div>";
@@ -461,7 +508,13 @@ TEST(Rhythm, WhatIsRefusedIsNamed) {
     glay_layout_result_unref(out);
     return r == GLAY_ERR_UNSUPPORTED ? std::string(err.field ? err.field : "") : std::string("laid out");
   };
-  EXPECT_EQ(refusal("<table id=a><tr><td>X</table>", "#a{display:table;block-step:50px padding-box}"), "block-step-insert in a table or a formula");
+  EXPECT_EQ(refusal("<table id=a><tr><td>X</table>", "#a{display:table;block-step:50px padding-box}"), "laid out");
+  EXPECT_EQ(refusal("<math display=block id=a><mi>x</mi></math>", "#a{display:block math;block-step:50px padding-box}"), "block-step-insert in a formula");
+  // Down from 40 to 30, across, where the column needs 40; and to 100, where it has 140.
+  const std::string across = "#a{display:table;border-spacing:0;writing-mode:vertical-rl;block-step:";
+  EXPECT_EQ(refusal("<table id=a><tr><td><div id=in></div></table>", across + "30px content-box down} td{padding:0} #in{height:40px}"),
+      "block-step-insert: a table whose columns have no less room");
+  EXPECT_EQ(refusal("<table id=a><tr><td><div id=in></div></table>", across + "100px content-box down;height:140px} td{padding:0} #in{height:40px}"), "laid out");
   EXPECT_EQ(refusal("<table id=a><tr><td>X</table>", "#a{display:table;block-step:50px}"), "laid out");
   EXPECT_EQ(refusal("<fieldset><legend id=a>X</legend></fieldset>", "#a{block-step:50px}"), "laid out");
 }
