@@ -2670,6 +2670,13 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
     glay__fragment_builder_set_tracks(l->builder, tracks);
     glay__fragment_builder_set_asks(l->builder, glay__subgrid_asks_ref(glay__grid_asks(grid)));
+    if (parts) {
+      GLAY_SubgridRows * rows;
+      if ((r = glay__rows_shared_here(l, &rows, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__fragment_builder_set_rows(l->builder, rows);
+    }
     /* CSS Grid 2, #overflow: the grid, whatever its items reach, is in the scrollable overflow. */
     glay__block_inflow_reach(l, glay_unit_add(content_inline_start, glay__grid_end(grid, 0), &l->clamped),
         glay_unit_add(content_start, parts ? end : glay__grid_end(grid, 1), &l->clamped));
@@ -2713,7 +2720,7 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     return glay__block_measure_step(data, step, error);
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
-    if ((r = glay__block_resume_check(data, step, error)) != GLAY_OK) {
+    if ((r = glay__block_resume_check(step, error)) != GLAY_OK) {
       return r;
     }
   }

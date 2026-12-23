@@ -187,6 +187,7 @@ void glay__subgrid_unref(GLAY_Subgrid * s) {
       glay__subgrid_names_unref(s->axis[x].names);
       glay__subgrid_tracks_unref(s->axis[x].tracks);
     }
+    glay__subgrid_rows_unref(s->rows);
     s->allocator->free_fn(s->allocator->ctx, s);
   }
 }
@@ -208,7 +209,7 @@ static bool axis_equal(const GLAY_SubgridAxis * a, const GLAY_SubgridAxis * b) {
       int64_t from[2], to[2];
       if (i < a->span) {
         const GLAY_SubgridTrack * s = glay__subgrid_track(a, i), * t = glay__subgrid_track(b, i);
-        if (s->fixed != t->fixed || s->intrinsic != t->intrinsic || glay__subgrid_most(a, i, 0) != glay__subgrid_most(b, i, 0) ||
+        if (s->fixed != t->fixed || s->grows != t->grows || s->intrinsic != t->intrinsic || glay__subgrid_most(a, i, 0) != glay__subgrid_most(b, i, 0) ||
             glay__subgrid_most(a, i, 1) != glay__subgrid_most(b, i, 1)) {
           return false;
         }
@@ -227,7 +228,75 @@ static bool axis_equal(const GLAY_SubgridAxis * a, const GLAY_SubgridAxis * b) {
 
 bool glay__subgrid_equal(const GLAY_Subgrid * a, const GLAY_Subgrid * b) {
   return a == b || (a && b && a->weight == b->weight && axis_equal(&a->axis[0], &b->axis[0]) &&
-                       axis_equal(&a->axis[1], &b->axis[1]));
+                       axis_equal(&a->axis[1], &b->axis[1]) && glay__subgrid_rows_equal(a->rows, b->rows));
+}
+
+GLAY_Subgrid * glay__subgrid_with_rows(const GLAY_Allocator * a, const GLAY_Subgrid * subgrid, GLAY_SubgridRows * rows) {
+  GLAY_Subgrid * s = (GLAY_Subgrid *)a->calloc_fn(a->ctx, 1, sizeof *s);
+  if (s) {
+    gcu_atomic_size_init(&s->refs, 1);
+    s->allocator = a;
+    s->weight = subgrid->weight;
+    for (int x = 0; x < 2; x++) {
+      s->axis[x] = subgrid->axis[x];
+      glay__subgrid_names_ref(s->axis[x].names);
+      glay__subgrid_tracks_ref(s->axis[x].tracks);
+    }
+    s->rows = glay__subgrid_rows_ref(rows);
+  }
+  return s;
+}
+
+/* ---- the rows of a fragment ---- */
+
+typedef struct RowsBlock {
+  GLAY_SubgridRows rows;
+  GLAY_SubgridRow at[];
+} RowsBlock;
+
+GLAY_SubgridRows * glay__subgrid_rows_create(const GLAY_Allocator * a, uint32_t count) {
+  RowsBlock * block = NULL;
+  GLAY_SubgridRows * r = NULL;
+  const size_t n = count;
+  if (n <= (SIZE_MAX / 2 - sizeof *block) / sizeof *block->at) {
+    block = (RowsBlock *)a->calloc_fn(a->ctx, 1, sizeof *block + n * sizeof *block->at);
+  }
+  if (block) {
+    r = &block->rows;
+    r->at = block->at;
+    gcu_atomic_size_init(&r->refs, 1);
+    r->allocator = a;
+    r->count = count;
+  }
+  return r;
+}
+
+GLAY_SubgridRows * glay__subgrid_rows_ref(GLAY_SubgridRows * r) {
+  if (r) {
+    gcu_atomic_size_fetch_add(&r->refs, 1);
+  }
+  return r;
+}
+
+void glay__subgrid_rows_unref(GLAY_SubgridRows * r) {
+  if (r && gcu_atomic_size_fetch_sub(&r->refs, 1) == 1) {
+    r->allocator->free_fn(r->allocator->ctx, r);
+  }
+}
+
+bool glay__subgrid_rows_equal(const GLAY_SubgridRows * a, const GLAY_SubgridRows * b) {
+  if (a == b) {
+    return true;
+  }
+  if (!a || !b || a->from != b->from || a->count != b->count || a->on != b->on || a->ends != b->ends) {
+    return false;
+  }
+  for (uint32_t i = 0; i < a->count; i++) {
+    if (a->at[i].start != b->at[i].start || a->at[i].end != b->at[i].end) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /* ---- the answer ---- */

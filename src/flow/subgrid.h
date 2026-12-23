@@ -33,6 +33,9 @@
  * padding of the subgrid counted in, which its parent takes as if they were its own items. A measure answers for the
  * subgrid's inline axis and a layout for its block axis, where the space asks for it (`collect`).
  *
+ * Where the parent breaks across fragmentainers, both also say where the rows they share are in the fragment (GLAY_SubgridRows;
+ * design.md section 16): down, those the parent has placed so far, and up, those the subgrid placed. So a row has one break.
+ *
  * Every record is immutable once made, and counted. Lengths are raw layout units.
  */
 
@@ -40,6 +43,7 @@
 #define GHOTI_IO_GLAY_SUBGRID_H
 
 #include <ghoti.io/cutil/atomic.h>
+#include <ghoti.io/layout/fragment.h>
 #include <ghoti.io/layout/macros.h>
 #include <ghoti.io/layout/space.h>
 
@@ -73,6 +77,7 @@ typedef struct GLAY_SubgridTrack {
   int64_t end;      ///< where one that ends at it ends: the two sides of the gutter.
   int64_t fixed;    ///< The track's fixed maximum size, or -1.
   int64_t most[2];  ///< How far the shared baseline of the track's first and last baseline groups is from its start and end.
+  bool grows;       ///< A break in it makes it longer (glay__grid_row()).
   bool intrinsic;   ///< It is sized by its items, as far as a baseline cycle goes (#row-align).
 } GLAY_SubgridTrack;
 
@@ -102,11 +107,29 @@ typedef struct GLAY_SubgridAxis {
   bool root_gap;              ///< is the root's own, `normal` in every subgrid since.
 } GLAY_SubgridAxis;
 
+/** Where a line's two sides are in a fragment, from the subgrid's border box there: those of the root's gutters. */
+typedef struct GLAY_SubgridRow {
+  int64_t start, end;
+} GLAY_SubgridRow;
+
+/** The rows of a subgrid that are in one fragment, from its row `from` on. */
+typedef struct GLAY_SubgridRows {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  uint32_t from, count;
+  bool on;     ///< The last of them goes on in the next fragment.
+  bool ends;   ///< Those after them are in later fragments. Down, where it is false, they are the subgrid's to place.
+  bool forced; ///< A forced break did that, of
+  GLAY_BreakWish wish; ///< this kind.
+  GLAY_SubgridRow * at; ///< In the same block of memory. The first one's start is 0 where the row began in an earlier fragment.
+} GLAY_SubgridRows;
+
 struct GLAY_Subgrid {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * allocator;
   uint64_t weight; ///< The lines and names of every subgrid from the root down to this one.
   GLAY_SubgridAxis axis[2];
+  GLAY_SubgridRows * rows; ///< Those of this fragment that are placed, or NULL.
 };
 
 /** What one or more items of a subgrid ask of the tracks `start` to `start + span`. In a baseline group (1 flush with the
@@ -133,6 +156,16 @@ GLAY_Subgrid * glay__subgrid_ref(GLAY_Subgrid * subgrid);
 void glay__subgrid_unref(GLAY_Subgrid * subgrid);
 /** Whether the two say the same to a subgrid, wherever in the root grid it lies. */
 bool glay__subgrid_equal(const GLAY_Subgrid * a, const GLAY_Subgrid * b);
+
+/** `subgrid` with `rows`, of which it takes a reference. NULL when out of memory. */
+GLAY_Subgrid * glay__subgrid_with_rows(const GLAY_Allocator * a, const GLAY_Subgrid * subgrid, GLAY_SubgridRows * rows);
+
+/** Room for `count` rows, zeroed; NULL when out of memory. */
+GLAY_SubgridRows * glay__subgrid_rows_create(const GLAY_Allocator * a, uint32_t count);
+GLAY_SubgridRows * glay__subgrid_rows_ref(GLAY_SubgridRows * rows);
+void glay__subgrid_rows_unref(GLAY_SubgridRows * rows);
+/** Whether the two have the same rows in the same places, whatever ended them. */
+bool glay__subgrid_rows_equal(const GLAY_SubgridRows * a, const GLAY_SubgridRows * b);
 
 /** Names whose bytes are copied; `lines` and `areas` hold what is given. NULL when out of memory. */
 GLAY_SubgridNames * glay__subgrid_names_create(const GLAY_Allocator * a, const GLAY_SubgridName * lines, size_t line_count,

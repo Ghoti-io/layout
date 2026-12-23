@@ -107,7 +107,8 @@ static void grid_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->above = is.margin[2];
   out->below = is.margin[3];
   out->row = glay__grid_item_rows(p->grid, item, &out->rows);
-  out->keeps = glay__grid_row(p->grid, out->row, p->definite, &start, &end) && out->rows == 1;
+  out->shares = glay__grid_item_shares(p->grid, item);
+  out->keeps = glay__grid_row(p->grid, out->row, p->definite, &start, &end) && out->rows == 1 && !out->shares;
   out->stretches = space->fixed_block.kind == GLAY_SIZE_DEFINITE && space->flex_block == GLAY_FLEX_BLOCK_NONE && !glay__box_replaced(is.box);
   out->gives = out->stretches && out->keeps && !glay__table_wrapper(is.box) && !glay__row_item_overfull(out->result);
   out->spaced = glay_unit_cmp(is.block_offset, start) > 0;
@@ -166,8 +167,16 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   return GLAY_OK;
 }
 
+static void grid_lines(const void * picture, size_t row, int64_t * above, int64_t * below) {
+  glay__grid_row_lines(grid_of(picture), row, above, below);
+}
+
+static bool grid_shared(const void * picture) {
+  return glay__grid_rows_shared(grid_of(picture));
+}
+
 static const GLAY_RowKind kGridRows = {true, grid_run, grid_free, grid_single, grid_fixed, grid_count, grid_flows, grid_rows, grid_items, grid_item, grid_row,
-    grid_facts, grid_space};
+    grid_facts, grid_space, grid_lines, grid_shared};
 
 GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_GridInput * in, bool * asked, GLAY_Error * error) {
   return glay__rows_break(step, l, &kGridRows, in, asked, error);
@@ -188,15 +197,4 @@ size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * it
   const GLAY_FlexBreak * b = l->flex_break;
   *item_last = last;
   return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
-}
-
-bool glay__grid_shares_rows(const GLAY_FlowProps * props, const GLAY_Box * box) {
-  for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
-    const GLAY_Mode * mode = glay_box_mode(k);
-    if (glay__box_out_of_flow(k) == GLAY_IN_FLOW && !glay_box_anonymous(k) && mode && mode->step == glay__block_step &&
-        ((const GLAY_BlockModeData *)mode->ctx)->grid && glay__grid_subgrid_rows(props, k)) {
-      return true;
-    }
-  }
-  return false;
 }

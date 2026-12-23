@@ -955,6 +955,10 @@ static GLAY_Result tell_tracks(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_G
   t->sized = sized;
   for (uint32_t i = 0; i < n; i++) {
     const GLAY_GridTrack * track = &g->tracks[x][i];
+    if (x && sized) {
+      GLAY_Unit start, end;
+      t->track[i].grows = glay__grid_row(g, i, in->content_block->kind == GLAY_SIZE_DEFINITE, &start, &end);
+    }
     t->track[i].intrinsic = sized ? g->made[x][0]->track[i].intrinsic : sized_by_items(g, x, i);
     t->track[i].fixed = sized                                                         ? glay_unit_to_raw(g->size[x][i])
                         : track->max_kind == GLAY_BREADTH_LENGTH && !track->fit_content ? (track->max > track->min ? track->max : track->min)
@@ -3827,7 +3831,30 @@ bool glay__grid_row(const GLAY_Grid * g, size_t row, bool definite, GLAY_Unit * 
   const GLAY_GridTrack * t = &g->tracks[1][row];
   *start = g->start[1][row];
   *end = glay_unit_add(*start, g->size[1][row], NULL);
+  if (given(g, 1)) {
+    return glay__subgrid_track(&g->parent->axis[1], (uint32_t)row)->grows; /* (its place is the parent's to change too) */
+  }
   return t->min_kind != GLAY_BREADTH_LENGTH || (t->max_kind == GLAY_BREADTH_FLEX ? !definite : t->max_kind != GLAY_BREADTH_LENGTH);
+}
+
+bool glay__grid_rows_shared(const GLAY_Grid * g) {
+  return given(g, 1);
+}
+
+void glay__grid_row_lines(const GLAY_Grid * g, size_t row, int64_t * above, int64_t * below) {
+  *above = *below = 0;
+  if (given(g, 1)) {
+    int64_t start, end, unused;
+    glay__subgrid_line(&g->parent->axis[1], (uint32_t)row, &start, &unused);
+    glay__subgrid_line(&g->parent->axis[1], (uint32_t)row + 1, &unused, &end);
+    *above = g->origin[1] + glay_unit_to_raw(g->start[1][row]) - start;
+    *below = end - g->origin[1] - glay_unit_to_raw(glay_unit_add(g->start[1][row], g->size[1][row], NULL));
+  }
+}
+
+bool glay__grid_item_shares(const GLAY_Grid * g, size_t index) {
+  const GridItem * it = &g->items[index];
+  return it->sub[1] && !it->ortho && !it->self_flipped[1] && it->told;
 }
 
 size_t glay__grid_item_rows(const GLAY_Grid * g, size_t index, size_t * count) {

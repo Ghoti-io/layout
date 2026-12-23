@@ -533,7 +533,7 @@ by hand, in the same way.
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
-| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16), a grid with a subgrid of its rows not yet (7.B6) |
+| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
@@ -7388,7 +7388,17 @@ that has no room moves the row it begins in. Its `break-before` is at its first 
 `break-after` at its last. A break before a row that an item with `break-inside: avoid` goes on
 over is an avoided one.
 
-*Refused by name:* positioned boxes, and a grid that has a subgrid of its rows.
+*Subgrids of rows.* A row that a subgrid shares has one break, whichever of the two has the item
+that breaks, makes it longer or forces it: the break values of an item are "propagated to their
+grid row" (CSS Grid 2), and the row is the parent's. Chromium breaks a subgrid on its own, so its
+rows and the parent's stand apart after a break; Firefox has one break, but not a forced one. The
+subgrid runs the same pass over the rows it was given. It is asked at the first of them that is
+here, and says in its fragment which it placed and where they end (`GLAY_SubgridRows`). The parent
+places its rows by that. Where a row is longer in the parent than in the subgrid, it says so in the
+constraint space and asks again. Rows grow at a break only, so that is seldom, and a nest of
+subgrids multiplies nothing.
+
+*Refused by name:* positioned boxes.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that

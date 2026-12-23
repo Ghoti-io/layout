@@ -453,6 +453,7 @@ struct GLAY_Fragment {
   GLAY_FragmentMath * math;        /* a math box's graphical items (math.h), as `gaps` */
   GLAY_FragmentTracks * tracks;    /* a grid container's (owned unless `base`) */
   GLAY_SubgridAsks * asks;         /* a subgrid's answer to its parent (counted unless `base`) */
+  GLAY_SubgridRows * rows;         /* and which of the rows it shares are in it, as `asks` */
   GLAY_Fragment * base;            /* a placed copy's original, which owns the attachment and the motion parts */
   bool motion_inside;              /* a child has motion parts, or one in it has */
   bool judge, judge_inside;        /* a line to judge again once its block has placed it; one in it is */
@@ -504,6 +505,7 @@ struct GLAY_FragmentBuilder {
   GLAY_FragmentMath * math;
   GLAY_FragmentTracks * tracks;
   GLAY_SubgridAsks * asks;
+  GLAY_SubgridRows * rows;
   bool judge;
   Marked * marked;
   size_t marked_count, marked_capacity;
@@ -1384,6 +1386,15 @@ void glay__fragment_builder_set_asks(GLAY_FragmentBuilder * builder, GLAY_Subgri
   builder->asks = asks;
 }
 
+void glay__fragment_builder_set_rows(GLAY_FragmentBuilder * builder, GLAY_SubgridRows * rows) {
+  glay__subgrid_rows_unref(builder->rows);
+  builder->rows = rows;
+}
+
+const GLAY_SubgridRows * glay__fragment_rows(const GLAY_Fragment * fragment) {
+  return fragment->rows;
+}
+
 GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment) {
   return fragment->asks;
 }
@@ -1564,6 +1575,7 @@ void glay_fragment_builder_discard(GLAY_FragmentBuilder * builder) {
   builder->allocator->free_fn(builder->allocator->ctx, builder->math);
   builder->allocator->free_fn(builder->allocator->ctx, builder->tracks);
   glay__subgrid_asks_unref(builder->asks);
+  glay__subgrid_rows_unref(builder->rows);
   marked_release(builder);
   builder->allocator->free_fn(builder->allocator->ctx, builder->children);
   builder->allocator->free_fn(builder->allocator->ctx, builder);
@@ -1650,6 +1662,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   f->frameset = builder->frameset;       /* and its frameset record */
   f->math = builder->math;               /* and its graphical items */
   f->asks = builder->asks;
+  f->rows = builder->rows;
   f->tracks = builder->tracks;           /* and its grid's tracks */
   f->base = NULL;
   f->judge = builder->judge;
@@ -2096,6 +2109,7 @@ void glay_fragment_unref(GLAY_Fragment * fragment) {
       f->allocator->free_fn(f->allocator->ctx, f->math);
       f->allocator->free_fn(f->allocator->ctx, f->tracks);
       glay__subgrid_asks_unref(f->asks);
+      glay__subgrid_rows_unref(f->rows);
     }
     glay_break_token_unref(f->break_token);
     sticky_unref(f->sticky);

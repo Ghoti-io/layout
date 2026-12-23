@@ -168,7 +168,7 @@ TEST(GridBreak, RowsGapsGrowthAndAlignment) {
 }
 
 // As Chromium, but for the end of an item over several rows (2, 5, 6, 7): it fills its rows in each fragment, as it does its area, and a gap
-// that a break took is in neither.
+// that a break took is in neither; and but for subgrids (20, 21, 22): a row they share with the grid has one break, a forced one too.
 TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
   const Case rows[] = {
       {"g2 1: 14 lines over two rows of 40+",
@@ -228,6 +228,18 @@ TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
       {"g2 19: document order against rows",
           "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=a style='grid-area:3/1;'><div style='height:30px;" M "'></div></div><div id=b style='grid-area:1/1;'><div style='height:30px;" M "'></div></div><div id=c style='grid-area:2/1;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:50+50 1:0+60 | a 1:30+30 | b 0:50+30 | c 1:0+30 | e 1:60+10"},
+      {"g2 20: subgrid of rows",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div><div id=c><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:1/2;'>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+60 | s 0:50+50 1:0+60 | a 0:50+40 | b 1:0+30 | c 1:30+30 | x 0:50+40 | e 1:60+10"},
+      {"g2 21: subgrid, gap 20, rows pushed",
+          "<div style='height:50px;'></div><div id=f style='display:grid;row-gap:20px'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=c><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+30 | s 0:50+50 1:0+100 2:0+30 | a 0:50+40 | b 1:0+80 | c 2:0+30 | e 2:30+10"},
+      {"g2 22: forced break in a subgrid",
+          "<div style='height:10px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='break-before:column'><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+40 | s 0:10+90 1:0+40 | a 0:10+20 | b 1:0+20 | c 1:20+20 | x 1:0+20 | e 1:40+10"},
+      {"g2 23: subgrid with edges",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 2;grid-template-rows:subgrid;border:5px solid;padding:5px 0'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | s 0:50+50 1:0+40 | a 0:60+30 | b 1:0+30 | x 1:0+40 | e 1:40+10"},
       {"g2 24: a nested grid",
           "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;row-gap:10px'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:1/2;'>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
           "f 0:50+50 1:0+30 | s 0:50+50 1:0+30 | a 0:50+30 | b 1:0+30 | x 0:50+50 1:0+30 | e 1:30+10"},
@@ -326,7 +338,7 @@ TEST(GridBreak, ItemsThatOverflowAndPointsInRows) {
   }
 }
 
-// As Chromium, but for 10: there it makes a row higher by a part of the gap that went, and Firefox does not.
+// As Chromium, but for 10, where it makes a row higher by a part of the gap that went and Firefox does not, and for the shared rows of 20.
 TEST(GridBreak, OnPages) {
   const Case rows[] = {
       {"p1 1: rows 160 160 160",
@@ -386,6 +398,9 @@ TEST(GridBreak, OnPages) {
       {"p1 19: a forced break in an item",
           "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:80px;" M "'></div><div id=q style='height:80px;break-before:page'></div></div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=c><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:40+360 1:0+160 | a 0:40+360 1:0+80 | p 0:40+80 | q 1:0+80 | b 0:40+360 1:0+80 | c 1:80+80 | e 1:160+10"},
+      {"p1 20: forced break in a subgrid",
+          "<div style='height:40px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;grid-row:span 3;grid-template-rows:subgrid'><div id=a><div style='height:80px;" M "'></div></div><div id=b style='break-before:page'><div style='height:80px;" M "'></div></div><div id=c><div style='height:80px;" M "'></div></div></div><div id=x style='grid-area:2/2;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+160 | s 0:40+360 1:0+160 | a 0:40+80 | b 1:0+80 | c 1:80+80 | x 1:0+80 | e 1:160+10"},
       {"p1 21: padding 12, border 20, clone, break between rows",
           "<div style='height:200px;'></div><div id=f style='display:grid;border:20px solid;padding:12px;box-decoration-break:clone'><div id=a><div style='height:120px;" M "'></div></div><div id=b><div style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:200+200 1:0+184 | a 0:232+120 | b 1:32+120 | e 1:184+10"},
@@ -433,6 +448,34 @@ TEST(GridBreak, OverSeveralRows) {
   }
 }
 
+// A row that a grid and its subgrid share has one break, whichever of them has the item that breaks, grows or forces it.
+TEST(GridBreak, SharedRows) {
+  const std::string two = "grid-template-columns:30px 30px;", m = M, sub = "display:grid;grid-template-rows:subgrid;";
+  const std::string grows = box(30, "", m) + box(60, "", m), small = box(10, "", m);
+  auto s = [&](const std::string & area, const std::string & in, const std::string & id = "s") { return "<div id=" + id + " style='" + sub + "grid-area:" + area + "'>" + in + "</div>"; };
+  const Case rows[] = {
+      {"an item of the grid makes it longer", box(50) + grid(two, s("1/1/span 2", "<div id=a>X</div><div id=b>X</div>") + "<div id=x style='grid-area:1/2'>" + grows + "</div>") + box(10, "e"),
+          "f 0:50+50 1:0+70 | s 0:50+50 1:0+70 | x 0:50+50 1:0+60 | a 0:50+50 1:0+60 | b 1:60+10 | e 1:70+10"},
+      {"an item of the subgrid does", box(50) + grid(two, s("1/1/span 2", "<div id=a>" + grows + "</div><div id=b>X</div>") + "<div id=x style='grid-area:2/2'></div>") + box(10, "e"),
+          "f 0:50+50 1:0+70 | s 0:50+50 1:0+70 | x 1:60+10 | a 0:50+50 1:0+60 | b 1:60+10 | e 1:70+10"},
+      {"one of a subgrid in it does", box(50) + grid(two, s("1/1/span 2", s("1/1/span 2", "<div id=a>" + grows + "</div><div id=b>X</div>", "u")) + "<div id=x style='grid-area:2/2'></div>") + box(10, "e"),
+          "f 0:50+50 1:0+70 | s 0:50+50 1:0+70 | u 0:50+50 1:0+70 | x 1:60+10 | a 0:50+50 1:0+60 | b 1:60+10 | e 1:70+10"},
+      {"one of another subgrid does", box(50) + grid(two, s("1/1/span 2", "<div id=a>" + grows + "</div><div id=b>X</div>") + s("1/2/span 2", "<div id=x>X</div><div id=y>X</div>", "u")) + box(10, "e"),
+          "f 0:50+50 1:0+70 | s 0:50+50 1:0+70 | u 0:50+50 1:0+70 | x 0:50+50 1:0+60 | y 1:60+10 | a 0:50+50 1:0+60 | b 1:60+10 | e 1:70+10"},
+      {"an item of the grid forces a break", box(10) + grid(two, s("1/1/span 3", box(20, "a", m) + box(20, "b", m) + box(20, "c", m)) + box(20, "x", "grid-area:2/2;break-before:column;" + m)) + box(10, "e"),
+          "f 0:10+90 1:0+40 | s 0:10+90 1:0+40 | a 0:10+20 | b 1:0+20 | c 1:20+20 | x 1:0+20 | e 1:40+10"},
+      {"an item of the grid has no room", box(50) + grid(two, s("1/1/span 2", box(20, "a", m) + box(20, "b", m)) + box(40, "x", "grid-area:2/2;" + m)) + box(10, "e"),
+          "f 0:50+50 1:0+40 | s 0:50+50 1:0+40 | a 0:50+20 | b 1:0+20 | x 1:0+40 | e 1:40+10"},
+      {"an item of the subgrid has none", box(50) + grid(two, s("1/1/span 2", box(20, "a", m) + box(40, "b", m)) + box(20, "x", "grid-area:2/2;" + m)) + box(10, "e"),
+          "f 0:50+50 1:0+40 | s 0:50+50 1:0+40 | a 0:50+20 | b 1:0+40 | x 1:0+20 | e 1:40+10"},
+      {"a subgrid of one row", box(50) + grid(two, s("1/1", "<div id=a>" + grows + "</div>") + "<div id=x style='grid-area:1/2'>X</div><div id=b style='grid-area:2/1'>X</div>") + box(10, "e"),
+          "f 0:50+50 1:0+70 | s 0:50+50 1:0+60 | a 0:50+50 1:0+60 | x 0:50+50 1:0+60 | b 1:60+10 | e 1:70+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // How many lines of text and boxes that no break divides there are.
 size_t held(const Broken & b) {
   size_t n = 0;
@@ -470,7 +513,7 @@ std::string all_of(const Broken & b) {
   return out;
 }
 
-std::string random_grid(std::mt19937 & rng, int depth) {
+std::string random_grid(std::mt19937 & rng, int depth, bool shares = false) {
   auto pick = [&](std::initializer_list<const char *> of) { return std::string(of.begin()[rng() % of.size()]); };
   const std::string style = pick({"", "grid-template-columns:30px 30px;", "grid-template-columns:30px 30px;", "grid-template-columns:1fr 1fr 1fr;"}) +
       pick({"", "", "grid-template-rows:40px;", "grid-auto-rows:30px;", "grid-template-rows:1fr 2fr;", "grid-template-rows:minmax(20px,auto) 60px;", "grid-template-rows:repeat(auto-fit,25px);"}) +
@@ -484,9 +527,9 @@ std::string random_grid(std::mt19937 & rng, int depth) {
         pick({"", "", "", "margin:6px 0;", "margin-top:auto;", "padding:5px 0;", "margin-top:-8px;"}) + pick({"", "", "", "height:60px;", "height:140px;", "min-height:0;"}) +
         pick({"", "", "", "", "break-inside:avoid;", "break-before:column;", "break-before:avoid;", "break-after:avoid;"}) +
         pick({"", "", "", "align-self:center;", "order:-1;", "box-decoration-break:clone;border:2px solid;", "margin-break:discard;"});
-    items += "<div style='" + is + "'>" + (depth && rng() % 4 == 0 ? random_grid(rng, depth - 1) : times("X<br>", rng() % 9) + pick({"", "", "<div style='height:35px;contain:size'></div>", "<div style='height:70px'></div>"})) + "</div>";
+    items += "<div style='" + is + "'>" + (depth && rng() % 4 == 0 ? random_grid(rng, depth - 1, rng() % 2) : times("X<br>", rng() % 9) + pick({"", "", "<div style='height:35px;contain:size'></div>", "<div style='height:70px'></div>"})) + "</div>";
   }
-  return "<div style='display:grid;" + style + "'>" + items + "</div>";
+  return "<div style='display:grid;" + style + (shares ? "grid-template-rows:subgrid;grid-row:span 3;" : "") + "'>" + items + "</div>";
 }
 
 // What a box keeps of its answers to a resume changes none of them.
@@ -576,12 +619,31 @@ TEST(GridBreak, WorkIsLinear) {
   }
 }
 
+// A subgrid is asked again only where a row turns out longer than it had it, so a nest of them multiplies nothing.
+TEST(GridBreak, ANestOfSubgridsAddsLayouts) {
+  Resumes at[3];
+  std::string body = "<div>" + box(30, "", M) + box(60, "", M) + "</div>" + times("<div>X<br>X<br>X</div>", 9);
+  for (int deep = 1; deep <= 12; deep++) {
+    body = "<div style='display:grid;grid-template-rows:subgrid;grid-area:1/1/span 10'>" + body + "</div>";
+    if (deep % 4 == 0) {
+      at[deep / 4 - 1] = resumes_of(box(50) + grid("grid-template-columns:30px 30px", body + "<div style='grid-area:2/2'>" + box(20, "", M) + box(40, "", M) + "</div>"), kGrid, 100);
+    }
+  }
+  EXPECT_LE(at[2].layouts - at[1].layouts, 2 * (at[1].layouts - at[0].layouts) + 24);
+  EXPECT_LE(at[2].layouts, 400u);
+  EXPECT_EQ(at[2].columns, at[0].columns);
+}
+
 TEST(GridBreak, FailedAllocationsLeaveTheTokenUsable) {
   const std::string body = "<div style='height:50px'></div><div id=f style='display:grid;grid-template-columns:30px 30px;column-rule:1px solid;row-gap:4px'>"
       "<div id=a style='grid-area:1/1'><div style='height:30px;contain:size'></div><div style='height:60px;contain:size'></div></div>"
       "<div id=b style='grid-area:2/1;height:20px'></div><div id=s style='grid-area:1/2/span 2'></div></div>";
   const char * want = "f 0:50+50 1:0+84 | a 0:50+50 1:0+60 | b 1:64+20 | s 0:50+50 1:0+84";
   fail_each(body, [&](const Flow & f, const Broken & b) { return places_of(f, b, want); }, want);
+  const std::string shared = "<div style='height:50px'></div><div id=f style='display:grid;grid-template-columns:30px 30px'><div id=s style='display:grid;grid-template-rows:subgrid;grid-area:1/1/span 2'>"
+      "<div id=a>X</div><div id=b>X</div></div><div id=x style='grid-area:1/2'><div style='height:30px;contain:size'></div><div style='height:60px;contain:size'></div></div></div>";
+  const char * rows = "f 0:50+50 1:0+80 | s 0:50+50 1:0+80 | x 0:50+50 1:0+60 | a 0:50+50 1:0+60 | b 1:60+20";
+  fail_each(shared, [&](const Flow & f, const Broken & b) { return places_of(f, b, rows); }, rows);
 }
 
 }  // namespace

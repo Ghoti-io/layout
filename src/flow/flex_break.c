@@ -73,6 +73,7 @@ void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b) {
     glay_layout_result_unref(b->spans[i].result);
   }
   a->free_fn(a->ctx, b->here);
+  glay__subgrid_unref(b->tell);
   a->free_fn(a->ctx, b->spans);
   a->free_fn(a->ctx, b->placed);
   a->free_fn(a->ctx, b->open);
@@ -128,9 +129,9 @@ static size_t row_item(const GLAY_FlexBreak * b, size_t flow, size_t row, bool e
   return b->record->kind->item(b->record->picture, flow, row, ending, index);
 }
 
-/* An item over several rows. */
+/* An item over several rows, or a subgrid of one, which goes on with them. */
 static bool spans(const RowItem * k) {
-  return k->is.rows > 1;
+  return k->is.rows > 1 || k->is.shares;
 }
 
 /* Where a row lies: a line, or the margin box of a column's item. */
@@ -262,6 +263,9 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
   GLAY_FlexBreak * b = l->flex_break;
   const GLAY_BreakPoint * at = glay_step_space(step)->stop_at;
   item_space(step, l, in, k, bottom);
+  if (b->tell) {
+    b->space.subgrid = b->tell;
+  }
   b->space.fragmentainer = l->brk.within;
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
   b->space.fragmentainer.spanners = false;
@@ -317,14 +321,14 @@ static GLAY_Result keep_open(BlockLocal * l, size_t item, const GLAY_BreakToken 
 }
 
 /* The current row has a part here, down to `bottom`. */
-static GLAY_Result put_row(BlockLocal * l, GLAY_Unit bottom, GLAY_Error * error) {
+static GLAY_Result put_row(BlockLocal * l, GLAY_Unit bottom, GLAY_Unit low, bool on, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
   Row * list = (Row *)grown(l->allocator, b->rows, b->row_count, &b->row_cap, sizeof *list, error);
   if (!list) {
     return GLAY_ERR_OOM;
   }
   b->rows = list;
-  list[b->row_count++] = (Row){b->flows[b->flow].flow, b->flows[b->flow].row, glay_unit_max_of(b->top, glay_unit_zero()), bottom};
+  list[b->row_count++] = (Row){b->flows[b->flow].flow, b->flows[b->flow].row, glay_unit_max_of(b->top, glay_unit_zero()), bottom, low, on, b->begun};
   return GLAY_OK;
 }
 
@@ -508,6 +512,185 @@ static bool discards(const BlockLocal * l, const GLAY_Box * box) {
 
 /* ---- items over several rows ---- */
 
+static GLAY_Result answer(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out, GLAY_Error * error);
+
+/* ---- rows that are shared with a subgrid (CSS Grid 2, #subgrids; subgrid.h) ---- */
+
+/* A row has one break, whoever's items are in it. The subgrid is asked at the first of its rows that is here, and places those that it
+   can. The rows are then placed one after another, each as long as it is in the subgrid too; one that is longer here than the subgrid
+   had it is told to it, and it is asked again with that. Rows grow at a break only, so that is seldom, and at most once a row. */
+
+/* Which of its rows are here; NULL: it shares none, or nothing of it is here. */
+static const GLAY_SubgridRows * said_of(const RowItem * k) {
+  return k->is.shares && k->result ? glay__fragment_rows(glay_layout_result_fragment(k->result)) : NULL;
+}
+
+/* Where row `row` is among those; NULL: it is none of them. */
+static const GLAY_SubgridRow * said_row(const RowItem * k, const GLAY_SubgridRows * said, size_t row, bool * last) {
+  const size_t first = said ? k->is.row + said->from : 0;
+  if (!said || row < first || row - first >= said->count) {
+    return NULL;
+  }
+  *last = row - first + 1 == said->count;
+  return &said->at[row - first];
+}
+
+/* The subgrids that are here so far: those of earlier rows, and those that begin in this one. */
+static RowItem * share_at(GLAY_FlexBreak * b, size_t index) {
+  RowItem * k = index < b->span_count ? &b->spans[index] : &b->here[index - b->span_count];
+  return k->is.shares ? k : NULL;
+}
+
+static void row_lines(const GLAY_FlexBreak * b, size_t row, int64_t * above, int64_t * below) {
+  *above = *below = 0;
+  if (b->record->kind->lines) {
+    b->record->kind->lines(b->record->picture, row, above, below);
+  }
+}
+
+/* A row as the subgrid `k` is told of it. */
+static GLAY_SubgridRow line_row(const GLAY_FlexBreak * b, const RowItem * k, size_t row, bool began, GLAY_Unit top, GLAY_Unit low) {
+  int64_t above, below;
+  const int64_t from = glay_unit_to_raw(k->top);
+  row_lines(b, row, &above, &below);
+  return (GLAY_SubgridRow){began ? 0 : glay_unit_to_raw(top) - above - from, glay_unit_to_raw(low) + below - from};
+}
+
+/* What the subgrid is to be told: the rows placed so far, with the current one if that is `open`. `*out` is NULL where it is not at
+   the same rows as the container. */
+static GLAY_Result told_rows(BlockLocal * l, const RowItem * k, bool open, GLAY_SubgridRows ** out, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_SubgridRows * said = said_of(k);
+  const size_t last = k->is.row + k->is.rows - 1, now = open ? b->flows[b->flow].row : 0;
+  size_t first = 0, count = 0;
+  GLAY_SubgridRows * r;
+  *out = NULL;
+  while (first < b->row_count && b->rows[first].row < k->is.row) {
+    first++;
+  }
+  count = b->row_count - first;
+  while (count && b->rows[first + count - 1].row > last) {
+    count--;
+  }
+  if (!said || !(count + open) || (count ? b->rows[first].row : now) != k->is.row + said->from) {
+    return GLAY_OK;
+  }
+  if (!(r = glay__subgrid_rows_create(l->allocator, (uint32_t)(count + open)))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a subgrid", NULL);
+  }
+  r->from = said->from;
+  for (size_t i = 0; i < count; i++) {
+    const Row * at = &b->rows[first + i];
+    r->at[i] = line_row(b, k, at->row, at->began, at->top, at->low);
+    r->on = at->on;
+  }
+  if (open) {
+    r->at[count] = line_row(b, k, now, b->begun, b->top, b->bottom);
+    r->on = b->goes_on;
+  }
+  r->ends = r->on || (!open && k->is.row + said->from + count <= last);
+  *out = r;
+  return GLAY_OK;
+}
+
+/* Ask the subgrid with those rows, of which this takes the reference. */
+static GLAY_Result ask_told(GLAY_ModeStep * step, BlockLocal * l, const void * in, RowItem * k, GLAY_SubgridRows * rows, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  if (rows) {
+    item_space(step, l, in, k, glay_unit_zero());
+    b->tell = glay__subgrid_with_rows(l->allocator, b->space.subgrid, rows);
+    glay__subgrid_rows_unref(rows);
+    if (!b->tell) {
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a subgrid", NULL);
+    }
+  }
+  ask(step, l, in, k, glay_unit_zero());
+  return GLAY_OK;
+}
+
+/* The current row's end is known: tell it the subgrids that have it elsewhere. */
+static GLAY_Result row_sync(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const size_t row = b->flows[b->flow].row;
+  for (; b->sync_at < b->span_count + b->here_count; b->sync_at++) {
+    RowItem * k = share_at(b, b->sync_at);
+    const GLAY_SubgridRow * at;
+    GLAY_SubgridRows * rows;
+    bool last = false;
+    GLAY_Result r;
+    if (b->asked) {
+      GLAY_LayoutResult * res;
+      if ((r = answer(step, l, &res, error)) != GLAY_OK) {
+        return r;
+      }
+      glay_layout_result_unref(k->result);
+      k->result = glay_layout_result_ref(res);
+      continue;
+    }
+    if (!k || !(at = said_row(k, said_of(k), row, &last)) ||
+        (at->end == line_row(b, k, row, b->begun, b->top, b->bottom).end && (last && said_of(k)->on) == b->goes_on)) {
+      continue;
+    }
+    if ((r = told_rows(l, k, true, &rows, error)) != GLAY_OK) {
+      return r;
+    }
+    if (rows) {
+      *asked = true;
+      return ask_told(step, l, in, k, rows, error);
+    }
+  }
+  return GLAY_OK;
+}
+
+/* In a subgrid: what its parent says of row `row`. */
+static void row_told(const GLAY_ConstraintSpace * space, BlockLocal * l, size_t row, GLAY_Unit * start) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_SubgridRows * told = b->record->kind->shared && b->record->kind->shared(b->record->picture) && space->subgrid ? space->subgrid->rows : NULL;
+  const int64_t content = glay_unit_to_raw(glay__block_content_block_start(l));
+  int64_t above, below;
+  b->has_low = b->low_on = b->low_ends = false;
+  if (!told || row < told->from) {
+    return;
+  }
+  row -= told->from;
+  if (row >= told->count) {
+    b->low_ends = told->ends;
+    return;
+  }
+  row_lines(b, row + told->from, &above, &below);
+  b->has_low = true;
+  b->low_on = told->on && row + 1 == told->count;
+  *start = glay_unit_from_raw(told->at[row].start + above - content, &l->clamped);
+  b->low = glay_unit_from_raw(told->at[row].end - below - content, &l->clamped);
+}
+
+GLAY_Result glay__rows_shared_here(BlockLocal * l, GLAY_SubgridRows ** out, GLAY_Error * error) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const int64_t content = glay_unit_to_raw(glay__block_content_block_start(l));
+  *out = NULL;
+  if (!b->record->kind->shared || !b->record->kind->shared(b->record->picture) || !b->row_count) {
+    return GLAY_OK;
+  }
+  GLAY_SubgridRows * r = glay__subgrid_rows_create(l->allocator, (uint32_t)b->row_count);
+  if (!r) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a subgrid", NULL);
+  }
+  r->from = b->rows[0].row;
+  for (size_t i = 0; i < b->row_count; i++) {
+    const Row * at = &b->rows[i];
+    int64_t above, below;
+    row_lines(b, at->row, &above, &below);
+    r->at[i].start = at->began ? 0 : glay_unit_to_raw(at->top) - above + content;
+    r->at[i].end = glay_unit_to_raw(at->low) + below + content;
+    r->on = at->on;
+  }
+  r->ends = b->later_count != 0;
+  r->forced = b->forced;
+  r->wish = b->wish;
+  *out = r;
+  return GLAY_OK;
+}
+
 /* One of them is known as far as its first row here is: it is placed when all of its rows here are. */
 static GLAY_Result span_add(BlockLocal * l, const RowItem * k, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
@@ -561,6 +744,8 @@ static uint32_t child_item(const BlockLocal * l, size_t child) {
 static GLAY_Result answer(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = (GLAY_LayoutResult *)glay__mutable(glay_step_child_layout(step));
   l->flex_break->asked = false;
+  glay__subgrid_unref(l->flex_break->tell);
+  l->flex_break->tell = NULL;
   if (!res) {
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a container that breaks answered with no layout", NULL);
   }
@@ -664,11 +849,15 @@ static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * 
           k->on = false;
           k->part = glay_unit_max_of(glay_unit_sub(glay_unit_sub(end, k->is.below, &l->clamped), k->top, &l->clamped), glay_unit_zero());
         }
-        if (on != k->on || (!on && glay_unit_cmp(was, k->part) != 0)) {
-          ask(step, l, in, k, glay_unit_zero());
-          *asked = true;
-          return GLAY_OK;
+        GLAY_SubgridRows * rows = NULL;
+        if (k->is.shares && (r = told_rows(l, k, false, &rows, error)) != GLAY_OK) {
+          return r;
         }
+        if (on != k->on || (!on && glay_unit_cmp(was, k->part) != 0) || (rows && !glay__subgrid_rows_equal(rows, said_of(k)))) {
+          *asked = true;
+          return ask_told(step, l, in, k, rows, error);
+        }
+        glay__subgrid_rows_unref(rows);
       }
     }
     if (k->result && !divides) {
@@ -705,11 +894,45 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
   bool as_is = !b->begun, ask_points = false;
   row_at(b, at->flow, at->row, &start, &end);
   b->high = glay_unit_sub(end, start, &l->clamped);
+  {
+    GLAY_Unit told = b->at;
+    row_told(space, l, at->row, &told);
+    if (b->has_low && !b->begun) {
+      b->at = told;
+    }
+  }
   b->top = b->at;
+  if (b->low_ends && !b->begun && b->any) {
+    /* The parent breaks before the row. */
+    b->at = stops_before(l);
+    stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, GLAY_BREAK_APPEAL_PERFECT, false, NULL);
+    return GLAY_OK;
+  }
+  for (size_t i = 0; i < b->span_count && !b->begun && b->any; i++) {
+    /* A subgrid breaks before it. */
+    const RowItem * k = &b->spans[i];
+    const GLAY_SubgridRows * said = said_of(k);
+    if (said && said->ends && at->row < k->is.row + k->is.rows && at->row >= k->is.row + said->from + said->count) {
+      b->at = stops_before(l);
+      if (said->forced) {
+        b->wish = said->wish;
+      }
+      stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, glay_layout_result_outputs(k->result)->break_appeal, said->forced, NULL);
+      return GLAY_OK;
+    }
+    as_is = as_is && !(k->is.shares && at->row < k->is.row + k->is.rows);
+  }
+  as_is = as_is && !b->has_low;
   if (!b->begun && !(b->resumed && !b->any)) {
     /* The break before a first row is the container's; one it wraps to is known only here. */
     GLAY_BreakWish w = wish_above(l, at->flow, at->row, at->row != 0, true);
     wish_add(&w, &b->below);
+    for (size_t i = 0; i < b->span_count; i++) {
+      const RowItem * k = &b->spans[i];
+      if (k->result && k->is.row + k->is.rows == at->row) {
+        wish_add(&w, &glay_layout_result_outputs(k->result)->break_after);
+      }
+    }
     b->avoid = at->row && (w.avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind));
     if (glay__break_wish_here(&space->fragmentainer, &w)) {
       if (at->row) {
@@ -807,6 +1030,9 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     b->here = list;
     list[b->here_count++] = k;
   }
+  for (size_t i = 0; i < b->here_count; i++) {
+    as_is = as_is && !b->here[i].is.shares;
+  }
   as_is = as_is && glay_unit_cmp(glay_unit_add(b->top, b->high, &l->clamped), b->room) <= 0;
   l->brk.exact = l->brk.exact || !as_is;
   if (as_is && !ask_points && !(space->stop_at && glay_break_point_place(space->stop_at) == GLAY_BREAK_INSIDE_CHILD && glay_break_point_index(space->stop_at) == at->row)) {
@@ -828,7 +1054,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     }
     b->at = glay_unit_add(b->top, b->high, &l->clamped);
     memset(&b->below, 0, sizeof b->below);
-    if ((r = put_row(l, b->at, error)) != GLAY_OK) {
+    if ((r = put_row(l, b->at, b->at, false, error)) != GLAY_OK) {
       return r;
     }
     b->goes_on = false;
@@ -836,7 +1062,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     b->stage = DONE; /* (of the row) */
     return GLAY_OK;
   }
-  b->bottom = glay_unit_add(b->top, b->high, &l->clamped);
+  b->bottom = b->has_low ? b->low : glay_unit_add(b->top, b->high, &l->clamped);
   b->stage = ASK;
   return GLAY_OK;
 }
@@ -1010,7 +1236,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         continue; /* it overflows its row */
       }
       b->goes_on = b->goes_on || k->waits || goes_on(k);
-      rest = rest || k->waits || (goes_on(k) && !(k->is.gives && !k->sliced && glay_break_token_finished(token_of(k->result)) &&
+      rest = rest || k->waits || (goes_on(k) && !(k->is.gives && !k->is.shares && !k->sliced && glay_break_token_finished(token_of(k->result)) &&
           !glay_break_token_child_count(token_of(k->result)))); /* (what overflows a part of it may go on too) */
       if (!k->result || k->is.out) {
         continue;
@@ -1043,10 +1269,24 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         b->here[i].cut = goes_on(&b->here[i]);
       }
     }
+    for (size_t i = 0; i < b->span_count + b->here_count; i++) {
+      const RowItem * k = share_at(b, i);
+      const size_t row = b->flows[b->flow].row;
+      bool last = false;
+      const GLAY_SubgridRow * at = k ? said_row(k, said_of(k), row, &last) : NULL;
+      if (at) {
+        int64_t above, below;
+        row_lines(b, row, &above, &below);
+        b->bottom = glay_unit_max_of(b->bottom, glay_unit_add(k->top, glay_unit_from_raw(at->end - below, NULL), &l->clamped));
+        b->goes_on = b->goes_on || (last && said_of(k)->on);
+      }
+      b->goes_on = b->goes_on || (k && k->waits && k->is.row == row);
+    }
+    b->goes_on = b->goes_on || b->low_on;
     if (b->single && !b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && discards(l, b->here[0].is.box)) {
       b->bottom = b->room; /* only its margin is past the end, and what is after it is after the break */
     }
-    if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0) {
+    if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
       b->goes_on = true; /* what is left of it is blank */
     }
     if (glay_unit_cmp(over, b->room) > 0) {
@@ -1108,7 +1348,7 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
   GLAY_Result r;
   passed(l, at->row);
   memset(&b->below, 0, sizeof b->below);
-  if ((r = put_row(l, b->goes_on ? b->part_end : b->bottom, error)) != GLAY_OK) {
+  if ((r = put_row(l, b->goes_on ? b->part_end : b->bottom, b->bottom, b->goes_on, error)) != GLAY_OK) {
     return r;
   }
   for (size_t i = 0; i < b->here_count; i++) {
@@ -1345,7 +1585,7 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   for (int pass = 0; pass < 3; pass++) {
     for (size_t i = 0; i < b->open_count; i++) {
       const uint32_t item = (uint32_t)b->open[i].item;
-      if (pass != (b->open[i].past ? 0 : facts_of(b, item).rows > 1 ? 1 : 2)) {
+      if (pass != (b->open[i].past ? 0 : spans(&(RowItem){.is = facts_of(b, item)}) ? 1 : 2)) {
         continue;
       }
       memcpy(b->data + at + ended * sizeof item, &item, sizeof item);
@@ -1367,6 +1607,12 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
       wish_add(&l->brk.end_wish, &w);
     }
     wish_add(&l->brk.end_wish, &b->last);
+    for (size_t i = 0; i < b->span_count; i++) {
+      const RowItem * k = &b->spans[i];
+      if (k->result && k->is.row + k->is.rows == rows_of(b, 0)) {
+        wish_add(&l->brk.end_wish, &glay_layout_result_outputs(k->result)->break_after);
+      }
+    }
   }
   return GLAY_OK;
 }
@@ -1449,6 +1695,12 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       break;
     case STRETCH:
       if ((r = row_stretch(step, l, in, asked, error)) == GLAY_OK && !*asked) {
+        b->sync_at = 0;
+        b->stage = SYNC;
+      }
+      break;
+    case SYNC:
+      if ((r = row_sync(step, l, in, asked, error)) == GLAY_OK && !*asked) {
         r = row_end(step, l, error);
       }
       break;
@@ -1645,7 +1897,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
 }
 
 static const GLAY_RowKind kFlexRows = {false, flex_run, flex_free, flex_single, flex_fixed, flex_count, flex_flows, flex_rows, flex_items, flex_item, flex_row, flex_facts,
-    flex_space};
+    flex_space, NULL, NULL};
 
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error) {
   return glay__rows_break(step, l, &kFlexRows, in, asked, error);

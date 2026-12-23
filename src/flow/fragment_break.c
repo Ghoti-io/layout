@@ -181,10 +181,6 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
     *why = (Unbuilt){"fragmentation of a multi-column container", "7.M3"};
     return LATER;
   }
-  if (data->grid && glay__grid_shares_rows(props, box)) {
-    *why = (Unbuilt){"fragmentation of a grid container with a subgrid", "7.B6"};
-    return LATER;
-  }
   return BREAKS;
 }
 
@@ -340,16 +336,13 @@ static GLAY_BreakWish wish_between(const BlockLocal * l, const GLAY_Box * before
 
 /* ---- where the box is ---- */
 
-GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error) {
+GLAY_Result glay__block_resume_check(GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_BreakToken * t = glay_step_break_token(step);
   if (glay_break_token_before(t)) {
     return GLAY_OK;
   }
   if (glay__multicol_flow(glay_step_box(step))) {
     return glay__unbuilt(error, "fragmentation of a multi-column container", "7.M3");
-  }
-  if (data->grid && glay__grid_shares_rows(data->props, glay_step_box(step))) {
-    return glay__unbuilt(error, "fragmentation of a grid container with a subgrid", "7.B6");
   }
   return GLAY_OK;
 }

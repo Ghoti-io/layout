@@ -1122,7 +1122,7 @@ void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * spac
 /* ---- fragment_break.c ---- */
 
 /** Whether the box may go on after a break, on ::GLAY_OP_RESUME; a mode's content that is not built is refused. */
-GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeStep * step, GLAY_Error * error);
+GLAY_Result glay__block_resume_check(GLAY_ModeStep * step, GLAY_Error * error);
 /** Read the token the box goes on from: its start edges are behind it, and of its sizes the rest is left. */
 GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** For flex_break.c, of a flex container: whether a break may divide `box` in it. Where not, `*feature` and `*at_step` name what is not
@@ -1150,8 +1150,8 @@ GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Gr
 const GLAY_Grid * glay__block_grid(const BlockLocal * l);
 size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
 size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last);
-/** Whether an item of the grid `box` is a subgrid of its rows. */
-bool glay__grid_shares_rows(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** The rows it shares with a parent grid that are in this fragment, a reference; NULL where it shares none. */
+GLAY_Result glay__rows_shared_here(BlockLocal * l, GLAY_SubgridRows ** out, GLAY_Error * error);
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error);
 void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b);
 const GLAY_Flex * glay__flex_break_flex(const BlockLocal * l);

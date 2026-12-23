@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "block_internal.h"
+#include "subgrid.h"
 
 /* An item as the picture has it. */
 typedef struct GLAY_RowFacts {
@@ -43,6 +44,7 @@ typedef struct GLAY_RowFacts {
   bool stretches;             /* it is as high as its row */
   bool gives;                 /* a break in it makes it longer: it is as high as what it holds and its row make it, not one whose height is given */
   bool keeps;                 /* its row goes on as long as it does; else it overflows a row that ends */
+  bool shares;                /* it is a subgrid of the rows, which it breaks with them */
   size_t row, rows;           /* of an item over several rows (`rows` more than 1) the first */
   bool spaced;                /* alignment or its margin leaves space above it in its row */
 } GLAY_RowFacts;
@@ -68,6 +70,9 @@ typedef struct GLAY_RowKind {
   void (*facts)(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out);
   /* The space that the picture laid an item out in. */
   void (*space)(GLAY_ModeStep * step, BlockLocal * l, const void * in, const void * picture, size_t item, GLAY_ConstraintSpace * out);
+  /* How far a row's two edges are from the lines it shares with a parent's rows, and whether it shares any (grid.h); NULL: none. */
+  void (*lines)(const void * picture, size_t row, int64_t * above, int64_t * below);
+  bool (*shared)(const void * picture);
 } GLAY_RowKind;
 
 /* The picture of a container, for the width it was made in: immutable but for the count. */
@@ -122,6 +127,9 @@ typedef struct Placed {
 typedef struct Row {
   uint32_t flow, row;
   GLAY_Unit top, bottom;
+  GLAY_Unit low; /* its end, also where that is past the fragmentainer */
+  bool on;       /* it goes on, */
+  bool began;    /* or began in an earlier fragment */
 } Row;
 
 /* A token that goes on in a flow parallel to the rows, or in the row the flow stopped in. */
@@ -131,7 +139,7 @@ typedef struct Open {
   bool past; /* its rows are over: what is left of it overflows them */
 } Open;
 
-typedef enum Stage { NEXT_FLOW, SPANS_ON, NEXT_ROW, ASK, STRETCH, OVERFLOWING, DONE, SPANS_END } Stage;
+typedef enum Stage { NEXT_FLOW, SPANS_ON, NEXT_ROW, ASK, STRETCH, OVERFLOWING, SYNC, DONE, SPANS_END } Stage;
 
 struct GLAY_FlexBreak {
   RowRecord * record;
@@ -174,6 +182,12 @@ struct GLAY_FlexBreak {
   /* The items over several rows whose rows are not all over, or end in this fragment: */
   RowItem * spans;
   size_t span_count, span_cap, span_at;
+  /* Rows that are shared (subgrid.h): */
+  GLAY_Subgrid * tell;          /* what a subgrid that is being asked is told, a reference */
+  bool has_low;                 /* the parent has placed the row, */
+  GLAY_Unit low;                /* which ends there, */
+  bool low_on, low_ends;        /* goes on, or ends here */
+  size_t sync_at;
   /* What the container has: */
   Placed * placed;
   size_t placed_count, placed_cap;

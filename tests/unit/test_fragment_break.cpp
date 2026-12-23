@@ -1940,7 +1940,6 @@ TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;
   } rows[] = {
-      {"<div id=a style=\"display:grid;height:150px\"><div style=\"display:grid;grid-template-rows:subgrid\"></div></div>", "fragmentation of a grid container with a subgrid 7.B6"},
       {"<div id=a style=\"height:30px;block-step-size:20px\"></div>", "block-step-size in a fragmentainer 7.Z9"},
       {"<div id=a style=\"line-snap:baseline\">X</div>", "line-snap: lines whose place in their line grid is not known 7.Z9"},
       {"<div id=a style=\"height:30px;box-snap:center\"></div>", "box-snap: a box whose place in its line grid is not known 7.Z9"},

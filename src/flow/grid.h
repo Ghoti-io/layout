@@ -308,6 +308,12 @@ GLAY_Unit glay__grid_end(const GLAY_Grid * state, int x);
 size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);
 /** As that, of the rows `from` to `to` alone, both counted in. */
 size_t glay__grid_rows_baseline_item(const GLAY_Grid * state, size_t from, size_t to, bool last, bool * item_last);
+/** Whether the rows are a parent grid's, whose places are known. */
+bool glay__grid_rows_shared(const GLAY_Grid * state);
+/** How far below the start of the root's gutter line before it the row starts, and how far above that after it it ends. */
+void glay__grid_row_lines(const GLAY_Grid * state, size_t row, int64_t * above, int64_t * below);
+/** Whether the item is a subgrid of the rows, which it breaks with this grid. */
+bool glay__grid_item_shares(const GLAY_Grid * state, size_t index);
 /** Whether the box's rows are a parent grid's, if it is in one. */
 bool glay__grid_subgrid_rows(const GLAY_FlowProps * props, const GLAY_Box * box);
 /** For a break in the grid (grid_break.c): how many rows it has (none where it is refused). */

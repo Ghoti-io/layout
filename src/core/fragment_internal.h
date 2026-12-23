@@ -81,6 +81,10 @@ typedef struct GLAY_FragmentTracks {
 struct GLAY_SubgridAsks;
 void glay__fragment_builder_set_asks(GLAY_FragmentBuilder * builder, struct GLAY_SubgridAsks * asks);
 struct GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment);
+/* The rows a subgrid shares that are in its fragment; NULL elsewhere. The builder takes the reference. */
+struct GLAY_SubgridRows;
+void glay__fragment_builder_set_rows(GLAY_FragmentBuilder * builder, struct GLAY_SubgridRows * rows);
+const struct GLAY_SubgridRows * glay__fragment_rows(const GLAY_Fragment * fragment);
 void glay__measure_result_set_asks(GLAY_MeasureResult * result, struct GLAY_SubgridAsks * asks);
 struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result);
 
