@@ -873,6 +873,23 @@ TEST(Features, LetterSpacingTurnsLigaturesOff) {
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w + 2 * 64);
 }
 
+// The spacing's word is after `font-variant-ligatures` and before `font-feature-settings` (CSS Fonts 4, 7.2, steps 10, 11
+// and 13): the first cannot keep a ligature in spaced text, and the second can.
+TEST(Features, LetterSpacingIsAfterTheVariantsAndBeforeTheSettings) {
+  auto width = [](const std::string & style) {
+    Page p("<div class=m id=a style='" + style + "'>fi</div>", kLato);
+    TextContext cx(p, {}, true);
+    Laid l;
+    lay(cx, l);
+    return l.at(p.el("#a")).w;
+  };
+  const std::string spaced = "letter-spacing:1px";
+  const auto split = width(spaced);
+  EXPECT_EQ(width(spaced + ";font-variant-ligatures:common-ligatures"), split);
+  EXPECT_LT(width(spaced + ";font-feature-settings:\"liga\""), split);
+  EXPECT_EQ(width(spaced + ";font-variant-ligatures:common-ligatures;font-feature-settings:\"liga\" 0"), split);
+}
+
 // And justification that puts the spaces between letters turns them off, where there is some: "fi" is as wide as two glyphs,
 // in a box of the width of its text, which no space is added to.
 TEST(Features, JustifyingBetweenLettersTurnsLigaturesOff) {

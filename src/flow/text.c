@@ -817,7 +817,7 @@ static bool justified_between_letters(const GLAY_TextProps * t, const GMARK_CSS_
 }
 
 /* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then `rule`, those the face's `@font-face`
-   rule sets, then those `font-kerning`, `font-variant-*` and spacing imply, then `font-feature-settings`. */
+   rule sets, then those `font-kerning` and `font-variant-*` imply, then what spacing disables, then `font-feature-settings`. */
 static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_ShapeFeature * rule,
     size_t rule_count, const GMARK_CSS_Value * numeric,
     const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, Features * fs) {
@@ -825,15 +825,6 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   fs->n = 0;
   for (size_t i = 0; i < rule_count; i++) {
     feature(fs, rule[i].tag, rule[i].value);
-  }
-  /* 7.2 step 3: "letter-spacing" non-zero disables the optional ligatures (CSS Text 3, 8.2: the user agent should not
-     apply optional ligatures between letters spaced apart, "due to either justification or a non-zero value of
-     'letter-spacing'"). */
-  if (letter_spacing != 0 || justified_between_letters(t, s)) {
-    feature(fs, GFNT_TAG('l', 'i', 'g', 'a'), 0);
-    feature(fs, GFNT_TAG('c', 'l', 'i', 'g'), 0);
-    feature(fs, GFNT_TAG('d', 'l', 'i', 'g'), 0);
-    feature(fs, GFNT_TAG('h', 'l', 'i', 'g'), 0);
   }
   /* font-kerning (#font-kerning-prop): `auto` leaves the font's kerning to the shaper, which applies it, as both pinned browsers do. */
   v = root(s, t->font_kerning);
@@ -867,6 +858,15 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
     if (number(glay__value_single(root(s, t->math_depth)), &depth) && depth >= 1) {
       feature(fs, GFNT_TAG('s', 's', 't', 'y'), depth >= 2 ? 2 : 1);
     }
+  }
+  /* 7.2, after `font-variant-*`: a non-zero `letter-spacing` disables the optional ligatures, those
+     `font-variant-ligatures` asks for among them (CSS Text 3, 8.2: the user agent should not apply optional ligatures
+     between letters spaced apart, "due to either justification or a non-zero value of 'letter-spacing'"). */
+  if (letter_spacing != 0 || justified_between_letters(t, s)) {
+    feature(fs, GFNT_TAG('l', 'i', 'g', 'a'), 0);
+    feature(fs, GFNT_TAG('c', 'l', 'i', 'g'), 0);
+    feature(fs, GFNT_TAG('d', 'l', 'i', 'g'), 0);
+    feature(fs, GFNT_TAG('h', 'l', 'i', 'g'), 0);
   }
   /* font-feature-settings (#font-feature-settings-prop): `normal`, or a list of [<string> <integer>?|on|off]. */
   v = root(s, t->font_feature_settings);
