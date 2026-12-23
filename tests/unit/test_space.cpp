@@ -308,7 +308,9 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   s.math_stretch = {GLAY_MATH_STRETCH_BLOCK, U(0), U(3), U(-5)};
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
-  s.flex_block = GLAY_FLEX_BLOCK_LEAST + 1;
+  s.flex_block = GLAY_FLEX_BLOCK_REST;
+  EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
+  s.flex_block = GLAY_FLEX_BLOCK_REST + 1;
   e = GLAY_Error{};
   EXPECT_EQ(glay_space_check(&s, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "flex_block");

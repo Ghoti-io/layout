@@ -1,0 +1,202 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * A grid container across fragmentainers (CSS Grid 2, "Fragmenting Grid Layout"; design.md section 16): what the walk of flex_break.c asks
+ * of the picture it cuts. The grid of grid.c runs once, in no fragmentainer; its rows are the walk's, in one flow. An item over several
+ * rows is beside them.
+ */
+
+#include "../core/box_internal.h"
+#include "../core/error_internal.h"
+#include <ghoti.io/layout/macros.h>
+
+#include "block_internal.h"
+#include "row_break.h"
+#include "wrap_flow.h"
+
+typedef struct GridPicture {
+  GLAY_Grid * grid;
+  bool definite;   /* the container's block size is given */
+  size_t * by[2];  /* the items by the row they begin in, and by the one they end in; in item order in each */
+  size_t * at[2];  /* where those of each row are in that */
+} GridPicture;
+
+static const GLAY_Grid * grid_of(const void * picture) {
+  return ((const GridPicture *)picture)->grid;
+}
+
+static void grid_free(const GLAY_Allocator * a, void * picture) {
+  GridPicture * p = (GridPicture *)picture;
+  glay__grid_free(a, p->grid);
+  for (int i = 0; i < 2; i++) {
+    a->free_fn(a->ctx, p->by[i]);
+    a->free_fn(a->ctx, p->at[i]);
+  }
+  a->free_fn(a->ctx, p);
+}
+
+static bool grid_single(const void * picture) {
+  (void)picture;
+  return false;
+}
+
+static bool grid_fixed(GLAY_ModeStep * step, const BlockLocal * l, const void * in, const void * picture) {
+  (void)step, (void)l, (void)in, (void)picture;
+  return false; /* a row of a given height is one that does not grow: glay__grid_row() */
+}
+
+static size_t grid_count(const void * picture) {
+  return glay__grid_rows(grid_of(picture)) ? glay__grid_count(grid_of(picture)) : 0;
+}
+
+static size_t grid_flows(const void * picture) {
+  return glay__grid_rows(grid_of(picture)) != 0;
+}
+
+static size_t grid_rows(const void * picture, size_t flow) {
+  (void)flow;
+  return glay__grid_rows(grid_of(picture));
+}
+
+static size_t grid_items(const void * picture, size_t flow, size_t row, bool ending) {
+  const size_t * at = ((const GridPicture *)picture)->at[ending];
+  (void)flow;
+  return at[row + 1] - at[row];
+}
+
+static size_t grid_item(const void * picture, size_t flow, size_t row, bool ending, size_t index) {
+  const GridPicture * p = (const GridPicture *)picture;
+  (void)flow;
+  return p->by[ending][p->at[ending][row] + index];
+}
+
+static void grid_row(const void * picture, size_t flow, size_t row, GLAY_Unit * start, GLAY_Unit * end) {
+  (void)flow;
+  glay__grid_row(grid_of(picture), row, false, start, end);
+}
+
+static void grid_facts(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out) {
+  const GridPicture * p = (const GridPicture *)picture;
+  const GLAY_ConstraintSpace * space = glay__grid_item_space(p->grid, item);
+  GLAY_FlexPlaced is;
+  GLAY_Unit start, end;
+  (void)fixed;
+  glay__grid_item(p->grid, item, &is);
+  out->box = is.box;
+  out->result = (GLAY_LayoutResult *)glay__mutable(is.result);
+  out->start = is.block_offset;
+  out->end = glay_unit_add(is.block_offset, glay_fragment_size_in(glay_layout_result_fragment(is.result), &space->flow).block_size, NULL);
+  out->above = is.margin[2];
+  out->below = is.margin[3];
+  out->row = glay__grid_item_rows(p->grid, item, &out->rows);
+  out->keeps = glay__grid_row(p->grid, out->row, p->definite, &start, &end) && out->rows == 1;
+  out->stretches = space->fixed_block.kind == GLAY_SIZE_DEFINITE && space->flex_block == GLAY_FLEX_BLOCK_NONE && !glay__box_replaced(is.box);
+  out->gives = out->stretches && out->keeps && !glay__table_wrapper(is.box) && !glay__row_item_overfull(out->result);
+  out->spaced = glay_unit_cmp(is.block_offset, start) > 0;
+}
+
+static void grid_space(GLAY_ModeStep * step, BlockLocal * l, const void * input, const void * picture, size_t item, GLAY_ConstraintSpace * out) {
+  const GLAY_GridInput * in = (const GLAY_GridInput *)input;
+  GLAY_FlexPlaced is;
+  (void)l;
+  glay__grid_item(grid_of(picture), item, &is);
+  *out = *glay__grid_item_space(grid_of(picture), item);
+  /* (What it points to may be gone since the picture was made.) */
+  out->environment = glay_step_space(step)->environment;
+  out->scrollport = *in->scrollport;
+  out->wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, is.box) : NULL;
+}
+
+static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * input, const void * was, void ** picture, bool * asked, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_GridInput in = *(const GLAY_GridInput *)input;
+  GridPicture * p;
+  GLAY_Result r;
+  size_t count, rows;
+  (void)was;
+  in.breaks = true;
+  if ((r = glay__grid_run(&l->grid, step, &in, asked, error)) != GLAY_OK || *asked) {
+    return r;
+  }
+  if (!(p = (GridPicture *)a->calloc_fn(a->ctx, 1, sizeof *p))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
+  }
+  p->grid = l->grid;
+  p->definite = in.content_block->kind == GLAY_SIZE_DEFINITE;
+  l->grid = NULL;
+  rows = glay__grid_rows(p->grid);
+  count = grid_count(p);
+  for (int k = 0; rows && k < 2; k++) {
+    if (!(p->at[k] = (size_t *)a->calloc_fn(a->ctx, rows + 1, sizeof *p->at[k])) || (count && !(p->by[k] = (size_t *)a->calloc_fn(a->ctx, count, sizeof *p->by[k])))) {
+      grid_free(a, p);
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
+    }
+    /* Counted, summed, and put in from the last on. */
+    for (size_t i = 0; i < count; i++) {
+      size_t n, row = glay__grid_item_rows(p->grid, i, &n);
+      p->at[k][row + (k ? n - 1 : 0)]++;
+    }
+    for (size_t t = 1; t <= rows; t++) {
+      p->at[k][t] += p->at[k][t - 1];
+    }
+    for (size_t i = count; i > 0; i--) {
+      size_t n, row = glay__grid_item_rows(p->grid, i - 1, &n);
+      p->by[k][--p->at[k][row + (k ? n - 1 : 0)]] = i - 1;
+    }
+  }
+  *picture = p;
+  return GLAY_OK;
+}
+
+static const GLAY_RowKind kGridRows = {true, grid_run, grid_free, grid_single, grid_fixed, grid_count, grid_flows, grid_rows, grid_items, grid_item, grid_row,
+    grid_facts, grid_space};
+
+GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_GridInput * in, bool * asked, GLAY_Error * error) {
+  return glay__rows_break(step, l, &kGridRows, in, asked, error);
+}
+
+const GLAY_Grid * glay__block_grid(const BlockLocal * l) {
+  return l->data->grid && l->flex_break && l->flex_break->record ? grid_of(l->flex_break->record->picture) : l->grid;
+}
+
+size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out) {
+  const Placed * p = &l->flex_break->placed[index];
+  glay__grid_item_as(glay__block_grid(l), l->data->props, &l->flow, p->item, p->result, out);
+  out->block_offset = p->top;
+  return p->item;
+}
+
+size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  *item_last = last;
+  return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
+}
+
+bool glay__grid_shares_rows(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
+    const GLAY_Mode * mode = glay_box_mode(k);
+    if (glay__box_out_of_flow(k) == GLAY_IN_FLOW && !glay_box_anonymous(k) && mode && mode->step == glay__block_step &&
+        ((const GLAY_BlockModeData *)mode->ctx)->grid && glay__grid_subgrid_rows(props, k)) {
+      return true;
+    }
+  }
+  return false;
+}

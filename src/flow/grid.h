@@ -269,6 +269,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit edge[4], margin[4];
   bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
+  bool breaks;                          ///< Keep the space each item is laid out in: glay__grid_item_space().
   const struct GLAY_WrapItems * wrapped; ///< The items' exclusions and what they wrap around; or NULL.
   void (*absorb)(void * user, const GLAY_Dependencies * deps);
   void * user;
@@ -305,6 +306,22 @@ GLAY_Unit glay__grid_end(const GLAY_Grid * state, int x);
 /** The item the container's first (or `last`) baseline is taken from (CSS Grid 2, 10.6), and with `*item_last` whether it
     is that item's last baseline; `(size_t)-1` when there is no item. */
 size_t glay__grid_baseline_item(const GLAY_Grid * state, bool last, bool * item_last);
+/** As that, of the rows `from` to `to` alone, both counted in. */
+size_t glay__grid_rows_baseline_item(const GLAY_Grid * state, size_t from, size_t to, bool last, bool * item_last);
+/** Whether the box's rows are a parent grid's, if it is in one. */
+bool glay__grid_subgrid_rows(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** For a break in the grid (grid_break.c): how many rows it has (none where it is refused). */
+size_t glay__grid_rows(const GLAY_Grid * state);
+/** Where a row lies in the content box, and whether its content could make it longer: a sizing function of it reads that, or it is
+    flexible and the container's block size is not `definite`. */
+bool glay__grid_row(const GLAY_Grid * state, size_t row, bool definite, GLAY_Unit * start, GLAY_Unit * end);
+/** The first of the rows item `index` lies in, and how many they are. */
+size_t glay__grid_item_rows(const GLAY_Grid * state, size_t index, size_t * count);
+/** The space item `index` was laid out in; its environment, scrollport and exclusions are those of that time. GLAY_GridInput::breaks. */
+const GLAY_ConstraintSpace * glay__grid_item_space(const GLAY_Grid * state, size_t index);
+/** As glay__grid_item(), of an item whose layout is `result`: a part of it. */
+void glay__grid_item_as(const GLAY_Grid * state, const GLAY_FlowProps * props, const GMARK_CSS_Flow * flow, size_t index,
+    GLAY_LayoutResult * result, GLAY_FlexPlaced * out);
 /** The block size of the rows and their gaps. */
 GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
 /** The gaps of a container the run is done with (gaps.h), in the border box its content box starts at (`inline_start`,

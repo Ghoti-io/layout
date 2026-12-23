@@ -30,7 +30,7 @@ clear of page floats	7.Z4
 continue: discard	7.R1
 float: a page float	7.Z4
 float: footnote	7.Z5
-fragmentation of a grid container	7.B6
+fragmentation of a grid container with a subgrid	7.B6
 fragmentation of a multi-column container	7.M3
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4

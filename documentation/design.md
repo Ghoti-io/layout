@@ -533,7 +533,7 @@ by hand, in the same way.
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
 | Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
-| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; a flex container breaks across fragments (§16), a grid not yet (7.B6) |
+| Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16), a grid with a subgrid of its rows not yet (7.B6) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P4 | |
@@ -7363,6 +7363,32 @@ others are collected again.
 and how many the container has (`GLAY_FragmentGaps::total`).
 
 *Refused by name:* positioned boxes.
+
+**Grid containers** (`grid_break.c`). The second pass is the one that cuts flex containers. It
+asks what it cuts through a table of functions (`GLAY_RowKind`), of which flex and grid have one
+each, and all that is said of flex containers holds but for this. CSS Grid 2 does not define how
+a grid breaks, and Firefox breaks one between its rows only, so for a break in a row Chromium is
+the one witness.
+
+*Rows.* A grid is one flow, and its rows are its tracks in the block axis. One whose block axis
+is not the fragmentainer's is not divided.
+
+*A row that moves.* The row goes to the next fragmentainer if an item that begins in it can place
+nothing here, also where only alignment puts the item lower, as in both pinned browsers. If
+nothing is before the row it stays, and that item begins later alone, as far down as it was.
+
+*A row that a break makes longer* moves what comes after it only if its track can grow: one of
+its two sizing functions reads the content, or it is a flexible track in a container whose
+height is not given. In any other row the item overflows, as in Chromium.
+
+*Items over several rows* go on beside the rows, from the first that they are in to the last, and
+make none longer. In each fragment such an item is as high as the part of its rows that is there,
+so a gap that a break took is not in it either, as in Firefox. One that no break may divide and
+that has no room moves the row it begins in. Its `break-before` is at its first row and its
+`break-after` at its last. A break before a row that an item with `break-inside: avoid` goes on
+over is an avoided one.
+
+*Refused by name:* positioned boxes, and a grid that has a subgrid of its rows.
 
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that

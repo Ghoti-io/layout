@@ -1134,6 +1134,8 @@ void glay__block_break_passed(BlockLocal * l, size_t row, GLAY_BreakAppeal appea
 void glay__block_break_took(const GLAY_ConstraintSpace * space, BlockLocal * l, GLAY_BreakAppeal appeal, bool forced, GLAY_BreakPoint * inner);
 /** So much more room would have let something further in. */
 void glay__block_break_short(BlockLocal * l, GLAY_Unit more);
+/** Whether `box` is a grid container. Which of its rows is first or last is known once it is laid out. */
+bool glay__block_break_grid(const GLAY_Box * box);
 /** Whether the box may go to the next fragmentainer whole. */
 bool glay__block_break_may_move(const GLAY_ConstraintSpace * space, BlockLocal * l);
 /** GLAY_ConstraintSpace::fragmentainer_held for what begins the box: definite where that stays with it and overflows. */
@@ -1143,6 +1145,13 @@ GLAY_Unit glay__block_break_left(BlockLocal * l);
 /** Add the token of a flow parallel to the others in the box. */
 GLAY_Result glay__block_break_beside(BlockLocal * l, const GLAY_BreakToken * token, GLAY_Error * error);
 /** Lay out and place what of a flex container is in its fragmentainer (flex_break.c). It is not to begin there: BlockBreak::push. */
+GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_GridInput * in, bool * asked, GLAY_Error * error);
+/** The grid of a grid container, also where what of it is in the fragmentainer was placed from a break's record of it. */
+const GLAY_Grid * glay__block_grid(const BlockLocal * l);
+size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
+size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last);
+/** Whether an item of the grid `box` is a subgrid of its rows. */
+bool glay__grid_shares_rows(const GLAY_FlowProps * props, const GLAY_Box * box);
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error);
 void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b);
 const GLAY_Flex * glay__flex_break_flex(const BlockLocal * l);

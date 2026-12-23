@@ -181,8 +181,8 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
     *why = (Unbuilt){"fragmentation of a multi-column container", "7.M3"};
     return LATER;
   }
-  if (data->grid) {
-    *why = (Unbuilt){"fragmentation of a grid container", "7.B6"};
+  if (data->grid && glay__grid_shares_rows(props, box)) {
+    *why = (Unbuilt){"fragmentation of a grid container with a subgrid", "7.B6"};
     return LATER;
   }
   return BREAKS;
@@ -195,6 +195,11 @@ static Kind kind_of(const BlockLocal * l, const GLAY_Box * box, Unbuilt * why) {
 static bool breaks(const BlockLocal * l, const GLAY_Box * box) {
   Unbuilt why;
   return kind_of(l, box, &why) == BREAKS;
+}
+
+bool glay__block_break_grid(const GLAY_Box * box) {
+  const GLAY_Mode * mode = glay_box_mode(box);
+  return mode && mode->step == glay__block_step && ((const GLAY_BlockModeData *)mode->ctx)->grid;
 }
 
 /* The first or last box in flow in `box`, a block container, or NULL. What is left of an inline box before or after a block in it is
@@ -262,7 +267,8 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
       next = end_part(props, b, after);
     }
     else if (kind_in(props, in, pages, b, &why) == BREAKS) {
-      next = part == GLAY_TABLE_BOX_WRAPPER ? end_part(props, b, after) : glay__box_flex_container(b) ? glay__flex_end_box(props, b, after, NULL)
+      next = part == GLAY_TABLE_BOX_WRAPPER ? end_part(props, b, after) : glay__block_break_grid(b) ? NULL /* (its rows are known once it is laid out) */
+          : glay__box_flex_container(b) ? glay__flex_end_box(props, b, after, NULL)
                                                                        : end_child(b, after);
     }
     /* Each cell of a row is at both ends of it, and so is each item of a flex container's one line. */
@@ -271,7 +277,7 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
       if (glay__box_table(b)->part == GLAY_TABLE_BOX_CELL) {
         next = glay_box_next_sibling(b);
       }
-      else if (glay__box_flex_container(around)) {
+      else if (glay__box_flex_container(around) && !glay__block_break_grid(around)) {
         next = glay__flex_end_box(props, around, after, b);
       }
       b = around;
@@ -342,8 +348,8 @@ GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeS
   if (glay__multicol_flow(glay_step_box(step))) {
     return glay__unbuilt(error, "fragmentation of a multi-column container", "7.M3");
   }
-  if (data->grid) {
-    return glay__unbuilt(error, "fragmentation of a grid container", "7.B6");
+  if (data->grid && glay__grid_shares_rows(data->props, glay_step_box(step))) {
+    return glay__unbuilt(error, "fragmentation of a grid container with a subgrid", "7.B6");
   }
   return GLAY_OK;
 }
@@ -478,7 +484,13 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
     *now[i] = rest_of(*now[i], b->was.done[i], b->was.of[i]);
   }
   if (!glay_break_token_ended(t)) {
-    hold_least(glay_step_space(step), l);
+    const GLAY_ConstraintSpace * space = glay_step_space(step);
+    hold_least(space, l);
+    if (b->on && l->flex_item && !l->cell && space->flex_block == GLAY_FLEX_BLOCK_REST && space->fixed_block.kind == GLAY_SIZE_DEFINITE) {
+      l->content_block.kind = GLAY_SIZE_DEFINITE;
+      l->content_block.value = glay_unit_max_of(
+          glay_unit_sub(space->fixed_block.value, glay_unit_add(glay__block_content_block_start(l), end_edges(l), &l->clamped), &l->clamped), glay_unit_zero());
+    }
   }
   if (glay_break_token_ended(t)) {
     /* Only what overflows it is left. */

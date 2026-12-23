@@ -1426,7 +1426,7 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   s->environment = glay_step_space(step)->environment;
   s->scrolls = l->ov.scroll;
   if (data->grid) {
-    s->grid = l->grid;
+    s->grid = glay__block_grid(l);
     s->grid_origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
     s->grid_origin.block_offset = glay__block_content_block_start(l);
   }

@@ -42,11 +42,15 @@ typedef struct GLAY_RowFacts {
   bool out;                   /* it takes no part: it is a strut */
   bool stretches;             /* it is as high as its row */
   bool gives;                 /* a break in it makes it longer: it is as high as what it holds and its row make it, not one whose height is given */
+  bool keeps;                 /* its row goes on as long as it does; else it overflows a row that ends */
+  size_t row, rows;           /* of an item over several rows (`rows` more than 1) the first */
   bool spaced;                /* alignment or its margin leaves space above it in its row */
 } GLAY_RowFacts;
 
 /* What the walk asks of a picture. Rows are counted from top to bottom in each flow. */
 typedef struct GLAY_RowKind {
+  /* Whether a row goes to the next fragmentainer for one item that has no room in this one, and is not only one of a line. */
+  bool moves;
   /* Make the picture: `*picture`, once nothing is asked. `was` is that of the token's record, made for another width, or NULL. */
   GLAY_Result (*run)(GLAY_ModeStep * step, BlockLocal * l, const void * in, const void * was, void ** picture, bool * asked, GLAY_Error * error);
   void (*free)(const GLAY_Allocator * a, void * picture);
@@ -57,8 +61,9 @@ typedef struct GLAY_RowKind {
   size_t (*count)(const void * picture); /* how many items there are in all */
   size_t (*flows)(const void * picture);
   size_t (*rows)(const void * picture, size_t flow);
-  size_t (*items)(const void * picture, size_t flow, size_t row);
-  size_t (*item)(const void * picture, size_t flow, size_t row, size_t index);
+  /* The items that begin in a row, or that end in it. */
+  size_t (*items)(const void * picture, size_t flow, size_t row, bool ending);
+  size_t (*item)(const void * picture, size_t flow, size_t row, bool ending, size_t index);
   void (*row)(const void * picture, size_t flow, size_t row, GLAY_Unit * start, GLAY_Unit * end);
   void (*facts)(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out);
   /* The space that the picture laid an item out in. */
@@ -86,6 +91,7 @@ typedef struct FlowAt {
 typedef struct FlexBreakData {
   BlockBreakData box;
   uint32_t flows, items;
+  uint32_t past; /* how many of the items, the first, are over but for what overflows their rows */
 } FlexBreakData;
 
 /* An item of the row that is being placed. */
@@ -101,6 +107,9 @@ typedef struct RowItem {
   bool again;                   /* it was asked, and rather began in the next */
   bool cut;                     /* it ends here, though its row's end is past the fragmentainer's */
   bool leads;                   /* it is told that nothing is before it: a break it wants there is nobody's */
+  bool avoids;                  /* of one over several rows: a break in it is avoided, */
+  bool on;                      /* it was asked to go on past this fragment, */
+  GLAY_Unit part;               /* or to be so high here */
 } RowItem;
 
 typedef struct Placed {
@@ -119,9 +128,10 @@ typedef struct Row {
 typedef struct Open {
   size_t item;
   GLAY_BreakToken * token;
+  bool past; /* its rows are over: what is left of it overflows them */
 } Open;
 
-typedef enum Stage { NEXT_FLOW, NEXT_ROW, ASK, STRETCH, OVERFLOWING, DONE } Stage;
+typedef enum Stage { NEXT_FLOW, SPANS_ON, NEXT_ROW, ASK, STRETCH, OVERFLOWING, DONE, SPANS_END } Stage;
 
 struct GLAY_FlexBreak {
   RowRecord * record;
@@ -161,6 +171,9 @@ struct GLAY_FlexBreak {
   /* What only the layouts of items knew, as of a wrapping container in one, is asked of the point after them: */
   GLAY_BreakWish below;         /* of the last row placed */
   GLAY_BreakWish last;          /* of the last rows of the flows that are over */
+  /* The items over several rows whose rows are not all over, or end in this fragment: */
+  RowItem * spans;
+  size_t span_count, span_cap, span_at;
   /* What the container has: */
   Placed * placed;
   size_t placed_count, placed_cap;
@@ -178,6 +191,10 @@ struct GLAY_FlexBreak {
   char * data;
   uint8_t * keeps;              /* GLAY_FlexInput::keeps, in another width */
 };
+
+/* Whether what is in flow in an item, or floats in it, is longer than the item in the picture: a percentage of the item's own size, or a
+   line that its container's `max-height` cuts short. */
+bool glay__row_item_overfull(const GLAY_LayoutResult * result);
 
 /* Lay out and place what of a container whose rows `kind` describes is in its fragmentainer. `in` is what that reads. */
 GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowKind * kind, const void * in, bool * asked, GLAY_Error * error);

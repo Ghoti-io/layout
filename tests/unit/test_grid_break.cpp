@@ -1,0 +1,592 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Grid containers broken across fragmentainers (CSS Grid 2, "Fragmenting Grid Layout"; design.md section 16).
+
+#include "fragments.h"
+
+#include <string>
+
+using namespace fragments;
+
+namespace {
+
+#define M "contain:size;width:20px;" /* a monolith */
+
+const char * const kGrid = "body{font:10px/10px Ahem} table{border-spacing:0;font:inherit} td{padding:0;vertical-align:top}";
+
+struct Case {
+  const char * name;
+  std::string body;
+  const char * want;
+};
+
+void compare(const Case & k, int size = 100, GLAY_FragmentationKind kind = GLAY_FRAGMENTATION_COLUMN) {
+  Flow f(k.body, kGrid, "width:" + std::to_string(size) + "px");
+  Rooms in = high_of(size * 64);
+  in.wide = size * 64;
+  in.kind = kind;
+  ASSERT_NE(f.root, nullptr) << k.name;
+  const Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field;
+  EXPECT_EQ(places_of(f, b, k.want), k.want) << k.name;
+  EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+}
+
+std::string times(const std::string & s, size_t n) {
+  std::string out;
+  while (n--) {
+    out += s;
+  }
+  return out;
+}
+
+std::string box(int high, const std::string & id = "", const std::string & style = "") {
+  return "<div" + (id.empty() ? "" : " id=" + id) + " style='height:" + std::to_string(high) + "px;" + style + "'></div>";
+}
+
+std::string grid(const std::string & style, const std::string & items) {
+  return "<div id=f style='display:grid;" + style + "'>" + items + "</div>";
+}
+
+// As Chromium lays them out in columns 100px wide and high (Firefox breaks a grid between its rows alone), but for an item that only
+// alignment puts past the end (7, 28): it begins in the next one, as far down in its row as it was;
+// and but for end edges that have no room (17): a break before them alone is a last resort, so the lines before it go with them.
+TEST(GridBreak, RowsGapsGrowthAndAlignment) {
+  const Case rows[] = {
+      {"g1 1: rows 40 40 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px 40px;'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+70 | a 0:50+40 | b 0:90+10 1:0+30 | c 1:30+40 | e 1:70+10"},
+      {"g1 2: the same, gap 20",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px 40px;row-gap:20px'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 | a 0:50+40 | b 1:0+40 | c 1:60+40 | e 2:0+10"},
+      {"g1 3: gap wholly past the end: rows 45 45, gap 30",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:45px 45px;row-gap:30px'><div id=a></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+45 | a 0:50+45 | b 1:0+45 | e 1:45+10"},
+      {"g1 4: auto rows: 14 lines beside 3",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+90 | a 0:50+50 1:0+90 | b 0:50+50 1:0+90 | e 1:90+10"},
+      {"g1 5: auto rows: 14 beside 3, then a row",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:10px'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X</div><div id=c>X<br>X<br>X</div><div id=d>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+30 | a 0:50+50 1:0+90 | b 0:50+50 1:0+90 | c 2:0+30 | d 2:0+30 | e 2:30+10"},
+      {"g1 6: auto rows: 3 centered beside 14",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b style='align-self:center'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+100 2:0+40 | b 1:55+30 | e 2:40+10"},
+      {"g1 7: auto rows: 3 at the end beside 14",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b style='align-self:end'>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+100 2:0+40 | b 2:10+30 | e 2:40+10"},
+      {"g1 8: monolith 60 pushed, auto row, then a row",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div><div id=c>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+80 | a 0:50+50 1:0+60 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+60 | c 1:60+20 | e 1:80+10"},
+      {"g1 9: monolith 60 pushed, row 90px, then a row",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:90px;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div><div id=c>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+60 | a 0:50+50 1:0+40 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+40 | c 1:40+20 | e 1:60+10"},
+      {"g1 10: monolith 60 pushed, minmax(90px,auto)",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:minmax(90px,auto);grid-template-columns:30px 30px;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div><div id=c>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+80 | a 0:50+50 1:0+60 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+60 | c 1:60+20 | e 1:80+10"},
+      {"g1 11: monolith 60 pushed, 1fr, auto height",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:1fr;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div><div id=c>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+80 | a 0:50+50 1:0+60 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+60 | c 1:60+20 | e 1:80+10"},
+      {"g1 12: monolith 60 pushed, 1fr of 90px",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:1fr;grid-template-columns:30px 30px;height:90px'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | a 0:50+50 1:0+60 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+60 | e 1:40+10"},
+      {"g1 13: monolith 60 pushed, auto, height 90px",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:auto;grid-template-columns:30px 30px;height:90px'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:60px;" M "'></div></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | a 0:50+50 1:0+60 | p 0:50+30 | q 1:0+60 | b 0:50+50 1:0+60 | e 1:40+10"},
+      {"g1 14: monoliths 30, 60 beside: 60 has no room",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+60 | a 1:0+60 | b 1:0+60 | e 1:60+10"},
+      {"g1 15: the same in the second row",
+          "<div style='height:20px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div><div id=c><div style='height:30px;" M "'></div></div><div id=d><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:20+80 1:0+60 | a 0:20+30 | b 0:20+30 | c 1:0+60 | d 1:0+60 | e 1:60+10"},
+      {"g1 16: item margins 10",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='margin:10px 0'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+10 | a 0:60+40 1:0+100 | b 0:50+50 1:0+100 2:0+10 | e 2:10+10"},
+      {"g1 17: padding 3, border 5",
+          "<div style='height:50px;'></div><div id=f style='display:grid;border:5px solid;padding:3px'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+28 | a 0:58+42 1:0+100 2:0+20 | e 2:28+10"},
+      {"g1 18: padding 3, border 5, clone",
+          "<div style='height:50px;'></div><div id=f style='display:grid;border:5px solid;padding:3px;box-decoration-break:clone'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+46 | a 0:58+34 1:8+84 2:8+30 | e 2:46+10"},
+      {"g1 19: padding, clone, a break between rows",
+          "<div style='height:50px;'></div><div id=f style='display:grid;border:5px solid;padding:3px;box-decoration-break:clone'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+46 | a 0:58+30 | b 1:8+30 | e 1:46+10"},
+      {"g1 20: item edges, clone",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='border:5px solid;padding:3px;box-decoration-break:clone'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+46 | a 0:50+50 1:0+100 2:0+46 | b 0:50+50 1:0+100 2:0+46 | e 2:46+10"},
+      {"g1 21: avoid in one item",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='break-inside:avoid'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+100 2:0+40 | b 1:0+100 2:0+40 | e 2:40+10"},
+      {"g1 22: avoid in the container",
+          "<div style='height:50px;'></div><div id=f style='display:grid;break-inside:avoid'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+80 | a 1:0+80 | e 1:80+10"},
+      {"g1 23: avoid between rows",
+          "<div style='height:20px;'></div><div id=f style='display:grid;'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div><div id=c style='break-before:avoid'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:20+80 1:0+60 | a 0:20+30 | b 1:0+30 | c 1:30+30 | e 1:60+10"},
+      {"g1 24: height 250, one row 100%",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:100%;height:250px'><div id=a></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+100 | a 0:50+50 1:0+100 2:0+100 | e 3:0+10"},
+      {"g1 25: height 200, align-content center, row 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px;height:200px;align-content:center'><div id=a></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+50 | a 1:30+40 | e 2:50+10"},
+      {"g1 26: height 200, space-between, rows 40 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px;height:200px;align-content:space-between'><div id=a></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+50 | a 0:50+40 | b 1:0+40 | e 2:50+10"},
+      {"g1 27: height 170, end, rows 40 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px;height:170px;align-content:end'><div id=a></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+20 | a 1:40+40 | b 1:80+20 2:0+20 | e 2:20+10"},
+      {"g1 28: a last baseline beside 14 lines",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='align-self:last baseline'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b style='align-self:last baseline'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+100 2:0+40 | b 2:20+20 | e 2:40+10"},
+      {"g1 29: end edge alone",
+          "<div style='height:75px;'></div><div id=f style='display:grid;border-bottom:10px solid'><div id=a><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | a 1:0+20 | e 1:30+10"},
+      {"g1 30: an empty row at the break",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40px 40px 20px;'><div id=a><div style='height:40px;" M "'></div></div><div id=b style='grid-area:3/1;'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+50 | a 0:50+40 | b 1:30+20 | e 1:50+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// As Chromium, but for the end of an item over several rows (2, 5, 6, 7): it fills its rows in each fragment, as it does its area, and a gap
+// that a break took is in neither.
+TEST(GridBreak, ItemsOverSeveralRowsForcedBreaksAndNests) {
+  const Case rows[] = {
+      {"g2 1: 14 lines over two rows of 40+",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+90 | a 0:50+50 1:0+20 | b 1:20+70 | s 0:50+50 1:0+90 | e 1:90+10"},
+      {"g2 2: 60 empty over rows 40 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | a 0:50+40 | b 1:0+40 | s 0:50+50 1:0+40 | e 1:40+10"},
+      {"g2 3: monolith 70 over rows 40 40",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'><div style='height:70px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+80 | a 1:0+40 | b 1:40+40 | s 1:0+80 | e 1:80+10"},
+      {"g2 4: monolith 70 over rows 2,3 of 30",
+          "<div style='height:20px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:30px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:30px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:30px;" M "'></div></div><div id=s style='grid-area:2/2/span 2;'><div style='height:55px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:20+80 1:0+60 | a 0:20+30 | b 1:0+30 | c 1:30+30 | s 1:0+60 | e 1:60+10"},
+      {"g2 5: an avoid over three rows",
+          "<div style='height:20px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 3;break-inside:avoid'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+40 | b 1:40+40 | c 2:0+40 | s 1:0+100 2:0+40 | e 2:40+10"},
+      {"g2 6: over rows, content pushed",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'><div id=p style='height:30px;" M "'></div><div id=q style='height:45px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | a 0:50+40 | b 1:0+40 | s 0:50+50 1:0+40 | p 0:50+30 | q 1:0+45 | e 1:40+10"},
+      {"g2 7: over rows with a gap at the break",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:20px'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+40 | a 0:50+40 | b 1:0+40 | s 0:50+50 1:0+40 | e 1:40+10"},
+      {"g2 8: over rows, at the end",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:40px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:40px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;align-self:end'><div id=p style='height:10px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+80 | a 1:0+40 | b 1:40+40 | s 1:70+10 | p 1:70+10 | e 1:80+10"},
+      {"g2 9: break-before on one of row 2",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:20px;" M "'></div></div><div id=b><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div><div id=d style='break-before:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | a 0:10+20 | b 0:10+20 | c 1:0+20 | d 1:0+20 | e 1:20+10"},
+      {"g2 10: break-after on one of row 1",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='break-after:column'><div style='height:20px;" M "'></div></div><div id=b><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div><div id=d><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | a 0:10+20 | b 0:10+20 | c 1:0+20 | d 1:0+20 | e 1:20+10"},
+      {"g2 11: break-before in row 1",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='break-before:column'><div style='height:20px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+40 | a 1:0+20 | b 1:0+20 | c 1:20+20 | e 1:40+10"},
+      {"g2 12: break-after in the last row",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:20px;" M "'></div></div><div id=b><div style='height:20px;" M "'></div></div><div id=c style='break-after:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+40 | a 0:10+20 | b 0:10+20 | c 0:30+20 | e 1:0+10"},
+      {"g2 13: break-before of an item over rows 1,2",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:20px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:20px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;break-before:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+40 | a 1:0+20 | b 1:20+20 | s 1:0+40 | e 1:40+10"},
+      {"g2 14: break-after of an item over rows 1,2",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:20px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:20px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:20px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;break-after:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | a 0:10+20 | b 0:30+20 | c 1:0+20 | s 0:10+40 | e 1:20+10"},
+      {"g2 15: break-before of an item over rows 2,3",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:20px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:20px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:20px;" M "'></div></div><div id=s style='grid-area:2/2/span 2;break-before:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+40 | a 0:10+20 | b 1:0+20 | c 1:20+20 | s 1:0+40 | e 1:40+10"},
+      {"g2 16: forced break and a gap",
+          "<div style='height:10px;'></div><div id=f style='display:grid;row-gap:20px'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='break-before:column'><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+20 | a 0:10+20 | b 1:0+20 | e 1:20+10"},
+      {"g2 17: a forced break in an item",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:20px;" M "'></div><div id=q style='height:20px;break-before:column'></div></div><div id=b>X<br>X<br>X</div><div id=c><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+40 | a 0:10+90 1:0+20 | p 0:10+20 | q 1:0+20 | b 0:10+90 1:0+20 | c 1:20+20 | e 1:40+10"},
+      {"g2 18: a forced break in an item, rows 60px",
+          "<div style='height:10px;'></div><div id=f style='display:grid;grid-template-rows:60px 60px;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:20px;" M "'></div><div id=q style='height:20px;break-before:column'></div></div><div id=b>X<br>X<br>X</div><div id=c><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+30 | a 0:10+60 1:0+0 | p 0:10+20 | q 1:0+20 | b 0:10+60 | c 0:70+30 1:0+30 | e 1:30+10"},
+      {"g2 19: document order against rows",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=a style='grid-area:3/1;'><div style='height:30px;" M "'></div></div><div id=b style='grid-area:1/1;'><div style='height:30px;" M "'></div></div><div id=c style='grid-area:2/1;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+60 | a 1:30+30 | b 0:50+30 | c 1:0+30 | e 1:60+10"},
+      {"g2 24: a nested grid",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:grid;row-gap:10px'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:1/2;'>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 | s 0:50+50 1:0+30 | a 0:50+30 | b 1:0+30 | x 0:50+50 1:0+30 | e 1:30+10"},
+      {"g2 25: a nested flex column",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=s style='display:flex;flex-direction:column'><div id=a><div style='height:30px;" M "'></div></div><div id=b><div style='height:30px;" M "'></div></div></div><div id=x style='grid-area:1/2;'>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 | s 0:50+50 1:0+30 | a 0:50+30 | b 1:0+30 | x 0:50+50 1:0+30 | e 1:30+10"},
+      {"g2 26: a relative offset",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=a><div style='height:30px;" M "'></div></div><div id=b style='position:relative;top:5px'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 | a 0:50+30 | b 1:5+30 | e 1:30+10"},
+      {"g2 27: repeat(auto-fill,30px), height 200",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:repeat(auto-fill,30px);height:200px'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+50 | a 0:50+30 | b 0:80+20 1:0+10 | c 1:10+30 | e 2:50+10"},
+      {"g2 28: auto margins in a row that breaks",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b style='margin:auto 0'>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+40 | a 1:0+100 2:0+40 | b 1:60+20 | e 2:40+10"},
+      {"g2 29: percentage row in height 200",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:40% 60%;height:200px'><div id=a></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+50 | a 0:50+50 1:0+30 | b 1:30+70 2:0+50 | e 2:50+10"},
+      {"g2 30: masonry-free: five rows, order",
+          "<div style='height:50px;'></div><div id=f style='display:grid;'><div id=a style='order:5'><div style='height:25px;" M "'></div></div><div id=b style='order:4'><div style='height:25px;" M "'></div></div><div id=c style='order:3'><div style='height:25px;" M "'></div></div><div id=d style='order:2'><div style='height:25px;" M "'></div></div><div id=e5 style='order:1'><div style='height:25px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+75 | a 1:50+25 | b 1:25+25 | c 1:0+25 | d 0:75+25 | e 1:75+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// A first item that has no room, rows longer than a fragmentainer, items at its end, breaks avoided after a row and percentages, as in Chromium
+// but where the browsers differ: an item has no part that is empty alone (8, 9), one that is stretched to a row of 130px goes on for all
+// of that (10), and an empty row at the end stays (14, as in Firefox).
+TEST(GridBreak, ItemsThatOverflowAndPointsInRows) {
+  const Case rows[] = {
+      {"g3 1: height 30, a monolith of 60",
+          "<div style='height:60px;'></div><div id=f style='display:grid;height:30px'><div id=a><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | a 1:0+60 | e 1:30+10"},
+      {"g3 2: height 30, a row of 30, a monolith of 60",
+          "<div style='height:60px;'></div><div id=f style='display:grid;grid-template-rows:30px;height:30px'><div id=a><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:60+30 | a 0:60+30 | e 0:90+10"},
+      {"g3 3: height 30, monoliths of 20 and 60",
+          "<div style='height:60px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;height:30px'><div id=a><div style='height:20px;" M "'></div></div><div id=b><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | a 1:0+60 | b 1:0+60 | e 1:30+10"},
+      {"g3 4: height 30, monoliths of 60 and 20",
+          "<div style='height:60px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;height:30px'><div id=a><div style='height:60px;" M "'></div></div><div id=b><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | a 1:0+60 | b 1:0+60 | e 1:30+10"},
+      {"g3 5: max-height 30, a monolith of 60",
+          "<div style='height:60px;'></div><div id=f style='display:grid;max-height:30px'><div id=a><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+30 | a 1:0+60 | e 1:30+10"},
+      {"g3 6: height 30, rows 10 10, the second a monolith of 60",
+          "<div style='height:60px;'></div><div id=f style='display:grid;grid-template-rows:10px 10px;height:30px'><div id=a></div><div id=b><div style='height:60px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:60+30 | a 0:60+10 | b 0:70+10 | e 0:90+10"},
+      {"g3 7: height 30, text of 6",
+          "<div style='height:60px;'></div><div id=f style='display:grid;height:30px'><div id=a>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:60+30 1:0+0 | a 0:60+40 1:0+20 | e 0:90+10"},
+      {"g3 8: a monolith of 130 beside a short item",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:130px;" M "'></div></div><div id=b><div style='height:10px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 | a 0:0+130 | b 0:0+100 | e 1:0+10"},
+      {"g3 9: a monolith of 130 beside a short item, a row after",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:130px;" M "'></div></div><div id=b><div style='height:10px;" M "'></div></div><div id=c><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+20 | a 0:0+130 | b 0:0+100 | c 1:0+20 | e 1:20+10"},
+      {"g3 10: a monolith of 130 beside 12 lines",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:130px;" M "'></div></div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+30 | a 0:0+130 | b 0:0+100 1:0+30 | e 1:30+10"},
+      {"g3 11: a monolith of 130 beside 15 lines, a row after",
+          "<div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:130px;" M "'></div></div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=c><div style='height:20px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+130 1:0+70 | a 0:0+130 1:0+50 | b 0:0+100 1:0+50 | c 1:50+20 | e 1:70+10"},
+      {"g3 12: an empty item at the end",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:50px;" M "'></div></div><div id=b style='align-self:end'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 | a 0:50+50 | b 0:100+0 | e 1:0+10"},
+      {"g3 13: an empty item at the end, a row after",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:50px;" M "'></div></div><div id=b style='align-self:end'></div><div id=c><div style='height:10px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+10 | a 0:50+50 | b 0:100+0 | c 1:0+10 | e 1:10+10"},
+      {"g3 14: rows 50 0 20",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-rows:50px 0 20px;'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+20 | a 0:50+50 | b 0:100+0 | c 1:0+20 | e 1:20+10"},
+      {"g3 15: a break after a row avoided, points in the row",
+          "<div style='height:10px;'></div><div id=f style='display:grid;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=b style='break-before:avoid'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+90 1:0+30 | a 0:10+70 | p 0:10+30 | q 0:40+40 | b 1:0+30 | e 1:30+10"},
+      {"g3 16: the same, a row before",
+          "<div id=f style='display:grid;'><div id=z><div style='height:10px;" M "'></div></div><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:40px;" M "'></div></div><div id=b style='break-before:avoid'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+100 | z 0:0+10 | a 1:0+70 | p 1:0+30 | q 1:30+40 | b 1:70+30 | e 2:0+10"},
+      {"g3 17: a break after the last row avoided",
+          "<div style='height:10px;'></div><div id=f style='display:grid;'><div id=a><div id=p style='height:30px;" M "'></div><div id=q style='height:40px;" M "'></div></div></div><div id=y style='height:30px;break-before:avoid'></div>",
+          "f 0:10+70 | a 0:10+70 | p 0:10+30 | q 0:40+40 | y 0:80+20 1:0+10"},
+      {"g3 18: a percentage longer than its item",
+          "<div style='height:80px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:200%'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+40 | a 1:0+40 | p 1:0+80 | b 1:0+40 | e 1:40+10"},
+      {"g3 19: a percentage longer than its item, text beside",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:200%'></div></div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+30 2:0+0 | a 0:50+50 1:0+30 2:0+0 | p 0:50+50 1:0+100 2:0+10 | b 0:50+50 1:0+30 | e 1:30+10"},
+      {"g3 20: a margin above a monolith",
+          "<div style='height:50px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:20px;" M "'></div></div><div id=b style='margin-top:20px'><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+60 | a 1:0+60 | b 1:20+40 | e 1:60+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// As Chromium, but for 10: there it makes a row higher by a part of the gap that went, and Firefox does not.
+TEST(GridBreak, OnPages) {
+  const Case rows[] = {
+      {"p1 1: rows 160 160 160",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:160px 160px 160px;'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+280 | a 0:200+160 | b 0:360+40 1:0+120 | c 1:120+160 | e 1:280+10"},
+      {"p1 2: the same, gap 80",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:160px 160px 160px;row-gap:80px'><div id=a></div><div id=b></div><div id=c></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+400 | a 0:200+160 | b 1:0+160 | c 1:240+160 | e 2:0+10"},
+      {"p1 3: auto rows: 56 lines beside 12",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+360 | a 0:200+200 1:0+360 | b 0:200+200 1:0+360 | e 1:360+10"},
+      {"p1 4: auto rows: 12 centered beside 56",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b style='align-self:center'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+400 2:0+160 | a 1:0+400 2:0+160 | b 1:220+120 | e 2:160+10"},
+      {"p1 5: monolith 240 pushed, auto, then a row",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:120px;" M "'></div><div id=q style='height:240px;" M "'></div></div><div id=b></div><div id=c>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+320 | a 0:200+200 1:0+240 | p 0:200+120 | q 1:0+240 | b 0:200+200 1:0+240 | c 1:240+80 | e 1:320+10"},
+      {"p1 6: monolith 240 pushed, row 360px, then a row",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:360px;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:120px;" M "'></div><div id=q style='height:240px;" M "'></div></div><div id=b></div><div id=c>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+240 | a 0:200+200 1:0+160 | p 0:200+120 | q 1:0+240 | b 0:200+200 1:0+160 | c 1:160+80 | e 1:240+10"},
+      {"p1 7: monolith 240 pushed, 1fr, then a row",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:1fr;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:120px;" M "'></div><div id=q style='height:240px;" M "'></div></div><div id=b></div><div id=c>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+320 | a 0:200+200 1:0+240 | p 0:200+120 | q 1:0+240 | b 0:200+200 1:0+240 | c 1:240+80 | e 1:320+10"},
+      {"p1 8: monoliths 120, 240 beside",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:120px;" M "'></div></div><div id=b><div style='height:240px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+240 | a 1:0+240 | b 1:0+240 | e 1:240+10"},
+      {"p1 9: 56 lines over two rows of 160",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:160px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:160px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+360 | a 0:200+200 1:0+80 | b 1:80+280 | s 0:200+200 1:0+360 | e 1:360+10"},
+      {"p1 10: empty over rows, gap 80",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;row-gap:80px'><div id=a style='grid-area:1/1;'><div style='height:160px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:160px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+160 | a 0:200+160 | b 1:0+160 | s 0:200+200 1:0+160 | e 1:160+10"},
+      {"p1 11: monolith 280 over rows 160 160",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:160px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:160px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;'><div style='height:280px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+320 | a 1:0+160 | b 1:160+160 | s 1:0+320 | e 1:320+10"},
+      {"p1 12: break-before on one of row 2",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:80px;" M "'></div></div><div id=b><div style='height:80px;" M "'></div></div><div id=c><div style='height:80px;" M "'></div></div><div id=d style='break-before:page'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+80 | a 0:40+80 | b 0:40+80 | c 1:0+80 | d 1:0+80 | e 1:80+10"},
+      {"p1 13: break-after on one of row 1",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='break-after:page'><div style='height:80px;" M "'></div></div><div id=b><div style='height:80px;" M "'></div></div><div id=c><div style='height:80px;" M "'></div></div><div id=d><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+80 | a 0:40+80 | b 0:40+80 | c 1:0+80 | d 1:0+80 | e 1:80+10"},
+      {"p1 14: break-before in row 1",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:80px;" M "'></div></div><div id=b style='break-before:page'><div style='height:80px;" M "'></div></div><div id=c><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+160 | a 1:0+80 | b 1:0+80 | c 1:80+80 | e 1:160+10"},
+      {"p1 15: break-after in the last row",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div style='height:80px;" M "'></div></div><div id=b><div style='height:80px;" M "'></div></div><div id=c style='break-after:page'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+160 | a 0:40+80 | b 0:40+80 | c 0:120+80 | e 1:0+10"},
+      {"p1 16: break-before of an item over rows 2,3",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:80px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:80px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:80px;" M "'></div></div><div id=s style='grid-area:2/2/span 2;break-before:page'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+160 | a 0:40+80 | b 1:0+80 | c 1:80+80 | s 1:0+160 | e 1:160+10"},
+      {"p1 17: break-after of an item over rows 1,2",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='grid-area:1/1;'><div style='height:80px;" M "'></div></div><div id=b style='grid-area:2/1;'><div style='height:80px;" M "'></div></div><div id=c style='grid-area:3/1;'><div style='height:80px;" M "'></div></div><div id=s style='grid-area:1/2/span 2;break-after:page'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+80 | a 0:40+80 | b 0:120+80 | c 1:0+80 | s 0:40+160 | e 1:80+10"},
+      {"p1 18: forced break and a gap",
+          "<div style='height:40px;'></div><div id=f style='display:grid;row-gap:80px'><div id=a><div style='height:80px;" M "'></div></div><div id=b style='break-before:page'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+80 | a 0:40+80 | b 1:0+80 | e 1:80+10"},
+      {"p1 19: a forced break in an item",
+          "<div style='height:40px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a><div id=p style='height:80px;" M "'></div><div id=q style='height:80px;break-before:page'></div></div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=c><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+360 1:0+160 | a 0:40+360 1:0+80 | p 0:40+80 | q 1:0+80 | b 0:40+360 1:0+80 | c 1:80+80 | e 1:160+10"},
+      {"p1 21: padding 12, border 20, clone, break between rows",
+          "<div style='height:200px;'></div><div id=f style='display:grid;border:20px solid;padding:12px;box-decoration-break:clone'><div id=a><div style='height:120px;" M "'></div></div><div id=b><div style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+184 | a 0:232+120 | b 1:32+120 | e 1:184+10"},
+      {"p1 22: height 1000, 100%",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:100%;height:1000px'><div id=a></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+400 2:0+400 | a 0:200+200 1:0+400 2:0+400 | e 3:0+10"},
+      {"p1 23: height 800, center, 160",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:160px;height:800px;align-content:center'><div id=a></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+400 2:0+200 | a 1:120+160 | e 2:200+10"},
+      {"p1 24: height 800, space-between",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-rows:160px 160px;height:800px;align-content:space-between'><div id=a></div><div id=b></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+400 2:0+200 | a 0:200+160 | b 1:0+160 | e 2:200+10"},
+      {"p1 25: avoid between rows",
+          "<div style='height:80px;'></div><div id=f style='display:grid;'><div id=a><div style='height:120px;" M "'></div></div><div id=b><div style='height:120px;" M "'></div></div><div id=c style='break-before:avoid'><div style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:80+320 1:0+240 | a 0:80+120 | b 1:0+120 | c 1:120+120 | e 1:240+10"},
+      {"p1 26: avoid in one item",
+          "<div style='height:200px;'></div><div id=f style='display:grid;grid-template-columns:30px 30px;'><div id=a style='break-inside:avoid'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+400 2:0+160 | a 1:0+400 2:0+160 | b 1:0+400 2:0+160 | e 2:160+10"},
+      {"p1 27: item margins 40 at the break",
+          "<div style='height:200px;'></div><div id=f style='display:grid;margin:0'><div id=a style='margin-bottom:40px'><div style='height:120px;" M "'></div></div><div id=b style='margin-top:40px'><div style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:200+200 1:0+160 | a 0:200+120 | b 1:40+120 | e 1:160+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k, 400, GLAY_FRAGMENTATION_PAGE);
+  }
+}
+
+// What no page of the probes has.
+TEST(GridBreak, OverSeveralRows) {
+  const std::string two = "grid-template-columns:30px 30px;", m = M;
+  const Case rows[] = {
+      {"rows that grow take it with them", box(50) + grid(two, "<div id=a style='grid-area:1/1'>" + box(30, "", m) + box(60, "", m) + "</div>" + box(20, "b", "grid-area:2/1") + "<div id=s style='grid-area:1/2/span 2'></div>") + box(10, "e"),
+          "f 0:50+50 1:0+80 | a 0:50+50 1:0+60 | b 1:60+20 | s 0:50+50 1:0+80 | e 1:80+10"},
+      {"over three fragmentainers", grid(two, times("", 0) + box(80, "a", "grid-area:1/1;" + m) + box(80, "b", "grid-area:2/1;" + m) + box(80, "c", "grid-area:3/1;" + m) + "<div id=s style='grid-area:1/2/span 3'></div>") + box(10, "e"),
+          "f 0:0+100 1:0+100 2:0+80 | a 0:0+80 | b 1:0+80 | c 2:0+80 | s 0:0+100 1:0+100 2:0+80 | e 2:80+10"},
+      {"its text is longer than its rows", grid(two + "grid-template-rows:60px 60px", "<div id=a></div><div id=s style='grid-area:1/2/span 2'>" + times("X<br>", 25) + "</div><div id=b style='grid-area:2/1'></div>") + box(10, "e"),
+          "f 0:0+100 1:0+20 2:0+0 | a 0:0+60 | b 0:60+40 1:0+20 | s 0:0+100 1:0+20 2:0+0 | e 1:20+10"},
+      {"it ends before its rows do", grid(two, box(80, "a", "grid-area:1/1;" + m) + box(80, "b", "grid-area:2/1;" + m) + "<div id=s style='grid-area:1/2/span 2;align-self:start'>X</div>") + box(10, "e"),
+          "f 0:0+100 1:0+80 | a 0:0+80 | b 1:0+80 | s 0:0+10 | e 1:80+10"},
+      {"two of them, in the order of the document", grid(two, box(80, "a", "grid-area:1/1;" + m) + box(80, "b", "grid-area:2/1;" + m) + "<div id=s style='grid-area:1/2/span 2'></div><div id=u style='grid-area:1/1/span 2'></div>") + box(10, "e"),
+          "f 0:0+100 1:0+80 | a 0:0+80 | b 1:0+80 | s 0:0+100 1:0+80 | u 0:0+100 1:0+80 | e 1:80+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// How many lines of text and boxes that no break divides there are.
+size_t held(const Broken & b) {
+  size_t n = 0;
+  for (GLAY_LayoutResult * piece : b.pieces) {
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(piece)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * g = todo.back();
+      todo.pop_back();
+      n += !glay_fragment_box(g) || !glay_fragment_child_count(g) ? !glay_fragment_box(g) : 0;
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back(glay_fragment_child(g, k));
+      }
+    }
+  }
+  return n;
+}
+
+// Whatever the container and the fragmentainers are, there is an end, and no text is lost or laid out twice.
+// Where every fragment of every fragmentainer is.
+std::string all_of(const Broken & b) {
+  std::string out;
+  for (const GLAY_LayoutResult * piece : b.pieces) {
+    std::vector<std::pair<const GLAY_Fragment *, int64_t>> todo{{glay_layout_result_fragment(piece), 0}};
+    while (!todo.empty()) {
+      const auto [g, y] = todo.back();
+      todo.pop_back();
+      const GLAY_LogicalSize size = glay_fragment_size(g);
+      out += std::to_string(y) + "+" + std::to_string(glay_unit_to_raw(size.block_size)) + "x" + std::to_string(glay_unit_to_raw(size.inline_size)) + " ";
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back({glay_fragment_child(g, k), y + glay_unit_to_raw(glay_fragment_child_offset(g, k).block_offset)});
+      }
+    }
+    out += "| ";
+  }
+  return out;
+}
+
+std::string random_grid(std::mt19937 & rng, int depth) {
+  auto pick = [&](std::initializer_list<const char *> of) { return std::string(of.begin()[rng() % of.size()]); };
+  const std::string style = pick({"", "grid-template-columns:30px 30px;", "grid-template-columns:30px 30px;", "grid-template-columns:1fr 1fr 1fr;"}) +
+      pick({"", "", "grid-template-rows:40px;", "grid-auto-rows:30px;", "grid-template-rows:1fr 2fr;", "grid-template-rows:minmax(20px,auto) 60px;", "grid-template-rows:repeat(auto-fit,25px);"}) +
+      pick({"", "gap:7px;"}) + pick({"", "", "height:230px;", "min-height:120px;", "max-height:90px;", "height:40px;"}) +
+      pick({"", "", "align-content:center;", "align-content:space-around;", "align-content:end;"}) +
+      pick({"", "", "align-items:center;", "align-items:end;", "align-items:baseline;", "align-items:start;"}) + pick({"", "", "grid-auto-flow:dense;"}) +
+      pick({"", "", "border:5px solid;", "padding:9px 0;", "border:4px solid;box-decoration-break:clone;"});
+  std::string items;
+  for (size_t n = 1 + rng() % 7; n--;) {
+    const std::string is = pick({"", "", "", "grid-row:span 2;", "grid-row:span 3;", "grid-row:3;", "grid-area:1/1;", "grid-area:1/1/span 4;"}) +
+        pick({"", "", "", "margin:6px 0;", "margin-top:auto;", "padding:5px 0;", "margin-top:-8px;"}) + pick({"", "", "", "height:60px;", "height:140px;", "min-height:0;"}) +
+        pick({"", "", "", "", "break-inside:avoid;", "break-before:column;", "break-before:avoid;", "break-after:avoid;"}) +
+        pick({"", "", "", "align-self:center;", "order:-1;", "box-decoration-break:clone;border:2px solid;", "margin-break:discard;"});
+    items += "<div style='" + is + "'>" + (depth && rng() % 4 == 0 ? random_grid(rng, depth - 1) : times("X<br>", rng() % 9) + pick({"", "", "<div style='height:35px;contain:size'></div>", "<div style='height:70px'></div>"})) + "</div>";
+  }
+  return "<div style='display:grid;" + style + "'>" + items + "</div>";
+}
+
+// What a box keeps of its answers to a resume changes none of them.
+TEST(GridBreak, KeptAnswersAreTheAnswers) {
+  std::mt19937 rng(11);
+  for (int i = 0; i < 150; i++) {
+    const std::string body = box(static_cast<int>(rng() % 90)) + random_grid(rng, 2) + box(10);
+    Flow kept(body, kGrid), fresh(body, kGrid);
+    glay__box_tree_set_caching(glay__box_tree(kept.root), true);
+    glay__box_tree_set_caching(glay__box_tree(fresh.root), false);
+    ASSERT_EQ(all_of(lay(kept, high_of(37 * 64))), all_of(lay(fresh, high_of(37 * 64)))) << body;
+  }
+}
+
+// From the highest edge of a fragment in the first fragmentainer to the lowest, in px.
+size_t reach(const Broken & b) {
+  int64_t low = 0, high = 0;
+  std::vector<std::pair<const GLAY_Fragment *, int64_t>> todo{{glay_layout_result_fragment(b.pieces[0]), 0}};
+  while (!todo.empty()) {
+    const auto [g, y] = todo.back();
+    todo.pop_back();
+    low = std::min(low, y);
+    high = std::max(high, y + glay_unit_to_raw(glay_fragment_size(g).block_size));
+    for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+      todo.push_back({glay_fragment_child(g, k), y + glay_unit_to_raw(glay_fragment_child_offset(g, k).block_offset)});
+    }
+  }
+  return static_cast<size_t>((high - low) / 64);
+}
+
+TEST(GridBreak, NothingIsLostOrRepeated) {
+  std::mt19937 rng(7);
+  size_t broken = 0;
+  for (int i = 0; i < 700; i++) {
+    const std::string body = box(static_cast<int>(rng() % 90)) + random_grid(rng, 2) + box(10);
+    Flow f(body, kGrid);
+    Rooms none;
+    none.kind = GLAY_FRAGMENTATION_NONE;
+    const Broken whole = lay(f, none);
+    const size_t all = held(whole), high_whole = reach(whole);
+    for (int high : {100, 37, 11, 1}) {
+      Rooms in = high_of(high * 64);
+      in.kind = high == 37 ? GLAY_FRAGMENTATION_PAGE : GLAY_FRAGMENTATION_COLUMN;
+      const Broken b = lay(f, in);
+      ASSERT_EQ(b.result, GLAY_OK) << b.field << " " << high << "\n" << body;
+      ASSERT_TRUE(b.refused.empty()) << b.refused[0] << "\n" << body;
+      ASSERT_EQ(held(b), all) << high << "\n" << body;
+      ASSERT_LE(b.pieces.size(), 2 * high_whole) << high << "\n" << body;
+      broken += b.pieces.size() > 1;
+    }
+  }
+  EXPECT_GT(broken, 2500u);
+}
+
+size_t cost(const std::string & body, size_t * count = nullptr) {
+  Flow f(body, kGrid);
+  Counter c;
+  Rooms in;
+  in.allocator = &c.a;
+  const Broken b = lay(f, in);
+  EXPECT_EQ(b.result, GLAY_OK) << b.field;
+  if (count) {
+    *count = b.pieces.size();
+  }
+  return c.count;
+}
+
+// An item over several rows that goes on when they have ended, for want of room beside edges that repeat, does end.
+TEST(GridBreak, AnItemThatOutlivesItsRowsEnds) {
+  const std::string item = "<div style='grid-row:span 4'><div style='height:70px'></div></div>", clone = "border:4px solid;box-decoration-break:clone";
+  for (const std::string & body : {box(3) + grid(clone, item), "<div style='" + clone + "'><div style='border:5px solid'>" + grid("", item) + "</div></div>",
+           "<div style='" + clone + "'><div style='border:5px solid'>" + grid("height:70px", "<div style='grid-row:span 3'></div>") + "</div></div>"}) {
+    Flow f(body, kGrid);
+    const Broken b = lay(f, high_of(64));
+    EXPECT_EQ(b.result, GLAY_OK) << b.field;
+    EXPECT_LT(b.pieces.size(), 160u) << body;
+  }
+}
+
+TEST(GridBreak, WorkIsLinear) {
+  for (const char * over : {"", "<div style='grid-area:1/2/span 100'></div>"}) {
+    auto rows = [&](size_t n) { return grid("grid-template-columns:30px 30px", over + times("<div style='grid-column:1;height:20px'></div>", n)); };
+    size_t few = 0, many = 0;
+    const size_t a = cost(rows(100)), b = cost(rows(200), &few), c = cost(rows(400), &many);
+    EXPECT_GE(many, few * 19 / 10) << over;
+    EXPECT_LT(c - b, (b - a) * 21 / 10) << over;
+  }
+}
+
+TEST(GridBreak, FailedAllocationsLeaveTheTokenUsable) {
+  const std::string body = "<div style='height:50px'></div><div id=f style='display:grid;grid-template-columns:30px 30px;column-rule:1px solid;row-gap:4px'>"
+      "<div id=a style='grid-area:1/1'><div style='height:30px;contain:size'></div><div style='height:60px;contain:size'></div></div>"
+      "<div id=b style='grid-area:2/1;height:20px'></div><div id=s style='grid-area:1/2/span 2'></div></div>";
+  const char * want = "f 0:50+50 1:0+84 | a 0:50+50 1:0+60 | b 1:64+20 | s 0:50+50 1:0+84";
+  fail_each(body, [&](const Flow & f, const Broken & b) { return places_of(f, b, want); }, want);
+}
+
+}  // namespace
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

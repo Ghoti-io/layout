@@ -106,6 +106,7 @@ typedef enum {
 struct GLAY_Grid {
   GridItem * items;
   size_t count;
+  GLAY_ConstraintSpace * laid; /* the space of each item's own layout: GLAY_GridInput::breaks */
   GLAY_GridArea * areas;
   GLAY_GridExtent extent;
   GLAY_Unit * start[2]; /* each track's start in the content box, */
@@ -168,6 +169,7 @@ void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * g) {
     glay__subgrid_unref(g->items[i].told);
   }
   a->free_fn(a->ctx, g->items);
+  a->free_fn(a->ctx, g->laid);
   a->free_fn(a->ctx, g->areas);
   for (int x = 0; x < 2; x++) {
     a->free_fn(a->ctx, g->start[x]);
@@ -2742,6 +2744,13 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
   }
   g->asked = true;
   g->space.wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, it->box) : NULL;
+  if (in->breaks && !contribution) {
+    const GLAY_Allocator * al = glay_step_allocator(step);
+    if (!g->laid && !(g->laid = (GLAY_ConstraintSpace *)al->calloc_fn(al->ctx, g->count, sizeof *g->laid))) {
+      return grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid out", NULL);
+    }
+    g->laid[g->next] = g->space;
+  }
   glay_step_layout(step, it->box, &g->space);
   return GLAY_OK;
 }
@@ -3758,18 +3767,20 @@ GLAY_Unit glay__grid_block_extent(const GLAY_Grid * g) {
    there gives it, else one aligned on its last (the other way round for the container's last baseline); else the first of
    its items in grid order that has a baseline; else one is synthesized from the first item in grid order. An item
    spanning rows counts where its span starts, one aligned or read by its far side where it ends. */
-size_t glay__grid_baseline_item(const GLAY_Grid * g, bool last, bool * item_last) {
+size_t glay__grid_rows_baseline_item(const GLAY_Grid * g, size_t from, size_t to, bool last, bool * item_last) {
   size_t best[4] = {(size_t)-1, (size_t)-1, (size_t)-1, (size_t)-1};
-  int32_t row = 0;
+  int32_t row = -1;
   *item_last = last;
   if (g->refused) {
     return (size_t)-1;
   }
   for (size_t i = 0; i < g->count; i++) {
     const int32_t at = last ? g->areas[i].end[1] - 1 : g->areas[i].start[1];
-    row = !i || (last ? at > row : at < row) ? at : row;
+    if ((size_t)at >= from && (size_t)at <= to && (row < 0 || (last ? at > row : at < row))) {
+      row = at;
+    }
   }
-  for (size_t i = 0; i < g->count; i++) {
+  for (size_t i = 0; row >= 0 && i < g->count; i++) {
     const GridItem * it = &g->items[i];
     const int32_t start = g->areas[i].start[1], end = g->areas[i].end[1] - 1;
     int slot = -1;
@@ -3796,6 +3807,47 @@ size_t glay__grid_baseline_item(const GLAY_Grid * g, bool last, bool * item_last
     }
   }
   return (size_t)-1;
+}
+
+size_t glay__grid_baseline_item(const GLAY_Grid * g, bool last, bool * item_last) {
+  return glay__grid_rows_baseline_item(g, 0, g->extent.tracks[1], last, item_last);
+}
+
+/* ---- for a break (grid_break.c) ---- */
+
+bool glay__grid_subgrid_rows(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  return template_subgrid(computed(box, props->grid_template_rows));
+}
+
+size_t glay__grid_rows(const GLAY_Grid * g) {
+  return g->refused ? 0 : g->extent.tracks[1];
+}
+
+bool glay__grid_row(const GLAY_Grid * g, size_t row, bool definite, GLAY_Unit * start, GLAY_Unit * end) {
+  const GLAY_GridTrack * t = &g->tracks[1][row];
+  *start = g->start[1][row];
+  *end = glay_unit_add(*start, g->size[1][row], NULL);
+  return t->min_kind != GLAY_BREADTH_LENGTH || (t->max_kind == GLAY_BREADTH_FLEX ? !definite : t->max_kind != GLAY_BREADTH_LENGTH);
+}
+
+size_t glay__grid_item_rows(const GLAY_Grid * g, size_t index, size_t * count) {
+  *count = (size_t)(g->areas[index].end[1] - g->areas[index].start[1]);
+  return (size_t)g->areas[index].start[1];
+}
+
+const GLAY_ConstraintSpace * glay__grid_item_space(const GLAY_Grid * g, size_t index) {
+  return &g->laid[index];
+}
+
+void glay__grid_item_as(const GLAY_Grid * g, const GLAY_FlowProps * props, const GMARK_CSS_Flow * flow, size_t index, GLAY_LayoutResult * result,
+    GLAY_FlexPlaced * out) {
+  GLAY_GridInput in;
+  memset(&in, 0, sizeof in);
+  in.props = props;
+  in.flow = *flow;
+  glay__grid_item(g, index, out);
+  out->result = result;
+  out->baselines = item_baselines(&in, &g->items[index], glay_layout_result_fragment(result));
 }
 
 /* ---- gaps (CSS Gap Decorations 1) ---- */

@@ -380,7 +380,8 @@ typedef enum GLAY_FlexBlock {
   GLAY_FLEX_BLOCK_INDEFINITE, ///< A definite `fixed_block` is the used block size, but the box's content sees it as indefinite.
   GLAY_FLEX_BLOCK_CONTENT,    ///< No `fixed_block`: the box's content block size, as if its `height`, `min-height` and `max-height` were initial.
   GLAY_FLEX_BLOCK_STRETCH,    ///< No `fixed_block`: an automatic `height` is `stretch`, filling `available_block`, held by the box's own `min-height` and `max-height`.
-  GLAY_FLEX_BLOCK_LEAST       ///< To a table cell in a fragmentainer: as ::GLAY_FLEX_BLOCK_CONTENT, but the fragment is at least as tall as a definite `fixed_block`, which is what its row has of its height there. A definite `percent_block` is the cell's height in all its fragments, which the percentages in it are of.
+  GLAY_FLEX_BLOCK_LEAST,       ///< To a table cell in a fragmentainer: as ::GLAY_FLEX_BLOCK_CONTENT, but the fragment is at least as tall as a definite `fixed_block`, which is what its row has of its height there. A definite `percent_block` is the cell's height in all its fragments, which the percentages in it are of.
+  GLAY_FLEX_BLOCK_REST        ///< To an item over several rows of a grid that a break divides: a definite `fixed_block` is what is left of the box's height, in this fragment and those after it, which is not what the first of them had less what is done, since a gap at a break goes and rows grow. `percent_block` as with ::GLAY_FLEX_BLOCK_LEAST.
 } GLAY_FlexBlock;
 
 /**

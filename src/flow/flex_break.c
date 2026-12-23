@@ -34,6 +34,7 @@
 #include "../core/error_internal.h"
 #include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/macros.h>
+#include <stdlib.h>
 
 #include "block_internal.h"
 #include "flex_internal.h"
@@ -68,7 +69,11 @@ void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b) {
   for (size_t i = 0; i < b->open_count; i++) {
     glay_break_token_unref(b->open[i].token);
   }
+  for (size_t i = 0; i < b->span_count; i++) {
+    glay_layout_result_unref(b->spans[i].result);
+  }
   a->free_fn(a->ctx, b->here);
+  a->free_fn(a->ctx, b->spans);
   a->free_fn(a->ctx, b->placed);
   a->free_fn(a->ctx, b->open);
   a->free_fn(a->ctx, b->rows);
@@ -88,7 +93,7 @@ static void * grown(const GLAY_Allocator * a, void * list, size_t count, size_t 
     const size_t n = *cap ? *cap * 2 : 8;
     list = n > SIZE_MAX / size ? NULL : a->realloc_fn(a->ctx, list, n * size);
     if (!list) {
-      glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+      glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
       return NULL;
     }
     *cap = n;
@@ -106,8 +111,9 @@ static size_t rows_of(const GLAY_FlexBreak * b, size_t flow) {
   return b->record->kind->rows(b->record->picture, flow);
 }
 
-static size_t row_items(const GLAY_FlexBreak * b, size_t flow, size_t row) {
-  return b->record->kind->items(b->record->picture, flow, row);
+/* How many items begin in a row, or end in it. */
+static size_t row_items(const GLAY_FlexBreak * b, size_t flow, size_t row, bool ending) {
+  return b->record->kind->items(b->record->picture, flow, row, ending);
 }
 
 static GLAY_RowFacts facts_of(const GLAY_FlexBreak * b, size_t item) {
@@ -117,9 +123,14 @@ static GLAY_RowFacts facts_of(const GLAY_FlexBreak * b, size_t item) {
   return is;
 }
 
-/* The `index`th item of a row. */
-static size_t row_item(const GLAY_FlexBreak * b, size_t flow, size_t row, size_t index) {
-  return b->record->kind->item(b->record->picture, flow, row, index);
+/* The `index`th of them. */
+static size_t row_item(const GLAY_FlexBreak * b, size_t flow, size_t row, bool ending, size_t index) {
+  return b->record->kind->item(b->record->picture, flow, row, ending, index);
+}
+
+/* An item over several rows. */
+static bool spans(const RowItem * k) {
+  return k->is.rows > 1;
 }
 
 /* Where a row lies: a line, or the margin box of a column's item. */
@@ -148,7 +159,14 @@ static GLAY_Unit reach_of(const BlockLocal * l, const GLAY_LayoutResult * result
 static void item_space(GLAY_ModeStep * step, BlockLocal * l, const void * in, const RowItem * k, GLAY_Unit bottom) {
   GLAY_FlexBreak * b = l->flex_break;
   b->record->kind->space(step, l, in, b->record->picture, k->item, &b->space);
-  if (k->is.gives) {
+  if (spans(k)) {
+    if (k->is.stretches) {
+      b->space.percent_block = b->space.fixed_block;
+      b->space.flex_block = GLAY_FLEX_BLOCK_REST;
+      b->space.fixed_block.value = k->part;
+    }
+  }
+  else if (k->is.gives) {
     /* Percentages in it are of its size in the picture. */
     b->space.percent_block = b->space.flex_block == GLAY_FLEX_BLOCK_NONE ? b->space.fixed_block : (GLAY_Size){GLAY_SIZE_INDEFINITE, glay_unit_zero()};
     b->space.flex_block = GLAY_FLEX_BLOCK_LEAST;
@@ -157,7 +175,7 @@ static void item_space(GLAY_ModeStep * step, BlockLocal * l, const void * in, co
 }
 
 /* Whether something in `box`, an item, asks for or against a break in a way that only a layout in a fragmentainer tells: it forces one, or it
-   is in a container of several lines, whose first and last are not known before. */
+   is in a container of several lines or a grid, whose first and last rows are not known before. */
 static bool asks_inside(const BlockLocal * l, const GLAY_Box * box) {
   const GLAY_FlowProps * props = l->data->props;
   const GLAY_Box * k = box;
@@ -166,7 +184,7 @@ static bool asks_inside(const BlockLocal * l, const GLAY_Box * box) {
   }
   while (k) {
     const GLAY_Box * child = glay_box_first_child(k);
-    if (child && glay__box_flex_container(k) && !glay__flex_end_box(props, k, false, NULL)) {
+    if (child && glay__box_flex_container(k) && (glay__block_break_grid(k) || !glay__flex_end_box(props, k, false, NULL))) {
       for (const GLAY_Box * it = child; it; it = glay_box_next_sibling(it)) {
         if (glay__break_wish_at(props, &l->flow, l->brk.pages, it, false).avoid || glay__break_wish_at(props, &l->flow, l->brk.pages, it, true).avoid) {
           return true;
@@ -185,27 +203,50 @@ static bool asks_inside(const BlockLocal * l, const GLAY_Box * box) {
   return false;
 }
 
+bool glay__row_item_overfull(const GLAY_LayoutResult * result) {
+  const GLAY_Fragment * fr = glay_layout_result_fragment(result);
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(fr);
+  const GLAY_Unit high = glay_fragment_size(fr).block_size;
+  const GLAY_LogicalRect all = glay_fragment_overflow(fr);
+  if (glay_unit_cmp(glay_unit_add(all.offset.block_offset, all.size.block_size, NULL), high) <= 0) {
+    return false;
+  }
+  for (size_t i = glay_fragment_child_count(fr); i-- > 0;) {
+    const GLAY_Fragment * k = glay_fragment_child(fr, i);
+    const GLAY_Box * box = glay_fragment_box(k);
+    const GLAY_UsedEdges * used = glay__fragment_child_used(fr, i);
+    if ((box && glay__box_out_of_flow(box) && !glay__box_floats(box)) || (used && used->insets)) {
+      continue; /* (one that is moved leaves its place as it was) */
+    }
+    if (glay_unit_cmp(glay_unit_add(glay_fragment_child_offset(fr, i).block_offset, glay_fragment_size_in(k, flow).block_size, NULL), high) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* Whether a break before the row is possible here: something is before it. */
 static bool may_stop(GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_FlexBreak * b = l->flex_break;
   return b->any || b->aligned || glay__block_break_may_move(glay_step_space(step), l);
 }
 
-/* Whether there is space above the item in its row, where a break is possible too (CSS Fragmentation 3, 4.1, class C): what alignment leaves,
-   and the item's own margin, which that text counts to the item, but both pinned browsers to the space. */
-static bool spaced(const BlockLocal * l, const RowItem * k) {
+/* Whether an item that has no room here begins in the next fragment by itself: there is space above it in its row, where a break is
+   possible too (CSS Fragmentation 3, 4.1, class C): what alignment leaves, and the item's own margin, which that text counts to the item,
+   but both pinned browsers to the space. A grid's row rather goes with it, if it has not begun (both pinned browsers). */
+static bool spaced(GLAY_ModeStep * step, BlockLocal * l, const RowItem * k) {
   const GLAY_FlexBreak * b = l->flex_break;
-  return !b->single && (b->begun || k->is.spaced);
+  return !b->single && (b->begun || (k->is.spaced && !(b->record->kind->moves && may_stop(step, l))));
 }
 
 /* Whether item `k` stays with the container, whose given block size ends in this fragmentainer, and so overflows, as what begins a block
    does. It is the very first item alone: one beside it that has no room moves the container (Chromium; the text has the container move
-   where "none of its flex items fit", and says nothing of some). */
+   where "none of its flex items fit", and says nothing of some). A grid moves with its first row (Chromium; Firefox divides no row). */
 static GLAY_Size held(const GLAY_ConstraintSpace * space, BlockLocal * l, const RowItem * k) {
   const GLAY_FlexBreak * b = l->flex_break;
   const GLAY_Size none = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   GLAY_Size h;
-  if (b->stage != ASK || b->flow || b->flows[b->flow].row || b->begun || b->any || k->from) {
+  if (b->record->kind->moves || b->stage != ASK || b->flow || b->flows[b->flow].row || b->begun || b->any || k->from) {
     return none;
   }
   for (const RowItem * i = b->here; i != k; i++) {
@@ -224,9 +265,9 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
   b->space.fragmentainer = l->brk.within;
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
   b->space.fragmentainer.spanners = false;
-  b->space.fragmentainer.contained = l->brk.within.contained && !b->any && !b->begun && !b->flows[b->flow].row;
+  b->space.fragmentainer.contained = l->brk.within.contained && b->stage == ASK && !b->any && !b->begun && !b->flows[b->flow].row;
   b->space.fragmentainer_start = !k->from && glay_unit_cmp(b->space.fragmentainer.block_offset, glay_unit_zero()) > 0 &&
-          !k->again && !k->leads && (may_stop(step, l) || spaced(l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+          !k->again && !k->leads && b->stage == ASK && (may_stop(step, l) || spaced(step, l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
   b->space.fragmentainer_held = held(glay_step_space(step), l, k);
   if (at && b->stage == ASK && glay_break_point_place(at) == GLAY_BREAK_INSIDE_CHILD && b->flows[b->flow].row == glay_break_point_index(at)) {
     b->space.stop_at = glay_break_point_inner(at);
@@ -263,14 +304,15 @@ static GLAY_Result put(BlockLocal * l, size_t item, GLAY_LayoutResult * result, 
   return GLAY_OK;
 }
 
-static GLAY_Result keep_open(BlockLocal * l, size_t item, const GLAY_BreakToken * token, GLAY_Error * error) {
+/* `past`: its rows are over. */
+static GLAY_Result keep_open(BlockLocal * l, size_t item, const GLAY_BreakToken * token, bool past, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
   Open * list = (Open *)grown(l->allocator, b->open, b->open_count, &b->open_cap, sizeof *list, error);
   if (!list) {
     return GLAY_ERR_OOM;
   }
   b->open = list;
-  list[b->open_count++] = (Open){item, glay_break_token_ref((GLAY_BreakToken *)glay__mutable(token))};
+  list[b->open_count++] = (Open){item, glay_break_token_ref((GLAY_BreakToken *)glay__mutable(token)), past || glay_break_token_ended(token)};
   return GLAY_OK;
 }
 
@@ -287,7 +329,7 @@ static GLAY_Result put_row(BlockLocal * l, GLAY_Unit bottom, GLAY_Error * error)
 }
 
 /* The token of an item that begins in a later fragment, or of one that is sliced, of which `consumed` is here. */
-static GLAY_Result mark(BlockLocal * l, size_t item, bool before, GLAY_Unit consumed, GLAY_Error * error) {
+static GLAY_Result mark(BlockLocal * l, size_t item, bool before, GLAY_Unit consumed, bool past, GLAY_Error * error) {
   GLAY_BreakTokenInit init;
   GLAY_BreakToken * t = NULL;
   GLAY_Result r;
@@ -296,7 +338,7 @@ static GLAY_Result mark(BlockLocal * l, size_t item, bool before, GLAY_Unit cons
   init.before = before;
   init.consumed_block_size = before ? glay_unit_zero() : glay_unit_max_of(consumed, glay_unit_zero());
   if ((r = glay_break_token_create(l->allocator, &init, &t, error)) == GLAY_OK) {
-    r = keep_open(l, item, t, error);
+    r = keep_open(l, item, t, past, error);
     glay_break_token_unref(t);
   }
   return r;
@@ -334,10 +376,22 @@ static GLAY_Unit stops_before(const BlockLocal * l) {
   return b->row_count && b->rows[b->row_count - 1].flow == b->flows[b->flow].flow ? b->rows[b->row_count - 1].bottom : b->at;
 }
 
+/* A break at row `row` is in the items that go on over it: as good as `appeal`, or less for them. */
+static GLAY_BreakAppeal appeal_over(const GLAY_FlexBreak * b, size_t row, GLAY_BreakAppeal appeal) {
+  for (size_t i = 0; i < b->span_count; i++) {
+    const RowItem * k = &b->spans[i];
+    if (k->avoids && !k->over && k->is.row + k->is.rows > row && appeal > GLAY_BREAK_APPEAL_AVOIDED) {
+      appeal = GLAY_BREAK_APPEAL_AVOIDED;
+    }
+  }
+  return appeal;
+}
+
 /* The flow stops: at its row `row`, which goes on as `at` says. */
 static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppeal appeal, bool forced, GLAY_BreakPoint * inner) {
   GLAY_FlexBreak * b = l->flex_break;
   if (!several(b)) {
+    appeal = forced ? appeal : appeal_over(b, at.row, appeal);
     glay__block_break_took(glay_step_space(step), l, appeal, forced, inner);
   }
   else {
@@ -377,7 +431,7 @@ static bool points_in(const GLAY_FlexBreak * b) {
 /* A break point was passed: before the current row. */
 static void passed(BlockLocal * l, uint32_t row) {
   GLAY_FlexBreak * b = l->flex_break;
-  const GLAY_BreakAppeal appeal = b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT;
+  const GLAY_BreakAppeal appeal = appeal_over(b, row, b->avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT);
   if (!b->any || b->begun) {
     return;
   }
@@ -410,8 +464,8 @@ static GLAY_BreakWish wish_above(BlockLocal * l, size_t flow, size_t row, bool u
     if (!(side ? lower : upper)) {
       continue;
     }
-    for (size_t i = 0, n = row_items(b, flow, at); i < n; i++) {
-      const GLAY_RowFacts is = facts_of(b, row_item(b, flow, at, i));
+    for (size_t i = 0, n = row_items(b, flow, at, !side); i < n; i++) {
+      const GLAY_RowFacts is = facts_of(b, row_item(b, flow, at, !side, i));
       GLAY_BreakWish w;
       if (is.out) {
         continue;
@@ -450,6 +504,195 @@ static bool discards(const BlockLocal * l, const GLAY_Box * box) {
   const GMARK_CSS_Value * v = glay_box_anonymous(box) && !glay__table_wrapper(box) ? NULL
       : gmark_css_computed_root(glay__block_style_of(box), l->data->props->margin_break);
   return v && glay__is_keyword(v, "discard");
+}
+
+/* ---- items over several rows ---- */
+
+/* One of them is known as far as its first row here is: it is placed when all of its rows here are. */
+static GLAY_Result span_add(BlockLocal * l, const RowItem * k, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  RowItem * list = (RowItem *)grown(l->allocator, b->spans, b->span_count, &b->span_cap, sizeof *list, error);
+  if (!list) {
+    return GLAY_ERR_OOM;
+  }
+  b->spans = list;
+  list[b->span_count] = *k;
+  list[b->span_count].avoids = !glay_box_anonymous(k->is.box) &&
+      (glay__break_inside(l->data->props, glay__block_style_of(k->is.box)) & GLAY_FRAGMENTATION_BIT(l->brk.within.kind));
+  if (k->result) {
+    glay_layout_result_ref(k->result);
+  }
+  b->span_count++;
+  return GLAY_OK;
+}
+
+/* How high one is to be here, where its last row ends at `end`: down to the end of the fragmentainer where that is further. */
+static void span_part(BlockLocal * l, RowItem * k, GLAY_Unit end) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_Unit bottom = glay_unit_sub(end, k->is.below, &l->clamped);
+  k->on = glay_unit_cmp(end, b->room) > 0;
+  k->part = glay_unit_max_of(glay_unit_sub(bottom, k->top, &l->clamped), glay_unit_zero());
+  if (k->on) {
+    /* (By the least there is past it, so that it goes on as its rows do.) */
+    k->part = glay_unit_max_of(k->part, glay_unit_add(glay_unit_sub(b->room, k->top, &l->clamped), glay_unit_from_raw(1, NULL), &l->clamped));
+  }
+}
+
+/* Where the last row of one ends if nothing makes the rows longer, `at` being where row `row` begins. */
+static GLAY_Unit span_end(const BlockLocal * l, const RowItem * k, size_t row, GLAY_Unit at) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  GLAY_Unit from, to, start, end;
+  row_at(b, 0, row, &from, &to);
+  row_at(b, 0, k->is.row + k->is.rows - 1, &start, &end);
+  return glay_unit_add(at, glay_unit_sub(end, from, NULL), NULL);
+}
+
+static uint32_t child_item(const BlockLocal * l, size_t child) {
+  size_t size = 0;
+  const char * data = (const char *)glay_break_token_data(l->brk.from, &size);
+  FlexBreakData head;
+  uint32_t item;
+  memcpy(&head, data, sizeof head);
+  memcpy(&item, data + sizeof head + head.flows * sizeof(FlowAt) + child * sizeof item, sizeof item);
+  return item;
+}
+
+/* The answer to a question that is not a row's. */
+static GLAY_Result answer(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_LayoutResult * res = (GLAY_LayoutResult *)glay__mutable(glay_step_child_layout(step));
+  l->flex_break->asked = false;
+  if (!res) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a container that breaks answered with no layout", NULL);
+  }
+  glay__block_flex_absorb(l, glay_layout_result_deps(res));
+  *out = res;
+  return GLAY_OK;
+}
+
+/* Those that go on from the fragment before, which are first among the token's children after what overflows. */
+static GLAY_Result spans_on(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_BreakToken * from = l->brk.from;
+  const size_t children = from ? glay_break_token_child_count(from) : 0;
+  const FlowAt * at = &b->flows[b->flow];
+  for (; b->child < children; b->child++) {
+    const GLAY_BreakToken * t = glay_break_token_child(from, b->child);
+    const char * feature, * at_step;
+    GLAY_Unit start, end;
+    GLAY_Result r;
+    RowItem k;
+    memset(&k, 0, sizeof k);
+    k.item = child_item(l, b->child);
+    k.is = facts_of(b, k.item);
+    if (!spans(&k)) {
+      break;
+    }
+    if (glay_break_token_before(t)) {
+      row_at(b, 0, at->row, &start, &end);
+      k.natural = glay_unit_add(b->at, glay_unit_sub(k.is.start, start, &l->clamped), &l->clamped);
+      k.top = glay_unit_max_of(k.natural, glay_unit_zero());
+    }
+    else {
+      k.from = t;
+    }
+    span_part(l, &k, span_end(l, &k, at->row, b->at));
+    if (b->asked) {
+      GLAY_LayoutResult * res;
+      if ((r = answer(step, l, &res, error)) != GLAY_OK) {
+        return r;
+      }
+      k.result = res;
+    }
+    else if (!k.from && glay_unit_cmp(k.top, b->room) >= 0) {
+      k.waits = true;
+    }
+    else if (glay__block_break_divides(l, k.is.box, &feature, &at_step)) {
+      ask(step, l, in, &k, glay_unit_zero());
+      *asked = true;
+      return GLAY_OK;
+    }
+    else {
+      k.top = k.from ? glay_unit_neg(glay_break_token_consumed_block_size(t)) : k.top;
+      k.result = k.is.result;
+    }
+    if ((r = span_add(l, &k, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  b->stage = NEXT_ROW;
+  return GLAY_OK;
+}
+
+/* All rows that are here are placed: so are the items over several of them, each as high as its rows are here. "Do not include items that
+   span rows in this decision" (CSS Grid 2, "Sample Fragmentation Algorithm"): what of one is longer overflows them. */
+static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  for (; b->span_at < b->span_count; b->span_at++) {
+    RowItem * k = &b->spans[b->span_at];
+    const size_t last = k->is.row + k->is.rows - 1;
+    const bool over = !b->later_count || b->later[0].row > last;
+    const char * feature, * at_step;
+    const bool divides = glay__block_break_divides(l, k->is.box, &feature, &at_step);
+    GLAY_Unit end = b->at;
+    GLAY_Result r;
+    if (b->asked) {
+      GLAY_LayoutResult * res;
+      if ((r = answer(step, l, &res, error)) != GLAY_OK) {
+        return r;
+      }
+      glay_layout_result_unref(k->result);
+      k->result = glay_layout_result_ref(res);
+    }
+    else {
+      if (over) {
+        for (size_t i = b->row_count; i > 0; i--) {
+          if (b->rows[i - 1].row == last) {
+            end = b->rows[i - 1].bottom;
+            break;
+          }
+        }
+      }
+      else if (!l->brk.within.endless) {
+        end = glay_unit_add(glay_unit_max_of(end, b->room), glay_unit_from_raw(1, NULL), &l->clamped);
+      }
+      if (k->result && divides && k->is.stretches) {
+        const GLAY_Unit was = k->part;
+        const bool on = k->on;
+        span_part(l, k, end);
+        /* (Rows that end past the fragmentainer, for what overflows it, have no other fragment.) */
+        if (over && k->on) {
+          k->on = false;
+          k->part = glay_unit_max_of(glay_unit_sub(glay_unit_sub(end, k->is.below, &l->clamped), k->top, &l->clamped), glay_unit_zero());
+        }
+        if (on != k->on || (!on && glay_unit_cmp(was, k->part) != 0)) {
+          ask(step, l, in, k, glay_unit_zero());
+          *asked = true;
+          return GLAY_OK;
+        }
+      }
+    }
+    if (k->result && !divides) {
+      const GLAY_Unit bottom = glay_unit_add(k->top, high_of(l, k->result), &l->clamped);
+      k->sliced = l->brk.pages && glay_unit_cmp(bottom, b->room) > 0;
+      if (feature && glay_unit_cmp(bottom, b->room) > 0 && (r = glay__block_refusal_add(l->allocator, l, k->is.box, feature, at_step, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    if (k->result && (r = put(l, k->item, k->result, k->top, error)) != GLAY_OK) {
+      return r;
+    }
+    if (k->waits || k->sliced) {
+      r = mark(l, k->item, k->waits, glay_unit_sub(b->room, k->top, &l->clamped), over, error);
+    }
+    else {
+      const GLAY_BreakToken * t = token_of(k->result);
+      r = t ? keep_open(l, k->item, t, over, error) : GLAY_OK;
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
 }
 
 /* Row `row` of the flow is about to be placed: stop before it, or list its items. */
@@ -499,7 +742,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     return GLAY_OK;
   }
   here_clear(b);
-  n = row_items(b, at->flow, at->row);
+  n = row_items(b, at->flow, at->row, false);
   for (size_t i = 0; i < n; i++) {
     const size_t children = l->brk.from ? glay_break_token_child_count(l->brk.from) : 0;
     const GLAY_BreakToken * t = b->begun && b->child < children ? glay_break_token_child(l->brk.from, b->child) : NULL;
@@ -507,8 +750,11 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     GLAY_Unit cut = glay_unit_zero();
     RowItem k, * list;
     memset(&k, 0, sizeof k);
-    k.item = row_item(b, at->flow, at->row, i);
+    k.item = row_item(b, at->flow, at->row, false, i);
     k.is = facts_of(b, k.item);
+    if (b->begun && spans(&k)) {
+      continue; /* spans_on() */
+    }
     from = k.is.start;
     if (b->begun) {
       if (t && glay_break_token_box(t) == k.is.box) {
@@ -536,12 +782,15 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     if (k.from) {
       k.top = glay_unit_zero();
     }
+    if (spans(&k)) {
+      span_part(l, &k, span_end(l, &k, at->row, b->top));
+    }
     {
       const char * feature, * at_step;
       const bool divides = glay__block_break_divides(l, k.is.box, &feature, &at_step);
       const GLAY_Unit reach = glay_unit_add(k.top, reach_of(l, k.is.result, divides), &l->clamped);
       /* Where a break after it may turn out to be avoided, the points in the item are wanted, which only it knows. */
-      ask_points = divides && n == 1 && points_in(b) && !k.is.out &&
+      ask_points = divides && n == 1 && points_in(b) && !spans(&k) && !b->span_count && !k.is.out &&
           (at->row + 1 == rows_of(b, at->flow) ||
               (wish_above(l, at->flow, at->row + 1, true, true).avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)));
       as_is = as_is && (glay_unit_cmp(reach, b->room) <= 0 || k.is.out) &&
@@ -565,7 +814,14 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     passed(l, at->row);
     GLAY_Result r;
     for (size_t i = 0; i < b->here_count; i++) {
-      r = put(l, b->here[i].item, b->here[i].is.result, b->here[i].top, error);
+      RowItem * k = &b->here[i];
+      if (spans(k)) {
+        k->result = glay_layout_result_ref(k->is.result);
+        r = span_add(l, k, error);
+      }
+      else {
+        r = put(l, k->item, k->is.result, k->top, error);
+      }
       if (r != GLAY_OK) {
         return r;
       }
@@ -592,7 +848,7 @@ static bool no_room(GLAY_ModeStep * step, BlockLocal * l, RowItem * k) {
   GLAY_Unit lead = glay_unit_zero();
   glay_layout_result_unref(k->result);
   k->result = NULL;
-  if (spaced(l, k) || (!b->single && !may_stop(step, l))) { /* (a line that nothing is before gains nothing by going) */
+  if (spaced(step, l, k) || (!b->single && !may_stop(step, l)) || (b->begun && spans(k))) { /* (a line that nothing is before gains nothing by going) */
     k->waits = true;
     return true;
   }
@@ -647,7 +903,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       const GLAY_LayoutOutputs * o;
       b->asked = false;
       if (!res) {
-        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A flex item answered with no layout", NULL);
+        return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a container that breaks answered with no layout", NULL);
       }
       glay__block_flex_absorb(l, glay_layout_result_deps(res));
       o = glay_layout_result_outputs(res);
@@ -673,7 +929,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
           continue;
         }
       }
-      else if (t && glay_break_token_before(t) && spaced(l, k)) {
+      else if (t && glay_break_token_before(t) && spaced(step, l, k)) {
         k->again = true;
         ask(step, l, in, k, b->bottom);
         *asked = true;
@@ -701,7 +957,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       const GLAY_Unit high = high_of(l, k->is.result);
       const GLAY_Unit top = k->from ? k->natural : k->top;
       const GLAY_Unit bottom = glay_unit_add(top, high, &l->clamped);
-      if (!k->from && glay_unit_cmp(top, b->room) >= 0 && glay_unit_cmp(high, glay_unit_zero()) > 0 && !b->single) {
+      if (!k->from && glay_unit_cmp(top, b->room) >= 0 && glay_unit_cmp(high, glay_unit_zero()) > 0 && !b->single && !b->record->kind->moves) {
         k->waits = true;
         continue;
       }
@@ -731,10 +987,8 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
     if (!k->from && glay_unit_cmp(k->top, b->room) >= 0 && glay_unit_cmp(glay_unit_add(b->above, k->top, &l->clamped), glay_unit_zero()) > 0 &&
         glay_unit_cmp(glay_unit_add(k->top, reach_of(l, k->is.result, true), &l->clamped), b->room) > 0) {
       /* It begins past the end, for its margin or by alignment, or at the end with something in it. */
-      if (b->single) {
-        if (!no_room(step, l, k)) {
-          return GLAY_OK;
-        }
+      if ((b->single || b->record->kind->moves) && !no_room(step, l, k)) {
+        return GLAY_OK;
       }
       k->waits = true;
       continue;
@@ -745,13 +999,16 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
   }
   /* How long the row is, and whether it ends here. */
   {
-    GLAY_Unit most = glay_unit_zero(), over = b->bottom;
+    GLAY_Unit most = glay_unit_zero(), over = glay_unit_zero();
     b->part_end = l->brk.within.endless ? b->top : b->room;
     bool overflows = false, rest = false;
     b->goes_on = false;
     for (size_t i = 0; i < b->here_count; i++) {
       const RowItem * k = &b->here[i];
       GLAY_Unit bottom, past;
+      if (!k->is.keeps) {
+        continue; /* it overflows its row */
+      }
       b->goes_on = b->goes_on || k->waits || goes_on(k);
       rest = rest || k->waits || (goes_on(k) && !(k->is.gives && !k->sliced && glay_break_token_finished(token_of(k->result)) &&
           !glay_break_token_child_count(token_of(k->result)))); /* (what overflows a part of it may go on too) */
@@ -762,8 +1019,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       if (l->brk.within.endless) {
         b->part_end = glay_unit_max_of(b->part_end, bottom);
       }
-      if (!goes_on(k) && glay_unit_cmp(bottom, b->room) > 0) {
-        overflows = true;
+      if (glay_unit_cmp(bottom, b->room) > 0) {
+        /* The container's part is as long, whether the item ends here or goes on after something in it that did not. */
+        overflows = overflows || !goes_on(k);
         over = glay_unit_max_of(over, bottom);
       }
       /* It makes the row longer by as much as it is longer than in the picture, less the room it had under it there. */
@@ -791,7 +1049,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0) {
       b->goes_on = true; /* what is left of it is blank */
     }
-    if (overflows) {
+    if (glay_unit_cmp(over, b->room) > 0) {
       b->end = glay_unit_max_of(b->end, over);
     }
   }
@@ -818,7 +1076,7 @@ static GLAY_Result row_stretch(GLAY_ModeStep * step, BlockLocal * l, const void 
       const GLAY_LayoutResult * res = glay_step_child_layout(step);
       b->asked = false;
       if (!res) {
-        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A flex item answered with no layout", NULL);
+        return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a container that breaks answered with no layout", NULL);
       }
       glay__block_flex_absorb(l, glay_layout_result_deps(res));
       glay_layout_result_unref(k->result);
@@ -856,11 +1114,21 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
   for (size_t i = 0; i < b->here_count; i++) {
     RowItem * k = &b->here[i];
     const GLAY_BreakToken * t = token_of(k->result);
+    if (spans(k)) {
+      if (t) {
+        const GLAY_LayoutOutputs * o = glay_layout_result_outputs(k->result);
+        appeal = b->goes_on && !k->again && o->break_appeal < appeal ? o->break_appeal : appeal;
+      }
+      if ((r = span_add(l, k, error)) != GLAY_OK) {
+        return r;
+      }
+      continue;
+    }
     if (k->result && (r = put(l, k->item, k->result, k->top, error)) != GLAY_OK) {
       return r;
     }
     if (k->waits || k->sliced) {
-      if ((r = mark(l, k->item, k->waits, glay_unit_sub(b->room, k->top, &l->clamped), error)) != GLAY_OK) {
+      if ((r = mark(l, k->item, k->waits, glay_unit_sub(b->room, k->top, &l->clamped), !b->goes_on, error)) != GLAY_OK) {
         return r;
       }
       continue;
@@ -873,9 +1141,9 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
         forced = !forced && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED ? t : forced;
       }
       /* A point in one of several items side by side would have to name one in each. */
-      inner = b->here_count == 1 && !several(b) ? o->best_break : NULL;
+      inner = b->here_count == 1 && !b->span_count && !several(b) ? o->best_break : NULL;
     }
-    if (t && (r = keep_open(l, k->item, t, error)) != GLAY_OK) {
+    if (t && (r = keep_open(l, k->item, t, !b->goes_on, error)) != GLAY_OK) {
       return r;
     }
   }
@@ -922,49 +1190,54 @@ static void row_next(BlockLocal * l) {
 
 /* ---- the container ---- */
 
-/* What goes on of items that have ended, which overflows them: flows parallel to the rows, first in the token. */
+/* What goes on of items that have ended, or whose rows have, which overflows them: flows parallel to the rows, first in the token. */
 static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
   const GLAY_BreakToken * from = l->brk.from;
   size_t size = 0;
   const char * data = from ? (const char *)glay_break_token_data(from, &size) : NULL;
   FlexBreakData head;
-  if (!data || size < sizeof head) {
-    b->stage = NEXT_FLOW;
-    return GLAY_OK;
+  memset(&head, 0, sizeof head);
+  if (data && size >= sizeof head) {
+    memcpy(&head, data, sizeof head);
   }
-  memcpy(&head, data, sizeof head);
-  for (;;) {
-    const GLAY_BreakToken * t = b->child < glay_break_token_child_count(from) ? glay_break_token_child(from, b->child) : NULL;
-    uint32_t item;
+  for (; b->child < head.past && b->child < glay_break_token_child_count(from); b->child++) {
+    const GLAY_BreakToken * t = glay_break_token_child(from, b->child);
+    const char * feature, * at_step;
+    GLAY_Result r;
     RowItem k;
-    if (!t || !glay_break_token_ended(t)) {
-      break;
-    }
-    memcpy(&item, data + sizeof head + head.flows * sizeof(FlowAt) + b->child * sizeof item, sizeof item);
     memset(&k, 0, sizeof k);
-    k.item = item;
-    k.is = facts_of(b, item);
-    k.from = t;
+    k.item = child_item(l, b->child);
+    k.is = facts_of(b, k.item);
+    k.from = glay_break_token_before(t) ? NULL : t;
+    if (!glay__block_break_divides(l, k.is.box, &feature, &at_step)) {
+      const GLAY_Unit top = k.from ? glay_unit_neg(glay_break_token_consumed_block_size(t)) : glay_unit_zero();
+      if ((r = put(l, k.item, k.is.result, top, error)) != GLAY_OK) {
+        return r;
+      }
+      if (l->brk.pages && glay_unit_cmp(glay_unit_add(top, high_of(l, k.is.result), &l->clamped), b->room) > 0 &&
+          (r = mark(l, k.item, false, glay_unit_sub(b->room, top, &l->clamped), true, error)) != GLAY_OK) {
+        return r;
+      }
+      continue;
+    }
     if (!b->asked) {
+      k.part = glay_unit_zero(); /* its rows have ended, and it is as high as what of them is here: what it holds overflows */
       ask(step, l, in, &k, glay_unit_zero());
       *asked = true;
       return GLAY_OK;
     }
     {
-      GLAY_LayoutResult * res = (GLAY_LayoutResult *)glay__mutable(glay_step_child_layout(step));
-      const GLAY_BreakToken * on = token_of(res);
-      GLAY_Result r;
-      b->asked = false;
-      if (!res) {
-        return glay__block_fail(error, GLAY_ERR_INTERNAL, "A flex item answered with no layout", NULL);
+      GLAY_LayoutResult * res;
+      const GLAY_BreakToken * on;
+      if ((r = answer(step, l, &res, error)) != GLAY_OK) {
+        return r;
       }
-      glay__block_flex_absorb(l, glay_layout_result_deps(res));
-      if ((r = put(l, item, res, glay_unit_zero(), error)) != GLAY_OK || (on && (r = keep_open(l, item, on, error)) != GLAY_OK)) {
+      on = token_of(res);
+      if ((r = put(l, k.item, res, glay_unit_zero(), error)) != GLAY_OK || (on && (r = keep_open(l, k.item, on, true, error)) != GLAY_OK)) {
         return r;
       }
     }
-    b->child++;
   }
   b->stage = NEXT_FLOW;
   return GLAY_OK;
@@ -998,7 +1271,7 @@ static GLAY_Result begin(GLAY_ModeStep * step, BlockLocal * l, const void * in, 
     n = head.flows; /* (none for one that its row alone keeps going) */
   }
   if (n && (!(b->flows = (FlowAt *)a->calloc_fn(a->ctx, n, sizeof *b->flows)) || !(b->later = (FlowAt *)a->calloc_fn(a->ctx, n, sizeof *b->later)))) {
-    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
   }
   b->flow_count = n;
   if (from && n) {
@@ -1012,6 +1285,11 @@ static GLAY_Result begin(GLAY_ModeStep * step, BlockLocal * l, const void * in, 
   }
   b->stage = OVERFLOWING;
   return GLAY_OK;
+}
+
+static int by_item(const void * x, const void * y) {
+  const size_t a = ((const Placed *)x)->item, b = ((const Placed *)y)->item;
+  return a < b ? -1 : a > b;
 }
 
 /* All flows are walked: what the container's token holds, where it goes on. */
@@ -1029,7 +1307,7 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   /* The first item of one line of a column is enough, whatever the others have placed (both pinned browsers). */
   if (!l->brk.from && b->flow_count && glay__block_break_may_move(space, l) &&
       (b->first_blocked || (b->later_count == b->flow_count && !b->placed_count && !begun && (b->blocked || !b->single) &&
-          !(b->single && b->leads) && !b->forced))) {
+          !((b->single || b->record->kind->moves) && b->leads) && !(b->record->kind->moves && b->row_count) && !b->forced))) {
     /* "If ... none of its flex items fit in the remaining space on the page, the entire fragment is moved to the next page." A column
        that only its alignment puts lower stays all the same (both pinned browsers). */
     l->brk.push = l->brk.exact = true;
@@ -1037,6 +1315,9 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   }
   if (several(b) && b->later_count) {
     glay__block_break_took(space, l, b->took, b->forced, NULL);
+  }
+  if (b->record->kind->moves && b->placed_count > 1) {
+    qsort(b->placed, b->placed_count, sizeof *b->placed, by_item); /* they may lie over one another: their order is that they are painted in */
   }
   l->pos = b->end;
   l->brk.stopped = b->later_count != 0;
@@ -1048,6 +1329,9 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   memset(&head, 0, sizeof head);
   head.flows = (uint32_t)b->later_count;
   head.items = (uint32_t)b->open_count;
+  for (size_t i = 0; i < b->open_count; i++) {
+    head.past += b->open[i].past;
+  }
   size = sizeof head + b->later_count * sizeof(FlowAt) + b->open_count * sizeof(uint32_t);
   if (!(b->data = (char *)a->calloc_fn(a->ctx, 1, size))) {
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory for a flex container's break token", NULL);
@@ -1057,11 +1341,11 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
     memcpy(b->data + sizeof head, b->later, b->later_count * sizeof(FlowAt));
   }
   at = sizeof head + b->later_count * sizeof(FlowAt);
-  /* Those of items that have ended first, then those of the rows that go on. */
-  for (int pass = 0; pass < 2; pass++) {
+  /* Those of items whose rows are over first, then those over several rows, then those of the rows that go on. */
+  for (int pass = 0; pass < 3; pass++) {
     for (size_t i = 0; i < b->open_count; i++) {
       const uint32_t item = (uint32_t)b->open[i].item;
-      if (glay_break_token_ended(b->open[i].token) != !pass) {
+      if (pass != (b->open[i].past ? 0 : facts_of(b, item).rows > 1 ? 1 : 2)) {
         continue;
       }
       memcpy(b->data + at + ended * sizeof item, &item, sizeof item);
@@ -1105,7 +1389,7 @@ static GLAY_Result picture(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowK
   }
   if (!(r = (RowRecord *)a->calloc_fn(a->ctx, 1, sizeof *r))) {
     kind->free(a, made);
-    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
   }
   gcu_atomic_size_init(&r->refs, 1);
   r->allocator = a;
@@ -1124,7 +1408,7 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
   GLAY_Result r = GLAY_OK;
   if (!b) {
     if (!(b = l->flex_break = (GLAY_FlexBreak *)l->allocator->calloc_fn(l->allocator->ctx, 1, sizeof *b))) {
-      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
     }
   }
   if (!b->record) {
@@ -1139,10 +1423,19 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       break;
     case NEXT_FLOW:
       if (b->flow == b->flow_count) {
-        return finish(step, l, error);
+        b->stage = SPANS_END;
+        break;
       }
       flow_begin(b);
-      b->stage = NEXT_ROW;
+      b->stage = SPANS_ON;
+      break;
+    case SPANS_ON:
+      r = spans_on(step, l, in, asked, error);
+      break;
+    case SPANS_END:
+      if ((r = spans_end(step, l, in, asked, error)) == GLAY_OK && !*asked) {
+        return finish(step, l, error);
+      }
       break;
     case NEXT_ROW:
       if ((r = row_begin(step, l, error)) == GLAY_OK && l->brk.push) {
@@ -1214,39 +1507,17 @@ static const FlexLine * line_of(const GLAY_Flex * f, size_t flow, size_t row) {
   return &f->lines[f->column ? flow : f->wrap_reverse ? f->line_count - 1 - row : row];
 }
 
-static size_t flex_items(const void * picture, size_t flow, size_t row) {
+static size_t flex_items(const void * picture, size_t flow, size_t row, bool ending) {
+  (void)ending; /* each is in one row */
   const GLAY_Flex * f = flex_of(picture);
   return f->column ? 1 : line_of(f, flow, row)->count;
 }
 
-static size_t flex_item(const void * picture, size_t flow, size_t row, size_t index) {
+static size_t flex_item(const void * picture, size_t flow, size_t row, bool ending, size_t index) {
+  (void)ending;
   const GLAY_Flex * f = flex_of(picture);
   const FlexLine * ln = line_of(f, flow, row);
   return !f->column ? ln->first + index : f->reverse ? ln->first + ln->count - 1 - row : ln->first + row;
-}
-
-/* Whether what is in flow in an item, or floats in it, is longer than the item in the picture: a percentage of the item's own size, or a
-   line that its container's `max-height` cuts short. */
-static bool overfull(const FlexItem * it) {
-  const GLAY_Fragment * fr = glay_layout_result_fragment(it->result);
-  const GMARK_CSS_Flow * flow = glay_fragment_flow(fr);
-  const GLAY_Unit high = glay_fragment_size(fr).block_size;
-  const GLAY_LogicalRect all = glay_fragment_overflow(fr);
-  if (glay_unit_cmp(glay_unit_add(all.offset.block_offset, all.size.block_size, NULL), high) <= 0) {
-    return false;
-  }
-  for (size_t i = glay_fragment_child_count(fr); i-- > 0;) {
-    const GLAY_Fragment * k = glay_fragment_child(fr, i);
-    const GLAY_Box * box = glay_fragment_box(k);
-    const GLAY_UsedEdges * used = glay__fragment_child_used(fr, i);
-    if ((box && glay__box_out_of_flow(box) && !glay__box_floats(box)) || (used && used->insets)) {
-      continue; /* (one that is moved leaves its place as it was) */
-    }
-    if (glay_unit_cmp(glay_unit_add(glay_fragment_child_offset(fr, i).block_offset, glay_fragment_size_in(k, flow).block_size, NULL), high) > 0) {
-      return true;
-    }
-  }
-  return false;
 }
 
 static void flex_facts(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out) {
@@ -1261,11 +1532,13 @@ static void flex_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->above = p.margin[2];
   out->below = p.margin[3];
   out->out = glay__flex_is_out(f, it);
+  out->rows = 1;
+  out->keeps = true;
   out->stretches = it->stretch;
   /* (Nor one that is shorter than its content.) */
   out->gives = !it->table && !it->ortho && !it->collapsed &&
       (f->column ? !it->main_pref_def && it->blk_measured && glay_unit_cmp(glay_unit_add(it->target, it->pb_main, NULL), it->blk_content) >= 0
-                 : it->stretch && !fixed && !overfull(it));
+                 : it->stretch && !fixed && !glay__row_item_overfull(it->result));
   out->spaced = !f->column && (glay_unit_cmp(it->within, glay_unit_zero()) > 0 || glay_unit_cmp(it->m[2], glay_unit_zero()) > 0);
 }
 
@@ -1274,7 +1547,7 @@ static void flex_row(const void * picture, size_t flow, size_t row, GLAY_Unit * 
   const GLAY_Flex * f = flex_of(picture);
   if (f->column) {
     GLAY_RowFacts is;
-    flex_facts(picture, false, flex_item(picture, flow, row, 0), &is);
+    flex_facts(picture, false, flex_item(picture, flow, row, false, 0), &is);
     *start = glay_unit_sub(is.start, is.above, NULL);
     *end = glay_unit_add(is.end, is.below, NULL);
     return;
@@ -1324,7 +1597,7 @@ static GLAY_Result keep_lines(BlockLocal * l, const GLAY_Flex * f, GLAY_Error * 
     memcpy(&at, data + sizeof head, sizeof at);
   }
   if (!(b->keeps = (uint8_t *)l->allocator->calloc_fn(l->allocator->ctx, f->count, 1))) {
-    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
   }
   for (size_t i = 0; i < f->line_count; i++) {
     const size_t row = f->wrap_reverse ? f->line_count - 1 - i : i;
@@ -1354,7 +1627,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   const GLAY_Flex * f = l->flex;
   if (!(p = (FlexPicture *)a->calloc_fn(a->ctx, 1, sizeof *p)) || (f->line_count && !(p->gaps = (size_t *)a->calloc_fn(a->ctx, f->line_count, sizeof *p->gaps)))) {
     a->free_fn(a->ctx, p);
-    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex container", NULL);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a flex or grid container", NULL);
   }
   p->flex = l->flex;
   l->flex = NULL;
@@ -1371,7 +1644,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   return GLAY_OK;
 }
 
-static const GLAY_RowKind kFlexRows = {flex_run, flex_free, flex_single, flex_fixed, flex_count, flex_flows, flex_rows, flex_items, flex_item, flex_row, flex_facts,
+static const GLAY_RowKind kFlexRows = {false, flex_run, flex_free, flex_single, flex_fixed, flex_count, flex_flows, flex_rows, flex_items, flex_item, flex_row, flex_facts,
     flex_space};
 
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error) {
@@ -1406,7 +1679,7 @@ size_t glay__flex_break_baseline_item(const BlockLocal * l, bool last, bool * it
   for (size_t i = 0; i < b->row_count; i++) {
     const Row * w = &b->rows[last ? b->row_count - 1 - i : i];
     if (w->flow == line) {
-      return row_item(b, w->flow, w->row, 0);
+      return row_item(b, w->flow, w->row, false, 0);
     }
   }
   return (size_t)-1;
@@ -1451,7 +1724,7 @@ GLAY_Result glay__flex_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
       /* Between the items that are here, in their order: along a reversed column the rows go the other way. */
       for (size_t k = 0; k < b->row_count; k++) {
         const Row * w = &b->rows[f->reverse ? b->row_count - 1 - k : k];
-        const size_t item = w->flow == i ? row_item(b, w->flow, w->row, 0) : 0;
+        const size_t item = w->flow == i ? row_item(b, w->flow, w->row, false, 0) : 0;
         if (w->flow != i || glay__flex_is_out(f, &f->items[item])) {
           continue;
         }

@@ -508,8 +508,10 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2;height:20px", "<div class=m style='columns:2;height:50px;width:auto'><div style='height:90px'></div></div>",
           "fragmentation of a multi-column container (7.M3)"},
       // A box that is not divided fits, and what is in it would have been.
-      {"columns:2;height:100px", "<div style='display:grid;height:20px'><div style='height:150px'></div></div>", "fragmentation of a grid container (7.B6)"},
-      {"columns:2;height:100px", "<div style='display:grid'><p style='margin:0'>X<p style='margin:0;break-before:column'>X</div>", "fragmentation of a grid container (7.B6)"},
+      {"columns:2;height:100px", "<div style='display:grid;height:20px'><div style='display:grid;grid-template-rows:subgrid'><div style='height:150px'></div></div></div>",
+          "fragmentation of a grid container with a subgrid (7.B6)"},
+      {"columns:2;height:100px", "<div style='display:grid'><div style='display:grid;grid-template-rows:subgrid'><p style='margin:0'>X<p style='margin:0;break-before:column'>X</div></div>",
+          "fragmentation of a grid container with a subgrid (7.B6)"},
       {"columns:2;height:100px", "<div class=m style='columns:2;width:auto;position:relative'><div style='position:absolute;height:150px;width:5px'></div></div>",
           "fragmentation of a multi-column container (7.M3)"},
       {"columns:2;height:100px;orphans:3;widows:3", "X<br>X<br>X<br>X<div class=m style='columns:2;width:auto;break-before:avoid'>X<br>X</div>",
