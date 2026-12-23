@@ -7,12 +7,16 @@ a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
+a multi-column region	7.Z2b
 a positioned box in a fragmentainer	7.B4b
 a positioned box in a table that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
+a region in a positioned box that its named flow does not contain	7.Z2b
+a region of another writing mode than the first of its named flow	7.Z2b
 a rendered legend in a wrapping context	7.Z9
 a table, a formula or another writing mode in a wrapping context	7.Z9
 align-content of a multi-column container	7.M4
+an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
 an exclusion that is a rendered legend or on a path	7.Z9
 an exclusion that is the root element	7.Z9
@@ -34,9 +38,9 @@ float: a page float	7.Z4
 float: footnote	7.Z5
 flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
-flow-from: the content of a region	7.Z2
 flow-into inside inline content of the same named flow	7.Z2b
 fragmentation of a multi-column container	7.M3
+fragmentation of a region	7.Z2b
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3

@@ -179,6 +179,7 @@ typedef struct GLAY_Fragmentainer {
   bool spanners;          ///< The box is in flow in the multi-column container's own block formatting context, where `column-span` takes effect.
   bool endless;           ///< It has no end: only a forced break ends what is in it, and a box divided there is as high as what it holds.
   bool contained;         ///< The break before the box, if it asks for one, would be at the start edge of a box around it with layout containment, or its own, which passes none out: it has none.
+  bool unforced;          ///< It is the last of its context and takes what is left: a break its own context would be forced to have is none.
 } GLAY_Fragmentainer;
 
 /**

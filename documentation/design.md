@@ -7898,6 +7898,51 @@ put aside and taken up again after. So the anonymous boxes are those of the flow
 table from two places in the document that are next to each other in it are in one table. An
 element of a flow that is inside another of the same flow comes after that one.
 
-*Refused by name:* the content of a region; `flow-from` on a pseudo-element and on a fieldset;
-in one named flow, an element taken out of inline content of it, a run-in at its top, and a
-`::scroll-marker`.
+**The layout** (`region.c`) is of several trees: the document's, and one for each flow root, a
+fragmentainer of the kind `region` for each region of its chain, fed as the columns of a
+container are (section 16). A region's anonymous box is as wide as block layout makes it, and as
+high as a record says; its content is the flow's fragment. There are four steps, each with what
+the one before it found:
+
+1. The document, and in it the flows that have regions, outer ones first, with nothing in any
+   region. That says how wide each region is, and whether its height is limited: a definite
+   `height`, or a definite `max-height`, less what `::before` and `::after` take.
+2. The flows, inner ones first. A region without a limit has no end, so only a forced break
+   divides there. What a fragment takes is the height of its region's box from now on.
+3. The document and the flows once more, outer ones first, with the regions that high. It says
+   what each region has room for, flex and grid items stretched, grown or shrunk. Where a region
+   is as wide and has the same room as in step 2 its fragment is kept, up to the first one of the
+   chain that differs.
+4. The flows that have regions, inner ones first, and the document, with the fragments in their
+   regions. No box changes its size here, and neither do baselines.
+
+So a flow is laid out four times at most however deep regions are nested, and one that has no
+region in it twice. If a region came out at another height than its content asked for, the
+content is "overset or underset", as the text allows. A second layout in the same environment
+with nothing changed is answered whole.
+
+**The last region** is the last of the chain that has a fragment, or the first one with layout
+containment. With `region-fragment: auto` it takes all that is left, and breaks that regions
+would force there are none (`GLAY_Fragmentainer::unforced`); with `break` it breaks as if a
+region followed, and the rest is nowhere. Its automatic height is the same for both.
+
+**A region too small for anything** stays empty: "the named flow fragment may be empty (for
+example if the region is too small to accommodate any content)". A column always takes
+something, since the next one is no larger; the next region may be. So a fragment that goes past
+its region with something no break divides is asked for once more as if something stood before
+it, and that answer is taken if nothing goes past then. The last region takes what is left. What
+cannot be divided and has begun is not held back.
+
+**Positioned boxes.** A region contains the `absolute` boxes of its flow. The flow root has the
+first region round it, and a box that no box in the flow contains is placed there. `fixed` ones
+go to the viewport. Percentage heights at the top of a flow are of the first region's content
+box, where that is definite.
+
+**What a script asks.** `glay_context_regions()` lists the regions with their flows and states,
+from which a binding answers `NamedFlow` and `regionOverset`.
+
+*Refused by name:* the fragmentation of a region, and one that is a multi-column container; a
+region of another writing mode than the first of its chain; an `absolute` box that would go to
+the first region from a later one, and a region in a positioned box that its flow does not
+contain; `flow-from` on a pseudo-element and on a fieldset; in one named flow, an element taken
+out of inline content of it, a run-in at its top, and a `::scroll-marker`.

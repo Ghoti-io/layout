@@ -33,11 +33,15 @@
 #include "break_internal.h"
 
 void glay__feed_drop(GLAY_Feed * feed) {
-  for (size_t i = 0; i < feed->count; i++) {
+  glay__feed_keep(feed, 0);
+}
+
+void glay__feed_keep(GLAY_Feed * feed, size_t count) {
+  for (size_t i = count; i < feed->count; i++) {
     glay_layout_result_unref(feed->held[i]);
   }
   glay_layout_result_unref(feed->first);
-  feed->count = 0;
+  feed->count = count < feed->count ? count : feed->count;
   feed->first = NULL;
   feed->again = feed->entered = false;
 }

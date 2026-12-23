@@ -31,6 +31,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "flow_internal.h"
+#include "fragment_feed.h"
 #include "region_graph.h"
 
 #ifdef __cplusplus
@@ -38,6 +39,7 @@ extern "C" {
 #endif
 
 struct Frame;
+struct GLAY_RegionRecord;
 
 /** An element that is in a named flow by its own `flow-into`, or could be a region. */
 typedef struct GLAY_RegionElement {
@@ -59,6 +61,11 @@ typedef struct GLAY_NamedFlow {
   size_t place;           ///< Its place in the order of layout: before every flow with a region in it.
   GLAY_Node first_region; ///< NULL for none.
   size_t first_member, last_member;
+  struct GLAY_RegionRecord * regions, * last_region; ///< Its region chain, in document order (region.h): owned.
+  bool holds_regions;   ///< There is a region of another flow in it.
+  GLAY_Feed feed;       ///< Its fragments.
+  uint64_t layouts;     ///< How many of them the last layout of the document asked for.
+  GMARK_CSS_Flow flow;  ///< Its writing mode, which is its first region's.
   GLAY_Box * root;      ///< The box its content is in: anonymous, and not among the children of its parent, the initial containing block.
   struct Frame * frame; ///< What box generation keeps of it from one of its elements to the next; NULL before the first.
   size_t at;            ///< While it is walked in: 1 more than its frame. Else 0.
@@ -76,6 +83,8 @@ typedef struct GLAY_Regions {
   size_t flow_count, flow_cap;
   size_t * flow_slots; ///< One over `flows`, by scope and name.
   size_t flow_slot_cap;
+  GLAY_Region * facts; ///< glay_context_regions(): made when first laid out.
+  size_t fact_count;
 } GLAY_Regions;
 
 /** Whether `style` has a `flow-from` that names a flow. */

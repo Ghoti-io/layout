@@ -31,6 +31,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "gen_internal.h"
+#include "region.h"
 #include "region_graph.h"
 
 #include <string.h>
@@ -237,6 +238,10 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
       (!made.inline_level || made.atomic) &&
       (made.part == GLAY_TABLE_BOX_NONE || made.part == GLAY_TABLE_BOX_CELL || made.part == GLAY_TABLE_BOX_CAPTION);
   gmark_css_computed_free(made.style);
+  if (*out && glay__multicol_on(&c->props, style)) {
+    *out = false;
+    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a multi-column region", "7.Z2b", error);
+  }
   if (*out && made.fieldset) {
     *out = false;
     return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "flow-from on a fieldset", "7.Z2b", error);
@@ -449,9 +454,11 @@ void glay__gen_regions_free(const GLAY_Allocator * a, GLAY_Regions * g) {
   for (size_t i = 0; i < g->flow_count; i++) {
     a->free_fn(a->ctx, g->flows[i].name);
     a->free_fn(a->ctx, g->flows[i].frame);
+    glay__region_records_free(a, &g->flows[i]);
   }
   a->free_fn(a->ctx, g->flows);
   a->free_fn(a->ctx, g->flow_slots);
+  a->free_fn(a->ctx, g->facts);
   a->free_fn(a->ctx, g->elements);
   a->free_fn(a->ctx, g->slots);
   memset(g, 0, sizeof *g);

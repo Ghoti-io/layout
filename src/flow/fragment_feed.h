@@ -54,6 +54,9 @@ typedef struct GLAY_Feed {
 /** Forget the fragments, so that the series begins again where it began; the memory for them is kept. */
 void glay__feed_drop(GLAY_Feed * feed);
 
+/** Forget all but the first `count` fragments. */
+void glay__feed_keep(GLAY_Feed * feed, size_t count);
+
 /** Free all it holds. */
 void glay__feed_free(GLAY_Feed * feed, const GLAY_Allocator * allocator);
 

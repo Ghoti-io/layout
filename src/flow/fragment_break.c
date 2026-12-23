@@ -167,6 +167,10 @@ bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, 
 static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, Unbuilt * why) {
   const GLAY_Mode * mode = glay_box_mode(box);
   const GLAY_BlockModeData * data;
+  if (glay__box_region(box)) {
+    *why = (Unbuilt){"fragmentation of a region", "7.Z2b"};
+    return LATER;
+  }
   if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
     return BREAKS; /* (where its wrapper does, which has the same style) */
   }
@@ -291,7 +295,7 @@ bool glay__break_wish_here(const GLAY_Fragmentainer * f, GLAY_BreakWish * wish) 
   if (wish->force & GLAY_BREAK_NEAREST) {
     wish->force |= GLAY_FRAGMENTATION_BIT(f->kind);
   }
-  wish->force &= (uint8_t)(GLAY_FRAGMENTATION_BIT(f->kind) | f->enclosing);
+  wish->force &= (uint8_t)((f->unforced ? 0 : GLAY_FRAGMENTATION_BIT(f->kind)) | f->enclosing);
   if (!(wish->force & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE))) {
     wish->side = GLAY_BREAK_SIDE_ANY;
   }

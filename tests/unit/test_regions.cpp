@@ -93,13 +93,11 @@ std::string laid(const Context & cx, const Page & p) {
 
 const char * const kSheet = "body{font:10px/10px Ahem} .x{flow-into:x} .y{flow-into:y} .cx{flow-into:x content} .fx{flow-from:x} .fy{flow-from:y}";
 
-// What was refused beside the content of regions, which one more commit lays out.
+// What was refused.
 std::string others(const Refused & r) {
   std::string out;
   for (const std::string & f : r.features) {
-    if (f != "flow-from: the content of a region (7.Z2)") {
-      out += (out.empty() ? "" : "; ") + f;
-    }
+    out += (out.empty() ? "" : "; ") + f;
   }
   return out;
 }
@@ -230,6 +228,7 @@ TEST(Regions, WhatIsRefused) {
   EXPECT_NE(boxes("<i id=a class=x>1<b id=c class=x></b></i><div id=r class=fx></div>").find("! flow-into inside inline content of the same named flow (7.Z2b)"),
       std::string::npos);
   EXPECT_NE(boxes("<div id=a class=x></div><fieldset id=r class=fx></fieldset>").find("! flow-from on a fieldset (7.Z2b)"), std::string::npos);
+  EXPECT_EQ(boxes("<div id=a class=x></div><div id=r class=fx style='columns:2;column-fill:auto'>1</div>"), "r('1') ! a multi-column region (7.Z2b)");
   EXPECT_NE(boxes("<div id=a class=x></div><div id=r></div>", "#r::before{content:normal;flow-from:x}").find("! flow-from on a pseudo-element (7.Z2b)"),
       std::string::npos);
 }
@@ -295,7 +294,7 @@ TEST(Regions, PartsOfTablesJoinInTheFlow) {
   EXPECT_EQ(laid(cx, p), "a c r(=) | x: b('1') d('2')");
 }
 
-// The strict form names what is not laid out yet; and a document without a named flow has its boxes made once.
+// A document without a named flow has its boxes made once.
 TEST(Regions, OnlyWhatHasAFlowPaysForIt) {
   for (const bool flows : {false, true}) {
     Page p(flows ? "<div class=x></div><div class=fx></div>" : "<div></div><div></div>", kSheet);
@@ -303,11 +302,7 @@ TEST(Regions, OnlyWhatHasAFlowPaysForIt) {
     GLAY_Environment env = viewport(800, 600);
     GLAY_LayoutResult * result = nullptr;
     GLAY_Error e{};
-    EXPECT_EQ(glay_context_layout(cx.c, &env, &result, &e), flows ? GLAY_ERR_UNSUPPORTED : GLAY_OK);
-    if (flows) {
-      EXPECT_STREQ(e.field, "flow-from: the content of a region");
-      EXPECT_EQ(e.node, (const void *)p.el(".fx"));
-    }
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &result, &e), GLAY_OK) << (e.field ? e.field : "");
     glay_layout_result_unref(result);
     GLAY_ContextStats stats = glay_context_stats(cx.c);
     EXPECT_EQ(stats.box_builds, flows ? 2u : 1u);

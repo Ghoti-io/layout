@@ -569,6 +569,35 @@ typedef struct GLAY_PositionChoice {
  */
 GLAY_API const GLAY_PositionChoice * glay_context_position_choices(const GLAY_Context * context, size_t * count);
 
+/** @brief How much of its named flow a region shows (CSS Regions 1, "regionOverset"). */
+typedef enum GLAY_RegionState {
+  GLAY_REGION_EMPTY = 0, ///< The flow ended in a region before it, or has no content.
+  GLAY_REGION_FIT,       ///< Its part of the flow fits; there may be more in the next region.
+  GLAY_REGION_OVERSET    ///< It is the last that the flow can use, and the rest of the flow does not fit.
+} GLAY_RegionState;
+
+/** @brief One CSS Region: an element that shows a part of a named flow (CSS Regions 1, "flow-from"). */
+typedef struct GLAY_Region {
+  GLAY_Node element;
+  const char * flow;      ///< The name of its flow, UTF-8, NUL-terminated.
+  GLAY_Node scope;        ///< The element with style containment the name is scoped to; NULL for the document.
+  size_t place;           ///< Its place in the flow's region chain, from 0.
+  GLAY_RegionState state;
+} GLAY_Region;
+
+/**
+ * @brief The regions of the last layout: what a script binding answers `NamedFlow` and `regionOverset` from.
+ *
+ * A flow's `overset` is that its last region that is not empty is overset; its `firstEmptyRegionIndex` is the lowest place among its
+ * empty ones. An element with `flow-from` that is no region, for example one inside its own flow, is not here.
+ *
+ * @param context The context.
+ * @param count Receives the number of regions; may be NULL.
+ * @return The regions, those of one flow together and in document order; the context's, valid until its next layout or its
+ *   destruction; NULL where there are none.
+ */
+GLAY_API const GLAY_Region * glay_context_regions(const GLAY_Context * context, size_t * count);
+
 /** @brief What the context has done, for tests and tools: every count since the context was made. */
 typedef struct GLAY_ContextStats {
   uint64_t box_builds;   ///< Times the box tree was generated from the styled tree.

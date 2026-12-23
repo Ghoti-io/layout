@@ -754,6 +754,74 @@ TEST(Incremental, EqualsScratchInFragmentainers) {
   EXPECT_GT(broken, 400u);
 }
 
+namespace {
+
+// #e1 and #e12 stay as they are: an inline box in a flow, and what is after everything.
+const char * const kRegionBody =
+    "<div id=e0 class=x>XX <span id=e1>XX XX</span> XX</div><div id=e2 class=x><div id=e3>XXX XX</div><div id=e4>X</div></div><div id=e5 class=r></div>"
+    "<div id=e6><div id=e7 class=r></div><div id=e8 class=y>XX XX XX</div></div><div id=e9 class=q></div>"
+    "<div id=e10 class=x>X<div id=e11 class=q></div></div><div id=e12>XX</div>";
+
+const char * const kRegionSheet =
+    "body{font:10px/10px Ahem} .x{flow-into:x} .y{flow-into:y} .r{flow-from:x} .q{flow-from:y} .h{height:15px} .t{height:40px} .w{width:30px}"
+    ".mx{max-height:25px} .fb{region-fragment:break} .br{break-before:region} .cl{contain:layout} .n{display:none} .op{opacity:.5}"
+    ".rel{position:relative;top:3px} .fl{float:left} .fx{display:flex} .gd{display:grid} .pl{padding:5%} .ph{height:50%}";
+
+const char * const kRegionClasses[] = {"", "x", "y", "r", "q", "r h", "q h", "r t", "q t", "r w", "q w", "r h fb", "q h fb", "r mx", "q mx", "x br", "y br",
+    "x n", "r n", "r cl", "q cl", "op", "x op", "rel", "x rel", "fl", "r fl", "q fl w", "fx", "gd", "x fx", "r pl", "x pl", "x ph", "h", "x h"};
+
+} // namespace
+
+// The elements of flows, their regions and what is round them come, go and change.
+TEST(Incremental, EqualsScratchOverNamedFlowsAndRegions) {
+  std::mt19937 rng(20261223);
+  size_t compared = 0, hits = 0, flows = 0, whole = 0;
+  for (int seq = 0; seq < 40; seq++) {
+    Page live(kRegionBody, kRegionSheet, false, true), shadow(kRegionBody, kRegionSheet, false, true);
+    RecycledContext inc(live, false);
+    const std::map<const void *, int> names = named(live), shadow_names = named(shadow);
+    GLAY_Environment env = viewport(200, 300, 1);
+    flatten_placed(inc.c, env, names);
+    for (int step = 0; step < 16; step++) {
+      if (rng() % 8 == 0) {
+        env = viewport(60 + rng() % 200, 100 + rng() % 300, env.version + 1);
+      }
+      else {
+        const int at = int(rng() % 11);
+        const char * sel = kIds[at ? at + 1 : 0];
+        const char * cls = kRegionClasses[rng() % (sizeof kRegionClasses / sizeof kRegionClasses[0])];
+        for (Page * p : {&live, &shadow}) {
+          ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
+          p->sync();
+        }
+        const GLAY_Change change = {live.el(sel), GLAY_CHANGE_STYLE};
+        ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      }
+      const uint64_t before = glay_context_stats(inc.c).cache_hits;
+      const std::vector<double> got = flatten_placed(inc.c, env, names);
+      hits += glay_context_stats(inc.c).cache_hits > before;
+      Context scratch(shadow, false);
+      const std::vector<double> want = flatten_placed(scratch.c, env, shadow_names);
+      ASSERT_FALSE(want.empty()) << "sequence " << seq << " step " << step;
+      ASSERT_EQ(got, want) << "sequence " << seq << " step " << step;
+      size_t n = 0, m = 0;
+      const GLAY_Region * a = glay_context_regions(inc.c, &n), * b = glay_context_regions(scratch.c, &m);
+      ASSERT_EQ(n, m);
+      for (size_t i = 0; i < n; i++) {
+        EXPECT_EQ(names.at(a[i].element), shadow_names.at(b[i].element));
+        EXPECT_EQ(a[i].state, b[i].state) << "sequence " << seq << " step " << step << " region " << i;
+      }
+      flows += n > 0;
+      whole += n > 0 && scratch.refused.features.empty();
+      compared++;
+    }
+  }
+  EXPECT_EQ(compared, 640u);
+  EXPECT_GT(hits, 50u);
+  EXPECT_GT(flows, 300u);
+  EXPECT_GT(whole, 100u) << "of those, layouts in which nothing is refused";
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

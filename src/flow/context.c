@@ -49,6 +49,7 @@
 #include "flow_internal.h"
 #include "float_internal.h"
 #include "gen_internal.h"
+#include "region.h"
 #include "wrap_flow.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
@@ -860,8 +861,6 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->run_data.independent = true;
   c->run_mode = c->anon_mode;
   c->run_mode.ctx = &c->run_data;
-  c->region_mode = c->run_mode;
-  c->region_mode.name = "region";
   c->marker_data.props = &c->props;
   c->marker_data.inl = &c->inl;
   c->marker_data.independent = true;
@@ -4449,6 +4448,7 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
     return GLAY_OK;
   }
   if (e->region) {
+    GLAY_RegionRecord * region = NULL;
     GLAY_Box * parent = NULL, * box = NULL;
     if (f->kind != FRAME_BLOCK) {
       return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A region is no block container", "flow-from");
@@ -4456,13 +4456,16 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
     if (c->fl_style && c->fl_frame == fi) {
       glay__gen_fl_cancel(c); /* no text of its own comes before a letter */
     }
-    if ((r = glay__gen_refuse(c, f->node, GLAY_PSEUDO_NONE, "flow-from: the content of a region", "7.Z2", error)) != GLAY_OK ||
-        (r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK ||
-        (r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &c->region_mode, f->style, glay_box_style_version(f->box), 0, &box,
-             error)) != GLAY_OK) {
+    size_t in = GLAY_NO_FLOW;
+    for (size_t i = *count; i-- > 0 && in == GLAY_NO_FLOW;) {
+      in = c->frames[i].aside == FRAME_FLOW ? c->frames[i].flow : in;
+    }
+    if ((r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK || (r = glay__region_make(c, e->from, in, &region, error)) != GLAY_OK ||
+        (r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &region->mode, f->style, glay_box_style_version(f->box), 0, &box,
+             error)) != GLAY_OK ||
+        (r = glay__region_place(c, region, box, f->node, error)) != GLAY_OK) {
       return r;
     }
-    glay__box_mark_region(box);
   }
   /* The element itself is where it goes already, if it goes anywhere: only what is in it is left. */
   GLAY_RegionElement inner = *e;
@@ -5428,6 +5431,10 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     return r;
   }
   for (size_t i = 0; i < c->regions.flow_count; i++) {
+    /* CSS Regions 1, 3.2: what is around a flow's boxes is the first region, whichever they come to be in. */
+    if (c->regions.flows[i].root && c->regions.flows[i].regions) {
+      glay__box_set_around(c->regions.flows[i].root, c->regions.flows[i].regions->box);
+    }
     if (c->regions.flows[i].root && (r = glay__gen_check_boxes(c, c->regions.flows[i].root, true, error)) != GLAY_OK) {
       return r;
     }
@@ -5583,8 +5590,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-/* Lay the box tree out in the initial containing block. */
-static GLAY_Result lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bool only_kept, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_ConstraintSpace space;
   GLAY_LayoutResult * hit;
   GLAY_Box * icb = glay_box_tree_root(c->boxes);
@@ -5609,6 +5615,10 @@ static GLAY_Result lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_
   if (hit && glay_layout_result_admits(hit, &space)) {
     glay__box_tree_counts(c->boxes)->hits++;
     *out = glay_layout_result_ref(hit);
+    return GLAY_OK;
+  }
+  if (only_kept) {
+    *out = NULL;
     return GLAY_OK;
   }
   return glay_layout(icb, &space, &c->limits, c->a, out, error);
@@ -6053,7 +6063,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       c->rebuild = true;
       return r;
     }
-    if ((r = lay_out(c, env, &res, error)) != GLAY_OK) {
+    if ((r = c->regions.on ? glay__regions_lay_out(c, env, &res, error) : glay__gen_lay_out(c, env, false, &res, error)) != GLAY_OK) {
       return r;
     }
     if (c->boxes && glay__box_tree_anchor_users(c->boxes)) {
@@ -6276,6 +6286,13 @@ const GLAY_PositionChoice * glay_context_position_choices(const GLAY_Context * c
     *count = c ? c->choice_count : 0;
   }
   return c && c->choice_count ? c->choices : NULL;
+}
+
+const GLAY_Region * glay_context_regions(const GLAY_Context * c, size_t * count) {
+  if (count) {
+    *count = c ? c->regions.fact_count : 0;
+  }
+  return c && c->regions.fact_count ? c->regions.facts : NULL;
 }
 
 const GLAY_RememberedSize * glay_context_remembered_sizes(const GLAY_Context * c, size_t * count) {

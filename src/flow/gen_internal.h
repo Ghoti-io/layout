@@ -172,7 +172,6 @@ struct GLAY_Context {
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
   GLAY_BlockModeData run_data;
   GLAY_Mode anon_mode;
-  GLAY_Mode region_mode; /* the box in a region that its part of the named flow is in */
   GLAY_Regions regions; /* the named flows of the box tree (gen_region.h) */
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
   GLAY_LangTable langs;
@@ -797,6 +796,9 @@ GLAY_Result glay__gen_principal(GLAY_Context * c, GLAY_Node root, const GMARK_CS
     and a line twin's, line_twin()): the inline boxes whose edges layout-inline would lose, and the rest. `count`: count
     the query containers. */
 GLAY_Result glay__gen_check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, GLAY_Error * error);
+
+/** Lay the box tree out in the initial containing block; with `only_kept`, `*out` is NULL where nothing kept answers that. */
+GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bool only_kept, GLAY_LayoutResult ** out, GLAY_Error * error);
 
 /* ---- gen_letter.c ---- */
 
