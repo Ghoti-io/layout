@@ -699,6 +699,9 @@ TEST(FlexBreak, AGivenHeightHoldsItsFirstItem) {
       {"f9 4: line of 80, 20, start",
           "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap;height:25px;align-items:start;'><div id=a style='width:30px;'><div style='height:80px;" M "'></div></div><div id=b style='width:30px;'><div style='height:20px;" M "'></div></div><div id=i3 style='width:60px;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:50+25 1:0+0 | a 0:50+80 | b 0:50+20 | i3 1:0+80 | e 0:75+10"},
+      {"f9 5: line of 80, empty",
+          "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap;height:25px;'><div id=a style='width:30px;'><div style='height:80px;" M "'></div></div><div id=b style='width:30px;'></div><div id=i3 style='width:60px;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+25 1:0+0 | a 0:50+80 | b 0:50+50 | i3 1:0+80 | e 0:75+10"},
       {"f9 6: line of 80, empty, start",
           "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap;height:25px;align-items:start;'><div id=a style='width:30px;'><div style='height:80px;" M "'></div></div><div id=b style='width:30px;'></div><div id=i3 style='width:60px;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
           "f 0:50+25 1:0+0 | a 0:50+80 | b 0:50+0 | i3 1:0+80 | e 0:75+10"},
@@ -851,6 +854,35 @@ TEST(FlexBreak, NoPointInALineIsGoneBackTo) {
       {"f10 14: the same, i avoids",
           "<div style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=o style='height:20px;'></div><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=i style='height:60px;contain:size;break-before:avoid;'></div></div><div id=e style='height:10px;'></div>",
           "f 0:20+80 1:0+90 | o 0:20+20 | n 1:0+30 | a 1:0+30 | i 1:30+60 | e 1:90+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// A line that ends past the fragmentainer with what overflows it there: the next line begins the next fragmentainer, and an item that was
+// stretched to the line, and has no more in it, ends here (in Chromium with a fragment of no height more; Firefox stretches it on).
+// In 20 its text goes on, and it is as long as the line, 30 more; Chromium does not stretch it, and has the next line at the end of its text.
+TEST(FlexBreak, ALineEndsWithWhatOverflowsInIt) {
+  const Case rows[] = {
+      {"f10 15: at the start: 120 beside empty, then 30",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=a style='width:30px'><div style='height:120px;" M "'></div></div><div id=b style='width:30px'></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+120 1:0+30 | a 0:0+120 | b 0:0+100 | i3 1:0+30 | e 1:30+10"},
+      {"f10 16: at the start: 120 beside empty, start",
+          "<div id=f style='display:flex;flex-wrap:wrap;align-items:start'><div id=a style='width:30px'><div style='height:120px;" M "'></div></div><div id=b style='width:30px'></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+120 1:0+30 | a 0:0+120 | b 0:0+0 | i3 1:0+30 | e 1:30+10"},
+      {"f10 17: at the start: 120 beside text 3, then 30",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=a style='width:30px'><div style='height:120px;" M "'></div></div><div id=b style='width:30px'>X<br>X<br>X</div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+120 1:0+30 | a 0:0+120 | b 0:0+100 | i3 1:0+30 | e 1:30+10"},
+      {"f10 18: at the start: 120 beside text 11, then 30",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=a style='width:30px'><div style='height:120px;" M "'></div></div><div id=b style='width:30px'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+120 1:0+50 | a 0:0+120 | b 0:0+100 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 19: height 25: 80 beside text 3",
+          "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap;height:25px'><div id=a style='width:30px'><div style='height:80px;" M "'></div></div><div id=b style='width:30px'>X<br>X<br>X</div><div id=i3 style='width:60px;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+25 1:0+0 | a 0:50+80 | b 0:50+50 | i3 1:0+80 | e 0:75+10"},
+      {"f10 20: height 25: 80 beside text 7",
+          "<div style='height:50px;'></div><div id=f style='display:flex;flex-wrap:wrap;height:25px'><div id=a style='width:30px'><div style='height:80px;" M "'></div></div><div id=b style='width:30px'>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=i3 style='width:60px;'><div style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+25 1:0+0 2:0+0 | a 0:50+80 | b 0:50+50 1:0+30 | i3 2:0+80 | e 0:75+10"},
   };
   for (const Case & k : rows) {
     compare(k);

@@ -72,6 +72,7 @@ typedef struct RowItem {
   bool waits;                   /* it begins in a later one */
   bool sliced;                  /* no break may divide it, and it goes on on the next page */
   bool again;                   /* it was asked, and rather began in the next */
+  bool cut;                     /* it ends here, though its line's end is past the fragmentainer's */
   bool leads;                   /* it is told that nothing is before it: a break it wants there is nobody's */
 } RowItem;
 
@@ -912,13 +913,15 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
   {
     GLAY_Unit most = glay_unit_zero(), over = b->bottom;
     b->part_end = l->brk.within.endless ? b->top : b->room;
-    bool overflows = false;
+    bool overflows = false, rest = false;
     b->goes_on = false;
     for (size_t i = 0; i < b->here_count; i++) {
       const RowItem * k = &b->here[i];
       GLAY_FlexPlaced p;
       GLAY_Unit from, to, bottom, past;
       b->goes_on = b->goes_on || k->waits || goes_on(k);
+      rest = rest || k->waits || (goes_on(k) && !(gives(b, &f->items[k->item]) && !k->sliced && glay_break_token_finished(token_of(k->result)) &&
+          !glay_break_token_child_count(token_of(k->result)))); /* (what overflows a part of it may go on too) */
       if (!k->result || glay__flex_is_out(f, &f->items[k->item])) {
         continue;
       }
@@ -943,6 +946,13 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
       most = glay_unit_max_of(most, past);
     }
     b->bottom = glay_unit_add(b->bottom, most, &l->clamped);
+    if (overflows && b->goes_on && !rest && !f->column) {
+      /* The line ends where its longest item does, past the fragmentainer. An item that would go on only to be as long as that ends here. */
+      b->goes_on = false;
+      for (size_t i = 0; i < b->here_count; i++) {
+        b->here[i].cut = goes_on(&b->here[i]);
+      }
+    }
     if (f->column && !b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && discards(l, b->here[0].item)) {
       b->bottom = b->room; /* only its margin is past the end, and what is after it is after the break */
     }
@@ -985,12 +995,12 @@ static GLAY_Result row_stretch(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
       k->result = glay_layout_result_ref((GLAY_LayoutResult *)glay__mutable(res));
       continue;
     }
-    if (!k->result || !it->stretch || goes_on(k) || !gives(b, it) || !glay__block_break_divides(l, it->box, &feature, &at_step)) {
+    if (!k->result || !it->stretch || (goes_on(k) && !k->cut) || !gives(b, it) || !glay__block_break_divides(l, it->box, &feature, &at_step)) {
       continue;
     }
     /* (A row that ends below the fragmentainer, where something in it overflows that, has no other fragment for the rest of this one.) */
     bottom = b->goes_on ? past : glay_unit_min_of(glay_unit_sub(b->bottom, it->m[3], &l->clamped), b->room);
-    if (glay_unit_cmp(glay_unit_add(k->top, high_of(f, k->result), &l->clamped), bottom) >= 0) {
+    if (!k->cut && glay_unit_cmp(glay_unit_add(k->top, high_of(f, k->result), &l->clamped), bottom) >= 0) {
       continue;
     }
     ask(step, l, in, k, bottom);
