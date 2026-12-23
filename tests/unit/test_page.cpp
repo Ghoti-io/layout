@@ -716,13 +716,20 @@ TEST(Page, ItsPaintOrder) {
         case GLAY_PAINT_PAGE_BORDERS: order += (own ? " | borders " : " | ? ") + at; break;
         case GLAY_PAINT_DECORATIONS:
           order += node == p.el("#i") ? " | i " + at : node == p.el("#j") ? " | j " + at : "";
+          for (size_t n = it->node; n; n = glay_paint_list_node(list, n)->parent) {
+            const GLAY_PaintNode * c = glay_paint_list_node(list, n);
+            if (c->kind == GLAY_PAINT_NODE_CLIP && c->clip_x && c->clip_y && (node == p.el("#i") || node == p.el("#j"))) {
+              order += " in " + num(glay_unit_to_px(c->rect.x)) + "," + num(glay_unit_to_px(c->rect.y)) + "+" + num(glay_unit_to_px(c->rect.width)) + "x" +
+                  num(glay_unit_to_px(c->rect.height));
+            }
+          }
           break;
         default: break;
       }
     }
     glay_paint_list_destroy(list);
     EXPECT_EQ(order, std::string("page 0,0+400x400 | canvas 20,30+360x340 | borders 20,30+360x340") +
-            (k == 0 ? " | i 32,42+336x20" : k == 2 ? " | j 32,42+336x20" : "")) << k;
+            (k == 0 ? " | i 32,42+336x20 in 32,42+336x316" : k == 2 ? " | j 32,42+336x20 in 32,42+336x316" : "")) << k;
   }
 }
 
@@ -843,7 +850,9 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
            Case{"<div>X</div>", "div::before{content:counter(page)}", "page counters"},
            Case{"<div>X</div>", "div::before{content:counters(pages,'.')}", "page counters"},
            Case{"<div>X</div>", "@page{@top-left{content:'x'}}", "page-margin boxes"},
-           Case{"<div>X</div>", "@page{@bottom-right-corner{content:counter(page)}}", "page-margin boxes"}}) {
+           Case{"<div>X</div>", "@page{@bottom-right-corner{content:counter(page)}}", "page-margin boxes"},
+           Case{"<div style='height:380px'></div><div style='height:20px;position:relative;top:40px'></div>", "", "a box moved off its page"},
+           Case{"<div style='height:380px'></div><div style='height:20px;transform:translateY(40px)'></div>", "", "a box moved off its page"}}) {
     Page p(k.body, k.sheet);
     Context cx(p);
     Printed all = print(cx.c);

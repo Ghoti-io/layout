@@ -7803,8 +7803,14 @@ end. The token that a page hands on is made again of the boxes as they are.
 page, and two of the page box: its background, first of all and over the whole page, and
 its borders, over the canvas, which covers the border box. The list is made from
 the boxes of the whole document, so its cost grows with their number, whatever is on the page.
+What is on the page is under a clip at the page area.
 
 **Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
+A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
+(CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
+move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.
+Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
+repeat none until the slice ends.
 Container queries are refused in pages: a page's layout finds the containers on it
 and not whether those of other pages have changed. `counter(pages)` and
 references to later pages need pages that are not laid out yet: the context is to

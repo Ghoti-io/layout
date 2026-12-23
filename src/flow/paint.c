@@ -975,6 +975,8 @@ static bool fixed_chain(Make * m, size_t box, size_t within, size_t * under) {
   return true;
 }
 
+static bool page_of(const Make * m, GLAY_PhysicalRect * border);
+
 /* The chains of fragment `i`: the one it is drawn through, under `parent`'s content or from the viewport where it is
    fixed to it, and the one its own content is. */
 static bool chain(Make * m, size_t i, size_t under) {
@@ -1072,6 +1074,18 @@ static bool chain(Make * m, size_t i, size_t under) {
     b->clip_node = b->clip_node ? b->clip_node : node;
   }
   f->node = f->content = node;
+  if (f->parent == NONE) {
+    GLAY_PhysicalRect area;
+    if (page_of(m, &area)) {
+      /* What is on a page is cut at its page area. (Its logical sides are its physical ones: page.c.) */
+      GLAY_LogicalRect in;
+      if (!glay__fragment_content(fr, &in) || !(n = node_put(m, GLAY_PAINT_NODE_CLIP, node, fr, &f->content))) {
+        return false;
+      }
+      n->rect = (GLAY_PhysicalRect){in.offset.inline_offset, in.offset.block_offset, in.size.inline_size, in.size.block_size};
+      n->clip_x = n->clip_y = true;
+    }
+  }
   if (sc) {
     GLAY_Unit width = unit_of(f->width), height = unit_of(f->height);
     GLAY_PhysicalRect r;
