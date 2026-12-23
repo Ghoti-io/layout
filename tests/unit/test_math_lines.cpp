@@ -594,20 +594,101 @@ TEST(MathLines, ALongFormulaCostsWhatItHolds) {
   EXPECT_EQ(l.size("#math").substr(0, 3), "70x");
 }
 
-TEST(MathLines, ACharacterToShowAnInvisibleTimesIsRefused) {
-  const auto refused = [](const std::string & attributes, uint32_t extensions) {
-    MathPage page(in(60, letter("a") + "<mo " + attributes + ">&#x2062;</mo>" + letter("b")), "", true);
-    Context context(page, true, GLAY_DOCUMENT_NO_QUIRKS, fonts(), nullptr, false, extensions);
-    const GLAY_Environment env = viewport(4000, 600);
-    GLAY_LayoutResult * result = nullptr;
-    GLAY_Error e{};
-    const GLAY_Result r = glay_context_layout(context.c, &env, &result, &e);
-    glay_layout_result_unref(result);
-    return r == GLAY_ERR_UNSUPPORTED ? std::string(e.field ? e.field : "") : std::string("laid out");
+// "a b", with an invisible times `t` between them that shows an X, 20px wide, at a break; and "a b c" with `u` too. One that shows nothing is an
+// empty box on the baseline, which is 16px down.
+std::string times(const std::string & id, const std::string & attributes = "linebreakmultchar=X") {
+  return "<mo id=" + id + " " + attributes + ">&#x2062;</mo>";
+}
+
+std::string product(const std::string & attributes = "linebreakmultchar=X") {
+  return letter("a") + times("t", attributes) + letter("b");
+}
+
+TEST(MathLines, AnInvisibleTimesIsSeenAtABreak) {
+  EXPECT_EQ(lines_of(400, product()), "a160,0 t200,16 b200,0");
+  EXPECT_EQ(lines_of(60, product()), "a0,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(60, product("linebreakmultchar=X linebreakstyle=after")), "a0,0 t40,0 b0,20");
+  EXPECT_EQ(lines_of(60, product("linebreakmultchar=X linebreakstyle=duplicate")), "a0,0 t40,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(60, product("linebreakmultchar=X linebreakstyle=duplicate"), "dir=rtl"), "a0,0 t40,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(80, product("linebreakmultchar=XX linebreak=newline")), "a0,0 t0,20 b40,20") << "the value is a string";
+  for (const char * none : {"", "linebreakmultchar=''", "linebreakmultchar='&#x2062;'"}) {
+    EXPECT_EQ(lines_of(60, product(none)), "a10,0 t10,36 b10,20") << none;
+  }
+  EXPECT_EQ(Laid(in(60, product()), "", 0).shown(), "a0,0 t40,16 b40,0");
+  EXPECT_EQ(lines_of(60, letter("a") + plus("p", "linebreakmultchar=XX") + letter("b")), "a0,0 p0,20 b25,20") << "it is seen already";
+}
+
+TEST(MathLines, WhatAnInvisibleTimesShowsIsInherited) {
+  EXPECT_EQ(lines_of(60, product(""), "linebreakmultchar=X"), "a0,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(60, "<mstyle linebreakmultchar=X>" + product("") + "</mstyle>", "linebreakmultchar=XX"), "a0,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(60, "<mrow linebreakmultchar=XX>" + product("") + "</mrow>", "linebreakmultchar=X"), "a0,0 t0,20 b20,20");
+  EXPECT_EQ(lines_of(60, "<mstyle linebreakmultchar=''>" + product("") + "</mstyle>", "linebreakmultchar=X"), "a0,0 t0,20 b20,20");
+}
+
+TEST(MathLines, ALineHasRoomForWhatIsShownOnIt) {
+  const auto three = [](int width, const std::string & style) {
+    const std::string attributes = "linebreakmultchar=X linebreakstyle=" + style;
+    return lines_of(width, letter("a") + times("t", attributes) + letter("b") + times("u", attributes) + letter("c"));
   };
-  EXPECT_EQ(refused("linebreakmultchar=x", GLAY_MATH_EXTENSION_LINEBREAK), "linebreakmultchar");
-  EXPECT_EQ(refused("linebreakmultchar='&#x2062;'", GLAY_MATH_EXTENSION_LINEBREAK), "laid out");
-  EXPECT_EQ(refused("linebreakmultchar=x", 0), "laid out");
+  EXPECT_EQ(three(100, "after"), "a0,0 t40,16 b40,0 u80,0 c0,20");
+  EXPECT_EQ(three(99, "after"), "a9.5,0 t49.5,0 b9.5,20 u49.5,36 c49.5,20");
+  EXPECT_EQ(three(99, "before"), "a9.5,0 t49.5,16 b49.5,0 u9.5,20 c29.5,20");
+  const auto size = [](const std::string & style, const std::string & attributes) {
+    return Laid("<div style='" + style + "'><math id=math>" + product("linebreakmultchar=X " + attributes) + "</math></div>").size("#math");
+  };
+  EXPECT_EQ(size("width:min-content", ""), "60x40");
+  EXPECT_EQ(size("float:left", ""), "80x20");
+  EXPECT_EQ(size("float:left", "linebreak=newline linebreakstyle=after"), "60x40");
+  EXPECT_EQ(size("float:left", "linebreak=newline style=width:10px"), "50x40") << "of a size of its own";
+}
+
+TEST(MathLines, ALineIsAlignedWithWhatIsAfterACharacterThatIsShown) {
+  const std::string content = letter("a") + times("t", "linebreakmultchar=X linebreak=newline") + letter("b") +
+      plus("q", "form=infix linebreak=newline indentalign=id indenttarget=b") + "<mspace id=c width=10px height=16px depth=4px></mspace>";
+  EXPECT_EQ(lines_of(400, content), "a170,0 t170,20 b190,20 q190,40 c215,40");
+  EXPECT_EQ(lines_of(400, content, "dir=rtl"), "a170,0 t170,20 b190,20 q195,40 c220,40") << "their left sides, from the right";
+}
+
+TEST(MathLines, ARowHoldsWhatIsShownInIt) {
+  const std::string attributes = "form=infix linebreakmultchar=X linebreakstyle=duplicate";
+  const Laid l(in(100, "<mrow id=r><mrow id=s>" + letter("a") + times("t", attributes) + letter("b") + times("u", attributes) + "</mrow>" + letter("c") + "</mrow>"));
+  EXPECT_EQ(l.shown(), "r0,0 s0,0 a0,0 t40,16 b40,0 u80,0 u0,20 c20,20");
+  EXPECT_EQ(l.size("#r"), "100x40");
+  EXPECT_EQ(l.size("#s"), "100x40");
+  const Laid after(in(60, "<mrow id=r>" + letter("a") + times("t", "form=infix linebreakmultchar=X linebreakstyle=after") + "</mrow>" + letter("b")));
+  EXPECT_EQ(after.shown(), "r0,0 a0,0 t40,0 b0,20");
+  EXPECT_EQ(after.size("#r"), "60x20") << "wider than on the one line";
+}
+
+TEST(MathLines, AnInvisibleTimesThatIsEmbellishedIsSeenToo) {
+  const auto width = [](int room, const std::string & open, const std::string & close) {
+    const Laid l(in(room, letter("a") + open + times("t") + close + letter("b")));
+    return Px(glay_fragment_size(l.under("#e")[0].f).inline_size);
+  };
+  for (const char * element : {"msup", "mfrac"}) {
+    const std::string open = std::string("<") + element + " id=e>", close = std::string("<mspace width=1px></mspace></") + element + ">";
+    const double one = width(400, open, close), broken = width(70, open, close);
+    EXPECT_EQ(broken - one, element[1] == 's' ? 20 : 19) << element;
+  }
+  EXPECT_EQ(width(70, "<mstyle id=e>", "</mstyle>"), 20);
+}
+
+TEST(MathLines, WhatIsShownStandsForTheTextOfItsOperator) {
+  const Laid l(in(80, product("linebreakmultchar=XX linebreak=newline")));
+  const GLAY_Fragment * line = nullptr;
+  for (const Laid::Found & k : l.under("#t")) {
+    line = glay_fragment_box(k.f) ? line : k.f;
+  }
+  ASSERT_NE(line, nullptr);
+  GLAY_TextSource source;
+  ASSERT_TRUE(glay_text_source(line, 1, &source));
+  EXPECT_EQ(source.box_offset, 1u);
+  EXPECT_EQ(source.node_offset, 0u);
+  size_t start = 9, end = 9;
+  ASSERT_TRUE(glay_text_range(line, source.node, 1, 2, &start, &end));
+  EXPECT_EQ(start, 0u);
+  EXPECT_EQ(end, 2u);
+  EXPECT_FALSE(glay_text_range(line, source.node, 3, 4, &start, &end));
 }
 
 int main(int argc, char ** argv) {

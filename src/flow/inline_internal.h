@@ -98,6 +98,10 @@ typedef struct GLAY_InlineEnv {
   GLAY_Fonts fonts;
   uint64_t max_text_bytes;
   uint32_t math_extensions; ///< GLAY_ContextOptions::math_extensions.
+  /* What the text U+2062 is replaced with in the paragraph being made: that of an operator a line of a formula breaks at
+     (glay__math_shown_set()). NULL: nothing. */
+  const char * math_shown;
+  size_t math_shown_length;
   uint32_t max_math_glyphs; ///< GLAY_Limits::max_math_glyphs, for a formula's stretched glyphs.
   uint64_t max_shape_pixels, max_shape_steps; ///< GLAY_Limits', for the shape of an initial letter.
   struct GLAY_MathConstructionSlot * math_constructions; ///< What fonts can do with the glyphs of operators (math_operator.c), or NULL.

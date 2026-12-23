@@ -399,16 +399,17 @@ GLAY_Result glay__math_operator_measure(const GLAY_BlockModeData * data, BlockLo
 
 /* An operator that was measured at its widest form and is told no size: "fall back to the layout algorithm of mtext". It is as
    wide as its text. */
-static GLAY_Result as_text(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
+static GLAY_Result as_text(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool grows, GLAY_Error * error) {
   GLAY_Intrinsic text = {{0}, {0}};
   const GLAY_Unit none[2] = {glay_unit_zero(), glay_unit_zero()};
   GLAY_Result r = glay__inline_measure(data->inl, l->box, &l->flow, &l->child_percent_block, NULL, 0, NULL, 0, none, l->allocator, &text,
       &l->clamped, error);
-  return r == GLAY_OK ? glay__math_resize(data, step, l, text.max_content, false, error) : r;
+  return r == GLAY_OK ? glay__math_resize(data, step, l, text.max_content, grows, error) : r;
 }
 
 GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
-  const GLAY_MathStretch * to = &glay_step_space(step)->math_stretch;
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GLAY_MathStretch * to = &space->math_stretch;
   GLAY_Unit ascent, descent, height, down = glay_unit_zero();
   GLAY_MathStretched s;
   GLAY_MathItem item;
@@ -416,8 +417,15 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   GLAY_FragmentMath * math = NULL;
   bool wide;
   Glyph g;
-  GLAY_Result r = glyph_of(data, l, false, &g, error);
-  if (r != GLAY_OK || !g.kept) {
+  GLAY_Result r;
+  if (to->kind == GLAY_MATH_STRETCH_SHOWN && glay__box_math(l->box)->element == GLAY_MATH_ELEMENT_OPERATOR && data->inl) {
+    if ((r = glay__math_shown_set(data, space, l->box, error)) == GLAY_OK) {
+      r = as_text(data, step, l, true, error);
+    }
+    data->inl->math_shown = NULL;
+    return r;
+  }
+  if ((r = glyph_of(data, l, false, &g, error)) != GLAY_OK || !g.kept) {
     return r;
   }
   wide = g.op.stretchy && g.op.stretches_inline;
@@ -430,7 +438,7 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
   }
   else if (g.op.stretchy) {
     if (to->kind != GLAY_MATH_STRETCH_BLOCK || l->orthogonal) {
-      return as_text(data, step, l, error);
+      return as_text(data, step, l, false, error);
     }
     if ((r = target_of(data, l, &g, to, &ascent, &descent, error)) != GLAY_OK) {
       return r;

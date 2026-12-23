@@ -865,9 +865,17 @@ GLAY_LogicalOffset glay__math_place_of(BlockLocal * l, size_t i);
  *  @{ */
 /** Find the boxes of the formula `l` that are never broken: how many. A measure asks for the contributions of these. */
 GLAY_Result glay__math_lines_start(const GLAY_BlockModeData * data, BlockLocal * l, size_t * leaves, GLAY_Error * error);
+/** Before its layout: the leaves that show something else at a break (`linebreakmultchar`) become the atoms of `l`, to be laid out so. `*any`
+    false: there is none, and the atoms are as they were. */
+GLAY_Result glay__math_lines_shown(const GLAY_BlockModeData * data, BlockLocal * l, bool * any, GLAY_Error * error);
+/** Change the atoms, with what was laid out of them, for those kept: back, once those above are laid out. */
+void glay__math_lines_swap(BlockLocal * l);
+/** Have the paragraph of the `mo` `box` made with what it shows at a break, where the space asks for that. GLAY_InlineEnv::math_shown is NULL
+    otherwise, and is set back by the caller. */
+GLAY_Result glay__math_shown_set(const GLAY_BlockModeData * data, const GLAY_ConstraintSpace * space, const GLAY_Box * box, GLAY_Error * error);
 /** Its content size, its atoms the leaves and their inline sizes in `kids`: the min-content one first. */
 GLAY_Result glay__math_lines_measure(const GLAY_BlockModeData * data, BlockLocal * l, bool max, GLAY_Unit * out, GLAY_Error * error);
-/** Break it, laid out on one line, as `math_box` and `kids` say. `*broken` false: it stays as it is. Else `math_box` is of the lines, as wide
+/** Break it, laid out on one line after glay__math_lines_shown(), as `math_box` and `kids` say. `*broken` false: it stays as it is. Else `math_box` is of the lines, as wide
     as those that are set flush with one another. `resized`: a glyph in it is of another size than was measured. */
 GLAY_Result glay__math_lines_find(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, bool resized, bool * broken,
     GLAY_Error * error);

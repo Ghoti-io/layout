@@ -275,11 +275,12 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
     {[](GLAY_ConstraintSpace * p) { p->cell_length = {GLAY_SIZE_DEFINITE, U(-1)}; }, "cell_length"},
     {[](GLAY_ConstraintSpace * p) { p->table_captions = U(-1); }, "table_captions"},
     {[](GLAY_ConstraintSpace * p) { p->line_grid.active = true; }, "line_grid"},
-    {[](GLAY_ConstraintSpace * p) { p->math_stretch.kind = (GLAY_MathStretchKind)3; }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch.kind = (GLAY_MathStretchKind)4; }, "math_stretch"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch.inline_size = U(1); }, "math_stretch"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch.descent = U(1); }, "math_stretch"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch = {GLAY_MATH_STRETCH_INLINE, U(1), U(1), U(0)}; }, "math_stretch"},
     {[](GLAY_ConstraintSpace * p) { p->math_stretch = {GLAY_MATH_STRETCH_BLOCK, U(1), U(1), U(1)}; }, "math_stretch"},
+    {[](GLAY_ConstraintSpace * p) { p->math_stretch = {GLAY_MATH_STRETCH_SHOWN, U(0), U(1), U(0)}; }, "math_stretch"},
   };
   for (const Case & c : cases) {
     glay_space_init(&s);

@@ -447,7 +447,10 @@ typedef struct GLAY_LineGrid {
 typedef enum GLAY_MathStretchKind {
   GLAY_MATH_STRETCH_NONE = 0, ///< Nothing.
   GLAY_MATH_STRETCH_INLINE,   ///< "An inline stretch size constraint": to be `inline_size` wide.
-  GLAY_MATH_STRETCH_BLOCK     ///< "A block stretch size constraint": to reach `ascent` above the baseline and `descent` below it.
+  GLAY_MATH_STRETCH_BLOCK,    ///< "A block stretch size constraint": to reach `ascent` above the baseline and `descent` below it.
+  /** No size: an operator that is an invisible times is at a break of the formula's lines, and is set as the character its
+      `linebreakmultchar` has (MathML 4, "Linebreaking of Expressions"). */
+  GLAY_MATH_STRETCH_SHOWN
 } GLAY_MathStretchKind;
 
 /**

@@ -232,9 +232,9 @@ typedef struct GLAY_Fonts {
 #define GLAY_MATH_EXTENSION_ELEMENTARY ((uint32_t)1 << 3)
 /**
  * @brief A formula wider than its room is broken into lines, and where an `mo` or an `mspace` has `linebreak="newline"`, as MathML 4 has it:
- * `linebreak`, `linebreakstyle`, `lineleading` and the attributes that indent a line. MathML Core breaks no formula, nor does Chromium.
+ * `linebreak`, `linebreakstyle`, `linebreakmultchar`, `lineleading` and the attributes that indent a line. MathML Core breaks no formula, nor does Chromium.
  * Firefox breaks between any two children of the `math` element and reads none of the attributes. An `mrow` in the formula is broken too,
- * and nothing in a fraction, a radical or a script is. A `linebreakmultchar` that would show is refused.
+ * and nothing in a fraction, a radical or a script is.
  */
 #define GLAY_MATH_EXTENSION_LINEBREAK ((uint32_t)1 << 4)
 

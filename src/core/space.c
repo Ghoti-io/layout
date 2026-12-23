@@ -274,7 +274,7 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
   {
     const GLAY_MathStretch * m = &space->math_stretch;
     const GLAY_Unit zero = glay_unit_zero();
-    if ((int)m->kind < (int)GLAY_MATH_STRETCH_NONE || (int)m->kind > (int)GLAY_MATH_STRETCH_BLOCK ||
+    if ((int)m->kind < (int)GLAY_MATH_STRETCH_NONE || (int)m->kind > (int)GLAY_MATH_STRETCH_SHOWN ||
         (m->kind != GLAY_MATH_STRETCH_INLINE && glay_unit_cmp(m->inline_size, zero) != 0) ||
         (m->kind != GLAY_MATH_STRETCH_BLOCK && (glay_unit_cmp(m->ascent, zero) != 0 || glay_unit_cmp(m->descent, zero) != 0))) {
       fail(error, GLAY_ERR_INVALID, "A math stretch is of no known kind, or has a size its kind does not", "math_stretch");

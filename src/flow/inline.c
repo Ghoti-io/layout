@@ -2066,6 +2066,10 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
     }
     else if (glay__inline_text(env, k)) {
       t = glay_box_text(k, &n);
+      if (env->math_shown && n == 3 && !memcmp(t, "\xE2\x81\xA2", 3)) {
+        t = env->math_shown;
+        n = env->math_shown_length;
+      }
       if (t && n) {
         if ((r = glay__inline_add_span(b, t, n, set_in(b, k), cur, error)) != GLAY_OK) {
           return r;

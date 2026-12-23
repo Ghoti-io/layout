@@ -268,12 +268,15 @@ static void metrics_of(BlockLocal * l, size_t i);
 enum {
   ROUND_REST = 0, /* what is not stretched, and every child of a box that stretches none of its own */
   ROUND_ALONE,    /* with none of those, the operators as nothing stretches them */
-  ROUND_STRETCH   /* the operators, stretched to what was laid out before */
+  ROUND_STRETCH,  /* the operators, stretched to what was laid out before */
+  ROUND_SHOWN,    /* of a formula that may be broken: what stands in for operators at a break */
+  ROUND_DONE
 };
 
 /* Whether the box itself is told a size to stretch to. */
 static bool told(const GLAY_ModeStep * step, const BlockLocal * l) {
-  return !l->orthogonal && glay_step_space(step)->math_stretch.kind != GLAY_MATH_STRETCH_NONE;
+  const GLAY_MathStretchKind kind = glay_step_space(step)->math_stretch.kind;
+  return !l->orthogonal && (kind == GLAY_MATH_STRETCH_INLINE || kind == GLAY_MATH_STRETCH_BLOCK);
 }
 
 /* Whether child `i` leads to the core of the embellished operator that the box is, and so takes what the box is told: "the one
@@ -301,6 +304,9 @@ static bool stretched_here(const GLAY_ModeStep * step, const BlockLocal * l, siz
 }
 
 bool glay__math_next(GLAY_ModeStep * step, BlockLocal * l) {
+  if (l->math_round >= ROUND_SHOWN) {
+    return l->atom < l->atom_count;
+  }
   for (;;) {
     size_t stretched = 0;
     for (; l->atom < l->atom_count; l->atom++) {
@@ -350,7 +356,21 @@ bool glay__math_next(GLAY_ModeStep * step, BlockLocal * l) {
 /* What the current child is told to be stretched to, its layout just asked for: what the box found, or the box's own, which
    the child that leads to its core takes. A child across the block axis has no such size. */
 static void tell_stretch(const GLAY_ModeStep * step, BlockLocal * l) {
-  if (stretched_here(step, l, l->atom)) {
+  const GLAY_BoxMath * math = glay__box_math(l->box);
+  if (l->math_round == ROUND_SHOWN) {
+    l->child_space.math_stretch.kind = GLAY_MATH_STRETCH_SHOWN;
+  }
+  else if (glay_step_space(step)->math_stretch.kind == GLAY_MATH_STRETCH_SHOWN) {
+    /* On to the core, through whatever embellishes it. */
+    if (math->embellishment.core && l->kids[l->atom].embellished &&
+        glay__box_math(l->kids[l->atom].box)->embellishment.core == math->embellishment.core) {
+      l->child_space.math_stretch.kind = GLAY_MATH_STRETCH_SHOWN;
+    }
+    else if (stretched_here(step, l, l->atom)) {
+      l->child_space.math_stretch = l->math_stretch;
+    }
+  }
+  else if (stretched_here(step, l, l->atom)) {
     l->child_space.math_stretch = l->math_stretch;
   }
   else if (told(step, l) && leads_to_core(l, l->atom)) {
@@ -701,6 +721,22 @@ GLAY_Result glay__math_lay_out(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   const GLAY_MathBox * content = &l->math_box;
   GLAY_Result r;
   *waiting = false;
+  if (glay__math_breaks(data->inl, l->box) && l->math_round < ROUND_SHOWN) {
+    if ((r = glay__math_lines_shown(data, l, waiting, error)) != GLAY_OK) {
+      return r;
+    }
+    l->math_round = *waiting ? ROUND_SHOWN : ROUND_DONE;
+    if (*waiting) {
+      return glay__math_ask(data, step, l, error);
+    }
+  }
+  else if (l->math_round == ROUND_SHOWN) {
+    for (size_t i = 0; i < l->atom_count; i++) {
+      metrics_of(l, i);
+    }
+    glay__math_lines_swap(l);
+    l->math_round = ROUND_DONE;
+  }
   if (!(l->math_parts && l->math_parts->begun) && (r = content_find(data, step, l, error)) != GLAY_OK) {
     return r;
   }

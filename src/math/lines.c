@@ -34,15 +34,26 @@ static GLAY_Unit end_of(const GLAY_MathLeaf * leaf, bool * clamped) {
   return glay_unit_add(leaf->x, leaf->inline_size, clamped);
 }
 
-/* From the start of `first` to the end of the leaf before `end`. */
-static GLAY_Unit extent(const GLAY_MathLeaf * leaves, size_t first, size_t end, bool * clamped) {
-  return glay_unit_sub(end_of(&leaves[end - 1], clamped), leaves[first].x, clamped);
+/* What the first leaf of a line that starts at the break `at` is wider by. */
+static GLAY_Unit more_at_start(const GLAY_MathLeaf * leaves, size_t at) {
+  return !at || (leaves[at].follows && !leaves[at].repeats) ? glay_unit_zero() : leaves[leaves[at].repeats ? at - 1 : at].more;
 }
 
-/* Where the leaf `at` starts on the lines made so far, and whether in the group. False: it is on none. */
-static bool leaf_place(const GLAY_MathLeaf * leaves, const GLAY_MathLine * lines, size_t count, size_t at, GLAY_Unit * x, bool * grouped,
-    bool * clamped) {
-  size_t low = 0, high = count;
+/* And the last of one that ends at the break `end`. */
+static GLAY_Unit more_at_end(const GLAY_MathLeaf * leaves, size_t count, size_t end) {
+  return end < count && (leaves[end].follows || leaves[end].repeats) ? leaves[end - 1].more : glay_unit_zero();
+}
+
+/* The size of a line, from the start of its first leaf to the end of the one before `end`. */
+static GLAY_Unit extent(const GLAY_MathLeaf * leaves, size_t count, const GLAY_MathLine * line, size_t end, bool * clamped) {
+  const GLAY_Unit size = glay_unit_sub(end_of(&leaves[end - 1], clamped), leaves[line->first].x, clamped);
+  return glay_unit_add(glay_unit_add(size, line->more, clamped), more_at_end(leaves, count, end), clamped);
+}
+
+/* Where the leaf `at` starts, or where it `ends`, on the `made` lines so far, and whether in the group. False: it is on none. */
+static bool leaf_place(const GLAY_MathLeaf * leaves, size_t count, const GLAY_MathLine * lines, size_t made, size_t at, bool ends, GLAY_Unit * x,
+    bool * grouped, bool * clamped) {
+  size_t low = 0, high = made;
   while (low < high) { /* the first line that ends after it */
     const size_t mid = low + (high - low) / 2;
     if (lines[mid].end > at) {
@@ -52,10 +63,17 @@ static bool leaf_place(const GLAY_MathLeaf * leaves, const GLAY_MathLine * lines
       low = mid + 1;
     }
   }
-  if (low == count) {
+  if (low == made) {
     return false;
   }
   *x = glay_unit_add(lines[low].x, glay_unit_sub(leaves[at].x, leaves[lines[low].first].x, clamped), clamped);
+  if (at != lines[low].first || ends) {
+    *x = glay_unit_add(*x, lines[low].more, clamped);
+  }
+  if (ends) {
+    *x = glay_unit_add(*x, leaves[at].inline_size, clamped);
+    *x = at + 1 == lines[low].end ? glay_unit_add(*x, more_at_end(leaves, count, at + 1), clamped) : *x;
+  }
   *grouped = lines[low].grouped;
   return true;
 }
@@ -94,16 +112,16 @@ static GLAY_Unit capacity_of(const GLAY_MathRoom * room, const GLAY_MathIndent *
   return glay_unit_cmp(start, zero) < 0 ? none : glay_unit_sub(room->inline_size, start, clamped);
 }
 
-/* Where a line of the capacity ends that starts with `first` at the break `at`. */
-static size_t line_end(const GLAY_MathLeaf * leaves, size_t count, const GLAY_MathRoom * room, size_t first, size_t at, GLAY_Unit capacity,
+/* Where a line of the capacity ends whose start is set. */
+static size_t line_end(const GLAY_MathLeaf * leaves, size_t count, const GLAY_MathRoom * room, const GLAY_MathLine * line, GLAY_Unit capacity,
     bool overflows, bool * clamped) {
   size_t best[GLAY_MATH_BREAK_FORCED] = {0}; /* the last that fits, by kind */
-  for (size_t k = at + 1; k <= count; k++) {
+  for (size_t k = line->at + 1; k <= count; k++) {
     const GLAY_MathBreakKind kind = k == count ? GLAY_MATH_BREAK_FORCED : leaves[k].before;
     if (kind == GLAY_MATH_BREAK_NONE || (kind != GLAY_MATH_BREAK_FORCED && !(room->bounded && room->automatic))) {
       continue;
     }
-    if (room->bounded && room->automatic && glay_unit_cmp(extent(leaves, first, k, clamped), capacity) > 0) {
+    if (room->bounded && room->automatic && glay_unit_cmp(extent(leaves, count, line, k, clamped), capacity) > 0) {
       for (int i = GLAY_MATH_BREAK_GOOD; i > GLAY_MATH_BREAK_NONE; i--) {
         if (best[i]) {
           return best[i];
@@ -132,23 +150,20 @@ static GLAY_Result try_line(const GLAY_MathLeaf * leaves, size_t count, const GL
   }
   line->grouped = indent.align == GLAY_MATH_INDENT_AUTO;
   if (indent.align == GLAY_MATH_INDENT_LEAF || indent.align == GLAY_MATH_INDENT_LEAF_END) {
-    if (!leaf_place(leaves, lines, made, indent.leaf, &from, &line->grouped, clamped)) {
+    if (!leaf_place(leaves, count, lines, made, indent.leaf, indent.align == GLAY_MATH_INDENT_LEAF_END, &from, &line->grouped, clamped)) {
       indent.align = GLAY_MATH_INDENT_AUTO;
       line->grouped = true;
     }
-    else if (indent.align == GLAY_MATH_INDENT_LEAF_END) {
-      from = glay_unit_add(from, leaves[indent.leaf].inline_size, clamped);
-    }
   }
-  line->end = line_end(leaves, count, room, line->first, line->at, room->bounded ? capacity_of(room, &indent, from, clamped) : glay_unit_zero(),
+  line->end = line_end(leaves, count, room, line, room->bounded ? capacity_of(room, &indent, from, clamped) : glay_unit_zero(),
       false, clamped);
   *fits = line->end != 0;
   if (*fits && room->bounded && !room->automatic &&
-      glay_unit_cmp(extent(leaves, line->first, line->end, clamped), capacity_of(room, &indent, from, clamped)) > 0) {
+      glay_unit_cmp(extent(leaves, count, line, line->end, clamped), capacity_of(room, &indent, from, clamped)) > 0) {
     *fits = false; /* a line nothing shortens: with its indent it leaves the room */
   }
   if (*fits) {
-    line->inline_size = extent(leaves, line->first, line->end, clamped);
+    line->inline_size = extent(leaves, count, line, line->end, clamped);
     line->x = start_of(room, &indent, from, line->inline_size, clamped);
   }
   return GLAY_OK;
@@ -165,6 +180,7 @@ GLAY_Result glay__math_lines_break(const GLAY_MathLeaf * leaves, size_t count, c
     memset(line, 0, sizeof *line);
     line->at = at;
     line->first = at && leaves[at].repeats ? at - 1 : at;
+    line->more = more_at_start(leaves, at);
     if (made) {
       /* It is the last if what is left is on it. */
       if ((r = try_line(leaves, count, room, indent, user, GLAY_MATH_LINE_LAST, lines, made, &fits, clamped, error)) != GLAY_OK) {
@@ -177,8 +193,8 @@ GLAY_Result glay__math_lines_break(const GLAY_MathLeaf * leaves, size_t count, c
       return r;
     }
     if (!fits) {
-      line->end = line_end(leaves, count, room, line->first, at, room->inline_size, true, clamped);
-      line->inline_size = extent(leaves, line->first, line->end, clamped);
+      line->end = line_end(leaves, count, room, line, room->inline_size, true, clamped);
+      line->inline_size = extent(leaves, count, line, line->end, clamped);
       line->x = glay_unit_zero();
       line->grouped = true;
     }

@@ -260,6 +260,14 @@ bool glay_text_annotation(const GLAY_Fragment * fragment, size_t index, GLAY_Tex
   return true;
 }
 
+/* Whether the span is not its box's text but what a formula shows in place of it at a break (`linebreakmultchar`): all of it stands for all of
+   that. (One of as many bytes needs no telling apart.) */
+static bool stands_in(const GLAY_InlineSpanView * s) {
+  size_t length = 0;
+  (void)glay_box_text(s->box, &length);
+  return glay__box_math(glay_box_parent(s->box)) && length != s->end - s->start;
+}
+
 bool glay_text_source(const GLAY_Fragment * fragment, size_t byte, GLAY_TextSource * out) {
   GLAY_InlineSpanView s;
   if (out) {
@@ -274,7 +282,7 @@ bool glay_text_source(const GLAY_Fragment * fragment, size_t byte, GLAY_TextSour
   if (s.kind == GLAY_INLINE_SPAN_TEXT && s.box) {
     size_t at = 0;
     if (glay_box_text_source(s.box, &out->node, &at)) {
-      out->node_offset = at + out->box_offset;
+      out->node_offset = stands_in(&s) ? at : at + out->box_offset;
     }
   }
   return true;
@@ -301,14 +309,25 @@ bool glay_text_range(const GLAY_Fragment * fragment, const void * node, size_t n
     if (s.kind != GLAY_INLINE_SPAN_TEXT || !s.box || !glay_box_text_source(s.box, &owner, &at) || owner != node) {
       continue;
     }
-    /* The box's text is the node's data from `at`, for as many bytes as its span has. */
-    from = node_start > at ? node_start : at;
-    to = node_end < at + (s.end - s.start) ? node_end : at + (s.end - s.start);
-    if (from >= to) {
-      continue;
+    if (stands_in(&s)) {
+      size_t length = 0;
+      (void)glay_box_text(s.box, &length);
+      if (node_start >= at + length || node_end <= at) {
+        continue;
+      }
+      from = s.start;
+      to = s.end;
     }
-    from = s.start + (from - at);
-    to = s.start + (to - at);
+    else {
+      /* The box's text is the node's data from `at`, for as many bytes as its span has. */
+      from = node_start > at ? node_start : at;
+      to = node_end < at + (s.end - s.start) ? node_end : at + (s.end - s.start);
+      if (from >= to) {
+        continue;
+      }
+      from = s.start + (from - at);
+      to = s.start + (to - at);
+    }
     /* Clipped to the line. */
     if (from < lv.line->start) {
       from = lv.line->start;

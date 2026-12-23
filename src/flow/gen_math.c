@@ -118,16 +118,6 @@ static GLAY_Result readable(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
     return r;
   }
   *ok = false;
-  if (broken && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_MATH_ATTRIBUTE)) {
-    const char * value = NULL;
-    size_t length = 0;
-    if ((r = c->tree->math_attribute(c->tree->user, n, "linebreakmultchar", &value, &length, error)) != GLAY_OK) {
-      return r;
-    }
-    if (value && length && !(length == 3 && !memcmp(value, "\xE2\x81\xA2", 3))) { /* (U+2062, the default, is not drawn) */
-      return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "linebreakmultchar", "8.17c", error);
-    }
-  }
   if (reads_font(element)) {
     const GLAY_FontEntry * fe = NULL;
     r = glay__inline_fonts_for(&c->inl, style, &fe, error);

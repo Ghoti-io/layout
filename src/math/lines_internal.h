@@ -57,6 +57,8 @@ typedef struct GLAY_MathLeaf {
   GLAY_Unit ascent, descent; ///< Read by glay__math_lines_stack() only.
   GLAY_MathBreakKind before; ///< The break between the leaf before and this one. Not read of the first.
   bool repeats;              ///< At that break the leaf before is on both lines.
+  bool follows;              ///< The break is made by the leaf before, which ends its line, and not by this one, which starts one.
+  GLAY_Unit more;            ///< What the leaf is wider by where a break it makes is taken: at one it shows what it stands for.
 } GLAY_MathLeaf;
 
 /** Where a line is set, `indentalign` in the direction of the formula. */
@@ -93,6 +95,7 @@ typedef struct GLAY_MathLine {
   GLAY_Unit x;           ///< Where it starts, from the start of the room, or where `grouped` from that of the group.
   bool grouped;          ///< It is set flush with the others that are.
   GLAY_Unit inline_size;
+  GLAY_Unit more;        ///< What its first leaf is wider by than on the one line: how much further on the others are.
   GLAY_Unit baseline;    ///< glay__math_lines_stack(): from the line-over edge of the first line.
 } GLAY_MathLine;
 

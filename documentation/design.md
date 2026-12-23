@@ -581,7 +581,6 @@ Step 8 is owned in the same way:
 | 8.15 | the end of the step |
 | 8.17 | line breaking in formulas |
 | 8.17b | the lines of a formula apart in columns and on pages |
-| 8.17c | `linebreakmultchar` |
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7810,7 +7809,11 @@ broken as MathML 4 has it, at its operators and spaces.
 - The min-content size of a formula is that of the widest piece that cannot be broken, and its max-content size that of its lines when only the
   forced breaks are taken.
 - A row on several lines has one fragment, around all of them, and an operator that is `duplicate` has two. A formula is
-  not broken across columns or pages (8.17b), and a `linebreakmultchar` that would show is refused (8.17c).
+  not broken across columns or pages (8.17b).
+- `linebreakmultchar` is the text of an invisible times at a break that operator makes, and only there: at the start of its line, the end, or
+  both, as `linebreakstyle` says. It is taken as it is written, in the style of the `mo`, by the formula's fonts or a fallback. An operator that may
+  be broken at is laid out both ways before the lines are made, so that a line has room for what it shows. In a measure the
+  formula reckons with the difference of the two texts. That is more than an embellished operator needs whose script is wider than the character.
 
 **Spaces and padding** (`mspace`, `mpadded`). `width`, and `height` of `mspace`, are hints
 for the CSS properties; `height`, `depth`, `lspace` and `voffset` besides are read in the
