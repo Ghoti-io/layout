@@ -1,0 +1,185 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The walk that breaks a container of rows across fragmentainers (flex_break.c), and what it asks of the picture it cuts: of a flex
+ * container the lines or a column's items, of a grid the tracks of its block axis (design.md section 16).
+ */
+
+#ifndef GHOTI_IO_GLAY_ROW_BREAK_H
+#define GHOTI_IO_GLAY_ROW_BREAK_H
+
+#include <ghoti.io/cutil/atomic.h>
+#include <ghoti.io/layout/macros.h>
+
+#include "block_internal.h"
+
+/* An item as the picture has it. */
+typedef struct GLAY_RowFacts {
+  const GLAY_Box * box;
+  GLAY_LayoutResult * result; /* its whole layout, borrowed */
+  GLAY_Unit start, end;       /* its border box in the content box */
+  GLAY_Unit above, below;     /* and the margins at its two ends */
+  bool out;                   /* it takes no part: it is a strut */
+  bool stretches;             /* it is as high as its row */
+  bool gives;                 /* a break in it makes it longer: it is as high as what it holds and its row make it, not one whose height is given */
+  bool spaced;                /* alignment or its margin leaves space above it in its row */
+} GLAY_RowFacts;
+
+/* What the walk asks of a picture. Rows are counted from top to bottom in each flow. */
+typedef struct GLAY_RowKind {
+  /* Make the picture: `*picture`, once nothing is asked. `was` is that of the token's record, made for another width, or NULL. */
+  GLAY_Result (*run)(GLAY_ModeStep * step, BlockLocal * l, const void * in, const void * was, void ** picture, bool * asked, GLAY_Error * error);
+  void (*free)(const GLAY_Allocator * a, void * picture);
+  /* Whether each item is a row of its own, which goes on or not as the item does. */
+  bool (*single)(const void * picture);
+  /* Whether its one row is as high as the container, whose height is given. */
+  bool (*fixed)(GLAY_ModeStep * step, const BlockLocal * l, const void * in, const void * picture);
+  size_t (*count)(const void * picture); /* how many items there are in all */
+  size_t (*flows)(const void * picture);
+  size_t (*rows)(const void * picture, size_t flow);
+  size_t (*items)(const void * picture, size_t flow, size_t row);
+  size_t (*item)(const void * picture, size_t flow, size_t row, size_t index);
+  void (*row)(const void * picture, size_t flow, size_t row, GLAY_Unit * start, GLAY_Unit * end);
+  void (*facts)(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out);
+  /* The space that the picture laid an item out in. */
+  void (*space)(GLAY_ModeStep * step, BlockLocal * l, const void * in, const void * picture, size_t item, GLAY_ConstraintSpace * out);
+} GLAY_RowKind;
+
+/* The picture of a container, for the width it was made in: immutable but for the count. */
+typedef struct RowRecord {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  const GLAY_RowKind * kind;
+  void * picture;
+  GLAY_Unit content_inline;
+  bool forces; /* something in an item asks for a break (asks_inside()) */
+} RowRecord;
+
+/* Where a flow goes on, as the token holds it. Of a row that has begun `at` is how much of its height, `of`, is laid out; of
+   another it is where that begins from the start of the fragment: less than 0 where a margin before it is partly laid out. */
+typedef struct FlowAt {
+  uint32_t flow, row, begun;
+  int32_t at, of;
+} FlowAt;
+
+/* The token's data, after a BlockBreakData: `flows` FlowAt, then for each child of the token the number of its item. */
+typedef struct FlexBreakData {
+  BlockBreakData box;
+  uint32_t flows, items;
+} FlexBreakData;
+
+/* An item of the row that is being placed. */
+typedef struct RowItem {
+  size_t item;
+  GLAY_RowFacts is;             /* that, in the picture */
+  const GLAY_BreakToken * from; /* where it goes on; NULL: it begins, or is over */
+  GLAY_LayoutResult * result;   /* what of it is here, a reference; NULL: nothing */
+  GLAY_Unit top, natural;       /* where that is, and where the item begins in the picture */
+  bool over;                    /* it ended in an earlier fragment */
+  bool waits;                   /* it begins in a later one */
+  bool sliced;                  /* no break may divide it, and it goes on on the next page */
+  bool again;                   /* it was asked, and rather began in the next */
+  bool cut;                     /* it ends here, though its row's end is past the fragmentainer's */
+  bool leads;                   /* it is told that nothing is before it: a break it wants there is nobody's */
+} RowItem;
+
+typedef struct Placed {
+  size_t item;
+  GLAY_LayoutResult * result;
+  GLAY_Unit top;
+} Placed;
+
+/* A row that has a part here, and where that is. */
+typedef struct Row {
+  uint32_t flow, row;
+  GLAY_Unit top, bottom;
+} Row;
+
+/* A token that goes on in a flow parallel to the rows, or in the row the flow stopped in. */
+typedef struct Open {
+  size_t item;
+  GLAY_BreakToken * token;
+} Open;
+
+typedef enum Stage { NEXT_FLOW, NEXT_ROW, ASK, STRETCH, OVERFLOWING, DONE } Stage;
+
+struct GLAY_FlexBreak {
+  RowRecord * record;
+  bool single;                  /* GLAY_RowKind::single() */
+  Stage stage;
+  bool asked;
+  GLAY_ConstraintSpace space;   /* alive until the item's answer comes back */
+  GLAY_Unit room;               /* how much of the fragmentainer there is, from the content edge */
+  GLAY_Unit above;              /* and how much of it is before that edge */
+  bool fixed_line;              /* the one line is as high as the container, whose height is given */
+  bool remaking;                /* the token has no picture for this width, and one is being made */
+  FlowAt * flows;               /* those that are not over, and where they are */
+  size_t flow_count, flow;
+  FlowAt * later;               /* those that go on in the next fragment */
+  size_t later_count;
+  size_t child;                 /* the token's next child */
+  /* The flow that is being walked: */
+  GLAY_Unit at;                 /* where its next row begins */
+  bool begun;                   /* that has begun in an earlier fragment */
+  bool resumed;                 /* the flow goes on before this row: what is between it and the one before was dealt with */
+  bool any;                     /* a row of it is in this fragment */
+  bool aligned;                 /* alignment leaves space before its first row, which is the current one */
+  bool avoid;                   /* a break before the current row is avoided */
+  /* The best break point of a flow beside others, which goes back to it itself. */
+  bool has_best;
+  uint32_t best_row;
+  GLAY_BreakAppeal best;
+  size_t best_placed, best_open, best_rows;
+  GLAY_Unit best_end;
+  /* The row that is being placed: */
+  GLAY_Unit top, high;          /* where it begins, and its height in the picture */
+  RowItem * here;
+  size_t here_count, here_cap, here_at;
+  GLAY_Unit bottom;             /* what a stretched item in it is to reach */
+  GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
+  bool goes_on;
+  /* What only the layouts of items knew, as of a wrapping container in one, is asked of the point after them: */
+  GLAY_BreakWish below;         /* of the last row placed */
+  GLAY_BreakWish last;          /* of the last rows of the flows that are over */
+  /* What the container has: */
+  Placed * placed;
+  size_t placed_count, placed_cap;
+  Row * rows;
+  size_t row_count, row_cap;
+  Open * open;
+  size_t open_count, open_cap;
+  GLAY_Unit end;                /* how far down its rows reach */
+  bool leads;                   /* a flow begins past the room there is */
+  bool blocked;                 /* a flow could place nothing of its first row */
+  bool first_blocked;           /* ... of a line of a column, which no alignment puts lower */
+  bool forced;
+  GLAY_BreakWish wish;
+  GLAY_BreakAppeal took;
+  char * data;
+  uint8_t * keeps;              /* GLAY_FlexInput::keeps, in another width */
+};
+
+/* Lay out and place what of a container whose rows `kind` describes is in its fragmentainer. `in` is what that reads. */
+GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowKind * kind, const void * in, bool * asked, GLAY_Error * error);
+
+#endif // GHOTI_IO_GLAY_ROW_BREAK_H
