@@ -122,6 +122,36 @@ static GLAY_Result gen_image_item(GLAY_Context * c, GLAY_BoxReplaced * rep, bool
   return GLAY_OK;
 }
 
+/* The box of an image among the text of a pseudo-element, whose style is `style`, in `parent`: an anonymous inline box, so that what is
+   not inherited (`position`, `opacity`, `vertical-align`) is the pseudo-element's box's alone. A styled tree with no anonymous_style
+   callback has the image share the style. `rep` is the box's, or released. */
+static GLAY_Result image_box(GLAY_Context * c, GLAY_Box * parent, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
+    uint64_t version, GLAY_BoxReplaced * rep, GLAY_Box ** out, GLAY_Error * error) {
+  Made m;
+  GLAY_Result r;
+  if (!glay_styled_tree_has(c->tree, GLAY_STYLED_CB_ANONYMOUS_STYLE)) {
+    r = glay__gen_append_sharing(c, parent, node, pseudo, &c->inl.atomic_mode, style, version, 0, out, error);
+    return r != GLAY_OK ? r : glay__box_set_replaced(*out, rep, error);
+  }
+  memset(&m, 0, sizeof m);
+  if ((r = c->tree->anonymous_style(c->tree->user, style, &m.style, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!m.style) {
+    return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The styled tree gave an anonymous box no style", "anonymous_style");
+  }
+  m.mode = &c->inl.atomic_mode;
+  m.version = version;
+  if ((r = glay__gen_append(c, parent, node, pseudo, &m, out, error)) != GLAY_OK) {
+    return r;
+  }
+  rep->content_style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(style));
+  if ((r = glay__box_set_replaced(*out, rep, error)) != GLAY_OK) {
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(rep->content_style));
+  }
+  return r;
+}
+
 /* An image of the content of the pseudo-element being generated (`c->gen_*`), or its marker image: an anonymous inline
    replaced element in its box (CSS Generated Content 3, 2; CSS Lists 3, 3.2), sized by its natural size, else the default
    object size, 300px by 150px, or 1em square for a marker image (CSS Lists 3, 3.3). An invalid image makes none. */
@@ -154,9 +184,7 @@ static GLAY_Result gen_image(void * user, const GMARK_CSS_Value * image, bool ma
     return gen_image_item(c, &rep, made, error);
   }
   if ((r = gen_target(c, &parent, error)) != GLAY_OK ||
-      (r = glay__gen_append_sharing(c, parent, c->gen_node, c->gen_pseudo, &c->inl.atomic_mode, c->gen_style, c->gen_version, 0, &b,
-           error)) != GLAY_OK ||
-      (r = glay__box_set_replaced(b, &rep, error)) != GLAY_OK) {
+      (r = image_box(c, parent, c->gen_node, c->gen_pseudo, c->gen_style, c->gen_version, &rep, &b, error)) != GLAY_OK) {
     return r;
   }
   *made = true;
@@ -199,8 +227,7 @@ GLAY_Result glay__gen_counter_images(void * user, GLAY_Box * run, const GMARK_CS
     if (r == GLAY_OK && valid && (r = glay__gen_take_replaced(&m, true, &rep, error)) == GLAY_OK) {
       rep.default_width = rep.default_height = font_size_of(c, style);
       rep.object_sized = true;
-      if ((r = glay__gen_append_sharing(c, parent, node, pseudo, &c->inl.atomic_mode, style, version, 0, &b, error)) == GLAY_OK &&
-          (r = glay__box_set_replaced(b, &rep, error)) == GLAY_OK) {
+      if ((r = image_box(c, parent, node, pseudo, style, version, &rep, &b, error)) == GLAY_OK) {
         glay__box_move_after(b, after);
         after = b;
       }

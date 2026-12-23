@@ -1195,6 +1195,44 @@ TEST(Generated, AFlexOrGridPseudoElementsContentMakesItems) {
   }
 }
 
+// Where the fragment of `box` is in the root's, in the logical directions of each fragment on the way, in px; false for none.
+bool place_of(const GLAY_Fragment * f, const GLAY_Box * box, double & along, double & across) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+    double in = 0, down = 0;
+    if (glay_fragment_box(k) == box || place_of(k, box, in, down)) {
+      along = in + glay_unit_to_raw(at.inline_offset) / 64.0;
+      across = down + glay_unit_to_raw(at.block_offset) / 64.0;
+      return true;
+    }
+  }
+  return false;
+}
+
+// An image among the text of a pseudo-element has none of its box properties: neither moved nor faded twice.
+TEST(Generated, AnImageInTextHasAnAnonymousBoxsStyle) {
+  for (const char * mode : {"horizontal-tb", "vertical-rl"}) {
+    const auto at = [&](const char * style) {
+      RPage p("<div id=a></div>", kBase + " #a{writing-mode:" + mode + "} #a::before{" + style + "content:'A' url(w30_h30_r1:1)}");
+      Context cx(p.p);
+      Laid l;
+      lay(l, cx);
+      const GLAY_Fragment * f = before_fragment(glay_layout_result_fragment(l.result), p.el("#a"), GLAY_PSEUDO_BEFORE);
+      EXPECT_NE(f, nullptr) << style;
+      const GLAY_Box * image = f ? glay_box_next_sibling(glay_box_first_child(glay_fragment_box(f))) : nullptr;
+      EXPECT_EQ(glay_box_content_image(image), 1u) << style;
+      EXPECT_NE(glay_box_style(image), glay_box_content_style(image)) << style;
+      EXPECT_EQ(glay_box_content_style(image), glay_box_style(glay_box_parent(image))) << style;
+      double box[2], in[2];
+      EXPECT_TRUE(place_of(glay_layout_result_fragment(l.result), glay_box_parent(image), box[0], box[1])) << style;
+      EXPECT_TRUE(place_of(glay_layout_result_fragment(l.result), image, in[0], in[1])) << style;
+      return std::vector<double>{in[0] - box[0], in[1] - box[1]};
+    };
+    EXPECT_EQ(at("position:relative;top:10px;left:5px;"), at("")) << mode;
+  }
+}
+
 // The image's box has a style of its own, its initial values and what it inherits, and names the style its image is in.
 TEST(Generated, AnImageItemHasAnAnonymousBoxsStyle) {
   RPage p("<div id=a></div>", kBase + " #a::before{display:flex;color:red;opacity:.5;content:'A' url(w30_h30_r1:1)}");

@@ -227,8 +227,9 @@ GLAY_API uint64_t glay_box_content_version(const GLAY_Box * box);
 GLAY_API size_t glay_box_content_image(const GLAY_Box * box);
 
 /**
- * @brief The style whose `content` glay_box_content_image() counts the images of: the pseudo-element's. It is the box's own
- * (glay_box_style()) but for an image that is an item of a flex or grid container, an anonymous box with a style of its own.
+ * @brief The style whose `content` glay_box_content_image() counts the images of: the pseudo-element's. The image's box is
+ * an anonymous box with a style of its own (glay_box_style()), so what is not inherited there is not the pseudo-element's. It is the box's
+ * own where the styled tree gives no anonymous styles.
  *
  * @return The style, which lives as long as the box; NULL for NULL.
  */
