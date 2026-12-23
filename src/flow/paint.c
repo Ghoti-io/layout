@@ -71,6 +71,7 @@ typedef struct BoxInfo {
   uint8_t unit;
   bool styled;     /* a box of its own, with a style: not an anonymous box or a text run */
   bool preserves;  /* its used transform-style is preserve-3d */
+  bool plane;      /* it is in the 3D rendering context of its parent, in a plane of its own whether it is transformed or not */
   bool replaced;
   size_t own;      /* a unit's: how many fragments of its own it has that are not parts of lines */
   size_t split;    /* the nearest divided context at or above it, itself where it is one: NONE; UNKNOWN until split_of() */
@@ -562,6 +563,11 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
     b->clips = (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) && glay__set_to_other_than(style, p->clip, "auto");
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
+    /* (The text gives a plane to the 3D transformed elements. In both pinned browsers a box that extends the context has one as well, and one
+       whose `will-change` names `transform`: it shows its face though its parent's back is hidden.) */
+    static const char * const transform[] = {"transform", "-webkit-transform"};
+    b->plane = in_3d && !inline_box &&
+               (b->preserves || glay__will_change_names(gmark_css_computed_root(style, p->will_change), transform, sizeof transform / sizeof transform[0]));
     if (positioned || b->item) {
       b->z = z_value(gmark_css_computed_root(style, p->z_index), &has_z);
     }
@@ -1088,12 +1094,15 @@ static bool chain(Make * m, size_t i, size_t under) {
     }
     n->rect = rect_of(f->x, f->y, f->width, f->height);
   }
-  /* A box with no transform of its own still needs a node where its used transform-style is preserve-3d and something
+  /* A box with no transform of its own still needs a node where it is a plane all the same, or its used transform-style is preserve-3d and something
      about the chain is its own: the perspective of its parent, which its context's planes are seen through; or a chain that
      does not flatten above the root of a new context, or tilts its plane: the content is at no depth of that chain (CSS Transforms 2, 4).
      The node is the identity. */
   bool placed = false;
-  if (!t && box && f->box != NONE && m->boxes[f->box].preserves) {
+  if (!t && box && f->box != NONE && m->boxes[f->box].plane) {
+    placed = true;
+  }
+  else if (!t && box && f->box != NONE && m->boxes[f->box].preserves) {
     size_t element = info_of(m, f->scope, parent_element(box));
     bool root = element == NONE || !m->boxes[element].preserves;
     size_t p = f->parent;

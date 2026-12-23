@@ -685,8 +685,8 @@ TEST(Paint, AFloatInWhatIsDiscardedAfterALineIsNotClipped) {
   }
 }
 
-// A preserve-3d box with no transform has a node where a plane of its own is needed: under its parent's perspective, and as
-// the root of a context under a chain that does not flatten. Elsewhere it has none.
+// A preserve-3d box with no transform has a node where a plane of its own is needed: under its parent's perspective, in the context
+// of its parent, and as the root of a context under a chain that does not flatten. Elsewhere it has none.
 TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {
   Page p("<div id=pe><div id=r><div id=m></div></div></div><div id=t><div id=i></div></div>"
          "<div id=q><div id=o><div id=n></div></div></div><div id=alone><div id=k></div></div>",
@@ -696,11 +696,11 @@ TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {
   Painted d;
   ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"r", "m", "i", "n", "alone", "k"}));
   EXPECT_EQ(d.chain(d.first("r", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
-  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform transform"); // it extends #r's context
   EXPECT_EQ(d.chain(d.first("i", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
   EXPECT_EQ(d.chain(d.first("n", GLAY_PAINT_DECORATIONS)), "scroll transform transform transform");
   EXPECT_EQ(d.chain(d.first("alone", GLAY_PAINT_DECORATIONS)), "scroll");
-  EXPECT_EQ(d.chain(d.first("k", GLAY_PAINT_DECORATIONS)), "scroll");
+  EXPECT_EQ(d.chain(d.first("k", GLAY_PAINT_DECORATIONS)), "scroll transform");
   const GLAY_PaintNode * own = glay_paint_list_node(d.list, d.first("n", GLAY_PAINT_DECORATIONS)->node);
   EXPECT_TRUE(own->flattens); // #n is the root of a context under #o, which does not preserve 3D
   EXPECT_EQ(own->matrix.m[0], 1.0);
@@ -719,8 +719,20 @@ TEST(Paint, ATiltedPlaneAndATableAreNotPartsOfTheContextBelow) {
   ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"n", "m", "g", "h"}));
   EXPECT_EQ(d.chain(d.first("n", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
   EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform");
-  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_TABLE_PART)), "scroll transform"); // it extends the table's context
+  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_TABLE_PART)), "scroll transform transform"); // it extends the table's context
   EXPECT_EQ(d.chain(d.first("h", GLAY_PAINT_TABLE_PART)), "scroll transform transform"); // the perspective and its own
+}
+
+// A box whose `will-change` names `transform` is a plane of the 3D rendering context it is in, and of none elsewhere.
+TEST(Paint, AWillChangeTransformIsAPlaneOfItsContext) {
+  Page p("<div id=o><div id=a></div><div id=b></div></div><div id=c></div>",
+      std::string(kBase) + "div{height:10px}#o{transform-style:preserve-3d}#a,#c{will-change:transform}#b{will-change:opacity}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a", "b", "c"}));
+  EXPECT_EQ(d.chain(d.first("a", GLAY_PAINT_DECORATIONS)), "scroll transform");
+  EXPECT_EQ(d.chain(d.first("b", GLAY_PAINT_DECORATIONS)), "scroll");
+  EXPECT_EQ(d.chain(d.first("c", GLAY_PAINT_DECORATIONS)), "scroll");
 }
 
 TEST(Paint, AFixedBoxIsInNoneOfItsAncestorsChains) {
