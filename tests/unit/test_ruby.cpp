@@ -1843,6 +1843,50 @@ TEST(Ruby, AtomicInlinesInABaseAndItsAnnotationKeepTheirOrder) {
   EXPECT_EQ(l.at(p.el("#k")), R(50, 22, 4, 4));
 }
 
+// An empty inline box that ends the inline box before a ruby is in that box and before the ruby, whatever the ruby box beside
+// it is: nothing moves.
+TEST(Ruby, AnEmptyInlineBoxBeforeARubyIsBeforeIt) {
+  const char * const empties[] = {"<b></b>", "<b></b><b><i></i></b>", "<i style='display:contents'><b></b></i>"};
+  const char * const rubies[] = {"<ruby id=r>X</ruby>", "<ruby id=r>X<rt>p</rt></ruby>", "<span id=r style='display:ruby-base'>X</span>",
+      "<span id=r style='display:ruby-text'>p</span>", "<ruby id=r><b></b>X<rt>p</rt></ruby>"};
+  for (const char * ruby : rubies) {
+    Rect want;
+    for (int n = -1; n < 3; n++) {
+      const std::string empty = n < 0 ? "" : empties[n];
+      Page p("<div>Y<span id=s>X" + empty + "</span>" + ruby + "Y</div>", kBase, false, true);
+      Context cx(p, false);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << empty << ruby;
+      EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+      EXPECT_EQ(l.at(p.el("#s")).x, px(20)) << empty << ruby;
+      EXPECT_EQ(l.at(p.el("#s")).w, px(20)) << empty << ruby;
+      if (n < 0) {
+        want = l.at(p.el("#r"));
+      }
+      EXPECT_EQ(l.at(p.el("#r")), want) << empty << ruby;
+    }
+  }
+}
+
+// The same in an annotation, before a nested ruby of an empty base and after it.
+TEST(Ruby, AnEmptyInlineBoxBesideANestedRubyMovesNothing) {
+  const char * const empties[] = {"<b></b>", "<b><i></i></b>", "<div class=k></div>"};
+  Rect want;
+  for (int n = -1; n < 6; n++) {
+    const std::string empty = n < 0 ? "" : empties[n % 3];
+    Page p("<div>Y<ruby>XX<rt id=t>p" + (n < 3 ? empty : "") + "<span id=s style='display:ruby-text'>q</span>" + (n < 3 ? "" : empty) + "</rt></ruby>Y</div>",
+        std::string(kBase) + ".k{display:block ruby}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx)) << n;
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    want = n < 0 ? l.at(p.el("#s")) : want;
+    EXPECT_EQ(l.at(p.el("#s")), want) << n;
+    EXPECT_EQ(l.at(p.el("#t")), R(20, 10, 40, 10)) << n;
+  }
+  EXPECT_EQ(want, R(40, 0, 10, 10));
+}
+
 // An annotation's margin box spans its column (CSS Ruby 1, 3.1.1): with 3px inline margins its box is 34px of the 40px
 // column, from 23px; its 2px padding puts its text (from the start, `ruby-align: start`) at 25px. An annotation container
 // shifted by vertical-align moves nothing: the annotations stand against their base (CSS Ruby 1, "Block-axis Interlinear

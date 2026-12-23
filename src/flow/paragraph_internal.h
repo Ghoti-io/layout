@@ -579,6 +579,7 @@ typedef struct AnonBox {
   size_t tree, tree2; /* as Elem's */
   size_t parent_box;  /* the parent of its last piece made (boxes_make()) */
   size_t open_before; /* the one put before it that may still be being filled, and 1 (Build::anon_open) */
+  size_t elems;       /* how many Elems began before it */
   /* The furthest end of those up to it and the least start of those from it on (boxes_make()): the ones round a span
      are found without a look at every one. */
   size_t furthest, least;

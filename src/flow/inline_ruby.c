@@ -870,8 +870,8 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
       if (round) {
         x->end += 3;
       }
-      else {
-        x->end += x->end > pos ? 3 : 0;
+      else if (j + 1 > in) { /* (one before the base, empty where the base begins, stays before it) */
+        x->end += x->end > pos || x->start >= pos ? 3 : 0;
         x->start += x->start >= pos ? 3 : 0;
       }
     }
@@ -1591,6 +1591,7 @@ GLAY_Result glay__inline_anon_put(Build * b, size_t parent_elem, size_t parent_a
   b->anon[b->anon_count].sf = b->anon[b->anon_count].se = b->count;
   b->anon[b->anon_count].style = style;
   b->anon[b->anon_count].open_before = b->anon_open;
+  b->anon[b->anon_count].elems = b->ecount;
   *out = b->anon_count++;
   b->anon_open = b->anon_count;
   return GLAY_OK;

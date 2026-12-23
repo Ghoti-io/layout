@@ -3330,8 +3330,14 @@ static bool anon_due(const AnonBox * a, int pass, size_t m) {
   return pass_takes(pass, anon_side(a, m)) && !(pass == 1 ? a->tree2 : a->tree);
 }
 
+/* Whether anonymous box `a`, which begins at the span Elem `i` does, goes before it: not where the Elem is around it, nor
+   where the Elem is an empty one that began before it. */
+static bool anon_first(const Build * b, size_t i, const AnonBox * a) {
+  return !elem_around(b, i, a) && !(b->elems[i].empty && i < a->elems);
+}
+
 /* The anonymous boxes and `display: contents` elements' boxes of pass `pass` not yet made that go before Elem `i`
-   (SIZE_MAX: all that are left): anonymous boxes that begin before it, or where it begins and not inside it, and
+   (SIZE_MAX: all that are left): anonymous boxes that begin before it, or where it begins and first (anon_first()), and
    Contents begun before it; each in the order they begin, and of two that begin together the one that holds the
    other first (a Contents with the same spans as an anonymous box inside it). `g` and `from` are how far the pass is:
    every Contents and every anonymous box before them is made or not one of the pass's. */
@@ -3354,7 +3360,7 @@ static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t 
         k = b->anon_count; /* none from here on begins by then */
         break;
       }
-      if (anon_due(a, pass, m) && (!e || a->sf < e->first || (a->sf == e->first && !elem_around(b, i, a)))) {
+      if (anon_due(a, pass, m) && (!e || a->sf < e->first || (a->sf == e->first && anon_first(b, i, a)))) {
         break;
       }
     }
