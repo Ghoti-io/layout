@@ -271,8 +271,8 @@ static Verdict read_ruby_level(const GLAY_InlineEnv * env, const GMARK_CSS_Compu
      character of the annotation (the 0.5ic of JIS X 4051 that section names) or half the neighbor, and never over a
      space, an object, annotated text, a bidirectional level change, a line's edge or text that reaches further toward the
      ruby than the base does, which is Chromium's limit. `spaces` may overlap adjacent spaces only, and AUTO hangs over
-     none, so it is laid out as no overhang, which that value allows. */
-  *overhang = glay__is_keyword(o, "auto") ? GLAYINLINE_RUBY_OVERHANG_AUTO : GLAYINLINE_RUBY_OVERHANG_NONE;
+     none; it is GLAYINLINE_RUBY_OVERHANG_SPACES, over all the blank room next to the base. */
+  *overhang = glay__is_keyword(o, "auto") ? GLAYINLINE_RUBY_OVERHANG_AUTO : GLAYINLINE_RUBY_OVERHANG_SPACES;
   return glay__inline_ok_verdict();
 }
 

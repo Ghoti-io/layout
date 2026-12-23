@@ -1351,7 +1351,9 @@ start`, an empty base and `ruby-overhang: spaces`. CSS Ruby 1, 5.1 leaves
 whether, how much and when to overhang to the UA. Layout takes Chromium's
 amount, at most 0.5ic of the annotation's font (the JIS X 4051 maximum the
 section's example names), and Chromium's conditions: nothing hangs over an
-empty base, over a space or past a line's edge. Firefox hangs nothing, which
+empty base, over a space or past a line's edge. `spaces` hangs over all the
+blank room next to the base and over nothing else, as the section lists it; so
+does Chromium. Firefox hangs nothing over either, which
 `auto` also allows. The ruby container box keeps spanning its columns, because
 "neighbouring content may overlap the ruby container box"; Chromium narrows it
 by the overhang. That ruling, and the overhang in the earlier
@@ -2667,8 +2669,8 @@ R - 2h past it (a negative h included), on the annotations' side.
   base does, and an annotation over a base of no width (an empty base) hangs
   over nothing. These are Chromium's limits. Firefox hangs nothing.
   Neighbors overlap the ruby container box, which keeps spanning its columns.
-  `spaces` may overlap adjacent spaces only, and the overhang hangs over none, so
-  it is laid out as no overhang, which that value allows.
+  `spaces` is `GLAYINLINE_RUBY_OVERHANG_SPACES`: over the spaces next to the
+  base, all of them, and the blank part of a full-width mark after them.
 - `ruby-merge`: `separate`, `merge` and `auto` are laid out (4.2). A merging
   level's annotations are set as one text over their bases, which layout-inline
   does for adjacent siblings (`auto`: where any is wider than its base, the

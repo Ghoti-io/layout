@@ -311,6 +311,25 @@ TEST(Ruby, AnAnnotationOfFontSizeZeroWhoseContentTakesRoom) {
   EXPECT_EQ(l.at(p.el("#y")), R(40, 10, 20, 20));
 }
 
+// `ruby-overhang: spaces` hangs over the spaces beside the ruby, which `auto` never does, and over no letter.
+TEST(Ruby, OverhangSpacesHangsOverSpacesOnly) {
+  const struct {
+    const char * space, * value;
+    double y;
+  } cases[] = {{" ", "auto", 140}, {" ", "spaces", 100}, {" ", "none", 100}, {"&nbsp;", "spaces", 100}, {"X", "spaces", 140}};
+  for (const auto & k : cases) {
+    SCOPED_TRACE(std::string(k.space) + k.value);
+    Page p(std::string("<div>Y") + k.space + "<ruby style='ruby-overhang:" + k.value + "'>X<rt id=t>pppppppp</rt></ruby>" + k.space
+            + "<span id=y>Y</span></div>",
+        kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#t")), R(k.y == 140 ? 40 : 20, 0, 80, 10));
+    EXPECT_EQ(l.at(p.el("#y")), R(k.y, 10, 20, 20));
+  }
+}
+
 TEST(Ruby, VerticalText) {
   Page p("<div id=a>Y<ruby id=r>XX<rt id=t>pp</rt></ruby>Y</div>"
          "<div id=b>Y<ruby id=r2 style='ruby-position:under'>XX<rt id=t2>pp</rt></ruby>Y</div>"
