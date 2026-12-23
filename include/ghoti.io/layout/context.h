@@ -445,6 +445,13 @@ typedef struct GLAY_PageInput {
   GLAY_Unit width, height;
   /** Where the page before ended (GLAY_Page::next): NULL exactly for page 1. Borrowed. */
   const GLAY_BreakToken * after;
+  /**
+   * The page of this number from before a change of the document, or NULL. Where nothing that is on it or comes after it has changed since and
+   * it begins at the same place, it is given back (GLAY_Page::stands). A caller that keeps the pages it has thus lays out again,
+   * after a change, the ones from the first that a change reaches to the last whose end it moves. Borrowed, and it may be one of
+   * a box tree that is gone. Not to be `out`.
+   */
+  const struct GLAY_Page * was;
 } GLAY_PageInput;
 
 /** @brief One laid-out page. Zero it and set `size` before the call; glay_page_release() drops what it holds. */
@@ -458,6 +465,11 @@ typedef struct GLAY_Page {
   int32_t rotation;          ///< `page-orientation`: a quarter turn to the right (90) or left (-90) for display, or 0.
   /** Which `@page` rules matched. Its `name` is valid until the next call that lays the context's tree out. */
   GMARK_CSS_Page_Context context;
+  /** It is GLAY_PageInput::was, with a `next` that is good for the document as it is now, and so are the pages that followed that one: each
+      stands too, but for one that a positioned box goes on from or to, which is laid out again as it was. */
+  bool stands;
+  GLAY_BreakToken * from;    ///< Where it began (GLAY_PageInput::after), one reference; NULL for page 1.
+  uint64_t made, styled;     ///< The library's: how old the document was, and the version of the page's style.
 } GLAY_Page;
 
 /**
@@ -473,7 +485,9 @@ typedef struct GLAY_Page {
  * after the last page, ask glay_context_pages_settled(), and lay the pages out again while it is false. A document can be
  * written that never settles, so a caller stops after a few passes and keeps the last.
  *
- * A change reported to the context (glay_context_changed()) invalidates every token: start again from page 1.
+ * A change reported to the context (glay_context_changed()) invalidates every token: start again from page 1, giving each page
+ * the one of its number from before (GLAY_PageInput::was), so that only those are laid out that the change reaches. Only a change of
+ * style that leaves the boxes what they were is told apart from one of the whole document.
  *
  * @return ::GLAY_OK, `*out` filled; ::GLAY_ERR_INVALID naming the field (a missing argument, a size too small, a page size
  *   not above 0, a `number` that does not go with `after`); ::GLAY_ERR_UNSUPPORTED (a tree without `page_style`);

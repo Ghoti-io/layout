@@ -49,7 +49,8 @@ struct Printed {
   }
 };
 
-Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40) {
+// `was`: the pages of the same document from before a change.
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
   while (out.pages.size() < most) {
@@ -62,6 +63,7 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
     in.width = U(width);
     in.height = U(height);
     in.after = out.pages.empty() ? nullptr : out.pages.back().next;
+    in.was = was && out.pages.size() < was->pages.size() ? &was->pages[out.pages.size()] : nullptr;
     if (glay_context_layout_page(c, &in, &env, &page, &e) != GLAY_OK) {
       out.error = said(e);
       return out;
@@ -126,6 +128,26 @@ std::string placed(const Page & p, const Printed & all) {
   std::string out;
   for (const auto & [id, where] : at) {
     out += (out.empty() ? "" : " | ") + id + " " + where;
+  }
+  return out;
+}
+
+// Every fragment of a page, in tree order: where it is in the one around it, and its size.
+std::string flat(const GLAY_Page & page) {
+  std::string out;
+  std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(page.result)};
+  while (!todo.empty()) {
+    const GLAY_Fragment * f = todo.back();
+    todo.pop_back();
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+      const GLAY_LogicalSize size = glay_fragment_size(glay_fragment_child(f, i));
+      for (GLAY_Unit u : {at.inline_offset, at.block_offset, size.inline_size, size.block_size}) {
+        out += px(glay_unit_to_raw(u)) + " ";
+      }
+      todo.push_back(glay_fragment_child(f, i));
+    }
+    out += "| ";
   }
   return out;
 }
@@ -372,6 +394,84 @@ TEST(Page, ATokenIsOfTheDocumentAsItIs) {
   EXPECT_STREQ(e.field, "after");
   EXPECT_EQ(page.result, nullptr);
   EXPECT_EQ(sizes(print(cx.c)), "3 of 400x400");
+}
+
+// After a change of style on the first of many pages, the pages from the one that begins where it did and has nothing changed after it stand.
+TEST(Page, ARelayoutEndsWhereTheBreaksFallAsBefore) {
+  std::string body, sheet;
+  for (int i = 0; i < 1000; i++) {
+    body += "<div class=l id=l" + std::to_string(i) + "><p></p></div>";
+  }
+  struct Case {
+    const char * what, * changed, * style; // the element that changes, and its new style
+    size_t laid;                           // how many pages are laid out for it
+    const char * end = "";
+  };
+  for (const Case & k : std::vector<Case>{
+           {"nothing", nullptr, "", 0},
+           {"a color, no break moves", "#l1", "color:red", 1},
+           {"a height made up for by a margin", "#l1", "height:60px;margin-bottom:20px", 1},
+           {"on page 101", "#l500", "color:red", 101},
+           {"on the last page", "#l999", "color:red", 200},
+           {"every later break moves", "#l1", "height:10px", 200},
+           {"until a forced break", "#l1", "height:70px", 100, "#l500{break-before:page}"},
+           {"the body, which holds them all", "body", "color:red", 200},
+       }) {
+    Page p(body, std::string("p{margin:0}.l{height:80px}") + k.end);
+    Context cx(p);
+    Printed was = print(cx.c, 400, 400, 1000);
+    ASSERT_EQ(was.error, "") << k.what;
+    ASSERT_EQ(was.pages.size(), 200u) << k.what;
+    if (k.changed) {
+      ASSERT_EQ(gmark_tree_element_set_attribute(p.el(k.changed), nullptr, nullptr, "style", k.style, std::strlen(k.style)), GMARK_TREE_OK);
+      p.sync();
+      const GLAY_Change change = {p.el(k.changed), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    }
+    size_t laid = 0;
+    Printed now = print(cx.c, 400, 400, 1000, &was);
+    for (const GLAY_Page & page : now.pages) {
+      laid += !page.stands;
+    }
+    EXPECT_EQ(now.error, "") << k.what;
+    EXPECT_EQ(laid, k.laid) << k.what;
+    // What stands is what a layout from nothing gives.
+    Context fresh(p);
+    Printed all = print(fresh.c, 400, 400, 1000);
+    ASSERT_EQ(now.pages.size(), all.pages.size()) << k.what;
+    for (size_t i = 0; i < all.pages.size(); i++) {
+      EXPECT_EQ(flat(now.pages[i]), flat(all.pages[i])) << k.what << " page " << i + 1;
+    }
+  }
+}
+
+// Floats that wait for a later page are one token, of the first of them: a change of another counts too.
+TEST(Page, ARelayoutReachesTheFloatsThatWait) {
+  std::string body;
+  for (int i = 0; i < 12; i++) {
+    body += "<div class=f id=f" + std::to_string(i) + "></div>";
+  }
+  Page p(body, ".f{float:left;width:100%;height:300px;break-inside:avoid}");
+  Context cx(p);
+  Printed was = print(cx.c);
+  ASSERT_EQ(was.error, "");
+  ASSERT_EQ(was.pages.size(), 12u);
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#f8"), nullptr, nullptr, "style", "height:200px", 12), GMARK_TREE_OK);
+  p.sync();
+  const GLAY_Change change = {p.el("#f8"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  Printed now = print(cx.c, 400, 400, 40, &was);
+  ASSERT_EQ(now.error, "");
+  ASSERT_EQ(now.pages.size(), 12u);
+  for (size_t i = 0; i < now.pages.size(); i++) {
+    EXPECT_EQ(now.pages[i].stands, i > 8) << "page " << i + 1;
+  }
+  Context fresh(p);
+  Printed all = print(fresh.c);
+  ASSERT_EQ(all.pages.size(), 12u);
+  for (size_t i = 0; i < all.pages.size(); i++) {
+    EXPECT_EQ(flat(now.pages[i]), flat(all.pages[i])) << "page " << i + 1;
+  }
 }
 
 // A layout that is not in pages is the same before and after one that is.

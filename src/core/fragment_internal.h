@@ -383,4 +383,16 @@ bool glay__break_token_of(const GLAY_BreakToken * token, const GLAY_Box * box);
 /** Give `token`, just made and not shown to anyone yet, what GLAY_BreakTokenInit::held says, which gains a reference. */
 void glay__break_token_hold(GLAY_BreakToken * token, void * held, void (*ref)(void * held), void (*unref)(void * held));
 
+/** Whether two tokens are at the same place, and those of their children: alike in all but what a change of a box gives a new one of (its
+    serial, its mode's record). `stands` is asked of each token of `now` whether what goes on from it is as it was. The boxes of `was` are
+    compared with and never read, for they may be gone. */
+typedef bool (*GLAY_TokenStands)(void * user, const GLAY_BreakToken * now);
+bool glay__break_token_stands(const GLAY_BreakToken * was, const GLAY_BreakToken * now, GLAY_TokenStands stands, void * user);
+
+/** Whether positioned boxes go on from the token or from one in it (GLAY_BreakTokenInit::held). */
+bool glay__break_token_holds(const GLAY_BreakToken * token);
+/** `token` made again of its boxes as they are now, which must be there still: the same place, where that is known to stand. Not of one that
+    glay__break_token_holds(). */
+GLAY_Result glay__break_token_renew(const GLAY_BreakToken * token, GLAY_BreakToken ** out, GLAY_Error * error);
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

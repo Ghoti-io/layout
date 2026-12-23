@@ -376,6 +376,82 @@ const GMARK_CSS_Value * glay__page_name_from(const GLAY_FlowProps * props, const
   }
 }
 
+typedef struct StandsAt {
+  const GLAY_FlowProps * props;
+  uint64_t made;
+} StandsAt;
+
+/* Whether the inline size of `box`, in a block container, comes from that container alone and not from what is in the box. */
+static bool width_from_outside(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
+  const GMARK_CSS_Computed_Style * parent = glay_box_parent(box) ? glay__block_style_of(glay_box_parent(box)) : NULL;
+  GLAY_AlignPosition at;
+  GLAY_AlignSafety safety;
+  bool stretch;
+  GMARK_CSS_Flow flow, in;
+  if (!style) {
+    return true;
+  }
+  flow = gmark_css_computed_flow(style);
+  in = parent ? gmark_css_computed_flow(parent) : flow;
+  if (glay__box_out_of_flow(box) != GLAY_IN_FLOW || glay__box_floats(box) || gmark_css_flow_axis(&flow, true) != gmark_css_flow_axis(&in, true)) {
+    return false;
+  }
+  for (int i = 0; i < 3; i++) {
+    GLAY_SizeValue sv;
+    if (glay__read_size(style, glay__axis_property(props, &flow, true, i), &sv, NULL) != GLAY_OK || glay__size_is_intrinsic(sv.kind)) {
+      return false;
+    }
+  }
+  glay__justify_self(props, style, parent, &in, &flow, &at, &safety, &stretch);
+  return at == GLAY_ALIGN_NORMAL;
+}
+
+/* Of one token: nothing in its box that is still to be laid out has changed, but for what a child's token goes on with, which is asked of
+   that. */
+static bool stands_at(void * user, const GLAY_BreakToken * from) {
+  const StandsAt * s = (const StandsAt *)user;
+  const GLAY_Box * box = glay_break_token_box(from), * k;
+  const GLAY_BlockModeData * data;
+  const size_t count = glay_break_token_child_count(from);
+  if (glay_break_token_rest(from)) {
+    /* It stands for the floats after it too. (Those among lines are in a box that answers for all that is in it.) */
+    for (k = glay_box_next_sibling(box); k; k = glay_box_next_sibling(k)) {
+      if (glay__box_floats(k) && glay__box_serial(k) > s->made) {
+        return false;
+      }
+    }
+  }
+  if (glay__box_serial(box) <= s->made) {
+    return true;
+  }
+  /* Something in it changed, before the place or after. The columns of a table and the lines of a flex container may be others for it. */
+  data = block_data(box);
+  if (glay__box_own(box) > s->made || glay_break_token_before(from) ||
+      (glay_box_parent(box) && (!data || glay__box_table(box)->part || data->grid || data->math || glay__box_flex_container(box) ||
+                                   holds_lines(box) || !width_from_outside(s->props, box)))) {
+    return false;
+  }
+  if (glay_break_token_finished(from)) {
+    return true;
+  }
+  k = count ? glay_break_token_box(glay_break_token_child(from, count - 1)) : NULL;
+  if (!k || glay_box_parent(k) != box) {
+    return false;
+  }
+  while ((k = glay_box_next_sibling(k)) != NULL) {
+    if (glay__box_serial(k) > s->made) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool glay__break_stands(const GLAY_FlowProps * props, const GLAY_BreakToken * was, const GLAY_BreakToken * from, uint64_t made) {
+  StandsAt s = {props, made};
+  return glay__break_token_stands(was, from, stands_at, &s);
+}
+
 bool glay__page_changes(const GLAY_FlowProps * props, const GLAY_Box * before, const GLAY_Box * after) {
   const GMARK_CSS_Value * a = page_at(props, before, true), * b = page_at(props, after, false);
   if (!a && !b && glay_box_parent(before) == glay_box_parent(after)) {

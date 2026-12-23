@@ -81,9 +81,11 @@ struct GLAY_BreakToken {
   size_t child_count;
   GLAY_BreakToken * next_free;
   bool before, rest, finished, ended, positioned;
+  bool holds; /* `held` is not NULL, here or in a child */
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;
   void * record;
+  void (*record_ref)(void * record);
   void (*record_unref)(void * record);
   void * held;
   void (*held_unref)(void * held);
@@ -161,6 +163,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
     t->wish = init->wish;
   }
   t->record = init->record;
+  t->record_ref = init->record_ref;
   t->record_unref = init->record_unref;
   if (t->record) {
     init->record_ref(t->record);
@@ -171,6 +174,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
     init->held_ref(t->held);
   }
   t->positioned = init->finished && init->ended && (init->held || child_count);
+  t->holds = init->held != NULL;
   t->data_size = data_size;
   t->child_count = child_count;
   t->next_free = NULL;
@@ -178,6 +182,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   for (i = 0; i < child_count; i++) {
     t->children[i] = glay_break_token_ref(children[i]);
     t->positioned = t->positioned && children[i]->positioned;
+    t->holds = t->holds || children[i]->holds;
   }
   if (data_size) {
     memcpy(t->data, init->data, data_size);
@@ -231,6 +236,7 @@ void glay__break_token_hold(GLAY_BreakToken * token, void * held, void (*ref)(vo
     token->held_unref(token->held);
   }
   token->held = held;
+  token->holds = true;
   token->held_unref = unref;
   token->positioned = token->positioned || (token->finished && token->ended && !token->child_count);
 }
@@ -294,16 +300,22 @@ bool glay_break_token_positioned(const GLAY_BreakToken * token) {
   return token->positioned;
 }
 
-/* Two tokens, all but their children. */
-static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
-  return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before && a->rest == b->rest &&
-      a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
-      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->record == b->record && a->held == b->held &&
-      a->child_count == b->child_count && a->data_size == b->data_size &&
+/* Two tokens, all but what they were made of and their children: whether they are at the same place in the same box. */
+static bool token_place(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  return a->box == b->box && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before && a->rest == b->rest &&
+      a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force && a->wish.avoid == b->wish.avoid &&
+      a->wish.side == b->wish.side && a->child_count == b->child_count && a->data_size == b->data_size &&
       (a->data_size == 0 || memcmp(a->data, b->data, a->data_size) == 0);
 }
 
-bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+static bool token_same(void * user, const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  (void)user;
+  return a->serial == b->serial && a->record == b->record && a->held == b->held && token_place(a, b);
+}
+
+/* Whether `pair` holds of two tokens and of their children, pair by pair; a token and itself always are. */
+static bool token_pairs(const GLAY_BreakToken * a, const GLAY_BreakToken * b,
+    bool (*pair)(void * user, const GLAY_BreakToken * a, const GLAY_BreakToken * b), void * user) {
   typedef struct Pair {
     const GLAY_BreakToken * a;
     const GLAY_BreakToken * b;
@@ -319,7 +331,7 @@ bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b
   for (;;) {
     if (a != b) {
       size_t n = a->child_count;
-      if (!token_same(a, b)) {
+      if (!pair(user, a, b)) {
         same = false;
         break;
       }
@@ -354,6 +366,80 @@ bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b
   }
   allocator->free_fn(allocator->ctx, stack);
   return same;
+}
+
+bool glay_break_token_equal(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  return token_pairs(a, b, token_same, NULL);
+}
+
+typedef struct Stands {
+  GLAY_TokenStands stands;
+  void * user;
+} Stands;
+
+static bool token_stands(void * user, const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
+  const Stands * s = (const Stands *)user;
+  /* (The positioned boxes that a token holds have tokens of their own, with records of the layout they were made in: they are not compared.) */
+  return !a->held && !b->held && token_place(a, b) && s->stands(s->user, b);
+}
+
+bool glay__break_token_stands(const GLAY_BreakToken * was, const GLAY_BreakToken * now, GLAY_TokenStands stands, void * user) {
+  Stands s = {stands, user};
+  return token_pairs(was, now, token_stands, &s);
+}
+
+/* `t` alone, of its box as it is now, with references to the children it has. */
+static GLAY_BreakToken * token_copy(const GLAY_BreakToken * t) {
+  const size_t bytes = sizeof(GLAY_BreakToken) + t->child_count * sizeof(GLAY_BreakToken *) + t->data_size;
+  GLAY_BreakToken * c = (GLAY_BreakToken *)t->allocator->malloc_fn(t->allocator->ctx, bytes);
+  if (!c) {
+    return NULL;
+  }
+  memcpy(c, t, bytes);
+  gcu_atomic_size_init(&c->refs, 1);
+  c->serial = glay__box_serial(t->box);
+  c->next_free = NULL;
+  c->data = (unsigned char *)&c->children[c->child_count];
+  if (c->record) {
+    c->record_ref(c->record);
+  }
+  for (size_t i = 0; i < c->child_count; i++) {
+    glay_break_token_ref(c->children[i]);
+  }
+  return c;
+}
+
+bool glay__break_token_holds(const GLAY_BreakToken * token) {
+  return token->holds;
+}
+
+GLAY_Result glay__break_token_renew(const GLAY_BreakToken * token, GLAY_BreakToken ** out, GLAY_Error * error) {
+  GLAY_BreakToken * top = token_copy(token), * todo = top;
+  /* The copies whose children are still the old ones wait on a list through `next_free`. */
+  while (todo) {
+    GLAY_BreakToken * t = todo;
+    todo = t->next_free;
+    t->next_free = NULL;
+    for (size_t i = 0; i < t->child_count; i++) {
+      GLAY_BreakToken * c = token_copy(t->children[i]);
+      if (!c) {
+        glay_break_token_unref(top);
+        top = NULL;
+        todo = NULL;
+        break;
+      }
+      glay_break_token_unref(t->children[i]);
+      t->children[i] = c;
+      c->next_free = todo;
+      todo = c;
+    }
+  }
+  if (!top) {
+    fail(error, GLAY_ERR_OOM, "Out of memory making a break token", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *out = top;
+  return GLAY_OK;
 }
 
 /* ---- fragment ---- */

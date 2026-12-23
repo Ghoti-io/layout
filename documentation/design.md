@@ -7758,6 +7758,17 @@ break to a side and the page asked for is on the other, that page is blank: a
 page box with no page area, `:blank` and without a name, whose next token is the
 one it was given. So the number and the token say it all, and no state is kept.
 
+**Laying out again.** After a change the caller gives each page it had with the page it
+asks for again (`GLAY_PageInput::was`). It is given back, marked `stands`, when it is asked for
+alike (size, side, style, environment), begins at the same place, and nothing that is still to be laid
+out from that place has changed. Then what follows it is as it was too, so the caller may keep all the pages after it. The
+place is compared token by token without reading the old boxes, which may be gone. Of
+each box that goes on, either nothing in it has a serial newer than the page, or
+what changed in it is before the place and can reach what follows only through where the
+page began: a block container in flow whose width comes from outside. The columns of a table, the lines of a flex
+container and the lines of a paragraph can depend on what came before, so a change in one of these is laid out to its
+end. The token that a page hands on is made again of the boxes as they are.
+
 **Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
 Container queries are refused in pages: a page's layout finds the containers on it
 and not whether those of other pages have changed. `counter(pages)` and

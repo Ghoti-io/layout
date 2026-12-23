@@ -101,6 +101,10 @@ bool glay__box_holds_region(const GLAY_Box * box);
     twice in the process, so that what was found of it before (a break token) can be told from what is found now, though a
     new box stands at the address of one that is gone. Never zero. */
 uint64_t glay__box_serial(const GLAY_Box * box);
+/** The serial `box` had when it was made or last changed itself, and not only what is in it. */
+uint64_t glay__box_own(const GLAY_Box * box);
+/** The last serial given: what has none above it is as it was now. */
+uint64_t glay__box_serial_now(void);
 /** `box` stays in place and what it lays out changes (its style): it and every ancestor get a new serial. */
 void glay__box_renew_up(GLAY_Box * box);
 /** Whether a change was reported that the boxes of the tree do not show yet: a box reads its node's text when it is laid out, so

@@ -83,6 +83,9 @@ const GMARK_CSS_Value * glay__page_name(const GLAY_FlowProps * props, const GLAY
 const GMARK_CSS_Value * glay__page_name_from(const GLAY_FlowProps * props, const GLAY_BreakToken * from);
 /** The row a token of a table's grid goes on with, or the group of one that has no box (table.c); NULL where only cells go on. */
 const GLAY_Box * glay__table_token_row(const GLAY_BreakToken * from);
+/** Whether what goes on from `from` (NULL: the document, of the box `icb`) lies as it did when the last serial given was `made`, wherever a
+    change before it has been: page.c. */
+bool glay__break_stands(const GLAY_FlowProps * props, const GLAY_BreakToken * was, const GLAY_BreakToken * from, uint64_t made);
 /** Whether two boxes that meet at a class A break point are on pages of different names, which forces a page break between them. */
 bool glay__page_changes(const GLAY_FlowProps * props, const GLAY_Box * before, const GLAY_Box * after);
 

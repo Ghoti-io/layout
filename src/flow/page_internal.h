@@ -54,6 +54,8 @@ typedef struct GLAY_Paging {
   GLAY_Unit width, height; /**< The page box's, before it is turned. */
   int32_t rotation;
   GLAY_BreakToken * next;  /**< A reference. */
+  bool stands;
+  uint64_t made, styled;
 } GLAY_Paging;
 
 /**

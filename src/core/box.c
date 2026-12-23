@@ -56,6 +56,7 @@ struct GLAY_Box {
   GLAY_Pseudo pseudo;
   bool anonymous;
   uint64_t serial;            /* glay__box_serial() */
+  uint64_t own;               /* glay__box_own() */
   const GLAY_Mode * mode;
   const void * style;
   uint64_t style_version;
@@ -127,9 +128,14 @@ struct GLAY_BoxTree {
 };
 
 /* A number no box of the process had before: 64 bits do not come round. */
+static uint64_t last_serial = 0;
+
 static uint64_t new_serial(void) {
-  static uint64_t last = 0;
-  return gcu_atomic_fetch_add_u64(&last, 1) + 1;
+  return gcu_atomic_fetch_add_u64(&last_serial, 1) + 1;
+}
+
+uint64_t glay__box_serial_now(void) {
+  return gcu_atomic_fetch_add_u64(&last_serial, 0);
 }
 
 /* Drop every layout result `box` keeps. */
@@ -278,7 +284,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
   b->node = init->node;
   b->pseudo = init->pseudo;
   b->anonymous = init->anonymous;
-  b->serial = new_serial();
+  b->serial = b->own = new_serial();
   b->mode = init->mode;
   b->style = init->style;
   b->style_version = init->style_version;
@@ -582,9 +588,16 @@ bool glay__box_outdated(const GLAY_Box * box) {
   return box->tree->outdated;
 }
 
+uint64_t glay__box_own(const GLAY_Box * box) {
+  return box->own;
+}
+
 void glay__box_renew_up(GLAY_Box * box) {
   for (GLAY_Box * b = box; b; b = b->parent) {
     b->serial = new_serial();
+  }
+  if (box) {
+    box->own = box->serial;
   }
 }
 
