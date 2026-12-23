@@ -1404,6 +1404,7 @@ typedef struct Moved {
   size_t parent;
   bool fixed;                    /* to the viewport, which scrolling does not move */
   GLAY_Unit sticky_x, sticky_y;  /* its own sticky shift */
+  size_t shifted;                /* 1 + the last scroll container that added to it */
   GLAY_Unit scroll_x, scroll_y;  /* what its own scrolling moves its content by */
   GLAY_Unit x, y;
 } Moved;
@@ -1501,6 +1502,30 @@ static void content_moves(GMARK_CSS_Side end, GLAY_Unit offset, GLAY_Unit * x, G
   *(end == GMARK_CSS_SIDE_RIGHT || end == GMARK_CSS_SIDE_LEFT ? x : y) = d;
 }
 
+/* The entry of fragment `f`, a sticky box's below `all[index]`, that this scroll container has not shifted yet. A fragment is there more
+   than once in a table header or footer that is repeated, and has a shift for each place. */
+static size_t sticky_place(const Moved * all, const At * fragments, size_t count, size_t index, const GLAY_Fragment * f) {
+  size_t k = at_of(fragments, count, f, index), next;
+  bool lone = true;
+  for (; k != SIZE_MAX; k = next, lone = false) {
+    size_t up = k;
+    next = at_of(fragments, count, f, k + 1);
+    if (lone && next == SIZE_MAX) {
+      break;
+    }
+    if (all[k].shifted == index + 1) {
+      continue;
+    }
+    while (up > index) {
+      up = all[up].parent; /* (which is before it) */
+    }
+    if (up == index) {
+      break;
+    }
+  }
+  return k;
+}
+
 /* How the view source has scroll container `m->f` (the initial containing block's when `top`) scrolled: what that moves
    its content by, in `m`, and its sticky descendants' shifts, into `all`. */
 static GLAY_Result scrolled_by(const GLAY_Allocator * a, const GLAY_ViewSource * view, Moved * all, const At * fragments,
@@ -1535,8 +1560,9 @@ static GLAY_Result scrolled_by(const GLAY_Allocator * a, const GLAY_ViewSource *
   }
   if ((r = glay_fragment_sticky_shifts(f, &at, shifts, n, &n, error)) == GLAY_OK) {
     for (size_t i = 0; i < n; i++) {
-      size_t k = at_of(fragments, count, shifts[i].fragment, index);
+      size_t k = sticky_place(all, fragments, count, index, shifts[i].fragment);
       if (k != SIZE_MAX) {
+        all[k].shifted = index + 1;
         all[k].sticky_x = glay_unit_add(all[k].sticky_x, shifts[i].x, &clamped);
         all[k].sticky_y = glay_unit_add(all[k].sticky_y, shifts[i].y, &clamped);
       }

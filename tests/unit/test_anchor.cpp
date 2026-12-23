@@ -437,6 +437,29 @@ TEST(Anchor, AStickyAnchorIsFollowedWhereItSticks) {
   EXPECT_EQ(remembered(cx), std::vector<int>{-25});
 }
 
+// A header that the next column shows over again holds the anchor twice: each place has the one shift. The box goes with the first.
+TEST(Anchor, AStickyAnchorInARepeatedHeaderIsShiftedOnceInEachPlace) {
+  std::string rows;
+  for (int i = 0; i < 8; i++) {
+    rows += "<tr><td><div style='height:40px'></div></td></tr>";
+  }
+  const std::string table = "<table><thead><tr><th>%<div id=a></div>@</th></tr></thead><tbody>" + rows + "</tbody></table>";
+  const std::string sheet = std::string(kBase) + "#s,.i{overflow:hidden} #s{width:200px;height:300px} #m{columns:2;column-gap:0;column-fill:auto;height:200px}"
+                                                 "table{border-spacing:0;width:100px} thead,tr{break-inside:avoid} td,th{padding:0;height:40px;vertical-align:top}"
+                                                 "#a{position:sticky;top:25px;anchor-name:--a;width:30px;height:10px} .i{height:40px}"
+                                                 "#p{position:absolute;position-anchor:--a;top:anchor(bottom);left:anchor(left);width:5px;height:5px}";
+  // The scroll container is outside the columns, and is in the header.
+  for (const bool inside : {false, true}) {
+    std::string t = table;
+    t.replace(t.find('%'), 1, inside ? "<div class=i>" : "");
+    t.replace(t.find('@'), 1, inside ? "<div style='height:200px'></div></div>" : "");
+    Page page("<div id=cb><div id=s><div id=m>" + t + "</div></div><div id=p></div></div>", sheet, false, true);
+    Context cx(page);
+    EXPECT_EQ(where(cx, page, "p"), "0 35 5 5") << inside;
+    EXPECT_EQ(remembered(cx), std::vector<int>{-25}) << inside;
+  }
+}
+
 // Lays `page` out with each allocation failing in turn, until none does.
 void fails_everywhere(const Page & page) {
   for (long fail = 0;; fail++) {
