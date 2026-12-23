@@ -750,6 +750,113 @@ TEST(FlexBreak, AGivenHeightHoldsItsFirstItem) {
   }
 }
 
+// What the lines of a container in an item ask of the points before and after it, which nobody knows before it is laid out: "break values
+// applied to children at the start/end of a parent are propagated to the parent" (CSS Fragmentation 4, "Break Propagation"), and by CSS
+// Flexbox 1 from items to their line, and from the first and last line to the container. As Chromium; Firefox has no forced breaks to
+// columns (Mozilla 1840944, "Implement break-before: column and break-after: column", open). In 31 Chromium stretches the lines of the
+// inner container over the space that the break leaves; they are aligned as if there were none (csswg-drafts 6812).
+TEST(FlexBreak, AnItemsLayoutAsksForBreaks) {
+  const Case rows[] = {
+      {"f8 30: inner: break-after on its last",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | n 0:0+60 | a 0:0+30 | b 0:30+30 | i3 1:0+30 | e 1:30+10"},
+      {"f8 31: inner: break-after on its 1st of 2 lines",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+60 | n 0:0+100 1:0+30 | a 0:0+30 | b 1:0+30 | i3 1:30+30 | e 1:60+10"},
+      {"f8 32: inner: break-before on its 1st, line 2",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-before:column'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+60 | i3 0:0+30 | n 1:0+60 | a 1:0+30 | b 1:30+30 | e 1:60+10"},
+      {"f8 33: inner: break-before on its 1st, line 1",
+          "<div style='height:20px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-before:column'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+90 | n 1:0+60 | a 1:0+30 | b 1:30+30 | i3 1:60+30 | e 1:90+10"},
+      {"f8 34: inner beside another: break-after",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;width:30px'><div id=a style='width:60px;break-after:column;width:30px'><div style='height:30px;" M "'></div></div></div><div id=b style='width:30px'><div style='height:30px;" M "'></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | n 0:0+30 | a 0:0+30 | b 0:0+30 | i3 1:0+30 | e 1:30+10"},
+      {"f8 35: inner beside another: break-before, line 2",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:30px'><div style='height:30px;" M "'></div></div><div id=n style='display:flex;flex-wrap:wrap;width:60px;width:30px'><div id=a style='width:60px;break-before:column;width:30px'><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | i3 0:0+30 | b 0:0+30 | n 1:0+30 | a 1:0+30 | e 1:30+10"},
+      {"f8 36: inner in a column: break-after",
+          "<div id=f style='display:flex;flex-direction:column;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | n 0:0+30 | a 0:0+30 | i3 1:0+30 | e 1:30+10"},
+      {"f8 37: inner in a column: break-before",
+          "<div id=f style='display:flex;flex-direction:column;'><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-before:column'><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | i3 0:0+30 | n 1:0+30 | a 1:0+30 | e 1:30+10"},
+      {"f8 38: inner in a wrapping column: break-after",
+          "<div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;height:90px'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+90 1:0+0 | n 0:0+30 | a 0:0+30 | i3 1:0+30 | e 0:90+10"},
+      {"f8 39: inner in a block in an item: break-after",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='width:60px;'><div><div id=p style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+30 | n 0:0+30 | p 0:0+30 | a 0:0+30 | i3 1:0+30 | e 1:30+10"},
+      {"f8 40: inner, last line: break-after leaves the outer",
+          "<div style='height:10px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;break-after:column'><div style='height:30px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:10+60 | i3 0:10+30 | n 0:40+30 | a 0:40+30 | e 1:0+10"},
+      {"f8 41: inner lower by center: break-before, line 2",
+          "<div id=f style='display:flex;flex-wrap:wrap;'><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:30px'><div style='height:60px;" M "'></div></div><div id=n style='display:flex;flex-wrap:wrap;width:60px;width:30px;align-self:center'><div id=a style='width:60px;break-before:column;width:30px'><div style='height:20px;" M "'></div></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+20 | i3 0:0+60 | b 0:0+60 | n 1:0+20 | a 1:0+20 | e 1:20+10"},
+      {"f8 42: inner avoid after, after 60",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"an avoided break after the last line of a container in a column: the break before it is better",
+          "<div style='height:20px;'></div><div id=f style='display:flex;flex-direction:column'><div id=o style='height:20px;" M "'></div><div id=n style='display:flex;flex-wrap:wrap;width:60px'><div id=a style='width:60px;break-after:avoid'><div style='height:30px;" M "'></div></div></div><div id=i style='height:60px;contain:size'></div></div>",
+          "f 0:20+80 1:0+90 | o 0:20+20 | n 1:0+30 | a 1:0+30 | i 1:30+60"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
+// Neither pinned browser goes back into a line, or into what is in it, where the break after it is avoided; Chromium does into an item of a
+// column, and into a container in a block.
+TEST(FlexBreak, NoPointInALineIsGoneBackTo) {
+  const Case rows[] = {
+      {"f10 1: n of 2 lines, i3 avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 2: n avoids itself",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;;width:60px;break-after:avoid;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 3: its last avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 4: block of 2, i3 avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 5: block of 2, its last avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 6: n is a column, i3 avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-direction:column;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 7: n is a column, its last avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-wrap:wrap;'><div id=n style='display:flex;flex-direction:column;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+30 | n 0:40+50 | a 0:40+30 | b 0:70+20 | i3 1:0+30 | e 1:30+10"},
+      {"f10 8: in a column: n, i3 avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+50 | n 0:40+60 1:0+20 | a 0:40+30 | b 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 9: in a column: n, its last avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+50 | n 0:40+60 1:0+20 | a 0:40+30 | b 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 10: in a column: block, i3 avoids",
+          "<div style='height:40px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=n style='width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:40+60 1:0+50 | n 0:40+60 1:0+20 | a 0:40+30 | b 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 11: in a block: n, i3 avoids",
+          "<div style='height:40px;'></div><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;break-before:avoid;'><div style='height:30px;" M "'></div></div><div id=e style='height:10px;'></div>",
+          "n 0:40+60 1:0+20 | a 0:40+30 | b 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 12: in a block: n, its last avoids",
+          "<div style='height:40px;'></div><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div><div id=b style='width:60px;break-after:avoid;'><div style='height:20px;" M "'></div></div></div><div id=i3 style='width:60px;'><div style='height:30px;" M "'></div></div><div id=e style='height:10px;'></div>",
+          "n 0:40+60 1:0+20 | a 0:40+30 | b 1:0+20 | i3 1:20+30 | e 1:50+10"},
+      {"f10 13: in a column: two items, 2nd avoided after by its last, before is free",
+          "<div style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=o style='height:20px;'></div><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;break-after:avoid;'><div style='height:30px;" M "'></div></div></div><div id=i style='height:60px;contain:size'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:20+80 1:0+90 | o 0:20+20 | n 1:0+30 | a 1:0+30 | i 1:30+60 | e 1:90+10"},
+      {"f10 14: the same, i avoids",
+          "<div style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;'><div id=o style='height:20px;'></div><div id=n style='display:flex;flex-wrap:wrap;;width:60px;'><div id=a style='width:60px;'><div style='height:30px;" M "'></div></div></div><div id=i style='height:60px;contain:size;break-before:avoid;'></div></div><div id=e style='height:10px;'></div>",
+          "f 0:20+80 1:0+90 | o 0:20+20 | n 1:0+30 | a 1:0+30 | i 1:30+60 | e 1:90+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // In a fragmentainer of another width the sizes are found again; a line that has begun keeps its items.
 TEST(FlexBreak, OtherWidthsLater) {
   const std::string half = "width:40px;contain:size;";
