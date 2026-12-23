@@ -549,7 +549,7 @@ by hand, in the same way.
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
-| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P5 | pages are built (§18) but for their margin boxes |
+| Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) but for their margin boxes |
 | `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions") and `continue: discard` (§17, "Discarded content") are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
@@ -576,7 +576,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
-| 7.P1, 7.P2, 7.P5 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages |
+| 7.P1, 7.P2, 7.P5, 7.P6, 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned boxes of the initial containing block in pages |
 | 7.P3, 7.P4 | running strings and elements; cross-references |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
@@ -7797,7 +7797,8 @@ each box that goes on, either nothing in it has a serial newer than the page, or
 what changed in it is before the place and can reach what follows only through where the
 page began: a block container in flow whose width comes from outside. The columns of a table, the lines of a flex
 container and the lines of a paragraph can depend on what came before, so a change in one of these is laid out to its
-end. The token that a page hands on is made again of the boxes as they are.
+end. The token that a page hands on is made again of the boxes as they are. A page that a positioned box goes on
+from or to is laid out again in any case, since what that box's token holds is of the layout it was made in.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and two of the page box: its background, first of all and over the whole page, and
@@ -7806,6 +7807,9 @@ the boxes of the whole document, so its cost grows with their number, whatever i
 What is on the page is under a clip at the page area.
 
 **Not built yet.** Margin boxes, which are refused, page counters and boxes fixed to every page.
+A positioned box whose containing block is a box in the document is placed as in columns (§16). One that is placed against the
+initial containing block is refused by name (7.P8), and so is one that is found on a page after the one its place is on, which the
+caller has already.
 A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
 (CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
 move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.

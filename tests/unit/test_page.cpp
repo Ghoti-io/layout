@@ -49,8 +49,8 @@ struct Printed {
   }
 };
 
-// `was`: the pages of the same document from before a change.
-Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr) {
+// `was`: the pages of the same document from before a change; `later`: how wide the pages after the first are, if not as that one.
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
   while (out.pages.size() < most) {
@@ -60,7 +60,7 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
     in.size = sizeof in;
     page.size = sizeof page;
     in.number = static_cast<uint32_t>(out.pages.size() + 1);
-    in.width = U(width);
+    in.width = U(later > 0 && !out.pages.empty() ? later : width);
     in.height = U(height);
     in.after = out.pages.empty() ? nullptr : out.pages.back().next;
     in.was = was && out.pages.size() < was->pages.size() ? &was->pages[out.pages.size()] : nullptr;
@@ -231,6 +231,8 @@ TEST(Page, ItsBoxIsSizedByItsRules) {
            {"size:400px;width:100px;min-width:300px", "300x400", "0,0+300x20"},
            {"size:400px;max-height:100px", "400x100", "0,0+400x20"},
            {"size:400px;margin:300px", "480x288", "0,0+480x20"},
+           {"size:400px;margin:0 300px", "480x288", "0,0+480x20"},
+           {"size:400px;margin:300px 0", "480x288", "0,0+480x20"},
            {"size:400px;font-size:20px;margin:1em", "400x400", "20,20+360x20"},
            {"size:400px;margin:1em", "400x400", "30,30+340x20", "html{font-size:30px}"},
            {"size:400px;margin:1rem;font-size:7px", "400x400", "30,30+340x20", "html{font-size:30px}"},
@@ -275,6 +277,9 @@ TEST(Page, WhatGoesOnTakesTheSizeOfEachPage) {
                "i 1:50,80+300x20 | j 2:50,80+300x20"},
            {"body{margin:8px}", block("i", "", "500px"), "2 of 400x400", "i 1:8,8+384x392 2:8,0+384x108"},
            {"html{padding:10px;border:3px solid}", block("i", "", "500px"), "2 of 400x400", "i 1:13,13+374x387 2:13,0+374x113"},
+           // The break before `k` is avoided, so the one before `j` is taken: the page is laid out a second time to stop there.
+           {"", block("i", "", "300px") + block("j", "", "80px") + block("k", "contain:size;break-before:avoid", "40px"), "2 of 400x400",
+               "i 1:0,0+400x300 | j 2:0,0+400x80 | k 2:0,80+400x40"},
            {"@page{max-height:100px}", block("i", "", "250px"), "3 of 400x100", "i 1:0,0+400x100 2:0,0+400x100 3:0,0+400x50"},
            {"html{writing-mode:vertical-rl}", "<div id=i style='width:500px'></div>", "2 of 400x400", "i 1:0,0+400x400 2:300,0+100x400"},
            {"body{font:20px/1 Ahem}", "<div id=i style='width:100px;orphans:1;widows:1'>" + std::string(60, 'X') + "</div>", "1 of 400x400", "i 1:0,0+100x20"},
@@ -313,6 +318,9 @@ TEST(Page, WhatOverflowsGoesOnOnTheNext) {
            {"a grid, over a row of a given height", "@page{margin:50px}html,body{margin:0}",
                "<div id=o style='display:grid;grid-template-rows:200px'><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div>",
                "3 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 1:50,250+300x20 | o 1:50,50+300x220"},
+           {"a grid, over a row of a given height that a page divides", "@page{margin:50px}html,body{margin:0}",
+               "<div id=o style='display:grid;grid-template-rows:500px'><div id=i style='height:900px;contain:size;width:50px'></div><div id=j style='height:20px'></div></div>",
+               "3 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 2:50,250+300x20 | o 1:50,50+300x300 2:50,50+300x220"},
            {"o1 4: inline-block 900, br", "@page{margin:50px}html,body{margin:0}",
                "<div id=i style='display:inline-block;height:900px;width:50px;vertical-align:top'></div><br><div id=j style='height:20px'></div>",
                "4 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x300 | j 4:50,50+300x20"},
@@ -370,6 +378,13 @@ TEST(Page, WhatOverflowsGoesOnOnTheNext) {
            {"o1 30: zoomed margins vertical", "@page{margin:0;margin-inline-start:50px}@page :first{margin-inline-start:0;margin-block-start:50px}html{writing-mode:vertical-rl}body{margin:0}",
                "<div id=i style='inline-size:100%;block-size:30px'></div><div id=j style='inline-size:100%;block-size:30px;break-before:page'></div>",
                "2 of 400x400", "i 1:320,0+30x400 | j 2:370,50+30x350"},
+           // A slice takes the room of the edges that are repeated.
+           {"in a box of cloned edges: block 700", "@page{margin:50px}html,body{margin:0}",
+               "<div style='box-decoration-break:clone;padding-bottom:20px'><div id=i style='height:700px;contain:size'></div></div><div id=j style='height:20px'></div>",
+               "3 of 400x400", "i 1:50,50+300x300 2:50,50+300x300 3:50,50+300x100 | j 3:50,170+300x20"},
+           {"in a box of cloned edges: line of 700", "@page{margin:50px}html,body{margin:0}body{font:10px/1 Ahem}",
+               "<div style='box-decoration-break:clone;padding-bottom:20px'><span id=i style='display:inline-block;vertical-align:top;width:50px;height:700px'></span></div><div id=j style='height:20px'></div>",
+               "3 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x100 | j 3:50,170+300x20"},
            // A repeated header has room of its own over the rest of a slice: css-tables-3 has the UA "leave room". Chromium draws it over
            // the rest, Firefox under it. `i` has what the page before showed behind the header.
            {"o1 33: table: header, slice row", "@page{margin:50px}html,body{margin:0}",
@@ -412,6 +427,12 @@ TEST(Page, ANameIsThatOfWhatBeginsOnThePage) {
            {block("i", "page:a") + block("j", "page:b") + block("k", "page:a"), "i 1:10,70+390x20 | j 2:20,0+380x20 | k 3:10,0+390x20",
                "@page :first{margin-top:50px}@page a:first{margin-top:70px}"},
            {block("i", "page:A") + block("j", "page:a"), "i 1:0,0+400x20 | j 2:10,0+390x20"},
+           // What ends a box has its end page value, and the row a table goes on with has its own.
+           {"<div>" + block("h", "page:a") + block("i", "page:b") + "</div>" + block("j", "page:b"),
+               "h 1:10,0+390x20 | i 2:20,0+380x20 | j 2:20,20+380x20"},
+           {"<table id=f style='page:a;border-spacing:0'><tr><td style='padding:0'>" + block("i", "width:10px") +
+                   "<tr style='page:b'><td style='padding:0'>" + block("j", "width:10px") + "</table>",
+               "f 1:10,0+10x400 2:20,0+10x20 | i 1:10,0+10x20 | j 2:20,0+10x20"},
        }) {
     Page p(k.body, std::string(kNames) + k.more);
     Context cx(p);
@@ -436,9 +457,12 @@ TEST(Page, SidesAlternateAndABreakToOneLeavesABlankPage) {
            {block("i") + block("j", "break-before:right"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
            {block("i", "break-after:recto") + block("j"), "3 of 400x400 300x200 400x400", "i 1:10,50+390x20 | j 3:10,0+390x20"},
            {block("i") + block("j", "break-before:verso"), "2 of 400x400", "i 1:10,50+390x20 | j 2:20,0+380x20"},
+           {block("i") + block("j", "break-before:page") + block("k", "break-before:left"), "4 of 400x400 300x200 400x400",
+               "i 1:10,50+390x20 | j 2:20,0+380x20 | k 4:20,0+380x20"},
            // Nothing is before the first box, so its side is page 1's.
            {block("i", "break-before:left") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20"},
            {block("i") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20", "html{break-before:left}"},
+           {block("i") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20", "html{break-before:verso}"},
            {block("i") + block("j", "break-before:page"), "2 of 400x400", "i 1:20,50+380x20 | j 2:10,0+390x20", "html{direction:rtl}"},
            {block("i") + block("j", "break-before:recto"), "3 of 400x400 300x200 400x400", "i 1:20,50+380x20 | j 3:20,0+380x20", "html{direction:rtl}"},
            {"<div id=i style='width:20px'></div><div id=j style='width:20px;break-before:page'></div>", "2 of 400x400",
@@ -657,6 +681,7 @@ TEST(Page, ARelayoutEndsWhereTheBreaksFallAsBefore) {
            {"every later break moves", "#l1", "height:10px", 200},
            {"until a forced break", "#l1", "height:70px", 100, "#l500{break-before:page}"},
            {"the body, which holds them all", "body", "color:red", 200},
+           {"a box whose width is that of what is in it", "#l1", "width:300px", 200, "body{width:fit-content}.l{min-width:50px}"},
        }) {
     Page p(body, std::string("p{margin:0}.l{height:80px}") + k.end);
     Context cx(p);
@@ -712,6 +737,42 @@ TEST(Page, ARelayoutReachesTheFloatsThatWait) {
   ASSERT_EQ(all.pages.size(), 12u);
   for (size_t i = 0; i < all.pages.size(); i++) {
     EXPECT_EQ(flat(now.pages[i]), flat(all.pages[i])) << "page " << i + 1;
+  }
+}
+
+// Nor does a page stand that would be of another size, or has another style: the document is as it was.
+TEST(Page, ARelayoutHasThePagesOwnChanges) {
+  for (bool sheet : {false, true}) {
+    Page p(block("i", "", "500px"), "@page{margin:10px}");
+    Context cx(p);
+    Printed was = print(cx.c);
+    EXPECT_EQ(placed(p, was), "i 1:10,10+380x380 2:10,10+380x120");
+    Printed same = print(cx.c, 400, 400, 40, &was);
+    EXPECT_TRUE(same.pages[0].stands && same.pages[1].stands);
+    if (sheet) {
+      const std::string text = "html,body{margin:0;padding:0}@page{margin:20px}";
+      ASSERT_EQ(gmark_tree_node_set_data(gmark_tree_node_first_child(p.el("style")), text.data(), text.size()), GMARK_TREE_OK);
+      p.sync();
+    }
+    Printed now = print(cx.c, sheet ? 400 : 300, 400, 40, &same);
+    EXPECT_EQ(now.error, "");
+    EXPECT_FALSE(now.pages[0].stands);
+    EXPECT_EQ(placed(p, now), sheet ? "i 1:20,20+360x360 2:20,20+360x140" : "i 1:10,10+280x380 2:10,10+280x120");
+  }
+  // What changes on the second page alone, where the document begins on it as before.
+  for (bool sheet : {false, true}) {
+    Page p(block("i", "", "500px"), "@page{margin:10px}");
+    Context cx(p);
+    Printed was = print(cx.c);
+    if (sheet) {
+      const std::string text = "html,body{margin:0;padding:0}@page{margin:10px}@page :left{margin:20px}";
+      ASSERT_EQ(gmark_tree_node_set_data(gmark_tree_node_first_child(p.el("style")), text.data(), text.size()), GMARK_TREE_OK);
+      p.sync();
+    }
+    Printed now = print(cx.c, 400, 400, 40, &was, sheet ? 0 : 300);
+    ASSERT_EQ(now.error, "");
+    EXPECT_FALSE(now.pages[1].stands);
+    EXPECT_EQ(placed(p, now), sheet ? "i 1:10,10+380x380 2:20,20+360x120" : "i 1:10,10+380x380 2:10,10+280x120");
   }
 }
 
@@ -852,6 +913,19 @@ TEST(Page, ARootThatFloatsGoesOn) {
   EXPECT_EQ(placed(p, print(cx.c)), "i 1:300,0+100x400 2:300,0+100x100");
 }
 
+// A positioned box of a box that pages divide is on the pages its place is on.
+TEST(Page, APositionedBoxIsWhereItsContainingBlockHasIt) {
+  Page p("<div style='position:relative;height:900px'><div id=i style='position:absolute;top:350px;width:50px;height:100px'></div>"
+         "<div id=j style='position:absolute;bottom:0;width:50px;height:20px'></div></div>" + block("k"));
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(placed(p, all), "i 1:0,350+50x50 2:0,0+50x50 | j 3:0,80+50x20 | k 3:0,100+400x20");
+  // Laid out again where nothing changed, the pages are what they were, those that such a box goes on to among them.
+  Printed same = print(cx.c, 400, 400, 40, &all);
+  EXPECT_EQ(placed(p, same), placed(p, all));
+}
+
 // One in an atomic inline breaks at its containing block's pages, not with the inline that holds it, which no page divides.
 TEST(Page, APositionedBoxInAnAtomicInlineHasPageNames) {
   const std::string head = "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;width:50px'>", tail = "</i></b></div>";
@@ -867,6 +941,7 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
     const char * body, * sheet, * want;
   };
   for (const Case & k : {Case{"<div style='position:absolute'>X</div>", "", "a positioned box of the initial containing block in pages"},
+           Case{"<div style='position:relative;height:900px'><div style='height:850px'></div><div style='position:absolute;top:0'>X</div></div>", "", "a positioned box that begins on an earlier page"},
            Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
            Case{"<div>X</div>", "div::before{content:counter(page)}", "page counters"},
