@@ -7222,6 +7222,9 @@ that breaks is laid out once more, told where: `stop_at` gives the block before 
 `GLAY_BREAK_AFTER_BOX`, and it hands that on to what it ends with. The break stays where it
 was, also where the trimmed line leaves room for more; and a last line that would fit only
 trimmed goes on after a break in its own block.
+What a multi-column container asks for is of the first or last line of every one of its columns, whatever its
+`box-decoration-break`, since they do not break it. A box in it that asks for the same side is asked first ("the metric used is that of
+the innermost block container that requests trimming on that side").
 
 Which line is next to a break is asked as it is where nothing breaks: the first formatted
 line of a box is that of its first block-level child, and where that has none, there is none

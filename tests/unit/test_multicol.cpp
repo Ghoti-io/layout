@@ -179,6 +179,29 @@ TEST(Multicol, OneTallColumnIsTheSameBlock) {
   }
 }
 
+// "This property applies to the first (or last) formatted lines of every column in the multi-column container" (CSS Inline 3, 6.1),
+// where the innermost box that asks for a side is the one that has it. A line is 40px, 10 of them above the text and 10 below.
+TEST(Multicol, TrimsTheLinesOfEveryColumn) {
+  const struct {
+    const char * trim, * style, * inner, * a, * b;
+  } rows[] = {
+      {"none", "", "X<br>X<br><b id=b>X</b><br>X<br>X", "0,0 100x100 100,0 100x100 200,0 100x40", "100,10 20x20"},
+      {"trim-both", "", "X<br>X<br>X<br><b id=b>X</b><br>X", "0,0 100x100 100,0 100x60", "100,0 20x20"},
+      {"trim-start", "", "X<br>X<br><b id=b>X</b><br>X<br>X", "0,0 100x100 100,0 100x100 200,0 100x30", "100,0 20x20"},
+      {"trim-end", "", "X<br>X<br><b id=b>X</b><br>X<br>X", "0,0 100x100 100,0 100x100 200,0 100x30", "100,10 20x20"},
+      {"trim-both", "text-box-trim:trim-start", "X<br>X<br>X<br><b id=b>X</b><br>X", "0,0 100x100 100,0 100x70", "100,10 20x20"},
+      {"trim-both", "", "X<br>X</div><div>X<br><b id=b>X</b><br>X", "0,0 100x70", "100,0 20x20"},
+      {"trim-both", "padding:5px 0;box-decoration-break:clone", "X<br>X<br><b id=b>X</b>", "0,0 100x100 100,0 100x50", "100,15 20x20"},
+      {"trim-both;column-fill:balance;height:auto", "", "X<br>X<br><b id=b>X</b><br>X", "0,0 100x60 100,0 100x60", "100,0 20x20"},
+  };
+  for (const auto & k : rows) {
+    const std::string body = cols("columns:3;height:100px;line-height:40px;text-box-edge:text;text-box-trim:" + std::string(k.trim),
+        "<div id=a style='" + std::string(k.style) + "'>" + k.inner + "</div>");
+    EXPECT_EQ(places(body, "a"), k.a) << k.trim << " " << k.style << " " << k.inner;
+    EXPECT_EQ(places(body, "b"), k.b) << k.trim << " " << k.style << " " << k.inner;
+  }
+}
+
 size_t fragments_of(const std::string & places) {
   return static_cast<size_t>(std::count(places.begin(), places.end(), 'x'));
 }

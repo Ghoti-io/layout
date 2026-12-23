@@ -2710,7 +2710,8 @@ static void trims_of(const GLAY_InlineEnv * env, const GLAY_Box * x, bool clampe
 
 /* Whether a line of `x` next to a break, at its start or its `end`, is trimmed there: "whether trimming is applied per fragment ... is
    determined by box-decoration-break" (CSS Inline 3, 6.1), of the box that asks for it. Every box round the line goes on over
-   the break, with no edge there unless it is cloned. `whole`: `x` itself does not, but begins after it, or ends before it. */
+   the break, with no edge there unless it is cloned. `whole`: `x` itself does not, but begins after it, or ends before it.
+   A multi-column container is not broken by its columns: what it asks for is "of every column" of it. */
 static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool end, bool whole) {
   for (const GLAY_Box * a = x; a; a = glay_box_parent(a)) {
     if (!glay_box_anonymous(a)) {
@@ -2724,6 +2725,11 @@ static bool trims_at_break(const GLAY_InlineEnv * env, const GLAY_Box * x, bool 
       if ((cloned || whole) && !block_edge_zero(env, s, !end)) {
         return false;
       }
+    }
+    else if (glay_box_parent(a) && glay__multicol_flow(glay_box_parent(a)) == a) {
+      bool at[2];
+      glay__inline_read_trim(env, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_box_parent(a)), &at[0], &at[1]);
+      return at[end]; /* (of a `whole` one trims_of() knows the same) */
     }
     if (!glay_box_parent(a) || !same_context_block(env, a)) {
       return false;
