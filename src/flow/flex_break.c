@@ -1276,7 +1276,16 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       const RowItem * k = &b->here[i];
       GLAY_Unit bottom, past;
       if (!k->is.keeps) {
-        continue; /* it overflows its row */
+        /* It overflows its row, and makes it no longer. But a row that it reaches the end of, past the fragmentainer, ends there. */
+        if (k->result && !k->is.out && !spans(k) && glay_unit_cmp(b->bottom, b->room) > 0) {
+          bottom = glay_unit_min_of(glay_unit_add(k->top, high_of(l, k->result), &l->clamped), b->bottom);
+          if (glay_unit_cmp(bottom, b->room) > 0) {
+            overflows = overflows || !goes_on(k) || glay_unit_cmp(bottom, b->bottom) == 0;
+            over = glay_unit_max_of(over, bottom);
+            done = glay_unit_max_of(done, bottom);
+          }
+        }
+        continue;
       }
       b->goes_on = b->goes_on || k->waits || goes_on(k);
       rest = rest || k->waits || (goes_on(k) && !(k->is.gives && !k->is.shares && !k->sliced && glay_break_token_finished(token_of(k->result)) &&
@@ -1332,6 +1341,12 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
     }
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
       b->goes_on = true; /* what is left of it is blank */
+    }
+    for (size_t i = 0; i < b->here_count && overflows && !b->goes_on; i++) {
+      /* One stretched to a row of a given height, which ends here, does too. */
+      RowItem * k = &b->here[i];
+      k->cut = k->cut || (!k->is.keeps && k->is.stretches && k->result && !k->is.out && !spans(k) && goes_on(k) &&
+          glay_unit_cmp(glay_unit_add(k->top, high_of(l, k->result), &l->clamped), b->room) <= 0);
     }
     b->part_done = glay_unit_max_of(b->part_end, done);
     if (glay_unit_cmp(over, b->room) > 0) {

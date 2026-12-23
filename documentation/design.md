@@ -7385,7 +7385,9 @@ nothing is before the row it stays, and that item begins later alone, as far dow
 
 *A row that a break makes longer* moves what comes after it only if its track can grow: one of
 its two sizing functions reads the content, or it is a flexible track in a container whose
-height is not given. In any other row the item overflows, as in Chromium.
+height is not given. In any other row the item overflows, as in Chromium. Where what overflows
+such a row passes the end of the fragmentainer and reaches the end of the row, the row ends
+there, and the next one begins in the next fragmentainer, as in both browsers.
 
 *Items over several rows* go on beside the rows, from the first that they are in to the last, and
 make none longer. In each fragment such an item is as high as the part of its rows that is there.

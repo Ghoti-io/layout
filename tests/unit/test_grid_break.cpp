@@ -397,6 +397,52 @@ TEST(GridBreak, AGapThatAnItemIsOver) {
   }
 }
 
+// A row of a given height ends with the fragmentainer where something overflows both, and the next begins in the next one. As Chromium, but
+// for a box that is itself the item (1, as Firefox), and an empty part of the item beside (4, 6), which there is none of.
+TEST(GridBreak, ARowOfAGivenHeightThatIsOverfull) {
+  const Case rows[] = {
+      {"g6 1: 150 in a row of 110, a row after",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;'><div style='contain:size;height:150px'></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | b 1:0+100 | e 2:0+10"},
+      {"g6 2: the same in an item",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;'><div id=a><div style='height:150px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 | b 1:0+100 | e 2:0+10"},
+      {"g6 3: 105 in a row of 110, a row after",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;'><div id=a><div style='height:105px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+105 1:0+100 2:0+5 | a 0:0+105 1:0+5 | b 1:5+95 2:0+5 | e 2:5+10"},
+      {"g6 4: 150 in a row of 110, one beside, a row after",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;grid-template-columns:30px 30px;'><div id=a><div style='height:150px;" M "'></div></div><div id=x></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 | x 0:0+100 | b 1:0+100 | e 2:0+10"},
+      {"g6 5: 150 in a row of 110, 13 lines beside, a row after",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;grid-template-columns:30px 30px;'><div id=a><div style='height:150px;" M "'></div></div><div id=x>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 | x 0:0+100 1:0+0 | b 1:0+100 | e 2:0+10"},
+      {"g6 6: 150 in a row of 110, 7 lines beside, a row after",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;grid-template-columns:30px 30px;'><div id=a><div style='height:150px;" M "'></div></div><div id=x>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 | x 0:0+100 | b 1:0+100 | e 2:0+10"},
+      {"g6 7: 150 in a row of 160, a row after",
+          "<div id=f style='display:grid;grid-template-rows:160px 100px;'><div id=a><div style='height:150px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+150 1:0+100 2:0+10 | a 0:0+150 1:0+10 | b 1:10+90 2:0+10 | e 2:10+10"},
+      {"g6 8: 150 in a row of 90, a row after",
+          "<div id=f style='display:grid;grid-template-rows:90px 100px;'><div id=a><div style='height:150px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+100 1:0+100 | a 0:0+90 | b 1:0+100 | e 2:0+10"},
+      {"g6 9: 150 in a row of 210, a row after",
+          "<div id=f style='display:grid;grid-template-rows:210px 50px;'><div id=a><div style='height:150px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+150 1:0+100 2:0+10 | a 0:0+150 1:0+60 | b 1:60+40 2:0+10 | e 2:10+10"},
+      {"g6 10: 150 in a row of 110, gap 20",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;row-gap:20px'><div id=a><div style='height:150px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 | b 1:0+100 | e 2:0+10"},
+      {"g6 11: 150 and 20 in a row of 110",
+          "<div id=f style='display:grid;grid-template-rows:110px 100px;'><div id=a><div style='height:150px;" M "'></div><div id=q style='height:20px;" M "'></div></div><div id=b><div style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 1:0+100 | a 0:0+110 1:0+0 | q 1:0+20 | b 1:0+100 | e 2:0+10"},
+      {"g6 12: 110 high, 150 in it",
+          "<div id=f style='display:grid;grid-template-rows:110px;'><div id=a><div style='height:150px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+110 | a 0:0+110 | e 1:0+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // A flex item that is a grid, as pages center things.
 // The answers are Chromium's, but for two. An item pushed longer makes its row longer, and the next row begins after it, as in Firefox:
 // Chromium has the two overlap. And its rows are aligned once, before they are broken, where Chromium stretches them again after a
