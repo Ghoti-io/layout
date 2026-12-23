@@ -345,6 +345,10 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   if (gmark_css_computed_position_option_count(old) || gmark_css_computed_position_option_count(made.style)) {
     glay__box_cache_drop_down(box);
   }
+  /* The lines of what it decorates keep the style that does (GLAY_TextDecoration), which is not its own after this. */
+  if (glay__inline_decorates(&c->inl, old)) {
+    glay__box_cache_drop_down(box);
+  }
   gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(old));
   glay__box_set_style(box, made.style, made.version);
   if (glay__gen_style_block_dependent(c, made.style)) {

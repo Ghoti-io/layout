@@ -888,6 +888,48 @@ void language_changed(GMARK_Tree_Node * n, std::vector<GLAY_Change> * changes) {
 
 } // namespace
 
+namespace {
+
+// Whether each decoration of each run under `f` has the style its box has now; `n` counts them.
+bool styles_are_now(const GLAY_Fragment * f, size_t & n) {
+  bool ok = true;
+  GLAY_TextRun r;
+  for (size_t i = 0; glay_text_run(f, i, &r); i++) {
+    for (size_t k = 0; k < r.decoration_count; k++, n++) {
+      ok = ok && r.decorations[k].style == glay_box_style(r.decorations[k].box);
+    }
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    ok = styles_are_now(glay_fragment_child(f, i), n) && ok;
+  }
+  return ok;
+}
+
+} // namespace
+
+// The style that decorates a text is that of a box round it, whose change need not lay the text out again.
+TEST(Incremental, ADecorationHasTheStyleItsBoxHasNow) {
+  for (const char * body : {"<div id=a class=u><p id=p>XX</p></div>", "<div><span id=a class=u><p id=p>XX</p></span></div>"}) {
+    Page live(body, ".u{text-decoration:underline red} .v{text-decoration:underline blue}");
+    Context cx(live);
+    GLAY_Environment env = viewport(800, 600, 1);
+    for (const char * value : {"u", "v", "u"}) {
+      GMARK_Tree_Node * n = live.el("#a");
+      ASSERT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "class", value, 1), GMARK_TREE_OK);
+      live.sync();
+      const GLAY_Change change = {n, GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      GLAY_LayoutResult * result = nullptr;
+      GLAY_Error error;
+      ASSERT_EQ(glay_context_layout(cx.c, &env, &result, &error), GLAY_OK) << error.message;
+      size_t count = 0;
+      EXPECT_TRUE(styles_are_now(glay_layout_result_fragment(result), count)) << body << value;
+      EXPECT_EQ(count, 1u) << body << value;
+      glay_layout_result_unref(result);
+    }
+  }
+}
+
 // What a text has from the elements round it: its language, which its patterns are chosen by, and its decorations. Both are
 // kept rather than asked of every ancestor again, so a change on one far above has to be seen.
 TEST(Incremental, EqualsScratchOverLanguagesAndDecorationsOfAncestors) {
