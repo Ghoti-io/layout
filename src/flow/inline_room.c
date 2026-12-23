@@ -560,7 +560,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
    web-platform-tests holds it (mathml/relations/css-styling/first-line-first-letter-pseudo-elements-003). */
 static GLAY_Result lay_first(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   const GLAY_Result r = lay_once(o, f, room, top, out, error);
-  if (r != GLAY_OK || !out->first || !f->h->layout.line_count || !glay__inline_only_math(&f->b, f->h->text, &f->h->layout.lines[0])) {
+  if (r != GLAY_OK || !out->first || !f->h->layout.line_count || !glay__inline_only_math(&f->b, f->h, &f->h->layout.lines[0])) {
     return r;
   }
   for (int i = 0; i < 2; i++) {
@@ -697,7 +697,7 @@ static GLAY_Result fit_apply(Para * p, Room * room, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   for (size_t li = 0; li < p->fit_count && r == GLAY_OK; li++) {
     const GLAYINLINE_Line * l = &h->layout.lines[li];
-    if (p->factor[li] == 1 || !(p->factor[li] > 0) || l->start >= l->end || glay__inline_phantom(&p->b, h->text, l)) {
+    if (p->factor[li] == 1 || !(p->factor[li] > 0) || l->start >= l->end || glay__inline_phantom(&p->b, h, l)) {
       p->factor[li] = 1; /* a factor of 0 (fixed parts overflow) has no text to set: it is left as laid */
       continue;
     }
@@ -747,7 +747,7 @@ GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Compute
     for (int i = 0; i < 2; i++) {
       for (size_t li = 0; on[i] && li < ps[i]->fit_count; li++) {
         /* (A line treated as not existing, as what follows a last forced break is, is no line box to be scaled.) */
-        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[li])) {
+        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h, &ps[i]->h->layout.lines[li])) {
           least = ps[i]->factor[li] < least ? ps[i]->factor[li] : least;
         }
       }

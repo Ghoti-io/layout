@@ -108,7 +108,7 @@ static GLAY_Result align_line(const Para * p, size_t i, const GMARK_CSS_Flow * f
   const GLAYINLINE_Line * l = &h->layout.lines[i];
   const bool vertical = glay__inline_vertical_flow(flow), upward = flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR;
   memset(out, 0, sizeof *out);
-  *is = begins && l->last && !glay__inline_phantom(&p->b, h->text, l);
+  *is = begins && l->last && !glay__inline_phantom(&p->b, h, l);
   if (!*is) {
     return GLAY_OK;
   }

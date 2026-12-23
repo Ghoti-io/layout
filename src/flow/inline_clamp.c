@@ -75,7 +75,7 @@ void glay__inline_clamp_plan(const Laid * laid, ClampCount c, bool follows, Para
   *found = false;
   for (int i = 0; i < 2; i++) {
     for (size_t li = 0; ps[i] && li < ps[i]->h->layout.line_count; li++) {
-      if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[li])) {
+      if (glay__inline_phantom(&ps[i]->b, ps[i]->h, &ps[i]->h->layout.lines[li])) {
         continue;
       }
       if (glay__inline_line_beside(&ps[i]->h->layout, li)) {

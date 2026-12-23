@@ -575,7 +575,7 @@ static bool piece_end(const Elem * e, const GLAYINLINE_BoxPiece * pc) {
 }
 
 /* glay__inline_phantom(), of the line without its formulas where `no_math`. */
-static bool nothing_on(const Build * b, const char * text, const GLAYINLINE_Line * l, bool no_math) {
+static bool nothing_on(const Build * b, const Holder * h, const GLAYINLINE_Line * l, bool no_math) {
   for (size_t k = 0; k < l->box_count; k++) {
     /* An empty box with edges has no run: its piece has them. */
     const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
@@ -596,14 +596,15 @@ static bool nothing_on(const Build * b, const char * text, const GLAYINLINE_Line
       continue; /* (its text is the character that stands for it) */
     }
     /* Each span's white space is its box's. Preserve-spaces keeps a segment break as a space, which is preserved white
-       space too. */
+       space too. What `white-space-trim` discards of it is not preserved. */
     GLAYINLINE_WhiteSpaceCollapse ws = s->ws;
     bool spaces_kept = ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES ||
                        ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_SPACES;
     bool breaks_kept = spaces_kept || ws == GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE_BREAKS;
     for (size_t i = r->start; i < r->end; i++) {
-      char c = text[i];
-      if (c == '\n' ? breaks_kept : (c == ' ' || c == '\t' || c == '\r') ? spaces_kept : true) {
+      char c = h->text[i];
+      if ((c == '\n' ? breaks_kept : (c == ' ' || c == '\t' || c == '\r') ? spaces_kept : true) &&
+          !glayinline_paragraph_space_removed(h->paragraph, i)) {
         return false;
       }
     }
@@ -611,12 +612,12 @@ static bool nothing_on(const Build * b, const char * text, const GLAYINLINE_Line
   return true;
 }
 
-bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_Line * l) {
-  return nothing_on(b, text, l, false);
+bool glay__inline_phantom(const Build * b, const Holder * h, const GLAYINLINE_Line * l) {
+  return nothing_on(b, h, l, false);
 }
 
-bool glay__inline_only_math(const Build * b, const char * text, const GLAYINLINE_Line * l) {
-  return nothing_on(b, text, l, true) && !nothing_on(b, text, l, false);
+bool glay__inline_only_math(const Build * b, const Holder * h, const GLAYINLINE_Line * l) {
+  return nothing_on(b, h, l, true) && !nothing_on(b, h, l, false);
 }
 
 static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,
@@ -1692,7 +1693,7 @@ bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Ro
     return true;
   }
   while (glay__inline_line_beside(lay, first)) {
-    if (!glay__inline_phantom(&p->b, p->h->text, &lay->lines[--first])) {
+    if (!glay__inline_phantom(&p->b, p->h, &lay->lines[--first])) {
       return true;
     }
   }
@@ -1739,7 +1740,7 @@ GLAY_Result glay__inline_emit_lines(Para * p, const GMARK_CSS_Flow * flow, GLAY_
     size_t idx = lh == h ? li : 0;
     const GLAYINLINE_Line * l = &lh->layout.lines[idx];
     LineView v;
-    bool ph = glay__inline_phantom(&p->b, h->text, l), suppressed = false;
+    bool ph = glay__inline_phantom(&p->b, h, l), suppressed = false;
     GLAY_FragmentBuilder * lb = NULL;
     GLAY_Fragment * lf = NULL;
     LineRef * held = NULL;

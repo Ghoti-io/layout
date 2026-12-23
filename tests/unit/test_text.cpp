@@ -1346,6 +1346,10 @@ TEST(WhiteSpaceTrim, AnInlineBoxAndABlockTrimTheirOwnEnds) {
   const std::string pre = "<div id=d style='white-space-collapse:preserve'>\n\nab\n\n</div>";
   EXPECT_EQ(Measured(pre, "").at("#d").h, px(80));
   EXPECT_EQ(Measured(pre, "div{white-space-trim:discard-inner}").at("#d").h, px(20));
+  // Of nothing but white space with a segment break in it, nothing is left, and there is no line; without one it is kept.
+  EXPECT_EQ(Measured("<div id=d>\n  \n </div>", "div{white-space:pre;white-space-trim:discard-inner}").at("#d").h, px(0));
+  EXPECT_EQ(Measured("<div id=d>  </div>", "div{white-space:pre;white-space-trim:discard-inner}").at("#d").h, px(20));
+  EXPECT_EQ(Measured("<div id=d><span>  </span></div>", "div{white-space:pre}span{white-space-trim:discard-inner}").at("#d").h, px(0));
   // Of an element's anonymous block boxes, the first has its start and the last its end.
   const std::string mixed = "<div id=d style='white-space-collapse:preserve'>\n\nab<p id=p>c</p>de\n\n</div>";
   EXPECT_EQ(Measured(mixed, "p{margin:0}").at("#d").h, px(120));

@@ -195,7 +195,7 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
         counted = false;
         seen++;
       }
-      if (glay__inline_phantom(&ps[i]->b, ps[i]->h->text, l)) {
+      if (glay__inline_phantom(&ps[i]->b, ps[i]->h, l)) {
         continue; /* (the empty line after a last break, the only one, or white space beside a float that lets nothing else in) */
       }
       if (k->clamping && !glay__inline_line_beside(lay, li) && glay__inline_clamp_meet(&count) == CLAMP_FOUND) {
@@ -554,7 +554,7 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
   }
   /* Where only what the last break clears is still to come, the text has ended, and the empty line after that break is no line. */
   const bool ended = lay->next_byte == p->b.length && room->floats && room->floats->barred <= lay->next_byte;
-  if (ended && last > 1 && glay__inline_phantom(&p->b, p->h->text, &lay->lines[last - 1])) {
+  if (ended && last > 1 && glay__inline_phantom(&p->b, p->h, &lay->lines[last - 1])) {
     lines--;
     last--;
   }

@@ -100,7 +100,7 @@ GLAY_Result glay__inline_fit_snap(const GMARK_CSS_Flow * flow, const Laid * laid
       const bool scaled = p->fit && p->fit[li];
       const GLAYINLINE_Line * l = scaled ? &p->fit[li]->layout.lines[0] : &p->h->layout.lines[li];
       GLAY_Unit high, down;
-      if (glay__inline_phantom(&p->b, p->h->text, &p->h->layout.lines[li])) {
+      if (glay__inline_phantom(&p->b, p->h, &p->h->layout.lines[li])) {
         continue;
       }
       if (!glay_unit_from_measure(glay__inline_line_thickness(flow, l), &high, f->clamped) ||

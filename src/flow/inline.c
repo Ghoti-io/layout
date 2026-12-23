@@ -4302,7 +4302,7 @@ static const Para * first_real(const Laid * laid) {
   for (int i = 0; i < 2; i++) {
     if (ps[i] && ps[i]->h->laid_out) {
       for (size_t k = 0; k < ps[i]->h->layout.line_count; k++) {
-        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k])) {
+        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h, &ps[i]->h->layout.lines[k])) {
           return ps[i];
         }
       }
@@ -4316,7 +4316,7 @@ static const Para * last_real(const Laid * laid) {
   for (int i = 0; i < 2; i++) {
     if (ps[i] && ps[i]->h->laid_out) {
       for (size_t k = 0; k < ps[i]->h->layout.line_count; k++) {
-        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h->text, &ps[i]->h->layout.lines[k])) {
+        if (!glay__inline_phantom(&ps[i]->b, ps[i]->h, &ps[i]->h->layout.lines[k])) {
           return ps[i];
         }
       }
@@ -4580,7 +4580,7 @@ GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Par
     return GLAY_OK;
   }
   last = ep ? eli : lp->h->layout.line_count - 1;
-  while (!ep && last && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[last])) {
+  while (!ep && last && glay__inline_phantom(&lp->b, lp->h, &lp->h->layout.lines[last])) {
     last--;
   }
   return glay__inline_trim_line(tr, lp, last, &over, out, error);
@@ -4983,7 +4983,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     /* White space after a last break is on a line of its own, which is none. */
     const Para * lp = laid.rest ? laid.rest : laid.first;
     const size_t lines = lp ? lp->h->layout.line_count : 0;
-    if (lines && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[lines - 1])) {
+    if (lines && glay__inline_phantom(&lp->b, lp->h, &lp->h->layout.lines[lines - 1])) {
       glay__inline_floats_last_phantom(&lf);
     }
     if ((r = glay__inline_floats_trim_end(&lf, trim_end)) != GLAY_OK) {
