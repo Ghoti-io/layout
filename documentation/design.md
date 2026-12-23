@@ -3220,6 +3220,14 @@ inline's and a marker's own style are not read through the `::first-line`:
 they are not the line's text. The intrinsic sizes lay both out the same way, at
 zero width and at the wider of the two max-content widths.
 
+A line that holds nothing but formulas is no first formatted line, and is laid
+out and painted as any other, the one after it too: elements whose `display` is
+`inline math` or `block math` "do not contribute a first formatted line" to
+their ancestors (MathML Core, "CSS styling"). What else counts is what makes a
+line box: with text, a forced break, another atomic inline or a border
+beside the formula there is one. The pinned browsers paint the background there still; the
+web-platform-tests hold the text.
+
 The paint list has an item for the background of the `::first-line`
 (`GLAY_PAINT_FIRST_LINE`), first of all that is on its line: in the fictional
 inline box round the line's content, as long as that without the spaces that

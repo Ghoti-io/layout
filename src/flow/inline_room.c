@@ -554,11 +554,30 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
   return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline did not set a text-fit line on one line at its factor", "layout-inline");
 }
 
+/* lay_once(), with the first line in the ::first-line's style (`f`) only where it is the block's first formatted line. MathML Core, "CSS
+   styling": elements whose display is `block math` or `inline math` "do not contribute a first formatted line ... to their ancestors",
+   so a line with nothing but formulas on it is none, and is laid out as any other. Neither pinned browser does so yet;
+   web-platform-tests holds it (mathml/relations/css-styling/first-line-first-letter-pseudo-elements-003). */
+static GLAY_Result lay_first(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
+  const GLAY_Result r = lay_once(o, f, room, top, out, error);
+  if (r != GLAY_OK || !out->first || !f->h->layout.line_count || !glay__inline_only_math(&f->b, f->h->text, &f->h->layout.lines[0])) {
+    return r;
+  }
+  for (int i = 0; i < 2; i++) {
+    Para * p = i ? out->rest : out->first;
+    if (p) {
+      glayinline_layout_free(&p->h->layout);
+      p->h->laid_out = false;
+    }
+  }
+  return lay_once(o, NULL, room, top, out, error);
+}
+
 GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAY_Result r;
   double inset;
   room->letter_indent = room->text_indent;
-  if ((r = lay_once(o, f, room, top, out, error)) != GLAY_OK || !room->letter || (inset = letter_inset(room, out)) == room->letter_indent) {
+  if ((r = lay_first(o, f, room, top, out, error)) != GLAY_OK || !room->letter || (inset = letter_inset(room, out)) == room->letter_indent) {
     return r;
   }
   /* The first line's alignment moves the letter as an indent does, and what is beside it below that line with it. Where the first line is
@@ -577,7 +596,7 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
       p->h->laid_out = false;
     }
   }
-  return lay_once(o, f, room, top, out, error);
+  return lay_first(o, f, room, top, out, error);
 }
 
 /* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as glay__inline_lay_paragraphs() laid it:

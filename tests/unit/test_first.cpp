@@ -208,6 +208,25 @@ TEST(FirstLine, SpacingOnTheFirstLineOnly) {
   }
 }
 
+// A line that holds only formulas is no first formatted line (MathML Core, "CSS styling"), and neither is the one after it. Text beside the
+// formula makes one, and so does a forced break, which makes a line box without the formula too.
+TEST(FirstLine, FormulasDoNotMakeOne) {
+  const std::string css = std::string(kBase) + "#a{width:200px;line-height:20px} #a::first-line{line-height:50px} math{font-family:Ahem}";
+  const std::string math = "<math><mtext>X</mtext></math>";
+  const struct {
+    std::string body;
+    int height;
+  } rows[] = {{math, 20}, {std::string("<div style='width:20px'>") + math + " XX</div>", 40}, {math + "<br>XX", 70}, {" <span>" + math + "</span> " + math, 20}, {math + "XX<br>XX", 70}, {"XX" + math, 50}};
+  for (const auto & row : rows) {
+    SCOPED_TRACE(row.body);
+    Page p("<div id=a>" + row.body + "</div>", css, false, true);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 200, row.height));
+  }
+}
+
 // The first line's line-height is its strut's too (§10.8.1 in the ::first-line's style); the later lines keep the block's.
 TEST(FirstLine, ItsLineHeightIsTheStruts) {
   Page p("<div id=a><span id=s>XX</span> XX XX <span id=t>XX</span></div><div id=b>X</div>",

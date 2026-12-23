@@ -947,11 +947,18 @@ TEST(Paint, AFirstLineIsAsItsContentAndItsFont) {
       {"a block in it", "<div style='padding:3px'>XX XX XX</div>", "", "3,8 100x20"},
       {"an inner one alone", "<div class=in>XX XX XX</div>", "", "0,5 100x20"},
       {"nothing on it", "<br>XX", "", ""},
+      {"a formula alone", "<math><mtext>X</mtext></math>", "", ""},
+      {"formulas alone", " <math><mtext>X</mtext></math> <i><math><mtext>X</mtext></math></i> ", "", ""},
+      {"text after a line of a formula", "<math><mtext>X</mtext></math> XXXXX", "", ""},
+      {"a formula of its own line", "<math style='display:block math'><mtext>X</mtext></math>XX", "", ""},
+      {"a formula and a break", "<math><mtext>X</mtext></math><br>XX", "", "0,5 20x20"},
+      {"a formula and text", "<math><mtext>X</mtext></math>XX", "", "0,5 60x20"},
+      {"a formula in a bordered box", "<i id=i><math><mtext>X</mtext></math></i>", "#i{border-left:5px solid}", "0,5 25x20"},
       {"on no line", "", "", ""},
   };
   for (const Row & row : rows) {
     SCOPED_TRACE(row.name);
-    Page p(std::string("<div id=t>") + row.body + "</div>", std::string("#t{width:110px;font:20px/30px Ahem}#t::first-line,.in::first-line{background:red}") + row.sheet);
+    Page p(std::string("<div id=t>") + row.body + "</div>", std::string("#t{width:110px;font:20px/30px Ahem}#t::first-line,.in::first-line{background:red}math{font-family:Ahem}") + row.sheet, false, true);
     Context cx(p);
     GLAY_Environment env = viewport();
     GLAY_LayoutResult * r = nullptr;

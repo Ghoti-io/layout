@@ -554,7 +554,8 @@ static bool piece_end(const Elem * e, const GLAYINLINE_BoxPiece * pc) {
   return pc->end_edge && e->end_on && (e->cloned || !e->tree2 || pc->box + 1 != e->tree);
 }
 
-bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_Line * l) {
+/* glay__inline_phantom(), of the line without its formulas where `no_math`. */
+static bool nothing_on(const Build * b, const char * text, const GLAYINLINE_Line * l, bool no_math) {
   for (size_t k = 0; k < l->box_count; k++) {
     /* An empty box with edges has no run: its piece has them. */
     const GLAYINLINE_BoxPiece * pc = &l->boxes[k];
@@ -567,8 +568,12 @@ bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_L
   for (size_t k = 0; k < l->run_count; k++) {
     const GLAYINLINE_LineRun * r = &l->runs[k];
     const SpanInfo * s = &b->info[r->span];
-    if (r->edge_before != 0 || r->edge_after != 0 || s->atom != SIZE_MAX || s->leader) {
+    const bool formula = no_math && s->atom != SIZE_MAX && glay__box_math(b->atoms[s->atom].box);
+    if (r->edge_before != 0 || r->edge_after != 0 || (s->atom != SIZE_MAX && !formula) || s->leader) {
       return false;
+    }
+    if (formula) {
+      continue; /* (its text is the character that stands for it) */
     }
     /* Each span's white space is its box's. Preserve-spaces keeps a segment break as a space, which is preserved white
        space too. */
@@ -584,6 +589,14 @@ bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_L
     }
   }
   return true;
+}
+
+bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_Line * l) {
+  return nothing_on(b, text, l, false);
+}
+
+bool glay__inline_only_math(const Build * b, const char * text, const GLAYINLINE_Line * l) {
+  return nothing_on(b, text, l, true) && !nothing_on(b, text, l, false);
 }
 
 static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,

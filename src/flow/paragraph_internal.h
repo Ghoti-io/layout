@@ -1321,6 +1321,9 @@ double glay__inline_line_axis(const GMARK_CSS_Flow * flow, const GLAYINLINE_Line
     not there for margin collapsing. */
 bool glay__inline_phantom(const Build * b, const char * text, const GLAYINLINE_Line * l);
 
+/** Whether a line holds formulas, and would be phantom without them. */
+bool glay__inline_only_math(const Build * b, const char * text, const GLAYINLINE_Line * l);
+
 /** Whether inline box `e`'s inline-start side is at the far end of the line (right in a row, bottom in a column): its own
     direction names the side (CSS 2 §8.6), as layout-inline places its edges (GLAYINLINE_InlineBox::direction). */
 bool glay__inline_box_far_start(const Elem * e);
