@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A collapsed flex item in a container that breaks</title>
+<meta name="spec" content="css-flexbox-1 #visibility-collapse #pagination">
+<meta name="assert" content="A collapsed item keeps its line as high as it was, over a break too; Chromium does not collapse items">
+<meta name="fragments" content="f-1 a-1 b-1 i3-1 i4-1 e-1 f-2 i1-2 i2-2 i3-2 e-2 f-3 a-3 b-3 e-3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:flex;flex-wrap:wrap;"><div id="a-1" style="width:40px"><div style="height:20px;contain:size;width:20px"></div></div><div id="b-1" style="width:20px;visibility:collapse"><div style="height:40px;contain:size;width:20px"></div></div><div id="i3-1" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div><div id="i4-1" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:flex;flex-direction:column;"><div id="i1-2"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-2" style="visibility:collapse"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-2"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:flex;"><div id="a-3" style="width:40px">X<br>X<br>X</div><div id="b-3" style="width:20px;visibility:collapse">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id="e-3" style="height:10px;"></div></div>

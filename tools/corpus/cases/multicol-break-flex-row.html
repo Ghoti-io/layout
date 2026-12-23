@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A flex container of one line that breaks</title>
+<meta name="spec" content="css-flexbox-1 #pagination; css-break-3 #parallel-flows">
+<meta name="assert" content="Items in a line break apart from each other; one that is pushed makes the line longer, and stretched ones with it">
+<meta name="fragments" content="f-1 a-1 b-1 e-1 f-2 a-2 b-2 e-2 f-3 a-3 b-3 e-3 f-4 a-4 b-4 e-4 f-5 a-5 p-5 q-5 b-5 e-5 f-6 a-6 b-6 e-6 f-7 a-7 e-7 f-8 a-8 p-8 q-8 e-8 f-9 a-9 b-9 e-9 f-10 a-10 g-10 h-10 e-10">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:flex;"><div id="a-1"><div style="height:30px;contain:size;width:20px"></div></div><div id="b-1"><div style="height:60px;contain:size;width:20px"></div></div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:flex;"><div id="a-2">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-2">X<br>X<br>X</div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:flex;"><div id="a-3">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-3" style="align-self:center">X<br>X<br>X</div></div><div id="e-3" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-4" style="display:flex;"><div id="a-4">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-4" style="align-self:flex-end">X<br>X<br>X</div></div><div id="e-4" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-5" style="display:flex;"><div id="a-5"><div id="p-5" style="height:30px;contain:size;width:20px"></div><div id="q-5" style="height:60px;contain:size;width:20px"></div></div><div id="b-5">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id="e-5" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-6" style="display:flex;height:150px"><div id="a-6"></div><div id="b-6"></div></div><div id="e-6" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-7" style="display:flex;min-height:150px"><div id="a-7">X<br>X</div></div><div id="e-7" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-8" style="display:flex;height:70px"><div id="a-8"><div id="p-8" style="height:30px;contain:size;width:20px"></div><div id="q-8" style="height:60px;contain:size;width:20px"></div></div></div><div id="e-8" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-9" style="display:flex;"><div id="a-9">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-9" style="margin:auto 0">X<br>X</div></div><div id="e-9" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-10" style="display:flex;"><div id="a-10"><div id="g-10" style="display:flex"><div id="h-10">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div></div></div><div id="e-10" style="height:10px;"></div></div>

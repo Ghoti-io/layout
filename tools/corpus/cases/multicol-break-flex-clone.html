@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Repeated edges of flex containers and items that break</title>
+<meta name="spec" content="css-break-4 #break-decoration; css-flexbox-1 #pagination">
+<meta name="assert" content="The edges of a container and of an item are repeated at each break with clone">
+<meta name="fragments" content="f-1 a-1 e-1 f-2 a-2 b-2 e-2 f-3 i1-3 i2-3 i3-3 e-3 f-4 i1-4 i2-4 i3-4 e-4 f-5 a-5 e-5 f-6 i1-6 i2-6 e-6">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:flex;border:5px solid;padding:3px;box-decoration-break:clone"><div id="a-1">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:flex;"><div id="a-2" style="border:5px solid;padding:3px;box-decoration-break:clone">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-2">X<br>X<br>X</div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:flex;flex-wrap:wrap;border:5px solid;box-decoration-break:clone"><div id="i1-3" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-3" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-3" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-3" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-4" style="display:flex;flex-direction:column;border:5px solid;padding:3px;box-decoration-break:clone"><div id="i1-4"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-4"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-4"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-4" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-5" style="display:flex;box-decoration-break:clone;border:5px solid"><div id="a-5" style="box-decoration-break:clone;border:5px solid">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id="e-5" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-6" style="display:flex;flex-direction:column;box-decoration-break:clone;border:5px solid"><div id="i1-6" style="box-decoration-break:clone;border:5px solid">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="i2-6"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-6" style="height:10px;"></div></div>

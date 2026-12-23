@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A flex container is aligned whole, then broken</title>
+<meta name="spec" content="css-align-3 #align-justify-content; css-flexbox-1 #pagination">
+<meta name="assert" content="Alignment is that of the whole container; the space before the first item goes on over a break">
+<meta name="fragments" content="f-1 i1-1 i2-1 e-1 f-2 i1-2 i2-2 e-2 f-3 i1-3 i2-3 i3-3 e-3 f-4 i1-4 i2-4 i3-4 e-4 f-5 i1-5 i2-5 e-5 f-6 i1-6 i2-6 i3-6 e-6 f-7 a-7 b-7 e-7">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.t { columns: 6; column-gap: 0; column-fill: auto; width: 600px; height: 100px; margin-bottom: 30px; }
+</style>
+<div class="t"><div style="height:50px;"></div><div id="f-1" style="display:flex;flex-wrap:wrap;height:250px;align-content:center"><div id="i1-1" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-1" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-1" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-2" style="display:flex;flex-wrap:wrap;height:250px;align-content:flex-end"><div id="i1-2" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-2" style="width:60px;"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-2" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-3" style="display:flex;flex-direction:column;height:250px;justify-content:center"><div id="i1-3"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-3"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-3"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-3" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-4" style="display:flex;flex-direction:column;height:250px;justify-content:flex-end"><div id="i1-4"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-4"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-4"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-4" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-5" style="display:flex;flex-direction:column;height:200px"><div id="i1-5"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-5" style="margin-top:auto"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-5" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-6" style="display:flex;flex-direction:column-reverse;height:250px"><div id="i1-6"><div style="height:30px;contain:size;width:20px"></div></div><div id="i2-6"><div style="height:30px;contain:size;width:20px"></div></div><div id="i3-6"><div style="height:30px;contain:size;width:20px"></div></div></div><div id="e-6" style="height:10px;"></div></div>
+<div class="t"><div style="height:50px;"></div><div id="f-7" style="display:flex;height:200px;align-items:flex-end"><div id="a-7">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id="b-7">X<br>X<br>X</div></div><div id="e-7" style="height:10px;"></div></div>
