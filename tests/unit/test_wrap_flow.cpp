@@ -670,6 +670,15 @@ TEST(WrapFlow, ALayoutKeptFromBeforeIsTheOneMadeAnew) {
   EXPECT_GT(standing, 20) << "boxes that no place settles are among them";
 }
 
+TEST(WrapFlow, ABoxThatNoPlaceSettlesIsNotSearchedForAgain) {
+  // The inner of two on the grid settles nowhere, as its first line is of one box in one place and the last beside it. The outer takes it as
+  // it is, and does not go round after round itself, which would be refused.
+  const Laid l = Lay("<div class=s style='line-grid:create;line-height:30px'><b class=x style='bottom:20px;width:60px;height:30px'></b><div style='line-height:20px'>"
+                     "<div style='box-snap:last-baseline'><div style='box-snap:baseline'><p style='box-snap:block-start'>" + Boxes(1) + "</p>" + Boxes(1) + "</div></div>" +
+                     Boxes(1) + "<p>" + Boxes(1) + "</p></div></div>");
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
 TEST(WrapFlow, ContentThatIsMovedWrapsWhereItIs) {
   const std::string x = "<b class=x style='left:0;top:0;width:50px;height:20px'></b>";
   // In the middle of 40px: one line of 10 at 15, on the exclusion; 5 beside it and the rest under it, 10 to 30.
