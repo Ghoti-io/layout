@@ -1899,7 +1899,9 @@ child whose `display` is not `none`, the root's used `writing-mode` and
 `direction` are the first such child's computed ones (8). The text lets
 `text-orientation` propagate too and does not require it; it stays the
 root's. The initial containing block and the root's box are laid out in it, and
-the root's children are checked against it. A tree without `html_name` has no
+the root's children are checked against it. The body is so in its parent box's
+writing mode, whatever the root's computed one is, and margins collapse through
+it. A tree without `html_name` has no
 HTML elements here. Containment on the html element or on the body turns the
 propagation off ("Containment", below). A restyle of a child of the root that
 changes the principal writing mode rebuilds the boxes.

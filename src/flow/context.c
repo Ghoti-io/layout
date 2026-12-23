@@ -1765,6 +1765,16 @@ bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word) {
   return glay__is_keyword(v, word);
 }
 
+/* Whether a style's `display` was declared `flow-root`, and is not one computed from `flow`. A declaration with a substitution in it, or of a
+   CSS-wide keyword, is taken to ask for it: the winner says only what was written. */
+static bool asks_flow_root(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  GMARK_CSS_Cascade_Entry e;
+  if (!gmark_css_computed_specified(style, props->display, &e)) {
+    return false;
+  }
+  return e.outcome != GMARK_CSS_PROP_RESULT_VALID || glay__gen_display_has(gmark_css_value_set_root(e.set), "flow-root");
+}
+
 /* Where an absolutely positioned box would be were it in flow, by the `display` it would have there, its computed one
    having been blockified (CSS Positioned Layout 3, the static position: the hypothetical box). */
 static GLAY_OutOfFlowBox display_before(const GMARK_CSS_Computed_Style * style) {
@@ -1972,6 +1982,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if ((r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK) {
     goto done;
+  }
+  if (pseudo == GLAY_PSEUDO_NONE && n == c->turned_body && display.kind == GLAY_DISPLAY_FLOW_ROOT &&
+      !asks_flow_root(&c->props, style)) {
+    /* markup computed `flow-root` for a writing mode that is not its parent's, which is by the root's computed value. In the box tree the
+       root's is the body's own, so the body is in no other (CSS Writing Modes 4, 3.2 and 8), and margins collapse through it, as in both
+       pinned browsers. */
+    display.kind = GLAY_DISPLAY_BLOCK;
   }
   if (!c->regions.on && !c->regions.wanted && pseudo == GLAY_PSEUDO_NONE) {
     c->regions.wanted = glay__gen_region_wanted(&c->props, style);
@@ -5338,6 +5355,15 @@ GLAY_Result glay__gen_principal(GLAY_Context * c, GLAY_Node root, const GMARK_CS
   return principal_body(c, root, root_style, out, &body, error);
 }
 
+/* The principal writing mode of the boxes being built, and the body that turned the root's. */
+static GLAY_Result principal_take(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * root_style, GLAY_Error * error) {
+  GLAY_Node body;
+  const GMARK_CSS_Flow own = gmark_css_computed_flow(root_style);
+  GLAY_Result r = principal_body(c, root, root_style, &c->icb_flow, &body, error);
+  c->turned_body = r == GLAY_OK && c->icb_flow.writing_mode != own.writing_mode ? body : NULL;
+  return r;
+}
+
 /* Whether a style's `overflow` is `visible` in both axes. */
 static bool overflow_visible(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
   return glay__is_keyword(gmark_css_computed_root(style, c->props.overflow_x), "visible") &&
@@ -5486,6 +5512,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     return r;
   }
   memset(&c->icb_flow, 0, sizeof c->icb_flow);
+  c->turned_body = NULL;
   c->root_is_html = false;
   c->body = NULL;
   if ((r = top_read(c, error)) != GLAY_OK) {
@@ -5540,11 +5567,11 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
       return r;
     }
-    r = glay__gen_principal(c, root, s, &c->icb_flow, error);
+    r = principal_take(c, root, s, error);
     gmark_css_computed_free(s);
     return r;
   }
-  if ((r = glay__gen_principal(c, root, made.style, &c->icb_flow, error)) != GLAY_OK) {
+  if ((r = principal_take(c, root, made.style, error)) != GLAY_OK) {
     gmark_css_computed_free(made.style);
     return r;
   }

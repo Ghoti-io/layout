@@ -230,6 +230,7 @@ struct GLAY_Context {
   uint64_t page_made, page_styled;
   bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
   GLAY_Node body;       /* the document's body element, in quirks mode (§3.7 fills it); NULL for none */
+  GLAY_Node turned_body; /* the body whose writing mode is the root's used one and not its computed one; NULL for none */
   GMARK_CSS_Flow icb_flow;
   Map map;
   bool rebuild;

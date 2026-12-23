@@ -1278,6 +1278,25 @@ TEST(WritingModes, TheBodysWritingModeIsThePrincipalOne) {
   EXPECT_EQ(boxes[p.el("html")], R(1230, 0, 50, 800));
 }
 
+// The body is then in the writing mode of its parent box, so it establishes no formatting context by that: a child's margin collapses
+// with its own. With containment on it nothing propagates, and it is in another writing mode.
+TEST(WritingModes, MarginsCollapseThroughTheBodyThatTurnsTheRoot) {
+  for (const char * html : {"horizontal-tb", "vertical-lr", "sideways-rl", "vertical-rl"}) {
+    Page p("<div id=a></div>", std::string("html{writing-mode:") + html + "} body{writing-mode:vertical-rl;margin:8px} #a{width:30px;margin-right:16px}");
+    Context cx(p);
+    auto boxes = layout(cx, viewport(1280, 800));
+    EXPECT_EQ(boxes[p.el("#a")], R(1280 - 16 - 30, 8, 30, 784)) << html;
+    EXPECT_EQ(boxes[p.el("body")], R(1280 - 16 - 30, 8, 30, 784)) << html;
+  }
+  // A body that asks for a flow root is one.
+  for (const char * own : {"contain:layout", "display:flow-root", "display:block flow-root", "--d:flow-root;display:var(--d)"}) {
+    Page p("<div id=a></div>", std::string("body{writing-mode:vertical-rl;margin:8px;") + own + "} #a{width:30px;margin-right:16px}");
+    Context cx(p);
+    auto boxes = layout(cx, viewport(1280, 800));
+    EXPECT_EQ(boxes[p.el("body")].w, px(46)) << own;
+  }
+}
+
 // The body's direction, too: under rtl an over-constrained root ignores its left margin, so it sits at the right.
 TEST(WritingModes, TheBodysDirectionIsTheRootsUsedOne) {
   Page p("", "html{width:600px} body{direction:rtl}");
