@@ -195,7 +195,60 @@ static GLAYINLINE_CaseTailoring tailoring(GLAY_Lang lang) {
   return strcmp(p, "lt") == 0 ? GLAYINLINE_CASE_TAILORING_LITHUANIAN : GLAYINLINE_CASE_TAILORING_NONE;
 }
 
-/* The OpenType language system and the CJK content language a BCP 47 tag selects (font's table). */
+/* The script subtag of `lang`, lowercased into `out`: the first of four letters after the language and its extended
+   language subtags, which have three. False where it states none. */
+static bool stated_script(GLAY_Lang lang, char out[5]) {
+  size_t at = 0;
+  for (bool first = true; lang.tag && at < lang.length; first = false) {
+    size_t n = 0;
+    bool letters = true;
+    for (; at + n < lang.length && lang.tag[at + n] != '-' && lang.tag[at + n] != '_'; n++) {
+      const char ch = lang.tag[at + n], low = ch >= 'A' && ch <= 'Z' ? (char)(ch - 'A' + 'a') : ch;
+      letters = letters && low >= 'a' && low <= 'z';
+      if (n < 4) {
+        out[n] = low;
+      }
+    }
+    if (!first && letters && n == 4) {
+      out[4] = '\0';
+      return true;
+    }
+    if (!first && !(letters && n == 3)) {
+      return false;
+    }
+    at += n + 1;
+  }
+  return false;
+}
+
+/* The writing system a stated script subtag is of (css-text-3, Appendix F): it, and not the language's usual one, is what
+   the conventions follow. Han with neither form named is taken as the language writes it, and as Traditional for a
+   language that is not Chinese (the appendix's own example, `ko-Hani`). */
+static GLAYINLINE_ContentLanguage script_content(const char * script, GFNT_Tag language) {
+  static const struct {
+    char script[5];
+    GLAYINLINE_ContentLanguage content;
+  } systems[] = {
+      {"hans", GLAYINLINE_CONTENT_LANGUAGE_CHINESE_SIMPLIFIED}, {"hant", GLAYINLINE_CONTENT_LANGUAGE_CHINESE_TRADITIONAL},
+      {"hanb", GLAYINLINE_CONTENT_LANGUAGE_CHINESE_TRADITIONAL}, {"bopo", GLAYINLINE_CONTENT_LANGUAGE_CHINESE_TRADITIONAL},
+      {"jpan", GLAYINLINE_CONTENT_LANGUAGE_JAPANESE}, {"hrkt", GLAYINLINE_CONTENT_LANGUAGE_JAPANESE},
+      {"hira", GLAYINLINE_CONTENT_LANGUAGE_JAPANESE}, {"kana", GLAYINLINE_CONTENT_LANGUAGE_JAPANESE},
+      {"kore", GLAYINLINE_CONTENT_LANGUAGE_KOREAN}, {"hang", GLAYINLINE_CONTENT_LANGUAGE_KOREAN},
+      {"jamo", GLAYINLINE_CONTENT_LANGUAGE_KOREAN},
+  };
+  if (strcmp(script, "hani") == 0) {
+    return language == GFNT_TAG('Z', 'H', 'S', ' ') ? GLAYINLINE_CONTENT_LANGUAGE_CHINESE_SIMPLIFIED
+                                                    : GLAYINLINE_CONTENT_LANGUAGE_CHINESE_TRADITIONAL;
+  }
+  for (size_t i = 0; i < sizeof systems / sizeof systems[0]; i++) {
+    if (strcmp(script, systems[i].script) == 0) {
+      return systems[i].content;
+    }
+  }
+  return GLAYINLINE_CONTENT_LANGUAGE_UNSPECIFIED;
+}
+
+/* The OpenType language system a BCP 47 tag selects (font's table) and its writing system, where that is a CJK one. */
 static void lang_tags(GLAY_Lang lang, GFNT_Tag * ot, GLAYINLINE_ContentLanguage * content) {
   GFNT_Tag script = 0, language = 0;
   bool found = false;
@@ -205,7 +258,11 @@ static void lang_tags(GLAY_Lang lang, GFNT_Tag * ot, GLAYINLINE_ContentLanguage 
     return;
   }
   *ot = language;
-  if (language == GFNT_TAG('J', 'A', 'N', ' ')) {
+  char stated[5];
+  if (stated_script(lang, stated)) {
+    *content = script_content(stated, language);
+  }
+  else if (language == GFNT_TAG('J', 'A', 'N', ' ')) {
     *content = GLAYINLINE_CONTENT_LANGUAGE_JAPANESE;
   }
   else if (language == GFNT_TAG('K', 'O', 'R', ' ')) {

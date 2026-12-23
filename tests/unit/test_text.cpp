@@ -793,6 +793,34 @@ TEST(Language, TextTransformUsesTheLanguagesCaseMapping) {
 
 // ---- the text properties on a ::first-line (CSS Pseudo 4, 2.4) ----
 
+// CSS Text 3, 5.3 and Appendix F: a line may begin with U+301C where the writing system is Chinese or Japanese and nowhere
+// else, and the writing system is the script the tag states, or else the language's usual one. Two ideographs, the dash
+// and an ideograph in two glyphs' room: the first line is 40px wide where the dash may begin the second, else 20px.
+TEST(Language, LinesBreakByTheWritingSystem) {
+  const struct {
+    const char * lang;
+    bool dash;
+  } cases[] = {
+      {"ja", true}, {"zh", true}, {"zh-Hant", true}, {"yue", true}, {"JA-jp", true}, {"en-Hrkt", true}, {"en-hira", true},
+      {"ko-Hani", true}, {"en-Bopo", true}, {"zh-yue-Hant", true}, {"", false}, {"en", false}, {"ko", false}, {"ja-Hang", false},
+      {"ja-Latn", false}, {"zh-Latn-pinyin", false}, {"ja-x-jpan", true}, {"en-x-jpan", false},
+  };
+  const std::string two = "\xE4\xB8\x80\xE4\xB8\x80", rest = "\xE3\x80\x9C\xE4\xB8\x80";
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.lang);
+    const std::string lang = std::string(" lang='") + k.lang + "'";
+    // The block's language, and an inline box's of its own inside a block of the other kind.
+    Page p("<div" + lang + "><span id=a>" + two + "</span>" + rest + "</div><div lang=" + (k.dash ? "en" : "ja") + "><b" + lang +
+               "><span id=b>" + two + "</span>" + rest + "</b></div>",
+        std::string(kAhem) + "div{width:40px} b{font:inherit}");
+    TextContext cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_EQ(l.at(p.el("#a")).h, px(k.dash ? 20 : 40));
+    EXPECT_EQ(l.at(p.el("#b")).h, px(k.dash ? 20 : 40));
+  }
+}
+
 // The text on the first line inherits them from the ::first-line, and each is a span's own: the first line's word is set
 // unkerned, and lowercased with the Turkish mapping (488 units a glyph), and the second line's as its element has it.
 TEST(FirstLine, TextPropertiesAreTheLinesOwn) {

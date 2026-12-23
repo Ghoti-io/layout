@@ -2942,7 +2942,9 @@ language from. A context keeps the answers for the length of one layout
 none is kept past a change of the tree. A tree that offers it reports
 a change of an element's language as a style change of every element whose
 language changes, as for a property that inherits. It selects the case mapping,
-the OpenType language system and the hyphenation patterns.
+the OpenType language system and the hyphenation patterns, and the writing system lines are broken by: the script the
+tag states or else the language's usual one (CSS Text 3, Appendix F), Chinese and Japanese having breaks of their own
+(5.3).
 
 **Hyphenation** is the caller's data: `GLAY_ContextOptions::hyphenation` gives
 Liang's patterns and exceptions per BCP 47 language, built into hyphenators
