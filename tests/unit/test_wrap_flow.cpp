@@ -164,6 +164,9 @@ TEST(WrapFlow, ALineGoesOnWhereTheAreaEnds) {
   // Not at the next whole px.
   EXPECT_EQ(Lay("<div class=s><b class=x style='wrap-flow:clear;left:0;top:0;width:10px;height:10.5px'></b>" + Boxes(3) + "</div>").at,
       (L{{10.5, Row(0, 3)}}));
+  // Nor where there is another further down.
+  EXPECT_EQ(Lay("<div class=s><b class=x style='wrap-flow:clear;left:0;top:0;width:10px;height:10.5px'></b>"
+                "<b class=x style='wrap-flow:clear;left:0;top:40px;width:10px;height:10px'></b>" + Boxes(3) + "</div>").at, (L{{10.5, Row(0, 3)}}));
 }
 
 TEST(WrapFlow, TheSidesAreThoseOfTheLinesDirection) {
