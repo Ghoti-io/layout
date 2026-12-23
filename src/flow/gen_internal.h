@@ -205,6 +205,10 @@ struct GLAY_Context {
   /* The page being laid out, NULL for a layout that is not in pages; and the boxes of pages, by number less 1 (NULL: not laid out
      since the boxes were made): a page's is kept, so that a page laid out again is the same box. */
   GLAY_Paging * paging;
+  /** The page area of page 1, a width and a height, where the last layout was in pages: what viewport units are of (styled.h, `viewport`). */
+  GLAY_Unit units[2];
+  bool in_page_units;
+  uint64_t units_version;
   GLAY_BoxTree * page_tree;
   GLAY_Box ** page_boxes;
   size_t page_box_count;

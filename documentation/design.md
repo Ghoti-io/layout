@@ -642,7 +642,8 @@ spans, from HTML's attributes or MathML's; without it each spans one.
 without it such a shape is refused (`-`). `page_style` cascades the `@page`
 rules for a page, one of its margin boxes or its footnote area, and
 `page_descriptor` gives the descriptors of those rules, which are no
-properties, with the lengths in them computed for the page's font. `link_target` finds the element a link leads to, for
+properties, with the lengths in them computed for the page's font. `viewport`
+says what viewport units are to be of in the styles asked for next (§18). `link_target` finds the element a link leads to, for
 `target-counter()` and its like. MathML's attributes have a pair:
 `math_attribute` gives one as written, and `math_length` one that is a
 `<length-percentage>`, computed as a declaration of the element would be, since
@@ -7733,11 +7734,28 @@ again is the same box.
 and a box that goes on is as wide as each page makes it (CSS Fragmentation 4,
 5.1). It is laid out with a fragmentainer of kind page: from nothing on page 1,
 from the token after that, and once more when a better break was passed (§16).
-In pages it has no scrollbars and takes no `overflow` from the root. Viewport
-units and media queries read the environment's viewport, not the page. Its token
+In pages it has no scrollbars and takes no `overflow` from the root. Its token
 holds the root's.
 
-**The size.** `size` is resolved first, then margins, padding, borders, `width`
+**Viewport units** are of the initial containing block (CSS Values 4), and in pages
+that is the page area of the first page (CSS Paged Media 3, 3): one size for the
+whole document, whatever the later pages are. Chromium does so; Firefox takes the
+printer's page and ignores the `@page` rules. Units in the `@page` rules themselves, and in
+what these inherit from the root element, are of the page the caller gives, whole, as in
+Chromium, since the text says nothing of them. So nothing turns in a circle: the
+page context is computed for the caller's page, page 1's area follows from it,
+and the content is computed for that area. The boxes are needed for the name
+of page 1 and its side alone, which no length decides, so they are made for the area found the time
+before and made again only if it turns out to be another. The tree computes the
+styles (`viewport`, §10), and the size is a state of the tree: two contexts over one
+tree may take turns but not run at once.
+
+Media queries are the caller's (§12). CSS Paged Media has them ignore the `@page` rules, and
+both pinned browsers take `width` and `height` to be the area inside the default
+margins, where the text has the whole page.
+
+**The size.** `size` is resolved first, to the nearest unit where other lengths are
+cut down to one, as in both pinned browsers (each to its own unit); then margins, padding, borders, `width`
 and `height` as those of a block in normal flow, the vertical axis as the
 horizontal one, percentages against the page in their own axis. Where they are
 all given and do not add up, the page becomes as large as they are. A page whose

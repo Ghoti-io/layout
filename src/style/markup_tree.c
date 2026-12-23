@@ -79,6 +79,8 @@ struct GLAY_MarkupTree {
   GMARK_CSS_Conditions * installed;
   GMARK_CSS_Conditions * previous;
   GMARK_CSS_Container_Interface document_ci;
+  const GMARK_CSS_Compute_Context * page_context; // what the last page context was computed in (the document's; cb_page_style())
+  uint64_t viewports; // how often cb_viewport() changed what the document's styles are computed for
   GLAY_ContainerSource source;
   bool bound;
 };
@@ -1182,15 +1184,10 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
     }
   }
   if (blocks || !margin) {
-    GMARK_CSS_Container_Interface ci;
     GMARK_CSS_Style_Options options;
-    memset(&ci, 0, sizeof ci);
     memset(&options, 0, sizeof options); /* the entries alone: a page has no attributes, and no selector matches it */
     options.layers = set ? gmark_css_atrule_set_layers(set) : NULL;
-    ci.size = sizeof ci;
-    if ((st = gmark_cssom_document_container_interface(a->document, &ci)) == GMARK_CSS_OK) {
-      st = gmark_css_style_compute(ci.compute_context, NULL, parent, entries, blocks, &options, out, NULL);
-    }
+    st = gmark_css_style_compute(a->page_context, NULL, parent, entries, blocks, &options, out, NULL);
     *found = true;
   }
   al->free_fn(al->ctx, entries);
@@ -1198,12 +1195,60 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
   return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
 }
 
-static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area,
+static GMARK_CSS_Size size_of(const GLAY_Unit size[2]) {
+  return (GMARK_CSS_Size){glay_unit_to_px(size[0]), glay_unit_to_px(size[1])};
+}
+
+static GLAY_Result cb_viewport(void * user, const GLAY_Unit * size, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Size px = size ? size_of(size) : (GMARK_CSS_Size){0, 0};
+  uint64_t before = 0, after = 0;
+  GMARK_CSS_Status st;
+  /* (the document's own version, since another adapter over it may have set another) */
+  if ((st = gmark_cssom_document_computed_style_document_version(a->document, &before)) == GMARK_CSS_OK &&
+      (st = gmark_cssom_document_set_viewport(a->document, size ? &px : NULL)) == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style_document_version(a->document, &after);
+  }
+  a->viewports += st == GMARK_CSS_OK && before != after;
+  *version = a->viewports;
+  if (st == GMARK_CSS_E_UNSUPPORTED) {
+    return fail(error, GLAY_ERR_UNSUPPORTED,
+        "The document computes in a context of the caller's, whose viewport is not the page area of the first page", "viewport");
+  }
+  return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
+}
+
+/* What a page context inherits from, and the context to compute the page rules in: the root element's style, or the initial values in a
+   document with no root. */
+static GLAY_Result page_parent(GLAY_MarkupTree * a, const GLAY_Unit size[2], GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+  const GMARK_Tree_Node * root = (const GMARK_Tree_Node *)a->table.root(a);
+  const GMARK_CSS_Size px = size_of(size);
+  GMARK_CSS_Status st = GMARK_CSS_OK;
+  a->page_context = NULL;
+  if (root) {
+    st = gmark_cssom_document_root_style_at_viewport(a->document, gmark_css_markup_handle(root), &px, out, &a->page_context);
+  }
+  if (st == GMARK_CSS_E_UNSUPPORTED) {
+    return fail(error, GLAY_ERR_UNSUPPORTED, "The document computes in a context of the caller's, whose viewport is not the size of a page",
+        "page_style");
+  }
+  if (st == GMARK_CSS_OK && !a->page_context) {
+    GMARK_CSS_Container_Interface ci;
+    memset(&ci, 0, sizeof ci);
+    ci.size = sizeof ci;
+    st = gmark_cssom_document_container_interface(a->document, &ci);
+    a->page_context = ci.compute_context;
+  }
+  return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
+}
+
+static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area, const GLAY_Unit size[2],
     const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
   const char * margin = margin_name(area);
   const GMARK_CSS_Atrule_Set * set = NULL;
   GMARK_CSS_Page_Match * rules = NULL;
+  GMARK_CSS_Computed_Style * root = NULL;
   size_t count;
   bool found;
   GLAY_Result r;
@@ -1219,7 +1264,10 @@ static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * pag
     }
     gmark_css_atrule_set_page_collect(set, page, rules, count);
   }
-  r = page_compute(a, set, rules, count, margin, parent, out, &found, error);
+  if (margin || (r = page_parent(a, size, &root, error)) == GLAY_OK) {
+    r = page_compute(a, set, rules, count, margin, margin ? parent : root, out, &found, error);
+  }
+  gmark_css_computed_free(root);
   a->allocator->free_fn(a->allocator->ctx, rules);
   return r;
 }
@@ -1227,12 +1275,11 @@ static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * pag
 /* The one or two lengths of `text`, computed for a box that inherits from `style`: as those of `border-spacing`, whose grammar is the
    same `<length [0,inf]>{1,2}`. */
 static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Descriptor * d, const GMARK_CSS_Computed_Style * style,
-    GLAY_Unit lengths[2], GLAY_Error * error) {
+    double lengths[2], GLAY_Error * error) {
   static const char property[] = "border-spacing";
   const GLAY_Allocator * al = a->allocator;
   const size_t length = sizeof property + d->exact_text.length;
   char * text = (char *)al->malloc_fn(al->ctx, length);
-  GMARK_CSS_Container_Interface ci;
   GMARK_CSS_Computed_Style * s = NULL;
   GMARK_CSS_Style_Entry entry;
   GMARK_CSS_Style_Options options;
@@ -1244,27 +1291,24 @@ static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Desc
   memcpy(text, property, sizeof property - 1);
   text[sizeof property - 1] = ':';
   memcpy(text + sizeof property, d->exact_text.data, d->exact_text.length);
-  memset(&ci, 0, sizeof ci);
   memset(&entry, 0, sizeof entry);
   memset(&options, 0, sizeof options);
   entry.keys.origin = GMARK_CSS_ORIGIN_AUTHOR;
   entry.text.data = text;
   entry.text.length = length;
-  ci.size = sizeof ci;
-  if ((st = gmark_cssom_document_container_interface(a->document, &ci)) == GMARK_CSS_OK) {
-    st = gmark_css_style_compute(ci.compute_context, NULL, style, &entry, 1, &options, &s, NULL);
-  }
+  st = gmark_css_style_compute(a->page_context, NULL, style, &entry, 1, &options, &s, NULL);
   al->free_fn(al->ctx, text);
   if (st != GMARK_CSS_OK) {
     return markup_failed(a, st, error);
   }
   const GMARK_CSS_Value * v = gmark_css_computed_root(s, gmark_css_registry_find_property(
-      gmark_css_compute_context_registry(ci.compute_context), property, sizeof property - 1));
+      gmark_css_compute_context_registry(a->page_context), property, sizeof property - 1));
   for (size_t i = 0; r == GLAY_OK && i < 2; i++) {
-    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
     const GMARK_CSS_Value * one = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[i < v->child_count ? i : 0] : v;
-    r = one ? glay_length_resolve(one, NULL, glay__used_zoom(s), &lengths[i], &kind, NULL, error) : GLAY_OK;
-    if (r == GLAY_OK && kind != GLAY_LENGTH_RESOLVED) {
+    if (one && (one->kind == GMARK_CSS_VAL_DIMENSION || one->kind == GMARK_CSS_VAL_ZERO)) {
+      lengths[i] = one->kind == GMARK_CSS_VAL_ZERO ? 0 : one->number * glay__used_zoom(s);
+    }
+    else {
       r = fail(error, GLAY_ERR_INTERNAL, "markup computed the size of a page to no length", "size");
     }
   }
@@ -1277,7 +1321,7 @@ static bool is_length(const GMARK_CSS_Value * v) {
 }
 
 static GLAY_Result cb_page_descriptor(void * user, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style,
-    const char * name, GMARK_CSS_Atrule_Descriptor * out, GLAY_Unit lengths[2], bool * found, GLAY_Error * error) {
+    const char * name, GMARK_CSS_Atrule_Descriptor * out, double lengths[2], bool * found, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
   const GMARK_CSS_Atrule_Set * set = NULL;
   const GMARK_CSS_Value * v;
@@ -1697,6 +1741,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.page_descriptor = cb_page_descriptor;
   a->table.math_attribute = cb_math_attribute;
   a->table.math_length = cb_math_length;
+  a->table.viewport = cb_viewport;
   a->table.image_alpha = a->image_alpha ? cb_image_alpha : NULL;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;

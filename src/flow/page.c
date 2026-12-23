@@ -165,6 +165,14 @@ static const GMARK_CSS_Value * name_of(const GLAY_Context * c, const GLAY_Box * 
 
 /* ---- its size ---- */
 
+/* A size of a page, `px` of at least 0, to the nearest unit and not cut down to one as other lengths are: a page of 148mm is 559.37 px,
+   which Chromium makes 559 24/64 and Firefox 559 22/60, the nearest of its own units. */
+static GLAY_Unit nearest(double px, bool * clamped) {
+  GLAY_Unit u = glay_unit_zero();
+  (void)glay_unit_from_px(px + 0.5 / GLAY_UNIT_PER_PX, &u, clamped);
+  return u;
+}
+
 /* `size` (7.1), of a page the caller would make `*w` by `*h`; and `page-orientation` (7.2). */
 static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_Computed_Style * style, GLAY_Unit * w, GLAY_Unit * h,
     bool * clamped, GLAY_Error * error) {
@@ -178,7 +186,7 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
 #undef MM
   };
   GMARK_CSS_Atrule_Descriptor d;
-  GLAY_Unit lengths[2];
+  double lengths[2];
   const GMARK_CSS_Value * v;
   bool found = false;
   GLAY_Result r;
@@ -201,8 +209,8 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
     const size_t count = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
     bool portrait = false, landscape = false;
     if (count && parts[0].kind != GMARK_CSS_VAL_KEYWORD) {
-      *w = lengths[0];
-      *h = lengths[1];
+      *w = nearest(lengths[0], clamped);
+      *h = nearest(lengths[1], clamped);
       return GLAY_OK;
     }
     for (size_t i = 0; i < count; i++) {
@@ -210,8 +218,8 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
       landscape = landscape || glay__is_keyword(&parts[i], "landscape");
       for (size_t k = 0; k < sizeof sizes / sizeof *sizes; k++) {
         if (glay__is_keyword(&parts[i], sizes[k].name)) {
-          (void)glay_unit_from_px(sizes[k].width, w, clamped);
-          (void)glay_unit_from_px(sizes[k].height, h, clamped);
+          *w = nearest(sizes[k].width, clamped);
+          *h = nearest(sizes[k].height, clamped);
         }
       }
     }
@@ -411,12 +419,12 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
 
 /* Refuse the page where an `@page` rule gives it a margin box: "if the computed value of content is none, the margin box is not
    generated", and `normal` computes to `none` there. */
-static GLAY_Result margin_boxes(GLAY_Context * c, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+static GLAY_Result margin_boxes(GLAY_Context * c, const GMARK_CSS_Page_Context * page, const GLAY_Unit size[2], const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   for (int area = GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER; area <= GLAY_PSEUDO_PAGE_LEFT_TOP; area++) {
     GMARK_CSS_Computed_Style * own = NULL;
     uint64_t version = 0;
     bool made = false;
-    GLAY_Result r = c->tree->page_style(c->tree->user, page, (GLAY_Pseudo)area, style, &own, &version, error);
+    GLAY_Result r = c->tree->page_style(c->tree->user, page, (GLAY_Pseudo)area, size, style, &own, &version, error);
     if (r == GLAY_OK && own) {
       const GMARK_CSS_Value * content = gmark_css_computed_root(own, c->props.content);
       made = content && !glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal");
@@ -429,13 +437,46 @@ static GLAY_Result margin_boxes(GLAY_Context * c, const GMARK_CSS_Page_Context *
   return GLAY_OK;
 }
 
+/* Which page it is, and the style of its box. `*recto`: the side of right pages in a document that begins on one. */
+static GLAY_Result page_context(GLAY_Context * c, GLAY_Paging * p, const GLAY_Box * root, GMARK_CSS_Page_Side * recto,
+    GMARK_CSS_Computed_Style ** style, uint64_t * version, GLAY_Error * error) {
+  const GLAY_Unit size[2] = {p->in->width, p->in->height};
+  const GMARK_CSS_Value * name;
+  GLAY_Result r;
+  memset(&p->context, 0, sizeof p->context);
+  p->context.first = p->in->number == 1;
+  p->context.side = side_of(c, root, p->in->number, recto);
+  p->context.blank = is_blank(p->in->after, p->context.side, *recto);
+  if (!p->context.blank && (name = name_of(c, root, p->in->after)) != NULL) {
+    p->context.name = name->text;
+  }
+  r = c->tree->page_style(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, size, NULL, style, version, error);
+  return r != GLAY_OK || *style ? r : glay__gen_fail(error, GLAY_ERR_INVALID, "The styled tree gave a page no style", "page_style");
+}
+
+GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Error * error) {
+  const GLAY_Box * icb = c->boxes ? glay_box_tree_root(c->boxes) : NULL;
+  GMARK_CSS_Computed_Style * style = NULL;
+  GMARK_CSS_Page_Side recto;
+  GLAY_LogicalOffset area;
+  GLAY_Unit padding[4];
+  PageAxis x, y;
+  uint64_t version = 0;
+  bool clamped = false;
+  GLAY_Result r = page_context(c, c->paging, icb ? glay_box_first_child(icb) : NULL, &recto, &style, &version, error);
+  if (r == GLAY_OK && (r = page_edges(c, c->paging, style, &kFlow, &x, &y, padding, &area, &clamped, error)) == GLAY_OK) {
+    size[0] = x.content;
+    size[1] = y.content;
+  }
+  gmark_css_computed_free(style);
+  return r;
+}
+
 GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_Paging * p = c->paging;
   const GLAY_Box * icb = glay_box_tree_root(c->boxes);
   const GLAY_Box * root = glay_box_first_child(icb);
-  const GMARK_CSS_Value * name;
-  GMARK_CSS_Computed_Style * style = NULL, * parent = NULL;
-  const GMARK_CSS_Computed_Style * from_style = root ? glay__block_style_of(root) : NULL;
+  GMARK_CSS_Computed_Style * style = NULL;
   GMARK_CSS_Page_Side recto;
   GLAY_FragmentBuilder * b = NULL;
   GLAY_Fragment * frag = NULL;
@@ -457,27 +498,8 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   glay_break_token_unref(p->next);
   p->next = NULL;
   p->rotation = 0;
-  memset(&p->context, 0, sizeof p->context);
-  p->context.first = p->in->number == 1;
-  p->context.side = side_of(c, root, p->in->number, &recto);
-  p->context.blank = is_blank(p->in->after, p->context.side, recto);
-  if (!p->context.blank && (name = name_of(c, root, p->in->after)) != NULL) {
-    p->context.name = name->text;
-  }
-  if (!root && c->tree->root(c->tree->user)) {
-    uint64_t v = 0;
-    if ((r = c->tree->style(c->tree->user, c->tree->root(c->tree->user), GLAY_PSEUDO_NONE, &parent, &v, error)) != GLAY_OK) {
-      return r;
-    }
-    from_style = parent;
-  }
-  r = c->tree->page_style(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, from_style, &style, &version, error);
-  gmark_css_computed_free(parent);
-  if (r != GLAY_OK) {
+  if ((r = page_context(c, p, root, &recto, &style, &version, error)) != GLAY_OK) {
     return r;
-  }
-  if (!style) {
-    return glay__gen_fail(error, GLAY_ERR_INVALID, "The styled tree gave a page no style", "page_style");
   }
   page_key(p, env, &key, &deps);
   p->made = glay__box_serial_now();
@@ -495,7 +517,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     return GLAY_OK;
   }
   if ((r = page_box(c, p->in->number, style, version, &box, error)) != GLAY_OK ||
-      (r = margin_boxes(c, &p->context, style, error)) != GLAY_OK ||
+      (r = margin_boxes(c, &p->context, (GLAY_Unit[2]){p->in->width, p->in->height}, style, error)) != GLAY_OK ||
       (r = page_edges(c, p, style, &kFlow, &x, &y, padding, &area, &clamped, error)) != GLAY_OK) {
     return r;
   }

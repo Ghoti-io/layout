@@ -475,10 +475,19 @@ typedef struct GLAY_Page {
 /**
  * @brief Lay out one page of the document (CSS Paged Media 3).
  *
+ * **Two layouts over one tree, or one document, must not run at the same time**, in this context or another, in pages or not: what viewport
+ * units are of is a state of the document (styled.h, `viewport`), which each layout sets before it reads a style. They may take turns.
+ *
  * A caller lays pages out in order, each from the `next` of the one before, and may stop after any. The page's size and
  * margins and its margin boxes' styles are the tree's `page_style` and `page_descriptor` (styled.h); fixed-size media, a
- * forced break and the names of pages decide where it ends. The environment's viewport is not the page: viewport units and
- * media queries read it as they do in glay_context_layout().
+ * forced break and the names of pages decide where it ends.
+ *
+ * **What is relative to a page.** Viewport units are of the page area of page 1, on every page, through the tree's `viewport`
+ * (styled.h); in the `@page` rules, which decide that area, they are of the size given here (GLAY_PageInput::width). So a change of page 1's area
+ * makes every box again, and a layout that is not in pages, between two pages, starts the document over. That area is the room of an orthogonal flow too. Media queries are the
+ * caller's to answer, before anything is laid out: print them for the page the document gets with no `@page` rule, `width` and
+ * `height` being that page's area inside its default margins, as browsers have them, and `device-width` and `device-height` the whole page. The
+ * `viewport_width` and `viewport_height` of the environment are not read.
  *
  * **Numbers that are only known later.** `counter(pages)` and the target functions of generated content ask about pages not
  * laid out yet. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:

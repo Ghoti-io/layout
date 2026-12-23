@@ -157,15 +157,18 @@ GLAY_Result f_image_alpha(void *, GLAY_Node, GLAY_Pseudo, const GMARK_CSS_Value 
   *valid = false;
   return GLAY_OK;
 }
-GLAY_Result f_page_style(void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, const GMARK_CSS_Computed_Style *,
+GLAY_Result f_page_style(void *, const GMARK_CSS_Page_Context *, GLAY_Pseudo, const GLAY_Unit *, const GMARK_CSS_Computed_Style *,
     GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error *) {
   *out = nullptr;
   *version = 0;
   return GLAY_OK;
 }
-GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, const GMARK_CSS_Computed_Style *, const char *, GMARK_CSS_Atrule_Descriptor *, GLAY_Unit *, bool * found,
+GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, const GMARK_CSS_Computed_Style *, const char *, GMARK_CSS_Atrule_Descriptor *, double *, bool * found,
     GLAY_Error *) {
   *found = false;
+  return GLAY_OK;
+}
+GLAY_Result f_viewport(void *, const GLAY_Unit *, uint64_t *, GLAY_Error *) {
   return GLAY_OK;
 }
 GLAY_Result f_link_target(void *, GLAY_Node, const GMARK_CSS_Value *, GLAY_Node *, GLAY_Error *) {
@@ -224,6 +227,7 @@ GLAY_StyledTree full(Fake * f) {
   t.image_alpha = f_image_alpha;
   t.page_style = f_page_style;
   t.page_descriptor = f_page_descriptor;
+  t.viewport = f_viewport;
   t.link_target = f_link_target;
   t.math_attribute = f_math_attribute;
   t.math_length = f_math_length;
@@ -267,6 +271,7 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_LINK_TARGET: t.link_target = nullptr; break;
   case GLAY_STYLED_CB_MATH_ATTRIBUTE: t.math_attribute = nullptr; break;
   case GLAY_STYLED_CB_MATH_LENGTH: t.math_length = nullptr; break;
+  case GLAY_STYLED_CB_VIEWPORT: t.viewport = nullptr; break;
   case GLAY_STYLED_CB_COUNT: break;
   }
 }
@@ -309,6 +314,7 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_LINK_TARGET: return offsetof(GLAY_StyledTree, link_target);
   case GLAY_STYLED_CB_MATH_ATTRIBUTE: return offsetof(GLAY_StyledTree, math_attribute);
   case GLAY_STYLED_CB_MATH_LENGTH: return offsetof(GLAY_StyledTree, math_length);
+  case GLAY_STYLED_CB_VIEWPORT: return offsetof(GLAY_StyledTree, viewport);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -337,7 +343,7 @@ TEST(StyledTree, CallbackNames) {
       "feature_values", "media_assumed", "url_shape", "element_name", "top_layer", "implicit_anchor", "tree_scope_parent",
       "position_option_style", "position_option", "highlight_style",
       "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target",
-      "math_attribute", "math_length"};
+      "math_attribute", "math_length", "viewport"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -392,7 +398,7 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
         cb == GLAY_STYLED_CB_IMPLICIT_ANCHOR || cb == GLAY_STYLED_CB_TREE_SCOPE_PARENT ||
         cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION || cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE ||
         cb == GLAY_STYLED_CB_ANONYMOUS_STYLE || cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA ||
-        cb == GLAY_STYLED_CB_PAGE_STYLE || cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET) {
+        cb == GLAY_STYLED_CB_PAGE_STYLE || cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET || cb == GLAY_STYLED_CB_VIEWPORT) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

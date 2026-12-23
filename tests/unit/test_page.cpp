@@ -180,10 +180,12 @@ TEST(Page, ItsBoxIsSizedByItsRules) {
            {"size:auto", "480x288", "0,0+480x20"},
            {"size:portrait", "288x480", "0,0+288x20"},
            {"size:landscape", "480x288", "0,0+480x20"},
-           {"size:A5", "559.3594x793.6875", "0,0+559.3594x20"},
-           {"size:A4 landscape", "1122.516x793.6875", "0,0+1122.516x20"},
-           {"size:landscape A5", "793.6875x559.3594", "0,0+793.6875x20"},
-           {"size:JIS-B5", "687.8594x971.3281", "0,0+687.8594x20"},
+           // A page of millimetres is the nearest size in units, not the one below: Chromium makes 148mm 559 24/64 px (559.370 exact), and
+           // Firefox 182mm 687 52/60 (687.874 exact).
+           {"size:A5", "559.375x793.7031", "0,0+559.375x20"},
+           {"size:A4 landscape", "1122.516x793.7031", "0,0+1122.516x20"},
+           {"size:landscape A5", "793.7031x559.375", "0,0+793.7031x20"},
+           {"size:JIS-B5", "687.875x971.3438", "0,0+687.875x20"},
            {"size:ledger", "1056x1632", "0,0+1056x20"},
            {"size:letter portrait", "816x1056", "0,0+816x20"},
            {"size:ledger landscape", "1632x1056", "0,0+1632x20"},
@@ -212,7 +214,15 @@ TEST(Page, ItsBoxIsSizedByItsRules) {
            {"size:400px;font-size:20px;margin:1em", "400x400", "20,20+360x20"},
            {"size:400px;margin:1em", "400x400", "30,30+340x20", "html{font-size:30px}"},
            {"size:400px;margin:1rem;font-size:7px", "400x400", "30,30+340x20", "html{font-size:30px}"},
-           {"size:400px;margin:10vw", "400x400", "128,128+144x20"},
+           // Viewport units here are of the caller's page, 480 by 288.
+           {"size:400px;margin:10vw", "400x400", "48,48+304x20"},
+           {"size:400px;padding:10svw", "400x400", "48,48+304x20"},
+           {"size:400px;width:50vw;height:50vh", "240x144", "0,0+240x20"},
+           {"size:100vw 100vh", "480x288", "0,0+480x20"},
+           {"size:400px;font-size:10vw;margin:1em", "400x400", "48,48+304x20"},
+           {"size:400px;margin:calc(10px + 5vw)", "400x400", "34,34+332x20"},
+           // (Chromium has 32 here, from the area this very margin leaves: it computes the root more than once.)
+           {"size:400px;margin:1rem", "400x400", "48,48+304x20", "html{font-size:10vw}"},
            {"size:400px;--m:12px;margin:var(--m)", "400x400", "12,12+376x20"},
            {"size:400px;margin:10px !important}@page{margin:20px", "400x400", "10,10+380x20"},
            {"size:400px;width:anchor-size(width)", "400x400", "0,0+400x20"},
@@ -237,8 +247,6 @@ TEST(Page, WhatGoesOnTakesTheSizeOfEachPage) {
   };
   for (const Case & k : std::vector<Case>{
            {"html,body{height:100%}@page{margin:50px}", "<div id=i style='width:50%;height:50%'></div>", "1 of 400x400", "i 1:50,50+150x150"},
-           // Viewport units are the document's, whose environment has a viewport of 1280 by 800, whatever the page.
-           {"@page{margin:50px}", "<div id=i style='width:50vw;height:50vh'></div>", "2 of 400x400", "i 1:50,50+640x300 2:50,50+640x100"},
            {"@page :first{margin-right:100px}", block("i", "", "500px"), "2 of 400x400", "i 1:0,0+300x400 2:0,0+400x100"},
            {"@page :first{size:300px 200px}", block("i", "", "500px"), "2 of 300x200 400x400", "i 1:0,0+300x200 2:0,0+400x300"},
            {"@page a{size:300px 200px}", block("i") + block("j", "page:a", "250px") + block("k"), "4 of 400x400 300x200 400x400",
@@ -411,6 +419,80 @@ TEST(Page, ATokenIsOfTheDocumentAsItIs) {
   EXPECT_STREQ(e.field, "after");
   EXPECT_EQ(page.result, nullptr);
   EXPECT_EQ(sizes(print(cx.c)), "3 of 400x400");
+}
+
+// "The edges of the page area on the first page establish the rectangle that is the initial containing block of the document" (CSS Paged
+// Media 3, 3), which viewport units are of (CSS Values 4): on every page, whatever its own size. Chromium 159 gives each of these (the last two were not asked);
+// Firefox 162 has the area of the printer's page, whatever the rules for pages say, which is not the text.
+TEST(Page, ViewportUnitsAreOfTheFirstPagesArea) {
+  const std::string half = "<div id=i style='width:50vw;height:20vh'></div>", other = "<div id=j style='width:50vw;height:20vh;break-before:page'></div>";
+  struct Case {
+    const char * sheet;
+    std::string body;
+    const char * pages, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"", half, "1 of 400x400", "i 1:0,0+200x80"},
+           {"@page{margin:50px}", half, "1 of 400x400", "i 1:50,50+150x60"},
+           {"@page{margin:50px;padding:10px;border:5px solid}", half, "1 of 400x400", "i 1:65,65+135x54"},
+           {"@page{size:600px 200px;margin:20px}", half, "1 of 600x200", "i 1:20,20+280x32"},
+           {"@page{width:200px;height:100px}", half, "1 of 200x100", "i 1:0,0+100x20"},
+           {"@page :first{size:600px 200px}", half + other, "2 of 600x200 400x400", "i 1:0,0+300x40 | j 2:0,0+300x40"},
+           {"@page{margin:50px}@page :first{margin:100px}", half + other, "2 of 400x400", "i 1:100,100+100x40 | j 2:50,50+100x40"},
+           {"@page a{size:600px 200px}", half + "<div id=j style='page:a;width:50vw;height:20vh'></div>", "2 of 400x400 600x200",
+               "i 1:0,0+200x80 | j 2:0,0+200x80"},
+           // The name of page 1 is that of what begins on it.
+           {"@page a{size:600px 200px}", "<div style='page:a'>" + half + "</div><div id=j style='width:50vw;height:20vh'></div>", "2 of 600x200 400x400",
+               "i 1:0,0+300x40 | j 2:0,0+300x40"},
+           {"@page{margin:50px}", "<div id=i style='width:50svw;height:20lvh'></div>", "1 of 400x400", "i 1:50,50+150x60"},
+           {"@page{margin:50px}", "<div id=i style='width:50dvw;height:20dvh'></div>", "1 of 400x400", "i 1:50,50+150x60"},
+           {"html{writing-mode:vertical-rl}@page{size:400px 200px;margin:20px}", "<div id=i style='inline-size:50vi;block-size:20vb'></div>",
+               "1 of 400x200", "i 1:308,20+72x80"},
+           {"@page{margin:50px}", "<div id=i style='font-size:10vw;width:2em;height:20px'></div>", "1 of 400x400", "i 1:50,50+60x20"},
+           // So is the room of an orthogonal flow (CSS Writing Modes 4, 7.3.1), here 8 letters and the 7 spaces between them.
+           {"@page{margin:50px}#i{font:20px/1 Ahem;writing-mode:vertical-rl}",
+               "<div id=i>X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X</div>", "1 of 400x400", "i 1:50,50+100x300"},
+           {"html{font-size:10vw}@page{margin:50px}", "<div id=i style='width:2rem;height:1em'></div>", "1 of 400x400", "i 1:50,50+60x30"},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(sizes(all), k.pages) << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+  }
+}
+
+// The size is found again with each layout, and what is laid out after it changed is what a new document gives.
+TEST(Page, ViewportUnitsFollowTheFirstPage) {
+  const std::string body = "<div id=i style='width:50vw;height:20vh'></div><div id=j style='width:50vw;height:120vh'></div>";
+  const char * sheet = "html{font-size:5vw}@page{margin:1rem}";
+  Page p(body, sheet), q(body, sheet);
+  Context one(p), two(p), other(q);
+  // Two contexts over one document take turns, each with pages of its own size.
+  for (int turn = 0; turn < 2; turn++) {
+    for (GLAY_Context * c : {one.c, other.c}) {
+      const Page & of = c == one.c ? p : q;
+      EXPECT_EQ(placed(of, print(c, 400, 400)), "i 1:20,20+180x72 | j 1:20,92+180x288 2:20,20+180x144");
+    }
+    EXPECT_EQ(placed(p, print(two.c, 200, 100)), "i 1:10,10+90x16 | j 1:10,26+90x64 2:10,10+90x32");
+  }
+  // And with a layout in a viewport, whose units are the document's own (1280 by 800).
+  GLAY_Environment env = viewport(480, 288);
+  GLAY_LayoutResult * r = nullptr;
+  ASSERT_EQ(glay_context_layout(one.c, &env, &r, nullptr), GLAY_OK);
+  Printed screen;
+  GLAY_Page page{};
+  page.result = r;
+  screen.pages.push_back(page);
+  EXPECT_EQ(placed(p, screen), "i 1:0,0+640x160 | j 1:0,160+640x960");
+  EXPECT_EQ(placed(p, print(one.c, 400, 400)), "i 1:20,20+180x72 | j 1:20,92+180x288 2:20,20+180x144");
+  // A change that moves the area of page 1.
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("html"), nullptr, nullptr, "style", "font-size:50px", 14), GMARK_TREE_OK);
+  p.sync();
+  const GLAY_Change change = {p.el("html"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(one.c, &change, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(placed(p, print(one.c, 400, 400)), "i 1:50,50+150x60 | j 1:50,110+150x240 2:50,50+150x120");
 }
 
 // After a change of style on the first of many pages, the pages from the one that begins where it did and has nothing changed after it stand.

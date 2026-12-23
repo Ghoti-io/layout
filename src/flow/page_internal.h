@@ -63,6 +63,12 @@ typedef struct GLAY_Paging {
  */
 GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error);
 
+/**
+ * The page area of page 1, which `c` is laying out: a width and a height. Without the document's boxes it is that of a page
+ * whose name and side nothing has set.
+ */
+GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Error * error);
+
 /** Free the boxes of pages, which are no part of the document's tree, with their styles. */
 void glay__page_boxes_free(GLAY_Context * c);
 

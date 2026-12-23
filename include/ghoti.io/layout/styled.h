@@ -289,6 +289,7 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_LINK_TARGET,
   GLAY_STYLED_CB_MATH_ATTRIBUTE,
   GLAY_STYLED_CB_MATH_LENGTH,
+  GLAY_STYLED_CB_VIEWPORT,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
 
@@ -605,23 +606,25 @@ typedef struct GLAY_StyledTree {
   /**
    * The computed style of a box of a page: the cascade of the `@page` rules that match `page` (CSS Paged Media 3, 4.4).
    * `area` is ::GLAY_PSEUDO_PAGE for the page context, one of its margin boxes, or ::GLAY_PSEUDO_PAGE_FOOTNOTES. `parent`
-   * is the style it inherits from: the root element's for the page context (NULL in a tree with no root), and the page context's for the others. On
+   * is the page context's style for the others to inherit from, and NULL for the page context, which inherits from the root element. `size` is the
+   * width and height the caller of the layout gives pages: viewport units in these rules, and in what they inherit from the root, are of it, since
+   * those of the document are of an area these rules decide (`viewport`). On
    * ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); a page context always has a
    * style, and NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
    * refused naming `page_style` without it.
    */
-  GLAY_Result (*page_style)(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area,
+  GLAY_Result (*page_style)(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area, const GLAY_Unit size[2],
       const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
   /**
    * The cascaded value of an `@page` descriptor for `page`, which is no property and so in no style: `size`,
    * `page-orientation`, `marks`, `bleed` or `page-margin-safety`, by its `name` (NUL-terminated). `*found` false: no rule
    * that matches has it. What `out` points to stays valid until the layout call returns. For a value of one or two lengths
-   * (`size: 20em 30em`) `lengths`, two of them, receives what they compute to with `style`, that of the page context: "Values in
+   * (`size: 20em 30em`) `lengths`, two of them, receives what they compute to in CSS px with `style`, that of the page context as `page_style` gave it last: "Values in
    * units of em and ex refer to the page context's font" (CSS Paged Media 3, 7.1). One length is given twice, and for another
    * value they are left alone. Without the callback no descriptor is set, and the page has the size the caller gives.
    */
   GLAY_Result (*page_descriptor)(void * user, const GMARK_CSS_Page_Context * page, const GMARK_CSS_Computed_Style * style,
-      const char * name, GMARK_CSS_Atrule_Descriptor * out, GLAY_Unit lengths[2], bool * found, GLAY_Error * error);
+      const char * name, GMARK_CSS_Atrule_Descriptor * out, double lengths[2], bool * found, GLAY_Error * error);
   /**
    * The element of this tree that a link leads to, for `target-counter()`, `target-counters()` and `target-text()` (CSS
    * Generated Content 3): `url` is the function's computed first argument, in the `content` of `element` or of one of its
@@ -652,6 +655,17 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*math_length)(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style,
       const GLAY_Unit * basis, GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+  /**
+   * What viewport units are of in the styles that are asked for from now on: `size`, a width and a height, which is the page
+   * area of the first page in a layout in pages ("The edges of the page area on the first page establish the rectangle that is
+   * the initial containing block of the document", CSS Paged Media 3), or NULL for the viewport the caller computes styles
+   * with, which each other layout asks for. Layout asks before it reads a style, so a tree of several contexts is told the size of
+   * each as each lays out, and their layouts must not run at the same time. `*version` (0 on entry) is a number that is another once
+   * the size has been another: a context that finds it moved makes its boxes again, since its styles can no longer be the parents
+   * of the tree's (`style_with_parents`).
+   * Without the callback the units of the tree's styles are what the caller made them, in pages too.
+   */
+  GLAY_Result (*viewport)(void * user, const GLAY_Unit * size, uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -669,7 +683,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
  * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor`, `link_target`,
- * `math_attribute` and `math_length`) is present, the last two both or neither.
+ * `math_attribute`, `math_length` and `viewport`) is present, those for MathML both or neither.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

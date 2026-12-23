@@ -5598,6 +5598,57 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* Have the tree give styles whose viewport units are of `size`, NULL for its own viewport. The boxes are made again where theirs are of another. */
+static GLAY_Result set_units(GLAY_Context * c, const GLAY_Unit * size, GLAY_Error * error) {
+  GLAY_Result r = GLAY_OK;
+  if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_VIEWPORT)) {
+    uint64_t version = 0;
+    if ((r = c->tree->viewport(c->tree->user, size, &version, error)) != GLAY_OK) {
+      return r;
+    }
+    if (version != c->units_version || (size != NULL) != c->in_page_units ||
+        (size && (glay_unit_cmp(size[0], c->units[0]) != 0 || glay_unit_cmp(size[1], c->units[1]) != 0))) {
+      c->rebuild = true;
+    }
+    c->units_version = version;
+  }
+  c->in_page_units = size != NULL;
+  if (size) {
+    memcpy(c->units, size, sizeof c->units);
+  }
+  if (c->cq) {
+    /* (the conditions are asked with the styles there are now) */
+    bool restyled = false;
+    r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error);
+    c->rebuild = c->rebuild || restyled;
+  }
+  return r;
+}
+
+/* The initial containing block of a document in pages, which viewport units and the room of an orthogonal flow are of, is page 1's area. It hangs on the boxes for nothing but the name of the page and its side. So the
+   boxes are made with the units of the time before, or of a page that nothing names, and again if page 1 turns out to have another
+   area; the name and the side are of properties that hold no length, so that settles it. */
+static GLAY_Result page_units(GLAY_Context * c, GLAY_Error * error) {
+  GLAY_Unit size[2];
+  GLAY_Result r;
+  if (!c->paging) {
+    return set_units(c, NULL, error);
+  }
+  if (c->in_page_units) {
+    memcpy(size, c->units, sizeof size);
+  }
+  else if (c->paging->in->number != 1) {
+    return set_units(c, NULL, error); /* the token it continues from is of boxes that are gone: glay__page_lay_out() */
+  }
+  else if ((r = glay__page_first_area(c, size, error)) != GLAY_OK) {
+    return r;
+  }
+  if ((r = set_units(c, size, error)) != GLAY_OK || c->paging->in->number != 1) {
+    return r;
+  }
+  return (r = ensure_boxes(c, error)) != GLAY_OK || (r = glay__page_first_area(c, size, error)) != GLAY_OK ? r : set_units(c, size, error);
+}
+
 GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bool only_kept, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_ConstraintSpace space;
   GLAY_LayoutResult * hit;
@@ -5605,7 +5656,10 @@ GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bo
   GLAY_Unit width = c->embedded ? c->embed_width : glay__viewport_width(env);
   GLAY_Unit height = c->embedded ? c->embed_height : glay__viewport_height(env);
   if (c->paging) {
-    return glay__page_lay_out(c, env, out, error);
+    GLAY_Environment own = *env;
+    own.viewport_width = c->units[0];
+    own.viewport_height = c->units[1];
+    return glay__page_lay_out(c, &own, out, error);
   }
   glay_space_init(&space);
   space.flow = c->icb_flow;
@@ -6039,13 +6093,9 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->remember_n = 0;
   c->scrolls.count = 0;
   c->choice_count = 0;
-  if (c->cq) {
-    bool restyled = false;
-    if ((r = c->tree->containers(c->tree->user, &c->cq_source, 0, &restyled, error)) != GLAY_OK) {
-      return r;
-    }
-    c->rebuild = c->rebuild || restyled;
-    c->cq_prev_valid = false;
+  c->cq_prev_valid = false;
+  if ((r = page_units(c, error)) != GLAY_OK) {
+    return r;
   }
   if ((r = media_assumed(c, &media, error)) != GLAY_OK || (c->strict && (r = media_refusals(c, media, error)) != GLAY_OK)) {
     return r;
