@@ -177,6 +177,15 @@ TEST(RegionLayout, WidthsThatTheFlowGives) {
   });
 }
 
+// A query container in regions of two widths has one answer, by its first fragment.
+TEST(RegionLayout, AQueryContainer) {
+  const std::string flow = "<div class=x><div id=k><div id=c></div><div id=e></div></div></div>",
+                    sheet = "#k{container-type:inline-size} #c,#e{height:60px} @container (min-width:150px){#c{height:90px}}",
+                    narrow = "width:100px;height:100px", wide = "width:200px;height:100px";
+  EXPECT_EQ(places(flow + region("p", narrow) + region("q", wide), {"k", "c"}, sheet), "k: 0,0 100x100 0,100 200x20; c: 0,0 100x60");
+  EXPECT_EQ(places(flow + region("p", wide) + region("q", narrow), {"k", "c"}, sheet), "k: 0,0 200x100 0,100 100x50; c: 0,0 200x90");
+}
+
 // "The region's height is automatic": as high as its part of the flow is, up to a forced break.
 TEST(RegionLayout, AutomaticHeights) {
   const std::string two = "<div id=a class=x>" + words(2) + "</div><div id=b class=x style='break-before:region'>" + words(6) + "</div>";

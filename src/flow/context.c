@@ -549,6 +549,9 @@ static uint32_t cq_stuck(const CQShifts * shifts, const GLAY_Fragment * f) {
 static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env,
     const CQShifts * shifts, CQSnap * out, GLAY_Error * error) {
   const GLAY_Box * b = glay_fragment_box(f);
+  if (glay_fragment_part(f) != GLAY_FRAGMENT_FIRST) {
+    return GLAY_OK; /* a box in several fragmentainers has one answer, and its styles one size to be computed with: its first fragment's */
+  }
   if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b)) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     GMARK_CSS_Container_Info info;
@@ -607,8 +610,8 @@ static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const G
   return r;
 }
 
-/* Sort the answers by node, keeping one for each: an element has more than one fragment only as an inline box split
-   across lines, whose answers are all alike (no content box, no scroll container). */
+/* Sort the answers by node, keeping one for each: an element has more than one here only as an inline box split across lines,
+   whose answers are all alike (no content box, no scroll container). */
 static void cq_sort(CQSnap * s) {
   size_t k = 0;
   if (s->n > 1) {
