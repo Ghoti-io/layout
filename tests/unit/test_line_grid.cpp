@@ -761,6 +761,21 @@ TEST(LineGrid, WhatIsAlignedAndOnTheGridHasOneAdjustment) {
       << "either moves the other by half of what it grows by, and neither has a smallest adjustment of its own: 25 under the second is the text's";
 }
 
+TEST(LineGrid, ManyItemsMoveOneAnother) {
+  // Each is a line of the grid high once the ones before it are on it, or after it at the end of the column: nothing is left between them.
+  std::string many = "<div id=o>";
+  L down, up;
+  for (int i = 0; i < 40; i++) {
+    many += "<div class=s>X</div>";
+    down.push_back(5 + 30 * i);
+    up.push_back(3000 - 30 * (40 - i) + 5);
+  }
+  many += "</div>";
+  EXPECT_EQ(lines_of("#o{display:flex;flex-direction:column} .s{box-snap:none}", many), down);
+  EXPECT_EQ(lines_of("#o{display:grid} .s{box-snap:none}", many), down);
+  EXPECT_EQ(lines_of("#o{display:flex;flex-direction:column;height:3000px;justify-content:end} .s{box-snap:none}", many), up);
+}
+
 // The rectangles of `like`'s boxes in fragmentainers `high` tall (fragments.h).
 std::string broken(const std::string & sheet, const std::string & body, const std::string & like, int32_t high = 100,
     const GLAY_LineGrid * grid = nullptr) {

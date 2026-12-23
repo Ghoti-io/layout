@@ -492,13 +492,17 @@ bool glay__line_grid_next(GLAY_LineTold * told, const GLAY_LineGrid * grid, GLAY
   if (told->placed && !told->up && grew != 0) {
     told->up = rose == grew ? 2 : 2 * rose - grew >= -1 && 2 * rose - grew <= 1 ? 1 : 0;
   }
+  /* (Half of an odd number is not a unit.) */
+  const int64_t unlike = 2 * rose - (int64_t)told->up * grew;
+  told->odd = told->placed && (unlike < -1 || unlike > 1);
   told->placed = true;
   told->top = top;
   told->high = high;
   told->next = top;
   told->line = line;
   told->end = end;
-  if (glay_unit_cmp(glay__line_grid_at(grid, top).offset, line) == 0) {
+  told->off = glay_unit_cmp(glay__line_grid_at(grid, top).offset, line) != 0;
+  if (!told->off) {
     return false;
   }
   if (told->up && report->has) {

@@ -126,6 +126,7 @@ typedef struct GLAY_WrapTold {
     const GLAY_Box * box;
     GLAY_WrapContext * wrap; ///< A reference.
     GLAY_LineTold line;      ///< What it is told of the line grid of its parent.
+    size_t order;            ///< The how many-th it was added.
   } * at;                    ///< In the order of the boxes' addresses.
   size_t count, cap;
 } GLAY_WrapTold;

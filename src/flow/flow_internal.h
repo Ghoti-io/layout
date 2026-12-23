@@ -271,6 +271,8 @@ typedef struct GLAY_LineTold {
   bool placed;         ///< There was a last time.
   uint8_t up;          ///< By how much its start goes up as it grows: 0 not at all, or not known; 1 half of that, as in the middle of something;
                        ///< 2 all, as at the end of it.
+  bool off;            ///< It is not where it was told it is.
+  bool odd;            ///< It moved as its own growing does not explain: others move it.
 } GLAY_LineTold;
 
 /** A box that was told of a line at `line` from its start and laid out with `end` at its end, for `report`, is `high` and came to be at `top`

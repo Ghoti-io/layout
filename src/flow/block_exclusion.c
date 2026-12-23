@@ -149,6 +149,10 @@ static GLAY_Result line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_Layo
   memset(&line, 0, sizeof line);
   if (was) {
     line = was->line;
+    line.off = line.odd = false;
+    if (e->told_by == GLAY_ITEMS_PLAIN) {
+      line.placed = false; /* what it did the last time says nothing of it */
+    }
   }
   if (grid.active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID)) {
     if (glay__line_grid_next(&line, &grid, key->offset, key->end, &glay_layout_result_outputs(res)->snap, top,
@@ -212,6 +216,47 @@ GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY
   return r;
 }
 
+/* Start telling them anew, `by` one of the ways (GLAY_ITEMS_TOGETHER). */
+static void items_anew(BlockLocal * l, uint8_t by) {
+  BlockExclusions * e = &l->excl;
+  for (size_t i = 0; i < e->telling.count; i++) {
+    /* (They go on from where they are, with nothing at their ends.) */
+    GLAY_LineTold * t = &e->telling.at[i].line;
+    const GLAY_LineGrid grid = glay__line_grid_in(l, glay_unit_zero());
+    const GLAY_Unit top = t->top;
+    const bool placed = t->placed;
+    memset(t, 0, sizeof *t);
+    if (placed) {
+      t->top = t->next = top;
+      t->line = glay__line_grid_at(&grid, top).offset;
+    }
+  }
+  glay__wrap_told_free(l->allocator, &e->kept);
+  e->rounds = 0;
+  e->told_by = by;
+}
+
+/* Of those that are not where they were told they are, all but the lowest are told the same again: so what it does then is its own doing. */
+static void items_alone(BlockExclusions * e) {
+  struct GLAY_WrapToldBox * one = NULL;
+  for (size_t i = 0; i < e->telling.count; i++) {
+    struct GLAY_WrapToldBox * t = &e->telling.at[i];
+    const int over = !one || !t->line.off ? 1 : glay_unit_cmp(t->line.top, one->line.top);
+    if (t->line.off && (!one || over > 0 || (over == 0 && t->order > one->order))) {
+      one = t;
+    }
+  }
+  for (size_t i = 0; i < e->telling.count; i++) {
+    struct GLAY_WrapToldBox * t = &e->telling.at[i];
+    const struct GLAY_WrapToldBox * was = glay__wrap_told_box(&e->told, t->box);
+    if (t != one && t->line.off && was) {
+      t->line.line = was->line.line;
+      t->line.end = was->line.end;
+      t->line.next = was->line.next;
+    }
+  }
+}
+
 GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   BlockExclusions * e = &l->excl;
   /* What moves an item moves what is after it, so that one more settles with each round at the least where they are in a column. */
@@ -247,7 +292,25 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
     e->once = true;
     return GLAY_OK;
   }
-  if (++e->rounds > most || (e->rounds > MOVES && e->rounds > e->telling.count + 2)) {
+  if (e->lines_again && e->told_by != GLAY_ITEMS_ALONE) {
+    bool odd = false;
+    for (size_t i = 0; i < e->telling.count && e->told_by == GLAY_ITEMS_TOGETHER; i++) {
+      odd = odd || e->telling.at[i].line.odd;
+    }
+    if (odd) {
+      items_anew(l, GLAY_ITEMS_PLAIN);
+      return GLAY_OK;
+    }
+    if (e->rounds >= most || (e->rounds >= MOVES && e->rounds >= e->telling.count + 2) ||
+        (e->told_by == GLAY_ITEMS_PLAIN && e->rounds && glay__wrap_told_equal(&e->telling, &e->kept))) {
+      items_anew(l, GLAY_ITEMS_ALONE);
+      return GLAY_OK;
+    }
+  }
+  if (e->lines_again && e->told_by == GLAY_ITEMS_ALONE) {
+    items_alone(e);
+  }
+  if (++e->rounds > most || (e->rounds > MOVES && e->rounds / (e->told_by == GLAY_ITEMS_ALONE ? 4 : 1) > e->telling.count + 2)) {
     e->items_again = false;
     return e->lined ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)
                     : glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
@@ -417,6 +480,7 @@ BlockExclusions glay__block_excl_next(BlockLocal * l, bool bars) {
     next.rounds = e->rounds;
     next.once = e->once;
     next.lined = e->lined;
+    next.told_by = e->told_by;
     next.kept = e->kept;
     memset(&e->kept, 0, sizeof e->kept);
   }

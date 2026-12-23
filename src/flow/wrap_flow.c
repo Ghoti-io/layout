@@ -567,6 +567,7 @@ GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, 
   told->at = (struct GLAY_WrapToldBox *)list;
   told->at[told->count].box = box;
   told->at[told->count].line = *line;
+  told->at[told->count].order = told->count;
   told->at[told->count++].wrap = glay__wrap_ref(wrap);
   return GLAY_OK;
 }

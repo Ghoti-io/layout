@@ -5082,9 +5082,12 @@ time, an item in the middle or at the end of its line, say, has the same two rul
 box on the grid by its `box-snap`, and `adjust()` the same answer: from two layings it is
 known how far its start goes up as it grows, half of that or all, and so which shift of
 its first line, or which space at its end, puts it right, and the smaller is taken. Content
-that `align-content` or a cell's `vertical-align` moves is found so as well. What does
-not settle by that is refused by name (7.Z9): it may not be higher, or others move it
-each time. Such boxes in one
+that `align-content` or a cell's `vertical-align` moves is found so as well. An item that
+others move, in a column say, goes otherwise than its own growing explains. Then all are
+told where they are and nothing more, by which one more settles each time where each
+follows from those before it; and if that does not end, they are told one at a time, the
+lowest first, so that what each does is its own doing. What does not settle by that is
+refused by name (7.Z9): it may not be higher, say. Such boxes in one
 another multiply what each takes, so each time counts against `max_float_steps`.
 *A table's cells* are told of it from their rows. A row's place is guessed from the
 heights of the rows before it as its cells are first laid out, which is right where

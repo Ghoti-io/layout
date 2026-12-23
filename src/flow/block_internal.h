@@ -203,6 +203,13 @@ typedef struct BlockLineGrid {
 } BlockLineGrid;
 
 /** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
+/** How the items of a flex or grid container are told where the line grid is. */
+enum {
+  GLAY_ITEMS_TOGETHER, /* all at once, each with the adjustment that its own growing asks for, */
+  GLAY_ITEMS_PLAIN,    /* where the others move them: all at once, as they are, */
+  GLAY_ITEMS_ALONE     /* and where that does not settle: one after another, the lowest first, each with its adjustment */
+};
+
 typedef struct BlockExclusions {
   GLAY_WrapSet found;          /* those of this laying, which knows of none */
   GLAY_WrapSet set;            /* those of the one before, which this one keeps where they were */
@@ -218,7 +225,8 @@ typedef struct BlockExclusions {
   GLAY_WrapTold telling;       /* and what the next laying is to tell them, */
   uint32_t rounds;             /* so many times; */
   GLAY_WrapTold kept;          /* what they were told in one of those, glay__round_kept(); */
-  bool lined;                  /* whether a line grid moved one; */
+  bool lined;                  /* whether a line grid moved one, */
+  uint8_t told_by;             /* and how that is answered: GLAY_ITEMS_TOGETHER and what follows it; */
   bool once;                   /* and no more than once from here, as they were told the same twice */
 } BlockExclusions;
 
