@@ -1387,6 +1387,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       k->cut = k->cut || (!k->is.keeps && k->is.stretches && k->result && !k->is.out && !spans(k) && goes_on(k) &&
           glay_unit_cmp(glay_unit_add(k->top, high_of(l, k->result), &l->clamped), b->room) <= 0);
     }
+    for (size_t i = 0; i < b->here_count; i++) {
+      done = b->here[i].waits ? glay_unit_max_of(done, over) : done; /* it is below as much of the line as is here (both browsers) */
+    }
     b->part_done = glay_unit_max_of(b->part_end, done);
     if (glay_unit_cmp(over, b->room) > 0) {
       b->end = glay_unit_max_of(b->end, over);

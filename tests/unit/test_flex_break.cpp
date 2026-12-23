@@ -1228,6 +1228,45 @@ TEST(FlexBreak, GoesBackToABetterBreak) {
   }
 }
 
+// An item whose margin puts it past the end is below as much of its line as a fragmentainer holds, also of what overflows that beside it. As
+// both browsers.
+TEST(FlexBreak, AMarginIsUsedUpByWhatOverflowsBesideIt) {
+  const Case fives[] = {
+      {"f15 9: column 5, margin 25, item 10, beside 20",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:25px'></div><div id=j style='" M "height:20px'></div></div>",
+          "f 0:0+20 1:0+5 2:0+10 | i 2:0+10 | j 0:0+20"},
+      {"f15 10: column 5, margin 25, item 10",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:25px'></div></div>",
+          "f 0:0+5 1:0+5 2:0+5 3:0+5 4:0+5 5:0+10 | i 5:0+10"},
+      {"f15 11: column 5, margin 50, item 10, beside 20",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:50px'></div><div id=j style='" M "height:20px'></div></div>",
+          "f 0:0+20 1:0+5 2:0+5 3:0+5 4:0+5 5:0+5 6:0+5 7:0+10 | i 7:0+10 | j 0:0+20"},
+  };
+  for (const Case & k : fives) {
+    compare(k, 5);
+  }
+  const Case twenties[] = {
+      {"f15 13: column 20, margin 5, item 10, beside 20",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:5px'></div><div id=j style='" M "height:20px'></div></div>",
+          "f 0:0+20 | i 0:5+10 | j 0:0+20"},
+      {"f15 15: column 20, margin 25, item 10, beside 20",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:25px'></div><div id=j style='" M "height:20px'></div></div>",
+          "f 0:0+20 1:0+15 | i 1:5+10 | j 0:0+20"},
+      {"f15 16: column 20, margin 25, item 10",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:25px'></div></div>",
+          "f 0:0+20 1:0+15 | i 1:5+10"},
+      {"f15 17: column 20, margin 50, item 10, beside 20",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:50px'></div><div id=j style='" M "height:20px'></div></div>",
+          "f 0:0+20 1:0+20 2:0+20 | i 2:10+10 | j 0:0+20"},
+      {"f15 18: column 20, margin 50, item 10",
+          "<div id=f style='display:flex;'><div id=i style='" M "height:10px;margin-top:50px'></div></div>",
+          "f 0:0+20 1:0+20 2:0+20 | i 2:10+10"},
+  };
+  for (const Case & k : twenties) {
+    compare(k, 20);
+  }
+}
+
 // Items that end before what overflows them does: that goes on beside the rows.
 TEST(FlexBreak, OverflowGoesOnBesideTheRows) {
   check({"a short item of a tall text", flex("flex-direction:column", "<div id=a style='height:30px;min-height:0;flex:none'><div id=p>" + times("X<br>", 25) + "</div></div>" + box(90, "b", "contain:size;flex:none")) + box(10, "e"),

@@ -7627,7 +7627,9 @@ One that can place nothing here begins later alone if alignment leaves space abo
 otherwise its row goes, if anything precedes it. The row is as long as the longest of its items,
 and a stretched item as long as its row, unless the height of the one line is given. A collapsed
 item is in the first fragment of its line, whose height it keeps. Where something in an item
-that goes on overflows the fragmentainer, the row is laid out as far as that, as a block is.
+that goes on overflows the fragmentainer, the row is laid out as far as that, as a block is. So it
+is for an item that its margin puts further down, which uses up as much of the margin (both
+pinned browsers).
 
 *An item that breaks* in a column is longer by what the break adds if it is as high as its
 content: because its height is not given or is an intrinsic keyword, or because its basis is indefinite,
