@@ -31,6 +31,7 @@
 
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -338,7 +339,11 @@ TEST(PaintText, AHyphenHasTheStyleOfTheTextItsPointIsIn) {
     size_t seen = 0;
     const void * other = glay_box_style(d.texts().front()->box);   // the text of the div
     const void * of_span = nullptr, * hyphen = nullptr;
+    std::set<const void *> lines;   // each line has an item for each of its text boxes
     for (const GLAY_PaintItem * it : d.texts()) {
+      if (!lines.insert(it->fragment).second) {
+        continue;
+      }
       GLAY_LineText lt;
       ASSERT_TRUE(glay_fragment_line_text(it->fragment, &lt));
       for (size_t j = 0; j < lt.run_count; j++) {
