@@ -49,6 +49,7 @@ typedef struct GLAY_TextProps {
   GMARK_CSS_Property_Id hyphens, hyphenate_character, hyphenate_limit_chars, hyphenate_limit_last, hyphenate_limit_lines,
       hyphenate_limit_zone;
   GMARK_CSS_Property_Id line_break, word_break, overflow_wrap, tab_size, text_transform, text_justify, text_wrap_style;
+  GMARK_CSS_Property_Id text_align_all, text_align_last;
   GMARK_CSS_Property_Id text_autospace, text_spacing_trim, white_space_trim, word_space_transform, wrap_before, wrap_after,
       wrap_inside;
   GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position, writing_mode,

@@ -873,6 +873,25 @@ TEST(Features, LetterSpacingTurnsLigaturesOff) {
   EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#b")).w + 2 * 64);
 }
 
+// And justification that puts the spaces between letters turns them off, where there is some: "fi" is as wide as two glyphs,
+// in a box of the width of its text, which no space is added to.
+TEST(Features, JustifyingBetweenLettersTurnsLigaturesOff) {
+  const char * apart = "text-justify:inter-character", * words = "text-justify:inter-word";
+  auto width = [](const std::string & style) {
+    Page p("<div class=m id=a style='" + style + "'>fi</div>", kLato);
+    TextContext cx(p, {}, true);
+    Laid l;
+    lay(cx, l);
+    return l.at(p.el("#a")).w;
+  };
+  const auto joined = width(""), split = width("font-variant-ligatures:none");
+  ASSERT_NE(joined, split);
+  EXPECT_EQ(width(std::string(apart) + ";text-align:justify"), split);
+  EXPECT_EQ(width(std::string(apart) + ";text-align-last:justify"), split);
+  EXPECT_EQ(width(apart), joined);
+  EXPECT_EQ(width(std::string(words) + ";text-align:justify"), joined);
+}
+
 // ---- leader() (CSS Generated Content 3) ----
 
 namespace {

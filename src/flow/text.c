@@ -68,7 +68,7 @@ GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry *
       P(line_fit_edge, "line-fit-edge"), P(text_emphasis_style, "text-emphasis-style"),
       P(text_emphasis_position, "text-emphasis-position"), P(text_emphasis_skip, "text-emphasis-skip"), P(writing_mode, "writing-mode"),
       P(text_combine_upright, "text-combine-upright"), P(inline_sizing, "inline-sizing"), P(text_fit, "text-fit"),
-      P(hanging_punctuation, "hanging-punctuation"),
+      P(hanging_punctuation, "hanging-punctuation"), P(text_align_all, "text-align-all"), P(text_align_last, "text-align-last"),
 #undef P
   };
   memset(t, 0, sizeof *t);
@@ -807,6 +807,13 @@ size_t glay__text_alternates(const GLAY_TextProps * t, const GMARK_CSS_Computed_
   return n;
 }
 
+/* Whether lines of text set from `s` are justified between its letters: not every line has to be, and shaping is before the
+   lines are known. */
+static bool justified_between_letters(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s) {
+  return glay__text_justify(t, s) == GLAYINLINE_JUSTIFY_INTER_CHARACTER &&
+      (is(root(s, t->text_align_all), "justify") || is(root(s, t->text_align_last), "justify"));
+}
+
 /* The features in the order of CSS Fonts 4, 7.2: the defaults (the shaper's), then `rule`, those the face's `@font-face`
    rule sets, then those `font-kerning`, `font-variant-*` and spacing imply, then `font-feature-settings`. */
 static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_ShapeFeature * rule,
@@ -818,8 +825,9 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
     feature(fs, rule[i].tag, rule[i].value);
   }
   /* 7.2 step 3: "letter-spacing" non-zero disables the optional ligatures (CSS Text 3, 8.2: the user agent should not
-     apply optional ligatures between letters spaced apart). */
-  if (letter_spacing != 0) {
+     apply optional ligatures between letters spaced apart, "due to either justification or a non-zero value of
+     'letter-spacing'"). */
+  if (letter_spacing != 0 || justified_between_letters(t, s)) {
     feature(fs, GFNT_TAG('l', 'i', 'g', 'a'), 0);
     feature(fs, GFNT_TAG('c', 'l', 'i', 'g'), 0);
     feature(fs, GFNT_TAG('d', 'l', 'i', 'g'), 0);
