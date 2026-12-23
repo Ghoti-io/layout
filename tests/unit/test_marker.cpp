@@ -956,6 +956,17 @@ TEST(Marker, OutsideBesideTheFloatsBeforeItsItem) {
   EXPECT_EQ(marker("<b></b>" + item, "direction:rtl;margin:0 0 0 100px;marker-side:match-parent"), R(90, 0, 60, 20));
 }
 
+// The marker is outside the line, so collapsible white space after it begins the line and goes (CSS Text 3, 4.1.1).
+TEST(Marker, OutsideBeforeWhiteSpaceThatBeginsTheLine) {
+  MPage p("<ol><li id=a><span id=s>XX</span><li id=b> <span id=t>XX</span><li id=c><span id=u> XX</span></ol>", "ol{padding-left:100px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")), R(100, 0, 40, 20));
+  EXPECT_EQ(l.at(p.el("#t")), R(100, 20, 40, 20));
+  EXPECT_EQ(l.at(p.el("#u")), R(100, 40, 40, 20));
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {
