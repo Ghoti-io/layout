@@ -1597,7 +1597,7 @@ static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   if (!g->found && !(g->found = (GridExclusions *)take(l->allocator, g->part_count, sizeof *g->found))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for the exclusions in a table");
   }
-  return glay__wrap_set_note(l->allocator, l->solve.props, &g->found[part_at(l)].set, e->box, res,
+  return glay__wrap_set_note(l->allocator, l->solve.props, &g->found[part_at(l)].set, e->box, NULL, res,
       glay__fragment_builder_child_count(p->builder) - 1, error);
 }
 

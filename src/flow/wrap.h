@@ -87,6 +87,16 @@ GLAY_Result glay__wrap_create(const GLAY_Allocator * a, GLAY_WrapContext * paren
 GLAY_Result glay__wrap_exclude(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLAY_WrapShape * area, GLAY_LogicalOffset origin,
     GLAY_ExclusionSide side, GLAY_WrapContext ** out, GLAY_Error * error);
 
+/** The innermost link of `wrap`, just made, keeps out only what is in inline box `box`, the containing block of the exclusion. */
+void glay__wrap_within(GLAY_WrapContext * wrap, const GLAY_Box * box);
+
+/** The boxes that some links keep only the content of out of their areas: NULL after the last. `*at` begins as `wrap`. */
+const GLAY_Box * glay__wrap_next_within(const GLAY_WrapContext ** at);
+
+/** `wrap` for a box whose containing block is inline box `box`, or NULL where that is a block container: what is only for the content of that
+    box, or of one it is in, is for all, and what is for another's is not in it. A reference. */
+GLAY_Result glay__wrap_open(const GLAY_Allocator * a, GLAY_WrapContext * wrap, const GLAY_Box * box, GLAY_WrapContext ** out, GLAY_Error * error);
+
 /** The same places seen from a context whose origin is at `at` in this one. NULL for NULL. It takes one step whatever `wrap` holds. */
 GLAY_Result glay__wrap_from(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, GLAY_WrapContext ** out,
     GLAY_Error * error);
@@ -142,10 +152,20 @@ typedef struct GLAY_WrapRoom {
   size_t cross_cap;
 } GLAY_WrapRoom;
 
+/** Where on a line the content of inline box `box` is, for what only that wraps around: px from the context's line-left. */
+typedef struct GLAY_WrapPart {
+  const GLAY_Box * box;
+  double begin;  ///< What is on the line before it goes on to here, over any area.
+  double end;    ///< And its own to here: an area that starts further on is not met. (One that starts before that is, all of it.)
+  bool leftward; ///< The line is read toward its line-left.
+} GLAY_WrapPart;
+
 /** The content box a line is in, from the context's line-left, px, and whether its lines begin at the other end of it. */
 typedef struct GLAY_WrapLine {
   double from, to;
   bool leftward;
+  const GLAY_WrapPart * part; ///< Of the boxes that are not among them, nothing is on the line.
+  size_t parts;
 } GLAY_WrapLine;
 
 /** The parts of `from` to `to` that are free over the whole band from `top`, `size` high (none: one unit), for a line in `line`. */

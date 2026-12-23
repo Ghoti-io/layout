@@ -4953,8 +4953,17 @@ margin box between them and the other floats, from its own side on. The search
 goes down a CSS px at a time, or to the end of an area where that is nearer,
 counted against `max_shape_steps`.
 
-*Refused by name.* For 7.Z9: a box that takes more rounds than the bound; an
-exclusion whose containing block is an inline box; a region in a wrapping context, as
+*An inline box as the containing block.* An exclusion whose containing block is a
+positioned inline box affects "the inline flow content descended from" that box, and
+what is laid out in it: the text beside the box on the same lines goes on over the
+area. Such a link of the chain names the box. The lines are the block container's,
+and the room of a line is asked for before its content is known, so they are laid
+without the area and then again with it from where the text before the box ended, on
+its first line, to where the box's own ends, on its last, until these agree. A word
+that is half in the box can go to and fro between two lines; after eight rounds the
+area then holds along the whole of each line that may have some of the box.
+
+*Refused by name.* For 7.Z9: a box that takes more rounds than the bound; a region in a wrapping context, as
 the lines of its named flow are broken before that is known. For 7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of

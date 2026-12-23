@@ -2364,7 +2364,7 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   if ((r = glay__block_record_used(l, index, false, false, error)) != GLAY_OK ||
       (r = glay__mark_sticky(data->props, l->allocator, glay__block_style_of(l->child), &l->flow, l->content_inline, false, l->builder,
            index, NULL, &l->clamped, error)) != GLAY_OK ||
-      (r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, res, error)) != GLAY_OK) {
+      (r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, NULL, res, error)) != GLAY_OK) {
     return r;
   }
   glay__fragment_builder_set_child_unscrolled(l->builder, index);
@@ -2713,7 +2713,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
         (!glay_box_anonymous(it.box) &&
             (r = glay__mark_sticky(data->props, l->allocator, glay__block_style_of(it.box), &l->flow, basis.inline_size, false,
                  l->builder, index, NULL, &l->clamped, error)) != GLAY_OK) ||
-        (r = glay__block_oof_from_child(l, it.result, error)) != GLAY_OK || (r = glay__block_excl_note(l, it.box, it.result, error)) != GLAY_OK ||
+        (r = glay__block_oof_from_child(l, it.result, error)) != GLAY_OK || (r = glay__block_excl_note(l, it.box, NULL, it.result, error)) != GLAY_OK ||
         (r = glay__block_excl_slot(l, true, error)) != GLAY_OK) {
       return r;
     }

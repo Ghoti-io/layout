@@ -58,6 +58,7 @@ typedef struct GLAY_WrapItem {
   GLAY_WrapShape * area;    ///< Its exclusion area; NULL for an empty one.
   GLAY_LogicalOffset inset; ///< Where its border box starts in the area's coordinates, from their line-left.
   GLAY_ExclusionSide side;
+  const GLAY_Box * within;  ///< The inline box that is its containing block, whose content alone wraps around it; NULL: that is what the set is of.
   size_t rank;              ///< How it is painted among the others: glay__wrap_set_ready().
   struct GLAY_WrapLevel * level;
   size_t levels;
@@ -72,9 +73,10 @@ typedef struct GLAY_WrapSet {
   struct GLAY_WrapKey * by_box; ///< The items in the order of their boxes' addresses.
 } GLAY_WrapSet;
 
-/** `box`, laid out with the answer `res` and now child `child` of its containing block's fragment, is kept where it is an exclusion. */
+/** `box`, laid out with the answer `res` and now child `child` of its containing block's fragment, is kept where it is an exclusion. `within` is the inline box
+    that is its containing block, or NULL. */
 GLAY_Result glay__wrap_set_note(const GLAY_Allocator * a, const GLAY_FlowProps * props, GLAY_WrapSet * set, const GLAY_Box * box,
-    const GLAY_LayoutResult * res, size_t child, GLAY_Error * error);
+    const GLAY_Box * within, const GLAY_LayoutResult * res, size_t child, GLAY_Error * error);
 
 /** What glay__wrap_set_ready() reads of the containing block. */
 typedef struct GLAY_WrapHolder {

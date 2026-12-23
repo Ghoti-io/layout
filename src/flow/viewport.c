@@ -145,13 +145,10 @@ static GLAY_Result viewport_took(void * user, const GLAY_Oof * e, const GLAY_Lay
   if (r != GLAY_OK || l->set.count || !glay__wrap_flow(l->props, e->box, &side)) {
     return r;
   }
-  if (e->inline_cb) {
-    return viewport_refuse(l, e->box, "an exclusion whose containing block is an inline box", "7.Z9", error);
-  }
   if (l->paged) {
     return viewport_refuse(l, e->box, "an exclusion in a fragmentainer", "7.B4", error);
   }
-  return glay__wrap_set_note(l->allocator, l->props, &l->found, e->box, res, glay__fragment_builder_child_count(l->builder) - 1, error);
+  return glay__wrap_set_note(l->allocator, l->props, &l->found, e->box, NULL, res, glay__fragment_builder_child_count(l->builder) - 1, error);
 }
 
 /* What `box`, with its border box at `rect`, wraps around of `wrap`. */
@@ -879,7 +876,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->solving = true; /* nothing waits, so the loop below only finds the overflow */
     }
     else if (l->oof.count && !l->set.count && !l->embedded &&
-        (r = glay__wrap_set_note(a, props, &l->found, root, res, 0, error)) != GLAY_OK) {
+        (r = glay__wrap_set_note(a, props, &l->found, root, NULL, res, 0, error)) != GLAY_OK) {
       /* It is itself an exclusion to the boxes that are beside it in the initial containing block. */
       return r;
     }

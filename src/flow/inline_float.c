@@ -170,6 +170,159 @@ static GLAY_Result find_anchors(LineFloats * f, const Para * p, GLAY_Error * err
   return GLAY_OK;
 }
 
+/* ---- inline boxes with exclusions of their own ---- */
+
+/* An exclusion whose containing block is an inline box keeps out "the inline flow content descended from" that, and nothing else. The lines are
+   the block container's, and layout-inline asks for the room of a line before its content is known: so they are laid first as if none of it were
+   there, and then with the areas in force from where the text before the box ended on its first line, to where its own ends on its last. */
+
+/* An edge of the box's text: the line it was last on, by the byte that begins at, and where on that. */
+typedef struct PartEdge {
+  size_t band; /* SIZE_MAX: none */
+  double at;
+  bool leftward; /* the line's text goes to its left */
+} PartEdge;
+
+struct InlinePart {
+  const GLAY_Box * box;
+  size_t first, end; /* its text */
+  PartEdge from, to;
+  size_t whole;      /* every line that begins at this byte or after it, and has the box's text or may have, is kept out of them all along; SIZE_MAX: none */
+};
+
+/* So many boxes are looked through for one counted step. */
+#define LOOKS_A_STEP 64
+
+/* How often lines are laid again for where the box's text begins and ends. Text that is not at rest then goes to and fro between two places, as a word does
+   that is half in the box. */
+enum { PART_ROUNDS = 8 };
+
+static bool same_part(const GLAY_Box * a, const GLAY_Box * b) {
+  return a == b || (glay_box_node(a) == glay_box_node(b) && glay_box_pseudo(a) == glay_box_pseudo(b));
+}
+
+static GLAY_Result find_parts(LineFloats * f, const Para * p, GLAY_Error * error) {
+  const GLAY_WrapContext * at = f->io->wrap;
+  size_t count = 0;
+  while (glay__wrap_next_within(&at)) {
+    count++;
+  }
+  if (!count) {
+    return GLAY_OK;
+  }
+  f->parts = (struct InlinePart *)f->a->calloc_fn(f->a->ctx, count, sizeof *f->parts);
+  f->part = (GLAY_WrapPart *)f->a->calloc_fn(f->a->ctx, count, sizeof *f->part);
+  if (!f->parts || !f->part) {
+    return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory finding what wraps around an exclusion", "wrap-flow");
+  }
+  at = f->io->wrap;
+  for (const GLAY_Box * box; (box = glay__wrap_next_within(&at));) {
+    struct InlinePart * part = &f->parts[f->part_count];
+    bool had = false;
+    f->io->steps += 1 + (f->part_count + p->b.ecount) / LOOKS_A_STEP;
+    for (size_t i = 0; i < f->part_count && !had; i++) {
+      had = f->parts[i].box == box;
+    }
+    for (size_t e = 0; e < p->b.ecount && !had; e++) {
+      const Elem * el = &p->b.elems[e];
+      if (!el->empty && el->box && same_part(el->box, box)) {
+        part->box = box;
+        part->first = p->b.info[el->first].start;
+        part->end = p->b.info[el->last].end;
+        part->from.band = part->to.band = part->whole = SIZE_MAX;
+        f->part_count += part->end > part->first;
+        had = true;
+      }
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Where the text before byte `byte` ends on the line that holds the last of it. */
+static PartEdge part_edge(const GMARK_CSS_Flow * flow, const Laid * laid, size_t byte) {
+  PartEdge e = {SIZE_MAX, 0, false};
+  const Para * ps[2] = {laid->first, laid->rest};
+  for (int i = 0; i < 2 && e.band == SIZE_MAX; i++) {
+    const GLAYINLINE_Layout * l = ps[i] ? &ps[i]->h->layout : NULL;
+    size_t lo = 0, hi = l ? l->line_count : 0;
+    const size_t count = hi;
+    while (lo < hi) { /* the first that ends at it or after it */
+      const size_t mid = lo + (hi - lo) / 2;
+      if (l->lines[mid].end < byte) {
+        lo = mid + 1;
+      }
+      else {
+        hi = mid;
+      }
+    }
+    if (lo == count || l->lines[lo].start >= byte) {
+      continue;
+    }
+    const GLAYINLINE_Line * at = &l->lines[lo];
+    const bool far = glay__inline_line_far(flow, &ps[i]->po, at);
+    double begin = far ? -INFINITY : INFINITY, used = 0;
+    for (size_t k = 0; k < at->run_count; k++) {
+      const GLAYINLINE_LineRun * run = &at->runs[k];
+      begin = far ? fmax(begin, run->pos + run->advance + run->edge_after)
+                  : fmin(begin, run->pos - run->edge_before);
+      used += run->start < byte ? run->advance + run->edge_before + run->edge_after : 0;
+    }
+    while (lo && l->lines[lo - 1].box_index == at->box_index) {
+      lo--;
+    }
+    e.band = l->lines[lo].start;
+    e.leftward = far;
+    e.at = !at->run_count ? 0 : far ? begin - used : begin + used;
+  }
+  return e;
+}
+
+static bool edge_equal(const PartEdge * a, const PartEdge * b) {
+  return a->band == b->band && (a->band == SIZE_MAX || (fabs(a->at - b->at) < GLAY_UNIT_LEAST_PX / 2 && a->leftward == b->leftward));
+}
+
+bool glay__inline_floats_parts(LineFloats * f, const Laid * laid, int round) {
+  bool again = false;
+  for (size_t i = 0; i < f->part_count; i++) {
+    struct InlinePart * p = &f->parts[i];
+    const PartEdge from = part_edge(f->flow, laid, p->first), to = part_edge(f->flow, laid, p->end);
+    if (p->whole != SIZE_MAX || (edge_equal(&from, &p->from) && edge_equal(&to, &p->to))) {
+      continue;
+    }
+    again = true;
+    if (round == PART_ROUNDS) {
+      p->whole = from.band == SIZE_MAX ? 0 : from.band < p->from.band ? from.band : p->from.band;
+    }
+    p->from = from;
+    p->to = to;
+  }
+  return again;
+}
+
+/* Where the content of each may be on the line that begins at byte `band`, in px from the context's line-left. */
+static size_t parts_on(LineFloats * f, size_t band) {
+  const double content = glay_unit_to_px(f->io->content.offset.inline_offset), full = glay_unit_to_px(f->io->content.size.inline_size);
+  const bool turned = f->far != f->io->frame.mirrored;
+  size_t n = 0;
+  for (size_t i = 0; i < f->part_count; i++) {
+    const struct InlinePart * p = &f->parts[i];
+    const bool whole = p->whole != SIZE_MAX && band >= p->whole;
+    double begin = 0, end = 0;
+    if (band >= p->end || (band < p->first && band != p->from.band && !whole)) {
+      continue;
+    }
+    /* (A line's way is that of its edges; where it has none, the box has all of it.) */
+    const bool leftward = !whole && (band < p->first ? p->from.leftward : band == p->to.band && p->to.leftward);
+    begin = !whole && band < p->first ? p->from.at : leftward ? INFINITY : -INFINITY;
+    end = !whole && band == p->to.band ? p->to.at : leftward ? -INFINITY : INFINITY;
+    f->part[n].box = p->box;
+    f->part[n].leftward = leftward != turned;
+    f->part[n].begin = turned ? content + full - begin : content + begin;
+    f->part[n++].end = turned ? content + full - end : content + end;
+  }
+  return n;
+}
+
 GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, const Para * p, const GMARK_CSS_Flow * flow,
     const GLAY_Allocator * a, bool * clamped, GLAY_Error * error) {
   GLAY_Result r;
@@ -188,7 +341,7 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->first = f->placed = f->above = f->met = f->lead = f->asked = io->first;
   f->shut = f->put_off = glay__exclusions_barred(io->before);
   f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
-  if ((r = find_clears(f, p, error)) != GLAY_OK || !io->count) {
+  if ((r = find_clears(f, p, error)) != GLAY_OK || (r = find_parts(f, p, error)) != GLAY_OK || !io->count) {
     return r;
   }
   f->anchors = (GLAYINLINE_FlowAnchor *)a->calloc_fn(a->ctx, io->count, sizeof *f->anchors);
@@ -240,6 +393,8 @@ void glay__inline_floats_free(LineFloats * f) {
   }
   glay_exclusions_unref(f->space);
   glay__wrap_room_free(&f->wrapped);
+  f->a->free_fn(f->a->ctx, f->parts);
+  f->a->free_fn(f->a->ctx, f->part);
   f->a->free_fn(f->a->ctx, f->clears);
   f->a->free_fn(f->a->ctx, f->anchors);
   f->a->free_fn(f->a->ctx, f->places);
@@ -259,7 +414,8 @@ static GLAY_ExclusionSide letter_side(const LineFloats * f) {
 static GLAYINLINE_Result wrapped(LineFloats * f, double top, double height, double from, double to) {
   GLAY_WrapWork work = {f->io->shape_steps, f->io->limits->max_shape_steps};
   const double content = glay_unit_to_px(f->io->content.offset.inline_offset);
-  const GLAY_WrapLine line = {content, content + glay_unit_to_px(f->io->content.size.inline_size), f->io->frame.mirrored};
+  const GLAY_WrapLine line = {content, content + glay_unit_to_px(f->io->content.size.inline_size), f->io->frame.mirrored, f->part,
+      f->part_count ? parts_on(f, f->ended == SIZE_MAX ? f->start : f->ended) : 0};
   GLAY_Result r = glay__wrap_room(f->io->wrap, &line, top, height, from, to, &f->wrapped, &work, f->error);
   f->io->steps += (size_t)(work.steps - f->io->shape_steps);
   f->io->shape_steps = (size_t)work.steps;

@@ -83,6 +83,8 @@ struct GLAY_WrapContext {
   GLAY_Unit hold;
   bool excludes;           /* lines keep out of the shape, not of what is round it in `rect` */
   GLAY_ExclusionSide side; /* and may be on these sides of it */
+  const GLAY_Box * within; /* only the content of this inline box does; NULL: all. One link with it, or a parent with it, is `partly` */
+  bool partly;
 };
 
 typedef struct GLAY_WrapCross {
@@ -764,6 +766,7 @@ static GLAY_Result link(const GLAY_Allocator * a, GLAY_WrapContext * parent, GLA
   w->excludes = side != NULL;
   w->side = side ? *side : GLAY_EXCLUSION_BOTH;
   w->excluded = side || (parent && parent->excluded);
+  w->partly = parent && parent->partly;
   if (side) {
     double reach = 0;
     end = glay_unit_min();
@@ -791,6 +794,19 @@ GLAY_Result glay__wrap_exclude(const GLAY_Allocator * a, GLAY_WrapContext * pare
   return link(a, parent, area, origin, &rect, &side, out, error);
 }
 
+void glay__wrap_within(GLAY_WrapContext * wrap, const GLAY_Box * box) {
+  wrap->within = box;
+  wrap->partly = wrap->partly || box;
+}
+
+const GLAY_Box * glay__wrap_next_within(const GLAY_WrapContext ** at) {
+  const GLAY_WrapContext * w = *at;
+  for (; w && w->partly && !w->within; w = w->parent) {
+  }
+  *at = w && w->partly ? w->parent : NULL;
+  return w && w->partly ? w->within : NULL;
+}
+
 /* Seen from `at`, and whose box keeps the block size `hold` where there is one. */
 static GLAY_Result view(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_LogicalOffset at, const GLAY_Unit * hold, GLAY_WrapContext ** out,
     GLAY_Error * error) {
@@ -812,6 +828,7 @@ static GLAY_Result view(const GLAY_Allocator * a, GLAY_WrapContext * wrap, GLAY_
   w->hold = hold ? *hold : glay_unit_zero();
   w->end = !wrap || glay_unit_cmp(wrap->end, glay_unit_min()) == 0 ? glay_unit_min() : glay_unit_sub(wrap->end, at.block_offset, NULL);
   w->excluded = wrap && wrap->excluded;
+  w->partly = wrap && wrap->partly;
   *out = w;
   return GLAY_OK;
 }
@@ -960,6 +977,53 @@ GLAY_Result glay__wrap_turn(const GLAY_Allocator * a, GLAY_WrapContext * wrap, c
     if ((r = turn_shape(l->at->shape, turn, &shape, error)) == GLAY_OK) {
       r = link(a, made, shape, turn_offset(turn, from_there(l, l->at->origin), corner), &rect, l->at->excludes ? &l->at->side : NULL, &next, error);
     }
+    if (r == GLAY_OK && l->at->within) {
+      glay__wrap_within(next, l->at->within);
+    }
+    glay__wrap_unref(made);
+    made = next;
+  }
+  a->free_fn(a->ctx, list);
+  *out = made;
+  return r;
+}
+
+/* Whether `box`, an inline box or NULL, is `within` or in it. */
+static bool is_within(const GLAY_Box * box, const GLAY_Box * within) {
+  while (box && box != within && (glay_box_anonymous(box) || glay_box_node(box) != glay_box_node(within) || glay_box_pseudo(box) != glay_box_pseudo(within))) {
+    box = glay_box_parent(box);
+  }
+  return box;
+}
+
+GLAY_Result glay__wrap_open(const GLAY_Allocator * a, GLAY_WrapContext * wrap, const GLAY_Box * box, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GLAY_WrapContext * made = NULL;
+  const GLAY_WrapContext ** list;
+  size_t count = 0;
+  GLAY_Result r = GLAY_OK;
+  *out = NULL;
+  if (!wrap || !wrap->partly) {
+    *out = glay__wrap_ref(wrap);
+    return GLAY_OK;
+  }
+  for (const GLAY_WrapContext * w = wrap; w; w = w->parent) {
+    count++;
+  }
+  if (!(list = (const GLAY_WrapContext **)a->calloc_fn(a->ctx, count, sizeof *list))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory passing on what text wraps around", "wrap-flow");
+  }
+  count = 0;
+  for (const GLAY_WrapContext * w = wrap; w; w = w->parent) {
+    list[count++] = w;
+  }
+  while (count && r == GLAY_OK) {
+    const GLAY_WrapContext * w = list[--count];
+    GLAY_WrapContext * next = NULL;
+    if (w->within && !is_within(box, w->within)) {
+      continue;
+    }
+    r = w->shape ? link(a, made, w->shape, w->origin, &w->rect, w->excludes ? &w->side : NULL, &next, error)
+                 : view(a, made, w->origin, w->holds ? &w->hold : NULL, &next, error);
     glay__wrap_unref(made);
     made = next;
   }
@@ -1001,7 +1065,7 @@ bool glay__wrap_equal(const GLAY_WrapContext * a, const GLAY_WrapContext * b) {
     }
     a = x.at;
     b = y.at;
-    if (!a || !b || a->excludes != b->excludes || a->side != b->side) {
+    if (!a || !b || a->excludes != b->excludes || a->side != b->side || a->within != b->within) {
       return false;
     }
     o[0] = from_there(&x, a->origin);
@@ -1222,7 +1286,18 @@ GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, const GLAY_WrapLine *
     const double left = x, right = x + glay_unit_to_px(wrap->rect.size.inline_size);
     const double dx = glay_unit_to_px(origin.inline_offset), dy = glay_unit_to_px(origin.block_offset);
     size_t cuts = 0, n = 0;
+    const GLAY_WrapPart * part = NULL;
     GLAY_WrapSpan * swap;
+    if (wrap->within) {
+      size_t p = 0;
+      while (p < line->parts && line->part[p].box != wrap->within) {
+        p++;
+      }
+      if (p == line->parts) {
+        continue;
+      }
+      part = &line->part[p];
+    }
     if (!(y1 - y0 > NEAR) || (!wrap->excludes && !(right > left))) {
       continue;
     }
@@ -1236,8 +1311,15 @@ GLAY_Result glay__wrap_room(const GLAY_WrapContext * wrap, const GLAY_WrapLine *
       /* The stretches that are not free: from the content box's edge to the end of the first cut, each cut, and from the start of the
          last to the other edge; with no cut at all, the content box. */
       for (size_t k = 0; k < (cuts || wrap->excludes ? cuts : 1) && at < end; k++) {
-        const double lo = wrap->excludes ? room->cut[k].from + dx : k ? greater(room->cut[k].from + dx, left) : left;
-        const double hi = wrap->excludes ? room->cut[k].to + dx : k + 1 < cuts ? lesser(room->cut[k].to + dx, right) : right;
+        double lo = wrap->excludes ? room->cut[k].from + dx : k ? greater(room->cut[k].from + dx, left) : left;
+        double hi = wrap->excludes ? room->cut[k].to + dx : k + 1 < cuts ? lesser(room->cut[k].to + dx, right) : right;
+        if (part) {
+          lo = part->leftward ? lo : greater(lo, part->begin);
+          hi = part->leftward ? lesser(hi, part->begin) : hi;
+          if (part->leftward ? hi - part->end < GLAY_UNIT_LEAST_PX : part->end - lo < GLAY_UNIT_LEAST_PX) {
+            continue;
+          }
+        }
         if (!(lo < hi) || hi <= at) {
           continue;
         }

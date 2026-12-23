@@ -763,6 +763,9 @@ typedef struct LineFloats {
   bool letter_rtl, letter_ended;
   double letter_top, letter_at, letter_indent, text_indent;
   GLAY_WrapRoom wrapped;           /* what glay__inline_floats_pieces() found last */
+  struct InlinePart * parts;       /* the inline boxes with exclusions of their own (inline_float.c) */
+  GLAY_WrapPart * part;            /* and where on the line asked about each is */
+  size_t part_count;
 } LineFloats;
 
 /** Where the lines of a paragraph stop short of its text (inline_break.c), counted as they are laid. */
@@ -1154,6 +1157,10 @@ GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error);
     clear the floats at `clear` first. (Which floats those are is layout-inline's to say: one at the byte of the break may be on
     either side of it.) */
 void glay__inline_floats_resume(LineFloats * f, size_t met, unsigned clear);
+
+/** Whether the lines just laid have the content of an inline box with exclusions of its own elsewhere than they were laid for, and are to be laid
+    again; `round` from 0. */
+bool glay__inline_floats_parts(LineFloats * f, const Laid * laid, int round);
 
 /** Where the first line starts, at `top` but for what it clears, once those above it have a place. */
 double glay__inline_floats_first(LineFloats * f, double top);

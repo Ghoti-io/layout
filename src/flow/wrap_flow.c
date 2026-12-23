@@ -174,7 +174,7 @@ static bool room_for(const GLAY_Allocator * a, void ** list, size_t * cap, size_
 }
 
 GLAY_Result glay__wrap_set_note(const GLAY_Allocator * a, const GLAY_FlowProps * props, GLAY_WrapSet * set, const GLAY_Box * box,
-    const GLAY_LayoutResult * res, size_t child, GLAY_Error * error) {
+    const GLAY_Box * within, const GLAY_LayoutResult * res, size_t child, GLAY_Error * error) {
   GLAY_ExclusionSide side;
   GLAY_WrapItem * it;
   void * list = set->item;
@@ -193,6 +193,7 @@ GLAY_Result glay__wrap_set_note(const GLAY_Allocator * a, const GLAY_FlowProps *
   it->child = child;
   it->placed = SIZE_MAX;
   it->side = side;
+  it->within = within;
   return GLAY_OK;
 }
 
@@ -510,6 +511,7 @@ GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextF
     if (r != GLAY_OK) {
       return r;
     }
+    glay__wrap_within(next, it->within);
     made = next;
   }
   *out = made;

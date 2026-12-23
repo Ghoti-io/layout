@@ -330,7 +330,7 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
 
 /* ---- the box's own exclusions ---- */
 
-GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error) {
+GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_Box * within, const GLAY_LayoutResult * res, GLAY_Error * error) {
   GLAY_ExclusionSide side;
   if (l->data->wrapper || l->excl.set.count || !glay__wrap_flow(l->data->props, box, &side)) {
     return GLAY_OK;
@@ -338,7 +338,7 @@ GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GL
   if (l->brk.on) {
     return glay__block_refusal_add(l->allocator, l, box, "an exclusion in a fragmentainer", "7.B4", error);
   }
-  return glay__wrap_set_note(l->allocator, l->data->props, &l->excl.found, box, res, glay__fragment_builder_child_count(l->builder) - 1, error);
+  return glay__wrap_set_note(l->allocator, l->data->props, &l->excl.found, box, within, res, glay__fragment_builder_child_count(l->builder) - 1, error);
 }
 
 /* An exclusion laid out: in its place, with what it says and what escapes it. */
@@ -391,7 +391,12 @@ GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool *
     }
     GLAY_WrapContext * over = NULL;
     GLAY_WrapContext * held = NULL;
-    if ((r = glay__block_wrap_into(l, it->box, glay__wrap_outer(wrap, e->next + 1), &it->rect, &over, error)) != GLAY_OK) {
+    GLAY_WrapContext * open = NULL;
+    if ((r = glay__wrap_open(l->allocator, glay__wrap_outer(wrap, e->next + 1), it->within, &open, error)) == GLAY_OK) {
+      r = glay__block_wrap_into(l, it->box, open, &it->rect, &over, error);
+    }
+    glay__wrap_unref(open);
+    if (r != GLAY_OK) {
       return r;
     }
     if (over && glay_unit_cmp(glay__wrap_end(over), glay_unit_zero()) > 0) {

@@ -217,7 +217,7 @@ static bool place_at(const GLAY_ExclusionSpace * space, const GLAY_FloatPlace * 
 
 GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_ExclusionSpace * space, const GLAY_WrapContext * wrap,
     const GLAY_FloatPlace * place, GLAY_Exclusion * out, size_t * visits, GLAY_WrapWork * work, bool * clamped, GLAY_Error * error) {
-  const GLAY_WrapLine line = {glay_unit_to_px(place->inline_start), glay_unit_to_px(place->inline_end), place->mirrored};
+  const GLAY_WrapLine line = {glay_unit_to_px(place->inline_start), glay_unit_to_px(place->inline_end), place->mirrored, NULL, 0};
   const GLAY_Unit end = glay__wrap_end(wrap), zero = glay_unit_zero();
   GLAY_FloatPlace below = *place;
   GLAY_WrapRoom room;

@@ -573,7 +573,7 @@ static GLAY_Result lay_first(Para * o, Para * f, Room * room, double top, Laid *
   return lay_once(o, NULL, room, top, out, error);
 }
 
-GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
+static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
   GLAY_Result r;
   double inset;
   room->letter_indent = room->text_indent;
@@ -597,6 +597,16 @@ GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double 
     }
   }
   return lay_first(o, f, room, top, out, error);
+}
+
+GLAY_Result glay__inline_lay_paragraphs(Para * o, Para * f, Room * room, double top, Laid * out, GLAY_Error * error) {
+  for (int round = 0;; round++) {
+    const GLAY_Result r = lay_paragraphs(o, f, room, top, out, error);
+    if (r != GLAY_OK || !room->floats || !glay__inline_floats_parts(room->floats, out, round)) {
+      return r;
+    }
+    glay__inline_unlay(out);
+  }
 }
 
 /* CSS Text 5 `text-fit` on the block container `cs`, measured on `p`, one of its paragraphs as glay__inline_lay_paragraphs() laid it:

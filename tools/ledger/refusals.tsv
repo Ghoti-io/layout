@@ -28,7 +28,6 @@ align-content of a multi-column container	7.M4
 an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9
-an exclusion whose containing block is an inline box	7.Z9
 block-step-insert in a formula	7.Z9
 block-step-insert in a table that is broken	7.B7
 block-step-insert: a table whose columns have no less room	7.Z9

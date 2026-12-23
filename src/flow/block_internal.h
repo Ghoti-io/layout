@@ -1066,7 +1066,7 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
 bool glay__line_grid_keep(BlockLocal * l);
 
 /** The box that l->child was is the fragment's last child: note it where it is an exclusion. */
-GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error);
+GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_Box * within, const GLAY_LayoutResult * res, GLAY_Error * error);
 
 /** The box's exclusions once the rest is placed, each asked for again where others are over it: `*waiting` for one. */
 GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);

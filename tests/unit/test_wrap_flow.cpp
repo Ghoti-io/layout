@@ -225,6 +225,11 @@ TEST(WrapFlow, TheOnesPaintedOverAreWrappedAroundByThoseUnder) {
                         "</div><div class=x style='left:20px;top:0;width:40px;height:20px'></div></div>", "a");
   EXPECT_EQ(held.id.at("a"), (Place{0, 0, 40, 20, nullptr}));
   EXPECT_EQ(held.at, (L{{0, Row(0, 2)}, {10, Row(0, 2)}, {20, Row(0, 2)}}));
+  // One whose lines run down keeps its width: 10, of a column of 3. The upper 10px are another's.
+  const Laid across = Lay("<div class=s><div class=x id=a style='left:0;top:0;height:30px;writing-mode:vertical-lr'>" + Boxes(3) +
+                          "</div><div class=x style='left:0;top:0;width:40px;height:10px'></div></div>", "a");
+  EXPECT_EQ(across.id.at("a"), (Place{0, 0, 10, 30, nullptr}));
+  EXPECT_EQ(across.at, (L{{10, {0, 10}}, {20, {0}}}));
 }
 
 TEST(WrapFlow, WhatIsInAnotherFormattingContextWrapsToo) {
@@ -298,6 +303,9 @@ TEST(WrapFlow, TheContentOfAFloatOverOneWraps) {
         (L{{0, Row(20, 3)}, {10, Row(0, 5)}}))
         << tag;
   }
+  // One on the second line, found there.
+  EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:10px;width:20px;height:10px'></b>" + Boxes(12) +
+                "<span id=f style='float:left;width:50px;margin:0 -50px 0 0'>" + Boxes(8) + "</span></div>", "f").at, (L{{10, Row(20, 3)}, {20, Row(0, 5)}}));
 }
 
 TEST(WrapFlow, AFloatIsAtItsOwnSideOfOne) {
@@ -471,6 +479,9 @@ TEST(WrapFlow, ARowAndARowGroupHaveExclusions) {
   // Where the rows above are found to have another height than nothing.
   EXPECT_EQ(lay("<table><tr style='height:20px'></tr><tr class=r><td><b class=x style='left:0;top:0;width:100px;height:20px'>" + Boxes(3) +
                 "</b><b class=x style='left:0;top:0;width:10px;height:10px'></b>" + Boxes(10) + "</table>"), (L{{20, Row(10, 3)}, {40, kFull}}));
+  // Rows of 10 and 20 that share 60 are 20 and 40: the second is found at 10, and is at 20, and nothing in the first asks what is round it.
+  EXPECT_EQ(lay("<table style='height:60px;width:50px'><tr><td><p style='height:10px'></p><tr class=r><td><b class=x style='left:0;top:0;width:20px;height:10px'></b>" + Boxes(5) + "</table>"),
+      (L{{20, Row(20, 3)}, {30, Row(0, 2)}}));
   // And a box that is none does, in the row.
   EXPECT_EQ(lay("<table><tr class=r><td style='height:20px'>" + x + "<p style='position:absolute;top:0;left:0;width:100px'>" + Boxes(9) + "</p></table>"),
       (L{{0, Row(30, 7)}, {10, Row(0, 2)}}));
@@ -627,12 +638,13 @@ TEST(WrapFlow, ALayoutKeptFromBeforeIsTheOneMadeAnew) {
   const std::string sheet = "#s{height:40px} .t{bottom:0;top:auto;left:0;width:100px} .a{position:absolute} .g{display:grid;align-items:end} .f{display:flex;flex-direction:column;justify-content:end}"
                             ".m{align-content:center} .w{width:80px} .h{height:60px !important} .u{top:0;left:0;width:50px;height:10px} .v{top:30px;left:0;width:50px;height:10px}"
                             ".l{top:20px;left:60px;width:30px;height:20px} .k{position:relative} .n{display:none} .r{writing-mode:vertical-lr;height:30px}";
-  const std::string body = "<div class=s id=s><b class='x v' id=x></b><b class='x n' id=z></b><div class='a t' id=p>" + Boxes(10) + "</div><p id=q>" + Boxes(4) +
+  const std::string body = "<div class=s id=s><b class='x v' id=x></b><b class='x n' id=z></b><div class='a t' id=p>" + Boxes(10) + "</div><p id=q>" + Boxes(1) + "<span id=o><b class=n id=j></b>" + Boxes(3) + "</span>" +
                            "</p><table style='border-spacing:0;width:100px'><tr id=e><td style='padding:0'><b class=n id=y></b>" + Boxes(7) + "</table></div>";
   const std::vector<std::pair<std::string, std::vector<std::string>>> edits = {
       {"#s", {"s", "s g", "s f", "s m", "s h", "s g h", "s w", "s f w", "s m h"}}, {"#x", {"x v", "x u", "x l", "x n", "u a"}},
       {"#z", {"x n", "x u", "x l", "x v"}}, {"#p", {"a t", "", "w", "a t w", "r", "a t r", "n"}}, {"#q", {"", "w", "a t", "n", "r"}},
-      {"#e", {"k", "", "k"}}, {"#y", {"x u", "x l", "n"}}};
+      {"#e", {"k", "", "k"}}, {"#y", {"x u", "x l", "n"}},
+      {"#o", {"k", "", "k"}}, {"#j", {"x u", "x l", "n"}}};
   std::mt19937 rng(20261223);
   int compared = 0, standing = 0;
   for (int seq = 0; seq < 40; seq++) {
@@ -698,6 +710,7 @@ TEST(WrapFlow, AShapeIsTurnedForEachWritingMode) {
   EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-lr") + "</div>").at, right);
   EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-rl") + "</div>").at, right);
   EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-lr") + lay("vertical-rl") + "</div>").at, both);
+  EXPECT_EQ(Lay("<div class=s>" + x + lay("vertical-rl") + lay("vertical-lr") + "</div>").at, both) << "the shape's first turn is not the second's";
 }
 
 TEST(WrapFlow, ColumnsWrap) {
@@ -711,11 +724,173 @@ TEST(WrapFlow, ColumnsWrap) {
   EXPECT_EQ(Lay("<div class=s style='shape-inside:inset(0 10px);" + style + "'>" + Boxes(16) + "</div>").at, (L{{0, Row(10, 8)}, {10, Row(10, 8)}}));
 }
 
+// Whose containing block is an inline box is an exclusion to the content of that, and to nothing else on its lines.
+TEST(WrapFlow, OneInAnInlineBoxIsToItsContentAlone) {
+  const auto lay = [&](int before, const std::string & at, int in, int after, const std::string & more = "") {
+    const Laid l = Lay("<div class=s style='position:static;" + more + "'>" + Boxes(before) + "<span style='position:relative'><b class=x style='" + at + "'></b>" +
+                       Boxes(in) + "</span>" + Boxes(after) + "</div>");
+    EXPECT_EQ(l.refused, std::vector<std::string>{});
+    return l.at;
+  };
+  // All of the text is in it.
+  EXPECT_EQ(lay(0, "left:40px;top:0;width:20px;height:10px", 12, 0), (L{{0, Join(Row(0, 4), Row(60, 4))}, {10, Row(0, 4)}}));
+  // Text before it and after it is where the area is, and that in it is not.
+  EXPECT_EQ(lay(3, "left:-20px;top:0;width:20px;height:10px", 3, 2), (L{{0, Row(0, 8)}}));
+  EXPECT_EQ(lay(3, "left:20px;top:0;width:20px;height:10px", 4, 1), (L{{0, Join(Row(0, 5), Row(70, 3))}}));
+  EXPECT_EQ(lay(0, "left:40px;top:0;width:20px;height:10px", 2, 8), (L{{0, Row(0, 10)}}));
+  // On its first line, on one between and on its last.
+  EXPECT_EQ(lay(3, "left:-30px;top:0;width:20px;height:30px", 17, 4), (L{{0, Row(0, 10)}, {10, Row(20, 8)}, {20, Join(Row(20, 2), Row(40, 4))}}));
+  // The same from the right.
+  EXPECT_EQ(lay(3, "right:20px;top:0;width:20px;height:10px", 4, 1, "direction:rtl"), (L{{0, Join(Row(0, 3), Row(50, 5))}}));
+}
+
+TEST(WrapFlow, WhatIsInAnInlineBoxWrapsAroundItsExclusions) {
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>", f = "<b id=f style='position:absolute;left:0;top:0;width:30px'>" + Boxes(1) + "</b>";
+  const std::string back = std::string(f).replace(f.find("left:0"), 6, "left:-20px"); // (the box begins at 20, where its text goes)
+  const std::string open = "<span style='position:relative'>";
+  const L over = {{0, Row(0, 1)}}, round = {{0, Row(20, 1)}};
+  EXPECT_EQ(Lay("<div class=s>" + open + x + back + Boxes(2) + "</span></div>", "f").at, round);
+  EXPECT_EQ(Lay("<div class=s>" + open + x + open + back + Boxes(2) + "</span></span></div>", "f").at, round) << "in a box in it";
+  EXPECT_EQ(Lay("<div class=s>" + f + open + x + Boxes(2) + "</span></div>", "f").at, over) << "the block's";
+  EXPECT_EQ(Lay("<div class=s>" + open + f + Boxes(1) + "</span>" + open + "<b class=x style='left:-10px;top:0;width:20px;height:10px'></b>" + Boxes(2) + "</span></div>", "f").at, over) << "another's";
+  // Text of a box in it is its own; that of an inline-block is that block's.
+  EXPECT_EQ(Lay("<div class=s>" + open + x + "<em>" + Boxes(2) + "</em></span></div>").at, (L{{0, Row(20, 2)}}));
+  EXPECT_EQ(Lay("<div class=s>" + open + x + "<b id=f style='display:inline-block;margin-left:-20px'>" + Boxes(2) + "</b></span></div>", "f").at, (L{{0, Row(0, 2)}}));
+  // Each of two boxes has its own.
+  const std::string y = "<b class=x style='left:10px;top:0;width:20px;height:10px'></b>";
+  EXPECT_EQ(Lay("<div class=s>" + open + y + Boxes(2) + "</span>" + open + y + Boxes(2) + "</span></div>").at, (L{{0, {0, 30, 50, 60}}})) << "the second's is where that began, at 20, without the first's";
+  // One is painted over the other, which wraps around it, but not around the block's text.
+  EXPECT_EQ(Lay("<div class=s>" + open + "<b class=x id=f style='left:0;top:0;width:40px;height:10px'>" + Boxes(1) + "</b>" + x + Boxes(2) + "</span></div>", "f").at, round);
+}
+
+TEST(WrapFlow, AWordThatIsHalfInAnInlineBoxIsWhollyClear) {
+  // Its second half is on the area at 90, on the next line it is not, and then nothing of the box is on the first.
+  const Laid l = Lay("<div class=s>" + Boxes(8) + "a<span style='position:relative'><b class=x style='left:0;top:0;width:10px;height:10px'></b>a</span>" + Boxes(1) + "</div>");
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  EXPECT_EQ(l.at, (L{{0, Row(0, 8)}, {10, Row(20, 1)}}));
+  // One laying later: another box is moved first, which puts the word there.
+  EXPECT_EQ(Lay("<div class=s>" + Boxes(1) + "<span style='position:relative'><b class=x style='left:0;top:0;width:10px;height:10px'></b>" + Boxes(1) + "</span>" + Boxes(5) +
+                "a<span style='position:relative'><b class=x style='left:10px;top:0;width:10px;height:10px'></b>a</span>" + Boxes(1) + "</div>").at,
+      (L{{0, Join({0}, Row(20, 6))}, {10, Row(20, 1)}}));
+}
+
+// The box before moves where the second begins, by 5px, but not where it ends, which is after what is too wide for the first line. The text
+// between them is not kept out of the second's area, which was over what is its end now.
+TEST(WrapFlow, WhereAnInlineBoxBeginsIsLookedAtAgain) {
+  const std::string open = "<span style='position:relative'><b class=x style='left:0;top:0;height:10px;width:5px'></b>";
+  EXPECT_EQ(Lay("<div class=s>" + Boxes(1) + open + Boxes(1) + "</span>" + Boxes(3) + open + Boxes(1) + "<i style='width:60px'></i></span></div>").at,
+      (L{{0, {0, 15, 25, 35, 45, 55}}, {10, {0}}}));
+}
+
+// The parts of a box that a block divides are one box, and the block is not in it. Nor is a block of another writing mode.
+TEST(WrapFlow, ABlockInAnInlineBoxIsNotOfIt) {
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:30px'></b>";
+  EXPECT_EQ(Lay("<div class=s><span style='position:relative'>" + x + Boxes(1) + "<p>" + Boxes(1) + "</p>" + Boxes(1) + "</span></div>").at, (L{{0, {20}}, {10, {0}}, {20, {20}}}));
+  EXPECT_EQ(Lay("<div class=s><span style='position:relative'>" + x + Boxes(1) + "</span><p style='writing-mode:vertical-lr;height:20px'>" + Boxes(2) + "</p></div>").at,
+      (L{{0, {20}}, {10, {0}}, {20, {0}}}));
+}
+
+TEST(WrapFlow, AnExclusionOfAnInlineBoxBecomesTheBlocks) {
+  // In the same place both times: only what wraps around it changes.
+  Kept kept("<div class=s><span id=o class=k><b class=x style='left:0;top:0;width:20px;height:20px'></b></span>" + Boxes(1) + "<p id=q>" + Boxes(2) + "</p></div>", ".k{position:relative}");
+  for (int k = 0; k < 4; k++) {
+    const std::string cls = k % 2 ? "" : "k";
+    ASSERT_EQ(gmark_tree_element_set_attribute(kept.page.el("#o"), nullptr, nullptr, "class", cls.c_str(), cls.size()), GMARK_TREE_OK);
+    const GLAY_Change change = {kept.page.el("#o"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(kept.c, &change, 1, nullptr), GLAY_OK);
+    EXPECT_EQ(Lay(kept, "q", 2 + k).at, (L{{10, Row(k % 2 ? 20 : 0, 2)}})) << k;
+  }
+}
+
+TEST(WrapFlow, AnInlineBoxInAnotherWritingModeHasThem) {
+  for (const char * mode : {"vertical-lr", "sideways-lr", "vertical-rl;direction:rtl", "sideways-lr;direction:rtl"}) {
+    const bool up = std::string(mode) == "sideways-lr" || std::string(mode) == "vertical-rl;direction:rtl";
+    const Laid l = Lay("<div class=s style='position:static;width:10px;height:100px;writing-mode:" + std::string(mode) + "'>" + Boxes(3) +
+                       "<span style='position:relative'><b class=x style='" + (up ? "bottom" : "top") + ":20px;left:0;width:10px;height:20px'></b>" + Boxes(4) + "</span>" + Boxes(1) + "</div>");
+    L want;
+    for (const double at : {0, 10, 20, 30, 40, 70, 80, 90}) {
+      want.push_back({up ? 90 - at : at, {0}});
+    }
+    std::sort(want.begin(), want.end());
+    EXPECT_EQ(l.at, want) << mode;
+  }
+}
+
+// Its padding is its own, and that of a box before it is not: 5px and 3px at the ends of each. The box begins at 28, and the area is from 53 to 63, or from 18 to 38.
+// The last line of a box ends it at the left where text goes to the left: 4 boxes are before it, 6 of its own on its first line and 6 on the next,
+// round the area, and 2 of the 3 after it.
+TEST(WrapFlow, AnInlineBoxOfTwoLinesFromRightToLeft) {
+  const Laid l = Lay("<div class=s dir=rtl>" + Boxes(4) + "<span style='position:relative'><b class=x style='right:-30px;top:10px;width:20px;height:10px'></b>" + Boxes(12) +
+                     "</span>" + Boxes(3) + "</div>");
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, Join(Row(0, 7), {90})}, {20, {90}}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, TheEdgesOfInlineBoxesAreCounted) {
+  for (const char * mode : {"horizontal-tb", "horizontal-tb;direction:rtl", "horizontal-tb;direction:rtl;display:flow-root", "sideways-lr", "sideways-lr;direction:rtl"}) for (const bool over : {false, true}) {
+    const std::string m = mode;
+    const bool across = m[0] == 'h', back = m.rfind("horizontal-tb;direction:rtl", 0) == 0 || m == "sideways-lr";
+    const Laid l = Lay("<div class=s style='position:static;width:" + std::string(across ? "100px" : "10px;height:100px") + ";writing-mode:" + m + "'><u style='padding-inline:5px 3px'>" + Boxes(2) +
+                       "</u><span style='position:relative;padding-inline:5px 3px'><b class=x style='inset-inline-start:" + std::string(over ? "-10px;inline-size:20px" : "25px;inline-size:10px") + ";inset-block-start:0;block-size:10px'></b>" +
+                       Boxes(3) + "</span>" + Boxes(1) + "</div>");
+    L want;
+    P row;
+    for (const double at : over ? P{5, 15, 43, 53, 63, 76} : P{5, 15, 33, 43, 63, 76}) {
+      const double x = back ? 90 - at : at;
+      if (across) row.push_back(x);
+      else want.push_back({x, {0}});
+    }
+    std::sort(row.begin(), row.end());
+    if (across) want.push_back({0, row});
+    std::sort(want.begin(), want.end());
+    EXPECT_EQ(l.at, want) << mode;
+  }
+}
+
+// Against a line filled box by box: only those in the inline box pass over its area.
+TEST(WrapFlow, AnInlineBoxAmongText) {
+  std::mt19937 rng(11);
+  const auto pick = [&](int n) { return (int)(rng() % (unsigned)n); };
+  int moved = 0;
+  for (int round = 0; round < 400; round++) {
+    const int before = pick(14), in = 1 + pick(25), after = pick(14);
+    const int left = 5 * (pick(24) - 8), top = 5 * (pick(8) - 1), wide = 5 + 5 * pick(24), high = 5 + 5 * pick(6);
+    const int x0 = 10 * (before % 10) + left, y0 = 10 * (before / 10) + top;
+    const int first = before && pick(2) ? 1 + pick(before) : 0, push = 5 * pick(5); // another box before it, which its own area moves
+    L want;
+    int x = 0, y = 0;
+    for (int k = 0; k < before + in + after; k++) {
+      const bool inside = k >= before && k < before + in;
+      for (;;) {
+        if (inside && y < y0 + high && y0 < y + 10 && x < x0 + wide && x0 < x + 10) {
+          x = x0 + wide;
+          moved++;
+        }
+        if (k < first && !y && x < push) {
+          x = push;
+        }
+        if (x + 10 <= 100) {
+          break;
+        }
+        x = 0;
+        y = want.empty() || want.back().first != y ? y0 + high : y + 10; // (a line with no room at all is where the area ends)
+      }
+      if (want.empty() || want.back().first != y) want.push_back({(double)y, {}});
+      want.back().second.push_back(x);
+      x += 10;
+    }
+    const auto px = [](int v) { return std::to_string(v) + "px;"; };
+    const std::string body = "<div class=s style='position:static'><span style='position:relative'><b class=x style='left:0;top:0;height:10px;width:" + px(first ? push : 0) + "'></b>" + Boxes(first) + "</span>" +
+                             Boxes(before - first) + "<span style='position:relative'><b class=x style='left:" + px(left) + "top:" + px(top) +
+                             "width:" + px(wide) + "height:" + px(high) + "'></b>" + Boxes(in) + "</span>" + Boxes(after) + "</div>";
+    const Laid l = Lay(body);
+    EXPECT_EQ(l.at, want) << body;
+    EXPECT_EQ(l.refused, std::vector<std::string>{});
+  }
+  EXPECT_GT(moved, 100);
+}
+
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
-  using R = std::vector<std::string>;
-  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
-  EXPECT_EQ(Lay("<div class=s style='position:static'><span style='position:relative'>" + x + Boxes(2) + "</span></div>").refused,
-      R{"an exclusion whose containing block is an inline box (7.Z9)"});
   // A named flow is laid out before its regions are where they are.
   const std::string region = "<p style='flow-into:n'>" + Boxes(3) + "</p><div class=s><b class=x style='left:0;top:0;width:20px;height:10px%'></b><div style='flow-from:n;height:20px'></div></div>";
   EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, "")).refused, std::vector<std::string>{"the content of a region in a wrapping context (7.Z9)"});

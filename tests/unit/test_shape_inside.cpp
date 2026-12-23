@@ -665,11 +665,23 @@ TEST(ShapeInside, WhatAShapeLeavesIsWhatTheTextSays) {
     ASSERT_EQ(glay__wrap_shape_create(a, &edges, margin, padding, &work, &shape, nullptr), GLAY_OK);
     const GLAY_LogicalRect rect = {{U(-50), U(-50)}, {U(200), U(200)}};
     ASSERT_EQ(glay__wrap_create(a, nullptr, shape, {U(0), U(0)}, &rect, &wrap, nullptr), GLAY_OK);
+    if (!round) {
+      // Two that keep lines out of the same place, for all and for the content of one box (which only its address says here), are not the same.
+      GLAY_WrapContext * all = nullptr, * part = nullptr;
+      const int box = 0;
+      ASSERT_EQ(glay__wrap_exclude(a, wrap, shape, {U(0), U(0)}, GLAY_EXCLUSION_BOTH, &all, nullptr), GLAY_OK);
+      ASSERT_EQ(glay__wrap_exclude(a, wrap, shape, {U(0), U(0)}, GLAY_EXCLUSION_BOTH, &part, nullptr), GLAY_OK);
+      EXPECT_TRUE(glay__wrap_equal(all, part));
+      glay__wrap_within(part, reinterpret_cast<const GLAY_Box *>(&box));
+      EXPECT_FALSE(glay__wrap_equal(all, part));
+      glay__wrap_unref(all);
+      glay__wrap_unref(part);
+    }
     GLAY_WrapRoom room{};
     room.a = a;
     for (int band = 0; band < 6; band++) {
       const double top = pick(-10, 100) + 0.37, high = pick(1, 20);
-      const GLAY_WrapLine line = {-50, 150, false};
+      const GLAY_WrapLine line = {-50, 150, false, nullptr, 0};
       ASSERT_EQ(glay__wrap_room(wrap, &line, top, high, -50, 150, &room, &work, nullptr), GLAY_OK);
       // A coarse look at each half px: free where all the points are in, held where one is clearly out; `slack` px of doubt at the ends.
       const double slack = 0.6;

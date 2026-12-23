@@ -1571,20 +1571,28 @@ static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
 
 static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
-  GLAY_ExclusionSide side;
   GLAY_Result r = glay__block_refusals_take(l->allocator, l, res, error);
   if (r != GLAY_OK) {
     return r;
   }
-  if (e->inline_cb && glay__wrap_flow(l->data->props, e->box, &side)) {
-    return glay__block_refusal_add(l->allocator, l, e->box, "an exclusion whose containing block is an inline box", "7.Z9", error);
-  }
-  return glay__block_excl_note(l, e->box, res, error);
+  return glay__block_excl_note(l, e->box, e->inline_cb ? e->cb_box : NULL, res, error);
 }
 
 static GLAY_Result oof_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
-  return glay__block_wrap_into(l, box, glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL, rect, out, error);
+  GLAY_WrapContext * wrap = glay__block_wraps(l) ? glay__block_wrap_context(l) : NULL;
+  const GLAY_WrapContext * at = wrap;
+  GLAY_WrapContext * open = NULL;
+  GLAY_Result r;
+  if (!glay__wrap_next_within(&at)) {
+    return glay__block_wrap_into(l, box, wrap, rect, out, error);
+  }
+  r = glay__wrap_open(l->allocator, wrap, inline_cb_of(l->data, box, l->box, glay__box_position(l->data->props, box) == GLAY_POSITION_FIXED), &open, error);
+  if (r == GLAY_OK) {
+    r = glay__block_wrap_into(l, box, open, rect, out, error);
+  }
+  glay__wrap_unref(open);
+  return r;
 }
 
 GLAY_LogicalRect glay__block_inflow_rect(BlockLocal * l, GLAY_LogicalOffset from) {
@@ -2427,7 +2435,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
       return r;
     }
   }
-  if ((r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, res, error)) != GLAY_OK) {
+  if ((r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, NULL, res, error)) != GLAY_OK) {
     return r;
   }
   if (glay_unit_cmp(glay__block_break_shown(l), glay_unit_zero()) > 0) {
