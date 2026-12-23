@@ -5105,7 +5105,7 @@ header or footer that is repeated is as it was.
 of its grid is not known when it is laid out, which is in an inter-character
 annotation, and in a positioned box whose containing block
 is not in the grid, where no box between them makes a grid; lines beside an initial
-letter, and lines that `text-fit` scales; and a box that is not on the grid after as
+letter; and a box that is not on the grid after as
 many moves as the bound. A box that `box-snap` moves to the same place in a line of the
 grid twice, with the same space at its end, would be moved for ever, since all that is in
 it is the same whole lines lower. That one is where the text puts it: "take the unsnapped

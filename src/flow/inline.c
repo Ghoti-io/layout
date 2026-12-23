@@ -4233,6 +4233,8 @@ void glay__inline_unfit(const GLAY_Allocator * a, Para * p) {
   }
   a->free_fn(a->ctx, p->fit);
   a->free_fn(a->ctx, p->factor);
+  a->free_fn(a->ctx, p->gaps);
+  p->gaps = NULL;
   p->fit = NULL;
   p->factor = NULL;
   p->fit_count = 0;
@@ -4809,6 +4811,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
         r = glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
         goto done;
       }
+      if ((r = glay__inline_fit_snap(flow, &laid, room.floats, top, error)) != GLAY_OK) {
+        goto done;
+      }
       if ((r = glay__inline_breaking_choose(&lines, &laid, flow, &room, top, lift, &again, clamped, error)) != GLAY_OK || breaks->push) {
         goto done;
       }
@@ -4948,6 +4953,9 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if ((r = glay__inline_floats_trim_end(&lf, trim_end)) != GLAY_OK) {
       goto done;
     }
+  }
+  if ((r = glay__inline_fit_snap(flow, &laid, room.floats, top, error)) != GLAY_OK) {
+    goto done;
   }
   em.top_pre = em.prev_end = em.prev_end_pre = top;
   em.oofs = oofs;

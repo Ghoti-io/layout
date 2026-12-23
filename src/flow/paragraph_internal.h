@@ -658,6 +658,8 @@ typedef struct Para {
   double * factor;
   Holder ** fit;
   size_t fit_count;
+  /* For each line what is before it, where lines scaled are on a line grid (glay__inline_fit_snap()). NULL: as they were laid. */
+  GLAY_Unit * gaps;
   /* The flow it was laid out in (glay__inline_lay_paragraphs()): from `start_byte` to `end_byte` (0: its end), its first line the
      block's line `line_base`, from `top`; `after_break`: the line before that one ended at a forced break. */
   size_t start_byte, end_byte, line_base;
@@ -1285,6 +1287,10 @@ void glay__inline_unfit(const GLAY_Allocator * a, Para * p);
 GLAY_Result glay__inline_fit_lines(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * cs, const Laid * laid, Room * room,
     GLAY_Error * error);
 
+/** With GLAY_InlineFloats::snap: where the lines of `laid` go now that `text-fit` has scaled one of them, the first from `top` in the
+    content box. Nothing is broken again for it: no room depends on the block position where lines are scaled. */
+GLAY_Result glay__inline_fit_snap(const GMARK_CSS_Flow * flow, const Laid * laid, LineFloats * f, GLAY_Unit top, GLAY_Error * error);
+
 /* ---- inline_lines.c ---- */
 
 void glay__inline_overflow_mark_release(OverflowMark * m);
@@ -1453,6 +1459,8 @@ GLAY_Result glay__line_grid_line(struct GLAY_InlineEnv * env, const GMARK_CSS_Co
 
 /** How far a line with its dominant baseline at `baseline` in the context is moved down. */
 GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit baseline, bool * clamped);
+/** The same of a line whose text is scaled by `factor`. */
+GLAY_Unit glay__line_grid_scaled_shift(const GLAY_LineSnap * snap, GLAY_Unit baseline, double factor, bool * clamped);
 
 /* ---- inline_clamp.c ---- */
 

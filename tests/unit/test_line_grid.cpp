@@ -928,6 +928,30 @@ TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
   EXPECT_EQ(laid(1 << 14), GLAY_ERR_LIMIT);
 }
 
+// Lines that `text-fit` scales (CSS Text 5) are on the grid as they then are.
+TEST(LineGrid, LinesThatAreScaled) {
+  // Twice as large: lines 40 high, their baseline 32 down. The grid has one at 21, 51, 81, ...
+  const std::string fit = "#a{width:40px;line-height:1;text-fit:grow;";
+  EXPECT_EQ(lines_of(fit + "}", kThree), (L{19, 79, 139}));
+  EXPECT_EQ(height_of(fit + "}", kThree, "#a"), 179);
+  // By their middle, 20 down: it has 0, 15, 30, ...
+  EXPECT_EQ(lines_of(fit + "line-snap:contain}", kThree), (L{10, 55, 100}));
+  // Each by its own factor, 2 and 1: the second is 20 high, its baseline 16 down.
+  const std::string both = "<div id=a class=s>X<br>XX<br>X</div>";
+  EXPECT_EQ(lines_of(fit + "text-fit:grow per-line-all}", both), (L{19, 65, 109}));
+  EXPECT_EQ(lines_of(fit + "text-fit:grow per-line-all} #a::first-line{color:red}", both), (L{19, 65, 109}));
+  // What moves the box moves its lines' places: 25 is on the grid's middle line, and the first line is there with the box 6 lower.
+  EXPECT_EQ(lines_of(fit + "margin-top:19px}", kThree), (L{19, 79, 139}));
+  EXPECT_EQ(lines_of(fit + "margin-top:20px}", kThree), (L{49, 109, 169}));
+  // From the top of the letters of the first line, 0 of 32 above the baseline of a font whose ascent is all of it.
+  EXPECT_EQ(height_of(fit + "text-box:trim-end cap alphabetic}", kThree, "#a"), 171) << "8 under the last baseline";
+  // A page of 100 has room for one, at 19 to 59, and the next begins the grid again.
+  const std::string like = "a 0:0+100 1:0+100 2:0+59";
+  EXPECT_EQ(broken("#a{orphans:1;widows:1;width:40px;line-height:1;text-fit:grow}", kThree, like), like);
+  // One that is beside a float is not scaled, and is on the grid.
+  EXPECT_EQ(lines_of(fit + "} b{float:left;width:5px;height:50px}", "<div id=a class=s><b></b>X</div>"), (L{5}));
+}
+
 // ---- refusals ----
 
 TEST(LineGrid, WhatIsRefusedIsNamed) {
@@ -938,7 +962,6 @@ TEST(LineGrid, WhatIsRefusedIsNamed) {
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
   EXPECT_EQ(refusal("#a::first-letter{initial-letter:2}", kThree), "line-snap: lines beside an initial letter");
-  EXPECT_EQ(refusal("#a{text-fit:grow}", kThree), "line-snap: lines that text-fit scales");
 }
 
 int main(int argc, char ** argv) {

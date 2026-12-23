@@ -78,6 +78,47 @@ GLAYINLINE_Result glay__inline_floats_snap(LineFloats * f, double top, double ba
   return GLAYINLINE_OK;
 }
 
+GLAY_Result glay__inline_fit_snap(const GMARK_CSS_Flow * flow, const Laid * laid, LineFloats * f, GLAY_Unit top, GLAY_Error * error) {
+  Para * ps[2] = {laid->first, laid->rest};
+  GLAY_LineSnap * snap = f ? &f->io->snap : NULL;
+  if (!snap || !snap->kind || !((ps[0] && ps[0]->fit) || (ps[1] && ps[1]->fit))) {
+    return GLAY_OK;
+  }
+  snap->asked = snap->settled = false;
+  top = glay_unit_add(f->io->content.offset.block_offset, top, f->clamped);
+  for (int i = 0; i < 2; i++) {
+    Para * p = ps[i];
+    const size_t n = p ? p->h->layout.line_count : 0;
+    if (!n) {
+      continue;
+    }
+    f->a->free_fn(f->a->ctx, p->gaps);
+    if (!(p->gaps = (GLAY_Unit *)f->a->calloc_fn(f->a->ctx, n, sizeof *p->gaps))) {
+      return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory placing scaled lines on a line grid", NULL);
+    }
+    for (size_t li = 0; li < n; li++) {
+      const bool scaled = p->fit && p->fit[li];
+      const GLAYINLINE_Line * l = scaled ? &p->fit[li]->layout.lines[0] : &p->h->layout.lines[li];
+      GLAY_Unit high, down;
+      if (glay__inline_phantom(&p->b, p->h->text, &p->h->layout.lines[li])) {
+        continue;
+      }
+      if (!glay_unit_from_measure(glay__inline_line_thickness(flow, l), &high, f->clamped) ||
+          !glay_unit_from_measure(glay__inline_line_axis(flow, l), &down, f->clamped)) {
+        return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
+      }
+      p->gaps[li] = glay__line_grid_scaled_shift(snap, glay_unit_add(top, down, f->clamped), scaled ? p->factor[li] : 1, f->clamped);
+      if (!snap->settled) {
+        snap->from = top;
+        snap->moved = p->gaps[li];
+        snap->asked = snap->settled = true;
+      }
+      top = glay_unit_add(glay_unit_add(top, p->gaps[li], f->clamped), high, f->clamped);
+    }
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Unit content_end(const LineFloats * f) {
   return glay_unit_add(f->io->content.offset.inline_offset, f->io->content.size.inline_size, f->clamped);
 }

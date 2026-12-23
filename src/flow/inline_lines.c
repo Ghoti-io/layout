@@ -1654,6 +1654,10 @@ bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Ro
     bool * clamped) {
   const GLAYINLINE_Layout * lay = &p->h->layout;
   *gap = glay_unit_zero();
+  if (p->gaps) {
+    *gap = p->gaps[li];
+    return true;
+  }
   if (room->letter || (room->floats && !phantom)) {
     const double above = li ? glay__inline_line_block_pos(flow, lay, &lay->lines[li - 1]) + glay__inline_line_thickness(flow, &lay->lines[li - 1])
                             : p->top;

@@ -416,9 +416,6 @@ void glay__line_grid_lined(BlockLocal * l, const GLAY_InlineFloats * io) {
 GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   const GLAY_LineSnapKind kind = l->data->props->line_grids ? line_snap(l->data->props, style) : GLAY_LINE_SNAP_NONE;
-  GLAYINLINE_TextFitMode mode;
-  GLAYINLINE_TextFitScope scope;
-  double limit = 0;
   if (kind == GLAY_LINE_SNAP_NONE) {
     return GLAY_OK;
   }
@@ -429,9 +426,6 @@ GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_E
   }
   if (glay__inline_starts_with_letter(l->data->inl, l->box)) {
     return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines beside an initial letter", "7.Z9", error);
-  }
-  if (glay__text_fit(&l->data->inl->t, style, &mode, &scope, &limit)) {
-    return glay__block_refusal_add(l->allocator, l, l->box, "line-snap: lines that text-fit scales", "7.Z9", error);
   }
   io->snap.kind = kind;
   return GLAY_OK;
@@ -459,6 +453,14 @@ GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit basel
     return glay__line_grid_shift_center(&snap->grid, baseline, baseline);
   }
   return glay__line_grid_shift(&snap->grid, snap->baseline, baseline);
+}
+
+GLAY_Unit glay__line_grid_scaled_shift(const GLAY_LineSnap * snap, GLAY_Unit baseline, double factor, bool * clamped) {
+  GLAY_LineSnap scaled = *snap;
+  if (!glay_unit_from_measure(glay_unit_to_px(snap->central) * factor, &scaled.central, clamped)) {
+    *clamped = true;
+  }
+  return glay__line_grid_line_shift(&scaled, baseline, clamped);
 }
 
 /* ---- boxes that are placed once they are laid out ---- */
