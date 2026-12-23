@@ -513,6 +513,10 @@ static bool line_grid_equal(const GLAY_LineGrid * a, const GLAY_LineGrid * b) {
   return true;
 }
 
+bool glay__line_grid_same(const GLAY_LineGrid * a, const GLAY_LineGrid * b) {
+  return line_grid_equal(a, b) && glay_unit_cmp(a->offset, b->offset) == 0;
+}
+
 /* Whether the box starts in `b` where it does in `a`, but for so many whole lines of the grid. A start that is not settled is that of the
    margins and the clearance before it, which are then to be the same. */
 static bool whole_lines_apart(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b) {
@@ -700,7 +704,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_LINE_GRID:
         if (deps->loose & LINES_BIT ? !whole_lines_apart(key, space)
-                                    : !line_grid_equal(&key->line_grid, &space->line_grid) || glay_unit_cmp(key->line_grid.offset, space->line_grid.offset) != 0) {
+                                    : !glay__line_grid_same(&key->line_grid, &space->line_grid)) {
           return false;
         }
         break;

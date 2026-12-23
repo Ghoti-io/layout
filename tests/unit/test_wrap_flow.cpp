@@ -890,10 +890,110 @@ TEST(WrapFlow, AnInlineBoxAmongText) {
   EXPECT_GT(moved, 100);
 }
 
+// "Exclusions potentially impact the content laid out in region chains, just as for non-regions": what one region shows is where it is in a block
+// container that begins a formatting context. '%' in `body` is that box, with `style`.
+void SameInARegion(const std::string & body, const std::string & style, const std::string & content) {
+  const size_t at = body.find('%');
+  ASSERT_NE(at, std::string::npos) << body;
+  const Laid box = Lay(std::string(body).replace(at, 1, "<div class=f style='" + style + "'><div id=q>" + content + "</div></div>"), "", ".f{display:flow-root}");
+  const Laid region = Lay("<div id=q style='flow-into:n'>" + content + "</div>" + std::string(body).replace(at, 1, "<div style='flow-from:n;" + style + "'></div>"));
+  EXPECT_EQ(region.at, box.at) << body << style;
+  EXPECT_EQ(region.refused, std::vector<std::string>{}) << body << style;
+  EXPECT_EQ(box.refused, std::vector<std::string>{}) << body << style;
+}
+
+TEST(WrapFlow, TheContentOfARegionWrapsAsThatOfABox) {
+  const std::string x = "<b class=x style='left:0;top:0;width:20px;height:15px'></b>";
+  const struct {
+    std::string body, style;
+  } rows[] = {
+      {"<div class=s>" + x + "%</div>", ""},
+      {"<div class=s>" + x + "%</div>", "height:20px"},
+      {"<div class=s>" + x + "%</div>", "margin:5px 0 0 10px;padding:5px"},
+      {"<div class=s dir=rtl>" + x + Boxes(3) + "%</div>", ""},
+      {"<div class=s><b class=x style='left:30px;top:15px;width:20px;height:20px'></b><p>" + Boxes(12) + "</p>%<p>" + Boxes(12) + "</p></div>", ""},
+      {"<div class=s><b class=x style='left:0;bottom:0;width:20px;height:15px'></b>%</div>", ""},
+      {"<div class=s style='display:flex'><b class=x style='left:0;top:5px;width:20px;height:10px'></b><p style='width:10px'></p>%</div>", "width:70px"},
+      {"<div class=s style='display:grid'>" + x + "<p style='height:10px'></p>%</div>", ""},
+      {"<div class=s>" + x + "%" + Boxes(9) + "</div>", "float:left;width:60px"},
+      {"<div class=s>" + x + Boxes(1) + "%</div>", "display:inline-block;width:50px"},
+      {"<div class=s>" + x + "<div style='display:table;width:100px'>%</div></div>", "display:table-cell"},
+      {"<div class=s>" + x + "<div style='columns:2;column-gap:0'>%</div></div>", ""},
+      {"<div class=s>" + x + "%</div>", "columns:2;column-gap:0"},
+      {"<div class=s>" + x + "%</div>", "position:absolute;left:10px;top:5px;width:60px"},
+  };
+  for (const auto & k : rows) {
+    const std::string content = Boxes(13) + "<br>" + Boxes(12);
+    SameInARegion(k.body, k.style, k.body.find("rtl") == std::string::npos ? content : "<div dir=rtl>" + content + "</div>");
+  }
+}
+
+// The same with areas anywhere, from above or below, and boxes beside the region.
+TEST(WrapFlow, TheContentOfARegionWrapsAsThatOfABoxAnywhere) {
+  std::mt19937 random(9);
+  const auto any = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
+  for (int k = 0; k < 150 && !testing::Test::HasFailure(); k++) {
+    std::string areas;
+    for (int n = any(1, 3); n; n--) {
+      const char * const side = any(0, 3) ? "top" : "bottom";
+      areas += "<b class=x style='left:" + std::to_string(any(0, 8) * 10) + "px;" + side + ":" + std::to_string(any(0, 50)) + "px;width:" + std::to_string(any(1, 6) * 10) +
+               "px;height:" + std::to_string(any(1, 30)) + "px'></b>";
+    }
+    SameInARegion("<div class=s>" + areas + "<p>" + Boxes(any(0, 15)) + "</p>%<p>" + Boxes(any(0, 15)) + "</p></div>", any(0, 1) ? "" : "margin:3px 0 0 10px", Boxes(any(1, 30)));
+  }
+}
+
+// Each region of a chain has its own place among the areas, which says how much of the flow it holds.
+TEST(WrapFlow, EachRegionOfAChainWrapsWhereItIs) {
+  const auto chain = [](int boxes, const std::string & first, const std::string & second, const std::string & body) {
+    return Lay("<div style='flow-into:n'>" + Boxes(boxes) + "</div>" + body, "", "#r{flow-from:n;" + first + "} #t{flow-from:n;" + second + "}");
+  };
+  // 20px of the first line of the first, half of the first line of the second.
+  Laid l = chain(30, "height:20px", "", "<div class=s><b class=x style='left:0;top:0;width:20px;height:10px'></b><div id=r></div></div>"
+                                        "<div class=s><b class=x style='left:0;top:0;width:50px;height:10px'></b><div id=t></div></div>");
+  EXPECT_EQ(l.at, (L{{0, Row(20, 8)}, {10, kFull}, {20, Row(50, 5)}, {30, Row(0, 7)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // The first is as high as its part is there, three lines and not two; so the second begins at 30, where the lower area is.
+  l = Lay("<div style='flow-into:n'>" + Boxes(20) + "<p style='break-before:region'>" + Boxes(14) + "</p></div>"
+          "<div class=s><b class=x style='left:0;top:0;width:50px;height:10px'></b><b class=x style='left:0;top:30px;width:90px;height:10px'></b>"
+          "<div id=r></div><div id=t></div></div>", "", "#r,#t{flow-from:n}");
+  EXPECT_EQ(l.at, (L{{0, Row(50, 5)}, {10, kFull}, {20, Row(0, 5)}, {30, {90}}, {40, kFull}, {50, Row(0, 3)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // The area hangs from the end of a box whose height the first region decides: 30px without it, so that it is at 20.
+  l = Lay("<div style='flow-into:n'>" + Boxes(30) + "<p style='break-before:region'>" + Boxes(4) + "</p></div>"
+          "<div class=s><b class=x style='left:0;bottom:0;width:50px;height:10px'></b><div id=r></div></div><div id=t></div>", "", "#r,#t{flow-from:n}");
+  EXPECT_EQ(l.at, Lay("<div class=s><b class=x style='left:0;bottom:0;width:50px;height:10px'></b><div style='display:flow-root'>" + Boxes(30) + "</div></div>" + Boxes(4)).at);
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // A region in the flow of another: the areas are round both.
+  l = Lay("<div style='flow-into:m'>" + Boxes(12) + "</div><div style='flow-into:n'>" + Boxes(3) + "<div id=t style='flow-from:m'></div></div>"
+          "<div class=s><b class=x style='left:0;top:0;width:20px;height:20px'></b><div id=r style='flow-from:n'></div></div>");
+  EXPECT_EQ(l.at, (L{{0, Row(20, 3)}, {10, Row(20, 8)}, {20, Row(0, 4)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // An element's fragment boxes, each 20px high.
+  l = Lay("<div class=s><b class=x style='left:0;top:15px;width:40px;height:10px'></b><div style='continue:fragments;height:20px'>" + Boxes(36) + "</div></div>");
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, Row(40, 6)}, {20, Row(40, 6)}, {30, kFull}, {40, Row(0, 4)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+// The area is 20px above the end of the box round both regions. Where it is beside the first one's second line, 10 boxes are left for the other,
+// which are two lines; so the area is 10px lower, below the first, and 5 are left, which are one. No place settles that.
+TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
+  const auto lay = [](int boxes) {
+    return Lay("<div style='flow-into:n'>" + Boxes(boxes) + "</div><div class=s><b class=x style='left:0;bottom:10px;width:50px;height:10px'></b>"
+               "<div style='flow-from:n;height:20px'></div><div style='flow-from:n;margin-left:50px'></div></div>");
+  };
+  EXPECT_EQ(lay(25).refused, std::vector<std::string>{"a box whose place in a wrapping context does not settle (7.Z9)"});
+  // With 20 there is one line for the other, and the area is beside the first.
+  const Laid l = lay(20);
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, Row(50, 5)}, {20, Row(50, 5)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
-  // A named flow is laid out before its regions are where they are.
-  const std::string region = "<p style='flow-into:n'>" + Boxes(3) + "</p><div class=s><b class=x style='left:0;top:0;width:20px;height:10px%'></b><div style='flow-from:n;height:20px'></div></div>";
-  EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, "")).refused, std::vector<std::string>{"the content of a region in a wrapping context (7.Z9)"});
+  // Where a region that columns divide ends was found with nothing round it.
+  const std::string region = "<p style='flow-into:n'>" + Boxes(30) + "</p><div class=s><b class=x style='left:0;top:0;width:20px;height:10px%'></b>"
+                             "<div style='columns:2;column-gap:0'><div style='flow-from:n;height:20px'></div></div></div><div style='flow-from:n'></div>";
+  EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, "")).refused, std::vector<std::string>{"a region with an end in a fragmentainer, in a wrapping context (7.Z9)"});
   EXPECT_EQ(Lay(std::string(region).replace(region.find('%'), 1, ";wrap-flow:auto")).refused, std::vector<std::string>{});
 }
 

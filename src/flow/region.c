@@ -34,6 +34,9 @@
  * 4. the flows with regions once more, inner ones first, and the document, with the fragments in their regions.
  *
  * In the last step every box is as large as in the third, so nothing that was found changes.
+ *
+ * What lines keep out of and are to be on (CSS Exclusions 1, CSS Line Grid 1) is seen from where a region is. Each layout of the document says what
+ * is round its regions, and the flows are laid out with that. Where the last one has a region elsewhere, steps 2 to 4 are done again from there.
  */
 
 #include "placed.h"
@@ -155,6 +158,71 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
 }
 
 /* What a region's box answers. */
+/** How often the flows are laid out again for where their regions came to be. */
+#define ROUNDS 8
+
+struct GLAY_RegionAround {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  GLAY_WrapContext * wrap;
+  GLAY_LineGrid lines;
+  bool parted; /* the box is in a fragmentainer, where it lays its part of the flow out itself */
+};
+
+static GLAY_RegionAround * around_ref(const GLAY_RegionAround * around) {
+  GLAY_RegionAround * a = (GLAY_RegionAround *)glay__mutable(around);
+  if (a) {
+    gcu_atomic_size_fetch_add(&a->refs, 1);
+  }
+  return a;
+}
+
+static void around_unref(void * around) {
+  GLAY_RegionAround * a = (GLAY_RegionAround *)around;
+  if (a && gcu_atomic_size_fetch_sub(&a->refs, 1) == 1) {
+    glay__wrap_unref(a->wrap);
+    a->allocator->free_fn(a->allocator->ctx, a);
+  }
+}
+
+static bool around_same(const GLAY_RegionAround * a, const GLAY_RegionAround * b) {
+  return a == b || (a && b && glay__line_grid_same(&a->lines, &b->lines) && glay__wrap_equal(a->wrap, b->wrap));
+}
+
+/* Tell the flow, in `out`, what is round its box in `s`. (It is not told as a box in the context of the region: both are from its border box.) */
+static void around_tell(const GLAY_ConstraintSpace * s, GLAY_ConstraintSpace * out) {
+  out->wrap = s->wrap;
+  out->line_grid = glay__line_grid_at(&s->line_grid, glay_unit_zero());
+  out->line_grid.end = glay_unit_zero();
+}
+
+/* Whether `around` is what is round the box in `s`. */
+static bool around_is(const GLAY_RegionAround * around, const GLAY_ConstraintSpace * s) {
+  GLAY_ConstraintSpace now;
+  around_tell(s, &now);
+  return around ? glay__line_grid_same(&around->lines, &now.line_grid) && glay__wrap_equal(around->wrap, now.wrap) : !s->wrap && !s->line_grid.active;
+}
+
+/* Keep what is round the box in `s` with its fragment, for the chain to lay the flow out in. */
+static GLAY_Result around_keep(const GLAY_Allocator * a, const GLAY_ConstraintSpace * s, GLAY_FragmentBuilder * b, GLAY_Error * error) {
+  GLAY_ConstraintSpace told;
+  GLAY_RegionAround * n;
+  if (!s->wrap && !s->line_grid.active) {
+    return GLAY_OK;
+  }
+  if (!(n = (GLAY_RegionAround *)a->calloc_fn(a->ctx, 1, sizeof *n))) {
+    return region_oom(error);
+  }
+  around_tell(s, &told);
+  gcu_atomic_size_init(&n->refs, 1);
+  n->allocator = a;
+  n->wrap = glay__wrap_ref(told.wrap);
+  n->lines = told.line_grid;
+  n->parted = s->fragmentainer.kind != GLAY_FRAGMENTATION_NONE;
+  glay__fragment_builder_attach(b, n, around_unref);
+  return GLAY_OK;
+}
+
 typedef struct RegionAnswer {
   GLAY_Unit high;
   const GLAY_LayoutResult * part; /* the flow's fragment it shows; NULL: none */
@@ -164,6 +232,7 @@ typedef struct RegionAnswer {
   GLAY_BreakPoint * last;         /* where a break could be in its last fragment, as a point in the flow */
   bool elsewhere;                 /* the part does not end where it did undivided */
   bool empty;                     /* nothing of the flow's content is in it */
+  bool ends;                      /* where it ends was found with nothing round it */
   uint32_t parts;                 /* fragments of the box before this one that show some of the flow */
 } RegionAnswer;
 
@@ -218,7 +287,8 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
   if ((r = glay_fragment_builder_create(a, glay_step_box(step), &s->flow, &b, error)) != GLAY_OK) {
     return r;
   }
-  if ((r = glay_fragment_builder_set_size(b, size, error)) != GLAY_OK || ((as->before || as->goes_on) && (r = region_token(step, as, b, error)) != GLAY_OK)) {
+  if ((r = glay_fragment_builder_set_size(b, size, error)) != GLAY_OK || ((as->before || as->goes_on) && (r = region_token(step, as, b, error)) != GLAY_OK) ||
+      (r = around_keep(a, s, b, error)) != GLAY_OK) {
     goto fail;
   }
   if (as->part && as->parted) {
@@ -233,9 +303,20 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
     const GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
     size_t cap = 0;
     clamped = glay_layout_result_clamped(as->part);
-    if (s->wrap && (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "the content of a region in a wrapping context",
-                        "7.Z9", error)) != GLAY_OK) {
-      goto fail; /* (its lines were laid out knowing nothing of what is round the region) */
+    outputs.snap = glay_layout_result_outputs(as->part)->snap;
+    if (((s->wrap && as->ends) &&
+            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a region with an end in a fragmentainer, in a wrapping context",
+                 "7.Z9", error)) != GLAY_OK) ||
+        ((s->line_grid.active && as->ends) &&
+            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "line-grid: a region with an end in a fragmentainer",
+                 "7.Z9", error)) != GLAY_OK) ||
+        ((s->wrap && k->unsettled) &&
+            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a box whose place in a wrapping context does not settle",
+                 "7.Z9", error)) != GLAY_OK) ||
+        ((s->line_grid.active && k->unsettled) &&
+            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "line-grid: a box whose place in its line grid does not settle",
+                 "7.Z9", error)) != GLAY_OK)) {
+      goto fail;
     }
     if ((r = glay_fragment_builder_add_child(b, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(as->part)), at, error)) != GLAY_OK ||
         (r = region_leaves(step, k, as->part, b, as->elsewhere, &refusals, &outputs.refusal_count, &leaving, &outputs.out_of_flow_count, &clamped, error)) != GLAY_OK) {
@@ -278,6 +359,7 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
   glay_deps_exact(&deps, GLAY_FIELD_AVAILABLE_INLINE, s->available_inline.value);
   glay_deps_exact(&deps, GLAY_FIELD_FLOW, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_WRAP, glay_unit_zero());
+  glay_deps_exact(&deps, GLAY_FIELD_LINE_GRID, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_ENVIRONMENT, glay_unit_zero()); /* (what the flow reads of them, whose layout is not asked for here) */
   glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
   glay_deps_exact(&deps, GLAY_FIELD_FRAGMENTAINER, glay_unit_zero());
@@ -363,6 +445,7 @@ static GLAY_Result region_part(const GLAY_RegionRecord * k, GLAY_ModeStep * step
     l->allocator = a;
     *glay_step_local(step) = l;
     flow_space(k->flow, k, k->width, s->environment, &l->part.space);
+    around_tell(s, &l->part.space);
     glay__region_part_begin(&l->part, s, own, from, whole, &k->asked, from && none);
     /* What the chain found of positioned boxes, and what the context around the region did. */
     l->part.placed = glay__placed_ref(k->flow->feed.placed);
@@ -380,6 +463,7 @@ static GLAY_Result region_part(const GLAY_RegionRecord * k, GLAY_ModeStep * step
     as.high = glay_fragment_size_in(glay_layout_result_fragment(as.part), &s->flow).block_size;
     as.before = next == GLAY_REGION_PART_MOVES;
     as.empty = l->part.empty;
+    as.ends = l->part.to || !k->asked.endless || k->asked.lines;
     as.goes_on = next == GLAY_REGION_PART_GOES_ON;
     as.parts = l->part.parts;
     /* (A positioned box that begins before this region, of a containing block that does, is not for the context around it.) */
@@ -411,6 +495,43 @@ static GLAY_Result region_part(const GLAY_RegionRecord * k, GLAY_ModeStep * step
   return r;
 }
 
+/* The box where something else is round it than where its part of the flow was laid out: that part here, so that it is as high as it is here, for
+   the boxes round it to settle as they do round any other. */
+static GLAY_Result region_there(const GLAY_RegionRecord * k, GLAY_ModeStep * step, bool shows, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  RegionLocal * l = (RegionLocal *)*glay_step_local(step);
+  RegionAnswer as;
+  GLAY_Result r;
+  if (!l) {
+    const GLAY_BreakToken * from = k->held ? glay_fragment_break_token(glay_layout_result_fragment(k->flow->feed.held[k->held - 1])) : NULL;
+    if (!(l = (RegionLocal *)a->calloc_fn(a->ctx, 1, sizeof *l))) {
+      return region_oom(error);
+    }
+    l->allocator = a;
+    *glay_step_local(step) = l;
+    l->space = k->space;
+    l->space.placed = k->flow->feed.placed;
+    l->space.stop_at = NULL;
+    around_tell(glay_step_space(step), &l->space);
+    k->flow->layouts++;
+    if (from) {
+      glay_step_resume(step, k->flow->root, &l->space, from);
+    }
+    else {
+      glay_step_layout(step, k->flow->root, &l->space);
+    }
+    return GLAY_OK;
+  }
+  memset(&as, 0, sizeof as);
+  as.high = glay_fragment_size_in(glay_layout_result_fragment(glay_step_child_layout(step)), &glay_step_space(step)->flow).block_size;
+  as.part = shows ? glay_step_child_layout(step) : NULL;
+  if ((r = region_answer(k, step, &as, error)) == GLAY_OK) {
+    region_release(NULL, l); /* a mode holds nothing when it answers */
+    *glay_step_local(step) = NULL;
+  }
+  return r;
+}
+
 static GLAY_Result region_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
   const GLAY_RegionRecord * k = (const GLAY_RegionRecord *)mode->ctx;
   const GLAY_ConstraintSpace * s = glay_step_space(step);
@@ -424,6 +545,9 @@ static GLAY_Result region_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLA
   }
   if (glay_step_op(step) == GLAY_OP_RESUME) {
     return glay__monolith_resume(step, error);
+  }
+  if (k->held != SIZE_MAX && k->open && (*glay_step_local(step) || !around_is(k->told, s) || !around_is(k->sized, s))) {
+    return region_there(k, step, shows, error);
   }
   memset(&as, 0, sizeof as);
   as.high = s->fixed_block.kind == GLAY_SIZE_DEFINITE ? s->fixed_block.value : k->measure;
@@ -485,6 +609,9 @@ void glay__region_records_free(const GLAY_Allocator * a, GLAY_NamedFlow * f) {
   glay__feed_free(&f->feed, a);
   for (GLAY_RegionRecord * k = f->regions, * next; k; k = next) {
     next = k->next;
+    around_unref(k->around);
+    around_unref(k->told);
+    around_unref(k->sized);
     a->free_fn(a->ctx, k);
   }
   f->regions = f->last_region = NULL;
@@ -580,6 +707,11 @@ static GLAY_Result beside_take(const GLAY_FlowProps * props, GLAY_RegionRecord *
       if (!t || !glay_break_token_before(t)) {
         k->before = glay_unit_add(k->before, glay_unit_sub(glay_fragment_child_offset(f, i).block_offset, content->offset.block_offset, clamped), clamped);
         k->width = glay_fragment_size_in(child, glay_fragment_flow(f)).inline_size;
+        if (!k->placed) {
+          k->placed = true;
+          around_unref(k->around);
+          k->around = around_ref((const GLAY_RegionAround *)glay__fragment_attachment(child));
+        }
       }
       return r;
     }
@@ -605,6 +737,7 @@ static GLAY_Result region_read(GLAY_Context * c, uint32_t reading, const GLAY_Fr
     k->seen = true;
     k->reading = reading;
     k->limited = says->limited;
+    k->placed = false;
     k->all = k->width = k->before = k->after = zero;
     k->percent_block = says->percent_block;
     k->scrollport = says->scrollport;
@@ -696,12 +829,16 @@ static GLAY_RegionRecord * seen_from(GLAY_RegionRecord * k) {
 
 /* Lay the next fragment of the flow out in region `k`, the last of its chain where `room` says so, or in column `column` of it (SIZE_MAX: it has
    none, or this is what they do not hold). `spared`: as one that has something in it already, so that what has no room goes on whole. */
-static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column, bool spared,
+static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column, bool spared,
     const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   const GLAY_BreakToken * from = glay__feed_token(&f->feed);
   GLAY_ConstraintSpace space;
   GLAY_Result r;
   flow_space(f, k, room->width, env, &space);
+  if (k->told) {
+    space.wrap = k->told->wrap;
+    space.line_grid = k->told->lines;
+  }
   if (column != SIZE_MAX) {
     const GLAY_Unit high = (uint64_t)column + 1 == room->columns ? glay_unit_max_of(glay_unit_sub(room->height, room->after, NULL), glay_unit_zero()) : room->height;
     if ((r = glay__feed_enter(&f->feed, &space, GLAY_FRAGMENTATION_COLUMN, high, false,
@@ -719,15 +856,19 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY
     }
     space.fragmentainer.unforced = room->unforced;
   }
+  if (room->lines) {
+    space.line_clamp.active = space.line_clamp.breaks = true;
+    space.line_clamp.lines = room->lines;
+  }
+  if (room->endless && !room->columns) {
+    k->open = true;
+    k->space = space;
+  }
   if (spared) {
     const GLAY_Unit least = glay_unit_from_raw(1, NULL);
     space.fragmentainer.block_offset = least;
     space.fragmentainer.block_size = glay_unit_add(space.fragmentainer.block_size, least, NULL);
     space.fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
-  }
-  if (room->lines) {
-    space.line_clamp.active = space.line_clamp.breaks = true;
-    space.line_clamp.lines = room->lines;
   }
   f->layouts++;
   return from ? glay_resume(f->root, &space, from, &c->limits, c->a, out, error) : glay_layout(f->root, &space, &c->limits, c->a, out, error);
@@ -746,7 +887,7 @@ static bool sticks_out(const GLAY_LayoutResult * res, GLAY_Unit height) {
 
 /* Lay out one more fragment of the flow in region `k`, onto the end of the feed; `column` as for fragment_ask(). `*full`: what comes next has no room
    in the region at all. */
-static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column,
+static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column,
     const GLAY_Environment * env, bool * full, GLAY_Error * error) {
   const size_t at = f->feed.count;
   const GLAY_Unit high = glay_unit_sub(room->height, column == SIZE_MAX || column ? glay_unit_zero() : room->before, NULL);
@@ -870,7 +1011,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
        of the flow is. */
     last = contain.layout || glay__continue_discard(&c->props, glay__block_style_of(k->box)) || !seen_from(next);
     room = room_of(&c->props, k, last, whole);
-    if (keeps && (rooms_same(&k->asked, &room) ||
+    if (keeps && around_same(k->told, k->around) && (rooms_same(&k->asked, &room) ||
                      /* It had no end, and now ends where its content did. */
                      (!whole && k->asked.endless && !k->asked.unforced && !room.endless && glay_unit_cmp(k->asked.width, room.width) == 0 &&
                          glay_unit_cmp(k->measure, room.height) == 0))) {
@@ -883,6 +1024,8 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
       }
       k->held = SIZE_MAX;
       k->asked = room;
+      around_unref(k->told);
+      k->told = around_ref(k->around);
       if (f->own || last || room.endless || glay_unit_cmp(room.height, glay_unit_zero()) > 0) { /* (a fragmentainer has 1px at least) */
         if ((r = region_fill(c, f, k, &room, env, error)) != GLAY_OK) {
           return r;
@@ -939,6 +1082,8 @@ static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, b
 static void measures_take(GLAY_NamedFlow * f) {
   for (GLAY_RegionRecord * k = f->regions; k; k = k->next) {
     k->measure = glay_unit_zero();
+    around_unref(k->sized);
+    k->sized = around_ref(k->told);
     memset(&k->baselines, 0, sizeof k->baselines);
     memset(&k->baseline_source, 0, sizeof k->baseline_source);
     if (k->held != SIZE_MAX) {
@@ -985,21 +1130,12 @@ static GLAY_Result document_read(RegionWalk * w, const GLAY_Environment * env, G
   return r;
 }
 
-/* The steps (above), with the flows in `order`. */
-static GLAY_Result steps(RegionWalk * w, const size_t * order, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+/* Steps 2 to 4, with the flows in `order` and the regions where they were last seen. */
+static GLAY_Result flows_lay(RegionWalk * w, const size_t * order, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_Context * c = w->c;
   GLAY_NamedFlow * flows = c->regions.flows;
   const size_t n = c->regions.flow_count;
   GLAY_Result r;
-  if ((r = document_read(w, env, error)) != GLAY_OK) {
-    return r;
-  }
-  for (size_t i = 0; i < n; i++) {
-    GLAY_NamedFlow * f = &flows[order[i]];
-    if (f->holds_regions && ((r = chain_lay(c, f, true, true, env, error)) != GLAY_OK || (r = flow_read(w, f, error)) != GLAY_OK)) {
-      return r;
-    }
-  }
   for (size_t i = n; i-- > 0;) {
     if ((r = chain_lay(c, &flows[order[i]], true, true, env, error)) != GLAY_OK) {
       return r;
@@ -1031,12 +1167,98 @@ static GLAY_Result steps(RegionWalk * w, const size_t * order, const GLAY_Enviro
   return glay__gen_lay_out(c, env, false, out, error);
 }
 
+/* Whether some region of document `res` is not where its part of the flow was laid out for. */
+static GLAY_Result regions_moved(RegionWalk * w, const size_t * order, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error) {
+  GLAY_Regions * g = &w->c->regions;
+  bool any = false;
+  GLAY_Result r;
+  *moved = false;
+  for (size_t i = 0; i < g->flow_count; i++) {
+    for (const GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
+      any = any || k->around || k->told;
+    }
+  }
+  if (!any) {
+    return GLAY_OK; /* (nothing is round any, so no more is looked at) */
+  }
+  regions_unsee(g);
+  w->reading++;
+  if ((r = regions_read(w, glay_layout_result_fragment(res), error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < g->flow_count; i++) {
+    const GLAY_NamedFlow * f = &g->flows[order[i]];
+    if (f->holds_regions && (r = flow_read(w, f, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  for (size_t i = 0; i < g->flow_count; i++) {
+    for (GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
+      k->unsettled = k->seen && k->held != SIZE_MAX && !(k->around && k->around->parted) && !around_same(k->around, k->told);
+      *moved = *moved || k->unsettled;
+    }
+  }
+  return GLAY_OK;
+}
+
+/* The steps (above), with the flows in `order`. */
+static GLAY_Result steps(RegionWalk * w, const size_t * order, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
+  GLAY_Context * c = w->c;
+  GLAY_NamedFlow * flows = c->regions.flows;
+  const size_t n = c->regions.flow_count;
+  GLAY_Result r;
+  if ((r = document_read(w, env, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < n; i++) {
+    GLAY_NamedFlow * f = &flows[order[i]];
+    if (f->holds_regions && ((r = chain_lay(c, f, true, true, env, error)) != GLAY_OK || (r = flow_read(w, f, error)) != GLAY_OK)) {
+      return r;
+    }
+  }
+  for (int round = 0;; round++) {
+    bool moved;
+    if ((r = flows_lay(w, order, env, out, error)) != GLAY_OK || ((r = regions_moved(w, order, *out, &moved, error)) == GLAY_OK && !moved)) {
+      return r;
+    }
+    glay_layout_result_unref(*out);
+    *out = NULL;
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (round == ROUNDS) {
+      break;
+    }
+    for (size_t i = 0; i < n; i++) {
+      for (GLAY_RegionRecord * k = flows[i].regions; k; k = k->next) {
+        k->shows = k->unsettled = false;
+        glay__box_cache_drop_up(k->box);
+      }
+    }
+  }
+  /* Where they do not come to rest: as they are, and those that moved are refused by name. */
+  for (size_t i = n; i-- > 0;) {
+    GLAY_NamedFlow * f = &flows[order[i]];
+    if (f->holds_regions && (r = chain_lay(c, f, false, true, env, error)) != GLAY_OK) {
+      return r;
+    }
+    for (GLAY_RegionRecord * k = f->regions; k; k = k->next) {
+      glay__box_cache_drop_up(k->box);
+    }
+  }
+  return glay__gen_lay_out(c, env, false, out, error);
+}
+
 /* Forget what was found of the flows. */
 static void regions_reset(GLAY_Regions * g) {
   for (size_t i = 0; i < g->flow_count; i++) {
     glay__feed_drop(&g->flows[i].feed);
     for (GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
-      k->seen = k->shows = false;
+      k->seen = k->shows = k->unsettled = k->open = false;
+      around_unref(k->around);
+      around_unref(k->told);
+      around_unref(k->sized);
+      k->around = k->told = k->sized = NULL;
       k->held = SIZE_MAX;
       k->measure = glay_unit_zero();
       k->state = GLAY_REGION_EMPTY;

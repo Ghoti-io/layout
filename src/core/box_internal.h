@@ -74,6 +74,8 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
 /* How many answers to a resume a box keeps. A container asks an item again in the same fragmentainer to stretch it, or where a
    break in it was avoided; a nest of them would lay out what is innermost twice as often for each container round it. */
 #define GLAY_RESUMED_SLOTS 4
+/** Whether two line grids are the same, and at the same offset. */
+bool glay__line_grid_same(const GLAY_LineGrid * a, const GLAY_LineGrid * b);
 /** Whether two spaces are the same in every field. */
 bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace * b);
 /* What the box answered when it was resumed from this very token in the same space, or NULL (always NULL when the tree does not

@@ -32,6 +32,7 @@
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
+#include "region.h"
 #include "wrap_flow.h"
 
 #include <stdlib.h>
@@ -86,7 +87,7 @@ bool glay__wrap_flow_set(const GLAY_FlowProps * props, const GMARK_CSS_Computed_
 
 bool glay__wrap_through(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GLAY_TableBoxPart part = glay__box_table(box)->part;
-  if (glay__box_replaced(box) || (!glay_box_first_child(box) && !(glay_box_parent(box) && glay__box_region(glay_box_parent(box))))) {
+  if (glay__box_replaced(box) || (!glay_box_first_child(box) && !glay__region_content(box))) {
     return false; /* (the content of a region is no child of its box) */
   }
   /* "Applies to: block-level elements": a table's wrapper has it from the table, and no part of one has it. */

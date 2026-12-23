@@ -4963,8 +4963,18 @@ its first line, to where the box's own ends, on its last, until these agree. A w
 that is half in the box can go to and fro between two lines; after eight rounds the
 area then holds along the whole of each line that may have some of the box.
 
-*Refused by name.* For 7.Z9: a box that takes more rounds than the bound; a region in a wrapping context, as
-the lines of its named flow are broken before that is known. For 7.B4: an exclusion in a fragmentainer.
+*Regions.* "Exclusions ... potentially impact the content laid out in region chains, just
+as for non-regions" (CSS Regions 1). A named flow is laid out apart from the document, so
+the fragment of a region's box says what was round it (`GLAY_RegionAround`), and where the
+line grid is from there, and the flow is laid out with that. Where a region has moved when
+all is in place, the flows are laid out again for where the regions are now, at most eight
+times; a region that does not come to rest is refused by name. A region without an end of
+its own lays its part out itself wherever it is asked with something else round it
+(`region_there()`), so that the boxes round it settle as they do round any block container.
+
+*Refused by name.* For 7.Z9: a box or a region that takes more rounds than the bound; a region with a height of
+its own that a fragmentainer may divide, or that is not the last of its chain there, as where it ends was
+found with nothing round it. For 7.B4: an exclusion in a fragmentainer.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

@@ -321,6 +321,23 @@ TEST(LineGrid, BoxesOfTheirOwnFormattingContextAreOnTheSameGrid) {
       (L{65}));
 }
 
+// A region's part of a named flow is in the grid that is round the region, from where the region is.
+TEST(LineGrid, TheContentOfARegionIsOnTheGridRoundIt) {
+  const auto lay = [](const std::string & sheet, const std::string & regions) {
+    return lines_of("#a{flow-into:n;orphans:1;widows:1} .r{flow-from:n} " + sheet, std::string(kThree) + "<div class=k></div>" + regions);
+  };
+  // As those of a box there: the places of a line of 20px are at 5, 35, 65.
+  EXPECT_EQ(lay("", "<div class=r></div>"), (L{35, 65, 95}));
+  EXPECT_EQ(lay(".r{margin-top:30px;padding-top:7px}", "<div class=r></div>"), (L{65, 95, 125}));
+  EXPECT_EQ(lay(".r{line-grid:create}", "<div class=r></div>"), (L{15, 45, 75})) << "a grid of its own from 10 on";
+  EXPECT_EQ(lay("", "<div class=r></div><div class=s>X</div>"), (L{35, 65, 95, 125})) << "what is below it";
+  // Each region of a chain: the first has room for one line, and ends at 60; the other begins there.
+  EXPECT_EQ(lay("#b{height:50px}", "<div id=b class=r></div><div class=r></div>"), (L{35, 65, 95}));
+  EXPECT_EQ(lay("#b{height:47px}#c{margin-top:9px}", "<div id=b class=r></div><div id=c class=r></div>"), (L{35, 95, 125}));
+  EXPECT_EQ(refusal("#a{flow-into:n} .r{flow-from:n;height:50px} .c{columns:2}", std::string(kThree) + "<div class=c><div class=r></div></div><div class=r></div>"),
+      "line-grid: a region with an end in a fragmentainer");
+}
+
 // ---- box-snap ----
 
 TEST(LineGrid, EachValueSnapsWhatItNames) {

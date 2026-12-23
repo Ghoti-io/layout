@@ -36,6 +36,9 @@
 extern "C" {
 #endif
 
+/** What is round a region's box for its part of a flow, from its border box, with counted references. */
+typedef struct GLAY_RegionAround GLAY_RegionAround;
+
 /** What the last layout of a region's box, or of a flow, was asked with. */
 typedef struct GLAY_RegionRoom {
   GLAY_Unit width;
@@ -62,10 +65,12 @@ typedef struct GLAY_RegionRecord {
   uint64_t number;    ///< A fragment box's, from 1.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.
+  bool placed;        ///< It has one that does not only say that the box begins in the next fragmentainer.
   uint32_t reading;   ///< In which reading; its fragments in that one add up to these:
   GLAY_Unit all;      ///< how high its content box is,
   GLAY_Unit before, after; ///< and how much of either what stands before and after the flow takes.
   uint64_t columns;   ///< Its used `column-count`; 0: it is no multi-column container.
+  GLAY_RegionAround * around; ///< What its lines keep out of and are to be on, where its box was last seen; NULL: nothing.
   bool limited;       ///< Its height is limited, to
   GLAY_Unit limit;    ///< that much for the flow, beside its ::before and ::after.
   GLAY_Unit room;     ///< What there is for the flow.
@@ -73,11 +78,16 @@ typedef struct GLAY_RegionRecord {
   GLAY_Size percent_block;
   GLAY_Scrollport scrollport;
   /* What the layout of its flow found. */
-  GLAY_RegionRoom asked; ///< With what `held` was laid out.
+  GLAY_RegionRoom asked; ///< With what `held` was laid out,
+  GLAY_RegionAround * told; ///< and with what round it.
+  bool open;          ///< It had no end; then
+  GLAY_ConstraintSpace space; ///< the flow was laid out in this, but for what was round it.
+  bool unsettled;     ///< No layout has it where the flow was laid out for.
   size_t held;        ///< Its fragment among those of the flow (GLAY_NamedFlow::feed), the first where it has columns; SIZE_MAX for none.
   size_t held_end;    ///< And the one after its last.
   bool over;          ///< Its columns do not hold what it has.
-  GLAY_Unit measure;  ///< How high its box is.
+  GLAY_Unit measure;  ///< How high its box is,
+  GLAY_RegionAround * sized; ///< with that round it.
   GLAY_Baselines baselines;
   GLAY_BaselineSource baseline_source;
   bool shows;         ///< The fragment goes into the box.
