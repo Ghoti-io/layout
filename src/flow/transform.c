@@ -86,9 +86,10 @@ static void post_scale(double m[16], double x, double y, double z) {
   post(m, t);
 }
 
-/* CSS Transforms 2, 13: rotate3d(x, y, z, angle), the direction normalized; a zero direction is no rotation. */
+/* CSS Transforms 2, 13: rotate3d(x, y, z, angle), the direction normalized; a zero direction is no rotation. Turns by whole quarters are
+   exact, as pi in a double is not: a full turn is the identity. */
 static void post_rotate(double m[16], double x, double y, double z, double degrees) {
-  double len2 = x * x + y * y + z * z, t[16], a = degrees * PI / 180.0, len, sc, sq;
+  double len2 = x * x + y * y + z * z, t[16], a = degrees * PI / 180.0, len, sc, sq, turn = gmath_fmod(degrees, 360.0);
   if (!(len2 > 0)) {
     return;
   }
@@ -96,8 +97,17 @@ static void post_rotate(double m[16], double x, double y, double z, double degre
   x /= len;
   y /= len;
   z /= len;
-  sc = gmath_sin(a / 2) * gmath_cos(a / 2);
-  sq = gmath_sin(a / 2) * gmath_sin(a / 2);
+  if (turn < 0) {
+    turn += 360.0;
+  }
+  if (turn == 0 || turn == 90 || turn == 180 || turn == 270) {
+    sc = turn == 90 ? 0.5 : turn == 270 ? -0.5 : 0;
+    sq = turn == 0 ? 0 : turn == 180 ? 1 : 0.5;
+  }
+  else {
+    sc = gmath_sin(a / 2) * gmath_cos(a / 2);
+    sq = gmath_sin(a / 2) * gmath_sin(a / 2);
+  }
   identity(t);
   t[0] = 1 - 2 * (y * y + z * z) * sq;
   t[1] = 2 * (x * y * sq + z * sc);

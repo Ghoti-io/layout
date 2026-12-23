@@ -240,6 +240,25 @@ TEST(Transform, AQuarterTurnAboutTheCentre) {
   EXPECT_EQ(overflow(l.find(p.el("#c"))), (A{0, -10, 100, 60}));
 }
 
+// Turns by whole quarters are exact: a full one is the identity.
+TEST(Transform, WholeQuarterTurnsAreExact) {
+  Page p("<div id=a class=k></div><div id=b class=k></div><div id=c class=k></div><div id=d class=k></div>",
+      kBase + " div{transform-origin:0 0} #a{transform:rotate(360deg)} #b{transform:rotate(-270deg)} #c{rotate:x .5turn} #d{transform:rotateY(-810deg)}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const double want[4][16] = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
+      {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1}, {0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1}};
+  const char * ids[] = {"#a", "#b", "#c", "#d"};
+  for (int i = 0; i < 4; i++) {
+    const GLAY_FragmentTransform * t = glay_fragment_transform(l.find(p.el(ids[i])));
+    ASSERT_NE(t, nullptr);
+    for (int k = 0; k < 16; k++) {
+      EXPECT_EQ(t->m[k], want[i][k]) << ids[i] << " " << k;
+    }
+  }
+}
+
 // transform-box: content-box takes the origin's percentages and the box's own from the content box. #b's border box is
 // 60 by 40 and its content box starts at (10, 10): scale(2) about that maps it to x -10 to 110 and y -10 to 70; about the
 // border box's top-left it would be 120 by 80. What lies before the scrollport's start is out of reach.
