@@ -101,6 +101,7 @@ typedef struct FlexBreakData {
   BlockBreakData box;
   uint32_t flows, items;
   uint32_t past; /* how many of the items, the first, are over but for what overflows their rows */
+  uint32_t own;  /* GLAY_FlexBreak::own */
 } FlexBreakData;
 
 /* An item of the row that is being placed. */
@@ -136,6 +137,7 @@ typedef struct Row {
   GLAY_Unit low; /* its end, also where that is past the fragmentainer */
   bool on;       /* it goes on, */
   bool began;    /* or began in an earlier fragment */
+  GLAY_Unit more; /* what it took of a gap that went; a subgrid's row takes that only for an item of its own (Chromium) */
 } Row;
 
 /* A token that goes on in a flow parallel to the rows, or in the row the flow stopped in. */
@@ -196,6 +198,8 @@ struct GLAY_FlexBreak {
   bool has_low;                 /* the parent has placed the row, */
   GLAY_Unit low;                /* which ends there, */
   bool low_on, low_ends;        /* goes on, or ends here */
+  GLAY_Unit lost;               /* what a break took of the row above its start in the parent's, where its own gap is wider; less than 0: narrower */
+  uint32_t own;                 /* GLAY_SubgridRows::own, of this one */
   size_t sync_at;
   /* What the container has: */
   Placed * placed;

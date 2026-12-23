@@ -267,6 +267,7 @@ GLAY_SubgridRows * glay__subgrid_rows_create(const GLAY_Allocator * a, uint32_t 
     gcu_atomic_size_init(&r->refs, 1);
     r->allocator = a;
     r->count = count;
+    r->own = UINT32_MAX;
   }
   return r;
 }
@@ -288,7 +289,7 @@ bool glay__subgrid_rows_equal(const GLAY_SubgridRows * a, const GLAY_SubgridRows
   if (a == b) {
     return true;
   }
-  if (!a || !b || a->from != b->from || a->count != b->count || a->on != b->on || a->ends != b->ends) {
+  if (!a || !b || a->from != b->from || a->count != b->count || a->on != b->on || a->ends != b->ends || a->own != b->own) {
     return false;
   }
   for (uint32_t i = 0; i < a->count; i++) {

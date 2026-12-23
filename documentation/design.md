@@ -7709,6 +7709,15 @@ of them that is here, and says in its fragment which it placed and where they en
 than in the subgrid, it says so in the constraint space and asks again. Rows grow at a break
 only, so that is seldom, and a nest of subgrids multiplies nothing.
 
+A row that is longer for a gap that a break took is so in the parent if any item is over the gap,
+the subgrid among them, and in the subgrid only if one of its own items is. Where the two differ,
+the subgrid breaks by itself from the next row on, as one with a forced break in it does, and
+ends where its own rows do. A subgrid's own gap goes whole at a break, wider or narrower: the row
+after it begins at the top of the fragment with the height it had, and the rows after that are
+as far from it as the subgrid's gaps are. Where its gap has a row of it begin or end on the
+other side of the break than the parent's row does, it breaks by itself from that row on.
+Chromium and web-platform-tests have it so, and no text says; Firefox has no row longer.
+
 **Dependencies.** A box that met no break holds wherever as much room is left as it
 needed (§4), its start margins counted, and one that met a break holds for that
 fragmentainer, place and token only. Of a box's answers to a resume the last few

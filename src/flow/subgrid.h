@@ -110,6 +110,7 @@ typedef struct GLAY_SubgridAxis {
 /** Where a line's two sides are in a fragment, from the subgrid's border box there: those of the root's gutters. */
 typedef struct GLAY_SubgridRow {
   int64_t start, end;
+  int64_t more; ///< What it is longer by than that in the subgrid: what a gap that went had past the break, where an item there is over it.
 } GLAY_SubgridRow;
 
 /** The rows of a subgrid that are in one fragment, from its row `from` on. */
@@ -119,6 +120,7 @@ typedef struct GLAY_SubgridRows {
   uint32_t from, count;
   bool on;     ///< The last of them goes on in the next fragment.
   bool ends;   ///< Those after them are in later fragments. Down, where it is false, they are the subgrid's to place.
+  uint32_t own; ///< The subgrid's row from which on it breaks by itself, whatever the parent's rows do; UINT32_MAX: none.
   GLAY_SubgridRow * at; ///< In the same block of memory. The first one's start is 0 where the row began in an earlier fragment.
 } GLAY_SubgridRows;
 
