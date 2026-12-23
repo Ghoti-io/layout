@@ -255,8 +255,9 @@ TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
     EXPECT_EQ(t->style(t->user, p.el("#a"), static_cast<GLAY_Pseudo>(k), &s, &v, nullptr), GLAY_OK) << k;
     EXPECT_EQ(s != nullptr, v != 0) << k;
     // markup computes a style for every pseudo-element of a rendered element; the adapter withholds ::backdrop
-    // (NoElementOriginatesABackdrop).
-    EXPECT_EQ(s != nullptr, k != GLAY_PSEUDO_BACKDROP) << k;
+    // (NoElementOriginatesABackdrop), and those that are nothing with no declaration (APseudoElementNothingDeclaresForHasNoStyle).
+    EXPECT_EQ(s != nullptr, k != GLAY_PSEUDO_BACKDROP && k != GLAY_PSEUDO_AFTER && k != GLAY_PSEUDO_FIRST_LETTER &&
+        k != GLAY_PSEUDO_FIRST_LINE) << k;
     gmark_css_computed_free(s);
   }
   // The nested ones are markup's chains `::before::marker` and `::after::marker`, styled as a single pseudo-element is
@@ -268,6 +269,38 @@ TEST(MarkupTree, StylesAreMarkupsComputedStyles) {
     EXPECT_NE(s, nullptr) << k;
     EXPECT_NE(v, 0u) << k;
     gmark_css_computed_free(s);
+  }
+}
+
+// A ::before, ::after, ::first-line or ::first-letter that nothing declares for has no style, and has one as soon as
+// something does.
+TEST(MarkupTree, APseudoElementNothingDeclaresForHasNoStyle) {
+  Page p("<!DOCTYPE html><html><head><style>.d::before,.d::after,.d::first-line,.d::first-letter{color:red}</style></head>"
+      "<body><div id=b>x</div></body></html>");
+  GMARK_Tree_Node * b = p.el("#b");
+  const GLAY_StyledTree * t = p.t();
+  const auto styled = [&](GLAY_Pseudo k) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 77;
+    EXPECT_EQ(t->style(t->user, b, k, &s, &v, nullptr), GLAY_OK) << k;
+    EXPECT_EQ(s != nullptr, v != 0) << k;
+    gmark_css_computed_free(s);
+    return s != nullptr;
+  };
+  const GLAY_Pseudo four[] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER, GLAY_PSEUDO_FIRST_LINE, GLAY_PSEUDO_FIRST_LETTER};
+  for (GLAY_Pseudo k : four) {
+    EXPECT_FALSE(styled(k)) << k;
+  }
+  EXPECT_TRUE(styled(GLAY_PSEUDO_MARKER)) << "a marker is made whatever is declared";
+  ASSERT_EQ(gmark_tree_element_set_attribute(b, nullptr, nullptr, "class", "d", 1), GMARK_TREE_OK);
+  p.sync();
+  for (GLAY_Pseudo k : four) {
+    EXPECT_TRUE(styled(k)) << k;
+  }
+  ASSERT_EQ(gmark_tree_element_set_attribute(b, nullptr, nullptr, "class", "", 0), GMARK_TREE_OK);
+  p.sync();
+  for (GLAY_Pseudo k : four) {
+    EXPECT_FALSE(styled(k)) << k;
   }
 }
 
@@ -973,7 +1006,7 @@ std::vector<GLAY_PropertyEntry> own_table() {
 
 const char * kRefusalPage =
     "<!DOCTYPE html><html id=h><head><style>#c{fit-tolerance:1px} #d{fit-tolerance:2px} #a::before{content:'x';fit-tolerance:3px} "
-    "#h{orphans:3} head,body{orphans:2} #a::first-line{fit-tolerance:4px}</style></head>"
+    "#h{orphans:3} head,body{orphans:2} #h::first-letter{color:red} #a::first-line{fit-tolerance:4px}</style></head>"
     "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='fit-tolerance:5px'></i></body></html>";
 } // namespace
 
@@ -989,11 +1022,11 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
       << (e.field ? e.field : "");
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  // The root, then its ::first-letter and ::first-line, which inherit its orphans (a's are not asked: a's display is
-  // initial, so it is no block container; fit-tolerance does not apply to ::first-line), a's ::before, then c below
-  // b, then d after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h orphans", "h::first-letter orphans", "h::first-line orphans",
-      "a::before fit-tolerance", "c fit-tolerance", "d fit-tolerance", "e fit-tolerance"};
+  // The root, then its ::first-letter, which inherits its orphans (nothing declares for its ::first-line, so it has
+  // none; a's are not asked: a's display is initial, so it is no block container), a's ::before, then c below b, then d
+  // after the text beside b, then e after a's subtree.
+  std::vector<std::string> want = {"h orphans", "h::first-letter orphans", "a::before fit-tolerance", "c fit-tolerance",
+      "d fit-tolerance", "e fit-tolerance"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 

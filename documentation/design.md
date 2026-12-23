@@ -496,7 +496,7 @@ fails with `GLAY_ERR_UNSUPPORTED` naming the first. A walk over a styled tree
 asks every element in tree order, `::backdrop` for an element of the top layer,
 and `::before` and `::after` where their `content` makes them, without
 recursing. The root is a block container whose blockified display still counts
-as initial, so its `::first-letter` and `::first-line` are asked too. Otherwise
+as initial, so its `::first-letter` and `::first-line` are asked too, where they have a style. Otherwise
 `::marker`, `::first-letter` and `::first-line` exist only for a list item or a
 block container, which a display that is not initial makes. Box generation
 decides those and asks their styles where it makes them.
@@ -654,7 +654,13 @@ contents` and `display: none` belong to the style, not the tree. Every style
 is markup's computed style (§1). The `style` callback hands layout a retained
 reference, which layout releases. Its version changes exactly when the value
 does, which is what makes it part of the cache key (§4). A pseudo-element's
-style is asked of its originating element.
+style is asked of its originating element. A `::before`, `::after`,
+`::first-line` or `::first-letter` that nothing declares for may have no style:
+the first two would make no box, their `content` being `normal`, and the others
+would change nothing. The adapter asks markup whether anything declares for one
+(`gmark_cssom_document_pseudo_element_declared()`) before its style, since most
+elements have none of the four and each style is made and hashed for every
+element.
 
 `style_with_parents` asks for an element's (or pseudo-element's) style computed
 from given parents rather than its own: the style it inherits from, and the

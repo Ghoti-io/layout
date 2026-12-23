@@ -415,6 +415,13 @@ static bool in_top_layer(const GLAY_MarkupTree * a, const GMARK_Tree_Node * n) {
   return false;
 }
 
+/* The pseudo-elements that are nothing where nothing declares for them: a ::before or ::after whose `content` is `normal`
+   makes no box (CSS Generated Content 3), and a ::first-line or ::first-letter with no declaration changes nothing. */
+static bool nothing_undeclared(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER || pseudo == GLAY_PSEUDO_FIRST_LINE ||
+      pseudo == GLAY_PSEUDO_FIRST_LETTER;
+}
+
 static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
     uint64_t * version, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
@@ -447,7 +454,21 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   const char * selector = glay__pseudo_selector(pseudo, &length);
   const void * handle = gmark_css_markup_handle(n);
   uint64_t v = 0;
-  GMARK_CSS_Status st = gmark_cssom_document_computed_style_version(a->document, handle, selector, length, &v);
+  GMARK_CSS_Status st;
+  if (nothing_undeclared(pseudo)) {
+    // Most elements have none of the four, and their styles would be made and hashed only to be put away.
+    bool declared = false;
+    st = gmark_cssom_document_pseudo_element_declared(a->document, handle, selector, length, &declared);
+    if (st != GMARK_CSS_OK) {
+      return markup_failed(a, st, error);
+    }
+    if (!declared) {
+      *out = NULL;
+      *version = 0;
+      return GLAY_OK;
+    }
+  }
+  st = gmark_cssom_document_computed_style_version(a->document, handle, selector, length, &v);
   if (st != GMARK_CSS_OK) {
     return markup_failed(a, st, error);
   }

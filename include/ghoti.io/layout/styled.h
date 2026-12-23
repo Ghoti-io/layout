@@ -317,7 +317,10 @@ typedef struct GLAY_StyledTree {
    * On ::GLAY_OK `*out` is a style the caller has retained for layout (gmark_css_computed_retain()); layout
    * releases it with gmark_css_computed_free(). `*out` NULL means the element originates no such
    * pseudo-element at all (a `::backdrop` of an element outside the top layer, a ::GLAY_PSEUDO_DETAILS_CONTENT or one
-   * of its pseudo-elements of an element that is no HTML `details`); it is never NULL for ::GLAY_PSEUDO_NONE, nor for
+   * of its pseudo-elements of an element that is no HTML `details`), and may be NULL for a ::GLAY_PSEUDO_BEFORE,
+   * ::GLAY_PSEUDO_AFTER, ::GLAY_PSEUDO_FIRST_LINE or ::GLAY_PSEUDO_FIRST_LETTER that nothing declares for, whose style
+   * is only what it inherits and so makes no box and changes no text (`*version` is then 0; a tree that gives the style
+   * lays out the same, and pays for making it); it is never NULL for ::GLAY_PSEUDO_NONE, nor for
    * the ::GLAY_PSEUDO_BEFORE_MARKER, ::GLAY_PSEUDO_AFTER_MARKER, ::GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER or
    * ::GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER of a `::before` or `::after` that is a list item (CSS Lists 3, 3.1: a list
    * item has a marker), nor for the ::GLAY_PSEUDO_DETAILS_CONTENT of a `details`, nor for the
