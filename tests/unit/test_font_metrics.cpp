@@ -35,6 +35,7 @@
 #include <ghoti.io/font/cmap.h>
 #include <ghoti.io/font/face.h>
 #include <ghoti.io/font/metrics.h>
+#include <ghoti.io/font/shape.h>
 
 #include <cmath>
 #include <cstdio>
@@ -42,6 +43,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -653,6 +655,37 @@ struct Edited {
   Edited & operator=(const Edited &) = delete;
 };
 
+// `d` with one more table, `body`, whose tag it has not got.
+std::string with_table(const std::string & d, const std::string & tag, std::string body) {
+  const size_t n = be16(d, 4), dir = 12 + 16 * n;
+  size_t at = 12;
+  while (at < dir && d.compare(at, 4, tag) < 0) {
+    at += 16;
+  }
+  std::string out = d.substr(0, at) + tag + std::string(12, '\0') + d.substr(at);
+  put16(out, 4, static_cast<uint16_t>(n + 1));
+  for (size_t r = 12; r < dir + 16; r += 16) {
+    if (r != at) {
+      put32(out, r + 8, be32(out, r + 8) + 16);
+    }
+  }
+  out.resize((out.size() + 3) / 4 * 4);
+  put32(out, at + 8, static_cast<uint32_t>(out.size()));
+  put32(out, at + 12, static_cast<uint32_t>(body.size()));
+  body.resize((body.size() + 3) / 4 * 4);
+  out += body;
+  resum(out, tag.c_str());
+  return out;
+}
+
+std::string words(const std::vector<int> & values) {
+  std::string out(2 * values.size(), '\0');
+  for (size_t i = 0; i < values.size(); i++) {
+    put16(out, 2 * i, static_cast<uint16_t>(values[i]));
+  }
+  return out;
+}
+
 // os2-v1.ttf's cmap (format 4, both subtables share it) has three segments: U+0020 (glyph 1), U+0041-U+0042 (glyphs 2,
 // 3) and the 0xFFFF terminator. Its glyphs, in a 1000-unit em: 2 and 3 run from 0 to 720, the unmapped 4 from 0 to 560,
 // none below the baseline. `upper` and `lower` are given glyphs 2 and 4: one code each in the first two segments.
@@ -911,6 +944,53 @@ TEST(FontMetrics, AhemsUprightAdvanceIsOneEm) {
   EXPECT_EQ(assumed(p, "#h") | assumed(p, "#i"), 0u);
   Context cx(p);
   lay(cx);
+}
+
+// ---- what a face's tables say to inline layout ----
+
+// `font-kerning: normal` asks for the kerning of the run's direction: `kern` in a row and in sideways text, `vkrn` in upright
+// text (CSS Fonts 4). Ahem with both, each on every glyph: 100 along a row, and 200 along a column.
+TEST(FontKerning, IsTheFeatureOfTheDirection) {
+  const std::string script = words({1}) + "DFLT" + words({8, 4, 0, 0, 0xFFFF, 2, 0, 1});
+  const std::string features = words({2}) + "kern" + words({14}) + "vkrn" + words({20, 0, 1, 0, 0, 1, 1});
+  auto lookup = [](int format, int value) { return words({1, 0, 1, 8, /* SinglePos */ 1, 8, format, value, /* coverage */ 2, 1, 1, 200, 0}); };
+  const std::string lookups = words({2, 6, 6 + 26}) + lookup(4, 100) + lookup(8, 200);
+  const std::string gpos = words({1, 0, 10, static_cast<int>(10 + script.size()), static_cast<int>(10 + script.size() + features.size())}) +
+      script + features + lookups;
+  static const GFNT_ShapeFeature kern[] = {{GFNT_TAG('k', 'e', 'r', 'n'), 1, 0, GFNT_SHAPE_END}};
+  static const GFNT_ShapeFeature * lists[] = {kern};
+  static size_t counts[] = {1};
+  static GLAY_Fonts plain;
+  Edited f(with_table(slurp(ahem_path().c_str()), "GPOS", gpos));
+  ASSERT_TRUE(f.face);
+  plain = f.fonts;
+  GLAY_Fonts ruled = plain; // whose rule sets `kern`
+  ruled.match = [](void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) -> GLAY_Result {
+    const GLAY_Result r = plain.match(user, query, out, error);
+    out->features = lists;
+    out->feature_counts = counts;
+    return r;
+  };
+  const char * column = "writing-mode:vertical-rl;text-orientation:upright;", * side = "writing-mode:vertical-rl;text-orientation:sideways;";
+  const struct {
+    const char * mode, * style;
+    int length;
+  } cases[] = {
+      {"", "", 220}, {"", "font-kerning:normal", 220}, {"", "font-kerning:none", 200},
+      {column, "", 200}, {column, "font-kerning:normal", 240}, {column, "font-kerning:none", 200},
+      {column, "font-kerning:normal;font-feature-settings:'vkrn' 0", 200}, {column, "font-feature-settings:'vkrn'", 240},
+      {side, "font-kerning:normal", 220},
+      {"", "font-kerning:normal;font-feature-settings:'kern' 0", 200}, {"", "font-kerning:none;font-feature-settings:'kern'", 220},
+  };
+  for (const GLAY_Fonts * fonts : {static_cast<const GLAY_Fonts *>(&plain), static_cast<const GLAY_Fonts *>(&ruled)}) {
+    for (const auto & k : cases) {
+      SCOPED_TRACE(std::string(fonts == &ruled ? "ruled: " : "") + k.mode + k.style);
+      Page p("<div id=a>XX</div>", std::string("div{font:100px Ahem;inline-size:max-content;") + k.mode + k.style + "}", false, false, fonts);
+      Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, fonts);
+      auto boxes = lay(cx);
+      EXPECT_EQ(boxes[p.el("#a")].w, px(k.length)); // its inline size, in a column too
+    }
+  }
 }
 
 // A font that matches no face declines every metric.

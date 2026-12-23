@@ -588,8 +588,10 @@ typedef struct Features {
 static void feature(Features * fs, GFNT_Tag tag, uint32_t value) {
   for (size_t i = 0; i < fs->n; i++) {
     if (fs->f[i].tag == tag) {
-      fs->f[i].value = value;
-      return;
+      /* In the later place: `kern` and the kerning font-kerning asks for are two tags for one feature. */
+      memmove(&fs->f[i], &fs->f[i + 1], (fs->n - i - 1) * sizeof *fs->f);
+      fs->n--;
+      break;
     }
   }
   if (fs->n < fs->cap) { /* always: the cap counts every tag a source can set */
@@ -836,10 +838,10 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   /* font-kerning (#font-kerning-prop): `auto` leaves the font's kerning to the shaper, which applies it, as both pinned browsers do. */
   v = root(s, t->font_kerning);
   if (is(v, "normal")) {
-    feature(fs, GFNT_TAG('k', 'e', 'r', 'n'), 1);
+    feature(fs, GFNT_FEATURE_KERNING, 1);
   }
   else if (is(v, "none")) {
-    feature(fs, GFNT_TAG('k', 'e', 'r', 'n'), 0);
+    feature(fs, GFNT_FEATURE_KERNING, 0);
   }
   v = root(s, t->font_variant_ligatures);
   if (is(v, "none")) {
