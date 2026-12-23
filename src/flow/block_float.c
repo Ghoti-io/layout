@@ -1106,7 +1106,7 @@ GLAY_Unit glay__block_floats_end(BlockLocal * l, GLAY_Unit content) {
 void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps) {
   BlockFloats * f = &l->floats;
   glay_deps_exact(deps, GLAY_FIELD_WRAP, glay_unit_zero());
-  glay__line_grid_answer(l, deps);
+  glay__line_grid_answer(l, out, deps);
   if (l->independent) {
     return;
   }

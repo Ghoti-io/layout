@@ -85,6 +85,7 @@ typedef struct ViewportLocal {
   /* The initial containing block's line grid (CSS Line Grid 1), made from the root's style once a box reads one; and how far down it the
      root's `box-snap` has moved the root, in so many moves. */
   GLAY_LineGrid grid;
+  GLAY_Unit root_end; /* the space `box-snap` puts at the root's end */
   GLAY_Unit lowered;
   uint32_t moves;
 } ViewportLocal;
@@ -389,6 +390,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
       return r;
     }
     l->child_space.line_grid = glay__line_grid_at(&l->grid, l->root_at.block_offset);
+    l->child_space.line_grid.end = l->root_end;
   }
   if (l->wrap) {
     const GLAY_LogicalRect rect = {l->root_at, {used.border_box, glay_unit_zero()}};
@@ -630,14 +632,15 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       return r;
     }
     if (l->grid.active && !l->embedded) {
-      GLAY_Unit shift;
-      if ((r = glay__line_grid_box_shift(props, vd->inl, root, glay_layout_result_fragment(res), &l->flow, &l->grid, l->root_at.block_offset, &shift,
-               &l->clamped, error)) != GLAY_OK) {
+      GLAY_Unit to = l->root_at.block_offset, end = glay_unit_zero();
+      bool settled;
+      if ((r = glay__line_grid_move(props, vd->inl, root, res, &l->flow, &l->grid, !l->moves, &to, &end, &settled, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
-      if (glay_unit_cmp(shift, glay_unit_zero()) != 0) {
+      if (!settled) {
         if (++l->moves <= GLAY_LINE_GRID_MOVES) {
-          l->lowered = glay_unit_add(l->lowered, shift, &l->clamped);
+          l->lowered = glay_unit_add(l->lowered, glay_unit_sub(to, l->root_at.block_offset, &l->clamped), &l->clamped);
+          l->root_end = end;
           return viewport_ask(vd, step, l, root, NULL, NULL, error);
         }
         if ((r = viewport_refuse(l, root, "box-snap: a box that no place in the grid settles", "7.Z9", error)) != GLAY_OK) {

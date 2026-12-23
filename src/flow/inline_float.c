@@ -64,7 +64,14 @@ GLAYINLINE_Result glay__inline_floats_snap(LineFloats * f, double top, double ba
   if (!glay_unit_from_measure(baseline, &to, f->clamped)) {
     return GLAYINLINE_ERR_INVALID;
   }
-  shift = glay__line_grid_line_shift(&f->io->snap, glay_unit_add(at, to, f->clamped), f->clamped);
+  GLAY_LineSnap * snap = &f->io->snap;
+  shift = glay__line_grid_line_shift(snap, glay_unit_add(at, to, f->clamped), f->clamped);
+  if (!snap->settled) {
+    snap->from = snap->asked ? snap->from : at;
+    snap->asked = true;
+    snap->settled = glay_unit_cmp(shift, glay_unit_zero()) <= 0;
+    snap->moved = glay_unit_sub(at, snap->from, f->clamped);
+  }
   if (glay_unit_cmp(shift, glay_unit_zero()) > 0) {
     *next_top = in_flow(f, glay_unit_add(at, shift, f->clamped));
   }
@@ -821,6 +828,7 @@ GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error) {
   f->put_off = false;
   f->barred = SIZE_MAX;
   f->owed = 0;
+  f->io->snap.asked = f->io->snap.settled = false; /* (the lines are laid from the first) */
   while (f->placed < f->above) {
     bool placed = false;
     GLAY_Result r = place(f, f->placed, 0, NULL, false, &placed);

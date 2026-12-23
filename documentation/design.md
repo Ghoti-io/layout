@@ -4943,10 +4943,39 @@ of the document has a `line-snap` or a `box-snap`.
 A nest of boxes that move is laid out at a few places and not at two for each
 box: one that has gone to the grid is whole lines from any other place it goes
 to, and its answer is kept for all of them (`glay_deps_whole_lines()`).
-A box whose size is another where it was put is moved again, eight times at the
-most, and such laying again is held to `max_float_steps`. Some boxes have no
-place: one centered between two edges, whose lines go to edges of their own, can
-grow by as much as it moves. Those are refused by name, once.
+*A box on the grid whose lines are on it too* is where two rules meet: its lines
+decide its height, and its height decides its place. The text says how
+("Interacting with other alignments"), and `one_adjustment()` does that from one
+laying: the lines are snapped as if the box had no constraint; the constraint is
+applied; and then exactly one thing gives, the shift of the first line or space
+at the beginning or the end of the box, whichever is the least that puts all of
+it on the grid without overflow.
+
+- `block-end`: the lines stay, and the space is at the box's end.
+- `center`: the box is taken at the place where its first line needs no shift.
+  Twice what is missing from there to the next middle goes to the end, or the
+  rest of a line of the grid to the first line, whichever is less. Of two equal
+  ones the first line's is taken, for which the text has no rule.
+- `block-start`, `baseline`, `last-baseline`: the box is moved, and its lines keep
+  their places in it or find theirs; nothing needs to give.
+- A box that cannot grow (a `height`, a `max-height` that is reached) is moved as
+  it is, and its line goes to the grid from there. Of the two middles in a line of
+  the grid, the one that leaves the line less to move is taken.
+
+What is laid out reports its first line's shift, and how much it may still grow
+(`GLAY_SnapReport`); a box in it that is on the grid counts as its line does. The
+space at the end is told to the box in `GLAY_LineGrid::end`. So a box is laid out
+twice, where its margins put it and where it belongs, and one with *n* boxes round
+it that move at no more than a few places for each of them.
+
+It is laid out more often in one case: what is in it is of another size at the
+place it goes to, because of floats or exclusions beside its lines, or because it
+fits a `min-height` at one place and not at the other. Then it goes on from there,
+eight times at the most and held to `max_float_steps`. Where two baselines are
+asked for that are never on the grid together there is no answer, and it is
+refused by name: `box-snap: baseline` over a line that `line-snap: contain` holds
+by its middle, or `last-baseline` where the last line is itself not on the grid
+and one before it is.
 
 *Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
 of its grid is not known when it is laid out, which is in a float, a positioned
@@ -4954,7 +4983,7 @@ box, an atomic inline, a table cell, an item of a flex or grid container and a
 fragmentainer, where no box between them makes a grid; `box-snap` on a part of a
 table; snapped content that `align-content` or a `block-step` would move after it
 was placed; lines beside an initial letter, and lines that `text-fit` scales; a
-root with a `block-step-size`; and a box that no place settles.
+root with a `block-step-size`; and a box that no place in the grid settles.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp
 container* is a block container whose `continue` is `collapse`, or

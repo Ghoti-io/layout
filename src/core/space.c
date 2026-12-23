@@ -492,7 +492,7 @@ bool glay__space_same(const GLAY_ConstraintSpace * a, const GLAY_ConstraintSpace
 }
 
 static bool line_grid_equal(const GLAY_LineGrid * a, const GLAY_LineGrid * b) {
-  if (a->active != b->active || glay_unit_cmp(a->pitch, b->pitch) != 0) {
+  if (a->active != b->active || glay_unit_cmp(a->pitch, b->pitch) != 0 || glay_unit_cmp(a->end, b->end) != 0) {
     return false;
   }
   for (int i = 0; i < GLAY_GRID_BASELINES; i++) {

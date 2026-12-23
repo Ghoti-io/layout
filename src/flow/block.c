@@ -1866,6 +1866,14 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
                         l->step_again)) {
     return r;
   }
+  if (l->lines.found.has && !l->brk.on) {
+    GLAY_Unit shorter, taller;
+    if ((r = used_block(l, glay_unit_max_of(glay_unit_sub(content, l->lines.found.shift, &l->clamped), glay_unit_zero()), &shorter, error)) != GLAY_OK ||
+        (r = used_block(l, glay_unit_add(content, l->lines.now.pitch, &l->clamped), &taller, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__line_grid_size(l, shorter, taller, &block_size);
+  }
   /* Content that breaks is in no one place to be aligned in; what begins and ends in this fragment is aligned in the part of the
      box that is here. */
   shift = glay__block_break_content_parted(l) ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);

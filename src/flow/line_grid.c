@@ -201,6 +201,8 @@ GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
     return GLAY_OK;
   }
   g->now = space->line_grid;
+  g->end = g->now.end;
+  g->now.end = glay_unit_zero();
   /* "If the box has a writing mode that is different than its parent, then the box creates a new line grid". */
   g->own = l->flow.writing_mode != space->flow.writing_mode ||
       (glay__block_styled(l->data, l->box) && glay__is_keyword(gmark_css_computed_root(style, l->data->props->line_grid), "create"));
@@ -238,6 +240,7 @@ bool glay__line_grid_moves(const BlockLocal * l) {
 void glay__line_grid_child(BlockLocal * l, GLAY_Unit top) {
   const GLAY_LineGrid grid = grid_in_context(l);
   l->child_space.line_grid = glay__block_shares_context(l->child) ? grid : glay__line_grid_at(&grid, top);
+  l->child_space.line_grid.end = l->lines.child == l->child ? l->lines.child_end : glay_unit_zero();
 }
 
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
@@ -247,7 +250,10 @@ void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {
   }
 }
 
-void glay__line_grid_answer(const BlockLocal * l, GLAY_Dependencies * deps) {
+void glay__line_grid_answer(const BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps) {
+  if (l->lines.found.has && !l->lines.own) {
+    out->snap = l->lines.found;
+  }
   /* Boxes that move to the grid, one in another, are each laid out where they were and where they go. The last is on the grid, whole
      lines from where the others are that went there, so that what is in them is laid out at a few places and not at two for each. (A box
      with a context of its own is told where the grid is from it, less so many whole lines.) */
@@ -271,7 +277,36 @@ GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error 
       : GLAY_OK;
 }
 
+/* What was moved to the grid in the box, `r`, after what was before. */
+static void found(BlockLocal * l, const GLAY_SnapReport * r) {
+  GLAY_SnapReport * f = &l->lines.found;
+  f->shift = f->has ? f->shift : r->shift;
+  f->whole = f->whole || r->whole;
+  f->has = true;
+}
+
+void glay__line_grid_size(BlockLocal * l, GLAY_Unit shorter, GLAY_Unit taller, GLAY_Unit * size) {
+  GLAY_SnapReport * f = &l->lines.found;
+  GLAY_Rhythm rhythm;
+  bool clamped = false;
+  f->grows = !l->clamp.active && !l->wrap.keeps && !l->wrap.held && !l->stepped && !l->contain_block && !l->cell &&
+      glay_unit_cmp(shorter, glay_unit_sub(*size, f->shift, &l->clamped)) == 0 &&
+      glay__rhythm_inside(l->data->props, l->box, &rhythm, &clamped, NULL) == GLAY_OK && !rhythm.step;
+  f->slack = f->grows ? glay_unit_max_of(glay_unit_sub(taller, *size, &l->clamped), glay_unit_zero()) : glay_unit_zero();
+  *size = glay_unit_add(*size, l->lines.end, &l->clamped);
+}
+
 /* ---- lines ---- */
+
+void glay__line_grid_lined(BlockLocal * l, const GLAY_InlineFloats * io) {
+  if (io->snap.kind && io->snap.settled) {
+    GLAY_SnapReport r;
+    memset(&r, 0, sizeof r);
+    r.whole = io->snap.kind != GLAY_LINE_SNAP_CONTAIN;
+    r.shift = io->snap.moved;
+    found(l, &r);
+  }
+}
 
 GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
@@ -323,13 +358,15 @@ GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit basel
 
 /* ---- block-level boxes ---- */
 
+/* "either the text-over-edge or text-under-edge baseline is chosen: whichever one is on the matching side of the central baseline". */
+static bool over_first(const GLAY_LineGrid * grid) {
+  return glay_unit_cmp(grid->baseline[GLAY_GRID_BASELINE_TEXT_OVER], grid->baseline[GLAY_GRID_BASELINE_TEXT_UNDER]) <= 0;
+}
+
 GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
     const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
-  const GLAY_Unit * line = grid->baseline;
   const GLAY_Unit end = glay_unit_add(top, glay_fragment_size_in(f, flow).block_size, clamped);
-  /* "either the text-over-edge or text-under-edge baseline is chosen: whichever one is on the matching side of the central baseline". */
-  const bool over_first = glay_unit_cmp(line[GLAY_GRID_BASELINE_TEXT_OVER], line[GLAY_GRID_BASELINE_TEXT_UNDER]) <= 0;
   const GLAY_Baselines at = glay_fragment_baselines(f);
   const GLAY_BaselineSource of = glay__fragment_baseline_source(f);
   const BoxSnap snap = box_snap(props, style);
@@ -346,10 +383,10 @@ GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, GLAY_InlineE
     case BOX_SNAP_NONE:
       return GLAY_OK;
     case BOX_SNAP_START:
-      *out = glay__line_grid_shift(grid, over_first ? GLAY_GRID_BASELINE_TEXT_OVER : GLAY_GRID_BASELINE_TEXT_UNDER, top);
+      *out = glay__line_grid_shift(grid, over_first(grid) ? GLAY_GRID_BASELINE_TEXT_OVER : GLAY_GRID_BASELINE_TEXT_UNDER, top);
       return GLAY_OK;
     case BOX_SNAP_END:
-      *out = glay__line_grid_shift(grid, over_first ? GLAY_GRID_BASELINE_TEXT_UNDER : GLAY_GRID_BASELINE_TEXT_OVER, end);
+      *out = glay__line_grid_shift(grid, over_first(grid) ? GLAY_GRID_BASELINE_TEXT_UNDER : GLAY_GRID_BASELINE_TEXT_OVER, end);
       return GLAY_OK;
     case BOX_SNAP_CENTER:
       *out = glay__line_grid_shift_center(grid, top, end);
@@ -375,13 +412,109 @@ GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, GLAY_InlineE
   return GLAY_OK;
 }
 
+/* A box that has lines on the grid (or boxes), and is to be on it itself. CSS Line Grid 1, "Interacting with other alignments": "Line snap as
+   if the layout constraint does not apply", which is how it is laid out at `top`, `size` tall; "Apply the layout constraint to the block";
+   then "Adjust exactly one line box shift or space at the beginning or end of the block such that all of the snapping lines meet the line
+   grid while maintaining the block layout constraint. The single adjustment chosen must be the smallest shift needed to achieve the result
+   without causing overflow." It goes to `*to`, with `*end` more at its end; false where the text has nothing to choose, and the box is moved
+   down as it is. */
+static bool one_adjustment(BoxSnap snap, const GLAY_LineGrid * grid, const GLAY_SnapReport * in, GLAY_Unit top,
+    GLAY_Unit size, GLAY_Unit * to, GLAY_Unit * end, bool * clamped) {
+  const int64_t pitch = glay_unit_to_raw(grid->pitch), moved = glay_unit_to_raw(in->shift), slack = glay_unit_to_raw(in->slack);
+  const int64_t every = in->whole || pitch % 2 ? pitch : pitch / 2;
+  /* Twice a middle between a text-over edge and a text-under edge: another is so much further with every line of the grid. */
+  const int64_t middle = 2 * (int64_t)glay_unit_to_raw(grid->offset) + glay_unit_to_raw(grid->baseline[GLAY_GRID_BASELINE_TEXT_OVER]) +
+      glay_unit_to_raw(grid->baseline[GLAY_GRID_BASELINE_TEXT_UNDER]);
+  const GLAY_GridBaseline under = over_first(grid) ? GLAY_GRID_BASELINE_TEXT_UNDER : GLAY_GRID_BASELINE_TEXT_OVER;
+  int64_t down;
+  if (!in->has || (snap != BOX_SNAP_END && snap != BOX_SNAP_CENTER)) {
+    return false;
+  }
+  if (in->grows && snap == BOX_SNAP_END) {
+    /* Its lines are as far above its end wherever it is, but for space there. */
+    const GLAY_Unit more = glay__line_grid_shift(grid, under, glay_unit_add(top, size, clamped));
+    if (glay_unit_to_raw(more) <= slack) {
+      *to = top;
+      *end = more;
+      return true;
+    }
+  }
+  else if (in->grows) {
+    /* The example of a centered block: "remove the shift for the very first snapping line", center it, and where the lines are then nearer
+       to the line of the grid above them, "add space below the last line in the block equal to twice that distance"; else "the first
+       snapped line is shifted downward by twice that distance". From the place where the first line needs no shift that is twice what is
+       missing to the next middle, at the end; or the rest of a line of the grid, which the first line takes where the box is higher by it. */
+    const int64_t after = remainder_of(middle - 2 * ((int64_t)glay_unit_to_raw(top) + moved) - (glay_unit_to_raw(size) - moved), pitch);
+    const int64_t before = after ? pitch - after : 0;
+    const bool at_end = after < before;
+    if ((at_end ? after : before) - moved <= slack) {
+      *to = glay_unit_add(top, glay_unit_from_raw(at_end ? moved : remainder_of(moved - before, every), NULL), clamped);
+      *end = glay_unit_from_raw(at_end ? after : 0, NULL);
+      return true;
+    }
+  }
+  /* Its height is not its content's, or no more of it: space at its end changes nothing, and its line goes to the grid where the box is. */
+  size = glay_unit_add(size, in->slack, clamped);
+  *end = glay_unit_zero();
+  if (snap == BOX_SNAP_END) {
+    *to = glay_unit_add(top, glay__line_grid_shift(grid, under, glay_unit_add(top, size, clamped)), clamped);
+    return true;
+  }
+  down = remainder_of(middle - 2 * (int64_t)glay_unit_to_raw(top) - glay_unit_to_raw(size), pitch);
+  if (remainder_of(moved - (down + pitch) / 2, every) < remainder_of(moved - down / 2, every)) {
+    down += pitch; /* the next middle, where the line has less of a way */
+  }
+  *to = glay_unit_add(top, glay_unit_from_raw(down / 2, NULL), clamped);
+  return true;
+}
+
+GLAY_Result glay__line_grid_move(const GLAY_FlowProps * props, GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_LayoutResult * res,
+    const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, bool first, GLAY_Unit * top, GLAY_Unit * end, bool * settled, bool * clamped,
+    GLAY_Error * error) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  const GLAY_Unit from = *top;
+  GLAY_Unit down;
+  GLAY_Result r = glay__line_grid_box_shift(props, env, box, f, flow, grid, from, &down, clamped, error);
+  *settled = r != GLAY_OK || glay_unit_cmp(down, glay_unit_zero()) == 0;
+  if (*settled) {
+    return r;
+  }
+  if (!first || !one_adjustment(box_snap(props, glay__block_style_of(box)), grid, &glay_layout_result_outputs(res)->snap, from,
+                    glay_fragment_size_in(f, flow).block_size, top, end, clamped)) {
+    *top = glay_unit_add(from, down, clamped); /* as it is, until it and what is in it stay where they are */
+    *end = glay_unit_zero();
+  }
+  return GLAY_OK;
+}
+
+void glay__line_grid_placed(BlockLocal * l, const GLAY_LayoutResult * res) {
+  const GLAY_SnapReport * in = &glay_layout_result_outputs(res)->snap;
+  const BlockLineGrid * g = &l->lines;
+  const BoxSnap snap = l->data->props->line_grids && !l->data->wrapper && g->child == l->child
+      ? box_snap(l->data->props, glay__block_style_of(l->child))
+      : BOX_SNAP_NONE;
+  GLAY_SnapReport r = *in;
+  if (snap != BOX_SNAP_NONE) {
+    const GLAY_Unit by = glay_unit_sub(l->floats.ask.top, g->child_from, &l->clamped);
+    /* One at the place its margins gave it is there for what is in it, or because it is on the grid as it is. */
+    if (!in->has || snap == BOX_SNAP_START || snap == BOX_SNAP_CENTER || glay_unit_cmp(by, glay_unit_zero()) != 0) {
+      r.shift = by;
+    }
+    r.whole = in->whole || snap != BOX_SNAP_CENTER;
+    r.has = true;
+  }
+  if (r.has) {
+    found(l, &r);
+  }
+}
+
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
-  const GLAY_Fragment * f = glay_layout_result_fragment(res);
   BlockAsk * ask = &l->floats.ask;
   BlockLineGrid * g = &l->lines;
   GLAY_LineGrid grid;
-  GLAY_Unit shift;
+  GLAY_Unit to, end = glay_unit_zero();
+  bool settled;
   GLAY_Result r;
   if (!l->data->props->line_grids || l->data->wrapper) {
     return GLAY_OK;
@@ -399,15 +532,17 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
   if (!grid.active) {
     return glay__block_refusal_add(l->allocator, l, l->child, "box-snap: a box whose place in its line grid is not known", "7.Z9", error);
   }
-  if ((r = glay__line_grid_box_shift(l->data->props, l->data->inl, l->child, f, &l->flow, &grid, ask->top, &shift, &l->clamped, error)) != GLAY_OK) {
-    return r;
-  }
   if (g->child != l->child) {
     g->child = l->child;
     g->moves = 0;
+    g->child_from = ask->top;
+    g->child_end = glay_unit_zero();
   }
-  if (glay_unit_cmp(shift, glay_unit_zero()) == 0 || o->refusal_count) {
-    return GLAY_OK; /* (what is refused in it has no size to go by, and one box that does not settle is moved no more often for those round it) */
+  to = ask->top;
+  if ((r = glay__line_grid_move(l->data->props, l->data->inl, l->child, res, &l->flow, &grid, !g->moves, &to, &end, &settled, &l->clamped, error)) !=
+          GLAY_OK ||
+      settled || o->refusal_count) {
+    return r; /* (what is refused in it has no size to go by, and one box that does not settle is moved no more often for those round it) */
   }
   if (++g->moves > GLAY_LINE_GRID_MOVES) {
     return glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
@@ -429,7 +564,8 @@ GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, b
       glay_margin_strut_append(&l->strut, o->start_margin_strut.negative);
     }
   }
-  glay__block_ask_lower(l, glay_unit_add(ask->top, shift, &l->clamped));
+  g->child_end = end;
+  glay__block_ask_lower(l, to);
   *place = false;
   return GLAY_OK;
 }

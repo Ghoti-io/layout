@@ -162,6 +162,8 @@ typedef struct GLAY_LineSnap {
   GLAY_LineGrid grid;         ///< In the block formatting context.
   GLAY_GridBaseline baseline; ///< The kind of the lines' dominant baseline,
   GLAY_Unit central;          ///< and how far below that their central one is.
+  bool asked, settled;        ///< Written: the first line was asked about, and has its place;
+  GLAY_Unit from, moved;      ///< where it was first, and how far that is from where it is.
 } GLAY_LineSnap;
 
 /**

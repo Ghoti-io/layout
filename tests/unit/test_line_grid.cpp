@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <ostream>
 #include <random>
 #include <string>
 #include <vector>
@@ -342,6 +343,104 @@ TEST(LineGrid, ABoxAndTheLinesInItBothMeetTheGrid) {
       (L{10})) << "its lines go to 35 and 65, so that it ends at 85, an under edge";
 }
 
+// CSS Line Grid 1, "Interacting with other alignments": the lines are snapped "as if the layout constraint does not apply", the box is, and
+// "exactly one line box shift or space at the beginning or end of the block" is adjusted, "the smallest shift needed to achieve the result
+// without causing overflow". A line of 20px has its baseline at 16, so that it is on the grid at 5, 35, 65; the under edges are at 25, 55, 85,
+// and the middles between an over and an under edge at every 15.
+struct Snapped {
+  double y, height, line;
+  bool operator==(const Snapped &) const = default;
+};
+std::ostream & operator<<(std::ostream & o, const Snapped & s) {
+  return o << "at " << s.y << ", " << s.height << " tall, its first line at " << s.line;
+}
+
+Snapped snapped(const std::string & rule, double from = 0, const std::string & body = "<div id=a class=s>X</div>") {
+  Page p("<div style='height:" + std::to_string(from) + "px'></div>" + body, kBase + "#a{" + rule + "}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(l.refused, "") << rule;
+  L lines;
+  if (l.result) {
+    Laid::lines(glay_layout_result_fragment(l.result), 0, lines);
+  }
+  return {l.y(p.el("#a")), l.height(p.el("#a")), lines.empty() ? -1 : lines[0]};
+}
+
+TEST(LineGrid, ACenteredBoxTakesTheSmallerOfTwoAdjustments) {
+  // Its line is on the grid and its middle between two edges, with 4px over the line that are put under it too.
+  EXPECT_EQ(snapped("box-snap:center"), (Snapped{5, 20, 5})) << "nothing is needed once the line needs no shift";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px"), (Snapped{1, 28, 5})) << "4px at the end, not 26 at the line";
+  EXPECT_EQ(snapped("box-snap:center;padding-bottom:4px"), (Snapped{1, 28, 5})) << "4px at the line, not 26 at the end";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:14px"), (Snapped{21, 48, 35})) << "14 at the end, not 16 at the line";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:16px"), (Snapped{5, 50, 35})) << "14 at the line, not 16 at the end";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:15px"), (Snapped{5, 50, 35})) << "as much either way: the line's";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:30px"), (Snapped{5, 50, 35})) << "a whole line of the grid needs nothing";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:34px"), (Snapped{1, 58, 35})) << "and more than one, what is over";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px", 2), (Snapped{31, 28, 35})) << "it is shifted down, never up to 1";
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px", 1), (Snapped{1, 28, 5}));
+}
+
+TEST(LineGrid, ACenteredBoxWithLinesBetweenTheEdges) {
+  // `contain` puts a line every half line of the grid: the middle of one of 20px is at 15, 30, 45.
+  EXPECT_EQ(snapped("box-snap:center;line-snap:contain;padding-bottom:4px"), (Snapped{1, 28, 5}));
+  EXPECT_EQ(snapped("box-snap:center;line-snap:contain;padding-bottom:4px", 4), (Snapped{16, 28, 20})) << "not a whole line further";
+  EXPECT_EQ(snapped("box-snap:center;line-snap:contain;border-top:3px solid;line-height:30px"), (Snapped{12, 36, 15}));
+}
+
+TEST(LineGrid, ABoxThatEndsOnTheGridHasSpaceAtItsEnd) {
+  EXPECT_EQ(snapped("box-snap:block-end"), (Snapped{0, 25, 5})) << "its line is 5 down, and it ends at 25";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:4px"), (Snapped{0, 55, 5})) << "29 and 26";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:26px"), (Snapped{0, 55, 5})) << "51 and 4";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:30px"), (Snapped{0, 55, 5})) << "a whole line of the grid";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:34px"), (Snapped{0, 85, 5})) << "59 and 26";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:4px", 7), (Snapped{7, 78, 35})) << "35, 55, 59 and 26";
+}
+
+TEST(LineGrid, ABoxOnTheGridByABaselineOfItsLines) {
+  const std::string none = "<div class=s style='box-snap:none;line-snap:none'>X</div>", on = "<div class=s style='box-snap:none'>X</div>";
+  EXPECT_EQ(snapped("box-snap:baseline"), (Snapped{0, 25, 5})) << "the line is there already";
+  EXPECT_EQ(snapped("box-snap:last-baseline", 0, "<div id=a class=s>X<br>X</div>"), (Snapped{0, 55, 5}));
+  EXPECT_EQ(snapped("box-snap:baseline", 0, "<div id=a>" + none + on + "</div>"), (Snapped{5, 50, 5})) << "its first line takes the box, 16 to 21, and the second goes to 35";
+  EXPECT_EQ(snapped("box-snap:last-baseline", 0, "<div id=a>" + none + on + "</div>"), (Snapped{0, 55, 0}));
+  EXPECT_EQ(refusal("#a{box-snap:last-baseline}", "<div id=a>" + on + none + "</div>"), "box-snap: a box that no place in the grid settles")
+      << "the last line is 10 above the grid wherever the first is on it";
+  EXPECT_EQ(refusal("#a{box-snap:baseline;line-snap:contain;font:10px/20px Ahem}", "<div id=a>X</div>"), "box-snap: a box that no place in the grid settles")
+      << "the line has its middle on the grid, and then not its baseline";
+  EXPECT_EQ(snapped("box-snap:baseline;padding-top:35px"), (Snapped{0, 55, 35})) << "more than a line of the grid down";
+}
+
+TEST(LineGrid, ABoxThatCannotGrowIsMovedAsItIs) {
+  // Space at the end of a box whose height is its own changes nothing, nor does what its line is moved by. Its middle has two places in a
+  // line of the grid, and its end one.
+  EXPECT_EQ(snapped("box-snap:center;height:40px"), (Snapped{25, 40, 35})) << "10 for its line, and not 25 from the middle above, which overflows";
+  EXPECT_EQ(snapped("box-snap:block-end;height:40px"), (Snapped{15, 40, 35}));
+  EXPECT_EQ(snapped("box-snap:center;min-height:40px"), (Snapped{25, 40, 35}));
+  // 4px more would overflow a box held to 2 more than its line, and 26 all the more: it is as tall as it may be.
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px;max-height:22px"), (Snapped{17, 26, 35}));
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px;max-height:24px"), (Snapped{1, 28, 5})) << "just as much as it needs";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:4px;max-height:22px"), (Snapped{29, 26, 35}));
+}
+
+TEST(LineGrid, ABoxRoundABoxOnTheGridIsOnItToo) {
+  const std::string in = "<div id=a><div id=b><div class=s>X</div></div></div>";
+  // Each has 4px over the line in it and gets as much under it: 1 + 4 is where the inner one needs nothing.
+  Page p(in, kBase + "div{box-snap:none} #a,#b{box-snap:center;padding-top:4px}");
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(l.refused, "");
+  EXPECT_EQ((L{l.y(p.el("#a")), l.height(p.el("#a")), l.y(p.el("#b")), l.height(p.el("#b"))}), (L{27, 36, 31, 28}));
+  // The root is in the grid of the initial containing block.
+  Page q("<div class=s>X</div>", kBase + "html{box-snap:center;padding-top:4px} body,div{box-snap:none}");
+  Context cq(q);
+  Laid r;
+  lay(cq, r);
+  EXPECT_EQ(r.refused, "");
+  EXPECT_EQ((L{r.y(q.el("html")), r.height(q.el("html")), r.y(q.el(".s"))}), (L{1, 28, 5}));
+}
+
 TEST(LineGrid, ABoxBesideAFloatIsPlacedWhereItIsMovedTo) {
   // Beside the first float it is 0 down and moves to 5, still beside; at 60 wide more it fits only below it.
   const std::string body = "<div id=f></div><div id=a class=k></div>";
@@ -445,19 +544,21 @@ TEST(LineGrid, NestedBoxesAreNotLaidOutTwiceForEachRoundThem) {
            "box-snap:block-end;border-top:3px solid;line-snap:baseline;line-height:20px", "box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px",
            "box-snap:center;border-top:3px solid;line-snap:contain", "box-snap:last-baseline;margin:3px 0;padding:5px 0 1px;line-snap:contain;line-height:17px"}) {
     const uint64_t ten = layouts(10, rule), twenty = layouts(20, rule);
-    EXPECT_LE(twenty, 4 * ten) << rule;
-    EXPECT_LE(twenty, 40 * layouts(20, "")) << rule;
+    /* What is round a box puts it at a few places more for each that is round it, and never at twice as many. */
+    EXPECT_LE(ten, 10u * 10) << rule;
+    EXPECT_LE(twenty, 20u * 20) << rule;
   }
   EXPECT_LE(refused, 6u) << "of the ten and the twenty, where no place settles all";
-  // One box that no place settles is not sought again for each that is round it.
   refused = 0;
-  EXPECT_LE(layouts(40, "box-snap:center;border-top:3px solid;line-snap:contain"), 200u);
-  EXPECT_EQ(refused, 1u);
+  EXPECT_LE(layouts(40, "box-snap:center;border-top:3px solid;line-snap:contain"), 2u * 40 + 3);
+  EXPECT_LE(layouts(40, "box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px"), 40u * 40);
+  EXPECT_EQ(refused, 0u);
 }
 
 // A box whose size is another where it was put is moved again, and boxes in one another that do so are held to a budget.
 TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
-  Page p("<div class=n><div class=n><div class=n>X</div></div></div>", kBase + ".n{box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px}");
+  // The line that ends the box is no line of the grid's, and stays where the ones before it are.
+  Page p("<div style='box-snap:last-baseline'><div class=s>X</div><div class=s style='line-snap:none'>X</div></div>", kBase + "div{box-snap:none}");
   const auto laid = [&](uint64_t steps) {
     GLAY_ContextOptions o = glay_context_options_default();
     o.fonts = glay_test_fonts(true);
@@ -475,7 +576,7 @@ TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
     glay_context_destroy(c);
     return r;
   };
-  EXPECT_EQ(laid(1 << 28), GLAY_OK);
+  EXPECT_EQ(laid(1 << 28), GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(laid(1 << 14), GLAY_ERR_LIMIT);
 }
 

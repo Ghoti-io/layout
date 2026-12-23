@@ -176,8 +176,12 @@ typedef struct BlockLineGrid {
   GLAY_LineGrid now;  /* and has the offset zero here; else what its space says */
   bool reads;         /* the answer depends on what the space says */
   bool meets;         /* a line or a box in it is where a line of a grid from outside of that is */
-  const GLAY_Box * child; /* the child moved last, so many times */
+  GLAY_Unit end;          /* the space put at the end of the box, by its own `box-snap` */
+  GLAY_SnapReport found;  /* what of it was moved */
+  const GLAY_Box * child; /* the child moved last, so many times, */
   uint32_t moves;
+  GLAY_Unit child_from;   /* from here, */
+  GLAY_Unit child_end;    /* with so much at its end */
 } BlockLineGrid;
 
 /** The exclusions the box is the containing block of (CSS Exclusions 1; wrap_flow.h): kept from one laying of the box to the next. */
@@ -928,13 +932,23 @@ void glay__line_grid_child(BlockLocal * l, GLAY_Unit top);
 
 /** What a child's report, and the box's own, say of the grid. */
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
-void glay__line_grid_answer(const BlockLocal * l, GLAY_Dependencies * deps);
+void glay__line_grid_answer(const BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
 
 /** The box's content was moved by `shift` after it was laid out: refused where it met a grid. */
 GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error * error);
 
 /** What the lines of the box are moved to, in `io`. */
 GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error);
+
+/** They were laid out: how far the first of them was moved. */
+void glay__line_grid_lined(BlockLocal * l, const GLAY_InlineFloats * io);
+
+/** The child, laid out as `res`, stays where it is: what in it, or it itself, was moved. */
+void glay__line_grid_placed(BlockLocal * l, const GLAY_LayoutResult * res);
+
+/** The box is `*size` tall: with content `shorter` by what the first thing in it was moved it would be that, and with content a line of
+    the grid taller, `taller`. The space its `box-snap` puts at its end is added. */
+void glay__line_grid_size(BlockLocal * l, GLAY_Unit shorter, GLAY_Unit taller, GLAY_Unit * size);
 
 /** The child, laid out as `res`, has a place: `*place` false where `box-snap` moves it on from there, to be laid out again. */
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);

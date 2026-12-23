@@ -434,6 +434,9 @@ typedef struct GLAY_LineGrid {
   GLAY_Unit offset;
   GLAY_Unit pitch;                         ///< The block size of each of its lines, greater than zero.
   GLAY_Unit baseline[GLAY_GRID_BASELINES]; ///< From a line's block start to each of its baselines, by ::GLAY_GridBaseline.
+  /** The box's own, and told to nothing in it: the space `box-snap` puts at the end of its content, that both the box and its lines are
+      on the grid. Never negative; only a box whose ::GLAY_SnapReport said that it can grow so far is given any. */
+  GLAY_Unit end;
 } GLAY_LineGrid;
 
 /** @brief What a ::GLAY_MathStretch asks for. */

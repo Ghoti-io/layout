@@ -1734,6 +1734,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (r != GLAY_OK) {
     return r;
   }
+  glay__line_grid_lined(l, &floats);
   if (l->brk.lines.push) {
     l->brk.push = l->brk.exact = true;
     return GLAY_OK;
@@ -1879,6 +1880,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   if ((r = glay__line_grid_box(l, res, &place, error)) != GLAY_OK || !place) {
     return r;
   }
+  glay__line_grid_placed(l, res);
   if (l->brk.on && !suppressed && ((r = glay__block_break_child(step, l, res, &place, error)) != GLAY_OK || !place)) {
     return r;
   }
