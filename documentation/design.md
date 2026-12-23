@@ -2226,7 +2226,11 @@ line is right-to-left. Both pinned browsers have it exact. Atomic inlines themse
 exact in layout-inline, however many stand on a line, so a row of them fits a room of
 its own length and wraps in one that is 1/64 px shorter, as in Firefox and as CSS 2,
 9.4.2 has it; Chromium keeps a line that is 1/64 px too long (the corpus's
-`atomic-rows`). A carriage return in the text (from a
+`atomic-rows`). A line fits a room it is longer than by less than 1/64 px
+(`GLAYINLINE_ParagraphOptions::fit_tolerance`): a width of `15ch` is cut to whole 1/64 px and the text of fifteen
+zeros is not, and both browsers keep them on one line. The room is not made wider, so nothing is aligned by it.
+Tab stops are counted from the content edge of the block container on the line's start side, past a float, an
+initial letter or an indent (`tabs_from_container`, CSS Text 3 §4.1.2). A carriage return in the text (from a
 character reference; the parser makes any other a line feed) is a space, as CSS Text 3 §4.1 says and Chromium has it
 where white space collapses. So the geometry is within 1/64 px of the exact
 lengths

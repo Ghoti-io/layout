@@ -1381,6 +1381,22 @@ TEST(CarriageReturn, IsASpace) {
   EXPECT_EQ(Measured("<div id=d><span id=s>&#13;b</span></div>", "").at("#s"), R(0, 0, 20, 20));
 }
 
+// CSS Text 3, 4.1.2: tab stops are counted from the block container's starting content edge, not from the line's room.
+TEST(Tabs, AreCountedFromTheContainersEdge) {
+  const std::string body = "<div id=d><b></b>\t<span id=s>x</span></div>", sheet = "div{white-space:pre;tab-size:4}";
+  EXPECT_EQ(Measured(body, sheet).at("#s").x, px(80));
+  EXPECT_EQ(Measured(body, sheet + "b{float:left;width:30px;height:9px}").at("#s").x, px(80));
+  EXPECT_EQ(Measured(body, sheet + "b{float:left;width:90px;height:9px}").at("#s").x, px(160));
+  EXPECT_EQ(Measured(body, sheet + "div{text-indent:30px}").at("#s").x, px(80));
+}
+
+// A width is cut to whole units of 1/64 px and the text's is not: what fits before the cut is on one line, and no more is.
+TEST(LineRoom, HoldsTheTextItsWidthWasCutUnder) {
+  const std::string body = "<div id=d>ab c</div>", font = "div{font-size:11.111px;line-height:20px;";
+  EXPECT_EQ(Measured(body, font + "width:4em}").at("#d").h, px(20));
+  EXPECT_EQ(Measured(body, font + "width:calc(4em - 0.04px)}").at("#d").h, px(40));
+}
+
 // CSS Text 4, word-space-transform: a U+200B, and a wbr, become a space or an ideographic space.
 TEST(WordSpaceTransform, AZeroWidthSpaceAndAWbrAreExpanded) {
   for (const char * text : {"ab\xE2\x80\x8B" "cd", "ab<wbr>cd"}) {

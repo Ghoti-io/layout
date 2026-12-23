@@ -323,6 +323,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
   memset(&fo, 0, sizeof fo);
   memset(out, 0, sizeof *out);
   fo.boxes = room_box;
+  fo.container_width = room->width == GLAYINLINE_UNBOUNDED ? 0 : room->width;
   fo.ctx = room;
   fo.max_segments = room->floats && room->floats->io->wrap ? GLAYINLINE_SEGMENTS_MAX : 0;
   fo.top = top;
@@ -525,6 +526,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     glay__inline_paragraph_made(&p->b, fh->paragraph);
     memset(&fo, 0, sizeof fo);
     fo.boxes = room_box;
+    fo.container_width = room->width == GLAYINLINE_UNBOUNDED ? 0 : room->width;
     fo.ctx = room;
     fo.top = l->box.y;
     fo.start_byte = l->start;
@@ -643,6 +645,7 @@ static GLAY_Result fit_measure(GLAY_InlineEnv * env, const GMARK_CSS_Computed_St
     po.justify_last = false;
     memset(&fo, 0, sizeof fo);
     fo.boxes = room_box;
+    fo.container_width = room->width == GLAYINLINE_UNBOUNDED ? 0 : room->width;
     fo.ctx = room;
     fo.top = p->top;
     fo.start_byte = p->start_byte;

@@ -4132,6 +4132,11 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   p->po.writing_mode = glay__inline_writing_mode(flow);
   p->po.css_px_per_unit = 1.0 / env->ratio;
   p->po.device_pixel_ratio = env->ratio * env->grid;
+  /* Tab stops are "from the starting content edge" of the block container (CSS Text 3, 4.1.2), whatever a float or an indent takes. */
+  p->po.tabs_from_container = true;
+  /* A width is whole units, the text's is exact: a box of 15ch is as wide as fifteen of them less the part of a unit it was cut by, and
+     holds them. */
+  p->po.fit_tolerance = 1.0 / GLAY_UNIT_PER_PX;
   /* css-ruby-1: `line-height` does not apply to an annotation, and the browsers hold it and the base it stands over each to
      the em box, where the face's content area is more (GLAYINLINE_ParagraphOptions::ruby_em_leading). */
   p->po.ruby_em_leading = true;
