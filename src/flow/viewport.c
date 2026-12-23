@@ -632,9 +632,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       return r;
     }
     if (l->grid.active && !l->embedded) {
-      GLAY_Unit to = l->root_at.block_offset, end = glay_unit_zero();
+      GLAY_Unit to = l->root_at.block_offset, end = l->root_end;
       bool settled;
-      if ((r = glay__line_grid_move(props, vd->inl, root, res, &l->flow, &l->grid, !l->moves, &to, &end, &settled, &l->clamped, error)) != GLAY_OK) {
+      if ((r = glay__line_grid_move(props, vd->inl, root, res, &l->flow, &l->grid, &to, &end, &settled, &l->clamped, error)) != GLAY_OK) {
         return r;
       }
       if (!settled) {

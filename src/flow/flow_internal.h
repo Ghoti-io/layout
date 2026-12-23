@@ -263,11 +263,10 @@ GLAY_Unit glay__line_grid_shift_center(const GLAY_LineGrid * grid, GLAY_Unit fro
 GLAY_Result glay__line_grid_box_shift(const GLAY_FlowProps * props, struct GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_Fragment * f,
     const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit top, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
 
-/** Where `box-snap` puts `box`, laid out as `res` with its border box at `*top`, and what space at its end: `*settled` where it is that
-    already; else it is to be laid out again. `first`: it was not moved yet. */
+/** Where `box-snap` puts `box`, laid out as `res` with its border box at `*top` and the space `*end` at its end: `*settled` where they stay;
+    else it is to be laid out again with what they are then. */
 GLAY_Result glay__line_grid_move(const GLAY_FlowProps * props, struct GLAY_InlineEnv * env, const GLAY_Box * box, const GLAY_LayoutResult * res,
-    const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, bool first, GLAY_Unit * top, GLAY_Unit * end, bool * settled, bool * clamped,
-    GLAY_Error * error);
+    const GMARK_CSS_Flow * flow, const GLAY_LineGrid * grid, GLAY_Unit * top, GLAY_Unit * end, bool * settled, bool * clamped, GLAY_Error * error);
 
 /** glay__rhythm_read(), with no step where margins take the space. */
 GLAY_Result glay__rhythm_inside(const GLAY_FlowProps * props, const GLAY_Box * box, GLAY_Rhythm * rhythm, bool * clamped,

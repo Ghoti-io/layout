@@ -28,6 +28,8 @@
 #include <cstring>
 #include <ostream>
 #include <random>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -349,7 +351,8 @@ TEST(LineGrid, ABoxAndTheLinesInItBothMeetTheGrid) {
 // and the middles between an over and an under edge at every 15.
 struct Snapped {
   double y, height, line;
-  bool operator==(const Snapped &) const = default;
+  uint64_t layouts = 0;
+  bool operator==(const Snapped & o) const { return y == o.y && height == o.height && line == o.line; }
 };
 std::ostream & operator<<(std::ostream & o, const Snapped & s) {
   return o << "at " << s.y << ", " << s.height << " tall, its first line at " << s.line;
@@ -365,7 +368,7 @@ Snapped snapped(const std::string & rule, double from = 0, const std::string & b
   if (l.result) {
     Laid::lines(glay_layout_result_fragment(l.result), 0, lines);
   }
-  return {l.y(p.el("#a")), l.height(p.el("#a")), lines.empty() ? -1 : lines[0]};
+  return {l.y(p.el("#a")), l.height(p.el("#a")), lines.empty() ? -1 : lines[0], glay_context_stats(cx.c).layouts};
 }
 
 TEST(LineGrid, ACenteredBoxTakesTheSmallerOfTwoAdjustments) {
@@ -421,6 +424,56 @@ TEST(LineGrid, ABoxThatCannotGrowIsMovedAsItIs) {
   EXPECT_EQ(snapped("box-snap:center;padding-top:4px;max-height:22px"), (Snapped{17, 26, 35}));
   EXPECT_EQ(snapped("box-snap:center;padding-top:4px;max-height:24px"), (Snapped{1, 28, 5})) << "just as much as it needs";
   EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:4px;max-height:22px"), (Snapped{29, 26, 35}));
+  EXPECT_EQ(snapped("box-snap:block-end;line-snap:contain;padding:7px 0 16px;max-height:34px", 13), (Snapped{28, 57, 35}))
+      << "at 13 it wants 29px more and may have 14; its line has a place 15 further down too";
+  EXPECT_EQ(snapped("box-snap:block-end;padding:10px 0 31px;max-height:50px", 26), (Snapped{55, 90, 65}))
+      << "at 26 it is 90 tall with its line 29 down, and may be 91: at 55 it is 61, and the 29 are at its end";
+  EXPECT_EQ(snapped("box-snap:block-end;line-snap:contain;height:27px"), (Snapped{28, 27, 35})) << "from 0 its line has a place at 5, and its end none there";
+  const uint64_t once = snapped("box-snap:block-end").layouts;
+  EXPECT_EQ(snapped("box-snap:center;padding-top:4px;max-height:22px").layouts, once + 1) << "where it belongs is known when it was laid out once";
+  EXPECT_EQ(snapped("box-snap:block-end;padding-bottom:4px;max-height:22px").layouts, once + 1);
+  EXPECT_EQ(snapped("box-snap:block-end;padding:10px 0 31px;max-height:50px", 26).layouts, once + 1);
+  EXPECT_EQ(snapped("box-snap:block-end;line-snap:contain;height:27px").layouts, once + 1);
+}
+
+// A box that is as tall as its `min-height` until its line is shifted by more than it leaves.
+TEST(LineGrid, ABoxWithALeastHeightGrowsFromThere) {
+  EXPECT_EQ(snapped("box-snap:center;min-height:24px"), (Snapped{3, 24, 5})) << "2px at the line, which makes it no taller";
+  EXPECT_EQ(snapped("box-snap:center;min-height:24px;padding-bottom:10px"), (Snapped{25, 40, 35})) << "10px at the line, 4 of them for nothing, and not 16 at the end";
+  EXPECT_EQ(snapped("box-snap:center;min-height:24px;padding-top:10px"), (Snapped{25, 40, 35})) << "6px at the end, not 20 at the line";
+  EXPECT_EQ(snapped("box-snap:center;line-snap:contain;padding:10px 0 25px"), (Snapped{10, 70, 20}))
+      << "15px at the end: by as much at the line it would be on the grid before that";
+  EXPECT_EQ(snapped("box-snap:block-end;min-height:24px"), (Snapped{0, 25, 5}));
+  EXPECT_EQ(snapped("box-snap:block-end;min-height:40px"), (Snapped{0, 55, 5}));
+}
+
+// Lines beside floats are others at other places. Whatever they are there, all is on the grid in the end, and nothing is refused.
+TEST(LineGrid, ABoxBesideFloatsIsOnTheGridWithItsLines) {
+  unsigned state = 7;
+  const auto pick = [&](unsigned n) {
+    state = state * 1103515245u + 12345u;
+    return (state >> 16) % n;
+  };
+  const auto px = [&](const char * name, unsigned n) { return std::string(";") + name + ":" + std::to_string(pick(n)) + "px"; };
+  const auto off = [](double at, double of) {
+    const double rest = std::fmod(at, of);
+    return std::min(rest, of - rest);
+  };
+  uint64_t layouts = 0;
+  for (int i = 0; i < 300; i++) {
+    const bool center = pick(2), contain = pick(2);
+    std::string rule = std::string("box-snap:") + (center ? "center" : "block-end") + (contain ? ";line-snap:contain" : "") + px("padding-top", 12) + px("padding-bottom", 34);
+    rule += pick(3) ? "" : ";max-height:" + std::to_string(20 + pick(60)) + "px";
+    rule += pick(3) ? "" : ";min-height:" + std::to_string(20 + pick(60)) + "px";
+    rule += pick(2) ? ";width:60px" : "";
+    const std::string body = "<div style='float:left" + px("width", 60) + px("height", 70) + "'></div><div id=a class=s>XXX XX XXX X</div>";
+    const Snapped s = snapped(rule, pick(31), body);
+    layouts += s.layouts;
+    /* (half the least unit for a middle; the under edges are at 25, 55 and so on) */
+    EXPECT_LE(center ? off(s.y + s.height / 2, 15) : off(s.y + s.height + 5, 30), 1.0 / 64) << s << " " << rule << " " << body;
+    EXPECT_LE(off(s.line + 25, contain ? 15 : 30), 1.0 / 64) << s << " " << rule << " " << body;
+  }
+  EXPECT_LE(layouts, 2160u) << "seven for a page, two of them of the box";
 }
 
 TEST(LineGrid, ABoxRoundABoxOnTheGridIsOnItToo) {
@@ -553,6 +606,20 @@ TEST(LineGrid, NestedBoxesAreNotLaidOutTwiceForEachRoundThem) {
   EXPECT_LE(layouts(40, "box-snap:center;border-top:3px solid;line-snap:contain"), 2u * 40 + 3);
   EXPECT_LE(layouts(40, "box-snap:center;padding:1px 0 2px;line-snap:contain;line-height:20px"), 40u * 40);
   EXPECT_EQ(refused, 0u);
+}
+
+// A box that has no place is not moved, and moves no other round it, again and again.
+TEST(LineGrid, ABoxWithoutAPlaceIsAskedOnce) {
+  std::string body = "<div style='box-snap:last-baseline'><div class=s>X</div>X</div>";
+  for (int i = 0; i < 6; i++) {
+    body = "<div style='box-snap:center;padding-top:1px'>" + body + "</div>";
+  }
+  Page p(body, kBase);
+  Context cx(p);
+  Laid l;
+  lay(cx, l);
+  EXPECT_EQ(l.refused, "box-snap: a box that no place in the grid settles");
+  EXPECT_LE(glay_context_stats(cx.c).layouts, 24u);
 }
 
 // A box whose size is another where it was put is moved again, and boxes in one another that do so are held to a budget.

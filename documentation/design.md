@@ -4951,31 +4951,34 @@ applied; and then exactly one thing gives, the shift of the first line or space
 at the beginning or the end of the box, whichever is the least that puts all of
 it on the grid without overflow.
 
-- `block-end`: the lines stay, and the space is at the box's end.
+- `block-end`: the lines stay, and the space is at the box's end. Where that is more
+  than its `max-height` leaves, the box goes down to where its first line needs no
+  shift, and takes the space there.
 - `center`: the box is taken at the place where its first line needs no shift.
   Twice what is missing from there to the next middle goes to the end, or the
   rest of a line of the grid to the first line, whichever is less. Of two equal
   ones the first line's is taken, for which the text has no rule.
 - `block-start`, `baseline`, `last-baseline`: the box is moved, and its lines keep
   their places in it or find theirs; nothing needs to give.
-- A box that cannot grow (a `height`, a `max-height` that is reached) is moved as
-  it is, and its line goes to the grid from there. Of the two middles in a line of
-  the grid, the one that leaves the line less to move is taken.
+- A box that does not grow with its lines (a `height`, or a `min-height` over what
+  they need) has its middle moved twice as far by a shift of its first line, so half
+  of it is enough. One that would pass its `max-height` by the space at its end does
+  not get it, as that would overflow; where its line would overflow it too, it does.
 
-What is laid out reports its first line's shift, and how much it may still grow
-(`GLAY_SnapReport`); a box in it that is on the grid counts as its line does. The
-space at the end is told to the box in `GLAY_LineGrid::end`. So a box is laid out
-twice, where its margins put it and where it belongs, and one with *n* boxes round
-it that move at no more than a few places for each of them.
+What is laid out reports its first line's shift, and how far that may go before the
+box is taller and until its `max-height` (`GLAY_SnapReport`); a box in it that is on
+the grid counts as its line does. The space at the end is told to the box in
+`GLAY_LineGrid::end`. So a box is laid out twice, where its margins put it and where
+it belongs, and one with *n* boxes round it that move at no more than a few places
+for each of them.
 
-It is laid out more often in one case: what is in it is of another size at the
-place it goes to, because of floats or exclusions beside its lines, or because it
-fits a `min-height` at one place and not at the other. Then it goes on from there,
-eight times at the most and held to `max_float_steps`. Where two baselines are
-asked for that are never on the grid together there is no answer, and it is
-refused by name: `box-snap: baseline` over a line that `line-snap: contain` holds
-by its middle, or `last-baseline` where the last line is itself not on the grid
-and one before it is.
+It is laid out more often in one case: what is in it is of another size at the place
+it goes to, because of floats or exclusions beside its lines. Then the same is asked
+of what it is there, eight times at the most and held to `max_float_steps`. Where
+two baselines are asked for that are never on the grid together there is no answer,
+and it is refused by name: `box-snap: baseline` over a line that `line-snap:
+contain` holds by its middle, or `last-baseline` where the last line is itself not
+on the grid and one before it is.
 
 *Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
 of its grid is not known when it is laid out, which is in a float, a positioned

@@ -1867,12 +1867,18 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
     return r;
   }
   if (l->lines.found.has && !l->brk.on) {
-    GLAY_Unit shorter, taller;
-    if ((r = used_block(l, glay_unit_max_of(glay_unit_sub(content, l->lines.found.shift, &l->clamped), glay_unit_zero()), &shorter, error)) != GLAY_OK ||
-        (r = used_block(l, glay_unit_add(content, l->lines.now.pitch, &l->clamped), &taller, error)) != GLAY_OK) {
-      return r;
+    const GLAY_Unit growth = l->fs_growth;
+    const GLAY_Unit ring = glay_unit_add(glay_unit_add(l->padding.block_start, l->padding.block_end, &l->clamped),
+        glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped);
+    GLAY_Unit used[3];
+    for (int i = 0; i < 3; i++) {
+      if ((r = used_block(l, glay__line_grid_content(l, content, i, used), &used[i], error)) != GLAY_OK) {
+        return r;
+      }
+      used[i] = glay_unit_sub(used[i], ring, &l->clamped);
     }
-    glay__line_grid_size(l, shorter, taller, &block_size);
+    l->fs_growth = growth; /* (that of the height it has) */
+    glay__line_grid_size(l, content, used, &block_size);
   }
   /* Content that breaks is in no one place to be aligned in; what begins and ends in this fragment is aligned in the part of the
      box that is here. */

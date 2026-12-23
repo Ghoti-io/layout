@@ -485,7 +485,6 @@ typedef struct GLAY_MathMetrics {
   bool resized; ///< It came out of another inline size than was measured, a glyph in it being stretched to one that no measure knows.
 } GLAY_MathMetrics;
 
-/** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 /**
  * @brief What a box says of the lines and boxes in it that were moved to a line grid from outside of it (::GLAY_LineGrid): what its parent
  * needs to move the box itself, by its `box-snap`. Zeroed: there are none.
@@ -494,10 +493,11 @@ typedef struct GLAY_SnapReport {
   bool has;
   bool whole;      ///< One of them has a place once in a line of the grid; else each has one every half line.
   GLAY_Unit shift; ///< How far the first of them was moved: a box that starts so much further down has it where it is without that.
-  bool grows;      ///< The box is as tall as its content, and so shorter by `shift` without that.
-  GLAY_Unit slack; ///< With `grows`: how much taller its `max-height` lets it be, a line of the grid at the most.
+  GLAY_Unit gap;   ///< Without that, by how much it may be moved until the box is taller: ::GLAY_UNIT_MAX_RAW for one whose height is its own.
+  GLAY_Unit room;  ///< And until the box is as tall as its `max-height` lets it be; no less than `gap`.
 } GLAY_SnapReport;
 
+/** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
   size_t out_of_flow_count;

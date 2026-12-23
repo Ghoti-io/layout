@@ -946,9 +946,12 @@ void glay__line_grid_lined(BlockLocal * l, const GLAY_InlineFloats * io);
 /** The child, laid out as `res`, stays where it is: what in it, or it itself, was moved. */
 void glay__line_grid_placed(BlockLocal * l, const GLAY_LayoutResult * res);
 
-/** The box is `*size` tall: with content `shorter` by what the first thing in it was moved it would be that, and with content a line of
-    the grid taller, `taller`. The space its `box-snap` puts at its end is added. */
-void glay__line_grid_size(BlockLocal * l, GLAY_Unit shorter, GLAY_Unit taller, GLAY_Unit * size);
+/** The three heights of its content, for one of `content`, that say how a box with something on the grid grows with it: 0, that without what
+    the first thing was moved by; 1, that and two lines of the grid; 2, the middle of what the box is `used` tall with those two. */
+GLAY_Unit glay__line_grid_content(BlockLocal * l, GLAY_Unit content, int which, const GLAY_Unit used[2]);
+
+/** The box is `*size` tall, and its content box `used` with those three. The space its `box-snap` puts at its end is added. */
+void glay__line_grid_size(BlockLocal * l, GLAY_Unit content, const GLAY_Unit used[3], GLAY_Unit * size);
 
 /** The child, laid out as `res`, has a place: `*place` false where `box-snap` moves it on from there, to be laid out again. */
 GLAY_Result glay__line_grid_box(BlockLocal * l, const GLAY_LayoutResult * res, bool * place, GLAY_Error * error);
