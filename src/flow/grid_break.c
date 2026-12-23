@@ -26,6 +26,7 @@
 
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
+#include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/macros.h>
 
 #include "block_internal.h"
@@ -235,4 +236,131 @@ GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
   r = glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, &(GLAY_GridPart){b->rows[0].row, b->row_count, rows}, limit, out, error);
   a->free_fn(a->ctx, rows);
   return r;
+}
+
+/* ---- where the rows are in the whole of it ---- */
+
+typedef struct RowPart {
+  uint32_t row;
+  bool begins, ends;
+  GLAY_GapSpan at;
+} RowPart;
+
+struct GLAY_GridRows {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  RowRecord * record;
+  GLAY_GridRows * before;
+  GLAY_GapSpan * whole; /* each row, once all of them are over; until then NULL, and `parts` are those of one fragment */
+  size_t count;
+  RowPart parts[];
+};
+
+GLAY_GridRows * glay__grid_rows_ref(GLAY_GridRows * rows) {
+  if (rows) {
+    gcu_atomic_size_fetch_add(&rows->refs, 1);
+  }
+  return rows;
+}
+
+void glay__grid_rows_unref(GLAY_GridRows * rows) {
+  while (rows && gcu_atomic_size_fetch_sub(&rows->refs, 1) == 1) {
+    GLAY_GridRows * before = rows->before;
+    glay__row_record_unref(rows->record);
+    rows->allocator->free_fn(rows->allocator->ctx, rows->whole);
+    rows->allocator->free_fn(rows->allocator->ctx, rows);
+    rows = before;
+  }
+}
+
+static bool same_span(GLAY_GapSpan a, GLAY_GapSpan b) {
+  return glay_unit_cmp(a.start, b.start) == 0 && glay_unit_cmp(a.end, b.end) == 0;
+}
+
+bool glay__grid_rows_equal(const GLAY_GridRows * a, const GLAY_GridRows * b) {
+  /* Of those some rows of which are to come, what each fragment has. */
+  for (; a != b && a && b && !a->whole && !b->whole; a = a->before, b = b->before) {
+    if (a->count != b->count) {
+      return false;
+    }
+    for (size_t i = 0; i < a->count; i++) {
+      const RowPart * x = &a->parts[i], * y = &b->parts[i];
+      if (x->row != y->row || x->begins != y->begins || x->ends != y->ends || !same_span(x->at, y->at)) {
+        return false;
+      }
+    }
+  }
+  if (a == b) {
+    return true;
+  }
+  if (!a || !b || !a->whole || !b->whole || a->count != b->count) {
+    return false;
+  }
+  for (size_t i = 0; i < a->count; i++) {
+    if (!same_span(a->whole[i], b->whole[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const GLAY_GapSpan * glay__grid_rows_whole(const GLAY_GridRows * rows, const GLAY_Grid ** grid) {
+  if (!rows || !rows->whole) {
+    return NULL;
+  }
+  *grid = grid_of(rows->record->picture);
+  return rows->whole;
+}
+
+static GLAY_GridRows * rows_new(const BlockLocal * l, size_t parts) {
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_GridRows * rows = parts > (SIZE_MAX - sizeof *rows) / sizeof(RowPart) ? NULL : (GLAY_GridRows *)a->calloc_fn(a->ctx, 1, sizeof *rows + parts * sizeof(RowPart));
+  if (rows) {
+    gcu_atomic_size_init(&rows->refs, 1);
+    rows->allocator = a;
+    rows->record = glay__row_record_ref(l->flex_break->record);
+  }
+  return rows;
+}
+
+GLAY_Result glay__grid_rows_note(BlockLocal * l, GLAY_GridRows * before, GLAY_Unit up, GLAY_GridRows ** out, GLAY_Error * error) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  GLAY_GridRows * here, * all;
+  size_t n;
+  *out = NULL;
+  if ((before && before->whole) || !b || !b->record) {
+    *out = glay__grid_rows_ref(before);
+    return GLAY_OK;
+  }
+  if (!(here = rows_new(l, b->row_count))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping where the rows of a grid are", NULL);
+  }
+  const GLAY_Unit content = glay_unit_add(glay__block_content_block_start(l), up, &l->clamped);
+  here->before = glay__grid_rows_ref(before);
+  here->count = b->row_count;
+  for (size_t i = 0; i < b->row_count; i++) {
+    const Row * r = &b->rows[i];
+    here->parts[i] = (RowPart){r->row, !r->began, !r->on, {glay_unit_add(content, r->top, &l->clamped), glay_unit_add(content, r->bottom, &l->clamped)}};
+  }
+  if (b->later_count) {
+    *out = here;
+    return GLAY_OK;
+  }
+  n = glay__grid_rows(grid_of(b->record->picture));
+  if (!(all = rows_new(l, 0)) || !(all->whole = (GLAY_GapSpan *)l->allocator->calloc_fn(l->allocator->ctx, n ? n : 1, sizeof *all->whole))) {
+    glay__grid_rows_unref(all);
+    glay__grid_rows_unref(here);
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping where the rows of a grid are", NULL);
+  }
+  all->count = n;
+  for (const GLAY_GridRows * k = here; k; k = k->before) {
+    for (size_t i = 0; i < k->count; i++) {
+      const RowPart * p = &k->parts[i];
+      all->whole[p->row].start = p->begins ? p->at.start : all->whole[p->row].start;
+      all->whole[p->row].end = p->ends ? p->at.end : all->whole[p->row].end;
+    }
+  }
+  glay__grid_rows_unref(here);
+  *out = all;
+  return GLAY_OK;
 }

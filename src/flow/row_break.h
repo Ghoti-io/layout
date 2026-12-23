@@ -85,6 +85,9 @@ typedef struct RowRecord {
   bool forces; /* something in an item asks for a break (asks_inside()) */
 } RowRecord;
 
+RowRecord * glay__row_record_ref(RowRecord * record);
+void glay__row_record_unref(RowRecord * record);
+
 /* Where a flow goes on, as the token holds it. Of a row that has begun `at` is how much of its height, `of`, is laid out; of
    another it is where that begins from the start of the fragment: less than 0 where a margin before it is partly laid out. */
 typedef struct FlowAt {

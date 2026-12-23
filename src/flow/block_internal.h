@@ -333,6 +333,7 @@ typedef struct BlockBreak {
   void * later;
   size_t later_count, later_cap, later_from;
   GLAY_BreakPoint * positioned_stop;
+  struct GLAY_GridRows * grid_rows; /* of a grid that contains them (glay__grid_rows_note()), a reference */
   GLAY_Unit floats_over;        /* how far down the box the whole floats reach that end past the fragmentainer's end */
 } BlockBreak;
 
@@ -1183,6 +1184,18 @@ GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Gr
 /** The grid of a grid container, also where what of it is in the fragmentainer was placed from a break's record of it. */
 const GLAY_Grid * glay__block_grid(const BlockLocal * l);
 GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
+/** Where the rows of a grid that breaks are, in the whole of it, its padding boxes put end to end: what its fragments so far say, shared by
+    its tokens. */
+typedef struct GLAY_GridRows GLAY_GridRows;
+GLAY_GridRows * glay__grid_rows_ref(GLAY_GridRows * rows);
+void glay__grid_rows_unref(GLAY_GridRows * rows);
+bool glay__grid_rows_equal(const GLAY_GridRows * a, const GLAY_GridRows * b);
+/** Whether a positioned box in the grid names rows, as its container may be asked where they are. It looks at every box: once a container. */
+bool glay__grid_rows_named(const BlockLocal * l);
+/** `before` with the rows of this fragment, a reference; `up` leads from it to the whole. */
+GLAY_Result glay__grid_rows_note(BlockLocal * l, GLAY_GridRows * before, GLAY_Unit up, GLAY_GridRows ** out, GLAY_Error * error);
+/** Each row, and the grid they are of; NULL while some are to come. */
+const GLAY_GapSpan * glay__grid_rows_whole(const GLAY_GridRows * rows, const GLAY_Grid ** grid);
 size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
 size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last);
 /** The rows it shares with a parent grid that are in this fragment, a reference; NULL where it shares none. */
@@ -1235,6 +1248,8 @@ GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content);
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
 /** Whether content of it is left for the next fragment. */
 bool glay__block_break_goes_on(const BlockLocal * l);
+/** Whether what begins the box stays with it (GLAY_ConstraintSpace::fragmentainer_held). */
+bool glay__block_break_holds(GLAY_ModeStep * step, BlockLocal * l);
 /** How much its content has taken in this fragment, where that is `content`, and in those before it. */
 GLAY_Unit glay__block_break_flow(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */

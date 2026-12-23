@@ -88,6 +88,7 @@ typedef struct Placed {
   uint32_t before;
   Waiting * boxes;
   GLAY_AnchorsBefore * anchors; /* what is in the whole of it, where a box of these is placed by an anchor; else NULL */
+  GLAY_GridRows * rows;         /* a grid's rows */
 } Placed;
 
 struct GLAY_PlacedBoxes {
@@ -105,6 +106,7 @@ typedef struct GLAY_PositionedHeld {
   Asking * asking;
   GLAY_InlinePieces * pieces;
   GLAY_AnchorsBefore * anchors; /* what is in the fragments so far, where a box is placed by an anchor; else NULL */
+  GLAY_GridRows * rows;         /* a grid's rows in them */
   size_t from, count;
   Later begun[];
 } Held;
@@ -151,6 +153,7 @@ static void held_unref(void * held) {
     asking_unref(h->asking);
     glay__inline_pieces_unref(h->pieces);
     glay__anchors_unref(h->anchors);
+    glay__grid_rows_unref(h->rows);
     h->allocator->free_fn(h->allocator->ctx, h);
   }
 }
@@ -201,6 +204,7 @@ void glay__placed_unref(GLAY_PlacedBoxes * p) {
     for (size_t i = 0; i < p->count; i++) {
       waiting_unref(p->items[i].boxes);
       glay__anchors_unref(p->items[i].anchors);
+      glay__grid_rows_unref(p->items[i].rows);
     }
     p->allocator->free_fn(p->allocator->ctx, p);
   }
@@ -215,7 +219,8 @@ bool glay__placed_equal(const GLAY_PlacedBoxes * a, const GLAY_PlacedBoxes * b) 
   }
   for (size_t i = 0; i < a->count; i++) {
     const Placed * x = &a->items[i], * y = &b->items[i];
-    if (x->box != y->box || glay_unit_cmp(x->tall, y->tall) != 0 || x->boxes->count != y->boxes->count || !glay__anchors_equal(x->anchors, y->anchors)) {
+    if (x->box != y->box || glay_unit_cmp(x->tall, y->tall) != 0 || x->boxes->count != y->boxes->count || !glay__anchors_equal(x->anchors, y->anchors) ||
+        !glay__grid_rows_equal(x->rows, y->rows)) {
       return false;
     }
     for (size_t k = 0; x->boxes != y->boxes && k < x->boxes->count; k++) {
@@ -310,6 +315,7 @@ GLAY_Result glay__placed_join(const GLAY_Allocator * a, GLAY_PlacedBoxes ** into
       (void)waiting_ref(to->boxes);
     }
     (void)glay__anchors_ref(to->anchors); /* (of the two for one box the later, which has what was placed since) */
+    (void)glay__grid_rows_ref(to->rows);
     p->count++;
     if (grew && to->boxes->count > had) {
       *grew = true;
@@ -461,6 +467,15 @@ static int entry_order(const void * a, const void * b) {
   return address((*(GLAY_Oof * const *)a)->box, (*(GLAY_Oof * const *)b)->box);
 }
 
+/* Whether the box, or an inline box in its lines, is the containing block of positioned boxes. */
+static bool contains(const BlockLocal * l) {
+  bool absolute = false, fixed = false;
+  if (!glay_box_anonymous(l->box) && !l->data->embedded) {
+    glay__oof_contains(l->data->props, l->box, false, &absolute, &fixed);
+  }
+  return absolute || fixed || glay__inline_boxes_contain(l);
+}
+
 /* The boxes this fragment found that an earlier layout gave their places are not begun from here. */
 static GLAY_Result skip_given(BlockLocal * l, GLAY_Error * error) {
   const Waiting * w = l->brk.given->boxes;
@@ -504,6 +519,15 @@ GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   b->given = placed_of(glay_step_space(step)->placed, l->box);
   b->asked_placed = true;
   b->anchored = glay__anchors_used(l->data->props, l->box);
+  if (l->data->grid && contains(l)) {
+    if (b->given && b->given->rows) {
+      b->grid_rows = glay__grid_rows_ref(b->given->rows);
+    }
+    else if ((b->from ? h && h->rows : glay__block_break_goes_on(l) && glay__grid_rows_named(l)) &&
+        (r = glay__grid_rows_note(l, h ? h->rows : NULL, glay_unit_neg(down_to(l)), &b->grid_rows, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if (b->given && (r = skip_given(l, error)) != GLAY_OK) {
     return r;
   }
@@ -545,6 +569,8 @@ void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l) {
   glay_break_point_unref(b->positioned_stop);
   b->later = NULL;
   b->positioned_stop = NULL;
+  glay__grid_rows_unref(b->grid_rows);
+  b->grid_rows = NULL;
   b->later_count = b->later_cap = b->later_from = 0;
 }
 
@@ -604,6 +630,17 @@ static GLAY_Result keep(BlockLocal * l, const GLAY_Oof * e, const GLAY_LogicalRe
   return GLAY_OK;
 }
 
+/* Whether what is past the end of the box, which is here, is not shown. */
+static bool clips_here(const BlockLocal * l) {
+  return glay__overflow_block(&l->ov, &l->flow) != GLAY_OVERFLOW_VISIBLE && ends_here(l);
+}
+
+/* Whether the containing block of `e` is an area that rows of the grid bound, of which some are in later fragments: a break may move them. */
+static bool rows_open(const BlockLocal * l, const GLAY_Oof * e) {
+  const GLAY_OofSolve * s = &l->solve;
+  return l->brk.grid_rows && s->grid && !s->grid_rows && !e->inline_cb && glay__grid_abspos_rows(s->grid, l->data->props, e->box);
+}
+
 GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_Oof * e, const GLAY_LogicalRect * position, const GLAY_LayoutResult * res,
     bool parted, bool reads, GLAY_ConstraintSpace * space, GLAY_LogicalRect * rect, GLAY_OofFate * fate, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
@@ -613,6 +650,7 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   const char * feature, * at_step;
   GLAY_Unit whole;
   bool divides, crosses;
+  GLAY_Result r;
   *fate = GLAY_OOF_HERE;
   const bool earlier = b->from && !e->begun && glay_unit_cmp(top, glay_unit_min_of(own, zero)) < 0;
   if (b->anchored && !parted && !e->begun && !e->settled && glay__anchored(l->data->props, e->box)) {
@@ -651,16 +689,23 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
         return glay__block_fail(error, GLAY_ERR_INTERNAL, "A positioned box began in a later fragmentainer than its place", NULL);
       }
       parted_breaks(l, res);
+      if (t && clips_here(l)) {
+        return GLAY_OK; /* what is left of it is past the end, and not shown (Chromium) */
+      }
       return t ? keep(l, e, position, rect->offset.block_offset, t, GOES_ON, error) : GLAY_OK;
     }
   }
   else {
-    const bool known = e->inline_cb && e->cb_open ? false : !((reads && !e->inline_cb) || earlier) || whole_height(l, l->solve.cb.size.block_size, &whole);
+    const bool known = (e->inline_cb && e->cb_open) || rows_open(l, e) ? false : !((reads && !e->inline_cb) || earlier) || whole_height(l, l->solve.cb.size.block_size, &whole);
     if (!known || earlier) {
       *fate = GLAY_OOF_LATER;
       return keep(l, e, position, rect->offset.block_offset, NULL, known ? BACK : ASKS, error);
     }
-    if (glay__overflow_block(&l->ov, &l->flow) != GLAY_OVERFLOW_VISIBLE && ends_here(l) && !e->from) {
+    if (!b->from && !e->begun && b->within.later && glay_unit_cmp(top, zero) < 0 &&
+        (r = glay__block_refusal_add(l->allocator, l, e->box, "a positioned box that starts in a fragmentainer before its containing block", "7.B4i", error)) != GLAY_OK) {
+      return r;
+    }
+    if (clips_here(l) && !e->from) {
       return GLAY_OK; /* what is past its end is not shown, so nothing is divided for it (Chromium) */
     }
     if (!e->from && glay_unit_cmp(top, end) >= 0) {
@@ -692,6 +737,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     else if (glay_unit_cmp(top, zero) > 0) {
       /* It is where it is, but its content may begin in the next. */
       space->fragmentainer_start = GLAY_FRAGMENTAINER_FIXED;
+      if (glay__block_break_holds(step, l)) {
+        space->fragmentainer_held = (GLAY_Size){GLAY_SIZE_DEFINITE, glay_unit_max()}; /* what begins it stays, as in flow (both browsers) */
+      }
     }
   }
   if (*fate == GLAY_OOF_ASKED) {
@@ -715,6 +763,12 @@ void glay__positioned_solve(BlockLocal * l, GLAY_OofSolve * s) {
     s->before[0] = held_before(l) ? held_before(l)->anchors : NULL;
     s->before[1] = l->brk.given ? l->brk.given->anchors : NULL;
     s->down = down_to(l);
+    if (s->grid || l->brk.grid_rows) {
+      s->grid_origin.block_offset = glay__positioned_content_start(l);
+      if ((s->grid_rows = glay__grid_rows_whole(l->brk.grid_rows, &s->grid))) {
+        s->grid_origin.block_offset = s->down;
+      }
+    }
   }
 }
 
@@ -809,6 +863,7 @@ static GLAY_Result placed_make(BlockLocal * l, GLAY_AnchorsBefore * anchors, GLA
   p->count = 1;
   p->items[0].box = l->box;
   p->items[0].anchors = glay__anchors_ref(anchors);
+  p->items[0].rows = glay__grid_rows_ref(l->brk.grid_rows);
   p->items[0].before = l->brk.was.fragments;
   p->items[0].tall = l->solve.cb.size.block_size; /* the whole, as glay__positioned_solve() has it */
   (void)pick(l, BACK, p->items[0].boxes->items);
@@ -816,15 +871,6 @@ static GLAY_Result placed_make(BlockLocal * l, GLAY_AnchorsBefore * anchors, GLA
   r = glay__placed_join(a, &l->placed_boxes, p, NULL, error);
   glay__placed_unref(p);
   return r;
-}
-
-/* Whether the box, or an inline box in its lines, is the containing block of positioned boxes. */
-static bool contains(const BlockLocal * l) {
-  bool absolute = false, fixed = false;
-  if (!glay_box_anonymous(l->box) && !l->data->embedded) {
-    glay__oof_contains(l->data->props, l->box, false, &absolute, &fixed);
-  }
-  return absolute || fixed || glay__inline_boxes_contain(l);
 }
 
 /* Give the token what is left of the boxes, if anything is. */
@@ -838,11 +884,12 @@ static GLAY_Result hold(GLAY_ModeStep * step, BlockLocal * l, GLAY_AnchorsBefore
   GLAY_InlinePieces * pieces = NULL;
   Held * h;
   GLAY_Result r;
-  if (glay__block_break_goes_on(l) &&
+  /* (Where the box has ended, a positioned box that goes on beside it may still hold one that an inline box here contains.) */
+  if ((glay__block_break_goes_on(l) || b->token) &&
       (r = glay__inline_pieces_note(l, before ? before->pieces : NULL, glay_unit_neg(down_to(l)), &pieces, error)) != GLAY_OK) {
     return r;
   }
-  if (!asking && !pieces && !(anchors && glay__block_break_goes_on(l)) && b->later_count == pick(l, BACK, NULL) && !waiting_left(l)) {
+  if (!asking && !pieces && !((anchors || b->grid_rows) && glay__block_break_goes_on(l)) && b->later_count == pick(l, BACK, NULL) && !waiting_left(l)) {
     return GLAY_OK;
   }
   if (begun > (SIZE_MAX - sizeof *h) / sizeof *later || !(h = (Held *)l->allocator->calloc_fn(l->allocator->ctx, 1, sizeof *h + begun * sizeof *later))) {
@@ -853,6 +900,7 @@ static GLAY_Result hold(GLAY_ModeStep * step, BlockLocal * l, GLAY_AnchorsBefore
   h->allocator = l->allocator;
   h->pieces = pieces;
   h->anchors = glay__anchors_ref(anchors);
+  h->rows = glay__grid_rows_ref(b->grid_rows);
   if ((r = waiting_make(l, &h->waiting, &h->from, error)) == GLAY_OK && (r = asking_make(l, asking, &h->asking, error)) == GLAY_OK) {
     for (size_t i = 0; i < b->later_count; i++) {
       if (later[i].state == GOES_ON) {

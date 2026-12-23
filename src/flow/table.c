@@ -1438,9 +1438,14 @@ static bool foot_before(const GridLocal * l, uint32_t y) {
   return l->brk.was.foot && y >= l->group_first[l->columns.boxes.group_count - 1];
 }
 
+/* Whether row `y`, which is here, is in a header or footer that an earlier fragment has too. */
+static bool is_copy(const GridLocal * l, uint32_t y) {
+  return (is_again(l, y) && y < l->brk.head) || foot_before(l, y);
+}
+
 /* Say of a repeated header's or footer's fragment, or of a row's in it, that it is one. (The footer's first is the box's own.) */
 static GLAY_Result again_mark(const GridLocal * l, Part * p, uint32_t y, GLAY_Error * error) {
-  return !(is_again(l, y) && y < l->brk.head) && !foot_before(l, y) ? GLAY_OK : glay_fragment_builder_set_part(p->builder, GLAY_FRAGMENT_REPEATED, glay_unit_zero(), error);
+  return !is_copy(l, y) ? GLAY_OK : glay_fragment_builder_set_part(p->builder, GLAY_FRAGMENT_REPEATED, glay_unit_zero(), error);
 }
 
 /* Say of a row's or a row group's fragment that `before` of the box is in earlier ones, and whether it goes on. */
@@ -1647,6 +1652,9 @@ static GLAY_Result make_rows(const GLAY_BlockModeData * data, GLAY_ModeStep * st
     if (box) {
       if ((r = contain(data, step, l, &l->group, box, waiting, error)) != GLAY_OK || *waiting) {
         return r;
+      }
+      if (l->brk.on && l->groups[l->group_at].rows && is_copy(l, l->group_first[l->group_at])) {
+        glay__oof_free(l->allocator, &l->group.oof); /* what a box around it contains is there once (Chromium) */
       }
       r = part_end(props, step, l, &l->group, box, &l->whole, error);
       part_free(l->allocator, &l->group);

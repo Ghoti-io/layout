@@ -573,6 +573,9 @@ TEST(Multicol, BalancedColumnsHoldWhatIsPositionedInThem) {
           "<div id=p style=''><span style='position:relative'>X<div id=x style='position:absolute;width:20px;top:0;height:200px'></div></span></div><div id=a sty"
           "le='contain:size;height:30px;'></div>",
           "x 0:0+67 1:0+67 2:0+67 | a 0:20+30"},
+      {"of an inline box of the container's own", "column-fill:auto;height:60px",
+          "X<br>X <span style='position:relative'>X<div id=x style='position:absolute;width:20px;top:0;left:0;height:100px'></div></span>",
+          "x 0:40,20+40 1:40,0+60"},
       {"two of them", "",
           "<div id=p style='position:relative;'><div id=x style='position:absolute;width:20px;top:0;height:100px'></div><div id=y style='position:absolute;top:50"
           "px;left:30px;width:20px;height:200px'></div><div id=a style='contain:size;height:30px;'></div></div>",
@@ -1015,6 +1018,9 @@ TEST(Multicol, WhereColumnsBreak) {
       {"height:50px;orphans:2;widows:2", "<div>X</div><div id=a style='break-before:avoid'>X<br>X</div>", "a", "0,20 100x30 100,0 100x20"},
       {"height:50px;orphans:2;widows:2", "<div>X</div><div style='break-before:avoid'><div id=a>X<br>X</div></div>", "a", "0,20 100x30 100,0 100x20"},
       {"height:50px;orphans:2;widows:2", "<div>X</div><div id=a>X<br>X</div>", "a", "100,0 100x40"},
+      // An inline box in the columns themselves contains what is positioned, also from a later column.
+      {"height:100px", "<div style='height:40px'></div>X<span style='position:relative'>X<div style='contain:size;height:90px'></div><div id=a style='position:absolute;top:0;left:0;width:9px;height:30px'></div></span>", "a",
+          "20,40 9x30"},
       // What overflows a box that ends in this column may lie on its repeated edge.
       {"height:100px", "<div style='border:solid;border-width:15px 0;box-decoration-break:clone;height:100px'><div id=a style='height:155px'></div></div>", "a",
           "0,15 100x70 100,15 100x85"},
@@ -1105,6 +1111,10 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
           "fragmentation of a multi-column container (7.M3)"},
       {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
           "a positioned box in a ruby annotation that breaks (7.B4b)"},
+      {"columns:2;height:100px;position:relative", "<div style='display:flex;flex-direction:column;justify-content:center;height:300px'><div style='position:absolute;height:50px;width:5px'></div></div>",
+          "a positioned box that is aligned in a flex or grid container that breaks (7.B4i)"},
+      {"columns:2;height:100px", "<span style='filter:blur(0)'><div class=m style='columns:2;width:auto'><i style='position:fixed;top:0;height:20px;width:5px'></i></div></span>",
+          "a positioned box out of columns in columns, contained by an inline box (7.M3)"},
       {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",
           "what a box clips after its end in a fragmentainer (7.B4b)"},
       {"columns:5;height:100px", "<div style='overflow:clip'><div style='height:300px'><div style='height:300px'></div><div style='height:200px'></div></div></div>",

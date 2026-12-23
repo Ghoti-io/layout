@@ -66,6 +66,7 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
   space->fragmentainer.kind = kind;
   space->fragmentainer.block_size = glay_unit_max_of(block_size, glay__least_progress(space->environment));
   space->fragmentainer.enclosing = enclosing;
+  space->fragmentainer.later = index > 0;
   space->after_break = from != NULL;
   space->fragmentainer_start = !from ? GLAY_FRAGMENTAINER_FIRST
       : glay_break_token_cause(from) == GLAY_BREAK_CAUSE_FORCED ? GLAY_FRAGMENTAINER_AFTER_FORCED : GLAY_FRAGMENTAINER_AFTER_UNFORCED;
@@ -727,6 +728,10 @@ static GLAY_Size held(const GLAY_ConstraintSpace * space, BlockLocal * l) {
 static bool holds(const GLAY_ConstraintSpace * space, BlockLocal * l) {
   GLAY_Size h = held(space, l);
   return h.kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(h.value, glay_unit_zero()) >= 0;
+}
+
+bool glay__block_break_holds(GLAY_ModeStep * step, BlockLocal * l) {
+  return holds(glay_step_space(step), l);
 }
 
 /* ---- children ---- */

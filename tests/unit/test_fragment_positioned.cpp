@@ -174,12 +174,6 @@ const Probe kPositioned[] = {
          R"(ition:absolute;width:30px;height:20px;top:170px"></div><div class=m id=a style="height:30px;"></div></div><div)"
          R"( class=m id=b style="height:60px;"></div>)",
      "z 0:0+50 | p 0:50+30 1:0+0 2:0+0 | f 2:20+20 | a 0:50+30 | b 1:0+60"},
-    // By the text, as Firefox has it: nothing of the box is in the column before it.
-    {"negative top, first column",
-     R"(<div class=m id=z style="height:50px;"></div><div id=p style="position:relative;"><div class=m id=f style="pos)"
-         R"(ition:absolute;width:30px;height:20px;top:-30px"></div><div class=m id=a style="height:60px;"></div><div class)"
-         R"(=m id=b style="height:60px;"></div><div class=m id=c style="height:60px;"></div></div>)",
-     "z 0:0+50 | p 1:0+100 2:0+100 3:0+60 | f 1:-30+20 | a 1:0+60 | b 2:0+60 | c 3:0+60"},
     {"negative top, second column",
      R"(<div class=m id=z style="height:50px;"></div><div class=m id=y style="height:60px;"></div><div id=p style="pos)"
          R"(ition:relative;"><div class=m id=f style="position:absolute;width:30px;height:20px;top:-30px"></div><div class)"
@@ -457,7 +451,7 @@ const Probe kPositioned[] = {
          R"(tyle="height:30px;"></div><div class=m style="height:30px;"></div><div class=m style="height:30px;"></div><div)"
          R"( class=m style="height:30px;"></div></div></div><div class=m id=a style="height:30px;"></div></div><div class=)"
          R"(m id=b style="height:10px;"></div>)",
-     "z 0:0+50 | p 0:50+30 1:0+0 2:0+0 | g 0:70+30 1:0+0 2:0+0 | f 0:80+20 1:0+100 2:0+30 | a 0:50+30 | b 0:80+10"},
+     "z 0:0+50 | p 0:50+30 1:0+0 | g 0:70+30 1:0+0 | f 0:80+30 1:0+90 | a 0:50+30 | b 0:80+10"},
     {"nested, escapes to the outer",
      R"(<div class=m id=z style="height:50px;"></div><div id=p style="position:relative;"><div id=g><div id=f style="p)"
          R"(osition:absolute;width:30px;height:120px;top:20px"></div><div class=m id=a style="height:30px;"></div></div><d)"
@@ -511,6 +505,21 @@ const Probe kPositioned[] = {
          R"(<div class=m id=f style="position:absolute;width:30px;height:20px;left:0;top:0"></div><div class=m id=g style=)"
          R"("position:absolute;width:30px;height:20px;right:0;bottom:0"></div></span>a<br>aa</div>)",
      "p 0:0+100 1:0+100 | s 0:20,35+30 0:55+30 0:75+30 1:-5+30 1:15+30 1:35+30 1:55+30 | f 0:25,40+20 | g 1:-5,60+20"},
+    {"an inline box that contains a box and the fixed one in it",
+     R"x(<div id=p style="line-height:20px;"><div class=m style="height:40px"></div>a<span style="filter:blur(0)">a<div )x"
+         R"x(style="position:absolute;top:10px;width:9px;height:10px"><div class=m id=f style="position:fixed;top:0;left:0;)x"
+         R"x(width:9px;height:30px"></div></div></span></div>)x",
+     "f 0:20,40+30"},
+    {"in a box that goes on past the end of what the inline box is in",
+     R"x(<div id=p style="line-height:20px;"><div class=m style="height:40px"></div>a<span style="filter:blur(0)">a<div )x"
+         R"x(style="position:relative"><div class=m style="height:20px"></div><div style="position:absolute;width:9px"><div )x"
+         R"x(class=m style="height:90px"></div><div class=m style="height:90px"></div><div class=m id=f style="position:fix)x"
+         R"x(ed;top:0;left:0;width:9px;height:30px"></div></div></div></span></div>)x",
+     "f 0:20,40+30"},
+    {"an inline box that is moved: the breaks are where they are without that",
+     R"(<div id=p style="line-height:20px;"><span id=s style="position:relative;top:50px;left:10px">a<div class=m style)"
+         R"(="height:200px"></div><div id=f style="position:absolute;left:0;width:20px;height:120px;top:100px"></div></span></div>)",
+     "f 1:10,50+100 2:10,50+20"},
     {"ends before the break",
      R"(<div id=p style="line-height:20px;orphans:1;widows:1;">aa<br>a<span id=s style="position:relative;">a<br>a<div)"
          R"( class=m id=f style="position:absolute;width:30px;height:20px;left:0;top:50px"></div><div class=m id=g style=")"
@@ -765,6 +774,72 @@ const Probe kPositioned[] = {
      R"(<div id=p style="display:flex"><div id=s style="position:relative;"><div id=a style="height:130px"></div><div )"
          R"(class=m id=f style="height:20px;position:absolute;width:20px;top:0"></div></div></div>)",
      "p 0:0+100 1:0+30 | s 0:0+100 1:0+30 | a 0:0+100 1:0+30 | f 0:0+20"},
+    {"at the end of a column of flex items of a given height",
+     R"x(<div id=p style="position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:200px"><div id=f style="posi)x"
+         R"x(tion:absolute;width:20px;height:80px"></div></div>)x",
+     "p 0:0+100 1:0+100 | f 1:20+80"},
+    {"in the middle of one, of which the last part is found",
+     R"x(<div id=p style="position:relative;display:flex;flex-direction:column;justify-content:center;height:300px"><div id=f style="posi)x"
+         R"x(tion:absolute;width:20px;height:80px"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+100 | f 1:10+80"},
+    {"in a grid that breaks, in no row of it",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:80px 80px"><div id=f style="position:absolute;inset:0;grid-col)x"
+         R"x(umn:1/2"></div></div>)x",
+     "p 0:0+100 1:0+60 | f 0:0+100 1:0+60"},
+    {"what begins it stays, in a container of a given height that ends",
+     R"x(<div class=m style="height:60px"></div><div id=p style="position:relative;height:20px"><div id=f style="position:absolute;width:)x"
+         R"x(9px"><div class=m id=a style="height:60px"></div><div class=m id=b style="height:60px"></div></div></div>)x",
+     "p 0:60+20 1:0+0 | f 0:60+60 1:0+60 | a 0:60+60 | b 1:0+60"},
+    {"in one that ends, as high as what is in it, it goes on (Chromium)",
+     R"x(<div class=m style="height:70px"></div><div id=p style="position:relative"><div id=f style="position:absolute;top:0;width:9px"><)x"
+         R"x(div class=m id=a style="height:60px"></div></div><div class=m style="height:30px"></div></div>)x",
+     "p 0:70+30 1:0+0 | f 0:70+30 1:0+60 | a 1:0+60"},
+    {"in one of a given height that goes on, it goes on (Chromium)",
+     R"x(<div class=m style="height:60px"></div><div id=p style="position:relative;height:200px"><div id=f style="position:absolute;top:0)x"
+         R"x(;width:9px"><div class=m id=a style="height:60px"></div></div></div>)x",
+     "p 0:60+40 1:0+100 2:0+60 | f 0:60+40 1:0+60 | a 1:0+60"},
+    {"at the end of a grid that holds what makes it high",
+     R"x(<div id=p style="position:relative;display:grid"><div class=m id=a style="height:60px"></div><div class=m id=b style="height:60p)x"
+         R"x(x"></div><div id=f style="position:absolute;align-self:end;width:9px;height:20px"></div></div>)x",
+     "a 0:0+60 | b 1:0+60 | f 1:40+20"},
+    {"in a row that a break divides",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:80px 80px"><div id=f style="position:absolute;inset:0;grid-ro)x"
+         R"x(w:2/3"></div></div>)x",
+     "p 0:0+100 1:0+60 | f 0:80+20 1:0+60"},
+    {"in a row that a forced break moves",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:50px 90px"><div id=f style="position:absolute;height:20px;wid)x"
+         R"x(th:9px;top:0;grid-row:2/3"></div><div class=m id=a style="grid-row:2;height:90px;break-before:column"></div></div>)x",
+     "a 1:0+90 | f 1:0+20"},
+    {"after a row that a break makes longer",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:auto 30px"><div><div class=m id=a style="height:70px"></div><)x"
+         R"x(div class=m id=b style="height:70px"></div></div><div id=f style="position:absolute;inset:0;width:9px;grid-row:2/3"></div></div>)x",
+     "a 0:0+70 | b 1:0+70 | f 1:70+30"},
+    {"after a gap that a break takes away",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:90px 60px;row-gap:20px"><div class=m id=a></div><div class=m )x"
+         R"x(id=b></div><div id=f style="position:absolute;inset:0;width:9px;grid-row:2/3"></div></div>)x",
+     "a 0:0+90 | b 1:0+60 | f 1:0+60"},
+    {"in rows that are over before the grid is",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:50px 60px;height:250px"><div class=m id=a></div><div class=m )x"
+         R"x(id=b></div><div id=f style="position:absolute;bottom:0;height:20px;width:9px;grid-row:2/3"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+50 | b 1:0+60 | f 1:40+20"},
+    {"from the end of the first row to the end of the grid",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:50px 60px;padding-bottom:10px"><div class=m id=a></div><div c)x"
+         R"x(lass=m id=b></div><div id=f style="position:absolute;inset:0;width:9px;grid-row:2/auto"></div></div>)x",
+     "b 1:0+60 | f 1:0+70"},
+    {"in a header that is repeated, contained by a box around it: once",
+     R"x(<div id=p style="position:relative"><div style="display:table"><div style="display:table-header-group;break-inside:avoid"><div st)x"
+         R"x(yle="height:20px"><div id=f style="position:absolute;width:9px;height:20px"></div></div></div><div class=m id=a style="height:60)x"
+         R"x(px"></div><div class=m id=b style="height:60px"></div></div></div>)x",
+     "a 0:20+60 | b 1:20+60 | f 0:0+20"},
+    {"in one, contained by it: in each",
+     R"x(<div id=p style="position:relative"><div style="display:table"><div style="display:table-header-group;break-inside:avoid;positio)x"
+         R"x(n:relative"><div style="height:20px"><div id=f style="position:absolute;width:9px;height:20px"></div></div></div><div class=m id)x"
+         R"x(=a style="height:60px"></div><div class=m id=b style="height:60px"></div></div></div>)x",
+     "a 0:20+60 | b 1:20+60 | f 0:0+20 1:0+20"},
+    {"past the end of what clips it",
+     R"x(<div id=p style="position:relative;overflow:clip;height:150px"><div id=f style="position:absolute;top:0;width:20px;height:400px">)x"
+         R"x(</div></div>)x",
+     "p 0:0+100 1:0+50 | f 0:0+100 1:0+100"},
 };
 
 TEST(FragmentPositioned, BeginWhereTheWholeOfTheirContainerHasThem) {
@@ -779,6 +854,46 @@ TEST(FragmentPositioned, BeginWhereTheWholeOfTheirContainerHasThem) {
 }
 
 // "If the absolutely positioned box is inside the fragmentation context, it sees the anchor box as unfragmented" (CSS Anchor Positioning 1).
+// What another slice builds is refused; `want` is that, or nothing.
+TEST(FragmentPositioned, WhatIsRefused) {
+  const char * const before = "a positioned box that starts in a fragmentainer before its containing block 7.B4i";
+  const char * const aligned = "a positioned box that is aligned in a flex or grid container that breaks 7.B4i";
+  const Probe probes[] = {
+      {"above the first fragment, in the second column",
+       R"x(<div class=m style="height:100px"></div><div style="position:relative"><div style="position:absolute;top:-30px;width:9px;height:20px"></div>)x"
+           R"x(<div class=m style="height:60px"></div></div>)x",
+       before},
+      {"one that is known when its container ends",
+       R"x(<div class=m style="height:100px"></div><div style="position:relative"><div class=m style="height:60px"></div><div class=m style="height:60px"></div>)x"
+           R"x(<div style="position:absolute;bottom:200px;width:9px;height:20px"></div></div>)x",
+       before},
+      {"in the first column there is none before it",
+       R"x(<div style="position:relative"><div style="position:absolute;top:-30px;width:9px;height:20px"></div><div class=m style="height:60px"></div></div>)x", ""},
+      {"above its container, in the same column",
+       R"x(<div class=m style="height:100px"></div><div class=m style="height:40px"></div><div style="position:relative"><div style="position:absolute;to)x"
+           R"x(p:-30px;width:9px;height:20px"></div><div class=m style="height:60px"></div></div>)x",
+       ""},
+      {"at the end of a grid, contained by a box around it",
+       R"x(<div style="position:relative"><div style="display:grid;grid-template-rows:80px 80px;align-items:end"><div style="position:absolute;width:9px;h)x"
+           R"x(eight:20px"></div></div></div>)x",
+       aligned},
+      {"at the start of one",
+       R"x(<div style="position:relative"><div style="display:grid;grid-template-rows:80px 80px"><div style="position:absolute;width:9px;height:20px"></di)x"
+           R"x(v></div></div>)x",
+       ""},
+      {"at the end of one of a given height",
+       R"x(<div style="position:relative"><div style="display:grid;height:160px;align-items:end"><div style="position:absolute;width:9px;height:20px"></di)x"
+           R"x(v></div></div>)x",
+       ""},
+  };
+  for (const Probe & k : probes) {
+    Flow f(k.body);
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field << " " << b.message;
+    EXPECT_EQ(b.refused.empty() ? "" : b.refused[0], k.want) << k.name;
+  }
+}
+
 const Probe kAnchored[] = {
     {"top",
      R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"

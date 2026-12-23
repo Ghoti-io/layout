@@ -47,6 +47,11 @@ static void record_ref(void * record) {
   gcu_atomic_size_fetch_add(&((RowRecord *)record)->refs, 1);
 }
 
+RowRecord * glay__row_record_ref(RowRecord * record) {
+  record_ref(record);
+  return record;
+}
+
 static void record_unref(void * record) {
   RowRecord * r = (RowRecord *)record;
   if (gcu_atomic_size_fetch_sub(&r->refs, 1) == 1) {
@@ -55,6 +60,10 @@ static void record_unref(void * record) {
     }
     r->allocator->free_fn(r->allocator->ctx, r);
   }
+}
+
+void glay__row_record_unref(RowRecord * record) {
+  record_unref(record);
 }
 
 void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b) {

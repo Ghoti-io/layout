@@ -1290,7 +1290,7 @@ static const GLAY_Box * next_in(const GLAY_Box * box, const GLAY_Box * top, bool
 
 bool glay__inline_boxes_contain(const BlockLocal * l) {
   const GLAY_BlockModeData * data = l->data;
-  if (!data->inl || data->anonymous) {
+  if (!data->inl || (data->anonymous && !data->columns)) {
     return false;
   }
   for (const GLAY_Box * k = glay_box_first_child(l->box); k;) {
@@ -1308,6 +1308,16 @@ bool glay__inline_boxes_contain(const BlockLocal * l) {
       continue;
     }
     k = next_in(k, l->box, holds || is_inline);
+  }
+  return false;
+}
+
+bool glay__grid_rows_named(const BlockLocal * l) {
+  const GLAY_Grid * grid = glay__block_grid(l);
+  for (const GLAY_Box * k = grid ? glay_box_first_child(l->box) : NULL; k; k = next_in(k, l->box, true)) {
+    if (glay__box_abspos(k) && glay__grid_abspos_rows(grid, l->data->props, k)) {
+      return true;
+    }
   }
   return false;
 }
@@ -1415,20 +1425,37 @@ static void pieces_begin(BlockLocal * l, InlineCB * cb) {
   }
 }
 
+/* Whether `box` is in columns that are themselves in those of `owner`. */
+static bool in_columns(const GLAY_BlockModeData * data, const GLAY_Box * box, const GLAY_Box * owner) {
+  for (const GLAY_Box * a = glay_box_parent(box); a && a != owner; a = glay_box_parent(a)) {
+    if (!glay_box_anonymous(a) && glay_box_node(a) != glay_box_node(owner) && glay_box_mode(a) != &data->inl->inline_mode &&
+        glay__multicol_on(data->props, glay__block_style_of(a))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* Find the containing blocks that are inline boxes among this container's out-of-flow boxes. */
 static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Box * owner, BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   InlineCBStack stack = {NULL, 0, 0};
-  for (size_t i = 0; r == GLAY_OK && data->inl && !data->anonymous && i < l->oof.count; i++) {
+  for (size_t i = 0; r == GLAY_OK && data->inl && (!data->anonymous || data->columns) && i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
     const GLAY_Box * inline_box;
     const GMARK_CSS_Computed_Style * style;
     GLAY_Edges padding, border;
     InlineCB cb;
     GLAY_Unit low, size, height;
-    if (e->done || e->cb_set ||
+    if (e->done || e->cb_set || (e->inline_cb && !e->cb_open) ||
         !(inline_box = inline_cb_of(data, e->box, owner,
               glay__position(data->props, glay__block_style_of(e->box)) == GLAY_POSITION_FIXED))) {
+      continue;
+    }
+    if (data->columns && in_columns(data, e->box, owner)) {
+      if ((r = glay__block_refusal_add(l->allocator, l, e->box, "a positioned box out of columns in columns, contained by an inline box", "7.M3", error)) != GLAY_OK) {
+        break;
+      }
       continue;
     }
     style = glay__block_style_of(inline_box);
@@ -1495,6 +1522,19 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     e->cb.offset.block_offset = cb.block_start;
     e->cb.size.inline_size = size;
     e->cb.size.block_size = height;
+    if (l->brk.on) {
+      const GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+      GLAY_LogicalOffset moved = {glay_unit_zero(), glay_unit_zero()};
+      if ((r = glay__relative_chain(data->props, data->inl, inline_box, owner, &basis, glay__box_new_pass(inline_box), &moved, &l->clamped, error)) !=
+          GLAY_OK) {
+        break;
+      }
+      e->cb_moved = moved;
+      e->cb.offset.inline_offset = glay_unit_sub(e->cb.offset.inline_offset, moved.inline_offset, &l->clamped);
+      e->cb.offset.block_offset = glay_unit_sub(e->cb.offset.block_offset, moved.block_offset, &l->clamped);
+      e->rect.offset.inline_offset = glay_unit_sub(e->rect.offset.inline_offset, moved.inline_offset, &l->clamped);
+      e->rect.offset.block_offset = glay_unit_sub(e->rect.offset.block_offset, moved.block_offset, &l->clamped);
+    }
     e->cb_flow = l->flow;
     e->cb_flow.direction = gmark_css_computed_flow(style).direction;
   }
@@ -1511,6 +1551,12 @@ static GLAY_Result oof_refuse(void * user, const GLAY_Box * box, const char * fe
     GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
   return glay__block_refusal_add(l->allocator, l, box, feature, step, error);
+}
+
+/* What escapes a positioned box can be contained by an inline box here, as that box is itself. */
+static GLAY_Result oof_escaped(void * user, GLAY_Error * error) {
+  BlockLocal * l = (BlockLocal *)user;
+  return oof_inline_cbs(l->data, l->box, l, error);
 }
 
 static void oof_absorb(void * user, const GLAY_Dependencies * deps) {
@@ -1610,6 +1656,7 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
   s->refuse = oof_refuse;
   s->absorb = oof_absorb;
   s->took = oof_took;
+  s->escaped = oof_escaped;
   s->wrap = oof_wrap;
   s->clamped = &l->clamped;
   glay__positioned_solve(l, s);

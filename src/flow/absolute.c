@@ -137,6 +137,7 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
     e.rect = glay__logical_in(flow, width, height, &p, clamped);
     e.static_flow = in->static_flow;
     memcpy(e.flex_static, in->flex_static, sizeof e.flex_static);
+    memcpy(e.static_part, in->static_part, sizeof e.static_part);
     e.child = child;
     if ((r = glay__oof_add(a, list, &e, error)) != GLAY_OK) {
       return r;
@@ -191,6 +192,7 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     made[k].box = e->box;
     made[k].static_flow = e->static_flow;
     memcpy(made[k].flex_static, e->flex_static, sizeof made[k].flex_static);
+    memcpy(made[k].static_part, e->static_part, sizeof made[k].static_part);
     if ((r = static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
       a->free_fn(a->ctx, made);
       return r;
@@ -577,7 +579,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   height = horizontal ? s->holder.block_size : s->holder.inline_size;
   GLAY_LogicalRect own = e->inline_cb ? e->cb : s->cb;
   const bool in_grid = s->grid && !e->inline_cb;
-  if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &own, s->clamped)) {
+  if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, s->grid_rows, &own, s->clamped)) {
     glay__error_set(error, GLAY_ERR_INTERNAL, "markup computed a grid line layout does not know", "grid-row-start");
     return GLAY_ERR_INTERNAL;
   }
@@ -618,7 +620,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     }
     whole = extent;
     if (in_grid) {
-      (void)glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, &extent, s->clamped);
+      (void)glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, s->grid_rows, &extent, s->clamped);
     }
     if ((r = physical(&s->flow, width, height, &extent, &cb, s->clamped, error)) != GLAY_OK) {
       return r;
@@ -762,8 +764,8 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     g->high[a] = glay_unit_sub(cb_end, high, s->clamped);
     if (!g->set_low[a] && !g->set_high[a]) {
       /* Both `auto`: the box goes to its static position, aligned in the static-position rectangle. */
-      if (e->flex_static[a] != GLAY_STATIC_NONE) {
-        int side = e->flex_static[a] & ~GLAY_STATIC_SAFE;
+      if ((e->flex_static[a] & GLAY_STATIC_SIDE) != GLAY_STATIC_NONE) {
+        int side = e->flex_static[a] & GLAY_STATIC_SIDE;
         g->statically[a] = side == GLAY_STATIC_CENTER ? SIDE_CENTER : side == GLAY_STATIC_LOW ? SIDE_LOW : SIDE_HIGH;
         g->safe_static[a] = e->flex_static[a] & GLAY_STATIC_SAFE;
         g->static_low[a] = static_low;
@@ -780,6 +782,11 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_low[a] = static_low;
         g->static_size[a] = static_size;
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
+      }
+      if ((e->flex_static[a] & GLAY_STATIC_OPEN) && !(e->flex_static[a] & GLAY_STATIC_SIDE) && !(in_grid && glay_box_parent(e->box) == s->holder_box) &&
+          g->statically[a] != (g->static_start_low[a] ? SIDE_LOW : SIDE_HIGH) &&
+          (r = s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4i", error)) != GLAY_OK) {
+        return r; /* (how high the grid is, is found in a later fragment; the grid itself waits for that) */
       }
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
@@ -1204,6 +1211,24 @@ static GLAY_Result part_box(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_
   return GLAY_OK;
 }
 
+/* Refuse a box whose static position, aligned in a container that a break divides, is in another fragmentainer than the one it was found
+   in, where what contains it is around the fragmentainers: only their container could say where that is. */
+static GLAY_Result aligned_elsewhere(GLAY_OofSolve * s, const GLAY_Oof * e, const Geometry * g, const GLAY_Unit size[2], const GLAY_Unit at[2],
+    GLAY_Unit margins[2][2], GLAY_Error * error) {
+  for (int a = 0; a < 2 && !s->part; a++) {
+    if (!(e->flex_static[a] & GLAY_STATIC_PARTED) || g->set_low[a] || g->set_high[a]) {
+      continue;
+    }
+    const GLAY_Unit from = g->static_start_low[a] ? glay_unit_sub(glay_unit_sub(at[a], margins[a][0], s->clamped), g->static_low[a], s->clamped)
+        : glay_unit_sub(glay_unit_add(g->static_low[a], g->static_size[a], s->clamped),
+              glay_unit_add(glay_unit_add(at[a], size[a], s->clamped), margins[a][1], s->clamped), s->clamped);
+    if (glay_unit_cmp(from, e->static_part[0]) < 0 || glay_unit_cmp(from, e->static_part[1]) >= 0) {
+      return s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4i", error);
+    }
+  }
+  return GLAY_OK;
+}
+
 /* The box has been laid out: place it, and take what escapes it. */
 static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_OofList * list,
     const Geometry * g, const GLAY_LayoutResult * res, const GLAY_Unit size[2], const GLAY_Unit at[2],
@@ -1224,6 +1249,12 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   if (s->asked == 3) {
     rect.offset = s->part_rect.offset; /* (the rest is the whole box's, whose used values every fragment has) */
     rect.size = glay_fragment_size_in(f, &s->flow);
+  }
+  if (s->part && list->items[s->next].inline_cb) {
+    rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, list->items[s->next].cb_moved.inline_offset, s->clamped);
+    rect.offset.block_offset = glay_unit_add(rect.offset.block_offset, list->items[s->next].cb_moved.block_offset, s->clamped);
+  }
+  if (s->part) {
     if ((r = physical(&s->flow, width, height, &rect, &p, s->clamped, error)) != GLAY_OK) {
       return r;
     }
@@ -1256,7 +1287,13 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
       (r = s->took(s->user, &list->items[s->next], res, error)) != GLAY_OK) {
     return r;
   }
-  return glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error);
+  {
+    const size_t had = list->count;
+    if ((r = glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    return list->count > had && s->escaped ? s->escaped(s->user, error) : GLAY_OK;
+  }
 }
 
 /* How often a box is told what is round it. */
@@ -1401,6 +1438,9 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       }
       list->items[s->next].done = true;
       glay__fallback_commit(s, &list->items[s->next], fits, g.lost);
+      if ((r = aligned_elsewhere(s, &list->items[s->next], &g, size, at, margins, error)) != GLAY_OK) {
+        return r;
+      }
       if (fate == GLAY_OOF_HERE && (r = place_box(s, step, builder, list, &g, res, size, at, margins, error)) != GLAY_OK) {
         return r;
       }

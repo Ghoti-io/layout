@@ -290,9 +290,11 @@ void glay__grid_item(const GLAY_Grid * state, size_t index, GLAY_FlexPlaced * ou
 void glay__grid_item_area(const GLAY_Grid * state, size_t index, GLAY_LogicalRect * area);
 /** The containing block of the absolutely positioned `box` (CSS Grid 2, #abspos-items): `*cb`, the grid container's padding
     box, is narrowed to the lines its placement properties name. `content` is the content box's origin in the same
-    coordinates. False when a line is no value of the property's. */
+    coordinates, and `rows`, not NULL, where the rows are from it in a grid that breaks. False when a line is no value of the property's. */
 bool glay__grid_abspos_area(const GLAY_Grid * state, const GLAY_FlowProps * props, const GLAY_Box * box,
-    GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped);
+    GLAY_LogicalOffset content, const GLAY_GapSpan * rows, GLAY_LogicalRect * cb, bool * clamped);
+/** Whether that depends on where the rows are. */
+bool glay__grid_abspos_rows(const GLAY_Grid * state, const GLAY_FlowProps * props, const GLAY_Box * box);
 /** The used tracks, for the container's fragment (`a` is its builder's allocator); `*out` NULL where the grid is refused. */
 GLAY_Result glay__grid_used_tracks(const GLAY_Allocator * a, const GLAY_Grid * state, struct GLAY_FragmentTracks ** out,
     GLAY_Error * error);

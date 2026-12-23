@@ -2406,6 +2406,9 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
   GLAY_Result r;
   /* In one that breaks, those at its content's block start are found where it starts, and the others in the fragment its content ends in. */
   const bool goes_on = l->brk.on && glay__block_break_goes_on(l);
+  const GLAY_Unit part = l->brk.from ? glay_unit_neg(glay__positioned_content_start(l)) : glay_unit_zero();
+  const GLAY_Unit part_end = l->brk.on ? glay_unit_add(part, glay__block_break_left(l), &l->clamped) : glay_unit_max();
+  const bool past = l->brk.on && sized && glay_unit_cmp(height, part_end) > 0; /* its own size goes on */
   if (l->brk.from && glay_break_token_finished(l->brk.from)) {
     return GLAY_OK;
   }
@@ -2447,9 +2450,15 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
     if (starts ? l->brk.from != NULL : goes_on) {
       continue;
     }
+    if (starts ? grid && (goes_on || past) : l->brk.from || goes_on || past) {
+      /* Where it goes is known in the whole of the container, and here only one that is in the fragmentainer can find that. */
+      e.flex_static[gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1] |= sized || !goes_on ? GLAY_STATIC_PARTED : GLAY_STATIC_PARTED | GLAY_STATIC_OPEN;
+      e.static_part[0] = part;
+      e.static_part[1] = goes_on || past ? part_end : glay_unit_max();
+    }
     if (l->brk.from) {
       const GLAY_Unit from = glay__positioned_content_start(l);
-      e.rect.size.block_size = glay_unit_sub(glay_unit_add(block_start, height, &l->clamped), from, &l->clamped);
+      e.rect.size.block_size = sized ? height : glay_unit_sub(glay_unit_add(block_start, height, &l->clamped), from, &l->clamped);
       e.rect.offset.block_offset = from;
     }
     if ((r = glay__oof_add(l->allocator, &l->oof, &e, error)) != GLAY_OK) {

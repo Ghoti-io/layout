@@ -1180,6 +1180,9 @@ typedef struct GLAY_Oof {
   const GLAY_Box * cb_box;    ///< That inline box.
   GLAY_LogicalRect cb;
   GMARK_CSS_Flow cb_flow;
+  /** Where breaks divide the holder: how far that inline box is moved by relative positioning, which is after them. `cb` and `rect`, and so the
+      places of the breaks, are without it, and each piece is moved by it. */
+  GLAY_LogicalOffset cb_moved;
   const GLAY_Box * sticky;    ///< The sticky inline box its containing block is or is in, which it moves with; NULL none.
   bool suppressed;            ///< Its containing block is a line clamp suppresses: what it lays out is suppressed too.
   bool done;                  ///< Laid out or refused here: it goes no further.
@@ -1193,11 +1196,15 @@ typedef struct GLAY_Oof {
   /** A flex container's child: how its alignment properties put it on its static position, per physical axis (x, y), in
       place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
   uint8_t flex_static[2];
+  GLAY_Unit static_part[2]; ///< With GLAY_STATIC_PARTED: from where to where of the rectangle the fragment it was found in has.
 } GLAY_Oof;
 
 enum { GLAY_STATIC_NONE, GLAY_STATIC_LOW, GLAY_STATIC_HIGH, GLAY_STATIC_CENTER };
 /** Or'ed in: a `safe` alignment, which is `start` where the box overflows the static-position rectangle. */
 enum { GLAY_STATIC_SAFE = 4 };
+/** Or'ed in, in the container's block axis: a break divides the container, and the rectangle is all of it; and its block size is not
+    known in this fragment. */
+enum { GLAY_STATIC_PARTED = 8, GLAY_STATIC_OPEN = 16, GLAY_STATIC_SIDE = 3 };
 
 typedef struct GLAY_OofList {
   GLAY_Oof * items;
@@ -1256,12 +1263,14 @@ typedef struct GLAY_OofSolve {
   bool absolute, fixed;    ///< Which boxes it is the containing block of.
   bool scrolls;            ///< What passes the containing block's end sides can be scrolled to.
   const struct GLAY_Grid * grid; ///< The holder is this grid container, whose lines placement properties name; or NULL.
-  GLAY_LogicalOffset grid_origin; ///< Its content box's origin, in the holder.
+  GLAY_LogicalOffset grid_origin; ///< Its content box's origin, in the holder; in the block axis what `grid_rows` are from.
+  const struct GLAY_GapSpan * grid_rows; ///< Where its rows are, of a grid that breaks; NULL: where the grid has them.
   bool viewport;           ///< It is the initial containing block, whose fixed boxes are fixed to the viewport.
   void * user;
   GLAY_OofRefuseFn refuse;
   GLAY_OofAbsorbFn absorb;
   GLAY_OofTookFn took;     ///< A child's whole layout, the holder fragment's last child, for its refusals.
+  GLAY_Result (*escaped)(void * user, GLAY_Error * error); ///< Boxes that escape a child were added to the list; NULL: nothing is to be done.
   GLAY_OofWrapFn wrap;     ///< NULL where nothing is wrapped around.
   GLAY_OofPartFn part;     ///< NULL where the holder is in no fragmentainer. In one, `cb` is the whole containing block.
   GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.

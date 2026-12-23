@@ -7341,7 +7341,8 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 
 - *It never moves.* A whole box stays where it is and overflows a column, or is sliced by the pages. The start edges of one that may be divided
   stay too, and what is in it may begin in the next fragmentainer, as in Chromium; Firefox lets that overflow
-  (`GLAY_FRAGMENTAINER_FIXED`).
+  (`GLAY_FRAGMENTAINER_FIXED`). Where the containing block has a given height and ends in this fragmentainer, what begins the box stays with it,
+  as what begins a block of such a height does (both browsers).
 - *What waits.* A box that goes on, or begins in a later fragment, is kept in its containing block's token. Those still to begin are one list in the order
   they do, which all the tokens share, so that a fragment meets only its own.
 - *The second layout.* Where `bottom`, a percentage, an automatic margin or an alignment needs the block size of the whole, and that is the
@@ -7350,9 +7351,17 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
   asks `glay__fragmentainer_placed()` at the end of it and lays it out again from the fragment where the containing block begins, told of the
   boxes and of the size of the whole (`GLAY_ConstraintSpace::placed`). Only a containing block reads that, so what has none is taken from the cache.
   No positioned box moves the flow, so the second layout breaks as the first did. A box that is itself such a containing block needs one more.
-- *Above the first fragment* there is nothing to be in: a box whose start is there begins in the first, above it (Firefox; Chromium goes back a
-  column).
-- *What clips* its overflow and has ended divides nothing that is past its end (Chromium).
+- *Above the first fragment.* No text says where a box goes whose start is there. In the first fragmentainer it is above it. In a later one it is
+  *refused by name*: Chromium goes back a column, which is to be built; Firefox leaves it above.
+- *What clips* its overflow and has ended divides nothing that is past its end, and a box that would go on there ends (Chromium).
+- *Rows of a grid* that bound its containing block may be moved by breaks, so it waits until the grid's last row is over. The tokens keep where the
+  rows of their fragments are in the whole (`glay__grid_rows_note()`), and its area is between those (`GLAY_OofSolve::grid_rows`).
+- *Aligned in a flex or grid container* that breaks, a static position is in the whole of that container. What contains the box from inside the
+  same columns finds it there. What is around the columns has only the place in one column, so a box that is aligned into another one is
+  *refused by name*, and so is one in a grid whose height a later fragment finds.
+- *Contained by an inline box that is moved* by relative positioning, a box breaks where it would be without that, and each piece is moved
+  (`GLAY_Oof::cb_moved`): the offset is applied after the breaks, as for blocks (both browsers).
+- *In a repeated header or footer* a box is in each copy if the header contains it, and in the first alone if a box around the table does (Chromium).
 - *An endless column's fragment* is as high as the flow in it. How far a positioned box reaches is read of it by the
   columns (§17), and only a break that is forced in the box divides it there.
 

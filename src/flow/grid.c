@@ -3697,7 +3697,7 @@ void glay__grid_item_area(const GLAY_Grid * g, size_t index, GLAY_LogicalRect * 
 }
 
 bool glay__grid_abspos_area(const GLAY_Grid * g, const GLAY_FlowProps * props, const GLAY_Box * box,
-    GLAY_LogicalOffset content, GLAY_LogicalRect * cb, bool * clamped) {
+    GLAY_LogicalOffset content, const GLAY_GapSpan * rows, GLAY_LogicalRect * cb, bool * clamped) {
   GLAY_GridItemLines lines;
   GLAY_Unit * offset[2] = {&cb->offset.inline_offset, &cb->offset.block_offset};
   GLAY_Unit * size[2] = {&cb->size.inline_size, &cb->size.block_size};
@@ -3712,16 +3712,31 @@ bool glay__grid_abspos_area(const GLAY_Grid * g, const GLAY_FlowProps * props, c
     int64_t at[2];
     glay__grid_abspos_lines(&g->axis[x].lines, lines.start[x], lines.end[x], -before, g->extent.tracks[x] - before, has, at);
     GLAY_Unit from = *offset[x], to = glay_unit_add(*offset[x], *size[x], clamped);
+    const bool placed = x && rows && g->extent.tracks[1]; /* the rows are where the fragments have them */
     if (has[0]) {
-      from = glay_unit_add(origin[x], g->edge[x][2 * (at[0] + before)], clamped);
+      const int64_t t = at[0] + before;
+      from = glay_unit_add(origin[x], !placed ? g->edge[x][2 * t] : t < g->extent.tracks[1] ? rows[t].start : rows[t - 1].end, clamped);
     }
     if (has[1]) {
-      to = glay_unit_add(origin[x], g->edge[x][2 * (at[1] + before) + 1], clamped);
+      const int64_t t = at[1] + before;
+      to = glay_unit_add(origin[x], !placed ? g->edge[x][2 * t + 1] : t ? rows[t - 1].end : rows[0].start, clamped);
     }
     *offset[x] = from;
     *size[x] = glay_unit_max_of(glay_unit_sub(to, from, clamped), glay_unit_zero());
   }
   return read;
+}
+
+bool glay__grid_abspos_rows(const GLAY_Grid * g, const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const int64_t before = g->extent.before[1];
+  GLAY_GridItemLines lines;
+  bool has[2];
+  int64_t at[2];
+  if (g->refused || !read_lines(props, box, &lines)) {
+    return false;
+  }
+  glay__grid_abspos_lines(&g->axis[1].lines, lines.start[1], lines.end[1], -before, g->extent.tracks[1] - before, has, at);
+  return has[0] || has[1];
 }
 
 typedef struct UsedTracks {
