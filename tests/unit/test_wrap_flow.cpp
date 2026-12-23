@@ -301,11 +301,18 @@ TEST(WrapFlow, AShapeInsideHoldsBoxesOfTheirOwnContexts) {
 TEST(WrapFlow, OneOfNoWidthOrHeightKeepsNothingOut) {
   const std::string text = Boxes(12);
   const L plain = {{0, kFull}, {10, Row(0, 2)}};
-  for (const char * size : {"", "width:80px", "height:20px", "width:80px;shape-margin:5px", "width:0;height:0;shape-outside:border-box;shape-margin:5px"}) {
+  for (const char * size : {"", "width:80px", "height:20px", "width:80px;shape-margin:5px", "width:0;height:0;shape-outside:border-box"}) {
     const std::string x = "<b class=x style='left:0;top:0;" + std::string(size) + "'></b>";
     EXPECT_EQ(Lay("<div class=s>" + x + text + "</div>").at, plain) << size;
     EXPECT_EQ(Lay("<div class=s>" + x + "<b class=x style='left:0;top:0;width:30px;height:10px'></b>" + text + "</div>").at, (L{{0, Row(30, 7)}, {10, Row(0, 5)}})) << size;
   }
+}
+
+TEST(WrapFlow, AShapeOfNoSizeKeepsLinesOutOfItsMargin) {
+  // CSS Shapes 1 on a shape that is only a line: it has no effect, but `shape-margin` "must be 0px (otherwise the line would expand to
+  // enclose an area)". So a point with a margin of 5px is a disc, whose lower half is in the first line.
+  EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:0;width:0;height:0;shape-outside:border-box;shape-margin:5px'></b>" + Boxes(12) + "</div>").at,
+      (L{{0, Row(5, 9)}, {10, Row(0, 3)}}));
 }
 
 TEST(WrapFlow, OnlyBlockLevelBoxesAreExclusions) {
