@@ -369,6 +369,7 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
       styled++;
     }
   }
+  c->cq_told = true;
   if (styled > SIZE_MAX - c->restyled_count) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Too many restyled elements to keep", NULL);
   }

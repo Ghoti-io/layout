@@ -579,7 +579,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.B5, 7.B6, 7.B7 | flex, grid and tables across fragments |
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
-| 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what is moved past its page; positioned and fixed boxes in pages |
+| 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages (built); what is moved past its page; positioned and fixed boxes in pages |
 | 7.P3, 7.P4 | running strings and elements; cross-references |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
@@ -8031,14 +8031,21 @@ browsers). One with an inset in the block axis is on those too, by a second layo
 A box in flow that a negative margin has begin before its page's start is on the page before in Chromium, and has no such margin in Firefox. The text says nothing.
 It is refused with what a transform or an inset moves off a page (7.P6).
 
+**Container queries** (`cq_page()`). A container answers from the first page it is on, as it does from the first column: a box has one style, so it cannot be
+styled for the width of each of its pages. No text says which counts; Chromium does this, and Firefox answers no size query and no container unit when it prints.
+A size container is monolithic, so its height is whole. Page 1 is laid out again until its containers' answers stand, since
+nothing has been handed out. After that the tokens the caller has are of the boxes there are, so an answer of a later page that a style reads and that is not the one it
+was computed with makes the pages unsettled (`glay_context_pages_settled()`): page 1 begins with new styles the next time. A container that is not on the pages
+laid out so far keeps the answer it had. A query can move its container to a page that answers otherwise and moves it back; the pages find that by
+coming to the same answers a second time, and it is refused, as the cycles of scroll states are.
+
 **Not built yet.**
 A transformed box that spans pages "should be sliced at the page breaks and print in its entirety"
 (CSS Fragmentation 4, 5.4). A page where a transform or the insets of a relatively positioned box
 move one over the page's start or end is refused by name (7.P6), because the page beside it would lack that part.
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
-Container queries are refused in pages: a page's layout finds the containers on it
-and not whether those of other pages have changed. References to later pages need
+References to later pages need
 pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
 the caller's choice, because one can be written that never settles.
 

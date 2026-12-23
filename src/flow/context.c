@@ -936,6 +936,9 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->cq_now.e);
   c->a->free_fn(c->a->ctx, c->cq_prev.e);
   c->a->free_fn(c->a->ctx, c->cq_next.e);
+  c->a->free_fn(c->a->ctx, c->cq_found.e);
+  c->a->free_fn(c->a->ctx, c->cq_before.e);
+  c->a->free_fn(c->a->ctx, c->cq_given.e);
   c->a->free_fn(c->a->ctx, c->asked);
   c->a->free_fn(c->a->ctx, c->remember);
   c->a->free_fn(c->a->ctx, c->scrolls.items);
@@ -5809,6 +5812,14 @@ static bool cq_any_reader(void * user, const GLAY_ContainerRead * read) {
   return false;
 }
 
+/* Whether a style reads what of a container's answer changed, `kinds`: `*any` is set then, and left as it is otherwise. */
+static GLAY_Result cq_read(GLAY_Context * c, GLAY_Node node, GMARK_CSS_Container_Pseudo pseudo, uint32_t kinds, bool * any, GLAY_Error * error) {
+  CQAny found = {false};
+  GLAY_Result r = !kinds || *any ? GLAY_OK : c->tree->container_reads(c->tree->user, node, pseudo, kinds, cq_any_reader, &found, error);
+  *any = *any || (r == GLAY_OK && found.any);
+  return r;
+}
+
 /* After a layout: the containers' answers it found (`cq_next`) against those its styles read (`cq_now`). `*again` when
    an answer that a style read changed, so the styles must be computed again and the tree laid out again; `*cycle` when
    the answers are back to those before the last (a scroll-state answer that a style it changes changes back: CSS
@@ -5850,12 +5861,8 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, c
       kinds = cq_changed(NULL, b);
       j++;
     }
-    if (kinds && !*again) {
-      CQAny any = {false};
-      if ((r = c->tree->container_reads(c->tree->user, node, pseudo, kinds, cq_any_reader, &any, error)) != GLAY_OK) {
-        return r;
-      }
-      *again = any.any;
+    if ((r = cq_read(c, node, pseudo, kinds, again, error)) != GLAY_OK) {
+      return r;
     }
   }
   *cycle = *again && c->cq_prev_valid && cq_snaps_equal(&c->cq_next, &c->cq_prev);
@@ -5865,6 +5872,127 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, c
   c->cq_now = c->cq_next;
   c->cq_next = t;
   return GLAY_OK;
+}
+
+static GLAY_Result cq_copy(GLAY_Context * c, CQSnap * to, const CQSnap * from, GLAY_Error * error) {
+  to->n = 0;
+  for (size_t i = 0; i < from->n; i++) {
+    if (!cq_push(c->a, to, &from->e[i])) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the query containers' answers", NULL);
+    }
+  }
+  return GLAY_OK;
+}
+
+/* Add to the answers `to` those of `from` whose containers are not among them. */
+static GLAY_Result cq_join(GLAY_Context * c, CQSnap * to, const CQSnap * from, GLAY_Error * error) {
+  const size_t had = to->n;
+  for (size_t i = 0; i < from->n; i++) {
+    const CQSnap sorted = {to->e, had, had};
+    if (!cq_find(&sorted, from->e[i].node, from->e[i].pseudo) && !cq_push(c->a, to, &from->e[i])) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the query containers' answers", NULL);
+    }
+  }
+  cq_sort(to);
+  return GLAY_OK;
+}
+
+/* Page 1 begins. If the pages before it found other answers than their styles were computed with, the styles are computed again with those.
+   (The tokens handed out are of the boxes there were, so that is not done before.) */
+static GLAY_Result cq_pages_begin(GLAY_Context * c, GLAY_Error * error) {
+  const GLAY_PageInput * in = c->paging->in;
+  /* (Another document, or pages of another size, answer otherwise for reasons of their own: that is no cycle.) */
+  const bool same = !c->cq_told && glay_unit_cmp(in->width, c->cq_size[0]) == 0 && glay_unit_cmp(in->height, c->cq_size[1]) == 0;
+  bool restyled = false;
+  GLAY_Result r = GLAY_OK;
+  c->cq_size[0] = in->width;
+  c->cq_size[1] = in->height;
+  c->page_refused = NULL;
+  c->cq_told = false;
+  c->cq_before_valid = c->cq_off && same;
+  c->cq_again = c->cq_before_valid ? c->cq_again : 0;
+  if (c->cq_off) {
+    if (++c->cq_again > c->limits.max_restarts) {
+      c->cq_again = 0;
+      c->cq_off = false;
+      return glay__gen_fail(error, GLAY_ERR_LIMIT, "Container queries did not settle within the restart limit", "max_restarts");
+    }
+    if ((r = cq_copy(c, &c->cq_before, &c->cq_now, error)) != GLAY_OK || (!c->cq_whole && (r = cq_join(c, &c->cq_found, &c->cq_now, error)) != GLAY_OK) ||
+        (r = cq_copy(c, &c->cq_given, &c->cq_found, error)) != GLAY_OK) {
+      return r;
+    }
+    const CQSnap t = c->cq_now;
+    c->cq_now = c->cq_found;
+    c->cq_found = t;
+    c->cq_off = false;
+    c->rebuild = true;
+    c->cq_passes++;
+    r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_CHANGED, &restyled, error);
+  }
+  c->cq_whole = false;
+  c->cq_found.n = 0;
+  return r;
+}
+
+/* cq_compare() for a page. A container answers from the first page it is on. One that is on none of the pages so far keeps the answer it had until the
+   last page is laid out. Page 1 is laid out again at once (`*again`), since nothing is handed out yet; after a later one the pages are not settled.
+   `*cycle`: the answers are back to those before the last, in page 1 (against `cq_prev`) or in all the pages: they
+   find again what page 1 had answered otherwise since, or what the styles had before (`cq_found`, against `cq_now`). */
+static GLAY_Result cq_page(GLAY_Context * c, const GLAY_LayoutResult * res, const GLAY_Environment * env, bool * again, bool * cycle, GLAY_Error * error) {
+  const bool first = c->paging->in->number == 1, last = !c->paging->next;
+  bool stale = false;
+  GLAY_Result r;
+  *again = *cycle = false;
+  if (first) {
+    c->cq_found.n = 0;
+  }
+  c->cq_next.n = 0;
+  if ((r = cq_collect(c, glay_layout_result_fragment(res), env, &c->cq_next, error)) != GLAY_OK) {
+    return r;
+  }
+  cq_sort(&c->cq_next);
+  for (size_t i = 0; r == GLAY_OK && i < c->cq_next.n; i++) {
+    const CQEntry * e = &c->cq_next.e[i];
+    if (!cq_find(&c->cq_found, e->node, e->pseudo)) {
+      r = cq_read(c, e->node, e->pseudo, cq_changed(cq_find(&c->cq_now, e->node, e->pseudo), e), &stale, error);
+    }
+  }
+  if (r != GLAY_OK || (r = cq_join(c, &c->cq_found, &c->cq_next, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; last && r == GLAY_OK && i < c->cq_now.n; i++) {
+    const CQEntry * e = &c->cq_now.e[i];
+    if (!cq_find(&c->cq_found, e->node, e->pseudo)) {
+      r = cq_read(c, e->node, e->pseudo, cq_changed(e, NULL), &stale, error);
+    }
+  }
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (stale && first) {
+    CQSnap t = c->cq_prev;
+    if (!last && (r = cq_join(c, &c->cq_next, &c->cq_now, error)) != GLAY_OK) {
+      return r;
+    }
+    *again = true;
+    *cycle = c->cq_prev_valid && cq_snaps_equal(&c->cq_next, &c->cq_prev);
+    c->cq_prev_valid = true;
+    c->cq_prev = c->cq_now;
+    c->cq_now = c->cq_next;
+    c->cq_next = t;
+    c->cq_whole = last;
+    return GLAY_OK;
+  }
+  c->cq_off = c->cq_off || stale;
+  c->cq_whole = last;
+  if (last && c->cq_off) {
+    *cycle = c->cq_before_valid && (cq_snaps_equal(&c->cq_found, &c->cq_before) || cq_snaps_equal(&c->cq_found, &c->cq_given));
+    c->cq_off = !*cycle;
+  }
+  else if (last) {
+    r = cq_copy(c, &c->cq_now, &c->cq_found, error); /* (what differs is read by nothing) */
+  }
+  return r;
 }
 
 typedef struct CQRefusals {
@@ -5920,9 +6048,9 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   return true;
 }
 
-/* The refusals container queries make once the answers stand: an assumed metric behind a query's answer, and `cycle`, a
-   scroll-state answer that flips with the styles it decides. */
-static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error) {
+/* The refusals container queries make once the answers stand: an assumed metric behind a query's answer, and, where the answers flip with the
+   styles they decide, those that differ from `flip` (NULL: they do not). */
+static GLAY_Result cq_refusals(GLAY_Context * c, const CQSnap * flip, GLAY_Error * error) {
   CQRefusals q;
   GLAY_Result r = GLAY_OK;
   memset(&q, 0, sizeof q);
@@ -5931,11 +6059,13 @@ static GLAY_Result cq_refusals(GLAY_Context * c, bool cycle, GLAY_Error * error)
   q.error = error;
   for (size_t i = 0; i < c->cq_now.n; i++) {
     const CQEntry * e = &c->cq_now.e[i];
-    uint32_t changed = cycle ? cq_changed(e, cq_find(&c->cq_prev, e->node, e->pseudo)) : 0;
+    uint32_t changed = flip ? cq_changed(e, cq_find(flip, e->node, e->pseudo)) : 0;
     if (changed &&
         !cq_refuse(&q, e->node, e->pseudo == GMARK_CSS_CONTAINER_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE,
             changed & GMARK_CSS_CONTAINER_READ_ANCHORED && !(changed & GMARK_CSS_CONTAINER_READ_SCROLL_STATE)
                 ? "an anchored query whose answer changes the position option it reads (a layout cycle)"
+            : c->paging && changed & GMARK_CSS_CONTAINER_READ_SIZE
+                ? "a query that moves its container to a page that answers it otherwise (a layout cycle)"
                 : "a scroll-state query whose answer changes the scroll state it reads (a layout cycle)",
             "-")) {
       break;
@@ -6177,7 +6307,7 @@ static GLAY_Result list_choices(GLAY_Context * c, GLAY_Error * error) {
 static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock * block, const GLAY_Environment * env,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_LayoutResult * res = NULL;
-  bool cycle = false;
+  bool again = false, cycle = false;
   uint32_t media = 0;
   GLAY_Result r;
   if (!c || !env || !out) {
@@ -6204,7 +6334,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->scrolls.count = 0;
   c->choice_count = 0;
   c->cq_prev_valid = false;
-  if ((r = page_units(c, error)) != GLAY_OK) {
+  if ((c->paging && c->cq && c->paging->in->number == 1 && (r = cq_pages_begin(c, error)) != GLAY_OK) || (r = page_units(c, error)) != GLAY_OK) {
     return r;
   }
   if ((r = media_assumed(c, &media, error)) != GLAY_OK || (c->strict && (r = media_refusals(c, media, error)) != GLAY_OK)) {
@@ -6225,7 +6355,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     return r;
   }
   for (uint64_t pass = 0;;) {
-    bool again = false;
+    again = false;
     if ((r = ensure_boxes(c, error)) != GLAY_OK) {
       return r;
     }
@@ -6235,10 +6365,6 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       free_boxes(c);
       c->rebuild = true;
       return r;
-    }
-    if (c->paging && c->cq && (c->cq_boxes || c->cq_now.n)) {
-      /* A page's layout finds the containers on it, and not whether those of other pages have changed. */
-      return glay__unbuilt(error, "container queries in pages", "7.P5");
     }
     if (c->paging && c->regions.on) {
       /* A chain goes through the regions of all the pages, which are laid out one at a time. */
@@ -6276,7 +6402,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     if (!c->cq || (c->cq_boxes == 0 && c->cq_now.n == 0)) {
       break;
     }
-    if ((r = cq_compare(c, res, env, &again, &cycle, error)) != GLAY_OK) {
+    if ((r = c->paging ? cq_page(c, res, env, &again, &cycle, error) : cq_compare(c, res, env, &again, &cycle, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }
@@ -6300,15 +6426,18 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     placed_again = false;
     pass++;
   }
-  if (c->strict && first_refusal(c)) {
+  /* While a page may be laid out again with other styles, what is refused may go with them: the strict form fails on the last page. */
+  const bool later = c->paging && c->cq && (c->cq_boxes || c->cq_now.n) && (c->paging->next || c->cq_off);
+  const CQSnap * flip = !cycle ? NULL : c->paging && !again ? &c->cq_found : &c->cq_prev;
+  if (c->strict && !later && first_refusal(c)) {
     glay_layout_result_unref(res);
     r = fail_refused(error, first_refusal(c)->node, first_refusal(c)->feature);
     free_boxes(c);
     c->rebuild = true;
     return r;
   }
-  if (c->strict && c->cq) {
-    if ((r = cq_refusals(c, cycle, error)) != GLAY_OK) {
+  if (c->strict && c->cq && (!later || cycle)) {
+    if ((r = cq_refusals(c, flip, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }
@@ -6318,7 +6447,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     memset(c->reported, 0, c->reported_cap * sizeof *c->reported);
     c->reported_count = 0;
   }
-  for (size_t i = 0; i < c->refusal_count; i++) {
+  for (size_t i = 0; !c->strict && i < c->refusal_count; i++) { /* (the strict form is at a page whose styles are not final) */
     if (c->refusals[i].feature != kMissingMeasure && (r = report(c, &c->refusals[i], error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
@@ -6332,7 +6461,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     glay_layout_result_unref(res);
     return r;
   }
-  if (!c->strict && c->cq && (r = cq_refusals(c, cycle, error)) != GLAY_OK) {
+  if (!c->strict && c->cq && (!later || cycle) && (r = cq_refusals(c, flip, error)) != GLAY_OK) {
     glay_layout_result_unref(res);
     return r;
   }
@@ -6346,6 +6475,11 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       GLAY_Refusal rf;
       if (o->refusals[i].feature == glay__diag_grid_clamped) {
         continue; /* diagnose() */
+      }
+      if (c->strict && later) {
+        c->page_refused_node = c->page_refused ? c->page_refused_node : glay_box_node(o->refusals[i].box);
+        c->page_refused = c->page_refused ? c->page_refused : o->refusals[i].feature;
+        break;
       }
       if (c->strict) {
         GLAY_Result refused = fail_refused(error, glay_box_node(o->refusals[i].box), o->refusals[i].feature);
@@ -6361,6 +6495,10 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
         return r;
       }
     }
+  }
+  if (c->strict && c->paging && c->page_refused && !later) {
+    glay_layout_result_unref(res);
+    return fail_refused(error, c->page_refused_node, c->page_refused);
   }
   if ((r = remember_sizes(c, glay_layout_result_fragment(res), error)) != GLAY_OK) {
     glay_layout_result_unref(res);

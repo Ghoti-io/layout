@@ -903,5 +903,5 @@ void glay_page_release(GLAY_Page * page) {
 }
 
 bool glay_context_pages_settled(const GLAY_Context * context) {
-  return !context || (!context->page_found && !context->page_total_off);
+  return !context || (!context->page_found && !context->page_total_off && !context->cq_off);
 }

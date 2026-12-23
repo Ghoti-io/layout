@@ -313,6 +313,15 @@ struct GLAY_Context {
   size_t cq_boxes; /* boxes of size and scroll-state containers in the box tree (build()) */
   bool cq_prev_valid; /* `cq_prev` holds the answers of the pass before this layout call's last */
   uint64_t cq_passes; /* layouts done again because a container answered differently */
+  /* In pages (cq_page()): the answers found since page 1, `cq_whole` once the last page is among them; whether one of them is not what the
+     styles were computed with, so that the pages are to be laid out again; to find a cycle, the answers the styles had when that was last done and
+     those they were given; how often it has been, for pages of the size `cq_size`; and the first thing the strict form is to fail on if these pages stand. */
+  CQSnap cq_found, cq_before, cq_given;
+  bool cq_whole, cq_off, cq_before_valid, cq_told; /* (`cq_told`: a change of the document was reported since) */
+  uint64_t cq_again;
+  GLAY_Unit cq_size[2];
+  GLAY_Node page_refused_node;
+  const char * page_refused;
 
   /* What box generation asked the environment's view source (GLAY_ViewSource; `view`, the one of the layout call), and
      its answers, while `asking` (build()): asked again at each layout, an answer that changed generates the boxes again

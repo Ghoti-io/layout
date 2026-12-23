@@ -37,9 +37,10 @@ std::string said(const GLAY_Error & e) {
 struct Printed {
   std::vector<GLAY_Page> pages;
   std::string error;
+  int passes = 0; // how often all pages were laid out
   Printed() = default;
   Printed(const Printed &) = delete;
-  Printed(Printed && o) noexcept : pages(std::move(o.pages)), error(std::move(o.error)) {
+  Printed(Printed && o) noexcept : pages(std::move(o.pages)), error(std::move(o.error)), passes(o.passes) {
     o.pages.clear();
   }
   ~Printed() {
@@ -51,10 +52,10 @@ struct Printed {
 
 // `was`: the pages of the same document from before a change; `later`: how wide the pages after the first are, if not as that one; `safe`: the
 // inset the printer leaves blank at the top, and 1px, 2px and 3px less clockwise from there.
-Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0, double safe = 0) {
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0, double safe = 0, int passes = 8) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
-  for (int pass = 0; out.pages.size() < most;) {
+  while (out.pages.size() < most) {
     GLAY_PageInput in{};
     GLAY_Page page{};
     GLAY_Error e{};
@@ -73,7 +74,8 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
       return out;
     }
     out.pages.push_back(page);
-    if (!page.next && (glay_context_pages_settled(c) || ++pass == 8)) {
+    out.passes += !page.next;
+    if (!page.next && (glay_context_pages_settled(c) || out.passes == passes)) {
       return out;
     }
     if (!page.next) { // a positioned box begins on a page that was laid out before it was found
@@ -1702,6 +1704,124 @@ TEST(Page, MarginBoxesCount) {
   }
 }
 
+// A container answers from the first page it is on (Chromium; no text says which of them), wherever that is.
+TEST(Page, ContainersAnswerFromTheirFirstPage) {
+  const std::string first = "@page{size:400px;margin:0}@page :first{margin-right:100px}", then = "@page{size:400px;margin:0 100px 0 0}@page :first{margin-right:0}",
+                    even = "@page{size:400px;margin:0}", wide = "@container c (width>350px){.q{height:50px}}";
+  const std::string a = "<div class=q id=a></div>", b = "<div class=q id=b></div>", tall = "<div style='height:450px'></div>";
+  struct Case {
+    std::string sheet, body;
+    const char * want;
+    int passes;
+  };
+  for (const Case & k : std::vector<Case>{
+           {even + wide, "<div class=c>" + a + "</div>", "a 1:0,0+30x50", 1},
+           {even + wide, tall + "<div class=c>" + a + "</div>", "a 2:0,50+30x50", 2},
+           {first + wide, "<div class=c>" + a + tall + b + "</div>", "a 1:0,0+30x20 | b 2:0,70+30x20", 1},
+           {then + wide, "<div class=c>" + a + tall + b + "</div>", "a 1:0,0+30x50 | b 2:0,100+30x50", 1},
+           {first + ".q{width:50cqw}", "<div class=c>" + a + tall + b + "</div>", "a 1:0,0+150x20 | b 2:0,70+150x20", 1},
+           {then + ".q{width:50cqw}", "<div class=c>" + a + tall + b + "</div>", "a 1:0,0+200x20 | b 2:0,70+200x20", 1},
+           {first + wide, tall + "<div class=c>" + a + "</div>", "a 2:0,50+30x50", 2},
+           {then + wide, tall + "<div class=c>" + a + "</div>", "a 2:0,50+30x20", 2},
+           {even + ".i{container:i/inline-size;width:100px}@container c (width>350px){.i{width:200px}}@container i (width>150px){.q{height:50px}}",
+               tall + "<div class=c><div class=i id=b>" + a + "</div></div>", "a 2:0,50+30x50 | b 2:0,50+200x50", 3},
+           // The height of a size container is all of it.
+           {even + ".z{container:c/size;height:600px}@container c (height>500px){.q{width:200px}}", "<div class=z>" + a + tall + b + "</div>", "a 1:0,0+200x20 | b 2:0,70+200x20", 1},
+           {even + ".z{container:c/size;height:600px}.q{height:10cqh}", "<div class=z>" + a + tall + b + "</div>", "a 1:0,0+30x60 | b 2:0,110+30x60", 1},
+           // An answer moves what is asked about.
+           {even + wide + ".q{break-inside:avoid;contain:size}", "<div style='height:360px'></div><div class=c>" + a + "</div>" + b, "a 2:0,0+30x50 | b 2:0,50+30x20", 1},
+           {even + wide + "@container c (width>350px){.p{height:500px}}", "<div class=c><div class=p></div></div><div class=c>" + a + "</div>", "a 2:0,100+30x50", 1},
+           {even + "@container c (width>350px){.q{break-before:page}}", "<div class=c><div style='height:30px'></div>" + a + "</div>", "a 2:0,0+30x20", 1},
+           {first + wide, "<div class=c style='position:fixed;left:0;right:0;top:0'>" + a + "</div>" + tall + tall, "a 1:0,0+30x20 2:0,0+30x20 3:0,0+30x20", 1},
+       }) {
+    Page p(k.body, "html,body{margin:0}.c{container:c/inline-size}.q{height:20px;width:30px}" + k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all, true), k.want) << k.sheet << k.body;
+    EXPECT_EQ(all.passes, k.passes) << k.sheet << k.body;
+    // The answers are kept: laid out again, nothing has changed. (Pages with a positioned box are always laid out again.)
+    Printed same = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(same.passes, 1) << k.sheet << k.body;
+    EXPECT_EQ(placed(p, same, true), k.want) << k.sheet << k.body;
+    for (const GLAY_Page & page : same.pages) {
+      EXPECT_EQ(page.stands, k.body.find("fixed") == std::string::npos) << k.sheet << k.body;
+    }
+  }
+}
+
+// A container that the answers take away answers no more, and what is refused only of styles that do not stand is not refused.
+TEST(Page, ContainersThatGoAndWhatGoesWithThem) {
+  const std::string far = "<div style='height:450px'></div><div class=c><div class=i>", q = "<div class=q id=a></div></div></div>",
+                    sheet = "@page{margin:0}html,body{margin:0}.c{container:c/inline-size}.i{container:i/inline-size}.q{height:20px;width:30px}";
+  struct Case {
+    const char * sheet, * want, * error;
+    int passes;
+  };
+  for (const Case & k : {
+           Case{"@container c (width>1px){.i{display:contents}}@container i (width>1px){.q{height:50px}}", "a 2:0,50+30x20", "", 3},
+           Case{".q{block-step-size:30px}@container c (width>1px){.q{block-step-size:none}}", "a 2:0,50+30x20", "", 2},
+           Case{".q{float:footnote}@container c (width>1px){.q{float:none}}", "a 2:0,50+30x20", "", 2},
+           Case{".q{block-step-size:30px}@container c (width>1px){.q{height:30px}}", "", "block-step-size in a fragmentainer", 2},
+           Case{"@container c (width>1px){.q{float:footnote}}", "", "float: footnote", 2},
+       }) {
+    Page p(far + q + "<div style='height:450px'></div>", sheet + k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error.substr(0, all.error.find(':', 10)), k.error) << k.sheet;
+    if (!*k.error) {
+      EXPECT_EQ(placed(p, all), k.want) << k.sheet;
+      EXPECT_EQ(all.passes, k.passes) << k.sheet;
+    }
+  }
+}
+
+// What is known of a container is kept while others change, and while nothing asks for it.
+TEST(Page, ContainersAreKeptUntilTheyAnswerOtherwise) {
+  const std::string sheet = "@page{margin:0}html,body{margin:0}.c{container-type:inline-size}.q,.r{height:20px;width:50cqw}", tall = "<div style='height:450px'></div>";
+  {
+    Page p("<div class=c><div class=q id=a></div></div>" + tall + "<div class=c style='width:200px'><div class=q id=b></div></div>", sheet);
+    Context cx(p);
+    EXPECT_EQ(print(cx.c, 400).passes, 2);
+    Printed narrower = print(cx.c, 300);
+    EXPECT_EQ(narrower.passes, 1); // page 1 finds its own, and the one on page 2 is as it was
+    EXPECT_EQ(placed(p, narrower), "a 1:0,0+150x20 | b 2:0,70+100x20");
+  }
+  Page p(tall + "<div class=c><div id=a style='height:20px'></div></div>", sheet);
+  Context cx(p);
+  EXPECT_EQ(print(cx.c).passes, 1);
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "class", "r", 1), GMARK_TREE_OK);
+  p.sync();
+  const GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  Printed asked = print(cx.c);
+  EXPECT_EQ(asked.passes, 1);
+  EXPECT_EQ(placed(p, asked), "a 2:0,50+200x20");
+}
+
+// Answers that come back because the pages or the document did are no cycle.
+TEST(Page, ContainersOfPagesThatAreChangedBeforeTheySettle) {
+  for (bool sized : {true, false}) {
+    Page p("<div style='height:450px'></div><div class=c id=c><div class=q id=a></div></div>",
+        "@page{margin:0}html,body{margin:0}.c{container-type:inline-size}.q{height:20px;width:50cqw}");
+    Context cx(p);
+    for (double width : {400., 300., 400., 300.}) {
+      if (!sized) {
+        const std::string style = "width:" + num(width) + "px";
+        ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#c"), nullptr, nullptr, "style", style.c_str(), style.size()), GMARK_TREE_OK);
+        p.sync();
+        const GLAY_Change change = {p.el("#c"), GLAY_CHANGE_STYLE};
+        ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      }
+      Printed once = print(cx.c, sized ? width : 400, 400, 40, nullptr, 0, 0, 1);
+      EXPECT_EQ(once.error, "") << sized << " " << width;
+    }
+    Printed all = print(cx.c, sized ? 300 : 400);
+    EXPECT_EQ(all.error, "") << sized;
+    EXPECT_EQ(placed(p, all), "a 2:0,50+150x20 | c 2:0,50+300x20") << sized;
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
@@ -1709,7 +1829,13 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
   };
   for (const Case & k : {Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
                "a positioned box that starts in a fragmentainer before its containing block"},
-           Case{"<div id=i>X</div>", "body{container-type:inline-size}@container (width>1px){#i{color:red}}", "container queries in pages"},
+           Case{"<div style='height:320px'></div><div class=c><div class=q></div></div>",
+               "@page{size:400px;margin:0}@page :first{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
+               "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
+           // The same between pages 2 and 3.
+           Case{"<div style='height:720px'></div><div class=c><div class=q></div></div>",
+               "@page{size:400px;margin:0}@page :left{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
+               "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
            Case{"<div>X</div>", "@page{@top-left{content:string(x)}}", "generated content"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
            Case{"<div style='height:380px'></div><div style='height:20px;position:relative;top:40px'></div>", "", "a box moved off its page"},
@@ -1731,9 +1857,11 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
 
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
-  for (bool positioned : {false, true}) {
-    Page p(positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
-                        block("i") + block("j", "page:a;break-before:right", "450px"), "@page a{size:20em 300px;margin:1em}");
+  for (int kind = 0; kind < 3; kind++) {
+    const bool positioned = kind == 1;
+    Page p(kind == 2 ? block("i", "", "450px") + "<div style='container-type:inline-size'><div class=q>X</div></div>" :
+        positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
+                        block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" : "@page a{size:20em 300px;margin:1em}");
     size_t total = 0, quiet = 0;
     std::string whole;
     for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
@@ -1744,7 +1872,7 @@ TEST(Page, EveryAllocationMayFail) {
         Printed all = print(cx.c);
         if (fail == SIZE_MAX) {
           total = counter.count;
-          EXPECT_EQ(all.pages.size(), positioned ? 2u : 4u) << all.error;
+          EXPECT_EQ(all.pages.size(), kind ? 2u : 4u) << all.error;
           whole = placed(p, all);
         }
         else if (counter.count > counter.fail && all.error.empty()) {
@@ -1755,7 +1883,7 @@ TEST(Page, EveryAllocationMayFail) {
       }
       EXPECT_EQ(counter.live, 0u) << fail;
     }
-    EXPECT_LE(quiet, positioned ? 12u : 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
+    EXPECT_LE(quiet, kind ? 12u : 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
   }
 }
 
