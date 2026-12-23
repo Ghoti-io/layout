@@ -247,6 +247,19 @@ A fragment says which of its box's fragments it is (`glay_fragment_part()`): the
 first, one continued after so much of the box, or the box repeated whole on a
 later page, which has no part in the box's own geometry.
 
+Of what comes after it a fragment knows nothing, so the whole box is read from a
+finished layout by a **fragment index** (`fragment_index.h`): of each fragment of
+a divided box which of how many it is, the block size before it and that of the
+whole box, on which sides the box goes on, and the column it is in; and of each
+such box its fragments in order. The whole box is the sum of its fragments in the
+layout (CSS Fragmentation 3, 5.4): the room a box fills up to the end of a
+fragmentainer is a part of it (5.1), a gap between two is not, and one that a clamp
+hides is not there, so that the last one shown says that the box goes on. A
+fragment that only holds what overflows a box that has ended is marked, since
+nothing of the box is drawn in it. Each copy of a repeated box is counted by itself.
+Nothing is kept for a box that was not divided, and a layout that divided nothing
+costs one walk. Inline boxes, divided between lines, are not in it.
+
 A **layout result** gathers the fragment, the propagated outputs, the dependency
 report, and a copy of the space it was made for (its exclusion space referenced,
 its environment copied), so a cache can test it against a later space with
