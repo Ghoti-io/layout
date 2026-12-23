@@ -228,6 +228,10 @@ GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
   for (size_t i = 0; i < b->row_count; i++) {
     rows[i] = (GLAY_GapSpan){b->rows[i].top, b->rows[i].bottom};
   }
+  if (b->later_count) {
+    /* What is between the last row here and the end of the fragment is no gap, so what is between the columns goes on beside it. */
+    rows[b->row_count - 1].end = glay_unit_max_of(rows[b->row_count - 1].end, b->end);
+  }
   r = glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, &(GLAY_GridPart){b->rows[0].row, b->row_count, rows}, limit, out, error);
   a->free_fn(a->ctx, rows);
   return r;

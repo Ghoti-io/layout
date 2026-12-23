@@ -782,8 +782,9 @@ std::string gaps_of(const std::string & body, size_t columns, size_t rows) {
 }
 
 TEST(GridBreak, GapsKeepTheirNumbers) {
+  // (Those between columns are as long as the fragment where the grid goes on.)
   const std::string rules = "column-rule:1px solid;row-rule:1px solid;", two = "grid-template-columns:40px 40px;gap:10px;";
-  const char * five = "0c0:40,0+10x70/1 0r0:0,30+90x10/1 1c0:40,0+10x70/1 1r2:0,30+90x10/1 2c0:40,0+10x30/0 ";
+  const char * five = "0c0:40,0+10x100/1 0r0:0,30+90x10/1 1c0:40,0+10x100/1 1r2:0,30+90x10/1 2c0:40,0+10x30/0 ";
   const std::string ten = times(box(30, "", M), 10);
   EXPECT_EQ(gaps_of(grid(rules + two, ten), 1, 4), five);
   // A subgrid's, of rows that are its parent's.
@@ -793,7 +794,7 @@ TEST(GridBreak, GapsKeepTheirNumbers) {
   // Tracks that collapsed are no rows between two gaps, whether a break is before them or after.
   const std::string fit = rules + two + "height:150px;grid-template-rows:repeat(auto-fit,30px)";
   EXPECT_EQ(gaps_of(box(10) + grid(fit, box(30, "", M "grid-row:1") + box(30, "", M "grid-row:3") + box(30, "", M "grid-row:4")), 1, 2),
-      "0c0:40,0+10x70/1 0r0:0,30+90x10/1 1c0:40,0+10x30/0 ");
+      "0c0:40,0+10x90/1 0r0:0,30+90x10/1 1c0:40,0+10x30/0 ");
   EXPECT_EQ(gaps_of(box(50) + grid(fit, box(30, "", M "grid-row:1") + box(30, "", M "grid-row:3") + box(30, "", M "grid-row:4")), 1, 2),
       "0c0:40,0+10x30/0 1c0:40,0+10x70/1 1r1:0,30+90x10/1 ");
 }

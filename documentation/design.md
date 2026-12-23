@@ -7396,6 +7396,8 @@ keep their places in it. An item that no break may divide and that has no room m
 begins in. Its `break-before` is at its first row and its `break-after` at its last. A break before
 a row that an item with `break-inside: avoid` goes on over is an avoided one.
 
+*Gaps between columns* are as long as the fragment where the grid goes on.
+
 *Subgrids of rows.* A row that a subgrid shares has one break, whichever of the two has the item
 that breaks or makes it longer, as in Firefox; Chromium breaks a subgrid on its own, so its rows
 and the parent's stand apart after a break. A break that is forced in a subgrid is the subgrid's
