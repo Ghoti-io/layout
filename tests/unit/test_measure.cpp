@@ -149,6 +149,11 @@ TEST(Measure, TextIndent) {
   EXPECT_EQ(t.w("#d"), 130);
   EXPECT_EQ(t.w("#e"), 85);
   EXPECT_EQ(t.w("#f"), 0);
+  // A negative one makes no room for the next stretch beside the first: each is measured alone.
+  Widths n("<div id=a>X X</div><div id=b>X XXX</div><div id=c>XXXX X</div>", "div{width:min-content;text-indent:-60px}");
+  EXPECT_EQ(n.w("#a"), 20);
+  EXPECT_EQ(n.w("#b"), 60);
+  EXPECT_EQ(n.w("#c"), 20);
 }
 
 // each-line indents every line after a forced break too; hanging indents every line but the first (CSS Text 4).

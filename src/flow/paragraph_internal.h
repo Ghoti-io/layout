@@ -697,6 +697,7 @@ typedef struct ParaLetter {
   double room;
   const GMARK_CSS_Computed_Style * block; /* with `edges`: the block container's style, whose alignment its lines take */
   const GLAYINLINE_TextStyle * tabs; /* with `size`: the block container's strut, whose spaces the stops of its tabs are counted in */
+  bool every_break; /* the paragraph is laid in no room, to be broken at every opportunity */
 } ParaLetter;
 
 /** A paragraph's float once it has a place: its margin box in the block formatting context, and the floats before it. */

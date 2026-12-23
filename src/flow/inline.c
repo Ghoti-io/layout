@@ -3765,7 +3765,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
     const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
     GLAY_Error * error) {
-  double letter_size = pl ? pl->size : 0;
+  double letter_size = pl ? pl->size : 0, outdent = 0;
   const GMARK_CSS_Computed_Style * cs = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   Holder * h = NULL;
   GLAYINLINE_Error ie;
@@ -4217,6 +4217,11 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     goto done;
   }
   memset(&ie, 0, sizeof ie);
+  /* In no room each line is to hold one stretch: a negative indent would make some for the next beside it. */
+  outdent = pl && pl->every_break && p->po.text_indent < 0 ? p->po.text_indent : 0;
+  if (outdent < 0) {
+    p->po.text_indent = 0;
+  }
   {
     /* A paragraph of no characters still has one span; the root's style sets it. */
     GLAYINLINE_TextSpan none;
@@ -4228,7 +4233,8 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
       goto done;
     }
     glay__inline_paragraph_made(&p->b, h->paragraph);
-    p->po.text_indent = glayinline_paragraph_text_indent(h->paragraph); /* what is added to a line's extent from here on */
+    /* What is added to a line's extent from here on. */
+    p->po.text_indent = outdent < 0 ? outdent : glayinline_paragraph_text_indent(h->paragraph);
   }
   if (env->presentation_failed != GLAY_OK) {
     r = glay__inline_fail(error, env->presentation_failed, "The fonts table could not be asked for the generic family emoji", "fonts");
@@ -5237,6 +5243,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       glay__inline_paragraph_free(a, &q);
       memset(&pl, 0, sizeof pl);
       pl.room = k == 0 ? 0 : INFINITY;
+      pl.every_break = k == 0;
       if ((r = glay__inline_paragraphs_make(env, box, flow, zero, &zero, letter_basis, atoms, atom_count, atom_count ? k + 1 : 0, &pl, NULL, a, &fl, &p, &q, &twin,
                clamped, error)) != GLAY_OK) {
         goto done;
