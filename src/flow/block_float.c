@@ -864,6 +864,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
     l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
     l->child_space.fixed_inline.value = glay_unit_zero();
   }
+  glay__block_line_tell(l, box);
   *glay_step_state(step) = BLOCK_FLOAT_LAID_OUT;
   if (glay__block_break_float_on(l)) {
     return float_ask_there(step, l, inline_size, error);
@@ -957,7 +958,8 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     l->trail_reach = glay_unit_max_of(l->trail_reach, end);
   }
   at = glay__float_border_offset(box.offset, &fl->margins, &l->clamped);
-  if ((r = float_untold(l, fl->box, fl->fragment, at, error)) != GLAY_OK) {
+  if ((r = float_untold(l, fl->box, fl->fragment, at, error)) != GLAY_OK ||
+      (r = glay__block_line_at(l, fl->box, res, at.block_offset, error)) != GLAY_OK) {
     return r;
   }
   /* (One of the box's lines that goes on is placed here: the inline boxes it is in move it too.) */

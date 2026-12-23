@@ -39,6 +39,10 @@
 
 /* How often a box is told again what is round it because its place moved: its place is found from its size, and that from its place. */
 #define MOVES 8
+/* What another laying of a box and all that is in it counts as, of GLAY_Limits::max_float_steps: the first, that many boxes may need, and
+   any after it. */
+#define ONCE_STEPS 64
+#define AGAIN_STEPS 4096
 #define UNSETTLED "a box whose place in a wrapping context does not settle", "7.Z9"
 
 bool glay__block_wraps(const BlockLocal * l) {
@@ -114,27 +118,46 @@ GLAY_Result glay__block_wrap_child_there(BlockLocal * l, const GLAY_Fragment * f
       : glay__block_refusal_add(l->allocator, l, l->child, UNSETTLED, error);
 }
 
-/* ---- the items of a flex or grid container ---- */
+/* ---- what is told where its line grid is ---- */
 
-GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_LogicalRect * rect,
+void glay__block_line_tell(BlockLocal * l, const GLAY_Box * box) {
+  const struct GLAY_WrapToldBox * at = glay__wrap_told_box(&l->excl.told, box);
+  l->child_space.line_grid = glay__line_grid_in(l, glay__block_content_block_start(l));
+  if (at && l->child_space.line_grid.active) {
+    l->child_space.line_grid.offset = at->line;
+  }
+}
+
+static GLAY_Result line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_WrapContext * told,
     GLAY_Error * error) {
   BlockExclusions * e = &l->excl;
-  GLAY_WrapContext * told = NULL;
   GLAY_LineGrid lines;
-  bool reads;
-  GLAY_Result r;
-  if (glay__block_wraps(l) && (r = glay__block_wrap_into(l, box, glay__block_wrap_context(l), rect, &told, error)) != GLAY_OK) {
-    return r;
-  }
-  reads = glay__line_grid_told(l, res, rect->offset.block_offset, &lines);
+  const bool reads = glay__line_grid_told(l, res, top, &lines);
   if (!told && !reads) {
     return GLAY_OK;
   }
   if (reads && glay_unit_cmp(lines.offset, glay_layout_result_key(res)->line_grid.offset) != 0) {
     e->items_again = e->lines_again = true;
   }
-  e->items_again = e->items_again || !glay__wrap_equal(told, glay__wrap_told(&e->told, box));
-  r = glay__wrap_told_add(l->allocator, &e->telling, box, told, lines.offset, error);
+  return glay__wrap_told_add(l->allocator, &e->telling, box, told, lines.offset, error);
+}
+
+GLAY_Result glay__block_line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_Error * error) {
+  return line_at(l, box, res, top, NULL, error);
+}
+
+/* ---- the items of a flex or grid container ---- */
+
+GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_LogicalRect * rect,
+    GLAY_Error * error) {
+  BlockExclusions * e = &l->excl;
+  GLAY_WrapContext * told = NULL;
+  GLAY_Result r;
+  if (glay__block_wraps(l) && (r = glay__block_wrap_into(l, box, glay__block_wrap_context(l), rect, &told, error)) != GLAY_OK) {
+    return r;
+  }
+  e->items_again = e->items_again || (told && !glay__wrap_equal(told, glay__wrap_told(&e->told, box)));
+  r = line_at(l, box, res, rect->offset.block_offset, told, error);
   glay__wrap_unref(told);
   return r;
 }
@@ -145,6 +168,15 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   const uint64_t most = glay_step_limits(step)->max_restarts;
   if (!e->items_again) {
     return GLAY_OK;
+  }
+  if (e->lines_again) {
+    /* Boxes in one another that are each told of a grid once more multiply what each of them takes, which is held to a budget: that of the
+       boxes that look for a place beside floats. */
+    GLAY_Result r;
+    l->floats.steps += e->rounds ? AGAIN_STEPS : ONCE_STEPS;
+    if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (++e->rounds > most || (e->rounds > MOVES && e->rounds > e->telling.count + 2)) {
     e->items_again = false;

@@ -2966,6 +2966,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (!l->floats.stopped && data->math && !l->math && !l->math_drawn && !l->finishing && (r = glay__math_token_fit(data, l, error)) != GLAY_OK) {
       return r;
     }
+    if (!data->flex && !l->finishing && !l->floats.stopped && (r = glay__block_items_end(step, l, error)) != GLAY_OK) {
+      return r;
+    }
     if (l->counting || l->narrowing || l->excl.items_again) {
       r = GLAY_OK; /* and again, with the grid, or in its width */
     }

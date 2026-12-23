@@ -988,6 +988,7 @@ GLAY_Result glay__block_atom_ask(const GLAY_BlockModeData * data, GLAY_ModeStep 
     l->child_space.fixed_inline.kind = GLAY_SIZE_INDEFINITE;
     l->child_space.fixed_inline.value = glay_unit_zero();
   }
+  glay__block_line_tell(l, k);
   *glay_step_state(step) = 5;
   glay_step_layout(step, k, &l->child_space);
   return GLAY_OK;
@@ -1963,6 +1964,46 @@ static GLAY_Result lines_want(GLAY_ModeStep * step, BlockLocal * l, const GLAY_I
   return GLAY_OK;
 }
 
+/* Where the floats and the atomic inlines that read the line grid are, which only the lines say. */
+static GLAY_Result lines_from_atoms(BlockLocal * l, size_t placed, GLAY_Error * error) {
+  const GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
+  const BlockFloats * f = &l->floats;
+  const size_t children = glay__fragment_builder_child_count(l->builder), floats = placed - f->first, count = l->atom_count + floats;
+  uint64_t pass = 0;
+  size_t line = 0; /* where the last one is: they are mostly in order */
+  GLAY_Result r = GLAY_OK;
+  if (!l->lines.meets || !glay__line_grid_in(l, glay_unit_zero()).active) {
+    return GLAY_OK;
+  }
+  for (size_t k = 0; k < count && r == GLAY_OK; k++) {
+    const size_t i = k - l->atom_count; /* (of a float) */
+    const GLAY_Box * box = k < l->atom_count ? l->atoms[k].box : f->text[f->first + i].box;
+    const GLAY_LayoutResult * res = k < l->atom_count ? l->held[k] : f->held[f->first + i];
+    GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()}, in = at, moved = at;
+    bool found = k >= l->atom_count;
+    if (!res || !glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID)) {
+      continue;
+    }
+    if (found) {
+      (void)glay__fragment_builder_child(l->builder, children - floats + i, &at);
+    }
+    for (size_t n = 0; n < children && !found; n++, line = found ? line : (line + 1) % children) {
+      if ((r = find_atom(l, glay__fragment_builder_child(l->builder, line, &at), box, &found, &in, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    if (!found) {
+      continue; /* (no line shows it) */
+    }
+    pass = pass ? pass : glay__box_new_pass(box);
+    if ((r = glay__relative_chain(l->data->props, l->data->inl, box, l->box, &basis, pass, &moved, &l->clamped, error)) == GLAY_OK) {
+      const GLAY_Unit top = glay_unit_add(at.block_offset, in.block_offset, &l->clamped);
+      r = glay__block_line_at(l, box, res, glay_unit_sub(top, moved.block_offset, &l->clamped), error);
+    }
+  }
+  return r;
+}
+
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
@@ -2026,7 +2067,8 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
     goto fail;
   }
-  if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK) {
+  if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK ||
+      (r = lines_from_atoms(l, floats.placed, error)) != GLAY_OK) {
     goto fail;
   }
   bool in_order = true; /* as they mostly are, which one pass over neighbors tells */

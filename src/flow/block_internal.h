@@ -1054,6 +1054,14 @@ bool glay__block_excl_held(const BlockLocal * l, size_t child);
 /** The box is laid out: `l->excl.again` where it has exclusions it did not know of. */
 GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 
+/** Tell `box`, a float or an atomic inline whose space is l->child_space, where the line grid is: from where it was placed the last time, or
+    else from the start of the content. */
+void glay__block_line_tell(BlockLocal * l, const GLAY_Box * box);
+
+/** It is laid out as `res` and its border box starts at `top` in this box: `l->excl.items_again`, at glay__block_items_end(), where it reads
+    the grid and was told of another place. */
+GLAY_Result glay__block_line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_Error * error);
+
 /** An item of a flex or grid container, laid out as `res`, is at `rect` in it: `l->excl.items_again`, at glay__block_items_end(), where that
     is not what it was told. */
 GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, const GLAY_LogicalRect * rect,
