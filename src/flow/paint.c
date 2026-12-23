@@ -81,6 +81,8 @@ typedef struct BoxInfo {
   bool ordered;     /* it is a flex item with an `ord_next` */
   bool item;        /* it is a flex item that is not positioned */
   bool floats;      /* it is a float */
+  bool walked;      /* an atomic one: its place in the list is found */
+  size_t first_frag; /* 1 + its first PFrag, 0: none */
   bool clips;       /* absolutely positioned, with a `clip` other than auto */
   size_t clip_above; /* the nearest box above it that `clips`; NONE */
   size_t clip_node; /* its first GLAY_PAINT_NODE_CLIP_RECT, 0: none */
@@ -1059,6 +1061,9 @@ static bool read_fragments(Make * m) {
     f->line = !box && at.parent != NONE;
     m->drawn = m->drawn || glay_fragment_math(at.f);
     f->box = box ? info_of(m, box) : NONE;
+    if (f->box != NONE && !m->boxes[f->box].first_frag) {
+      m->boxes[f->box].first_frag = i + 1;
+    }
     size_t under = at.fixed || at.parent == NONE ? 0 : at.unscrolled ? m->frags[at.parent].node : m->frags[at.parent].content;
     if (at.clamped && !clamp_chain(m, at.parent, &under)) {
       goto done;
@@ -1219,8 +1224,9 @@ static bool box_entries(Make * m, size_t i) {
       return entry(m, host, GLAY_PAINT_PHASE_FLOATS, ENTRY_UNIT, i, self, i, self, f->node, f->x, f->y, f->width, f->height);
     }
     if (b->unit == UNIT_ATOMIC && (in_line || b->item) &&
-        !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, f->parent, self, i, self, f->node, f->x, f->y, f->width,
-            f->height)) {
+        /* (Items go by their order in all of the container, which where they lie in its fragments may not be.) */
+        !entry(m, host, GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, b->item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent, self, i,
+            self, f->node, f->x, f->y, f->width, f->height)) {
       return false;
     }
     return true;
@@ -1588,6 +1594,11 @@ static bool walk_context(Make * m, size_t unit) {
         if (f->entry < items) {
           const Entry * e = &m->entries[f->entry++];
           if (e->kind == ENTRY_UNIT) {
+            /* One that breaks has an entry for each of its fragments, and is painted as one, all of them, at the first. */
+            if (m->boxes[e->box].walked) {
+              break;
+            }
+            m->boxes[e->box].walked = true;
             child = e->box;
             phase = (GLAY_PaintPhase)e->phase;
           }

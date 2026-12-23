@@ -809,6 +809,24 @@ TEST(Paint, FlexItemsArePaintedAsOne) {
   EXPECT_EQ(out.words(), "(a bg-a text-a a) (b bg-b text-b b) (d bg-d text-d d) [c bg-c text-c c]");
 }
 
+// One that breaks is painted once, with each of its fragments: not over the item after it, nor twice where its background is translucent.
+TEST(Paint, AFlexItemThatBreaksIsPaintedOnce) {
+  EXPECT_EQ(paint("<div style='columns:3;column-fill:auto;height:100px'><div style='display:flex'><div id=a><div style='height:150px'></div></div>"
+                  "<div id=b><div style='height:250px'></div></div></div></div>",
+                "#a,#b{background:#f008;width:20px}", {"a", "b"}),
+      "(a bg-a bg-a bg-a a) (b bg-b bg-b bg-b b)");
+  EXPECT_EQ(paint("<div style='columns:2;column-fill:auto;height:100px'><div style='display:flex;flex-direction:column;height:200px'>"
+                  "<div id=a style='height:10px'><div id=c style='height:20px'></div><div id=d style='height:180px'></div></div><div id=b style='height:10px'></div></div></div>",
+                "#a,#b,#c,#d{background:red}", {"a", "b", "c", "d"}),
+      "(a bg-a bg-a bg-c bg-d bg-d a) (b bg-b b)");
+  // They go by their order, whichever is in the first column: here it is the last. One with a `z-index` is over all of them.
+  const std::string two = "<div style='columns:2;column-fill:auto;height:100px'><div style='display:flex;flex-wrap:wrap-reverse'>"
+                          "<div id=a></div><div id=b></div></div></div>";
+  EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}", {"a", "b"}), "(a bg-a a) (b bg-b b)");
+  EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:100px}#a{order:1}", {"a", "b"}), "(b bg-b b) (a bg-a a)");
+  EXPECT_EQ(paint(two, "#a,#b{background:red;width:100%;height:120px}#a{z-index:1}", {"a", "b"}), "(b bg-b bg-b b) [a bg-a bg-a a]");
+}
+
 // css-position-4, "Painting order": after the block-level boxes and before the lines, each float that is not positioned, in tree order, as
 // if it made a stacking context; what in it does make one, or is positioned, is its context's.
 TEST(Paint, FloatsArePaintedBetweenBlocksAndLines) {
