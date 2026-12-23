@@ -2829,12 +2829,19 @@ static bool decorations_end(const GLAY_InlineEnv * env, const GLAY_Box * k) {
   return glay__inline_atomic(env, k) || glay__box_out_of_flow(k) || (glay__box_html(k)->table && !glay_box_anonymous(k));
 }
 
+/* What a decoration reaches `box` from: the inline box that a block-level box broke, else the box it is in: a decoration of an inline box is
+   "propagated to any in-flow block-level boxes that split the inline" (CSS 2 16.3.1; CSS Text Decoration 4, 2.1). */
+static const GLAY_Box * decorated_from(const GLAY_Box * box) {
+  const GLAY_Box * split = glay__box_split_in(box);
+  return split ? split : glay_box_parent(box);
+}
+
 /* The nearest of `box` and the boxes round it that decorates what is in it; NULL for none. Each box the walk passes keeps
    the answer, so that asking from every text of a deep page walks it once. */
 static const GLAY_Box * decorating(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Box * x, * found = NULL;
   const uint64_t epoch = glay__box_epoch(box);
-  for (x = box; x; x = glay_box_parent(x)) {
+  for (x = box; x; x = decorated_from(x)) {
     const GLAY_AncestorMemo * m = glay__box_memo(x);
     if (m->decorated_epoch == epoch) {
       found = m->decorated;
@@ -2845,11 +2852,11 @@ static const GLAY_Box * decorating(const GLAY_InlineEnv * env, const GLAY_Box * 
       break;
     }
     if (decorations_end(env, x)) {
-      x = glay_box_parent(x);
+      x = decorated_from(x);
       break;
     }
   }
-  for (const GLAY_Box * y = box; y && y != x; y = glay_box_parent(y)) {
+  for (const GLAY_Box * y = box; y && y != x; y = decorated_from(y)) {
     GLAY_AncestorMemo * m = glay__box_memo(y);
     m->decorated_epoch = epoch;
     m->decorated = found;
@@ -2874,7 +2881,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
       k = glay_box_parent(k);
     }
     /* A ::first-line that decorates is met at a box of its own, so there every box is looked at. */
-    for (; k && (each || (k = decorating(b->env, k)) != NULL); k = glay_box_parent(k)) {
+    for (; k && (each || (k = decorating(b->env, k)) != NULL); k = decorated_from(k)) {
       const GMARK_CSS_Computed_Style * ks = (const GMARK_CSS_Computed_Style *)glay_box_style(k);
       GLAY_InlineDecoration d;
       if (b->first && b->first->decorates && k == b->first->inner) {
@@ -4167,6 +4174,9 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
      start or end (CSS Text 3, 4.1.2) adds nothing, neither its own line height nor the struts of the boxes it is in
      (design.md §12, "The line height quirks"). */
   p->po.removed_space_no_height = env->line_quirks;
+  /* And a `<br>` counts, by its own line height, only where it is alone in its box: both browsers after a word; alone, Chromium and the tests of
+     the web platform (Firefox gives such a line its block's line height). */
+  p->po.lone_break_height = env->line_quirks;
   if (!(letter_size > 0) && (r = glay__rhythm_line_step(env->flow, cs, &p->po.line_height_step, clamped, error)) != GLAY_OK) {
     /* (An initial letter's own is no line of the block's: a box in it aligned to its line's `top` would move with the step.) */
     goto done;
@@ -4174,9 +4184,6 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   p->po.strut_style = &h->strut;
   p->po.font_provider = env->fonts.provider;
   if (env->has_fonts) {
-  /* And a `<br>` counts, by its own line height, only where it is alone in its box: both browsers after a word; alone, Chromium and the tests of
-     the web platform (Firefox gives such a line its block's line height). */
-  p->po.lone_break_height = env->line_quirks;
     p->po.presentation_provider.ctx = env;
     p->po.presentation_provider.face_for = presentation_face;
   }

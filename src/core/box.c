@@ -1026,6 +1026,10 @@ void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box) {
   box->split_in = inline_box;
 }
 
+const GLAY_Box * glay_box_split_inline(const GLAY_Box * box) {
+  return box ? box->split_in : NULL;
+}
+
 const GLAY_Box * glay__box_split_in(const GLAY_Box * box) {
   return box->split_in;
 }

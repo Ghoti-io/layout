@@ -2782,6 +2782,27 @@ TEST(Decorations, PropagatedToTheTextTheyDecorate) {
   EXPECT_EQ(l.at(p.el("#t")), R(120, 0, 40, 20));
 }
 
+// From an inline box into the blocks that split it, and what is in them; not into a float or a positioned box in it, or a table's cell.
+TEST(Decorations, PropagatedToTheBlocksThatSplitAnInlineBox) {
+  Page p("<div id=a><span id=s>AA <span id=t><div id=b>BB<div id=c>CC</div></div></span><div id=f>FF</div><div id=o>OO</div></span><div id=d>DD</div></div>",
+      std::string(kBase) + "#a{width:400px} #s{text-decoration:underline} #t{text-decoration:overline} #c{text-decoration:line-through}"
+                           " #f{float:left} #o{position:absolute}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  std::map<const void *, std::string> names{{p.el("#a"), "a"}, {p.el("#s"), "s"}, {p.el("#t"), "t"}, {p.el("#c"), "c"}};
+  const auto of = [&](const char * id, const char * text) {
+    const auto & lines = l.line_fragments[p.el(id)];
+    EXPECT_EQ(lines.size(), 1u) << id;
+    return lines.empty() ? std::vector<std::string>{"none"} : decorations(lines[0], names)[text];
+  };
+  EXPECT_EQ(of("#b", "BB"), (std::vector<std::string>{"t", "s"}));
+  EXPECT_EQ(of("#c", "CC"), (std::vector<std::string>{"c", "t", "s"}));
+  EXPECT_EQ(of("#f", "FF"), (std::vector<std::string>{}));
+  EXPECT_EQ(of("#o", "OO"), (std::vector<std::string>{}));
+  EXPECT_EQ(of("#d", "DD"), (std::vector<std::string>{}));
+}
+
 // A ::first-line that decorates is a decorating box on the first line only, just inside its element.
 TEST(Decorations, TheFirstLinesOnTheFirstLine) {
   Page p("<div id=a>AA <span id=s>BB</span> CC DD</div>", std::string(kBase) + "#a{width:200px} #a::first-line{text-decoration:underline}");

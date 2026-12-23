@@ -147,6 +147,7 @@
 #define glay_box_pseudo GHOTIIO_LAYOUT(glay_box_pseudo)
 #define glay_box_style GHOTIIO_LAYOUT(glay_box_style)
 #define glay_box_first_line_style GHOTIIO_LAYOUT(glay_box_first_line_style)
+#define glay_box_split_inline GHOTIIO_LAYOUT(glay_box_split_inline)
 #define glay_box_style_version GHOTIIO_LAYOUT(glay_box_style_version)
 #define glay_box_content_image GHOTIIO_LAYOUT(glay_box_content_image)
 #define glay_box_content_style GHOTIIO_LAYOUT(glay_box_content_style)

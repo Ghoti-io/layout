@@ -207,6 +207,14 @@ GLAY_API const GLAY_Mode * glay_box_mode(const GLAY_Box * box);
 GLAY_API const void * glay_box_style(const GLAY_Box * box);
 
 /**
+ * @brief The innermost inline box that the block-level box `box` split (CSS 2, 9.2.1.1). `box` is a descendant of it in the document but
+ * not in the box tree, where its parent is in the block container; a text decoration, for one, reaches it from there.
+ *
+ * @return NULL for a box that split none, and for NULL.
+ */
+GLAY_API const GLAY_Box * glay_box_split_inline(const GLAY_Box * box);
+
+/**
  * @brief The style `box` has on a first formatted line that a `::first-line` styles (CSS Pseudo-Elements 4, 2.1.2), where
  * box generation made one: it inherits from the `::first-line`. A painter draws a box's fragment on that line in it. NULL
  * where the box has none; the `::first-line` element's own block answers with the `::first-line` style.
