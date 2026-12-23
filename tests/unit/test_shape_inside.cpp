@@ -273,6 +273,20 @@ TEST(ShapeInside, TheFillRuleOfAShapeThatCrossesItself) {
   EXPECT_EQ(Held("shape-padding:10px;shape-inside:polygon(" + twice, 5).at, (L{{30, Row(30, 4)}, {40, {30}}}));
 }
 
+TEST(ShapeInside, TheBoxTheShapeIsOf) {
+  // A content box from 20 to 80 in a border box of 100, which 10px of border and 10px of padding are round.
+  const auto of = [](const std::string & shape, int n) {
+    return Of("<div style='width:60px;height:60px;padding:10px;border:10px solid;shape-inside:" + shape + "'>" + Boxes(n) + "</div>").at;
+  };
+  EXPECT_EQ(of("inset(10px)", 5), (L{{30, Row(30, 4)}, {40, {30}}}));
+  EXPECT_EQ(of("inset(10px) content-box", 5), of("inset(10px)", 5));
+  EXPECT_EQ(of("inset(30px) border-box", 5), (L{{30, Row(30, 4)}, {40, {30}}}));
+  EXPECT_EQ(of("border-box inset(40px)", 3), (L{{40, Row(40, 2)}, {50, {40}}}));
+  EXPECT_EQ(of("inset(30px) padding-box", 3), (L{{40, Row(40, 2)}, {50, {40}}}));
+  // One that reaches past the content area leaves all of it: "subtracting the shape from the element's content area".
+  EXPECT_EQ(of("border-box", 7), (L{{20, Row(20, 6)}, {30, {20}}}));
+}
+
 TEST(ShapeInside, ACircle) {
   // Radius 50. A box 10px wide fits from sqrt(50^2 - 5^2) above the center, so from 1px down, where the circle is 9.95 to either side; and
   // over 11 to 21 it is as wide as at 11, sqrt(50^2 - 39^2) = 31.29 to either side.
