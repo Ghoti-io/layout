@@ -1920,6 +1920,18 @@ TEST(FragmentBreak, ATableThatStaysWhole) {
   }
 }
 
+// Edges that `clone` repeats may leave no room in a fragment. The box still goes on by a pixel in each, and ends.
+TEST(FragmentBreak, RepeatedEdgesThatLeaveNoRoomDoNotGoOnForever) {
+  for (const char * high : {"height:30px", "min-height:30px"}) {
+    Flow f(std::string("<div id=p style=\"box-decoration-break:clone;border:solid;border-width:10px 0;") + high + "\"></div>");
+    const Broken b = lay(f, high_of(20 * 64));
+    ASSERT_EQ(b.result, GLAY_OK) << b.field;
+    EXPECT_TRUE(b.refused.empty()) << high;
+    EXPECT_GT(b.pieces.size(), 1u) << high;
+    EXPECT_LE(b.pieces.size(), 32u) << high;
+  }
+}
+
 TEST(FragmentBreak, WhatIsNotBuiltIsRefusedByNameWhereItWouldBreak) {
   const struct {
     const char * body, * refused;

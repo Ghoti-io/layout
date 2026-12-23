@@ -1248,6 +1248,9 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   b->ends_later = !edges && glay_unit_cmp(b->cloned.end, zero) == 0;
   laid = glay_unit_sub(glay_unit_sub(*block_size, start, &l->clamped), edges ? ends : zero, &l->clamped);
+  if (own && b->from && glay_unit_cmp(laid, zero) <= 0) {
+    laid = glay_unit_from_raw(64, NULL); /* its repeated edges leave no room: it goes on by a pixel, as a fragmentainer is at least one high */
+  }
   memset(&data, 0, sizeof data);
   for (int i = 0; i < 3; i++) {
     const GLAY_Unit now[3] = {l->content_block.value, *least_of(l), l->max_block};
