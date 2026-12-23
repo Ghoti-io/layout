@@ -209,9 +209,12 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
     const size_t count = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
     bool portrait = false, landscape = false;
     if (count && parts[0].kind != GMARK_CSS_VAL_KEYWORD) {
-      *w = nearest(lengths[0], clamped);
-      *h = nearest(lengths[1], clamped);
-      return GLAY_OK;
+      const GLAY_Unit width = nearest(lengths[0], clamped), height = nearest(lengths[1], clamped);
+      if (glay_unit_cmp(width, glay_unit_zero()) > 0 && glay_unit_cmp(height, glay_unit_zero()) > 0) {
+        *w = width;
+        *h = height;
+      }
+      return GLAY_OK; /* (no page is of no size: it is as `auto` then, in both pinned browsers) */
     }
     for (size_t i = 0; i < count; i++) {
       portrait = portrait || glay__is_keyword(&parts[i], "portrait");

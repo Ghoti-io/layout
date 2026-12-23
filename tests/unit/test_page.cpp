@@ -194,7 +194,8 @@ TEST(Page, ItsBoxIsSizedByItsRules) {
            {"size:20em 10em", "320x160", "0,0+320x20"},
            {"size:20em 10em;font-size:20px", "400x200", "0,0+400x20"},
            {"size:calc(100px + 5em) 200px", "180x200", "0,0+180x20"},
-           {"size:0 0", "480x288", "0,0+480x20"}, // "no page area": the caller's page, without edges
+           {"size:0 100px;margin:10px", "480x288", "10,10+460x20"},
+           {"size:0 0", "480x288", "0,0+480x20"}, // no page is of no size: as `auto`, in both pinned browsers
            {"size:300px 200px;margin:10%", "300x200", "30,20+240x20"},
            {"size:400px;margin:10% 20px 30px 40px", "400x400", "40,40+340x20"},
            {"size:400px;margin:auto;width:200px;height:100px", "400x400", "100,150+200x20"},
