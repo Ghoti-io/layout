@@ -131,6 +131,14 @@ GLAY_Unit glay__scrollbar_thickness(const GLAY_Environment * env, bool thin) {
   return px;
 }
 
+GLAY_Environment glay__environment_of(const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height) {
+  const double ratio = glay__device_pixel_ratio(env);
+  GLAY_Environment own = *env;
+  own.viewport_width = glay_unit_from_css_px(glay_unit_to_css_px(width, ratio), 1.0, NULL);
+  own.viewport_height = glay_unit_from_css_px(glay_unit_to_css_px(height, ratio), 1.0, NULL);
+  return own;
+}
+
 bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment * b) {
   if (a == b) {
     return true;

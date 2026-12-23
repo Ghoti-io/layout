@@ -168,7 +168,7 @@ GLAY_Result f_page_descriptor(void *, const GMARK_CSS_Page_Context *, const GMAR
   *found = false;
   return GLAY_OK;
 }
-GLAY_Result f_viewport(void *, const GLAY_Unit *, uint64_t *, GLAY_Error *) {
+GLAY_Result f_viewport(void *, const double *, uint64_t *, GLAY_Error *) {
   return GLAY_OK;
 }
 GLAY_Result f_link_target(void *, GLAY_Node, const GMARK_CSS_Value *, GLAY_Node *, GLAY_Error *) {

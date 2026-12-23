@@ -1199,9 +1199,9 @@ static GMARK_CSS_Size size_of(const GLAY_Unit size[2]) {
   return (GMARK_CSS_Size){glay_unit_to_px(size[0]), glay_unit_to_px(size[1])};
 }
 
-static GLAY_Result cb_viewport(void * user, const GLAY_Unit * size, uint64_t * version, GLAY_Error * error) {
+static GLAY_Result cb_viewport(void * user, const double * size, uint64_t * version, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
-  const GMARK_CSS_Size px = size ? size_of(size) : (GMARK_CSS_Size){0, 0};
+  const GMARK_CSS_Size px = size ? (GMARK_CSS_Size){size[0], size[1]} : (GMARK_CSS_Size){0, 0};
   uint64_t before = 0, after = 0;
   GMARK_CSS_Status st;
   /* (the document's own version, since another adapter over it may have set another) */
@@ -1306,7 +1306,7 @@ static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Desc
   for (size_t i = 0; r == GLAY_OK && i < 2; i++) {
     const GMARK_CSS_Value * one = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[i < v->child_count ? i : 0] : v;
     if (one && (one->kind == GMARK_CSS_VAL_DIMENSION || one->kind == GMARK_CSS_VAL_ZERO)) {
-      lengths[i] = one->kind == GMARK_CSS_VAL_ZERO ? 0 : one->number * glay__used_zoom(s);
+      lengths[i] = one->kind == GMARK_CSS_VAL_ZERO ? 0 : glay__in_css_px(one->number * glay__used_zoom(s), s);
     }
     else {
       r = fail(error, GLAY_ERR_INTERNAL, "markup computed the size of a page to no length", "size");

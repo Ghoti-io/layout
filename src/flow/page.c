@@ -209,7 +209,7 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
     const size_t count = v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1;
     bool portrait = false, landscape = false;
     if (count && parts[0].kind != GMARK_CSS_VAL_KEYWORD) {
-      const GLAY_Unit width = nearest(lengths[0], clamped), height = nearest(lengths[1], clamped);
+      const GLAY_Unit width = nearest(lengths[0] * c->dpr, clamped), height = nearest(lengths[1] * c->dpr, clamped);
       if (glay_unit_cmp(width, glay_unit_zero()) > 0 && glay_unit_cmp(height, glay_unit_zero()) > 0) {
         *w = width;
         *h = height;
@@ -221,8 +221,8 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
       landscape = landscape || glay__is_keyword(&parts[i], "landscape");
       for (size_t k = 0; k < sizeof sizes / sizeof *sizes; k++) {
         if (glay__is_keyword(&parts[i], sizes[k].name)) {
-          *w = nearest(sizes[k].width, clamped);
-          *h = nearest(sizes[k].height, clamped);
+          *w = nearest(sizes[k].width * c->dpr, clamped);
+          *h = nearest(sizes[k].height * c->dpr, clamped);
         }
       }
     }
@@ -311,8 +311,8 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
   GLAY_Result r;
   memset(x, 0, sizeof *x);
   memset(y, 0, sizeof *y);
-  x->page = p->in->width;
-  y->page = p->in->height;
+  x->page = glay__device(p->in->width, c->dpr);
+  y->page = glay__device(p->in->height, c->dpr);
   if ((r = page_size(c, p, style, &x->page, &y->page, clamped, error)) != GLAY_OK ||
       /* Percentages are of the page in their own axis (6). */
       (r = glay__read_padding_border(&c->props, style, flow, x->page, &px, &bx, clamped, error)) != GLAY_OK ||
@@ -334,8 +334,8 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
     memset(area, 0, sizeof *area);
     memset(x, 0, sizeof *x);
     memset(y, 0, sizeof *y);
-    x->page = x->content = p->in->width;
-    y->page = y->content = p->in->height;
+    x->page = x->content = glay__device(p->in->width, c->dpr);
+    y->page = y->content = glay__device(p->in->height, c->dpr);
     return GLAY_OK;
   }
   padding[GMARK_CSS_SIDE_LEFT] = px.inline_start;

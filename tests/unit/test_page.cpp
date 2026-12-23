@@ -583,6 +583,28 @@ TEST(Page, ViewportUnitsAreOfTheFirstPagesArea) {
   }
 }
 
+// The size a caller gives, and what viewport units are of, are in CSS px; what is laid out is in device px.
+TEST(Page, ItIsLaidOutInDevicePixels) {
+  struct Case {
+    double ratio;
+    const char * sheet, * pages, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {2, "@page{size:300px 200px;margin:10px}", "1 of 600x400", "i 1:20,20+280x180"},
+           {1.5, "@page{margin:10vw}", "1 of 600x600", "i 1:60,60+240x240"},
+           {1.25, "@page{size:letter}", "1 of 1020x1320", "i 1:0,0+510x660"},
+           {1.25, "@page{size:50vw 25vh}", "1 of 250x125", "i 1:0,0+125x62.5"},
+       }) {
+    const AtRatio at(k.ratio);
+    Page p("<div id=i style='width:50vw;height:50vh'></div>", k.sheet);
+    Context cx(p);
+    const Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(sizes(all), k.pages) << k.sheet;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet;
+  }
+}
+
 // The size is found again with each layout, and what is laid out after it changed is what a new document gives.
 TEST(Page, ViewportUnitsFollowTheFirstPage) {
   const std::string body = "<div id=i style='width:50vw;height:20vh'></div><div id=j style='width:50vw;height:120vh'></div>";

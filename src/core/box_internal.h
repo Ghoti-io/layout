@@ -341,6 +341,8 @@ static inline GLAY_Unit glay__device(GLAY_Unit css, double ratio) {
 GLAY_Unit glay__viewport_width(const GLAY_Environment * env);
 GLAY_Unit glay__viewport_height(const GLAY_Environment * env);
 GLAY_Unit glay__scrollbar_thickness(const GLAY_Environment * env, bool thin); /* never negative */
+/* `env` with a viewport of `width` by `height`, in device px: to the unit in CSS px, as the field is. */
+GLAY_Environment glay__environment_of(const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height);
 
 /* Keep a copy of `replaced` as the box's: the box is a replaced element. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_replaced(GLAY_Box * box, const GLAY_BoxReplaced * replaced, GLAY_Error * error);

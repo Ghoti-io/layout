@@ -607,7 +607,7 @@ typedef struct GLAY_StyledTree {
    * The computed style of a box of a page: the cascade of the `@page` rules that match `page` (CSS Paged Media 3, 4.4).
    * `area` is ::GLAY_PSEUDO_PAGE for the page context, one of its margin boxes, or ::GLAY_PSEUDO_PAGE_FOOTNOTES. `parent`
    * is the page context's style for the others to inherit from, and NULL for the page context, which inherits from the root element. `size` is the
-   * width and height the caller of the layout gives pages: viewport units in these rules, and in what they inherit from the root, are of it, since
+   * width and height the caller of the layout gives pages, in CSS px: viewport units in these rules, and in what they inherit from the root, are of it, since
    * those of the document are of an area these rules decide (`viewport`). On
    * ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); a page context always has a
    * style, and NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
@@ -656,7 +656,7 @@ typedef struct GLAY_StyledTree {
   GLAY_Result (*math_length)(void * user, GLAY_Node element, const char * name, const GMARK_CSS_Computed_Style * style,
       const GLAY_Unit * basis, GLAY_LengthKind * kind, GLAY_Unit * out, bool * clamped, GLAY_Error * error);
   /**
-   * What viewport units are of in the styles that are asked for from now on: `size`, a width and a height, which is the page
+   * What viewport units are of in the styles that are asked for from now on: `size`, a width and a height in CSS px, which is the page
    * area of the first page in a layout in pages ("The edges of the page area on the first page establish the rectangle that is
    * the initial containing block of the document", CSS Paged Media 3), or NULL for the viewport the caller computes styles
    * with, which each other layout asks for. Layout asks before it reads a style, so a tree of several contexts is told the size of
@@ -665,7 +665,7 @@ typedef struct GLAY_StyledTree {
    * of the tree's (`style_with_parents`).
    * Without the callback the units of the tree's styles are what the caller made them, in pages too.
    */
-  GLAY_Result (*viewport)(void * user, const GLAY_Unit * size, uint64_t * version, GLAY_Error * error);
+  GLAY_Result (*viewport)(void * user, const double * size, uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */

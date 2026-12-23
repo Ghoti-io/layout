@@ -5598,12 +5598,13 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-/* Have the tree give styles whose viewport units are of `size`, NULL for its own viewport. The boxes are made again where theirs are of another. */
+/* Have the tree give styles whose viewport units are of `size`, in device px, NULL for its own viewport. The boxes are made again where theirs are of another. */
 static GLAY_Result set_units(GLAY_Context * c, const GLAY_Unit * size, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   if (glay_styled_tree_has(c->tree, GLAY_STYLED_CB_VIEWPORT)) {
+    const double px[2] = {size ? glay_unit_to_css_px(size[0], c->dpr) : 0, size ? glay_unit_to_css_px(size[1], c->dpr) : 0};
     uint64_t version = 0;
-    if ((r = c->tree->viewport(c->tree->user, size, &version, error)) != GLAY_OK) {
+    if ((r = c->tree->viewport(c->tree->user, size ? px : NULL, &version, error)) != GLAY_OK) {
       return r;
     }
     if (version != c->units_version || (size != NULL) != c->in_page_units ||
@@ -5656,9 +5657,7 @@ GLAY_Result glay__gen_lay_out(GLAY_Context * c, const GLAY_Environment * env, bo
   GLAY_Unit width = c->embedded ? c->embed_width : glay__viewport_width(env);
   GLAY_Unit height = c->embedded ? c->embed_height : glay__viewport_height(env);
   if (c->paging) {
-    GLAY_Environment own = *env;
-    own.viewport_width = c->units[0];
-    own.viewport_height = c->units[1];
+    const GLAY_Environment own = glay__environment_of(env, c->units[0], c->units[1]);
     return glay__page_lay_out(c, &own, out, error);
   }
   glay_space_init(&space);
